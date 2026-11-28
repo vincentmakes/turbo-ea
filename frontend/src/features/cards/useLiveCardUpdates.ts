@@ -106,7 +106,7 @@ export function useLiveCardUpdates(
   };
 
   const clearRetry = () => {
-    if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current);
+    clearTimeout(retryTimerRef.current ?? undefined);
     retryTimerRef.current = null;
   };
 
@@ -168,7 +168,7 @@ export function useLiveCardUpdates(
       const now = Date.now();
       if (firstPingRef.current === null) firstPingRef.current = now;
       const wait = Math.max(0, Math.min(delay, firstPingRef.current + LIVE_MAX_WAIT_MS - now));
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      clearTimeout(timerRef.current ?? undefined);
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
         firstPingRef.current = null;
@@ -208,9 +208,9 @@ export function useLiveCardUpdates(
   // over.
   useEffect(
     () => () => {
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      clearTimeout(timerRef.current ?? undefined);
       timerRef.current = null;
-      if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current);
+      clearTimeout(retryTimerRef.current ?? undefined);
       retryTimerRef.current = null;
       retryAttemptRef.current = 0;
       firstPingRef.current = null;
@@ -262,9 +262,10 @@ export function useLiveCardUpdates(
         return await write();
       } finally {
         ownInFlightRef.current -= 1;
-        supersede();
-        // A re-read held while the write was out runs after the usual
-        // debounce, so it coalesces with the write's own ping.
+        // No re-read can be in flight here: none starts while a write is out,
+        // and the one in flight when it began was superseded above. A re-read
+        // held while the write was out runs after the usual debounce, so it
+        // coalesces with the write's own ping.
         if (ownInFlightRef.current === 0 && pendingRef.current) schedule(LIVE_DEBOUNCE_MS);
       }
     },
