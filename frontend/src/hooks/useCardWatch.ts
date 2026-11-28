@@ -91,12 +91,12 @@ function currentIds(): string[] {
 }
 
 function clearRefresh(): void {
-  if (refreshTimer !== null) clearTimeout(refreshTimer);
+  clearTimeout(refreshTimer ?? undefined);
   refreshTimer = null;
 }
 
 function clearRetry(): void {
-  if (retryTimer !== null) clearTimeout(retryTimer);
+  clearTimeout(retryTimer ?? undefined);
   retryTimer = null;
 }
 
@@ -131,18 +131,19 @@ function confirm(accepted: string[], sentAt: number): void {
     if (!acceptedSet.has(id)) registeredAt.delete(id);
   }
   lastAcceptedAt = sentAt;
-  const catchUp: string[] = [];
-  for (const id of accepted) {
-    if (!watched.has(id)) continue;
-    const prev = registeredAt.get(id);
-    registeredAt.set(id, sentAt);
-    if (prev === undefined || now - prev > lifetimeMs) catchUp.push(id);
-  }
+  // Every confirmation is recorded before any subscriber runs.
+  const catchUp = accepted
+    .filter((id) => watched.has(id))
+    .filter((id) => {
+      const prev = registeredAt.get(id);
+      registeredAt.set(id, sentAt);
+      return prev === undefined || now - prev > lifetimeMs;
+    });
   for (const id of catchUp) callSubscribers(id);
 }
 
+/** Only called after an accepted send, which already dropped the previous timer. */
 function armRefresh(): void {
-  clearRefresh();
   if (watched.size === 0) return;
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
@@ -183,8 +184,10 @@ async function sync(force: boolean): Promise<void> {
   const ids = currentIds();
   const key = `${sid}|${ids.join(",")}`;
   if (!force && key === lastSent) return;
-  // Nothing registered on this connection yet and nothing to register.
-  if (ids.length === 0 && (lastSent === null || !lastSent.startsWith(`${sid}|`))) return;
+  // Nothing registered on this connection yet and nothing to register. (A
+  // non-null `lastSent` always belongs to the current stream: a new hello and
+  // a 404 both clear it, and only a send to the current stream sets it.)
+  if (ids.length === 0 && lastSent === null) return;
   // This send replaces any retry or renewal still waiting.
   clearRetry();
   clearRefresh();
@@ -214,16 +217,16 @@ async function sync(force: boolean): Promise<void> {
     } else if (err instanceof ApiError && err.status === 404) {
       // The connection is gone or was never ours (it reconnected): wait for
       // the next hello, which brings the new id and re-registers.
+      // (The send already dropped any waiting renewal and retry; the next
+      // hello resets the retry count before anything can send again.)
       streamId = null;
       lastSent = null;
-      clearRefresh();
-      resetRetry();
     } else if (retryAttempt < WATCH_RETRY_DELAYS_MS.length || watched.size > 0) {
       // A passing failure: the short series first, then a steady interval
       // while anything is watched. A late success catches up (rule (b)).
+      // Otherwise (an empty set whose series is spent) nothing is retried;
+      // whatever sends next changes the set or resets the count first.
       scheduleRetry();
-    } else {
-      resetRetry();
     }
   } finally {
     inflight = false;
@@ -234,9 +237,11 @@ async function sync(force: boolean): Promise<void> {
   }
 }
 
-/** The tab is visible again: a renewal a throttled timer left overdue goes now. */
+/** The tab is visible again: a renewal a throttled timer left overdue goes now.
+ *  Listened to only while something is watched; `sync` does nothing without a
+ *  stream id. */
 function onVisibilityChange(): void {
-  if (document.hidden || streamId === null || watched.size === 0 || inflight) return;
+  if (document.hidden || inflight) return;
   const overdue =
     lastAcceptedAt === null
       ? retryTimer !== null
@@ -245,7 +250,7 @@ function onVisibilityChange(): void {
 }
 
 function listenVisibility(on: boolean): void {
-  if (typeof document === "undefined" || on === visibilityListening) return;
+  if (on === visibilityListening) return;
   visibilityListening = on;
   if (on) document.addEventListener("visibilitychange", onVisibilityChange);
   else document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -267,11 +272,11 @@ function adoptHello(fromStream: boolean): void {
   lastSent = null;
   clearRefresh();
   resetRetry();
-  if (watched.size === 0) return;
+  // With nothing watched the sync below finds nothing to send.
   // After a reconnect, spread the re-registration (and so the catch-up reads)
   // of many tabs. A hello merely read from the cache on mount is not news.
   if (fromStream && hello.reconnect) {
-    if (syncTimer !== null) clearTimeout(syncTimer);
+    clearTimeout(syncTimer ?? undefined);
     syncTimer = null;
     scheduleSync(Math.random() * RECONNECT_JITTER_MS);
   } else {
@@ -334,7 +339,7 @@ export function resetCardWatch(): void {
   inflight = false;
   syncAgain = false;
   resetRetry();
-  if (syncTimer !== null) clearTimeout(syncTimer);
+  clearTimeout(syncTimer ?? undefined);
   syncTimer = null;
   clearRefresh();
   unsubscribe?.();

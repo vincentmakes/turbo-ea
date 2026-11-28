@@ -77,6 +77,7 @@ import {
 } from "@/lib/relationLifecycle";
 import { RelationLifecyclePopover, RelationPhaseChip } from "./RelationLifecycleControls";
 import { useTrackOwnCardWrite } from "@/features/cards/ownCardWrite";
+import { relationListSignature, useReportLiveList } from "@/features/cards/liveListChange";
 
 /* ── helpers ────────────────────────────────────────────────── */
 
@@ -816,6 +817,8 @@ function RelationsSection({
   // Through the request hook, like the other sections' loads: a reload after a
   // write that lands late must not overwrite the list a newer one fetched.
   const listRequest = useLatestRequest();
+  // What the list now shows, for the card page's live-update toast.
+  const reportList = useReportLiveList();
   const load = useCallback(
     () =>
       listRequest.run(async ({ signal, isCurrent }) => {
@@ -826,12 +829,13 @@ function RelationsSection({
           setRawRelations(rows);
           setLoadError("");
           setLoaded(true);
+          reportList("relations", relationListSignature(rows));
         } catch (e) {
           if (!isCurrent() || isAbortError(e)) return;
           setLoadError(e instanceof Error ? e.message : t("common:errors.generic"));
         }
       }),
-    [listRequest, fsId, t],
+    [listRequest, fsId, t, reportList],
   );
 
   /** Reload the relation list *and* the card, after a relation mutation. */

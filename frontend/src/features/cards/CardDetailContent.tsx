@@ -15,9 +15,13 @@ import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
 import Badge from "@mui/material/Badge";
 import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import Snackbar, { type SnackbarCloseReason } from "@mui/material/Snackbar";
+import MaterialSymbol from "@/components/MaterialSymbol";
 import { useTranslation } from "react-i18next";
 import { missingRequiredFields } from "@/features/cards/sections/cardDetailUtils";
-import { useFieldLabel } from "@/hooks/useResolveLabel";
+import { useFieldLabel, useResolveLabel } from "@/hooks/useResolveLabel";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import EolLinkSection from "@/components/EolLinkSection";
 import ProcessFlowTab from "@/features/bpm/ProcessFlowTab";
@@ -31,6 +35,18 @@ import { useCardTabActivity } from "@/hooks/useCardTabActivity";
 import { api } from "@/api/client";
 import { useLiveCardUpdates } from "@/features/cards/useLiveCardUpdates";
 import { OwnCardWriteContext, type TrackOwnCardWrite } from "@/features/cards/ownCardWrite";
+import { isLiveCardUpdate } from "@/features/cards/gamification/useScoreGain";
+import {
+  formatAreaList,
+  liveChangeAreas,
+  liveChangeSubject,
+  type LiveChangeView,
+} from "@/features/cards/liveChangeSummary";
+import {
+  LiveListChangeContext,
+  type LiveListKey,
+  type ReportLiveList,
+} from "@/features/cards/liveListChange";
 import {
   DescriptionSection,
   LifecycleSection,
@@ -141,6 +157,31 @@ interface Props {
 /** Long enough for the Card tab to mount and the section to start expanding. */
 const FOCUS_SCROLL_DELAY_MS = 250;
 
+/** How long the live-update toast stays up (paused while hovered). */
+export const LIVE_TOAST_HIDE_MS = 6000;
+
+/**
+ * After a live re-read that changed nothing of the card object itself, how
+ * long a section's reloaded list (Relations, Hierarchy, Lineage) still counts
+ * as what that change was: the reloads it triggered land well inside it.
+ */
+export const LIVE_LIST_WATCH_MS = 5000;
+
+/** Where the Show action of a relation-only toast goes, per reporting list. */
+const LIST_ANCHORS: Record<LiveListKey, string> = {
+  relations: sectionAnchor("relations"),
+  hierarchy: sectionAnchor("hierarchy"),
+  successors: sectionAnchor("successors"),
+};
+
+interface LiveToast {
+  message: string;
+  /** The section the Show action scrolls to; `null`: no Show action. */
+  anchor: string | null;
+  /** One per toast: a newer one replaces the one on screen. */
+  nonce: number;
+}
+
 export default function CardDetailContent({
   card,
   perms,
@@ -160,7 +201,7 @@ export default function CardDetailContent({
   pauseLiveUpdates = false,
   liveUpdatesRef,
 }: Props) {
-  const { t } = useTranslation("cards");
+  const { t, i18n } = useTranslation("cards");
   const navigate = useNavigate();
   const { getType } = useMetamodel();
   const { isCalculated } = useCalculatedFields();
@@ -387,9 +428,144 @@ export default function CardDetailContent({
   // that writes something of the card and stores it later (or never) wraps
   // the write in `OwnCardWriteContext`'s tracker, so the re-read bringing it
   // back plays its score gain.
+  //
+  // The page also SAYS when a live re-read changed what is on screen: a toast
+  // naming who changed which areas, with a Show action that jumps there. The
+  // areas are the card before and after, compared over what the viewer sees
+  // (`liveChangeAreas`); when the card object shows no change, the lists that
+  // hang off it — reloaded below anyway — are compared as their sections load
+  // them (`LiveListChangeContext`), and a difference is reported generically.
+  // Only a re-read `useLiveCardUpdates` marks as somebody else's
+  // (`isLiveCardUpdate`) can raise it: one that counts as the viewer's own —
+  // a write of theirs out, or inside the grace window — stays quiet, even when
+  // it also brings a change in an area they did not just write. Telling the
+  // two apart would need the server to say what changed, which the ping
+  // deliberately does not; a toast crediting someone else with the viewer's
+  // own save would be worse than one that stays away.
+  const rl = useResolveLabel();
+  const liveView: LiveChangeView = {
+    sectionOrder,
+    isSectionHidden: secHidden,
+    customSections,
+    descriptionFields: descExtraFields,
+    hiddenFieldKeys,
+    derivedFieldKeys: new Set(calcFieldKeys),
+    canViewCosts: !!perms.can_view_costs,
+    hasHierarchy: !!typeConfig?.has_hierarchy,
+    labels: {
+      name: t("common:labels.name"),
+      subtype: t("common:labels.subtype"),
+      approval: t("history.fields.approvalStatus"),
+      description: t("description.title"),
+      lifecycle: t("lifecycle.title"),
+      hierarchy: t("hierarchy.title"),
+      tags: t("sections.tags"),
+    },
+    sectionTitle: (section) => rl(section.section, section.translations),
+  };
+  const liveViewRef = useRef(liveView);
+  const shownCardRef = useRef(card);
+  const onCardUpdateRef = useRef(onCardUpdate);
+  useEffect(() => {
+    liveViewRef.current = liveView;
+    shownCardRef.current = card;
+    onCardUpdateRef.current = onCardUpdate;
+  });
+  const [liveToast, setLiveToast] = useState<LiveToast | null>(null);
+  const toastNonceRef = useRef(0);
+  const showLiveToast = useCallback((message: string, anchor: string | null) => {
+    // Never into a hidden tab (a held re-read is applied once it is shown).
+    if (document.hidden) return;
+    toastNonceRef.current += 1;
+    setLiveToast({ message, anchor, nonce: toastNonceRef.current });
+  }, []);
+  /** Until when a reloaded list that differs is reported, or `null`. */
+  const listWatchUntilRef = useRef<number | null>(null);
+  const listSignaturesRef = useRef<Map<LiveListKey, string>>(new Map());
+  useEffect(() => {
+    listSignaturesRef.current = new Map();
+    listWatchUntilRef.current = null;
+    setLiveToast(null);
+  }, [card.id]);
+  const onLiveCardUpdate = useCallback(
+    (next: Card) => {
+      listWatchUntilRef.current = null;
+      if (isLiveCardUpdate(next)) {
+        const before = shownCardRef.current;
+        const areas = liveChangeAreas(before, next, liveViewRef.current);
+        if (areas.length === 0) {
+          listWatchUntilRef.current = Date.now() + LIVE_LIST_WATCH_MS;
+        } else {
+          const list = formatAreaList(
+            areas.map((a) => a.label),
+            i18n.language,
+            (count) => t("liveUpdate.more", { count }),
+          );
+          const subject = liveChangeSubject(before, next, {
+            api: t("liveUpdate.subject.api"),
+            mcp: t("liveUpdate.subject.mcp"),
+            ext: t("liveUpdate.subject.ext"),
+            system: t("liveUpdate.subject.system"),
+          });
+          showLiveToast(
+            subject
+              ? t("liveUpdate.bySubject", { name: subject, areas: list })
+              : t("liveUpdate.noSubject", { count: areas.length, areas: list }),
+            areas.find((a) => a.anchor !== null)?.anchor ?? null,
+          );
+        }
+      }
+      onCardUpdateRef.current(next);
+    },
+    [i18n.language, t, showLiveToast],
+  );
+  const reportLiveList = useCallback<ReportLiveList>(
+    (key, signature) => {
+      const before = listSignaturesRef.current.get(key);
+      listSignaturesRef.current.set(key, signature);
+      // The first load is the starting point, never a change.
+      if (before === undefined || before === signature) return;
+      const until = listWatchUntilRef.current;
+      if (until === null || Date.now() > until) return;
+      listWatchUntilRef.current = null;
+      showLiveToast(t("liveUpdate.relationsOnly"), LIST_ANCHORS[key]);
+    },
+    [t, showLiveToast],
+  );
+  const closeLiveToast = useCallback(
+    (_event?: unknown, reason?: SnackbarCloseReason) => {
+      // A click elsewhere on the page is not a dismissal.
+      if (reason === "clickaway") return;
+      setLiveToast(null);
+    },
+    [],
+  );
+  // Show: open the Card tab, expand the section and scroll to it — the
+  // data-quality jump's path, without asking the section to edit. Negative
+  // nonces, so they never collide with the host's jump nonces.
+  const jumpNonceRef = useRef(0);
+  const jumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (jumpTimerRef.current !== null) clearTimeout(jumpTimerRef.current);
+    },
+    [],
+  );
+  const showLiveChange = (anchor: string) => {
+    setLiveToast(null);
+    setRequestedTab("card");
+    jumpNonceRef.current -= 1;
+    setExpandRequest({ anchor, nonce: jumpNonceRef.current });
+    if (jumpTimerRef.current !== null) clearTimeout(jumpTimerRef.current);
+    jumpTimerRef.current = setTimeout(() => {
+      jumpTimerRef.current = null;
+      document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, FOCUS_SCROLL_DELAY_MS);
+  };
+
   const live = useLiveCardUpdates(
     card.id,
-    onCardUpdate,
+    onLiveCardUpdate,
     pauseLiveUpdates,
     () => {
       setRelRefresh((n) => n + 1);
@@ -597,6 +773,7 @@ export default function CardDetailContent({
               canEdit={perms.can_edit}
               initialExpanded={exp}
               refreshKey={hierarchyRefresh}
+              expandOn={expandOn(sectionAnchor("hierarchy"))}
             />
           </OwnCardWriteContext.Provider>
         </ErrorBoundary>
@@ -611,6 +788,7 @@ export default function CardDetailContent({
               canEdit={perms.can_manage_relations}
               initialExpanded={exp}
               refreshKey={successorsRefresh}
+              expandOn={expandOn(sectionAnchor("successors"))}
             />
           </OwnCardWriteContext.Provider>
         </ErrorBoundary>
@@ -811,21 +989,23 @@ export default function CardDetailContent({
       </Tabs>
 
       {tab === "card" && (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-          {missingMandatory.length > 0 && (
-            <Alert severity="warning">
-              {t("requiredBanner", {
-                fields: missingMandatory.map((f) => fieldLabel(f)).join(", "),
-              })}
-            </Alert>
-          )}
-          {sectionOrder.map(renderSection)}
-          {showLdvSection && (
-            <ErrorBoundary label="Dependencies" inline>
-              <LayeredDependencySection cardId={card.id} />
-            </ErrorBoundary>
-          )}
-        </Box>
+        <LiveListChangeContext.Provider value={reportLiveList}>
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+            {missingMandatory.length > 0 && (
+              <Alert severity="warning">
+                {t("requiredBanner", {
+                  fields: missingMandatory.map((f) => fieldLabel(f)).join(", "),
+                })}
+              </Alert>
+            )}
+            {sectionOrder.map(renderSection)}
+            {showLdvSection && (
+              <ErrorBoundary label="Dependencies" inline>
+                <LayeredDependencySection cardId={card.id} />
+              </ErrorBoundary>
+            )}
+          </Box>
+        </LiveListChangeContext.Provider>
       )}
       {tab === "processFlow" && (
         <ErrorBoundary label="Process Flow">
@@ -959,6 +1139,52 @@ export default function CardDetailContent({
             </MuiCard>
           </ExtensionBoundary>
         ) : null,
+      )}
+
+      {/* Somebody else changed this card: say who changed what. Polite, never
+          focused, bottom-centre like the app's other toasts; above a drawer
+          (the side panel) by the Snackbar's own z-index. A newer toast
+          replaces this one (its key restarts the timer). */}
+      {liveToast && (
+        <Snackbar
+          key={liveToast.nonce}
+          open
+          autoHideDuration={LIVE_TOAST_HIDE_MS}
+          onClose={closeLiveToast}
+          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        >
+          <Alert
+            severity="info"
+            variant="filled"
+            role="status"
+            aria-live="polite"
+            data-testid="live-update-toast"
+            sx={{ width: "100%", alignItems: "center" }}
+            action={
+              <>
+                {liveToast.anchor !== null && (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => showLiveChange(liveToast.anchor as string)}
+                  >
+                    {t("liveUpdate.show")}
+                  </Button>
+                )}
+                <IconButton
+                  color="inherit"
+                  size="small"
+                  aria-label={t("common:actions.close")}
+                  onClick={() => closeLiveToast()}
+                >
+                  <MaterialSymbol icon="close" size={18} />
+                </IconButton>
+              </>
+            }
+          >
+            {liveToast.message}
+          </Alert>
+        </Snackbar>
       )}
     </>
   );
