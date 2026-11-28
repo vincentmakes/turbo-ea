@@ -126,14 +126,17 @@ describe("useCardWatch", () => {
     renderHook(() => useCardWatch("c2", b));
     hello("s-1");
     await settle();
-    // The first registration's catch-up, one each.
+    // The first registration's catch-up, one each, and said to be one.
     expect(a).toHaveBeenCalledTimes(1);
+    expect(a).toHaveBeenCalledWith("catchUp");
     expect(b).toHaveBeenCalledTimes(1);
+    expect(b).toHaveBeenCalledWith("catchUp");
     a.mockClear();
     b.mockClear();
 
     ping("c1");
     expect(a).toHaveBeenCalledTimes(1);
+    expect(a).toHaveBeenCalledWith("ping");
     expect(b).not.toHaveBeenCalled();
 
     ping("c-other");

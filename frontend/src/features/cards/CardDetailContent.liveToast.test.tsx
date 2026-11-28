@@ -25,6 +25,17 @@ vi.mock("@/api/client", () => {
     isAuthenticated: () => true,
   };
 });
+const toastFailure = vi.hoisted(() => ({ armed: false }));
+vi.mock("./liveChangeSummary", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./liveChangeSummary")>();
+  return {
+    ...actual,
+    liveChangeAreas: (...args: Parameters<typeof actual.liveChangeAreas>) => {
+      if (toastFailure.armed) throw new TypeError("a malformed section");
+      return actual.liveChangeAreas(...args);
+    },
+  };
+});
 vi.mock("@/hooks/useEventStream", () => import("@/test/hooks").then((m) => m.useEventStreamModule()));
 vi.mock("@/hooks/useMetamodel", () => ({ useMetamodel: vi.fn() }));
 vi.mock("@/hooks/useCalculatedFields", () => ({
@@ -51,11 +62,14 @@ vi.mock("@/features/cards/sections/SoAWTab", () => ({ default: () => null }));
 vi.mock("@/features/cards/sections/RelationLifecyclesPanel", () => ({ default: () => null }));
 
 const editingCbs = vi.hoisted(() => ({}) as Record<string, (editing: boolean) => void>);
+const saves = vi.hoisted(
+  () => ({}) as Record<string, (updates: Record<string, unknown>) => Promise<void>>,
+);
 const relationWrite = vi.hoisted(() => ({ resolve: null as null | ((v: unknown) => void) }));
 vi.mock("@/features/cards/sections", async () => {
   const React = await import("react");
   const { useTrackOwnCardWrite } = await import("@/features/cards/ownCardWrite");
-  const { relationListSignature, useReportLiveList } = await import(
+  const { hierarchyChildrenSignature, relationListSignature, useReportLiveList } = await import(
     "@/features/cards/liveListChange"
   );
   const { customSectionAnchor } = await import("@/features/cards/dataQualityJump");
@@ -68,18 +82,48 @@ vi.mock("@/features/cards/sections", async () => {
     ({
       expandOn,
       onEditingChange,
+      onSave,
     }: {
       expandOn?: number;
       onEditingChange?: (editing: boolean) => void;
+      onSave?: (updates: Record<string, unknown>) => Promise<void>;
     }) => {
       if (onEditingChange) editingCbs[name] = onEditingChange;
+      if (onSave) saves[name] = onSave;
       return <div id={id} data-testid={name} data-expand={expandOn ?? ""} />;
+    };
+  /** Like the real list sections: the refresh effect's load reports with the
+   *  refresh key it was started for. */
+  const listSection =
+    (key: "hierarchy" | "successors", id: string, path: string) =>
+    function ListStub({ refreshKey, expandOn }: { refreshKey?: number; expandOn?: number }) {
+      const report = useReportLiveList();
+      React.useEffect(() => {
+        void api.get<unknown>(path).then((data) => {
+          report(
+            key,
+            key === "hierarchy"
+              ? hierarchyChildrenSignature(data as never)
+              : relationListSignature(data as never),
+            refreshKey,
+          );
+        });
+      }, [refreshKey, report]);
+      return <div id={id} data-testid={key} data-expand={expandOn ?? ""} />;
     };
   return {
     DescriptionSection: anchored("description", "card-section-description"),
     LifecycleSection: anchored("lifecycle", "card-section-lifecycle"),
-    HierarchySection: anchored("hierarchy", "card-section-hierarchy"),
-    SuccessorsSection: stub,
+    HierarchySection: listSection(
+      "hierarchy",
+      "card-section-hierarchy",
+      "/cards/card-1/hierarchy",
+    ),
+    SuccessorsSection: listSection(
+      "successors",
+      "card-section-successors",
+      "/relations?card_id=card-1&type=succeeds",
+    ),
     TagsSection: anchored("tags", "card-section-tags"),
     AttributeSection: ({
       section,
@@ -99,8 +143,10 @@ vi.mock("@/features/cards/sections", async () => {
         />
       );
     },
-    // Like the real one: loads its list on every refresh key and reports it;
-    // a pick writes a relation through the own-write tracker.
+    // Like the real one: loads its list on every refresh key and reports it
+    // with that key; a pick writes a relation through the own-write tracker,
+    // a delete writes and reloads (no key), an edit in place reports the list
+    // it now shows (no key).
     RelationsSection: function RelationsStub({
       fsId,
       refreshKey,
@@ -112,11 +158,18 @@ vi.mock("@/features/cards/sections", async () => {
     }) {
       const report = useReportLiveList();
       const trackOwnWrite = useTrackOwnCardWrite();
+      const rowsRef = React.useRef<never[]>([]);
+      const load = React.useCallback(
+        (trigger?: number) =>
+          api.get<never[]>(`/relations?card_id=${fsId}`).then((rows) => {
+            rowsRef.current = rows;
+            report("relations", relationListSignature(rows), trigger);
+          }),
+        [fsId, report],
+      );
       React.useEffect(() => {
-        void api.get<never[]>(`/relations?card_id=${fsId}`).then((rows) => {
-          report("relations", relationListSignature(rows));
-        });
-      }, [fsId, refreshKey, report]);
+        void load(refreshKey);
+      }, [load, refreshKey]);
       return (
         <div id="card-section-relations" data-testid="relations" data-expand={expandOn ?? ""}>
           <button
@@ -125,6 +178,24 @@ vi.mock("@/features/cards/sections", async () => {
             }
           >
             pick relation
+          </button>
+          <button
+            onClick={() =>
+              void trackOwnWrite(() => api.delete("/relations/r1")).then(() => load())
+            }
+          >
+            delete relation
+          </button>
+          <button
+            onClick={() => {
+              const edited = rowsRef.current.map((r: { id: string }) => ({
+                ...r,
+                description: "edited",
+              }));
+              report("relations", relationListSignature(edited as never));
+            }}
+          >
+            edit relation in place
           </button>
         </div>
       );
@@ -146,8 +217,12 @@ import { ApiError, api } from "@/api/client";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { resetCardWatch } from "@/hooks/useCardWatch";
 import { emitEvent, hookState } from "@/test/hooks";
+import { OWN_WRITE_GRACE_MS } from "./useLiveCardUpdates";
 import type { Card, Relation } from "@/types";
-import CardDetailContent, { LIVE_LIST_WATCH_MS, LIVE_TOAST_HIDE_MS } from "./CardDetailContent";
+import CardDetailContent, { LIVE_TOAST_HIDE_MS } from "./CardDetailContent";
+
+/** Longer than any reload a live re-read starts: what lands later is not one. */
+const SETTLE_MS = 5000;
 
 const APP_TYPE = {
   key: "Application",
@@ -155,7 +230,7 @@ const APP_TYPE = {
   icon: "apps",
   color: "#0f7eb5",
   has_hierarchy: true,
-  has_successors: false,
+  has_successors: true,
   subtypes: [],
   fields_schema: [
     {
@@ -206,6 +281,8 @@ const byJane = {
 
 let cardOnServer: Card = card;
 let relationsOnServer: Relation[] = [];
+let childrenOnServer: { id: string; name: string }[] = [];
+let lineageOnServer: Relation[] = [];
 const rel = (id: string) =>
   ({ id, type: "uses", source_id: "card-1", target_id: `t-${id}` }) as unknown as Relation;
 
@@ -258,23 +335,38 @@ function setHidden(hidden: boolean) {
 
 const scrolled: string[] = [];
 
+async function serve(path: string): Promise<unknown> {
+  if (path === "/cards/card-1") return { ...cardOnServer };
+  if (path === "/relations?card_id=card-1") return [...relationsOnServer];
+  if (path === "/cards/card-1/hierarchy") return { children: [...childrenOnServer] };
+  if (path === "/relations?card_id=card-1&type=succeeds") return [...lineageOnServer];
+  return [];
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   hookState.reset();
   resetCardWatch();
   for (const k of Object.keys(editingCbs)) delete editingCbs[k];
+  for (const k of Object.keys(saves)) delete saves[k];
   relationWrite.resolve = null;
+  toastFailure.armed = false;
   scrolled.length = 0;
   Element.prototype.scrollIntoView = function (this: Element) {
     scrolled.push(this.id);
   };
   cardOnServer = card;
   relationsOnServer = [];
+  childrenOnServer = [];
+  lineageOnServer = [];
   vi.mocked(api.get).mockReset();
-  vi.mocked(api.get).mockImplementation(async (path: string) => {
-    if (path === "/cards/card-1") return { ...cardOnServer };
-    if (path === "/relations?card_id=card-1") return [...relationsOnServer];
-    return [];
+  vi.mocked(api.get).mockImplementation(serve);
+  vi.mocked(api.delete).mockReset();
+  vi.mocked(api.delete).mockResolvedValue(undefined as never);
+  vi.mocked(api.patch).mockReset();
+  vi.mocked(api.patch).mockImplementation(async (_p: string, body?: unknown) => {
+    cardOnServer = { ...cardOnServer, ...(body as object) } as Card;
+    return { ...cardOnServer };
   });
   vi.mocked(api.put).mockReset();
   vi.mocked(api.put).mockImplementation(async (_p: string, body?: unknown) => ({
@@ -414,7 +506,7 @@ describe("CardDetailContent — the live-update toast", () => {
     expect(cardReads()).toBe(1);
     await changeAndPing({ ...card, data_quality: 99, updated_at: T1, updated_by_name: "Jane" } as Card);
     expect(cardReads()).toBe(2);
-    await advance(LIVE_LIST_WATCH_MS);
+    await advance(SETTLE_MS);
     expect(toast()).toBeNull();
   });
 
@@ -426,7 +518,7 @@ describe("CardDetailContent — the live-update toast", () => {
     relationsOnServer = [rel("r1")];
     await changeAndPing(byJane);
     expect(cardReads()).toBe(1);
-    await advance(LIVE_LIST_WATCH_MS);
+    await advance(SETTLE_MS);
     expect(toast()).toBeNull();
   });
 
@@ -441,7 +533,8 @@ describe("CardDetailContent — the live-update toast", () => {
     act(() => editingCbs.description(false));
     await advance(0);
     expect(cardReads()).toBe(1);
-    expect(message()).toBe("Jane Doe updated Lifecycle and Cost & Ownership");
+    // Held: the re-read may cover several writes, so it names nobody.
+    expect(message()).toBe("Lifecycle and Cost & Ownership were updated");
   });
 
   it("shows nothing while the tab is hidden, and the toast once it is shown", async () => {
@@ -455,7 +548,7 @@ describe("CardDetailContent — the live-update toast", () => {
     setHidden(false);
     await advance(0);
     expect(cardReads()).toBe(1);
-    expect(message()).toBe("Jane Doe updated Lifecycle and Cost & Ownership");
+    expect(message()).toBe("Lifecycle and Cost & Ownership were updated");
   });
 
   it("stays quiet on the first catch-up read when nothing differs", async () => {
@@ -464,18 +557,37 @@ describe("CardDetailContent — the live-update toast", () => {
     await advance(0);
     await advance(400);
     expect(cardReads()).toBe(1);
-    await advance(LIVE_LIST_WATCH_MS);
+    await advance(SETTLE_MS);
     expect(toast()).toBeNull();
   });
 
-  it("speaks on the first catch-up read when the card on screen was stale", async () => {
+  it("speaks on the first catch-up read when the card on screen was stale, naming nobody", async () => {
     cardOnServer = byJane;
     renderHost();
     hello();
     await advance(0);
     await advance(400);
     expect(cardReads()).toBe(1);
-    expect(message()).toBe("Jane Doe updated Lifecycle and Cost & Ownership");
+    // A catch-up may stand for several writes: the last writer is not "who".
+    expect(message()).toBe("Lifecycle and Cost & Ownership were updated");
+  });
+
+  it("names nobody for a reconnect's catch-up read", async () => {
+    renderHost();
+    await watching();
+    // A reconnect: the watch registers again and catches up.
+    cardOnServer = byJane;
+    act(() =>
+      emitEvent({
+        event: "event.stream.hello",
+        stream_id: "s-2",
+        watch_ttl_seconds: 300,
+      }),
+    );
+    await advance(2000);
+    await advance(400);
+    expect(cardReads()).toBe(1);
+    expect(message()).toBe("Lifecycle and Cost & Ownership were updated");
   });
 
   it("shows nothing when the card became unreadable", async () => {
@@ -487,7 +599,7 @@ describe("CardDetailContent — the live-update toast", () => {
     });
     await changeAndPing(byJane);
     expect(cardReads()).toBe(1);
-    await advance(LIVE_LIST_WATCH_MS);
+    await advance(SETTLE_MS);
     expect(toast()).toBeNull();
   });
 
@@ -505,25 +617,143 @@ describe("CardDetailContent — the live-update toast", () => {
     expect(scrolled).toEqual(["card-section-relations"]);
   });
 
-  it("says nothing of an unchanged list, or of one that changed long after", async () => {
+  it("says nothing of an unchanged list, or of a change no live re-read's reload brought", async () => {
     relationsOnServer = [rel("r1")];
     renderHost();
     await watching();
     await changeAndPing({ ...card });
-    await advance(LIVE_LIST_WATCH_MS);
+    await advance(SETTLE_MS);
     expect(toast()).toBeNull();
-    expect(LIVE_LIST_WATCH_MS).toBe(5000);
+    // Long after (no own write active any more) a reload the section made by
+    // itself brings a different list: no live re-read started it.
+    relationsOnServer = [rel("r1"), rel("r2")];
+    fireEvent.click(screen.getByRole("button", { name: "delete relation" }));
+    await advance(OWN_WRITE_GRACE_MS + 1);
+    expect(toast()).toBeNull();
+  });
 
-    // A list that reloads after the window says nothing either.
+  it("still speaks for a live re-read's reload that lands late", async () => {
+    relationsOnServer = [rel("r1")];
+    renderHost();
+    await watching();
     let answer: (rows: Relation[]) => void = () => {};
     vi.mocked(api.get).mockImplementation((path: string) => {
-      if (path === "/cards/card-1") return Promise.resolve({ ...card }) as never;
-      return new Promise((r) => (answer = r)) as never;
+      if (path === "/relations?card_id=card-1") return new Promise((r) => (answer = r)) as never;
+      return serve(path) as never;
     });
     await changeAndPing({ ...card });
-    await advance(LIVE_LIST_WATCH_MS + 1);
+    await advance(SETTLE_MS + 1);
     await act(async () => answer([rel("r1"), rel("r2")]));
+    expect(message()).toBe("This card's relations were updated");
+  });
+
+  it("never announces the viewer's own relation delete after a save's follow-up re-read", async () => {
+    relationsOnServer = [rel("r1")];
+    renderHost();
+    await watching();
+    // Save Description: the host stores the PATCH result, the server pings.
+    await act(async () => saves.description({ description: "mine" }));
+    await changeAndPing(cardOnServer);
+    expect(cardReads()).toBe(1);
     expect(toast()).toBeNull();
+    // Within seconds the viewer deletes a relation; the section reloads.
+    relationsOnServer = [];
+    fireEvent.click(screen.getByRole("button", { name: "delete relation" }));
+    await advance(0);
+    // Its own ping re-reads and reloads the lists: still the viewer's own.
+    await changeAndPing(cardOnServer);
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+  });
+
+  it("does not announce the follow-up re-read of the viewer's own save, but a later change", async () => {
+    relationsOnServer = [rel("r1")];
+    renderHost();
+    await watching();
+    await act(async () => saves.description({ description: "mine" }));
+    // Someone else's relation arrives with the save's own ping: inside the
+    // grace window it is the viewer's re-read, and nothing is said.
+    relationsOnServer = [rel("r1"), rel("r2")];
+    await changeAndPing(cardOnServer);
+    expect(toast()).toBeNull();
+    // Once the window has passed, another change is announced again.
+    await advance(OWN_WRITE_GRACE_MS + 1);
+    relationsOnServer = [rel("r1"), rel("r2"), rel("r3")];
+    await changeAndPing({ ...cardOnServer });
+    expect(message()).toBe("This card's relations were updated");
+  });
+
+  it("keeps a relation edited in place as the baseline, never as someone else's change", async () => {
+    relationsOnServer = [rel("r1")];
+    renderHost();
+    await watching();
+    // The viewer edits the relation's description in place, long ago.
+    fireEvent.click(screen.getByRole("button", { name: "edit relation in place" }));
+    relationsOnServer = [{ ...rel("r1"), description: "edited" } as Relation];
+    await advance(OWN_WRITE_GRACE_MS + 1);
+    // A later live re-read reloads the list: it is what the viewer sees.
+    await changeAndPing({ ...card });
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+  });
+
+  it("names the hierarchy or the lineage when that is the list that changed", async () => {
+    renderHost();
+    await watching();
+    childrenOnServer = [{ id: "k1", name: "Kid" }];
+    await changeAndPing({ ...card });
+    expect(message()).toBe("This card's hierarchy was updated");
+    fireEvent.click(within(toast()!).getByRole("button", { name: "Show" }));
+    expect(screen.getByTestId("hierarchy").getAttribute("data-expand")).toBe("-1");
+
+    lineageOnServer = [rel("s1")];
+    await changeAndPing({ ...card });
+    expect(message()).toBe("This card's lineage was updated");
+  });
+
+  it("names every list that changed in one re-read", async () => {
+    renderHost();
+    await watching();
+    childrenOnServer = [{ id: "k1", name: "Kid" }];
+    lineageOnServer = [rel("s1")];
+    relationsOnServer = [rel("r1")];
+    await changeAndPing({ ...card });
+    expect(screen.getAllByTestId("live-update-toast")).toHaveLength(1);
+    expect(message()).toBe("This card's Hierarchy, Lineage, and Relations were updated");
+  });
+
+  it("closes on Escape only from its own close button, not from the page", async () => {
+    renderHost();
+    await watching();
+    await changeAndPing(byJane);
+    await advance(10);
+    // Escape closing a popover elsewhere reaches the document.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await advance(0);
+    expect(message()).toBe("Jane Doe updated Lifecycle and Cost & Ownership");
+  });
+
+  it("stores the card even when the toast cannot be worded", async () => {
+    toastFailure.armed = true;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    renderHost();
+    await watching();
+    await changeAndPing(byJane);
+    expect(cardReads()).toBe(1);
+    // The card on screen is the new one, with no toast and no console noise.
+    expect(toast()).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+    // Stored, so the read is not taken for a failure and retried.
+    await advance(10_000);
+    expect(cardReads()).toBe(1);
+    toastFailure.armed = false;
+    await changeAndPing({
+      ...byJane,
+      name: "Renamed",
+      updated_at: "2026-11-01T10:09:00Z",
+    } as Card);
+    expect(message()).toBe("Jane Doe updated Name");
+    errors.mockRestore();
   });
 
   it("names the changed area, not the relations, when the card itself changed too", async () => {
@@ -532,7 +762,7 @@ describe("CardDetailContent — the live-update toast", () => {
     relationsOnServer = [rel("r9")];
     await changeAndPing(byJane);
     expect(message()).toBe("Jane Doe updated Lifecycle and Cost & Ownership");
-    await advance(LIVE_LIST_WATCH_MS);
+    await advance(SETTLE_MS);
     expect(screen.getAllByTestId("live-update-toast")).toHaveLength(1);
     expect(message()).toBe("Jane Doe updated Lifecycle and Cost & Ownership");
   });

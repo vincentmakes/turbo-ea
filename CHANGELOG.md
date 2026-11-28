@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [2.225.0] - 2026-11-28
 
 ### Added
-- When another user, an integration or an automation changes a card you have open, a short message now says who changed what, with a Show button that jumps to it.
+- When another user, an integration or an automation changes a card you have open, a short message now says what changed — and who, when it can tell — with a Show button that jumps to it.
 
 ## [2.224.0] - 2026-11-28
 

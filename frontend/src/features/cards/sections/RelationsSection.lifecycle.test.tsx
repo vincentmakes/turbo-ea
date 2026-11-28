@@ -65,6 +65,7 @@ vi.mock("react-router", async () => {
 
 import { api } from "@/api/client";
 import type { Relation } from "@/types";
+import { LiveListChangeContext, relationListSignature } from "@/features/cards/liveListChange";
 import RelationsSection from "./RelationsSection";
 
 const FS = "app-1";
@@ -435,5 +436,34 @@ describe("counts and the mandatory hint read relations in effect", () => {
     await screen.findByText("Finance");
     const summary = screen.getByText("Relations").parentElement as HTMLElement;
     expect(within(summary).getByText("2")).toBeInTheDocument();
+  });
+});
+
+describe("what the section reports to the card page's live-update toast", () => {
+  it("reports the reload its refresh key started with that key, and an in-place edit untriggered", async () => {
+    const report = vi.fn();
+    const row = relation("1", "Finance");
+    mockRows([row]);
+    vi.mocked(api.patch).mockResolvedValue({ ...row, lifecycle: { active: FUTURE } } as never);
+    render(
+      <LiveListChangeContext.Provider value={report}>
+        <RelationsSection fsId={FS} cardTypeKey="Application" initialExpanded refreshKey={7} />
+      </LiveListChangeContext.Provider>,
+    );
+    await screen.findByText("Finance");
+    expect(report).toHaveBeenCalledWith("relations", relationListSignature([row]), 7);
+
+    report.mockClear();
+    await userEvent.click(
+      within(rowOf("Finance")).getByRole("button", { name: "Set relation dates" }),
+    );
+    const popover = await screen.findByRole("presentation");
+    fireEvent.change(within(popover).getByLabelText("Active"), { target: { value: FUTURE } });
+    await userEvent.click(within(popover).getByRole("button", { name: "Save" }));
+    // The list now on screen is the page's new baseline — with no trigger, so
+    // it can never be announced as somebody else's change.
+    const edited = relationListSignature([{ ...row, lifecycle: { active: FUTURE } }]);
+    await waitFor(() => expect(report).toHaveBeenCalledWith("relations", edited));
+    expect(report.mock.calls.every(([, , trigger]) => trigger === undefined)).toBe(true);
   });
 });

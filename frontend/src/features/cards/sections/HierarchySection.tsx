@@ -284,7 +284,9 @@ function HierarchySection({
   const hierarchyRequest = useLatestRequest();
   // What the tree now shows, for the card page's live-update toast.
   const reportList = useReportLiveList();
-  const loadHierarchy = useCallback(() => {
+  // `trigger`: the refresh key this load was started for — only the refresh
+  // effect passes one (a button's click event is not a key).
+  const loadHierarchy = useCallback((trigger?: unknown) => {
     void hierarchyRequest.run(async ({ signal, isCurrent }) => {
       try {
         // Stryker disable next-line ObjectLiteral: the signal only cancels the request on the wire; the stale-reply guard, which is what the tests pin, is isCurrent()
@@ -292,7 +294,11 @@ function HierarchySection({
         if (!isCurrent()) return;
         setHierarchy(h);
         setLoadError("");
-        reportList("hierarchy", hierarchyChildrenSignature(h));
+        reportList(
+          "hierarchy",
+          hierarchyChildrenSignature(h),
+          typeof trigger === "number" ? trigger : undefined,
+        );
       } catch (err: unknown) {
         if (!isCurrent()) return;
         setLoadError(err instanceof Error ? err.message : t("common:errors.generic"));
@@ -302,7 +308,7 @@ function HierarchySection({
 
   // Also on `refreshKey`: a live update of the card reloads it.
   useEffect(() => {
-    loadHierarchy();
+    loadHierarchy(refreshKey);
   }, [loadHierarchy, refreshKey]);
 
   // Parent picker excludes self + existing children; child picker excludes self + ancestors.

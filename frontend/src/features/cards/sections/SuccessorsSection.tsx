@@ -83,7 +83,9 @@ function SuccessorsSection({
   const listRequest = useLatestRequest();
   // What the lineage now shows, for the card page's live-update toast.
   const reportList = useReportLiveList();
-  const loadRelations = useCallback(() => {
+  // `trigger`: the refresh key this load was started for — only the refresh
+  // effect passes one.
+  const loadRelations = useCallback((trigger?: unknown) => {
     // Nothing is rendered without the relation type, and it may yet arrive
     // with the metamodel: the lineage is still to be loaded then.
     if (!successorRT) return;
@@ -97,7 +99,11 @@ function SuccessorsSection({
         if (!isCurrent()) return;
         setRelations(rels);
         setLoadError("");
-        reportList("successors", relationListSignature(rels));
+        reportList(
+          "successors",
+          relationListSignature(rels),
+          typeof trigger === "number" ? trigger : undefined,
+        );
       } catch (err) {
         if (!isCurrent() || isAbortError(err)) return;
         setLoadError(err instanceof Error ? err.message : t("common:errors.generic"));
@@ -109,7 +115,7 @@ function SuccessorsSection({
 
   // Also on `refreshKey`: a live update of the card reloads it.
   useEffect(() => {
-    loadRelations();
+    loadRelations(refreshKey);
   }, [loadRelations, refreshKey]);
 
   // Exclude self and already-related cards from the picker.

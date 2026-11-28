@@ -35,7 +35,6 @@ import { useCardTabActivity } from "@/hooks/useCardTabActivity";
 import { api } from "@/api/client";
 import { useLiveCardUpdates } from "@/features/cards/useLiveCardUpdates";
 import { OwnCardWriteContext, type TrackOwnCardWrite } from "@/features/cards/ownCardWrite";
-import { isLiveCardUpdate } from "@/features/cards/gamification/useScoreGain";
 import {
   formatAreaList,
   liveChangeAreas,
@@ -102,7 +101,11 @@ import type {
   CardEffectivePermissions,
   Risk,
   TurboLensComplianceFinding,
+  LiveCardReread,
   LiveCardUpdates,
+  LiveChangeView,
+  LiveListKey,
+  ReportLiveList,
 } from "@/types";
 
 interface Props {
@@ -163,6 +166,18 @@ const LIST_ANCHORS: Record<LiveListKey, string> = {
   relations: sectionAnchor("relations"),
   hierarchy: sectionAnchor("hierarchy"),
   successors: sectionAnchor("successors"),
+};
+
+/** The toast for one changed list, and each list's title for several. */
+const LIST_MESSAGES: Record<LiveListKey, string> = {
+  relations: "liveUpdate.relationsOnly",
+  hierarchy: "liveUpdate.hierarchyOnly",
+  successors: "liveUpdate.lineageOnly",
+};
+const LIST_TITLES: Record<LiveListKey, string> = {
+  relations: "relations.title",
+  hierarchy: "hierarchy.title",
+  successors: "successors.title",
 };
 
 interface LiveToast {
@@ -440,15 +455,17 @@ export default function CardDetailContent({
   // naming who changed which areas, with a Show action that jumps there. The
   // areas are the card before and after, compared over what the viewer sees
   // (`liveChangeAreas`); when the card object shows no change, the lists that
-  // hang off it — reloaded below anyway — are compared as their sections load
-  // them (`LiveListChangeContext`), and a difference is reported generically.
-  // Only a re-read `useLiveCardUpdates` marks as somebody else's
-  // (`isLiveCardUpdate`) can raise it: one that counts as the viewer's own —
-  // a write of theirs out, or inside the grace window — stays quiet, even when
-  // it also brings a change in an area they did not just write. Telling the
-  // two apart would need the server to say what changed, which the ping
-  // deliberately does not; a toast crediting someone else with the viewer's
-  // own save would be worse than one that stays away.
+  // hang off it are compared as the reload THIS re-read started brings them
+  // (`LiveListChangeContext`: the section passes back the refresh key its load
+  // was started for), and a difference is reported per list. Nothing is said
+  // for a re-read that counts as the viewer's own (`LiveCardReread.own`: a
+  // write of theirs out or inside the grace window, a host save included) —
+  // even when it also brings a change in an area they did not just write:
+  // telling the two apart would need the server to say what changed, which the
+  // ping deliberately does not, and a toast crediting someone else with the
+  // viewer's own save would be worse than one that stays away. Who made it is
+  // named only for a re-read that answers a ping promptly, nothing held: one
+  // that waited, or a catch-up, may cover several writers.
   const rl = useResolveLabel();
   const liveView: LiveChangeView = {
     sectionOrder,
@@ -486,63 +503,105 @@ export default function CardDetailContent({
     toastNonceRef.current += 1;
     setLiveToast({ message, anchor, nonce: toastNonceRef.current });
   }, []);
-  /** Until when a reloaded list that differs is reported, or `null`. */
-  const listWatchUntilRef = useRef<number | null>(null);
+  /** Whether the Card tab (where the lists render) is on screen. */
+  const cardTabShownRef = useRef(true);
+  /** The re-read just applied asks its list reloads to be compared. */
+  const armListWatchRef = useRef(false);
+  /** The refresh key, per list, of the reload a live re-read started that is
+   *  still to report, and the lists it found changed so far. */
+  const listWatchRef = useRef<{
+    tokens: Partial<Record<LiveListKey, number>>;
+    changed: LiveListKey[];
+  } | null>(null);
   const listSignaturesRef = useRef<Map<LiveListKey, string>>(new Map());
+  // The live-update handle, read by `reportLiveList` (declared before it).
+  const liveRef = useRef<LiveCardUpdates | null>(null);
   useEffect(() => {
     listSignaturesRef.current = new Map();
-    listWatchUntilRef.current = null;
+    listWatchRef.current = null;
+    armListWatchRef.current = false;
     setLiveToast(null);
   }, [card.id]);
   const onLiveCardUpdate = useCallback(
-    (next: Card) => {
-      listWatchUntilRef.current = null;
-      if (isLiveCardUpdate(next)) {
-        const before = shownCardRef.current;
+    (next: Card, reread: LiveCardReread) => {
+      const before = shownCardRef.current;
+      armListWatchRef.current = false;
+      // The card first: whatever the toast does, the page shows the new card.
+      onCardUpdateRef.current(next);
+      if (reread.own) return;
+      try {
         const areas = liveChangeAreas(before, next, liveViewRef.current);
         if (areas.length === 0) {
-          listWatchUntilRef.current = Date.now() + LIVE_LIST_WATCH_MS;
-        } else {
-          const list = formatAreaList(
-            areas.map((a) => a.label),
-            i18n.language,
-            (count) => t("liveUpdate.more", { count }),
-          );
-          const subject = liveChangeSubject(before, next, {
-            api: t("liveUpdate.subject.api"),
-            mcp: t("liveUpdate.subject.mcp"),
-            ext: t("liveUpdate.subject.ext"),
-            system: t("liveUpdate.subject.system"),
-          });
-          showLiveToast(
-            subject
-              ? t("liveUpdate.bySubject", { name: subject, areas: list })
-              : t("liveUpdate.noSubject", { count: areas.length, areas: list }),
-            areas.find((a) => a.anchor !== null)?.anchor ?? null,
-          );
+          armListWatchRef.current = cardTabShownRef.current;
+          return;
         }
+        const list = formatAreaList(
+          areas.map((a) => a.label),
+          i18n.language,
+          (count) => t("liveUpdate.more", { count }),
+        );
+        const attributable = reread.trigger === "ping" && !reread.held;
+        const subject = attributable
+          ? liveChangeSubject(before, next, {
+              api: t("liveUpdate.subject.api"),
+              mcp: t("liveUpdate.subject.mcp"),
+              ext: t("liveUpdate.subject.ext"),
+              system: t("liveUpdate.subject.system"),
+            })
+          : null;
+        showLiveToast(
+          subject
+            ? t("liveUpdate.bySubject", { name: subject, areas: list })
+            : t("liveUpdate.noSubject", { count: areas.length, areas: list }),
+          areas.find((a) => a.anchor !== null)?.anchor ?? null,
+        );
+      } catch {
+        // A toast that cannot be worded is left out; the card is stored.
       }
-      onCardUpdateRef.current(next);
     },
     [i18n.language, t, showLiveToast],
   );
+  const onLiveReloaded = useCallback(() => {
+    setRelLifecycleRefresh((n) => n + 1);
+    const keys = bumpListRefresh(LIVE_LISTS);
+    listWatchRef.current = armListWatchRef.current
+      ? { tokens: { ...keys }, changed: [] }
+      : null;
+    armListWatchRef.current = false;
+  }, [bumpListRefresh]);
   const reportLiveList = useCallback<ReportLiveList>(
-    (key, signature) => {
+    (key, signature, trigger) => {
       const before = listSignaturesRef.current.get(key);
       listSignaturesRef.current.set(key, signature);
+      const watch = listWatchRef.current;
+      // Only the reload a live re-read started speaks, and only once.
+      if (!watch || trigger === undefined || watch.tokens[key] !== trigger) return;
+      delete watch.tokens[key];
       // The first load is the starting point, never a change.
       if (before === undefined || before === signature) return;
-      const until = listWatchUntilRef.current;
-      if (until === null || Date.now() > until) return;
-      listWatchUntilRef.current = null;
-      showLiveToast(t("liveUpdate.relationsOnly"), LIST_ANCHORS[key]);
+      // A write of the viewer's own is out or just landed: theirs, not news.
+      if (liveRef.current?.isOwnWriteActive()) return;
+      if (!watch.changed.includes(key)) watch.changed.push(key);
+      const changed = LIVE_LISTS.filter((k) => watch.changed.includes(k));
+      const message =
+        changed.length === 1
+          ? t(LIST_MESSAGES[changed[0]])
+          : t("liveUpdate.listsUpdated", {
+              lists: formatAreaList(
+                changed.map((k) => t(LIST_TITLES[k])),
+                i18n.language,
+                (count) => t("liveUpdate.more", { count }),
+              ),
+            });
+      showLiveToast(message, LIST_ANCHORS[changed[0]]);
     },
-    [t, showLiveToast],
+    [t, i18n.language, showLiveToast],
   );
   const closeLiveToast = useCallback(
     (_event?: unknown, reason?: SnackbarCloseReason) => {
-      // A click elsewhere on the page is not a dismissal.
-      if (reason === "clickaway") return;
+      // Only its own timer closes it (and the Close / Show buttons): a click
+      // elsewhere, or Escape closing a popover, is not a dismissal.
+      if (reason !== undefined && reason !== "timeout") return;
       setLiveToast(null);
     },
     [],
@@ -574,14 +633,12 @@ export default function CardDetailContent({
     card.id,
     onLiveCardUpdate,
     pauseLiveUpdates,
-    () => {
-      bumpRelRefresh();
-      setRelLifecycleRefresh((n) => n + 1);
-      setHierarchyRefresh((n) => n + 1);
-      setSuccessorsRefresh((n) => n + 1);
-    },
+    onLiveReloaded,
     (anchor) => onSaveOriginRef.current?.(anchor),
   );
+  useEffect(() => {
+    liveRef.current = live;
+  }, [live]);
   const { ownWrite, trackOwnWrite } = live;
   useEffect(() => {
     if (!liveUpdatesRef) return;
@@ -664,7 +721,7 @@ export default function CardDetailContent({
   const onRelationLifecyclesChange = useCallback(() => {
     bumpRelRefresh();
     void refreshLifecycleCard();
-  }, [refreshLifecycleCard]);
+  }, [bumpRelRefresh, refreshLifecycleCard]);
 
   // Track which sections have unsaved edits so the page can warn on navigation
   // (#843). Each editable section reports its dirty state under a stable key;
@@ -901,6 +958,9 @@ export default function CardDetailContent({
     ...tabKeys,
     ...extensionTabs.map((x) => x.value),
   ]);
+  useEffect(() => {
+    cardTabShownRef.current = tab === "card";
+  }, [tab]);
 
   const { hasUpdates, noteVisit } = useCardTabActivity(card.id, user?.id);
 

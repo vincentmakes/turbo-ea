@@ -100,12 +100,20 @@ describe("normalizeValue / sameValue", () => {
     expect(valueSignature(null)).toBe("");
   });
 
-  it("ignores key order and numeric formatting, but not array order or text", () => {
+  it("ignores key order, and numeric formatting for a number, but not array order or text", () => {
     expect(sameValue({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true);
-    expect(sameValue("10", 10)).toBe(true);
-    expect(sameValue("10.50", 10.5)).toBe(true);
-    expect(sameValue("-3", -3)).toBe(true);
-    expect(sameValue("10", 11)).toBe(false);
+    expect(sameValue("10", 10, true)).toBe(true);
+    expect(sameValue("10.50", 10.5, true)).toBe(true);
+    expect(sameValue("-3", -3, true)).toBe(true);
+    expect(sameValue(["1"], [1], true)).toBe(true);
+    expect(sameValue("10", 11, true)).toBe(false);
+    expect(sameValue("10a", 10, true)).toBe(false);
+    // Text is compared verbatim: a numeric-looking string is still text.
+    expect(sameValue("10", 10)).toBe(false);
+    expect(sameValue("2.1", "2.10")).toBe(false);
+    expect(sameValue("007", "7")).toBe(false);
+    expect(normalizeValue("007")).toBe("007");
+    expect(normalizeValue("007", true)).toBe(7);
     expect(sameValue([1, 2], [2, 1])).toBe(false);
     expect(sameValue("abc", "abd")).toBe(false);
     expect(sameValue("10a", 10)).toBe(false);
@@ -115,6 +123,47 @@ describe("normalizeValue / sameValue", () => {
 });
 
 describe("liveChangeAreas", () => {
+  it("compares a text field verbatim and a number, cost or percentage field as a number", () => {
+    const v = view({
+      customSections: [
+        {
+          section: "Figures",
+          fields: [
+            { key: "code", label: "Code", type: "text" },
+            { key: "n", label: "N", type: "number" },
+            { key: "share", label: "Share", type: "percentage" },
+            { key: "price", label: "Price", type: "cost" },
+          ],
+        } as SectionDef,
+      ],
+      sectionOrder: ["custom:0"],
+    });
+    const before = changed({ attributes: { code: "2.1", n: 10, share: 5, price: 100 } });
+    expect(
+      keys(before, changed({ attributes: { code: "2.1", n: "10.0", share: "5", price: "100" } }), v),
+    ).toEqual([]);
+    expect(
+      keys(before, changed({ attributes: { code: "2.10", n: 10, share: 5, price: 100 } }), v),
+    ).toEqual(["custom:Figures"]);
+    expect(keys(changed({ name: "007" }), changed({ name: "7" }), v)).toEqual(["name"]);
+  });
+
+  it("tolerates malformed schema entries", () => {
+    const v = view({
+      customSections: [
+        { section: "No fields" } as unknown as SectionDef,
+        null as unknown as SectionDef,
+        { section: "Odd", fields: "x" } as unknown as SectionDef,
+        "nope" as unknown as SectionDef,
+        TECH,
+      ],
+      sectionOrder: ["custom:0", "custom:1", "custom:2", "custom:3", "custom:4", "description"],
+      descriptionFields: undefined as unknown as SectionDef["fields"],
+    });
+    expect(keys(base, attrs({ stack: "Go" }), v)).toEqual(["custom:Technology"]);
+    expect(keys(base, changed({ description: "new" }), v)).toEqual(["description"]);
+  });
+
   it("finds nothing in an identical card or one that differs only in empty values", () => {
     expect(keys(base, { ...base })).toEqual([]);
     const blanked = changed({

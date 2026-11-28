@@ -26,7 +26,7 @@ vi.mock("@/hooks/useCardWatch", () => ({ useCardWatch: vi.fn() }));
 import { ApiError, api } from "@/api/client";
 import { isLiveCardUpdate } from "@/features/cards/gamification/useScoreGain";
 import { useCardWatch } from "@/hooks/useCardWatch";
-import type { Card } from "@/types";
+import type { Card, CardWatchReason, LiveCardReread } from "@/types";
 import {
   LIVE_DEBOUNCE_MS,
   LIVE_MAX_WAIT_MS,
@@ -44,7 +44,7 @@ const CARD_B = "card-b";
 interface Props {
   cardId: string;
   paused: boolean;
-  onCardUpdate: (card: Card) => void;
+  onCardUpdate: (card: Card, reread: LiveCardReread) => void;
   onReloaded: () => void;
   onOwnOrigin?: (anchor: string) => void;
 }
@@ -73,6 +73,11 @@ function setup(over: Partial<Props> = {}) {
 const ping = () =>
   act(() => {
     watch.mock.calls.at(-1)![1]();
+  });
+/** A ping with the reason `useCardWatch` gives it. */
+const pingFor = (reason: CardWatchReason) =>
+  act(() => {
+    watch.mock.calls.at(-1)![1](reason);
   });
 const watchedId = () => watch.mock.calls.at(-1)![0];
 
@@ -677,5 +682,169 @@ describe("a different card", () => {
     act(() => result.current.supersede());
     await tick(LIVE_DEBOUNCE_MS);
     expect(paths()).toEqual([`/cards/${CARD_B}`, `/cards/${CARD_B}`]);
+  });
+});
+
+describe("what kind of re-read it was", () => {
+  /** What the last applied re-read reported. */
+  const lastReread = (props: Props) => vi.mocked(props.onCardUpdate).mock.calls.at(-1)![1];
+
+  it("a ping answered promptly with nothing held", async () => {
+    const { props } = setup();
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+  });
+
+  it("a catch-up, even when a ping joins it; the next re-read starts afresh", async () => {
+    const { props } = setup();
+    await pingFor("catchUp");
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(lastReread(props)).toEqual({ trigger: "catchUp", held: false, own: false });
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+  });
+
+  it("held by a pause, by editing, or by a hidden tab; the next prompt one is not", async () => {
+    const { props, rerender, result } = setup({ paused: true });
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    rerender({ paused: false });
+    await tick(0);
+    expect(lastReread(props).held).toBe(true);
+
+    act(() => result.current.editingCb("description")(true));
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    act(() => result.current.editingCb("description")(false));
+    await tick(0);
+    expect(vi.mocked(props.onCardUpdate)).toHaveBeenCalledTimes(2);
+    expect(lastReread(props).held).toBe(true);
+
+    setHidden(true);
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    setHidden(false);
+    await tick(0);
+    expect(lastReread(props).held).toBe(true);
+
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props).held).toBe(false);
+  });
+
+  it("dropped in flight by supersede", async () => {
+    const { props, result } = setup();
+    get.mockImplementationOnce(() => new Promise(() => {}) as never);
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    act(() => result.current.supersede());
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props).held).toBe(true);
+  });
+
+  it("after a series of retries that gave up: it also brings what that one missed", async () => {
+    const { props } = setup();
+    get.mockRejectedValue(new Error("boom"));
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    for (const delay of LIVE_RETRY_DELAYS_MS) await tick(delay);
+    answerFresh();
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(vi.mocked(props.onCardUpdate)).toHaveBeenCalledTimes(1);
+    expect(lastReread(props).held).toBe(true);
+  });
+
+  it("own after a host write: reported as own but still marked, and no origin", async () => {
+    const { props, result } = setup();
+    await act(async () => {
+      await result.current.ownWrite(async () => "saved");
+    });
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    const [applied, reread] = vi.mocked(props.onCardUpdate).mock.calls.at(-1)!;
+    expect(reread.own).toBe(true);
+    // The score still moves silently: the stored save already played it.
+    expect(isLiveCardUpdate(applied)).toBe(true);
+    expect(props.onOwnOrigin).not.toHaveBeenCalled();
+    // Past the grace window it is somebody else's again.
+    await tick(OWN_WRITE_GRACE_MS + 1);
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props).own).toBe(false);
+  });
+
+  it("a failed host write counts for nothing", async () => {
+    const { props, result } = setup();
+    await act(async () => {
+      await expect(
+        result.current.ownWrite(async () => {
+          throw new Error("refused");
+        }),
+      ).rejects.toThrow("refused");
+    });
+    expect(result.current.isOwnWriteActive()).toBe(false);
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props).own).toBe(false);
+  });
+
+  it("own after a section write, like its score", async () => {
+    const { props, result } = setup();
+    await act(async () => {
+      await result.current.trackOwnWrite(async () => "ok", "card-section-tags");
+    });
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props).own).toBe(true);
+  });
+});
+
+describe("isOwnWriteActive", () => {
+  it("is true while a section or host write is out and for the grace window after", async () => {
+    const { result } = setup();
+    expect(result.current.isOwnWriteActive()).toBe(false);
+    const section = deferred<void>();
+    let sectionDone!: Promise<void>;
+    act(() => {
+      sectionDone = result.current.trackOwnWrite(() => section.promise);
+    });
+    expect(result.current.isOwnWriteActive()).toBe(true);
+    await act(async () => {
+      section.resolve();
+      await sectionDone;
+    });
+    await tick(OWN_WRITE_GRACE_MS);
+    expect(result.current.isOwnWriteActive()).toBe(true);
+    await tick(1);
+    expect(result.current.isOwnWriteActive()).toBe(false);
+
+    const host = deferred<void>();
+    let hostDone!: Promise<void>;
+    act(() => {
+      hostDone = result.current.ownWrite(() => host.promise);
+    });
+    expect(result.current.isOwnWriteActive()).toBe(true);
+    await act(async () => {
+      host.resolve();
+      await hostDone;
+    });
+    await tick(OWN_WRITE_GRACE_MS);
+    expect(result.current.isOwnWriteActive()).toBe(true);
+    await tick(1);
+    expect(result.current.isOwnWriteActive()).toBe(false);
+  });
+
+  it("forgets the previous card's writes", async () => {
+    const { result, rerender } = setup();
+    await act(async () => {
+      await result.current.ownWrite(async () => "saved");
+    });
+    rerender({ cardId: CARD_B });
+    expect(result.current.isOwnWriteActive()).toBe(false);
   });
 });
