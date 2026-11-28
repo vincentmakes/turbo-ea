@@ -256,6 +256,24 @@ describe("useEventStream", () => {
       expect(getLastStreamHello()).toBeNull();
     });
 
+    it("ignores a stream id on any other event, and an empty one on a hello", () => {
+      setAuthenticated(true);
+      renderHook(() => useEventStream(vi.fn()));
+      esInstances[0].onmessage!({ data: JSON.stringify({ event: "card.updated", stream_id: "s-x" }) });
+      expect(getLastStreamHello()).toBeNull();
+      esInstances[0].onmessage!({ data: JSON.stringify({ event: "event.stream.hello", stream_id: "" }) });
+      expect(getLastStreamHello()).toBeNull();
+    });
+
+    it.each([0, -5, "soon"])("falls back to the default lifetime for a ttl of %s", (ttl) => {
+      setAuthenticated(true);
+      renderHook(() => useEventStream(vi.fn()));
+      esInstances[0].onmessage!({
+        data: JSON.stringify({ event: "event.stream.hello", stream_id: "s-1", watch_ttl_seconds: ttl }),
+      });
+      expect(getLastStreamHello()).toMatchObject({ streamId: "s-1", watchTtlSeconds: 300 });
+    });
+
     it("ignores a hello without a stream id", () => {
       setAuthenticated(true);
       renderHook(() => useEventStream(vi.fn()));
@@ -427,10 +445,15 @@ describe("useEventStream", () => {
       const first = renderHook(() => useEventStream(vi.fn(), onReconnect));
       esInstances[0].onopen!();
       giveUp();
+      expect(vi.getTimerCount()).toBe(1);
+      // Logout with the consumers still mounted (they unmount afterwards).
       stopEventStream();
-      first.unmount();
+      expect(vi.getTimerCount()).toBe(0);
       vi.advanceTimersByTime(10 * STREAM_RETRY_INTERVAL_MS);
+      // Nor does the tab becoming visible bring it back.
+      document.dispatchEvent(new Event("visibilitychange"));
       expect(MockEventSource).toHaveBeenCalledTimes(1);
+      first.unmount();
 
       renderHook(() => useEventStream(vi.fn(), onReconnect));
       expect(MockEventSource).toHaveBeenCalledTimes(2);
@@ -438,8 +461,35 @@ describe("useEventStream", () => {
       expect(onReconnect).not.toHaveBeenCalled();
       // The ladder starts from its first step again.
       giveUp();
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(999);
+      expect(MockEventSource).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1);
       expect(MockEventSource).toHaveBeenCalledTimes(3);
+    });
+
+    it("a consumer mounting while a retry waits opens the stream at once and drops the retry", () => {
+      renderHook(() => useEventStream(vi.fn()));
+      giveUp();
+      renderHook(() => useEventStream(vi.fn()));
+      expect(MockEventSource).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(10 * STREAM_RETRY_INTERVAL_MS);
+      expect(MockEventSource).toHaveBeenCalledTimes(2);
+      expect(alive()).toHaveLength(1);
+    });
+
+    it("stops listening for visibility once the retry it waited for has run", () => {
+      renderHook(() => useEventStream(vi.fn()));
+      giveUp();
+      vi.advanceTimersByTime(1000);
+      expect(MockEventSource).toHaveBeenCalledTimes(2);
+      const remove = vi.spyOn(document, "removeEventListener");
+      stopEventStream();
+      expect(remove).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+      remove.mockRestore();
+      // With the stream stopped, a visibility change opens nothing.
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(MockEventSource).toHaveBeenCalledTimes(2);
     });
 
     it("cancels a waiting reconnect when the last consumer unmounts", () => {

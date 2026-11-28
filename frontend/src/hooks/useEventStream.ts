@@ -91,7 +91,7 @@ export const STREAM_RETRY_JITTER = 0.25;
 /** `EventSource.CLOSED`, spelled out so a stand-in without the static works too. */
 const READY_STATE_CLOSED = 2;
 
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryAttempt = 0;
 
 /** The wait before reconnect attempt `attempt` (0-based), jitter included. */
@@ -102,38 +102,33 @@ export function streamRetryDelay(attempt: number, hidden: boolean): number {
   return Math.round(base * (1 + (Math.random() * 2 - 1) * STREAM_RETRY_JITTER));
 }
 
+/** Drop a waiting reconnect. The visibility listener lives exactly as long as it. */
 function clearRetry(): void {
-  if (retryTimer !== null) {
-    clearTimeout(retryTimer);
-    retryTimer = null;
-  }
+  // A stale id (the timer already fired) is ignored by clearTimeout.
+  clearTimeout(retryTimer);
   document.removeEventListener("visibilitychange", onVisibilityChange);
 }
 
 /** A closed stream on a tab that becomes visible again is retried at once. */
 function onVisibilityChange(): void {
-  if (document.hidden || retryTimer === null) return;
-  clearRetry();
-  startStream();
+  if (!document.hidden) startStream();
 }
 
+/** Called only once the stream is closed, so no other retry is waiting. */
 function scheduleRetry(): void {
-  clearRetry();
   // Nobody listening (the last consumer unmounted): stay closed. The next
   // consumer to mount opens a fresh stream.
   if (reconnectListeners.size === 0) return;
   const delay = streamRetryDelay(retryAttempt, document.hidden);
   retryAttempt += 1;
-  retryTimer = setTimeout(() => {
-    retryTimer = null;
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-    startStream();
-  }, delay);
+  retryTimer = setTimeout(startStream, delay);
   document.addEventListener("visibilitychange", onVisibilityChange);
 }
 
 function startStream(): void {
   if (es) return;
+  // Opening now — whoever asked (a consumer mounting, the timer, the tab
+  // becoming visible) — supersedes a waiting retry.
   clearRetry();
   // Cookie is sent automatically for same-origin EventSource requests.
   const source = new EventSource(STREAM_URL);
