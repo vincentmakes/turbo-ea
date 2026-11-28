@@ -745,6 +745,24 @@ describe("what kind of re-read it was", () => {
     expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
   });
 
+  it("a catch-up raised while a read is out stays off that read after earlier ones were carried", async () => {
+    const { props } = setup();
+    // An earlier catch-up, carried by its read.
+    await pingFor("catchUp");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props)).toEqual({ trigger: "catchUp", held: false, own: false });
+    // Then a read goes out and the watch catches up again meanwhile.
+    const second = deferred<Card>();
+    get.mockImplementationOnce(() => second.promise as never);
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    await pingFor("catchUp");
+    await act(async () => second.resolve({ id: CARD_A, name: "early" } as Card));
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props)).toEqual({ trigger: "catchUp", held: false, own: false });
+  });
+
   it("a catch-up raised before a read and again while it is out labels both reads", async () => {
     const { props } = setup();
     await pingFor("catchUp");
