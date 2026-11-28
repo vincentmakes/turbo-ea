@@ -708,6 +708,83 @@ describe("what kind of re-read it was", () => {
     expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
   });
 
+  it("a catch-up or hold still to be carried on one card does not label the next card's read", async () => {
+    const { props, rerender } = setup({ paused: true });
+    // On card A: the watch caught up and its read waits on the pause.
+    await pingFor("catchUp");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(get).not.toHaveBeenCalled();
+    rerender({ cardId: CARD_B, paused: false });
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(paths()).toEqual([`/cards/${CARD_B}`]);
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+  });
+
+  it("a catch-up arriving while a read is out labels the read after it, not that one", async () => {
+    const { props } = setup();
+    const first = deferred<Card>();
+    get.mockImplementationOnce(() => first.promise as never);
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(get).toHaveBeenCalledTimes(1);
+    // The watch lapsed and was re-accepted while that GET was out.
+    await pingFor("catchUp");
+    await act(async () => first.resolve({ id: CARD_A, name: "early" } as Card));
+    // The read already out started before the catch-up: an ordinary ping.
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+    // The read the catch-up scheduled brings the missed writes: it is the
+    // catch-up, although a read was applied in between.
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(props.onCardUpdate)).toHaveBeenCalledTimes(2);
+    expect(lastReread(props)).toEqual({ trigger: "catchUp", held: false, own: false });
+    // Carried: the next ping is an ordinary one again.
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+  });
+
+  it("a catch-up raised before a read and again while it is out labels both reads", async () => {
+    const { props } = setup();
+    await pingFor("catchUp");
+    const first = deferred<Card>();
+    get.mockImplementationOnce(() => first.promise as never);
+    await tick(LIVE_DEBOUNCE_MS);
+    await pingFor("catchUp");
+    await act(async () => first.resolve({ id: CARD_A, name: "early" } as Card));
+    expect(lastReread(props)).toEqual({ trigger: "catchUp", held: false, own: false });
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(vi.mocked(props.onCardUpdate)).toHaveBeenCalledTimes(2);
+    expect(lastReread(props)).toEqual({ trigger: "catchUp", held: false, own: false });
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+  });
+
+  it("a hold raised while a read is out labels the read that runs after it, not that one", async () => {
+    const { props, result } = setup();
+    const first = deferred<Card>();
+    get.mockImplementationOnce(() => first.promise as never);
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    // A section edits; a ping's read is held; editing ends before the GET returns.
+    act(() => result.current.editingCb("description")(true));
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(get).toHaveBeenCalledTimes(1);
+    act(() => result.current.editingCb("description")(false));
+    await act(async () => first.resolve({ id: CARD_A, name: "early" } as Card));
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+    await tick(0);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(props.onCardUpdate)).toHaveBeenCalledTimes(2);
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: true, own: false });
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: false, own: false });
+  });
+
   it("held by a pause, by editing, or by a hidden tab; the next prompt one is not", async () => {
     const { props, rerender, result } = setup({ paused: true });
     await pingFor("ping");
@@ -734,6 +811,22 @@ describe("what kind of re-read it was", () => {
     await pingFor("ping");
     await tick(LIVE_DEBOUNCE_MS);
     expect(lastReread(props).held).toBe(false);
+  });
+
+  it("held when editing begins while the read is out: the read after it says so", async () => {
+    const { props, result } = setup();
+    const first = deferred<Card>();
+    get.mockImplementationOnce(() => first.promise as never);
+    await pingFor("ping");
+    await tick(LIVE_DEBOUNCE_MS);
+    act(() => result.current.editingCb("description")(true));
+    await act(async () => first.resolve({ id: CARD_A, name: "early" } as Card));
+    // Not applied over the open form.
+    expect(props.onCardUpdate).not.toHaveBeenCalled();
+    act(() => result.current.editingCb("description")(false));
+    await tick(0);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(lastReread(props)).toEqual({ trigger: "ping", held: true, own: false });
   });
 
   it("dropped in flight by supersede", async () => {

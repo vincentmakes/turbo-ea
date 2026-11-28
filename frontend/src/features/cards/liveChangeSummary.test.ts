@@ -207,6 +207,12 @@ describe("liveChangeAreas", () => {
     expect(keys(base, changed(patch))).toEqual([key]);
   });
 
+  it("counts one tag swapped for another", () => {
+    expect(keys(base, changed({ tags: [{ id: "t1", name: "A" }, { id: "t3", name: "C" }] } as Partial<Card>))).toEqual([
+      "tags",
+    ]);
+  });
+
   it("does not count tag order or a renamed tag", () => {
     expect(
       keys(
@@ -393,6 +399,23 @@ describe("list signatures", () => {
       relationListSignature([rel("b"), rel("a", { description: "", attributes: {} })] as never),
     );
     expect(relationListSignature([])).toBe("[]");
+  });
+  it("is the same list in every order of three", () => {
+    const [a, b, c] = [rel("a"), rel("b"), rel("c")];
+    const orders = [
+      [a, b, c],
+      [a, c, b],
+      [b, a, c],
+      [b, c, a],
+      [c, a, b],
+      [c, b, a],
+    ];
+    const relSigs = new Set(orders.map((o) => relationListSignature(o as never)));
+    expect(relSigs.size).toBe(1);
+    const h = (children: unknown[]) => ({ ancestors: [], children, level: 0 }) as never;
+    const kid = (id: string) => ({ id, name: id, type: "App" });
+    const kidOrders = orders.map((o) => o.map((r) => kid(r.id)));
+    expect(new Set(kidOrders.map((o) => hierarchyChildrenSignature(h(o)))).size).toBe(1);
   });
   it("differs on a new, removed or edited relation", () => {
     const one = relationListSignature([rel("a")] as never);

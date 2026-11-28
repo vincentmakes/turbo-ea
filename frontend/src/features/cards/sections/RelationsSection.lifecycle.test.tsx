@@ -440,6 +440,31 @@ describe("counts and the mandatory hint read relations in effect", () => {
 });
 
 describe("what the section reports to the card page's live-update toast", () => {
+  it("reports nothing before the first load, and a Retry untriggered", async () => {
+    const report = vi.fn();
+    const row = relation("1", "Finance");
+    let fail = true;
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (!url.startsWith("/relations")) return [] as never;
+      if (fail) throw new Error("down");
+      return [row] as never;
+    });
+    render(
+      <LiveListChangeContext.Provider value={report}>
+        <RelationsSection fsId={FS} cardTypeKey="Application" initialExpanded refreshKey={3} />
+      </LiveListChangeContext.Provider>,
+    );
+    const alert = await screen.findByRole("alert");
+    // No list has been shown yet: nothing to call a baseline.
+    expect(report).not.toHaveBeenCalled();
+    fail = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await screen.findByText("Finance");
+    // A click is not a refresh key.
+    expect(report).toHaveBeenCalledWith("relations", relationListSignature([row]), undefined);
+    expect(report.mock.calls.every(([, , trigger]) => trigger === undefined)).toBe(true);
+  });
+
   it("reports the reload its refresh key started with that key, and an in-place edit untriggered", async () => {
     const report = vi.fn();
     const row = relation("1", "Finance");

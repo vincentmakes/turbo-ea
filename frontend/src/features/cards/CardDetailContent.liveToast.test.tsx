@@ -235,7 +235,10 @@ const APP_TYPE = {
   fields_schema: [
     {
       section: "Cost & Ownership",
-      fields: [{ key: "owner", label: "Owner", type: "text" }],
+      fields: [
+        { key: "owner", label: "Owner", type: "text" },
+        { key: "budget", label: "Budget", type: "cost" },
+      ],
     },
   ],
   section_config: {},
@@ -334,6 +337,7 @@ function setHidden(hidden: boolean) {
 }
 
 const scrolled: string[] = [];
+const scrollOptions: unknown[] = [];
 
 async function serve(path: string): Promise<unknown> {
   if (path === "/cards/card-1") return { ...cardOnServer };
@@ -352,8 +356,10 @@ beforeEach(() => {
   relationWrite.resolve = null;
   toastFailure.armed = false;
   scrolled.length = 0;
-  Element.prototype.scrollIntoView = function (this: Element) {
+  scrollOptions.length = 0;
+  Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
     scrolled.push(this.id);
+    scrollOptions.push(options);
   };
   cardOnServer = card;
   relationsOnServer = [];
@@ -421,6 +427,17 @@ describe("CardDetailContent — the live-update toast", () => {
     expect(scrolled).toEqual([]);
     await advance(1);
     expect(scrolled).toEqual(["card-section-lifecycle"]);
+    expect(scrollOptions).toEqual([{ behavior: "smooth", block: "start" }]);
+  });
+
+  it("Show never scrolls once the page has gone", async () => {
+    const { unmount } = renderHost();
+    await watching();
+    await changeAndPing(byJane);
+    fireEvent.click(within(screen.getByTestId("live-update-toast")).getByRole("button", { name: "Show" }));
+    unmount();
+    await advance(1000);
+    expect(scrolled).toEqual([]);
   });
 
   it("closes from its close button", async () => {
@@ -694,6 +711,230 @@ describe("CardDetailContent — the live-update toast", () => {
     // A later live re-read reloads the list: it is what the viewer sees.
     await changeAndPing({ ...card });
     await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+  });
+
+  it("names the header areas and the hierarchy by their labels, and Show goes to the first with a place", async () => {
+    renderHost();
+    await watching();
+    await changeAndPing({
+      ...card,
+      subtype: "SaaS",
+      approval_status: "APPROVED",
+      parent_id: "p-1",
+      parent_label: "Parent",
+      updated_at: T1,
+      updated_by_name: "Jane Doe",
+    } as unknown as Card);
+    expect(message()).toBe("Jane Doe updated Subtype, Approval Status, and Hierarchy");
+    // Subtype and approval sit in the header; the hierarchy is where Show goes.
+    fireEvent.click(within(toast()!).getByRole("button", { name: "Show" }));
+    await advance(250);
+    expect(scrolled).toEqual(["card-section-hierarchy"]);
+  });
+
+  it("counts a cost field the viewer may see", async () => {
+    renderHost();
+    await watching();
+    await changeAndPing({
+      ...card,
+      attributes: { owner: "Ann", budget: 1000 },
+      updated_at: T1,
+      updated_by_name: "Jane Doe",
+    } as unknown as Card);
+    expect(message()).toBe("Jane Doe updated Cost & Ownership");
+  });
+
+  it("names the channel for an integration, an AI assistant and an automation", async () => {
+    renderHost();
+    await watching();
+    const via = [
+      ["api", "An integration"],
+      ["mcp", "An AI assistant"],
+      ["system", "An automation"],
+    ] as const;
+    for (const [i, [channel, words]] of via.entries()) {
+      await changeAndPing({
+        ...card,
+        tags: [{ id: `t${i}`, name: `Tag ${i}` }],
+        updated_at: `2026-11-01T11:0${i}:00Z`,
+        updated_by_name: null,
+        updated_via: channel,
+      } as unknown as Card);
+      expect(message()).toBe(`${words} updated Tags`);
+    }
+  });
+
+  it("drops the toast when the page moves to another card", async () => {
+    const view = render(
+      <MemoryRouter>
+        <CardDetailContent card={card} perms={perms} onCardUpdate={() => {}} showLdvSection={false} />
+      </MemoryRouter>,
+    );
+    await watching();
+    await changeAndPing(byJane);
+    expect(toast()).not.toBeNull();
+    view.rerender(
+      <MemoryRouter>
+        <CardDetailContent
+          card={{ ...card, id: "card-2" } as Card}
+          perms={perms}
+          onCardUpdate={() => {}}
+          showLdvSection={false}
+        />
+      </MemoryRouter>,
+    );
+    expect(toast()).toBeNull();
+  });
+
+  it("compares no list for a re-read applied while another tab is open", async () => {
+    relationsOnServer = [rel("r1")];
+    renderHost();
+    await watching();
+    fireEvent.click(screen.getByRole("tab", { name: "History" }));
+    // Someone adds a relation; the re-read lands while History is open.
+    relationsOnServer = [rel("r1"), rel("r2")];
+    await changeAndPing({ ...card });
+    expect(cardReads()).toBe(1);
+    // Back on the Card tab the sections load what is there now: a baseline.
+    fireEvent.click(screen.getByRole("tab", { name: "Card" }));
+    await advance(SETTLE_MS);
+    expect(screen.getByTestId("relations")).toBeInTheDocument();
+    expect(toast()).toBeNull();
+  });
+
+  it("warns of empty mandatory fields above the sections, and only then", async () => {
+    const required = {
+      ...APP_TYPE,
+      fields_schema: [
+        {
+          section: "Cost & Ownership",
+          fields: [
+            { key: "owner", label: "Owner", type: "text", required: true },
+            { key: "steward", label: "Steward", type: "text", required: true },
+          ],
+        },
+      ],
+    };
+    vi.mocked(useMetamodel).mockReturnValue({
+      types: [required],
+      relationTypes: [],
+      loading: false,
+      getType: (k: string) => (k === "Application" ? required : undefined),
+      getRelationsForType: () => [],
+      invalidateCache: vi.fn(),
+    } as unknown as ReturnType<typeof useMetamodel>);
+    const view = renderHost({ ...card, attributes: {} } as unknown as Card);
+    expect(
+      screen.getByText(
+        "Mandatory fields must be filled in: Owner, Steward. The data-quality score stays at 0 until they are.",
+      ),
+    ).toBeInTheDocument();
+    view.unmount();
+    renderHost({ ...card, attributes: { owner: "Ann", steward: "Sam" } } as unknown as Card);
+    expect(screen.queryByText(/Mandatory fields must be filled in/)).toBeNull();
+  });
+
+  /** Hold the next relation-list GETs until `answer` is called. */
+  function holdRelations() {
+    const held: ((rows: Relation[]) => void)[] = [];
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path === "/relations?card_id=card-1") return new Promise((r) => held.push(r)) as never;
+      return serve(path) as never;
+    });
+    return {
+      answer: (rows: Relation[]) => act(async () => held.shift()!(rows)),
+      release: () => vi.mocked(api.get).mockImplementation(serve),
+    };
+  }
+
+  it("a reload abandoned by leaving the Card tab never speaks, and its return is the baseline", async () => {
+    relationsOnServer = [rel("r1")];
+    renderHost();
+    await watching();
+    const relations = holdRelations();
+    await changeAndPing({ ...card });
+    // The viewer opens History before the re-read's relation reload replies.
+    fireEvent.click(screen.getByRole("tab", { name: "History" }));
+    expect(screen.queryByTestId("relations")).toBeNull();
+    await relations.answer([rel("r1"), rel("r2")]);
+    expect(toast()).toBeNull();
+    // Minutes later they come back: the remount loads with the same refresh key.
+    await advance(SETTLE_MS * 20);
+    relations.release();
+    relationsOnServer = [rel("r1"), rel("r2"), rel("r3")];
+    fireEvent.click(screen.getByRole("tab", { name: "Card" }));
+    await advance(0);
+    expect(screen.getByTestId("relations")).toBeInTheDocument();
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+    // What came back is the baseline: a re-read bringing the same list is quiet,
+    await changeAndPing({ ...card });
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+    // and one bringing a different list speaks.
+    relationsOnServer = [rel("r1")];
+    await changeAndPing({ ...card });
+    expect(message()).toBe("This card's relations were updated");
+  });
+
+  it("a report that supersedes the re-read's reload takes the list in silently", async () => {
+    relationsOnServer = [rel("r1")];
+    renderHost();
+    await watching();
+    const relations = holdRelations();
+    await changeAndPing({ ...card });
+    // The viewer edits a relation in place while that reload is out.
+    fireEvent.click(screen.getByRole("button", { name: "edit relation in place" }));
+    // The reload then brings someone else's relation: no toast (deliberate).
+    await relations.answer([rel("r1"), rel("r2")]);
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+    // It is the baseline now: the next re-read bringing the same list is quiet.
+    relations.release();
+    relationsOnServer = [rel("r1"), rel("r2")];
+    await changeAndPing({ ...card });
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+  });
+
+  it("a change landing while the viewer's own write is out is absorbed, unannounced", async () => {
+    relationsOnServer = [rel("r1")];
+    renderHost();
+    await watching();
+    const relations = holdRelations();
+    await changeAndPing({ ...card });
+    // The viewer starts a relation write after the re-read was applied.
+    fireEvent.click(screen.getByRole("button", { name: "pick relation" }));
+    await relations.answer([rel("r1"), rel("r2")]);
+    expect(toast()).toBeNull();
+    await act(async () => relationWrite.resolve!(undefined));
+    await advance(OWN_WRITE_GRACE_MS + 1);
+    // Taken into the baseline: the same list on the next re-read says nothing.
+    relations.release();
+    relationsOnServer = [rel("r1"), rel("r2")];
+    await changeAndPing({ ...card });
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+  });
+
+  it("a list whose re-read reload already reported does not speak again while another is due", async () => {
+    relationsOnServer = [rel("r1")];
+    childrenOnServer = [{ id: "c1", name: "Child" }];
+    let answerChildren: (h: unknown) => void = () => {};
+    renderHost();
+    await watching();
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path === "/cards/card-1/hierarchy") return new Promise((r) => (answerChildren = r)) as never;
+      return serve(path) as never;
+    });
+    await changeAndPing({ ...card });
+    // Relations replied (unchanged); the hierarchy reload is still out. An
+    // edit in place of a relation is not that re-read's reload.
+    fireEvent.click(screen.getByRole("button", { name: "edit relation in place" }));
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
+    await act(async () => answerChildren({ children: [{ id: "c1", name: "Child" }] }));
     expect(toast()).toBeNull();
   });
 

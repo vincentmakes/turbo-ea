@@ -23,6 +23,26 @@ interface OwnWrite {
   succeededAt: number | null;
 }
 
+/** A re-read label still to be carried: the stamps of the first and the
+ *  latest time it was raised. Stamps count from 1; 0 is "lowered". */
+interface LiveFlag {
+  first: number;
+  last: number;
+}
+const LOWERED: LiveFlag = { first: 0, last: 0 };
+
+/** Whether `flag` was raised before the read stamped `startedAt` began. */
+function raisedBefore(flag: LiveFlag, startedAt: number): boolean {
+  return flag.first > 0 && flag.first <= startedAt;
+}
+
+/** `flag` once the read stamped `startedAt` is applied: lowered, unless it
+ *  was raised again while that read was out (then it waits for the next). */
+function carried(flag: LiveFlag, startedAt: number): LiveFlag {
+  if (flag.last <= startedAt) return LOWERED;
+  return { first: flag.last, last: flag.last };
+}
+
 /** The most recent write of `writes` that is out or inside the grace window,
  *  if any; forgets the ones that left it. */
 function latestActive(writes: Set<OwnWrite>): OwnWrite | null {
@@ -66,7 +86,10 @@ function latestActive(writes: Set<OwnWrite>): OwnWrite | null {
  * Each applied re-read also says what kind it was (`LiveCardReread`): whether
  * it answers a catch-up of the watch, and whether it was held (or dropped, or
  * left after failed retries) on the way — either way it may cover several
- * writes, so the page names nobody for it.
+ * writes, so the page names nobody for it. The label belongs to the read that
+ * covers the gap: a catch-up (or hold) that arrives while a GET is already out
+ * neither labels that read nor is used up by it — it labels the read that
+ * runs after it, the one that brings what the flag stands for.
  *
  * Held — the read waits, and runs once the hold clears — while any section
  * reports edit mode, while `paused`, while an `ownWrite` is out, and while the
@@ -106,9 +129,19 @@ export function useLiveCardUpdates(
   const ownInFlightRef = useRef(0);
   /** Host writes (`ownWrite`) out, or succeeded within the grace window. */
   const hostWritesRef = useRef<Set<OwnWrite>>(new Set());
-  /** Since the last applied re-read: a catch-up came in / the read waited. */
-  const catchUpRef = useRef(false);
-  const heldRef = useRef(false);
+  /** Not yet carried by an applied re-read: a catch-up came in / a read
+   *  waited. Each flag keeps the `flagSeqRef` stamps of the first and the
+   *  latest time it was raised since a re-read last carried it. A re-read
+   *  carries only what was raised before it STARTED, and clears the flag only
+   *  when nothing raised it since: a GET already out when the watch caught up
+   *  (or a read was held) is not the read that covers that gap. */
+  const catchUpRef = useRef<LiveFlag>(LOWERED);
+  const heldRef = useRef<LiveFlag>(LOWERED);
+  const flagSeqRef = useRef(0);
+  const raise = (flag: { current: LiveFlag }) => {
+    flagSeqRef.current += 1;
+    flag.current = { first: flag.current.first || flagSeqRef.current, last: flagSeqRef.current };
+  };
   const [stoppedFor, setStoppedFor] = useState<string | null>(null);
 
   const held = () =>
@@ -136,11 +169,12 @@ export function useLiveCardUpdates(
     clearRetry();
     if (held()) {
       pendingRef.current = true;
-      heldRef.current = true;
+      raise(heldRef);
       return;
     }
     pendingRef.current = false;
     inFlightRef.current = true;
+    const startedAt = flagSeqRef.current;
     void request.run(async ({ signal, isCurrent }) => {
       try {
         const fresh = await api.get<Card>(`/cards/${cardId}`, { signal });
@@ -151,17 +185,19 @@ export function useLiveCardUpdates(
         // is and read again once editing ends.
         if (held()) {
           pendingRef.current = true;
-          heldRef.current = true;
+          raise(heldRef);
           return;
         }
         const own = currentOwnWrite();
+        // Labelled by what was raised before this read started; a flag raised
+        // while it was out stays raised for the read that follows.
         const reread: LiveCardReread = {
-          trigger: catchUpRef.current ? "catchUp" : "ping",
-          held: heldRef.current,
+          trigger: raisedBefore(catchUpRef.current, startedAt) ? "catchUp" : "ping",
+          held: raisedBefore(heldRef.current, startedAt),
           own: own !== null || latestActive(hostWritesRef.current) !== null,
         };
-        catchUpRef.current = false;
-        heldRef.current = false;
+        catchUpRef.current = carried(catchUpRef.current, startedAt);
+        heldRef.current = carried(heldRef.current, startedAt);
         if (own?.anchor) onOwnOriginRef.current?.(own.anchor);
         onCardUpdateRef.current(own ? fresh : markLiveCardUpdate(fresh), reread);
         onReloadedRef.current();
@@ -178,7 +214,7 @@ export function useLiveCardUpdates(
         if (attempt >= LIVE_RETRY_DELAYS_MS.length) {
           retryAttemptRef.current = 0;
           // The next re-read also brings what this one missed.
-          heldRef.current = true;
+          raise(heldRef);
           return;
         }
         retryAttemptRef.current = attempt + 1;
@@ -209,7 +245,7 @@ export function useLiveCardUpdates(
   );
 
   const onPing = useCallback((reason: CardWatchReason) => {
-    if (reason === "catchUp") catchUpRef.current = true;
+    if (reason === "catchUp") raise(catchUpRef);
     // A new change: a retry series still waiting starts over from this ping.
     retryAttemptRef.current = 0;
     schedule(LIVE_DEBOUNCE_MS);
@@ -250,8 +286,8 @@ export function useLiveCardUpdates(
       // A write still out for the previous card settles into the old set.
       ownWritesRef.current = new Set();
       hostWritesRef.current = new Set();
-      catchUpRef.current = false;
-      heldRef.current = false;
+      catchUpRef.current = LOWERED;
+      heldRef.current = LOWERED;
       request.cancel();
     },
     [cardId, request],
@@ -262,7 +298,7 @@ export function useLiveCardUpdates(
     request.cancel();
     inFlightRef.current = false;
     pendingRef.current = true;
-    heldRef.current = true;
+    raise(heldRef);
     schedule(LIVE_DEBOUNCE_MS);
   }, [request, schedule]);
 

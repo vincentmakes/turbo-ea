@@ -572,14 +572,25 @@ export default function CardDetailContent({
   const reportLiveList = useCallback<ReportLiveList>(
     (key, signature, trigger) => {
       const before = listSignaturesRef.current.get(key);
+      // Every report is the new baseline, whatever happens below: the page
+      // compares with what the viewer sees.
       listSignaturesRef.current.set(key, signature);
       const watch = listWatchRef.current;
-      // Only the reload a live re-read started speaks, and only once.
-      if (!watch || trigger === undefined || watch.tokens[key] !== trigger) return;
+      if (!watch) return;
+      const token = watch.tokens[key];
+      if (token === undefined) return;
+      // Only the reload a live re-read started speaks, and only once. A report
+      // from anything else while that reload is due — the section's own reload
+      // after a write, Retry, an edit in place — superseded it: the list may
+      // now hold someone else's change mixed with the viewer's, and it is
+      // taken into the baseline without a word. Deliberate: silence over a
+      // toast that could credit someone else with the viewer's own change.
       delete watch.tokens[key];
+      if (trigger !== token) return;
       // The first load is the starting point, never a change.
       if (before === undefined || before === signature) return;
-      // A write of the viewer's own is out or just landed: theirs, not news.
+      // A write of the viewer's own is out or just landed: the change is
+      // absorbed into the baseline above, unannounced, for the same reason.
       if (liveRef.current?.isOwnWriteActive()) return;
       if (!watch.changed.includes(key)) watch.changed.push(key);
       const changed = LIVE_LISTS.filter((k) => watch.changed.includes(k));
@@ -960,6 +971,11 @@ export default function CardDetailContent({
   ]);
   useEffect(() => {
     cardTabShownRef.current = tab === "card";
+    // Leaving the Card tab unmounts the list sections, abandoning any reload a
+    // re-read started; on return they load again with the SAME refresh key,
+    // which must not pass for that re-read's reload minutes later — over
+    // whatever the viewer changed meanwhile. That load is a new baseline.
+    if (tab !== "card") listWatchRef.current = null;
   }, [tab]);
 
   const { hasUpdates, noteVisit } = useCardTabActivity(card.id, user?.id);
