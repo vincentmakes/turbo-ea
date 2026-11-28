@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { ApiError, api } from "@/api/client";
 import { getLastStreamHello, subscribeEventStream } from "@/hooks/useEventStream";
+import type { CardWatchReason } from "@/types";
 
 // ---------------------------------------------------------------------------
 // Live card updates over the shared event stream
@@ -58,7 +59,7 @@ const DEFAULT_TTL_SECONDS = 300;
 const CARD_CHANGED = "event.stream.card_changed";
 const HELLO = "event.stream.hello";
 
-type Subscriber = () => void;
+type Subscriber = (reason: CardWatchReason) => void;
 
 /** Watched id → subscribers. Map order is registration order: last = newest. */
 const watched = new Map<string, Set<Subscriber>>();
@@ -107,12 +108,12 @@ function resetRetry(): void {
 }
 
 /** Call every subscriber of `id` now; one throwing must not stop the others. */
-function callSubscribers(id: string): void {
+function callSubscribers(id: string, reason: CardWatchReason): void {
   const subs = watched.get(id);
   if (!subs) return;
   for (const sub of [...subs]) {
     try {
-      sub();
+      sub(reason);
     } catch {
       // one subscriber must not break the others
     }
@@ -139,7 +140,7 @@ function confirm(accepted: string[], sentAt: number): void {
       registeredAt.set(id, sentAt);
       return prev === undefined || now - prev > lifetimeMs;
     });
-  for (const id of catchUp) callSubscribers(id);
+  for (const id of catchUp) callSubscribers(id, "catchUp");
 }
 
 /** Only called after an accepted send, which already dropped the previous timer. */
@@ -294,7 +295,7 @@ function handleStreamMessage(event: Record<string, unknown>): void {
   if (event.event !== CARD_CHANGED || streamId === null) return;
   const id = event.card_id;
   if (typeof id !== "string") return;
-  callSubscribers(id);
+  callSubscribers(id, "ping");
 }
 
 function addWatcher(id: string, sub: Subscriber): void {
@@ -354,13 +355,17 @@ export function resetCardWatch(): void {
  * once when the server accepts a watch that may have missed changes: the
  * first one on the current stream (on mount, and again once the watch is
  * back after a reconnect) and one accepted later than the watch's lifetime
- * after the previous one.
+ * after the previous one. `onChanged` is told which (`CardWatchReason`): a
+ * catch-up may stand for several writes.
  *
  * `undefined` watches nothing. The watch is shared: several hooks on the same
  * card are one registration with the server, dropped when the last unmounts.
  * Inert against a backend that sends no `event.stream.hello`.
  */
-export function useCardWatch(cardId: string | undefined, onChanged: () => void): void {
+export function useCardWatch(
+  cardId: string | undefined,
+  onChanged: (reason: CardWatchReason) => void,
+): void {
   const cbRef = useRef(onChanged);
   useEffect(() => {
     cbRef.current = onChanged;
@@ -370,7 +375,7 @@ export function useCardWatch(cardId: string | undefined, onChanged: () => void):
     if (!cardId) return;
     // A fresh function per mount, so a StrictMode double mount registers and
     // unregisters symmetrically.
-    const sub: Subscriber = () => cbRef.current();
+    const sub: Subscriber = (reason) => cbRef.current(reason);
     addWatcher(cardId, sub);
     return () => removeWatcher(cardId, sub);
   }, [cardId]);

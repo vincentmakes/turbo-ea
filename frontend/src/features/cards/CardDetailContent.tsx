@@ -40,13 +40,8 @@ import {
   formatAreaList,
   liveChangeAreas,
   liveChangeSubject,
-  type LiveChangeView,
 } from "@/features/cards/liveChangeSummary";
-import {
-  LiveListChangeContext,
-  type LiveListKey,
-  type ReportLiveList,
-} from "@/features/cards/liveListChange";
+import { LiveListChangeContext } from "@/features/cards/liveListChange";
 import {
   DescriptionSection,
   LifecycleSection,
@@ -160,14 +155,10 @@ const FOCUS_SCROLL_DELAY_MS = 250;
 /** How long the live-update toast stays up (paused while hovered). */
 export const LIVE_TOAST_HIDE_MS = 6000;
 
-/**
- * After a live re-read that changed nothing of the card object itself, how
- * long a section's reloaded list (Relations, Hierarchy, Lineage) still counts
- * as what that change was: the reloads it triggered land well inside it.
- */
-export const LIVE_LIST_WATCH_MS = 5000;
+/** The lists the page compares, in the order a toast names them. */
+const LIVE_LISTS: LiveListKey[] = ["hierarchy", "successors", "relations"];
 
-/** Where the Show action of a relation-only toast goes, per reporting list. */
+/** Where the Show action of a list-only toast goes, per reporting list. */
 const LIST_ANCHORS: Record<LiveListKey, string> = {
   relations: sectionAnchor("relations"),
   hierarchy: sectionAnchor("hierarchy"),
@@ -288,13 +279,29 @@ export default function CardDetailContent({
 
   // The tab the user asked for: a key, or an index from an older deep link.
   const [requestedTab, setRequestedTab] = useState<number | string>(initialTab);
-  const [relRefresh, setRelRefresh] = useState(0);
+  // Relations, Hierarchy and Lineage reload when their key moves. The keys
+  // live in a ref too, so a live re-read knows the exact key its reload was
+  // started for (`reportLiveList`'s `trigger`).
+  const listRefreshRef = useRef<Record<LiveListKey, number>>({
+    relations: 0,
+    hierarchy: 0,
+    successors: 0,
+  });
+  const [listRefresh, setListRefresh] = useState(listRefreshRef.current);
+  const bumpListRefresh = useCallback((keys: LiveListKey[]) => {
+    const next = { ...listRefreshRef.current };
+    for (const key of keys) next[key] += 1;
+    listRefreshRef.current = next;
+    setListRefresh(next);
+    return next;
+  }, []);
+  const bumpRelRefresh = useCallback(() => bumpListRefresh(["relations"]), [bumpListRefresh]);
+  const relRefresh = listRefresh.relations;
   // The Lifecycle section's relation lifecycles reload on this one; a relation
   // added, removed or re-dated in the Relations section moves it.
   const [relLifecycleRefresh, setRelLifecycleRefresh] = useState(0);
-  // Hierarchy and Lineage reload on these when the card changed elsewhere.
-  const [hierarchyRefresh, setHierarchyRefresh] = useState(0);
-  const [successorsRefresh, setSuccessorsRefresh] = useState(0);
+  const hierarchyRefresh = listRefresh.hierarchy;
+  const successorsRefresh = listRefresh.successors;
 
   // Reset tab when card changes
   useEffect(() => {
@@ -568,7 +575,7 @@ export default function CardDetailContent({
     onLiveCardUpdate,
     pauseLiveUpdates,
     () => {
-      setRelRefresh((n) => n + 1);
+      bumpRelRefresh();
       setRelLifecycleRefresh((n) => n + 1);
       setHierarchyRefresh((n) => n + 1);
       setSuccessorsRefresh((n) => n + 1);
@@ -655,7 +662,7 @@ export default function CardDetailContent({
     return refreshRelationsCard();
   }, [refreshRelationsCard]);
   const onRelationLifecyclesChange = useCallback(() => {
-    setRelRefresh((n) => n + 1);
+    bumpRelRefresh();
     void refreshLifecycleCard();
   }, [refreshLifecycleCard]);
 
@@ -846,7 +853,7 @@ export default function CardDetailContent({
               card={card}
               onSave={saveFrom(customSectionAnchor(section.section))}
               onRelationChange={() => {
-                setRelRefresh((n) => n + 1);
+                bumpRelRefresh();
                 setRelLifecycleRefresh((n) => n + 1);
               }}
               canEdit={perms.can_edit}

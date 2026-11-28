@@ -3,7 +3,7 @@ import { ApiError, api } from "@/api/client";
 import { useCardWatch } from "@/hooks/useCardWatch";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { markLiveCardUpdate } from "@/features/cards/gamification/useScoreGain";
-import type { Card, LiveCardUpdates } from "@/types";
+import type { Card, CardWatchReason, LiveCardReread, LiveCardUpdates } from "@/types";
 
 /** A burst of change pings is one re-read, this long after the last one... */
 export const LIVE_DEBOUNCE_MS = 400;
@@ -16,11 +16,26 @@ export const LIVE_RETRY_DELAYS_MS = [1000, 2000, 5000] as const;
 /** A live re-read applied this long after an own write succeeded is still own. */
 export const OWN_WRITE_GRACE_MS = 5000;
 
-/** One write tracked through `trackOwnWrite`. */
+/** One write tracked through `trackOwnWrite` (or, without an anchor, `ownWrite`). */
 interface OwnWrite {
   anchor: string | null;
   /** `null` while the write is out. */
   succeededAt: number | null;
+}
+
+/** The most recent write of `writes` that is out or inside the grace window,
+ *  if any; forgets the ones that left it. */
+function latestActive(writes: Set<OwnWrite>): OwnWrite | null {
+  const now = Date.now();
+  let latest: OwnWrite | null = null;
+  for (const w of [...writes]) {
+    if (w.succeededAt !== null && now - w.succeededAt > OWN_WRITE_GRACE_MS) {
+      writes.delete(w);
+    } else {
+      latest = w;
+    }
+  }
+  return latest;
 }
 
 /**
@@ -43,8 +58,15 @@ interface OwnWrite {
  * window are all own, and only one that actually raises the score shows
  * anything. A failed write counts for nothing. The host's own writes whose
  * result it stores run through `ownWrite`, which holds re-reads while the
- * write is out and drops one in flight; it records no own write (the stored
- * card plays its own gain) and never touches what `trackOwnWrite` recorded.
+ * write is out and drops one in flight. Its re-read is reported as own
+ * (`LiveCardReread.own`, by the same out-or-grace rule) so the page announces
+ * nothing, but it is still marked with `markLiveCardUpdate` — the stored card
+ * already played its gain — and it never touches what `trackOwnWrite` recorded.
+ *
+ * Each applied re-read also says what kind it was (`LiveCardReread`): whether
+ * it answers a catch-up of the watch, and whether it was held (or dropped, or
+ * left after failed retries) on the way — either way it may cover several
+ * writes, so the page names nobody for it.
  *
  * Held — the read waits, and runs once the hold clears — while any section
  * reports edit mode, while `paused`, while an `ownWrite` is out, and while the
@@ -55,7 +77,7 @@ interface OwnWrite {
  */
 export function useLiveCardUpdates(
   cardId: string,
-  onCardUpdate: (card: Card) => void,
+  onCardUpdate: (card: Card, reread: LiveCardReread) => void,
   paused: boolean,
   onReloaded: () => void,
   onOwnOrigin?: (anchor: string) => void,
@@ -82,6 +104,11 @@ export function useLiveCardUpdates(
   const ownWritesRef = useRef<Set<OwnWrite>>(new Set());
   /** Host writes (`ownWrite`) out right now. */
   const ownInFlightRef = useRef(0);
+  /** Host writes (`ownWrite`) out, or succeeded within the grace window. */
+  const hostWritesRef = useRef<Set<OwnWrite>>(new Set());
+  /** Since the last applied re-read: a catch-up came in / the read waited. */
+  const catchUpRef = useRef(false);
+  const heldRef = useRef(false);
   const [stoppedFor, setStoppedFor] = useState<string | null>(null);
 
   const held = () =>
@@ -90,20 +117,12 @@ export function useLiveCardUpdates(
     ownInFlightRef.current > 0 ||
     document.hidden;
 
-  /** The most recent own write that is out or inside the grace window, if any;
-   *  forgets the ones that left it. */
-  const currentOwnWrite = (): OwnWrite | null => {
-    const now = Date.now();
-    let latest: OwnWrite | null = null;
-    for (const w of [...ownWritesRef.current]) {
-      if (w.succeededAt !== null && now - w.succeededAt > OWN_WRITE_GRACE_MS) {
-        ownWritesRef.current.delete(w);
-      } else {
-        latest = w;
-      }
-    }
-    return latest;
-  };
+  /** The most recent section write that is out or inside the grace window. */
+  const currentOwnWrite = (): OwnWrite | null => latestActive(ownWritesRef.current);
+  const isOwnWriteActive = useCallback(
+    () => latestActive(ownWritesRef.current) !== null || latestActive(hostWritesRef.current) !== null,
+    [],
+  );
 
   const clearRetry = () => {
     clearTimeout(retryTimerRef.current ?? undefined);
@@ -117,6 +136,7 @@ export function useLiveCardUpdates(
     clearRetry();
     if (held()) {
       pendingRef.current = true;
+      heldRef.current = true;
       return;
     }
     pendingRef.current = false;
@@ -131,11 +151,19 @@ export function useLiveCardUpdates(
         // is and read again once editing ends.
         if (held()) {
           pendingRef.current = true;
+          heldRef.current = true;
           return;
         }
         const own = currentOwnWrite();
+        const reread: LiveCardReread = {
+          trigger: catchUpRef.current ? "catchUp" : "ping",
+          held: heldRef.current,
+          own: own !== null || latestActive(hostWritesRef.current) !== null,
+        };
+        catchUpRef.current = false;
+        heldRef.current = false;
         if (own?.anchor) onOwnOriginRef.current?.(own.anchor);
-        onCardUpdateRef.current(own ? fresh : markLiveCardUpdate(fresh));
+        onCardUpdateRef.current(own ? fresh : markLiveCardUpdate(fresh), reread);
         onReloadedRef.current();
       } catch (err) {
         // A superseded or unmounted read is never current (an abort is one).
@@ -149,6 +177,8 @@ export function useLiveCardUpdates(
         const attempt = retryAttemptRef.current;
         if (attempt >= LIVE_RETRY_DELAYS_MS.length) {
           retryAttemptRef.current = 0;
+          // The next re-read also brings what this one missed.
+          heldRef.current = true;
           return;
         }
         retryAttemptRef.current = attempt + 1;
@@ -178,7 +208,8 @@ export function useLiveCardUpdates(
     [read],
   );
 
-  const onPing = useCallback(() => {
+  const onPing = useCallback((reason: CardWatchReason) => {
+    if (reason === "catchUp") catchUpRef.current = true;
     // A new change: a retry series still waiting starts over from this ping.
     retryAttemptRef.current = 0;
     schedule(LIVE_DEBOUNCE_MS);
@@ -218,6 +249,9 @@ export function useLiveCardUpdates(
       inFlightRef.current = false;
       // A write still out for the previous card settles into the old set.
       ownWritesRef.current = new Set();
+      hostWritesRef.current = new Set();
+      catchUpRef.current = false;
+      heldRef.current = false;
       request.cancel();
     },
     [cardId, request],
@@ -228,6 +262,7 @@ export function useLiveCardUpdates(
     request.cancel();
     inFlightRef.current = false;
     pendingRef.current = true;
+    heldRef.current = true;
     schedule(LIVE_DEBOUNCE_MS);
   }, [request, schedule]);
 
@@ -258,8 +293,16 @@ export function useLiveCardUpdates(
     async <T>(write: () => Promise<T>): Promise<T> => {
       supersede();
       ownInFlightRef.current += 1;
+      const entry: OwnWrite = { anchor: null, succeededAt: null };
+      const writes = hostWritesRef.current;
+      writes.add(entry);
       try {
-        return await write();
+        const result = await write();
+        entry.succeededAt = Date.now();
+        return result;
+      } catch (err) {
+        writes.delete(entry);
+        throw err;
       } finally {
         ownInFlightRef.current -= 1;
         // No re-read can be in flight here: none starts while a write is out,
@@ -289,7 +332,7 @@ export function useLiveCardUpdates(
   }, []);
 
   return useMemo(
-    () => ({ supersede, trackOwnWrite, ownWrite, editingCb }),
-    [supersede, trackOwnWrite, ownWrite, editingCb],
+    () => ({ supersede, trackOwnWrite, ownWrite, editingCb, isOwnWriteActive }),
+    [supersede, trackOwnWrite, ownWrite, editingCb, isOwnWriteActive],
   );
 }

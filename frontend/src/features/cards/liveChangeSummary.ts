@@ -7,77 +7,41 @@
  * screen and the card the re-read brought: no extra request. Pure, so the
  * rules are unit-tested without React (`liveChangeSummary.test.ts`).
  */
-import type { Card, SectionDef } from "@/types";
+import type {
+  Card,
+  LiveChangeArea,
+  LiveChangeSubjects,
+  LiveChangeView,
+  SectionDef,
+} from "@/types";
 import { customSectionAnchor, sectionAnchor } from "@/features/cards/dataQualityJump";
 
-/** One area of the card page a live re-read changed. */
-export interface LiveChangeArea {
-  /** Stable: `name`, `subtype`, `approval`, `description`, `lifecycle`,
-   *  `hierarchy`, `tags`, `relations`, or `custom:<section name>`. */
-  key: string;
-  /** The section's DOM id to scroll to, or `null` for what sits in the card
-   *  header (name, subtype, approval status). */
-  anchor: string | null;
-  /** The localized title the page shows for it. */
-  label: string;
-}
-
-/** The localized titles of the built-in areas — the ones the page shows. */
-export interface LiveChangeLabels {
-  name: string;
-  subtype: string;
-  approval: string;
-  description: string;
-  lifecycle: string;
-  hierarchy: string;
-  tags: string;
-}
-
-/** What is on screen, read from the same sources `CardDetailContent` renders from. */
-export interface LiveChangeView {
-  /** The Card tab's section keys in page order (`buildSectionOrder`). */
-  sectionOrder: string[];
-  /** A section the type's `section_config` hides (`makeSectionConfigReader`). */
-  isSectionHidden: (key: string) => boolean;
-  /** The type's attribute sections (`customSectionsOf`), `custom:N` order. */
-  customSections: SectionDef[];
-  /** The Description section's extra fields (`__description`), already
-   *  without the hidden ones. */
-  descriptionFields: SectionDef["fields"];
-  /** Fields the viewer does not see: the subtype's and every field-visibility
-   *  provider's hidden keys. */
-  hiddenFieldKeys: ReadonlySet<string>;
-  /** Fields whose value is derived, never typed in (calculated and PPM
-   *  auto-computed): a new value there is not somebody's edit. */
-  derivedFieldKeys: ReadonlySet<string>;
-  /** Whether the viewer sees cost fields. */
-  canViewCosts: boolean;
-  /** Whether the card type has a hierarchy (its Hierarchy section exists). */
-  hasHierarchy: boolean;
-  labels: LiveChangeLabels;
-  /** The attribute section's localized title, as its header renders it. */
-  sectionTitle: (section: SectionDef) => string;
-}
-
 const NUMERIC = /^-?\d+(\.\d+)?$/;
+
+/** Field types whose value is a number, however the payload spells it. */
+export const NUMERIC_FIELD_TYPES: ReadonlySet<string> = new Set(["number", "cost", "percentage"]);
 
 /**
  * A value in the one shape two payloads that show the same thing share:
  * `null`, `""`, `[]`, `{}` and a missing key are all "nothing" (`undefined`);
- * a numeric string is its number (`"10"` = `10` = `"10.0"`); object keys drop
- * their empty values. Array order is kept — it is what the page shows.
+ * object keys drop their empty values. Array order is kept — it is what the
+ * page shows. With `numeric` (a field whose type is a number), a numeric
+ * string is its number (`"10"` = `10` = `"10.0"`); anything else keeps its
+ * text verbatim, so `"2.1"` → `"2.10"` in a text field is a change.
  */
-export function normalizeValue(value: unknown): unknown {
+export function normalizeValue(value: unknown, numeric = false): unknown {
   if (value === null || value === undefined || value === "") return undefined;
-  if (typeof value === "string") return NUMERIC.test(value.trim()) ? Number(value) : value;
+  if (typeof value === "string") {
+    return numeric && NUMERIC.test(value.trim()) ? Number(value) : value;
+  }
   if (Array.isArray(value)) {
-    const items = value.map(normalizeValue);
+    const items = value.map((v) => normalizeValue(v, numeric));
     return items.length === 0 ? undefined : items;
   }
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      const v = normalizeValue((value as Record<string, unknown>)[key]);
+      const v = normalizeValue((value as Record<string, unknown>)[key], numeric);
       if (v !== undefined) out[key] = v;
     }
     return Object.keys(out).length === 0 ? undefined : out;
@@ -86,15 +50,22 @@ export function normalizeValue(value: unknown): unknown {
 }
 
 /** A canonical string of `value` (key order and empty values do not matter). */
-export function valueSignature(value: unknown): string {
-  const normalized = normalizeValue(value);
+export function valueSignature(value: unknown, numeric = false): string {
+  const normalized = normalizeValue(value, numeric);
   return normalized === undefined ? "" : JSON.stringify(normalized);
 }
 
 /** Whether `a` and `b` show the same thing (`normalizeValue`). */
-export function sameValue(a: unknown, b: unknown): boolean {
-  return valueSignature(a) === valueSignature(b);
+export function sameValue(a: unknown, b: unknown, numeric = false): boolean {
+  return valueSignature(a, numeric) === valueSignature(b, numeric);
 }
+
+/** A schema's field list, or none when the entry is malformed. */
+const fieldsOf = (section: unknown): SectionDef["fields"] => {
+  if (!section || typeof section !== "object") return [];
+  const fields = (section as { fields?: unknown }).fields;
+  return Array.isArray(fields) ? (fields as SectionDef["fields"]) : [];
+};
 
 function fieldsChanged(
   fields: SectionDef["fields"],
@@ -102,12 +73,18 @@ function fieldsChanged(
   after: Card,
   view: LiveChangeView,
 ): boolean {
-  return fields.some(
+  return (Array.isArray(fields) ? fields : []).some(
     (f) =>
+      !!f &&
+      typeof f.key === "string" &&
       !view.hiddenFieldKeys.has(f.key) &&
       !view.derivedFieldKeys.has(f.key) &&
       !(f.type === "cost" && !view.canViewCosts) &&
-      !sameValue(before.attributes?.[f.key], after.attributes?.[f.key]),
+      !sameValue(
+        before.attributes?.[f.key],
+        after.attributes?.[f.key],
+        NUMERIC_FIELD_TYPES.has(f.type),
+      ),
   );
 }
 
@@ -119,7 +96,8 @@ const tagIds = (card: Card) => (card.tags ?? []).map((t) => t.id).sort();
  * tab's sections in their configured order. Only what the viewer sees counts:
  * a section the type hides, a field the subtype or an extension hides, a cost
  * field for a viewer who may not see costs. Derived values never count on
- * their own — the data-quality score, `updated_at`, calculated fields.
+ * their own — the data-quality score, `updated_at`, calculated fields. A
+ * malformed schema entry (a section with no `fields` list) counts for nothing.
  *
  * Relations, Hierarchy children and Lineage are not part of the card object;
  * the page reports those separately (`liveListChange.ts`).
@@ -166,8 +144,8 @@ export function liveChangeAreas(before: Card, after: Card, view: LiveChangeView)
       }
     } else if (key.startsWith("custom:")) {
       const section = view.customSections[parseInt(key.split(":")[1], 10)];
-      if (!section) continue;
-      if (fieldsChanged(section.fields, before, after, view)) {
+      if (!section || typeof section !== "object") continue;
+      if (fieldsChanged(fieldsOf(section), before, after, view)) {
         areas.push({
           key: `custom:${section.section}`,
           anchor: customSectionAnchor(section.section),
@@ -213,18 +191,6 @@ type ListFormatCtor = new (
   locale: string,
   options: { style: "long"; type: "conjunction" },
 ) => { format: (items: string[]) => string };
-
-/** The subject wording for a change no named person made, by channel. */
-export interface LiveChangeSubjects {
-  /** A direct API call (an integration). */
-  api: string;
-  /** An AI assistant over MCP. */
-  mcp: string;
-  /** An installed extension. */
-  ext: string;
-  /** A background job (an automation). */
-  system: string;
-}
 
 const time = (iso: string | null | undefined) => {
   if (!iso) return null;

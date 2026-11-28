@@ -1,21 +1,17 @@
 import { createContext, useContext } from "react";
 import { valueSignature } from "@/features/cards/liveChangeSummary";
-import type { HierarchyData, Relation } from "@/types";
-
-/** Which list a section reports: what hangs off the card but is not in it. */
-export type LiveListKey = "relations" | "hierarchy" | "successors";
-
-/** Reports the list a section just loaded, as a canonical signature. */
-export type ReportLiveList = (key: LiveListKey, signature: string) => void;
+import type { HierarchyData, Relation, ReportLiveList } from "@/types";
 
 /**
  * How the sections that list what hangs off a card (Relations, Hierarchy,
- * Lineage) tell the card page what they now show. Each reports the list it
- * just loaded — every load, its own reloads included — and the page compares
- * it with the one before: after a live re-read that changed nothing of the
- * card object itself, a different list is what someone else changed, and the
- * page says so (`CardDetailContent`). Nothing is fetched for it: these are
- * the loads the sections make anyway.
+ * Lineage) tell the card page what they now show. Each reports its list
+ * whenever it changes — every load, its own reloads and local edits included,
+ * so the page's baseline never goes stale — and the load its `refreshKey`
+ * started passes that key as `trigger`. Only such a load can tell the page
+ * that someone else changed the list: the page bumps the key for a live
+ * re-read and compares what that very reload brought with the baseline
+ * (`CardDetailContent`). Nothing is fetched for it: these are the loads the
+ * sections make anyway.
  *
  * A section the page does not render reports nothing, so a hidden section is
  * never named. Outside a card page (a test, an extension) it does nothing.
