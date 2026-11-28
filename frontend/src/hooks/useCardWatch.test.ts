@@ -27,12 +27,16 @@ import {
 // A fake EventSource: the real `useEventStream` singleton runs on top of it.
 // ---------------------------------------------------------------------------
 
-let sources: Array<{ onmessage: ((e: { data: string }) => void) | null; onopen: (() => void) | null }> =
-  [];
+let sources: Array<{
+  readyState: number;
+  onmessage: ((e: { data: string }) => void) | null;
+  onopen: (() => void) | null;
+  onerror: (() => void) | null;
+}> = [];
 vi.stubGlobal(
   "EventSource",
   vi.fn(function FakeEventSource() {
-    const inst = { onmessage: null, onopen: null, onerror: null, close: vi.fn() };
+    const inst = { readyState: 0, onmessage: null, onopen: null, onerror: null, close: vi.fn() };
     sources.push(inst);
     return inst;
   }),
@@ -42,7 +46,8 @@ const put = vi.mocked(api.put);
 
 function send(event: Record<string, unknown>) {
   act(() => {
-    sources[0].onmessage!({ data: JSON.stringify(event) });
+    // The newest connection: the stream may have been reopened.
+    sources[sources.length - 1].onmessage!({ data: JSON.stringify(event) });
   });
 }
 function hello(streamId: string, ttl = 300) {
@@ -208,6 +213,38 @@ describe("useCardWatch", () => {
       release({ card_ids: ["c1"], expires_in: 300 });
     });
     // First accepted registration on the new stream: exactly one catch-up.
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    await settle(60_000);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    vi.mocked(Math.random).mockRestore();
+  });
+
+  it("re-registers and catches up once after the stream reopened itself", async () => {
+    const onChanged = vi.fn();
+    renderHook(() => useCardWatch("c1", onChanged));
+    hello("s-1");
+    await settle();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    onChanged.mockClear();
+
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    // The browser gave up (a 502 while the backend restarted): the stream
+    // opens a new connection by itself after its first backoff.
+    act(() => {
+      sources[0].readyState = 2;
+      sources[0].onerror!();
+    });
+    await settle(1000);
+    expect(sources).toHaveLength(2);
+    act(() => {
+      sources[1].onopen!();
+    });
+    hello("s-2");
+    await settle(RECONNECT_JITTER_MS);
+    expect(putCalls()).toEqual([
+      ["/events/stream/s-1/watch", { card_ids: ["c1"] }],
+      ["/events/stream/s-2/watch", { card_ids: ["c1"] }],
+    ]);
     expect(onChanged).toHaveBeenCalledTimes(1);
     await settle(60_000);
     expect(onChanged).toHaveBeenCalledTimes(1);

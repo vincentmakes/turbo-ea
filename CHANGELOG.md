@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - An open card now updates by itself when someone else, an integration or an automation changes it — its fields and its Relations, Hierarchy and Lineage sections, with no refresh needed; a section you are editing is left alone until you finish.
 
+### Fixed
+- Notifications, badges and open cards keep updating after the server restarts — the live connection now reconnects by itself instead of stopping until the page is reloaded.
+
 ## [2.223.0] - 2026-11-28
 
 ### Added
