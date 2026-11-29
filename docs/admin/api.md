@@ -151,7 +151,7 @@ The optional `scope` query parameter chooses what the connection carries:
 | `all` (default) | With the `admin.events` permission, every event on the instance. Without it, only the events addressed to you (for example your own new notifications). |
 | `self` | Only the events addressed to you, whatever your permissions. |
 
-The web app connects with `scope=self`: it needs only your own notifications to refresh the bell and badges. A client that falls too far behind (more than 256 unread events) is disconnected; reconnect and re-read anything you keep in sync, because events published while you were disconnected are not replayed. Standard SSE clients, such as the browser's `EventSource`, reconnect automatically.
+The web app connects with `scope=self`: it needs only your own notifications to refresh the bell and badges. A client that falls too far behind (more than 256 unread events) is disconnected, and so is one that stops reading for 60 seconds (the server gives up on it); reconnect and re-read anything you keep in sync, because events published while you were disconnected are not replayed. Standard SSE clients, such as the browser's `EventSource`, reconnect automatically.
 
 ---
 

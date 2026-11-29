@@ -31,6 +31,7 @@ makes ``send`` raise) — so an idle stream is released without any event.
 from __future__ import annotations
 
 import asyncio
+import socket
 
 import pytest
 import uvicorn
@@ -120,6 +121,110 @@ async def test_a_closed_idle_stream_is_released_without_any_event(http_impl):
             "in app/api/v1/events.py (see this module's docstring)."
         )
     finally:
+        server.should_exit = True
+        try:
+            await asyncio.wait_for(serving, timeout=RELEASE_TIMEOUT_S)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            serving.cancel()
+
+
+# ---------------------------------------------------------------------------
+# A client that stops reading, socket still open
+# ---------------------------------------------------------------------------
+#
+# What this protects: a client that connects and then stops reading keeps the
+# response's ``send`` blocked on backpressure (uvicorn waits for the transport
+# to drain; through ``BaseHTTPMiddleware`` the route's ``send`` is a zero-buffer
+# memory stream waiting on the outer response task). The generator sits at
+# ``yield``, so nothing the bus does ends it, and its card-watch registration
+# stays for as long as the client stalls. ``EventStreamResponse`` bounds each
+# body send (``STREAM_SEND_TIMEOUT_SECONDS``) and closes the generator when
+# the bound expires. The scenario runs the real response class on the real
+# server stack, with the bound patched to one second, and requires the
+# generator's ``finally`` while the client is still connected. With a plain
+# ``StreamingResponse`` it fails.
+
+STALL_SEND_TIMEOUT_S = 1.0
+STALL_CHUNK = b"x" * (256 * 1024)
+
+
+def _build_stalling_app(released: asyncio.Event, started: asyncio.Event) -> FastAPI:
+    from app.api.v1.events import EventStreamResponse
+
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def passthrough(request: Request, call_next):
+        return await call_next(request)
+
+    @app.get("/stream")
+    async def stream():
+        async def generate():
+            try:
+                yield b"data: hello\n\n"
+                started.set()
+                while True:
+                    # A busy stream: frames keep coming, the client takes none.
+                    yield STALL_CHUNK
+            finally:
+                released.set()
+
+        return EventStreamResponse(generate(), media_type="text/event-stream")
+
+    return app
+
+
+@pytest.mark.parametrize("http_impl", ["httptools", "h11"])
+async def test_a_stream_whose_client_stops_reading_is_released(http_impl, monkeypatch):
+    from app.api.v1 import events
+
+    monkeypatch.setattr(events, "STREAM_SEND_TIMEOUT_SECONDS", STALL_SEND_TIMEOUT_S)
+    released = asyncio.Event()
+    started = asyncio.Event()
+    config = uvicorn.Config(
+        _build_stalling_app(released, started),
+        host="127.0.0.1",
+        port=0,
+        http=http_impl,
+        lifespan="off",
+        log_level="warning",
+        access_log=False,
+    )
+    server = uvicorn.Server(config)
+    server.install_signal_handlers = lambda: None  # type: ignore[method-assign]
+    serving = asyncio.create_task(server.serve())
+    client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        assert await _wait_until(lambda: server.started, RELEASE_TIMEOUT_S), "server never started"
+        port = server.servers[0].sockets[0].getsockname()[1]
+
+        # A small receive buffer, so the server's writes back up quickly.
+        client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        client.setblocking(False)
+        loop = asyncio.get_running_loop()
+        await asyncio.wait_for(loop.sock_connect(client, ("127.0.0.1", port)), RELEASE_TIMEOUT_S)
+        await loop.sock_sendall(
+            client, b"GET /stream HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n\r\n"
+        )
+        received = b""
+        while b"data: hello" not in received:
+            chunk = await asyncio.wait_for(loop.sock_recv(client, 4096), RELEASE_TIMEOUT_S)
+            assert chunk, "server closed the stream before the first event"
+            received += chunk
+        assert b"200 OK" in received
+        await asyncio.wait_for(started.wait(), timeout=RELEASE_TIMEOUT_S)
+
+        # The client stops reading. Its socket stays open throughout.
+        assert await _wait_until(released.is_set, RELEASE_TIMEOUT_S), (
+            f"[{http_impl}] a stream whose client stopped reading was never released: "
+            "EventStreamResponse no longer bounds the body send "
+            "(app/api/v1/events.py, STREAM_SEND_TIMEOUT_SECONDS)."
+        )
+        assert client.fileno() != -1
+    finally:
+        # Close the stalled client first, so the server's shutdown does not wait
+        # on a connection that will never drain.
+        client.close()
         server.should_exit = True
         try:
             await asyncio.wait_for(serving, timeout=RELEASE_TIMEOUT_S)

@@ -33906,7 +33906,7 @@
     },
     "/api/v1/events/stream": {
       "get": {
-        "description": "SSE endpoint. Accepts token via query parameter or httpOnly cookie.\n\nEvents are filtered per subscriber: with ``scope=all`` (the default)\n`admin.events` holders receive the full audit stream, everyone else only\ntheir own user-directed events (see `_event_visible_to`); with\n``scope=self`` everyone receives only the events addressed to them \u2014 what\nthe web app uses. The filter runs when an event is published, so a stream\nis not woken for events it would not send. A stream that falls more than\n256 messages behind is closed; the client reconnects.",
+        "description": "SSE endpoint. Accepts token via query parameter or httpOnly cookie.\n\nEvents are filtered per subscriber: with ``scope=all`` (the default)\n`admin.events` holders receive the full audit stream, everyone else only\ntheir own user-directed events (see `_event_visible_to`); with\n``scope=self`` everyone receives only the events addressed to them \u2014 what\nthe web app uses. The filter runs when an event is published, so a stream\nis not woken for events it would not send. A stream that falls more than\n256 messages behind is closed, and the server gives up on one whose client\naccepts no data for 60 seconds; the client reconnects.",
         "operationId": "event_stream_api_v1_events_stream_get",
         "parameters": [
           {

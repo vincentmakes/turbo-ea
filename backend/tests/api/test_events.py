@@ -344,6 +344,268 @@ class TestEventStreamScope:
 
 
 # ---------------------------------------------------------------
+# GET /events/stream — a client that stops reading is given up on
+# ---------------------------------------------------------------
+
+_SEND_TIMEOUT_LOGGER = "app.api.v1.events"
+_START = {"type": "http.response.start", "status": 200}
+_FINAL = {"type": "http.response.body", "body": b"", "more_body": False}
+
+
+def _body_frame(body: bytes) -> dict:
+    return {"type": "http.response.body", "body": body, "more_body": True}
+
+
+class _RecordingSend:
+    """An ASGI ``send`` that records every message. ``hang_on_body`` makes every
+    body send block forever (a client that stopped reading); ``delay`` makes it
+    slow; ``raise_on_body`` makes it raise."""
+
+    def __init__(self, *, hang_on_body=False, delay=0.0, raise_on_body=None) -> None:
+        self.messages: list[dict] = []
+        self.hang_on_body = hang_on_body
+        self.delay = delay
+        self.raise_on_body = raise_on_body
+
+    async def __call__(self, message) -> None:
+        if message["type"] == "http.response.body" and message["more_body"]:
+            if self.hang_on_body:
+                await asyncio.Event().wait()
+            if self.raise_on_body is not None:
+                raise self.raise_on_body
+            if self.delay:
+                await asyncio.sleep(self.delay)
+        self.messages.append(
+            {k: v for k, v in message.items() if k != "headers"}
+            if message["type"] == "http.response.start"
+            else message
+        )
+
+
+def _tracked(chunks, *, then_raise=None):
+    """An async generator over ``chunks`` that records whether its ``finally``
+    ran (``state["closed"]``)."""
+    state = {"closed": False}
+
+    async def gen():
+        try:
+            for chunk in chunks:
+                yield chunk
+            if then_raise is not None:
+                raise then_raise
+        finally:
+            state["closed"] = True
+
+    return gen(), state
+
+
+def _timeout_warnings(caplog) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == _SEND_TIMEOUT_LOGGER and r.levelname == "WARNING"
+    ]
+
+
+class TestEventStreamSendTimeout:
+    async def test_the_default_bound_is_sixty_seconds(self):
+        from app.api.v1 import events
+
+        assert events.STREAM_SEND_TIMEOUT_SECONDS == 60
+
+    async def test_a_reading_client_gets_every_frame_then_the_end(self, monkeypatch, caplog):
+        from app.api.v1 import events
+
+        monkeypatch.setattr(events, "STREAM_SEND_TIMEOUT_SECONDS", 1)
+        body, state = _tracked(["data: one\n\n", b"data: two\n\n", "data: é\n\n"])
+        response = events.EventStreamResponse(body, media_type="text/event-stream")
+        send = _RecordingSend()
+
+        await response.stream_response(send)
+
+        assert send.messages == [
+            _START,
+            _body_frame(b"data: one\n\n"),
+            _body_frame(b"data: two\n\n"),
+            _body_frame("data: é\n\n".encode()),
+            _FINAL,
+        ]
+        assert state["closed"] is True
+        assert _timeout_warnings(caplog) == []
+
+    async def test_the_start_message_carries_status_and_headers(self):
+        from app.api.v1 import events
+
+        body, _state = _tracked([])
+        response = events.EventStreamResponse(
+            body, status_code=200, media_type="text/event-stream", headers={"X-A": "b"}
+        )
+        seen: list[dict] = []
+
+        async def send(message):
+            seen.append(message)
+
+        await response.stream_response(send)
+
+        assert seen[0] == {
+            "type": "http.response.start",
+            "status": 200,
+            "headers": response.raw_headers,
+        }
+        assert (b"x-a", b"b") in response.raw_headers
+        assert seen[1:] == [_FINAL]
+
+    async def test_a_client_that_stops_reading_is_given_up_on(self, monkeypatch, caplog):
+        from app.api.v1 import events
+
+        monkeypatch.setattr(events, "STREAM_SEND_TIMEOUT_SECONDS", 0.05)
+        body, state = _tracked(["data: one\n\n", "data: two\n\n"])
+        response = events.EventStreamResponse(body, media_type="text/event-stream")
+        send = _RecordingSend(hang_on_body=True)
+
+        await asyncio.wait_for(response.stream_response(send), timeout=5)
+
+        # No body frame got through, and no final frame was attempted.
+        assert send.messages == [_START]
+        assert state["closed"] is True
+        assert _timeout_warnings(caplog) == [
+            "Event stream closed: the client accepted no data for 0.05 seconds"
+        ]
+
+    async def test_a_slow_but_reading_client_is_not_cut(self, monkeypatch, caplog):
+        from app.api.v1 import events
+
+        monkeypatch.setattr(events, "STREAM_SEND_TIMEOUT_SECONDS", 1)
+        body, state = _tracked(["data: one\n\n", "data: two\n\n"])
+        response = events.EventStreamResponse(body, media_type="text/event-stream")
+        send = _RecordingSend(delay=0.05)
+
+        await response.stream_response(send)
+
+        assert send.messages == [
+            _START,
+            _body_frame(b"data: one\n\n"),
+            _body_frame(b"data: two\n\n"),
+            _FINAL,
+        ]
+        assert state["closed"] is True
+        assert _timeout_warnings(caplog) == []
+
+    async def test_a_timeout_inside_the_body_is_not_a_send_timeout(self, monkeypatch, caplog):
+        """The bound wraps ``send`` only: a TimeoutError the generator raises
+        propagates like any other error from it."""
+        from app.api.v1 import events
+
+        monkeypatch.setattr(events, "STREAM_SEND_TIMEOUT_SECONDS", 1)
+        body, state = _tracked(["data: one\n\n"], then_raise=TimeoutError("upstream"))
+        response = events.EventStreamResponse(body, media_type="text/event-stream")
+        send = _RecordingSend()
+
+        with pytest.raises(TimeoutError, match="^upstream$"):
+            await response.stream_response(send)
+
+        assert send.messages == [_START, _body_frame(b"data: one\n\n")]
+        assert state["closed"] is True
+        assert _timeout_warnings(caplog) == []
+
+    async def test_a_timeout_raised_by_send_itself_propagates(self, monkeypatch, caplog):
+        """Only the bound's own expiry is a send timeout."""
+        from app.api.v1 import events
+
+        monkeypatch.setattr(events, "STREAM_SEND_TIMEOUT_SECONDS", 1)
+        body, state = _tracked(["data: one\n\n", "data: two\n\n"])
+        response = events.EventStreamResponse(body, media_type="text/event-stream")
+        send = _RecordingSend(raise_on_body=TimeoutError("server"))
+
+        with pytest.raises(TimeoutError, match="^server$"):
+            await response.stream_response(send)
+
+        assert send.messages == [_START]
+        assert state["closed"] is True
+        assert _timeout_warnings(caplog) == []
+
+    async def test_an_iterator_without_aclose_is_streamed(self, monkeypatch):
+        from app.api.v1 import events
+
+        monkeypatch.setattr(events, "STREAM_SEND_TIMEOUT_SECONDS", 1)
+
+        class _Plain:
+            def __init__(self) -> None:
+                self.items = [b"data: one\n\n"]
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                if not self.items:
+                    raise StopAsyncIteration
+                return self.items.pop(0)
+
+        response = events.EventStreamResponse(_Plain(), media_type="text/event-stream")
+        assert not hasattr(response.body_iterator, "aclose")
+        send = _RecordingSend()
+
+        await response.stream_response(send)
+
+        assert send.messages == [_START, _body_frame(b"data: one\n\n"), _FINAL]
+
+
+@pytest.mark.usefixtures("_registry")
+class TestEventStreamRouteSendTimeout:
+    async def test_the_route_returns_the_bounded_response(self, db, monkeypatch, events_env):
+        from app.api.v1 import events
+        from tests.seams import session_factory_for
+
+        monkeypatch.setattr(events, "async_session", session_factory_for(db))
+        admin = events_env["admin"]
+        response = await events.event_stream(
+            _FakeRequest(), token=create_access_token(admin.id, admin.role)
+        )
+        try:
+            assert type(response) is events.EventStreamResponse
+            assert response.media_type == "text/event-stream"
+            assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
+            assert response.headers["cache-control"] == "no-cache"
+            assert response.headers["connection"] == "keep-alive"
+            assert response.headers["x-accel-buffering"] == "no"
+        finally:
+            await response.body_iterator.aclose()
+
+    async def test_a_stalled_stream_releases_its_watch_and_its_subscription(
+        self, db, monkeypatch, events_env, caplog
+    ):
+        from app.api.v1 import events
+        from tests.seams import session_factory_for
+
+        monkeypatch.setattr(events, "async_session", session_factory_for(db))
+        monkeypatch.setattr(events, "STREAM_SEND_TIMEOUT_SECONDS", 0.05)
+        admin = events_env["admin"]
+        before = len(event_bus._subscribers)
+        response = await events.event_stream(
+            _FakeRequest(), token=create_access_token(admin.id, admin.role)
+        )
+        stream_ids: list[str] = []
+
+        async def send(message):
+            if message["type"] == "http.response.body" and message["more_body"]:
+                # The hello is built: the stream is registered and subscribed.
+                hello = json.loads(message["body"].decode()[len("data: ") : -2])
+                stream_ids.append(hello["stream_id"])
+                assert card_watch.owns_stream(hello["stream_id"], admin.id)
+                assert len(event_bus._subscribers) == before + 1
+                await asyncio.Event().wait()
+
+        await asyncio.wait_for(response.stream_response(send), timeout=5)
+
+        (stream_id,) = stream_ids
+        assert not card_watch.owns_stream(stream_id, admin.id)
+        assert len(event_bus._subscribers) == before
+        assert _timeout_warnings(caplog) == [
+            "Event stream closed: the client accepted no data for 0.05 seconds"
+        ]
+
+
+# ---------------------------------------------------------------
 # GET /events/stream — must not hold a pooled DB connection open
 # ---------------------------------------------------------------
 
