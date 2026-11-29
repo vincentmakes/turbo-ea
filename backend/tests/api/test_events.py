@@ -5,10 +5,16 @@ These tests require a PostgreSQL test database and an HTTP test client.
 
 from __future__ import annotations
 
+import asyncio
+import json
+
 import pytest
 
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.core.security import create_access_token
 from app.models.event import Event
+from app.services import card_watch
+from app.services.event_bus import event_bus
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -182,6 +188,159 @@ class TestEventStreamVisibility:
 
         assert _event_visible_to(False, {"event": "x"}, "user-123") is False
         assert _event_visible_to(False, {"event": "x", "data": None}, "user-123") is False
+
+
+# ---------------------------------------------------------------
+# GET /events/stream — ``scope`` and the filter applied at publish
+# ---------------------------------------------------------------
+
+
+class _FakeRequest:
+    def __init__(self) -> None:
+        self.cookies: dict[str, str] = {}
+
+    async def is_disconnected(self) -> bool:
+        return False
+
+
+async def _open(db, monkeypatch, user, **kwargs):
+    """Open the real stream for ``user`` (route called directly — the ASGI test
+    transport buffers a response until it ends, and a stream never ends).
+    Returns (body iterator, hello)."""
+    from app.api.v1 import events
+    from tests.seams import session_factory_for
+
+    monkeypatch.setattr(events, "async_session", session_factory_for(db))
+    response = await events.event_stream(
+        _FakeRequest(), token=create_access_token(user.id, user.role), **kwargs
+    )
+    body = response.body_iterator
+    hello = await _read(body)
+    assert hello["event"] == "event.stream.hello"
+    return body, hello
+
+
+async def _read(body) -> dict:
+    chunk = await asyncio.wait_for(body.__anext__(), timeout=5)
+    text = chunk if isinstance(chunk, str) else chunk.decode()
+    return json.loads(text[len("data: ") : -2])
+
+
+async def _first_after(body, user) -> dict:
+    """Publish a notification addressed to ``user`` and return the first
+    message the stream sends: it is the notification unless something
+    published before it got through."""
+    await event_bus.publish("notification.created", {"user_id": str(user.id), "title": "Hi"})
+    return await _read(body)
+
+
+@pytest.fixture
+def _registry():
+    card_watch._reset_for_tests()
+    yield
+    card_watch._reset_for_tests()
+
+
+@pytest.mark.usefixtures("_registry")
+class TestEventStreamScope:
+    async def test_scope_self_withholds_card_events_from_an_events_admin(
+        self, db, monkeypatch, events_env
+    ):
+        admin = events_env["admin"]
+        body, _hello = await _open(db, monkeypatch, admin, scope="self")
+        try:
+            await event_bus.publish("card.updated", {"name": "x"}, card_id=events_env["card"].id)
+            first = await _first_after(body, admin)
+            assert first["event"] == "notification.created"
+            assert first["data"]["user_id"] == str(admin.id)
+        finally:
+            await body.aclose()
+
+    async def test_scope_self_withholds_another_users_notification(
+        self, db, monkeypatch, events_env
+    ):
+        admin = events_env["admin"]
+        body, _hello = await _open(db, monkeypatch, admin, scope="self")
+        try:
+            await event_bus.publish(
+                "notification.created", {"user_id": str(events_env["viewer"].id)}
+            )
+            first = await _first_after(body, admin)
+            assert first["data"]["user_id"] == str(admin.id)
+        finally:
+            await body.aclose()
+
+    async def test_scope_all_is_the_default_and_unchanged_for_an_admin(
+        self, db, monkeypatch, events_env
+    ):
+        admin = events_env["admin"]
+        body, _hello = await _open(db, monkeypatch, admin)
+        try:
+            await event_bus.publish("card.updated", {"name": "x"}, card_id=events_env["card"].id)
+            first = await _first_after(body, admin)
+            assert first["event"] == "card.updated"
+            assert first["card_id"] == str(events_env["card"].id)
+        finally:
+            await body.aclose()
+
+    @pytest.mark.parametrize("scope", ["all", "self"])
+    async def test_a_non_admin_gets_only_their_own_events_either_way(
+        self, db, monkeypatch, events_env, scope
+    ):
+        viewer = events_env["viewer"]
+        body, _hello = await _open(db, monkeypatch, viewer, scope=scope)
+        try:
+            await event_bus.publish("card.updated", {"name": "x"}, card_id=events_env["card"].id)
+            await event_bus.publish("ops.rescue_access_granted", {"operator_email": "o@x.example"})
+            await event_bus.publish(
+                "notification.created", {"user_id": str(events_env["admin"].id)}
+            )
+            first = await _first_after(body, viewer)
+            assert first["event"] == "notification.created"
+            assert first["data"]["user_id"] == str(viewer.id)
+        finally:
+            await body.aclose()
+
+    async def test_withheld_events_are_never_queued(self, db, monkeypatch, events_env):
+        """More withheld events than the stream's queue holds: filtered at
+        publish, they neither wake nor drop the stream."""
+        admin = events_env["admin"]
+        body, hello = await _open(db, monkeypatch, admin, scope="self")
+        try:
+            for i in range(300):
+                await event_bus.publish("card.updated", {"n": i})
+            first = await _first_after(body, admin)
+            assert first["event"] == "notification.created"
+            assert card_watch.owns_stream(hello["stream_id"], admin.id)
+        finally:
+            await body.aclose()
+
+    async def test_an_invalid_scope_is_422(self, client, events_env):
+        resp = await client.get(
+            "/api/v1/events/stream?scope=everything", headers=auth_headers(events_env["admin"])
+        )
+        assert resp.status_code == 422
+
+    async def test_the_scope_parameter_is_documented(self):
+        from app.main import app
+
+        params = app.openapi()["paths"]["/api/v1/events/stream"]["get"]["parameters"]
+        (scope,) = [p for p in params if p["name"] == "scope"]
+        assert scope["in"] == "query"
+        assert scope["schema"]["default"] == "all"
+        assert sorted(scope["schema"]["enum"]) == ["all", "self"]
+
+    async def test_a_stream_that_falls_behind_ends(self, db, monkeypatch, events_env):
+        admin = events_env["admin"]
+        body, hello = await _open(db, monkeypatch, admin, scope="all")
+        # Nobody reads: the stream's 256-deep queue fills and the bus drops it.
+        for i in range(257):
+            await event_bus.publish("card.updated", {"n": i})
+        with pytest.raises(StopAsyncIteration):
+            await asyncio.wait_for(body.__anext__(), timeout=5)
+        # The response ended through the stream's ``finally``: its watch
+        # registration is gone, so a reconnect starts clean.
+        assert not card_watch.owns_stream(hello["stream_id"], admin.id)
 
 
 # ---------------------------------------------------------------

@@ -62,7 +62,7 @@ class TestEventPersistence:
         """Publishing without a db session should NOT persist anything."""
         bus = EventBus()
         q: asyncio.Queue = asyncio.Queue(maxsize=256)
-        bus._subscribers.append(q)
+        bus._attach(q)
 
         await bus.publish(
             event_type="notification.created",
@@ -106,7 +106,7 @@ class TestLargePayloads:
         """Complex nested data should be serialized via default=str."""
         bus = EventBus()
         q: asyncio.Queue = asyncio.Queue(maxsize=256)
-        bus._subscribers.append(q)
+        bus._attach(q)
 
         nested_data = {
             "changes": {
@@ -124,7 +124,7 @@ class TestLargePayloads:
         """UUID values in data should be serialized to strings."""
         bus = EventBus()
         q: asyncio.Queue = asyncio.Queue(maxsize=256)
-        bus._subscribers.append(q)
+        bus._attach(q)
 
         test_id = uuid.uuid4()
         await bus.publish(
@@ -149,7 +149,7 @@ class TestConcurrentSubscribers:
         """Messages should arrive in FIFO order per subscriber."""
         bus = EventBus()
         q: asyncio.Queue = asyncio.Queue(maxsize=256)
-        bus._subscribers.append(q)
+        bus._attach(q)
 
         for i in range(5):
             await bus.publish(event_type=f"event.{i}", data={"order": i})
@@ -164,8 +164,8 @@ class TestConcurrentSubscribers:
         bus = EventBus()
         q_small: asyncio.Queue = asyncio.Queue(maxsize=2)
         q_large: asyncio.Queue = asyncio.Queue(maxsize=256)
-        bus._subscribers.append(q_small)
-        bus._subscribers.append(q_large)
+        bus._attach(q_small)
+        bus._attach(q_large)
 
         # Fill small queue
         await bus.publish(event_type="e1", data={})
@@ -173,8 +173,8 @@ class TestConcurrentSubscribers:
         # This should overflow q_small and remove it
         await bus.publish(event_type="e3", data={})
 
-        assert q_small not in bus._subscribers
-        assert q_large in bus._subscribers
+        assert q_small not in bus._queues()
+        assert q_large in bus._queues()
         # Large queue should have all 3
         assert q_large.qsize() == 3
 

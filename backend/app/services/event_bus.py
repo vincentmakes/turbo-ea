@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, AsyncGenerator
+from typing import Any, AsyncGenerator, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.event import Event
 from app.services import card_watch
+
+logger = logging.getLogger(__name__)
 
 # Set by `OriginMiddleware` in `app.main` from the `X-Turbo-EA-Origin`
 # request header. ``publish()`` reads this and stamps the event payload so
@@ -64,9 +68,58 @@ _NO_AUTO_BATCH_PREFIXES: frozenset[str] = frozenset(
 )
 
 
+#: Decides, at publish time, whether a subscriber wants a message at all.
+Accepts = Callable[[dict[str, Any]], bool]
+
+
+@dataclass(eq=False)
+class _Subscriber:
+    """One ``subscribe()`` call: its queue, its filter, and whether it was dropped.
+
+    ``accepts`` runs inside ``publish`` — in the writer's request, before its
+    commit — so a message a subscriber would only discard never wakes it. A
+    subscriber whose queue is full is ``dropped``: removed from the bus and its
+    generator ends, so the consumer can reconnect instead of waiting forever
+    on a queue nothing writes to any more.
+    """
+
+    queue: asyncio.Queue
+    accepts: Accepts | None = None
+    dropped: bool = False
+    #: The predicate raised once already (logged then, silent after).
+    accepts_failed: bool = False
+
+    def wants(self, message: dict[str, Any]) -> bool:
+        if self.accepts is None:
+            return True
+        try:
+            return bool(self.accepts(message))
+        except Exception:  # noqa: BLE001 - a filter must never fail the publish
+            if not self.accepts_failed:
+                self.accepts_failed = True
+                logger.exception(
+                    "Event bus subscriber filter raised on %r; such messages are withheld",
+                    message.get("event"),
+                )
+            return False
+
+
 class EventBus:
     def __init__(self) -> None:
-        self._subscribers: list[asyncio.Queue] = []
+        self._subscribers: list[_Subscriber] = []
+
+    def _attach(self, queue: asyncio.Queue, accepts: Accepts | None = None) -> _Subscriber:
+        sub = _Subscriber(queue=queue, accepts=accepts)
+        self._subscribers.append(sub)
+        return sub
+
+    def _detach(self, sub: _Subscriber) -> None:
+        if sub in self._subscribers:
+            self._subscribers.remove(sub)
+
+    def _queues(self) -> list[asyncio.Queue]:
+        """The subscribed queues, in order (for tests and diagnostics)."""
+        return [sub.queue for sub in self._subscribers]
 
     async def publish(
         self,
@@ -141,14 +194,23 @@ class EventBus:
         if card_id is not None:
             card_watch.note_change(db, card_id)
 
-        dead: list[asyncio.Queue] = []
-        for q in self._subscribers:
+        dead: list[_Subscriber] = []
+        for sub in self._subscribers:
+            if not sub.wants(message):
+                continue
             try:
-                q.put_nowait(message)
+                sub.queue.put_nowait(message)
             except asyncio.QueueFull:
-                dead.append(q)
-        for q in dead:
-            self._subscribers.remove(q)
+                dead.append(sub)
+        for sub in dead:
+            # Told, not forgotten: the generator sees the flag at its next
+            # step and ends, so the stream closes and the browser reconnects.
+            sub.dropped = True
+            self._detach(sub)
+            logger.warning(
+                "Event bus subscriber fell %d messages behind and was disconnected",
+                sub.queue.qsize(),
+            )
 
     async def open_auto_batch(
         self,
@@ -195,30 +257,42 @@ class EventBus:
         return auto.id
 
     async def subscribe(
-        self, inbox: asyncio.Queue | None = None
+        self,
+        inbox: asyncio.Queue | None = None,
+        accepts: Accepts | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
-        """Yield each published event as a raw dict.
+        """Yield each published event the subscriber accepts, as a raw dict.
 
         ``inbox`` lets the caller own the queue the bus writes to — the event
         stream hands its queue to ``card_watch`` too, so the stream's
         live-update pings arrive through the same loop. Without one the bus
         creates a 256-deep queue, as it always has.
 
-        The SSE endpoint (`events.py`) is responsible for filtering events per
-        subscriber (so non-admins don't receive audit / ops-sensitive events)
-        and for SSE serialization. Keeping this generic — yielding the raw
-        message rather than a pre-formatted ``data: …`` string — is what lets
-        the route apply per-user authorization before anything is sent.
+        ``accepts`` filters at publish time: a message it refuses is never
+        queued, so the subscriber is not woken for it. The SSE endpoint
+        (`events.py`) passes its per-subscriber visibility rule here and checks
+        it again before sending; it also owns SSE serialization. A predicate
+        that raises withholds the message and never fails the publish.
+
+        The generator **ends** when the bus drops the subscriber (its queue
+        filled up): whatever is still queued is discarded rather than yielded,
+        because the consumer has already missed messages and must resync. The
+        drop can only happen while the queue is full, so the next ``get()``
+        returns at once whether the consumer was waiting in it (woken by an
+        earlier put) or suspended at ``yield``; the flag is checked before and
+        after every ``get()``. It never ends otherwise — closing or cancelling
+        it is the caller's.
         """
         q: asyncio.Queue = inbox if inbox is not None else asyncio.Queue(maxsize=256)
-        self._subscribers.append(q)
+        sub = self._attach(q, accepts)
         try:
-            while True:
+            while not sub.dropped:
                 msg = await q.get()
+                if sub.dropped:
+                    return
                 yield msg
         finally:
-            if q in self._subscribers:
-                self._subscribers.remove(q)
+            self._detach(sub)
 
 
 event_bus = EventBus()

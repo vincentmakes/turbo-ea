@@ -61,7 +61,7 @@ describe("useEventStream", () => {
 
     renderHook(() => useEventStream(vi.fn()));
 
-    expect(MockEventSource).toHaveBeenCalledWith("/api/v1/events/stream");
+    expect(MockEventSource).toHaveBeenCalledWith("/api/v1/events/stream?scope=self");
   });
 
   it("does NOT create EventSource when not authenticated", () => {
@@ -344,6 +344,27 @@ describe("useEventStream", () => {
       expect(esInstances[0].close).not.toHaveBeenCalled();
     });
 
+    it("resyncs through the browser's retry when the server ends the stream", () => {
+      // The backend closes a stream that fell behind with a clean end of the
+      // response: EventSource goes CONNECTING, retries by itself and opens again.
+      const onReconnect = vi.fn();
+      renderHook(() => useEventStream(vi.fn(), onReconnect));
+      const inst = esInstances[0];
+      inst.readyState = OPEN;
+      inst.onopen!();
+      inst.onmessage!(hello("s-1"));
+      inst.readyState = CONNECTING;
+      inst.onerror!();
+      vi.advanceTimersByTime(10 * STREAM_RETRY_INTERVAL_MS);
+      expect(MockEventSource).toHaveBeenCalledTimes(1);
+      expect(onReconnect).not.toHaveBeenCalled();
+      inst.readyState = OPEN;
+      inst.onopen!();
+      inst.onmessage!(hello("s-2"));
+      expect(onReconnect).toHaveBeenCalledTimes(1);
+      expect(getLastStreamHello()).toMatchObject({ streamId: "s-2", reconnect: true });
+    });
+
     it("opens a new stream after the first backoff, never two at once", () => {
       renderHook(() => useEventStream(vi.fn()));
       esInstances[0].readyState = OPEN;
@@ -354,7 +375,7 @@ describe("useEventStream", () => {
       expect(MockEventSource).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(1);
       expect(MockEventSource).toHaveBeenCalledTimes(2);
-      expect(MockEventSource).toHaveBeenLastCalledWith("/api/v1/events/stream");
+      expect(MockEventSource).toHaveBeenLastCalledWith("/api/v1/events/stream?scope=self");
       expect(alive()).toHaveLength(1);
       // A second consumer mounting meanwhile reuses it.
       renderHook(() => useEventStream(vi.fn()));

@@ -19,7 +19,11 @@ import type { StreamHello } from "@/types";
 
 type Listener = (event: Record<string, unknown>) => void;
 
-const STREAM_URL = "/api/v1/events/stream";
+// `scope=self`: the web app needs only the events addressed to the signed-in
+// user (the bell, the badges) plus this stream's own card pings, which the
+// server sends whatever the scope. An `admin.events` holder would otherwise be
+// sent — and woken for — every event of the instance.
+const STREAM_URL = "/api/v1/events/stream?scope=self";
 const listeners = new Set<Listener>();
 const reconnectListeners = new Set<() => void>();
 let es: EventSource | null = null;
@@ -170,7 +174,9 @@ function startStream(): void {
     hasConnected = true;
   };
   source.onerror = () => {
-    // CONNECTING: the browser is retrying by itself — leave it to it. CLOSED:
+    // CONNECTING: the browser is retrying by itself — leave it to it. That
+    // includes a response the server ended cleanly (it closes a stream that
+    // fell too far behind): the browser reconnects, and `onopen` resyncs. CLOSED:
     // it has given up for good (a non-200 answer), so reopen after a backoff.
     if (es !== source || source.readyState !== READY_STATE_CLOSED) return;
     source.close();

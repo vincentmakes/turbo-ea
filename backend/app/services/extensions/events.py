@@ -6,10 +6,13 @@ pre-1.2 extensions load untouched) returning ``EventSubscription`` rows.
 
 Topology per subscribing extension: **relay task → private queue → worker
 task**. The relay consumes ``event_bus.subscribe()`` and must never block:
-the bus silently drops any subscriber whose queue fills
-(``event_bus.publish``'s ``QueueFull`` handling), so a slow extension
-handler must not be allowed to back the bus queue up. The relay filters
-(prefix + grant + entitlement + self-origin) and enqueues into a private
+the bus drops any subscriber whose queue fills (``event_bus.publish``'s
+``QueueFull`` handling — the subscription then ends and the relay
+resubscribes, logging the gap), so a slow extension handler must not be
+allowed to back the bus queue up. The relay's filter (prefix + grant +
+entitlement + self-origin, ``_deliverable``) is handed to the bus as the
+subscription's ``accepts``, so it is not woken for events none of its
+subscriptions take; it re-checks each subscription and enqueues into a private
 bounded queue with drop-oldest overflow; the worker runs handlers
 sequentially with a per-handler timeout, logging crashes — a broken handler
 never takes the dispatcher down and never unsubscribes it silently.
@@ -25,9 +28,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
+from typing import Any, AsyncIterator
 
-from app.services.event_bus import event_bus
+from app.services.event_bus import Accepts, event_bus
 from app.services.extensions.jobs import build_context
 from app.services.extensions.loader import LoadReport
 from app.services.extensions.registry import extension_registry
@@ -88,10 +91,31 @@ def _deliverable(key: str, sub: EventSubscription, message: dict[str, Any]) -> b
     return any(event_type.startswith(p) for p in _granted_prefixes(key))
 
 
+async def _bus_messages(key: str, accepts: Accepts) -> AsyncIterator[dict[str, Any]]:
+    """The bus messages ``accepts`` takes, for as long as the relay runs.
+
+    A bus subscription ends only when the bus dropped it for falling behind;
+    this then logs the gap and subscribes again, so the relay never goes quiet.
+    """
+    while True:
+        async for message in event_bus.subscribe(accepts=accepts):
+            yield message
+        logger.warning(
+            "Extension %s fell behind on the event bus and missed events — resubscribing",
+            key,
+        )
+
+
 async def _relay_loop(key: str, subs: list[EventSubscription], private_q: asyncio.Queue) -> None:
     """Drain the global bus immediately; never block on the extension."""
+
+    def accepts(message: dict[str, Any]) -> bool:
+        # Runs inside ``event_bus.publish``: in-memory only (prefix, payload,
+        # the registry's live grants). A raise is caught by the bus.
+        return any(_deliverable(key, sub, message) for sub in subs)
+
     dropped = 0
-    async for message in event_bus.subscribe():
+    async for message in _bus_messages(key, accepts):
         for sub in subs:
             if not _deliverable(key, sub, message):
                 continue

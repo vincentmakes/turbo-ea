@@ -4,7 +4,7 @@ import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -60,13 +60,26 @@ def _event_visible_to(is_events_admin: bool, message: dict[str, Any], user_id: s
     return str(data.get("user_id")) == str(user_id)
 
 
+#: ``self``: only events addressed to the caller. ``all``: the full stream for
+#: ``admin.events`` holders, the caller's own events for everyone else.
+StreamScope = Literal["self", "all"]
+
+
 @router.get("/stream")
-async def event_stream(request: Request, token: str = Query("")):
+async def event_stream(
+    request: Request,
+    token: str = Query(""),
+    scope: Annotated[StreamScope, Query()] = "all",
+):
     """SSE endpoint. Accepts token via query parameter or httpOnly cookie.
 
-    Events are filtered per subscriber: `admin.events` holders receive the full
-    audit stream, everyone else only their own user-directed events (see
-    `_event_visible_to`).
+    Events are filtered per subscriber: with ``scope=all`` (the default)
+    `admin.events` holders receive the full audit stream, everyone else only
+    their own user-directed events (see `_event_visible_to`); with
+    ``scope=self`` everyone receives only the events addressed to them — what
+    the web app uses. The filter runs when an event is published, so a stream
+    is not woken for events it would not send. A stream that falls more than
+    256 messages behind is closed; the client reconnects.
     """
     # A streaming endpoint must never hold a request-scoped session. This route
     # deliberately does *not* take `Depends(get_db)`: a yield-dependency is only
@@ -105,16 +118,26 @@ async def event_stream(request: Request, token: str = Query("")):
         user_id = str(user.id)
     # Session closed: its connection is back in the pool before the stream opens.
 
+    # The full stream only when asked for and allowed; ``scope=self`` narrows
+    # even an ``admin.events`` holder to their own events.
+    full_stream = is_events_admin and scope == "all"
+
+    def accepts(message: dict[str, Any]) -> bool:
+        return _event_visible_to(full_stream, message, user_id)
+
     async def generate():
         # One queue per connection: the bus fans out into it, and the
         # live-update registry writes this stream's hello and card pings into
         # it. The hello goes in first, so the bus subscription is in place
         # before the browser learns its stream id and registers any watch.
+        # The bus applies ``accepts`` before queuing, so this loop wakes only
+        # for what it may send; it ends when the bus drops a stream that fell
+        # behind, which closes the response and makes the browser reconnect.
         inbox: asyncio.Queue = asyncio.Queue(maxsize=256)
         stream_id = card_watch.open_stream(user_id, inbox)
         inbox.put_nowait(card_watch.hello(stream_id))
         try:
-            async for message in event_bus.subscribe(inbox=inbox):
+            async for message in event_bus.subscribe(inbox=inbox, accepts=accepts):
                 if await request.is_disconnected():
                     break
                 if isinstance(message, card_watch.StreamMessage):
@@ -124,7 +147,8 @@ async def event_stream(request: Request, token: str = Query("")):
                     if isinstance(message, card_watch.CardChangedPing):
                         card_watch.mark_forwarded(stream_id, message["card_id"])
                     yield f"data: {json.dumps(message)}\n\n"
-                elif _event_visible_to(is_events_admin, message, user_id):
+                elif _event_visible_to(full_stream, message, user_id):
+                    # Second line of defence: the bus already applied this.
                     yield f"data: {json.dumps(message, default=str)}\n\n"
         finally:
             card_watch.close_stream(stream_id)
