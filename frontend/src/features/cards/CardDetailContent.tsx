@@ -479,7 +479,6 @@ export default function CardDetailContent({
     labels: {
       name: t("common:labels.name"),
       subtype: t("common:labels.subtype"),
-      approval: t("history.fields.approvalStatus"),
       description: t("description.title"),
       lifecycle: t("lifecycle.title"),
       hierarchy: t("hierarchy.title"),

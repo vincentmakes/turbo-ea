@@ -358,12 +358,12 @@ class TestDataBridge:
 class TestOwnWriteFilter:
     async def test_the_extensions_own_event_is_still_filtered(self, db, env):
         queue: asyncio.Queue = asyncio.Queue()
-        event_bus._subscribers.append(queue)
+        subscriber = event_bus._attach(queue)
         try:
             with on_behalf_of(env["person"]):
                 await _update(env, "Filtered")
         finally:
-            event_bus._subscribers.remove(queue)
+            event_bus._detach(subscriber)
         messages = [queue.get_nowait() for _ in range(queue.qsize())]
         (message,) = [m for m in messages if m["event"] == "card.updated"]
         assert message["user_id"] == str(env["person"].id)

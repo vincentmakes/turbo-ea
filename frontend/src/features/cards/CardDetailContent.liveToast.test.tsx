@@ -726,11 +726,34 @@ describe("CardDetailContent — the live-update toast", () => {
       updated_at: T1,
       updated_by_name: "Jane Doe",
     } as unknown as Card);
-    expect(message()).toBe("Jane Doe updated Subtype, Approval Status, and Hierarchy");
-    // Subtype and approval sit in the header; the hierarchy is where Show goes.
+    // The approval status flipped too, and is not named: the header chip shows it.
+    expect(message()).toBe("Jane Doe updated Subtype and Hierarchy");
+    // The subtype sits in the header; the hierarchy is where Show goes.
     fireEvent.click(within(toast()!).getByRole("button", { name: "Show" }));
     await advance(250);
     expect(scrolled).toEqual(["card-section-hierarchy"]);
+  });
+
+  it("names only the edited areas when the edit also flips the approval status", async () => {
+    renderHost({ ...card, approval_status: "APPROVED" } as Card);
+    await watching();
+    await changeAndPing({ ...byJane, approval_status: "BROKEN" } as Card);
+    expect(message()).toBe("Jane Doe updated Lifecycle and Cost & Ownership");
+  });
+
+  it("shows no toast when only the approval status changed", async () => {
+    renderHost();
+    await watching();
+    await changeAndPing({
+      ...card,
+      approval_status: "APPROVED",
+      updated_at: T1,
+      updated_by: "u-9",
+      updated_by_name: "Jane Doe",
+    } as unknown as Card);
+    expect(cardReads()).toBe(1);
+    await advance(SETTLE_MS);
+    expect(toast()).toBeNull();
   });
 
   it("counts a cost field the viewer may see", async () => {

@@ -85,14 +85,14 @@ class _FakeRequest:
         return False
 
 
-async def _open_stream(db, monkeypatch, user):
+async def _open_stream(db, monkeypatch, user, **kwargs):
     """Open the real event stream for ``user``; returns (body iterator, hello)."""
     from app.api.v1 import events
     from tests.seams import session_factory_for
 
     monkeypatch.setattr(events, "async_session", session_factory_for(db))
     token = create_access_token(user.id, user.role)
-    response = await events.event_stream(_FakeRequest(), token=token)
+    response = await events.event_stream(_FakeRequest(), token=token, **kwargs)
     body = response.body_iterator
     hello = await _next(body)
     return body, hello
@@ -345,6 +345,31 @@ class TestStream:
                 card_id=env["vault"].id,
             )
             await event_bus.publish("notification.created", {"user_id": str(viewer.id)})
+            assert (await _next(body))["event"] == "notification.created"
+        finally:
+            await body.aclose()
+
+    @pytest.mark.parametrize("role", ["admin", "viewer"])
+    async def test_a_scope_self_stream_still_gets_the_ping(
+        self, client, db, monkeypatch, env, role
+    ):
+        """Pings go straight into the stream's queue, not through the bus
+        filter, so ``scope=self`` — which withholds the ``card.updated``
+        payload even from an admin — still carries them."""
+        user = env[role]
+        body, hello = await _open_stream(db, monkeypatch, user, scope="self")
+        try:
+            await _watch(client, user, hello["stream_id"], [env["app"].id])
+            patch = await client.patch(
+                f"/api/v1/cards/{env['app'].id}",
+                json={"description": "changed on a self stream"},
+                headers=auth_headers(env["member"]),
+            )
+            assert patch.status_code == 200
+            ping = await _next(body)
+            assert ping["event"] == "event.stream.card_changed"
+            assert ping["card_id"] == str(env["app"].id)
+            await event_bus.publish("notification.created", {"user_id": str(user.id)})
             assert (await _next(body))["event"] == "notification.created"
         finally:
             await body.aclose()

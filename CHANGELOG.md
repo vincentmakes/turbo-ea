@@ -5,6 +5,17 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.226.0] - 2026-11-29
+
+### Changed
+- The web app's live connection now carries only the events addressed to the signed-in user, which lets many more people work at once.
+- The event stream API (`GET /api/v1/events/stream`) takes a `scope` parameter: `self` sends only your own events; `all`, the default, is unchanged.
+- The message shown when a card you have open is changed by someone else no longer lists Approval Status; a change of the approval status alone shows no message.
+- The server now gives up on an event stream client that stops reading for a minute, instead of holding its stream open indefinitely.
+
+### Fixed
+- A browser tab that fell behind on the live connection stopped receiving notifications until it was reloaded; it now reconnects by itself.
+
 ## [2.225.0] - 2026-11-28
 
 ### Added

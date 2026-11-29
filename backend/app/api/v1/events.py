@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -12,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from starlette.types import Send
 
 from app.api.deps import get_current_user
 from app.core.security import decode_access_token
@@ -33,7 +36,74 @@ from app.services.event_bus import event_bus
 from app.services.event_cost_scrub import scrub_event_costs
 from app.services.permission_service import PermissionService
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/events", tags=["events"])
+
+#: How long the event stream waits for one frame to be accepted before it gives
+#: up on the client. Read at call time, so tests can patch it.
+STREAM_SEND_TIMEOUT_SECONDS = 60
+
+
+class EventStreamResponse(StreamingResponse):
+    """``StreamingResponse`` whose body sends are bounded in time.
+
+    A client that connects and then stops reading keeps its socket open, so
+    ``send`` blocks on backpressure (uvicorn waits for the transport to drain;
+    behind a ``BaseHTTPMiddleware`` the route's ``send`` is a zero-buffer
+    memory stream that blocks until the outer response task takes the frame).
+    The generator then sits suspended at ``yield``: the bus's drop flag is only
+    looked at around its queue read, so neither the bus dropping it nor
+    anything else ends it, and its card-watch registration and frames stay
+    until the client reads again.
+
+    Here each body frame's ``send`` runs under ``STREAM_SEND_TIMEOUT_SECONDS``.
+    When it expires the response logs one warning, closes the body iterator
+    (its ``finally`` runs: the card-watch registration and the bus
+    subscription are released) and returns without the final empty frame,
+    which would block the same way. That is a bounded release of this
+    application's own state, nothing more: the application cannot force the
+    TCP connection shut — uvicorn's ``transport.close()`` waits for the unsent
+    buffer, and the frame already handed to the server stays there until the
+    client reads or the connection dies. The bundled edge nginx's default
+    ``send_timeout`` (60 s) disconnects such a client on its own; this covers
+    direct connections to the backend.
+
+    The start message is not bounded: uvicorn only writes the headers to the
+    transport without waiting for it to drain, and ``BaseHTTPMiddleware``'s
+    ``call_next`` is itself waiting for that message to build its response, so
+    it cannot block on a client that stopped reading. The bound wraps the
+    ``send`` call only, so a ``TimeoutError`` raised by the body iterator
+    propagates like any other error from it.
+    """
+
+    async def stream_response(self, send: Send) -> None:
+        await send(
+            {"type": "http.response.start", "status": self.status_code, "headers": self.raw_headers}
+        )
+        try:
+            async for chunk in self.body_iterator:
+                if not isinstance(chunk, bytes | memoryview):
+                    chunk = chunk.encode(self.charset)
+                try:
+                    async with asyncio.timeout(STREAM_SEND_TIMEOUT_SECONDS) as bound:
+                        await send({"type": "http.response.body", "body": chunk, "more_body": True})
+                except TimeoutError:
+                    if not bound.expired():
+                        raise
+                    logger.warning(
+                        "Event stream closed: the client accepted no data for %s seconds",
+                        STREAM_SEND_TIMEOUT_SECONDS,
+                    )
+                    return
+        finally:
+            # Ends the generator now, whichever way the loop was left, so its
+            # ``finally`` runs at once rather than at garbage collection.
+            aclose = getattr(self.body_iterator, "aclose", None)
+            if aclose is not None:
+                await aclose()
+
+        await send({"type": "http.response.body", "body": b"", "more_body": False})
 
 
 def _event_visible_to(is_events_admin: bool, message: dict[str, Any], user_id: str) -> bool:
@@ -60,13 +130,27 @@ def _event_visible_to(is_events_admin: bool, message: dict[str, Any], user_id: s
     return str(data.get("user_id")) == str(user_id)
 
 
+#: ``self``: only events addressed to the caller. ``all``: the full stream for
+#: ``admin.events`` holders, the caller's own events for everyone else.
+StreamScope = Literal["self", "all"]
+
+
 @router.get("/stream")
-async def event_stream(request: Request, token: str = Query("")):
+async def event_stream(
+    request: Request,
+    token: str = Query(""),
+    scope: Annotated[StreamScope, Query()] = "all",
+):
     """SSE endpoint. Accepts token via query parameter or httpOnly cookie.
 
-    Events are filtered per subscriber: `admin.events` holders receive the full
-    audit stream, everyone else only their own user-directed events (see
-    `_event_visible_to`).
+    Events are filtered per subscriber: with ``scope=all`` (the default)
+    `admin.events` holders receive the full audit stream, everyone else only
+    their own user-directed events (see `_event_visible_to`); with
+    ``scope=self`` everyone receives only the events addressed to them — what
+    the web app uses. The filter runs when an event is published, so a stream
+    is not woken for events it would not send. A stream that falls more than
+    256 messages behind is closed, and the server gives up on one whose client
+    accepts no data for 60 seconds; the client reconnects.
     """
     # A streaming endpoint must never hold a request-scoped session. This route
     # deliberately does *not* take `Depends(get_db)`: a yield-dependency is only
@@ -105,31 +189,47 @@ async def event_stream(request: Request, token: str = Query("")):
         user_id = str(user.id)
     # Session closed: its connection is back in the pool before the stream opens.
 
+    # The full stream only when asked for and allowed; ``scope=self`` narrows
+    # even an ``admin.events`` holder to their own events.
+    full_stream = is_events_admin and scope == "all"
+
+    def accepts(message: dict[str, Any]) -> bool:
+        return _event_visible_to(full_stream, message, user_id)
+
     async def generate():
         # One queue per connection: the bus fans out into it, and the
         # live-update registry writes this stream's hello and card pings into
         # it. The hello goes in first, so the bus subscription is in place
         # before the browser learns its stream id and registers any watch.
+        # The bus applies ``accepts`` before queuing, so this loop wakes only
+        # for what it may send; it ends when the bus drops a stream that fell
+        # behind, which closes the response and makes the browser reconnect.
         inbox: asyncio.Queue = asyncio.Queue(maxsize=256)
         stream_id = card_watch.open_stream(user_id, inbox)
         inbox.put_nowait(card_watch.hello(stream_id))
         try:
-            async for message in event_bus.subscribe(inbox=inbox):
-                if await request.is_disconnected():
-                    break
-                if isinstance(message, card_watch.StreamMessage):
-                    # The hello, or a ping already reduced to {event, card_id,
-                    # timestamp} and queued only for a card this user could
-                    # read when watching it.
-                    if isinstance(message, card_watch.CardChangedPing):
-                        card_watch.mark_forwarded(stream_id, message["card_id"])
-                    yield f"data: {json.dumps(message)}\n\n"
-                elif _event_visible_to(is_events_admin, message, user_id):
-                    yield f"data: {json.dumps(message, default=str)}\n\n"
+            # ``aclosing``: the bus subscription is detached the moment the
+            # stream ends, by whatever route (disconnect, drop, send timeout).
+            async with contextlib.aclosing(
+                event_bus.subscribe(inbox=inbox, accepts=accepts)
+            ) as messages:
+                async for message in messages:
+                    if await request.is_disconnected():
+                        break
+                    if isinstance(message, card_watch.StreamMessage):
+                        # The hello, or a ping already reduced to {event, card_id,
+                        # timestamp} and queued only for a card this user could
+                        # read when watching it.
+                        if isinstance(message, card_watch.CardChangedPing):
+                            card_watch.mark_forwarded(stream_id, message["card_id"])
+                        yield f"data: {json.dumps(message)}\n\n"
+                    elif _event_visible_to(full_stream, message, user_id):
+                        # Second line of defence: the bus already applied this.
+                        yield f"data: {json.dumps(message, default=str)}\n\n"
         finally:
             card_watch.close_stream(stream_id)
 
-    return StreamingResponse(
+    return EventStreamResponse(
         generate(),
         media_type="text/event-stream",
         headers={

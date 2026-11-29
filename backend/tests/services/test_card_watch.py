@@ -306,11 +306,23 @@ class TestBusWiring:
         _watching(cid)
         bus = EventBus()
         other: asyncio.Queue = asyncio.Queue(maxsize=8)
-        bus._subscribers.append(other)
+        bus._attach(other)
         await bus.publish("card.updated", {}, card_id=cid)
         (msg,) = _drain(other)
         assert msg["event"] == "card.updated"
         assert not isinstance(msg, card_watch.CardChangedPing)
+
+    async def test_a_refusing_subscriber_filter_does_not_stop_the_ping(self):
+        """A stream whose bus filter takes nothing (``scope=self`` and a card
+        event) still gets its ping: card_watch writes into the inbox itself."""
+        cid = uuid.uuid4()
+        _sid, inbox = _watching(cid)
+        bus = EventBus()
+        bus._attach(inbox, lambda message: False)
+        await bus.publish("card.updated", {"secret": "x"}, card_id=cid)
+        (ping,) = _drain(inbox)
+        assert isinstance(ping, card_watch.CardChangedPing)
+        assert ping["card_id"] == str(cid)
 
     async def test_publish_without_a_card_id_pings_nobody(self):
         cid = uuid.uuid4()
@@ -323,7 +335,7 @@ class TestBusWiring:
         gen = bus.subscribe()
         task = asyncio.ensure_future(gen.__anext__())
         await asyncio.sleep(0)
-        (queue,) = bus._subscribers
+        (queue,) = bus._queues()
         assert queue.maxsize == 256
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -336,7 +348,7 @@ class TestBusWiring:
         gen = bus.subscribe(inbox=inbox)
         task = asyncio.ensure_future(gen.__anext__())
         await asyncio.sleep(0)
-        assert bus._subscribers == [inbox]
+        assert bus._queues() == [inbox]
         inbox.put_nowait({"event": "direct"})
         assert (await task) == {"event": "direct"}
         await gen.aclose()

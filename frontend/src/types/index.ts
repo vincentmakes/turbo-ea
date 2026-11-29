@@ -3979,11 +3979,11 @@ export interface LiveCardReread {
 
 /** One area of the card page a live re-read changed. */
 export interface LiveChangeArea {
-  /** Stable: `name`, `subtype`, `approval`, `description`, `lifecycle`,
-   *  `hierarchy`, `tags`, `relations`, or `custom:<section name>`. */
+  /** Stable: `name`, `subtype`, `description`, `lifecycle`, `hierarchy`,
+   *  `tags`, `relations`, or `custom:<section name>`. */
   key: string;
   /** The section's DOM id to scroll to, or `null` for what sits in the card
-   *  header (name, subtype, approval status). */
+   *  header (name, subtype). */
   anchor: string | null;
   /** The localized title the page shows for it. */
   label: string;
@@ -3993,7 +3993,6 @@ export interface LiveChangeArea {
 export interface LiveChangeLabels {
   name: string;
   subtype: string;
-  approval: string;
   description: string;
   lifecycle: string;
   hierarchy: string;

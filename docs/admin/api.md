@@ -142,7 +142,16 @@ Resource-specific filters are documented per endpoint in the live reference abov
 
 ## Real-Time Events (Server-Sent Events)
 
-`GET /api/v1/events/stream` is a long-lived SSE connection that pushes events as they happen (card created, updated, approved, etc.). The web UI uses it to refresh badges and lists without polling. Any HTTP client that supports SSE can subscribe — useful for building real-time dashboards or external notification bridges.
+`GET /api/v1/events/stream` is a long-lived SSE connection that pushes events as they happen (card created, updated, approved, etc.). Any HTTP client that supports SSE can subscribe — useful for building real-time dashboards or external notification bridges.
+
+The optional `scope` query parameter chooses what the connection carries:
+
+| `scope` | What you receive |
+|---|---|
+| `all` (default) | With the `admin.events` permission, every event on the instance. Without it, only the events addressed to you (for example your own new notifications). |
+| `self` | Only the events addressed to you, whatever your permissions. |
+
+The web app connects with `scope=self`: it needs only your own notifications to refresh the bell and badges. A client that falls too far behind (more than 256 unread events) is disconnected, and so is one that stops reading for 60 seconds (the server gives up on it); reconnect and re-read anything you keep in sync, because events published while you were disconnected are not replayed. Standard SSE clients, such as the browser's `EventSource`, reconnect automatically.
 
 ---
 

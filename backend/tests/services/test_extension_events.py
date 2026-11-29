@@ -215,3 +215,105 @@ class TestCardScope:
     def test_lapse_pauses_card_delivery(self):
         load_registry(grants=["core.events.card"], licensed=False)
         assert not _deliverable(KEY, sub("card."), msg("card.updated"))
+
+
+async def _relay_subscriber(before: list) -> object:
+    """The bus subscriber the relay attached after ``before`` was taken."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+        new = [s for s in event_bus._subscribers if s not in before]
+        if new:
+            (relay,) = new
+            return relay
+    raise AssertionError("the relay never subscribed")
+
+
+class TestRelayOnTheBus:
+    async def _start(self, handler):
+        tasks = start_extension_event_dispatchers(
+            report_for(FakeInstance([sub("todo.", handler=handler)]))
+        )
+        assert len(tasks) == 2
+        return tasks
+
+    async def _stop(self, tasks):
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def test_relay_is_not_woken_for_events_outside_its_subscriptions(self):
+        load_registry(grants=["core.events.todo", "core.events.card"])
+
+        async def noop(ctx, message):
+            pass
+
+        before = list(event_bus._subscribers)
+        tasks = await self._start(noop)
+        try:
+            relay = await _relay_subscriber(before)
+            # Granted but not subscribed to (card.), and not granted at all (ops.):
+            # never put in the relay's queue.
+            await event_bus.publish("card.updated", {})
+            await event_bus.publish("ops.rescue_access_granted", {})
+            await event_bus.publish("todo.created", {"ext": KEY})  # its own write
+            assert relay.queue.qsize() == 0
+            await event_bus.publish("todo.created", {"todo_id": "1"})
+            assert relay.queue.qsize() == 1
+        finally:
+            await self._stop(tasks)
+
+    async def test_relay_filter_follows_a_lapse_at_publish_time(self):
+        load_registry(grants=["core.events.todo"])
+
+        async def noop(ctx, message):
+            pass
+
+        before = list(event_bus._subscribers)
+        tasks = await self._start(noop)
+        try:
+            relay = await _relay_subscriber(before)
+            extension_registry.set_license(None)
+            await event_bus.publish("todo.created", {"todo_id": "1"})
+            assert relay.queue.qsize() == 0
+        finally:
+            await self._stop(tasks)
+
+    async def test_relay_resubscribes_after_being_dropped(self, caplog):
+        load_registry(grants=["core.events.todo"])
+        received: list[str] = []
+
+        async def record(ctx, message):
+            received.append(message["event"])
+
+        before = list(event_bus._subscribers)
+        tasks = await self._start(record)
+        try:
+            first = await _relay_subscriber(before)
+            # A burst with no await in between fills the relay's bus queue
+            # before it runs: the bus drops it.
+            with caplog.at_level("WARNING", logger="app.services.extensions.events"):
+                for i in range(first.queue.maxsize + 1):
+                    await event_bus.publish("todo.burst", {"n": i})
+                assert first.dropped
+                second = await _relay_subscriber(before)
+            assert second is not first
+            assert not tasks[0].done()
+            warnings = [
+                r.getMessage()
+                for r in caplog.records
+                if r.name == "app.services.extensions.events" and r.levelname == "WARNING"
+            ]
+            assert warnings == [
+                f"Extension {KEY} fell behind on the event bus and missed events — resubscribing"
+            ]
+
+            await event_bus.publish("todo.after", {"todo_id": "2"})
+            for _ in range(100):
+                if "todo.after" in received:
+                    break
+                await asyncio.sleep(0.01)
+            assert "todo.after" in received
+            # The backlog of the dropped subscription was discarded, not relayed.
+            assert "todo.burst" not in received
+        finally:
+            await self._stop(tasks)
