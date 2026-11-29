@@ -142,7 +142,16 @@ Ressourcespecifikke filtre er dokumenteret pr. endpoint i live-referencen ovenfo
 
 ## Realtids-hændelser (Server-Sent Events)
 
-`GET /api/v1/events/stream` er en langvarig SSE-forbindelse, der pusher hændelser, efterhånden som de sker (kort oprettet, opdateret, godkendt osv.). Web-UI'et bruger den til at opdatere badges og lister uden polling. Enhver HTTP-klient, der understøtter SSE, kan abonnere — nyttigt til at bygge realtids-dashboards eller eksterne notifikationsbroer.
+`GET /api/v1/events/stream` er en langvarig SSE-forbindelse, der pusher hændelser, efterhånden som de sker (kort oprettet, opdateret, godkendt osv.). Enhver HTTP-klient, der understøtter SSE, kan abonnere — nyttigt til at bygge realtids-dashboards eller eksterne notifikationsbroer.
+
+Den valgfrie forespørgselsparameter `scope` vælger, hvad forbindelsen bærer:
+
+| `scope` | Hvad du modtager |
+|---|---|
+| `all` (standard) | Med tilladelsen `admin.events` alle hændelser på instansen. Uden den kun de hændelser, der er adresseret til dig (for eksempel dine egne nye notifikationer). |
+| `self` | Kun de hændelser, der er adresseret til dig, uanset dine tilladelser. |
+
+Webappen forbinder med `scope=self`: den har kun brug for dine egne notifikationer for at opdatere klokken og badges. En klient, der kommer for langt bagud (mere end 256 ulæste hændelser), afbrydes; opret forbindelse igen, og genlæs alt, du holder synkroniseret, da hændelser, der blev udgivet under afbrydelsen, ikke afspilles igen. Standard-SSE-klienter, såsom browserens `EventSource`, genopretter automatisk forbindelsen.
 
 ---
 

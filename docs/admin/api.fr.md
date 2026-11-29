@@ -142,7 +142,16 @@ Les filtres spécifiques à une ressource sont documentés par endpoint dans la 
 
 ## Événements en temps réel (Server-Sent Events)
 
-`GET /api/v1/events/stream` est une connexion SSE longue durée qui pousse les événements à mesure qu'ils se produisent (fiche créée, mise à jour, approuvée, etc.). L'interface web s'en sert pour rafraîchir les badges et listes sans polling. Tout client HTTP compatible SSE peut s'abonner — utile pour construire des tableaux de bord en temps réel ou des passerelles de notification externes.
+`GET /api/v1/events/stream` est une connexion SSE longue durée qui pousse les événements à mesure qu'ils se produisent (fiche créée, mise à jour, approuvée, etc.). Tout client HTTP compatible SSE peut s'abonner — utile pour construire des tableaux de bord en temps réel ou des passerelles de notification externes.
+
+Le paramètre de requête facultatif `scope` choisit ce que transporte la connexion :
+
+| `scope` | Ce que vous recevez |
+|---|---|
+| `all` (par défaut) | Avec la permission `admin.events`, tous les événements de l'instance. Sans elle, uniquement les événements qui vous sont adressés (par exemple vos propres nouvelles notifications). |
+| `self` | Uniquement les événements qui vous sont adressés, quelles que soient vos permissions. |
+
+L'application web se connecte avec `scope=self` : elle n'a besoin que de vos propres notifications pour rafraîchir la cloche et les badges. Un client qui prend trop de retard (plus de 256 événements non lus) est déconnecté ; reconnectez-vous et relisez tout ce que vous gardez synchronisé, car les événements publiés pendant la déconnexion ne sont pas rejoués. Les clients SSE standard, tels que `EventSource` du navigateur, se reconnectent automatiquement.
 
 ---
 

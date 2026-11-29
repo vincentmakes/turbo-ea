@@ -142,7 +142,16 @@ Filtros específicos por recurso são documentados por endpoint na referência a
 
 ## Eventos em tempo real (Server-Sent Events)
 
-`GET /api/v1/events/stream` é uma conexão SSE de longa duração que envia eventos conforme acontecem (card criada, atualizada, aprovada etc.). A interface web a utiliza para atualizar badges e listas sem polling. Qualquer cliente HTTP com suporte a SSE pode se inscrever — útil para construir painéis em tempo real ou pontes externas de notificação.
+`GET /api/v1/events/stream` é uma conexão SSE de longa duração que envia eventos conforme acontecem (card criada, atualizada, aprovada etc.). Qualquer cliente HTTP com suporte a SSE pode se inscrever — útil para construir painéis em tempo real ou pontes externas de notificação.
+
+O parâmetro de consulta opcional `scope` escolhe o que a conexão transporta:
+
+| `scope` | O que você recebe |
+|---|---|
+| `all` (padrão) | Com a permissão `admin.events`, todos os eventos da instância. Sem ela, apenas os eventos endereçados a você (por exemplo, as suas próprias notificações novas). |
+| `self` | Apenas os eventos endereçados a você, quaisquer que sejam as suas permissões. |
+
+A aplicação web conecta-se com `scope=self`: precisa apenas das suas próprias notificações para atualizar o sino e os badges. Um cliente que fica muito atrasado (mais de 256 eventos não lidos) é desconectado; reconecte e releia tudo o que mantém sincronizado, porque os eventos publicados durante a desconexão não são reenviados. Os clientes SSE padrão, como o `EventSource` do navegador, reconectam-se automaticamente.
 
 ---
 
