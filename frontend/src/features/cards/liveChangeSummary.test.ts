@@ -52,7 +52,6 @@ function view(over: Partial<LiveChangeView> = {}): LiveChangeView {
     labels: {
       name: "Name",
       subtype: "Subtype",
-      approval: "Approval Status",
       description: "Description",
       lifecycle: "Lifecycle",
       hierarchy: "Hierarchy",
@@ -196,7 +195,6 @@ describe("liveChangeAreas", () => {
     ["name", { name: "CRM 2" }],
     ["name", { alias: "Sales" }],
     ["subtype", { subtype: "saas" }],
-    ["approval", { approval_status: "APPROVED" }],
     ["description", { description: "New text" }],
     ["lifecycle", { lifecycle: { active: "2024-01-01", phaseOut: "2027-01-01" } }],
     ["lifecycle", { lifecycle_maintained: { ext: "x", name: "X", phases: ["active"] } }],
@@ -205,6 +203,27 @@ describe("liveChangeAreas", () => {
     ["tags", { tags: [{ id: "t3", name: "C" }] }],
   ] as Array<[string, Partial<Card>]>)("detects %s alone (%o)", (key, patch) => {
     expect(keys(base, changed(patch))).toEqual([key]);
+  });
+
+  it.each(["APPROVED", "BROKEN", "REJECTED"])(
+    "does not count an approval status change to %s on its own",
+    (status) => {
+      expect(liveChangeAreas(base, changed({ approval_status: status }), view())).toEqual([]);
+    },
+  );
+
+  it("names only the edited areas when an edit also flips the approval status", () => {
+    const approved = changed({ approval_status: "APPROVED" });
+    const after = {
+      ...approved,
+      approval_status: "BROKEN",
+      subtype: "saas",
+      lifecycle: { active: "2024-01-01", phaseOut: "2027-01-01" },
+    } as Card;
+    expect(liveChangeAreas(approved, after, view()).map((a) => [a.key, a.label])).toEqual([
+      ["subtype", "Subtype"],
+      ["lifecycle", "Lifecycle"],
+    ]);
   });
 
   it("counts one tag swapped for another", () => {
@@ -255,7 +274,6 @@ describe("liveChangeAreas", () => {
     expect(liveChangeAreas(base, after, view()).map((a) => [a.key, a.anchor, a.label])).toEqual([
       ["name", null, "Name"],
       ["subtype", null, "Subtype"],
-      ["approval", null, "Approval Status"],
       ["description", "card-section-description", "Description"],
       ["lifecycle", "card-section-lifecycle", "Lifecycle"],
       ["hierarchy", "card-section-hierarchy", "Hierarchy"],

@@ -92,12 +92,14 @@ const tagIds = (card: Card) => (card.tags ?? []).map((t) => t.id).sort();
 
 /**
  * The areas of the page a live re-read changed, in the order the page shows
- * them: the header (name or alias, subtype, approval status), then the Card
- * tab's sections in their configured order. Only what the viewer sees counts:
+ * them: the header (name or alias, subtype), then the Card tab's sections in
+ * their configured order. Only what the viewer sees counts:
  * a section the type hides, a field the subtype or an extension hides, a cost
  * field for a viewer who may not see costs. Derived values never count on
  * their own — the data-quality score, `updated_at`, calculated fields. A
  * malformed schema entry (a section with no `fields` list) counts for nothing.
+ * The approval status never counts: the header's status chip shows it, and a
+ * change of it alone raises no toast.
  *
  * Relations, Hierarchy children and Lineage are not part of the card object;
  * the page reports those separately (`liveListChange.ts`).
@@ -110,9 +112,6 @@ export function liveChangeAreas(before: Card, after: Card, view: LiveChangeView)
   }
   if (!sameValue(before.subtype, after.subtype)) {
     areas.push({ key: "subtype", anchor: null, label: labels.subtype });
-  }
-  if (!sameValue(before.approval_status, after.approval_status)) {
-    areas.push({ key: "approval", anchor: null, label: labels.approval });
   }
   for (const key of view.sectionOrder) {
     if (view.isSectionHidden(key)) continue;

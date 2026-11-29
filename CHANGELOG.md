@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - The web app's live connection now carries only the events addressed to the signed-in user, which lets many more people work at once.
 - The event stream API (`GET /api/v1/events/stream`) takes a `scope` parameter: `self` sends only your own events; `all`, the default, is unchanged.
+- The message shown when a card you have open is changed by someone else no longer lists Approval Status; a change of the approval status alone shows no message.
 
 ### Fixed
 - A browser tab that fell behind on the live connection stopped receiving notifications until it was reloaded; it now reconnects by itself.
