@@ -151,7 +151,7 @@ Le paramètre de requête facultatif `scope` choisit ce que transporte la connex
 | `all` (par défaut) | Avec la permission `admin.events`, tous les événements de l'instance. Sans elle, uniquement les événements qui vous sont adressés (par exemple vos propres nouvelles notifications). |
 | `self` | Uniquement les événements qui vous sont adressés, quelles que soient vos permissions. |
 
-L'application web se connecte avec `scope=self` : elle n'a besoin que de vos propres notifications pour rafraîchir la cloche et les badges. Un client qui prend trop de retard (plus de 256 événements non lus) est déconnecté ; reconnectez-vous et relisez tout ce que vous gardez synchronisé, car les événements publiés pendant la déconnexion ne sont pas rejoués. Les clients SSE standard, tels que `EventSource` du navigateur, se reconnectent automatiquement.
+L'application web se connecte avec `scope=self` : elle n'a besoin que de vos propres notifications pour rafraîchir la cloche et les badges. Un client qui prend trop de retard (plus de 256 événements non lus) est déconnecté, tout comme celui qui cesse de lire pendant 60 secondes (le serveur l'abandonne) ; reconnectez-vous et relisez tout ce que vous gardez synchronisé, car les événements publiés pendant la déconnexion ne sont pas rejoués. Les clients SSE standard, tels que `EventSource` du navigateur, se reconnectent automatiquement.
 
 ---
 

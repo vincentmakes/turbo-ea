@@ -151,7 +151,7 @@ Il parametro di query facoltativo `scope` sceglie cosa trasporta la connessione:
 | `all` (predefinito) | Con il permesso `admin.events`, ogni evento dell'istanza. Senza, solo gli eventi indirizzati a te (ad esempio le tue nuove notifiche). |
 | `self` | Solo gli eventi indirizzati a te, qualunque siano i tuoi permessi. |
 
-L'app web si connette con `scope=self`: le servono solo le tue notifiche per aggiornare la campanella e i badge. Un client che resta troppo indietro (più di 256 eventi non letti) viene disconnesso; riconnettiti e rileggi ciò che mantieni sincronizzato, perché gli eventi pubblicati durante la disconnessione non vengono riproposti. I client SSE standard, come `EventSource` del browser, si riconnettono automaticamente.
+L'app web si connette con `scope=self`: le servono solo le tue notifiche per aggiornare la campanella e i badge. Un client che resta troppo indietro (più di 256 eventi non letti) viene disconnesso, così come quello che smette di leggere per 60 secondi (il server lo abbandona); riconnettiti e rileggi ciò che mantieni sincronizzato, perché gli eventi pubblicati durante la disconnessione non vengono riproposti. I client SSE standard, come `EventSource` del browser, si riconnettono automaticamente.
 
 ---
 

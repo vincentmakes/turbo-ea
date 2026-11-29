@@ -151,7 +151,7 @@ Der optionale Abfrageparameter `scope` legt fest, was die Verbindung transportie
 | `all` (Standard) | Mit der Berechtigung `admin.events` jedes Ereignis der Instanz. Ohne sie nur die an Sie adressierten Ereignisse (zum Beispiel Ihre eigenen neuen Benachrichtigungen). |
 | `self` | Nur die an Sie adressierten Ereignisse, unabhängig von Ihren Berechtigungen. |
 
-Die Web-App verbindet sich mit `scope=self`: Sie benötigt nur Ihre eigenen Benachrichtigungen, um die Glocke und die Badges zu aktualisieren. Ein Client, der zu weit zurückfällt (mehr als 256 ungelesene Ereignisse), wird getrennt; verbinden Sie sich erneut und lesen Sie alles neu ein, was Sie synchron halten, denn während der Trennung veröffentlichte Ereignisse werden nicht erneut zugestellt. Standard-SSE-Clients wie der `EventSource` des Browsers verbinden sich automatisch neu.
+Die Web-App verbindet sich mit `scope=self`: Sie benötigt nur Ihre eigenen Benachrichtigungen, um die Glocke und die Badges zu aktualisieren. Ein Client, der zu weit zurückfällt (mehr als 256 ungelesene Ereignisse), wird getrennt, ebenso einer, der 60 Sekunden lang nicht mehr liest (der Server gibt ihn auf); verbinden Sie sich erneut und lesen Sie alles neu ein, was Sie synchron halten, denn während der Trennung veröffentlichte Ereignisse werden nicht erneut zugestellt. Standard-SSE-Clients wie der `EventSource` des Browsers verbinden sich automatisch neu.
 
 ---
 

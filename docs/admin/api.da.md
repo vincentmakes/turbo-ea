@@ -151,7 +151,7 @@ Den valgfrie forespørgselsparameter `scope` vælger, hvad forbindelsen bærer:
 | `all` (standard) | Med tilladelsen `admin.events` alle hændelser på instansen. Uden den kun de hændelser, der er adresseret til dig (for eksempel dine egne nye notifikationer). |
 | `self` | Kun de hændelser, der er adresseret til dig, uanset dine tilladelser. |
 
-Webappen forbinder med `scope=self`: den har kun brug for dine egne notifikationer for at opdatere klokken og badges. En klient, der kommer for langt bagud (mere end 256 ulæste hændelser), afbrydes; opret forbindelse igen, og genlæs alt, du holder synkroniseret, da hændelser, der blev udgivet under afbrydelsen, ikke afspilles igen. Standard-SSE-klienter, såsom browserens `EventSource`, genopretter automatisk forbindelsen.
+Webappen forbinder med `scope=self`: den har kun brug for dine egne notifikationer for at opdatere klokken og badges. En klient, der kommer for langt bagud (mere end 256 ulæste hændelser), afbrydes, og det samme gælder en klient, der holder op med at læse i 60 sekunder (serveren opgiver den); opret forbindelse igen, og genlæs alt, du holder synkroniseret, da hændelser, der blev udgivet under afbrydelsen, ikke afspilles igen. Standard-SSE-klienter, såsom browserens `EventSource`, genopretter automatisk forbindelsen.
 
 ---
 

@@ -151,7 +151,7 @@ El parámetro de consulta opcional `scope` elige lo que transporta la conexión:
 | `all` (predeterminado) | Con el permiso `admin.events`, todos los eventos de la instancia. Sin él, solo los eventos dirigidos a usted (por ejemplo, sus propias notificaciones nuevas). |
 | `self` | Solo los eventos dirigidos a usted, sea cual sea su nivel de permisos. |
 
-La aplicación web se conecta con `scope=self`: solo necesita sus propias notificaciones para refrescar la campana y los contadores. Un cliente que se queda demasiado atrás (más de 256 eventos sin leer) se desconecta; vuelva a conectarse y relea lo que mantenga sincronizado, porque los eventos publicados durante la desconexión no se reenvían. Los clientes SSE estándar, como `EventSource` del navegador, se reconectan automáticamente.
+La aplicación web se conecta con `scope=self`: solo necesita sus propias notificaciones para refrescar la campana y los contadores. Un cliente que se queda demasiado atrás (más de 256 eventos sin leer) se desconecta, y también el que deja de leer durante 60 segundos (el servidor lo abandona); vuelva a conectarse y relea lo que mantenga sincronizado, porque los eventos publicados durante la desconexión no se reenvían. Los clientes SSE estándar, como `EventSource` del navegador, se reconectan automáticamente.
 
 ---
 
