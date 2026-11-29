@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.225.1] - 2026-11-29
+
+### Changed
+- The message shown when a card you have open is changed by someone else no longer lists Approval Status; a change of the approval status alone shows no message.
+
 ## [2.225.0] - 2026-11-28
 
 ### Added
