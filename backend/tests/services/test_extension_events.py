@@ -299,12 +299,13 @@ class TestRelayOnTheBus:
             assert second is not first
             assert not tasks[0].done()
             warnings = [
-                r
+                r.getMessage()
                 for r in caplog.records
-                if r.name == "app.services.extensions.events" and "resubscribing" in r.getMessage()
+                if r.name == "app.services.extensions.events" and r.levelname == "WARNING"
             ]
-            assert len(warnings) == 1
-            assert KEY in warnings[0].getMessage()
+            assert warnings == [
+                f"Extension {KEY} fell behind on the event bus and missed events — resubscribing"
+            ]
 
             await event_bus.publish("todo.after", {"todo_id": "2"})
             for _ in range(100):

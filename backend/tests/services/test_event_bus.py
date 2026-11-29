@@ -238,9 +238,12 @@ class TestAccepts:
         assert broken in bus._queues()
         # …delivered to the others…
         assert [healthy.get_nowait()["event"] for _ in range(2)] == ["one", "two"]
-        # …and logged once, not per event.
-        failures = [r for r in caplog.records if "filter raised" in r.getMessage()]
-        assert len(failures) == 1
+        # …and logged once, not per event, naming the event it failed on.
+        failures = [r for r in caplog.records if r.name == "app.services.event_bus"]
+        assert [r.getMessage() for r in failures] == [
+            "Event bus subscriber filter raised on 'one'; such messages are withheld"
+        ]
+        assert failures[0].levelno == logging.ERROR
         assert failures[0].exc_info is not None
 
     async def test_subscribe_passes_accepts_to_the_bus(self):
@@ -270,9 +273,12 @@ class TestDroppedSubscriber:
                 await bus.publish(f"e{i}", {})
         assert sub.dropped
         assert bus._subscribers == []
-        # One warning for the drop, not one per overflowing event.
-        drops = [r for r in caplog.records if "disconnected" in r.getMessage()]
-        assert len(drops) == 1
+        # One warning for the drop, not one per overflowing event, with the
+        # backlog it was disconnected at.
+        drops = [r for r in caplog.records if r.name == "app.services.event_bus"]
+        assert [r.getMessage() for r in drops] == [
+            "Event bus subscriber fell 2 messages behind and was disconnected"
+        ]
         assert drops[0].levelno == logging.WARNING
 
     async def test_the_generator_ends_when_dropped_while_suspended_at_yield(self):
