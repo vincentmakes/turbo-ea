@@ -3942,10 +3942,109 @@ export interface LiveCardUpdates {
   /**
    * Run a write of the host's own whose result the caller then stores
    * (a PATCH, or a refetch after one): holds live re-reads while it is out and
-   * supersedes one in flight before and after it. It leaves what
-   * `trackOwnWrite` recorded alone.
+   * supersedes one in flight when it starts. The re-read that brings it back
+   * is reported as the viewer's own (`LiveCardReread.own`), but its score
+   * change still moves silently — the stored result already played it — and
+   * it leaves what `trackOwnWrite` recorded alone.
    */
   ownWrite: <T>(write: () => Promise<T>) => Promise<T>;
   /** A stable per-key callback for a section's `onEditingChange`. */
   editingCb: (key: string) => (editing: boolean) => void;
+  /** Whether a write of the viewer's own (`trackOwnWrite` or `ownWrite`) is
+   *  out right now, or succeeded within the grace window. */
+  isOwnWriteActive: () => boolean;
 }
+
+/** Why `useCardWatch` called its subscriber: a change ping for this card, or a
+ *  catch-up — the watch was (re)registered and may have missed changes, so
+ *  what it brings can be several writes. */
+export type CardWatchReason = "ping" | "catchUp";
+
+/** What kind of re-read `useLiveCardUpdates` hands its `onCardUpdate`. */
+export interface LiveCardReread {
+  /** `catchUp` when any ping it answers was a catch-up (`CardWatchReason`). */
+  trigger: CardWatchReason;
+  /** It waited: an edit, a pause, an own write or a hidden tab held it, an own
+   *  write dropped it in flight, or an earlier series of retries gave up — so
+   *  it may cover more than the last write. */
+  held: boolean;
+  /** The viewer's own: one of their writes (`trackOwnWrite` or `ownWrite`) is
+   *  out, or succeeded within the grace window. */
+  own: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// The live-update toast of the card page (`liveChangeSummary`, `liveListChange`)
+// ---------------------------------------------------------------------------
+
+/** One area of the card page a live re-read changed. */
+export interface LiveChangeArea {
+  /** Stable: `name`, `subtype`, `approval`, `description`, `lifecycle`,
+   *  `hierarchy`, `tags`, `relations`, or `custom:<section name>`. */
+  key: string;
+  /** The section's DOM id to scroll to, or `null` for what sits in the card
+   *  header (name, subtype, approval status). */
+  anchor: string | null;
+  /** The localized title the page shows for it. */
+  label: string;
+}
+
+/** The localized titles of the built-in areas — the ones the page shows. */
+export interface LiveChangeLabels {
+  name: string;
+  subtype: string;
+  approval: string;
+  description: string;
+  lifecycle: string;
+  hierarchy: string;
+  tags: string;
+}
+
+/** What is on screen, read from the same sources `CardDetailContent` renders from. */
+export interface LiveChangeView {
+  /** The Card tab's section keys in page order (`buildSectionOrder`). */
+  sectionOrder: string[];
+  /** A section the type's `section_config` hides (`makeSectionConfigReader`). */
+  isSectionHidden: (key: string) => boolean;
+  /** The type's attribute sections (`customSectionsOf`), `custom:N` order. */
+  customSections: SectionDef[];
+  /** The Description section's extra fields (`__description`), already
+   *  without the hidden ones. */
+  descriptionFields: SectionDef["fields"];
+  /** Fields the viewer does not see: the subtype's and every field-visibility
+   *  provider's hidden keys. */
+  hiddenFieldKeys: ReadonlySet<string>;
+  /** Fields whose value is derived, never typed in (calculated and PPM
+   *  auto-computed): a new value there is not somebody's edit. */
+  derivedFieldKeys: ReadonlySet<string>;
+  /** Whether the viewer sees cost fields. */
+  canViewCosts: boolean;
+  /** Whether the card type has a hierarchy (its Hierarchy section exists). */
+  hasHierarchy: boolean;
+  labels: LiveChangeLabels;
+  /** The attribute section's localized title, as its header renders it. */
+  sectionTitle: (section: SectionDef) => string;
+}
+
+/** The subject wording for a change no named person made, by channel. */
+export interface LiveChangeSubjects {
+  /** A direct API call (an integration). */
+  api: string;
+  /** An AI assistant over MCP. */
+  mcp: string;
+  /** An installed extension. */
+  ext: string;
+  /** A background job (an automation). */
+  system: string;
+}
+
+/** Which list a section reports: what hangs off the card but is not in it. */
+export type LiveListKey = "relations" | "hierarchy" | "successors";
+
+/**
+ * Reports the list a section now shows, as a canonical signature. `trigger`
+ * is the `refreshKey` the load was started for — given only by the load the
+ * page's refresh key started, never by a reload after the section's own write
+ * or a local edit of the list.
+ */
+export type ReportLiveList = (key: LiveListKey, signature: string, trigger?: number) => void;

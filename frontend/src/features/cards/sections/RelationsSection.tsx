@@ -77,6 +77,7 @@ import {
 } from "@/lib/relationLifecycle";
 import { RelationLifecyclePopover, RelationPhaseChip } from "./RelationLifecycleControls";
 import { useTrackOwnCardWrite } from "@/features/cards/ownCardWrite";
+import { relationListSignature, useReportLiveList } from "@/features/cards/liveListChange";
 
 /* ── helpers ────────────────────────────────────────────────── */
 
@@ -816,8 +817,12 @@ function RelationsSection({
   // Through the request hook, like the other sections' loads: a reload after a
   // write that lands late must not overwrite the list a newer one fetched.
   const listRequest = useLatestRequest();
+  // What the list now shows, for the card page's live-update toast.
+  const reportList = useReportLiveList();
+  // `trigger`: the refresh key this load was started for — only the refresh
+  // effect passes one (a button's click event is not a key).
   const load = useCallback(
-    () =>
+    (trigger?: unknown) =>
       listRequest.run(async ({ signal, isCurrent }) => {
         try {
           // Stryker disable next-line ObjectLiteral: the signal only cancels the request on the wire; the stale-reply guard, which is what the tests pin, is isCurrent()
@@ -826,12 +831,17 @@ function RelationsSection({
           setRawRelations(rows);
           setLoadError("");
           setLoaded(true);
+          reportList(
+            "relations",
+            relationListSignature(rows),
+            typeof trigger === "number" ? trigger : undefined,
+          );
         } catch (e) {
           if (!isCurrent() || isAbortError(e)) return;
           setLoadError(e instanceof Error ? e.message : t("common:errors.generic"));
         }
       }),
-    [listRequest, fsId, t],
+    [listRequest, fsId, t, reportList],
   );
 
   /** Reload the relation list *and* the card, after a relation mutation. */
@@ -841,8 +851,15 @@ function RelationsSection({
   }, [load, onCardUpdate]);
 
   useEffect(() => {
-    void load();
+    void load(refreshKey);
   }, [load, refreshKey]);
+
+  // Every change of the list on screen — an optimistic add or remove, an
+  // attribute or date edited in place — is the page's new baseline, so a later
+  // reload is compared with what the viewer actually sees.
+  useEffect(() => {
+    if (loaded) reportList("relations", relationListSignature(rawRelations));
+  }, [loaded, rawRelations, reportList]);
 
   // Sort once, here, rather than at each of the three render paths (flat list,
   // subtype buckets, flowDirection buckets) — `Array.prototype.filter` keeps

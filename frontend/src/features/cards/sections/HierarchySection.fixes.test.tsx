@@ -16,6 +16,7 @@ import { makeCardType } from "@/test/fixtures/metamodel";
 import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import { HierarchySection } from "./index";
 import type { Card, HierarchyData } from "@/types";
+import { LiveListChangeContext, hierarchyChildrenSignature } from "@/features/cards/liveListChange";
 
 const ORG = makeCardType({
   key: "Organization",
@@ -142,5 +143,36 @@ describe("HierarchySection — loading and errors", () => {
     await user.click(screen.getByTitle("Remove parent"));
     await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("HierarchySection — what it reports to the card page's live-update toast", () => {
+  it("reports the load its refresh key started with that key, and a Retry untriggered", async () => {
+    mockApi.on("get", "/cards/b/hierarchy", B_TREE);
+    const report = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = renderWithProviders(
+      <LiveListChangeContext.Provider value={report}>
+        <HierarchySection card={CARD_B} onUpdate={vi.fn()} refreshKey={7} />
+      </LiveListChangeContext.Provider>,
+    );
+    await waitFor(() =>
+      expect(report).toHaveBeenCalledWith("hierarchy", hierarchyChildrenSignature(B_TREE), 7),
+    );
+    // A reload that fails, then the alert's Retry: a click is not a refresh key.
+    mockApi.fail("get", "/cards/b/hierarchy", 500);
+    rerender(
+      wrapWithProviders(
+        <LiveListChangeContext.Provider value={report}>
+          <HierarchySection card={CARD_B} onUpdate={vi.fn()} refreshKey={8} />
+        </LiveListChangeContext.Provider>,
+      ),
+    );
+    const alert = await screen.findByRole("alert");
+    report.mockClear();
+    mockApi.on("get", "/cards/b/hierarchy", B_TREE);
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(report).toHaveBeenCalledTimes(1));
+    expect(report).toHaveBeenCalledWith("hierarchy", hierarchyChildrenSignature(B_TREE), undefined);
   });
 });

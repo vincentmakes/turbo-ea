@@ -61,6 +61,7 @@ import {
 } from "@/test/fixtures/metamodel";
 import type { Card, Relation } from "@/types";
 import SuccessorsSection from "./SuccessorsSection";
+import { LiveListChangeContext, relationListSignature } from "@/features/cards/liveListChange";
 import { OwnCardWriteContext, type TrackOwnCardWrite } from "@/features/cards/ownCardWrite";
 
 const SUCCESSOR_RT = makeRelationType({
@@ -748,5 +749,28 @@ describe("SuccessorsSection", () => {
     expect(summary).toHaveAttribute("aria-expanded", "false");
     await user.click(summary);
     expect(summary).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+describe("SuccessorsSection — what it reports to the card page's live-update toast", () => {
+  it("reports the load its refresh key started with that key, and a reload after a write untriggered", async () => {
+    const report = vi.fn();
+    const { user, container } = renderWithProviders(
+      <LiveListChangeContext.Provider value={report}>
+        <SuccessorsSection card={CARD} refreshKey={7} />
+      </LiveListChangeContext.Provider>,
+      { route: "/cards/here", routes: [{ path: "/cards/here" }] },
+    );
+    await waitFor(() =>
+      expect(report).toHaveBeenCalledWith("successors", relationListSignature(RELATIONS), 7),
+    );
+    // The section is where the toast's Show scrolls to.
+    expect(container.querySelector("#card-section-successors")).not.toBeNull();
+    report.mockClear();
+    mockApi.on("get", RELATIONS_URL, [RELATIONS[1]]);
+    const row = screen.getByText("ERP Legacy").closest("li") as HTMLElement;
+    await user.click(within(row).getByTitle("Remove"));
+    await waitFor(() => expect(report).toHaveBeenCalledTimes(1));
+    expect(report).toHaveBeenCalledWith("successors", relationListSignature([RELATIONS[1]]), undefined);
   });
 });

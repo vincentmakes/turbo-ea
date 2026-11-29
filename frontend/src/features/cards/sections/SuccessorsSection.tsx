@@ -31,12 +31,15 @@ import type { Card, Relation } from "@/types";
 import { findSuccessorRelationType } from "@/lib/successorRelation";
 import { STATUS_COLORS } from "@/theme/tokens";
 import { useTrackOwnCardWrite } from "@/features/cards/ownCardWrite";
+import { SECTION_SCROLL_MARGIN, sectionAnchor } from "@/features/cards/dataQualityJump";
+import { relationListSignature, useReportLiveList } from "@/features/cards/liveListChange";
 
 function SuccessorsSection({
   card,
   canEdit = true,
   initialExpanded = true,
   refreshKey = 0,
+  expandOn,
 }: {
   card: Card;
   canEdit?: boolean;
@@ -44,6 +47,8 @@ function SuccessorsSection({
   /** Bumped by the card page when the card changed elsewhere (live updates):
    *  reloads the lineage. An open add dialog stays as it is. */
   refreshKey?: number;
+  /** A new value expands the section (the live-update toast's Show). */
+  expandOn?: number;
 }) {
   const { t } = useTranslation(["cards", "common"]);
   const trackOwnWrite = useTrackOwnCardWrite();
@@ -53,7 +58,7 @@ function SuccessorsSection({
 
   const successorRT = findSuccessorRelationType(relationTypes, card.type);
 
-  const [expanded, setExpanded] = useSyncedExpanded(initialExpanded);
+  const [expanded, setExpanded] = useSyncedExpanded(initialExpanded, expandOn);
   const [relations, setRelations] = useState<Relation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -76,7 +81,11 @@ function SuccessorsSection({
   // Through the request hook, like the other sections' loads: a reload after a
   // write that lands late must not overwrite the list a newer one fetched.
   const listRequest = useLatestRequest();
-  const loadRelations = useCallback(() => {
+  // What the lineage now shows, for the card page's live-update toast.
+  const reportList = useReportLiveList();
+  // `trigger`: the refresh key this load was started for — only the refresh
+  // effect passes one.
+  const loadRelations = useCallback((trigger?: unknown) => {
     // Nothing is rendered without the relation type, and it may yet arrive
     // with the metamodel: the lineage is still to be loaded then.
     if (!successorRT) return;
@@ -90,6 +99,11 @@ function SuccessorsSection({
         if (!isCurrent()) return;
         setRelations(rels);
         setLoadError("");
+        reportList(
+          "successors",
+          relationListSignature(rels),
+          typeof trigger === "number" ? trigger : undefined,
+        );
       } catch (err) {
         if (!isCurrent() || isAbortError(err)) return;
         setLoadError(err instanceof Error ? err.message : t("common:errors.generic"));
@@ -97,11 +111,11 @@ function SuccessorsSection({
         if (isCurrent()) setLoading(false);
       }
     });
-  }, [listRequest, card.id, successorRT, t]);
+  }, [listRequest, card.id, successorRT, t, reportList]);
 
   // Also on `refreshKey`: a live update of the card reloads it.
   useEffect(() => {
-    loadRelations();
+    loadRelations(refreshKey);
   }, [loadRelations, refreshKey]);
 
   // Exclude self and already-related cards from the picker.
@@ -200,7 +214,13 @@ function SuccessorsSection({
   const totalCount = successors.length + predecessors.length;
 
   return (
-    <Accordion expanded={expanded} onChange={(_, v) => setExpanded(v)} disableGutters>
+    <Accordion
+      id={sectionAnchor("successors")}
+      expanded={expanded}
+      onChange={(_, v) => setExpanded(v)}
+      disableGutters
+      sx={{ scrollMarginTop: SECTION_SCROLL_MARGIN }}
+    >
       <AccordionSummary
         expandIcon={<MaterialSymbol icon="expand_more" size={20} />}
       >
