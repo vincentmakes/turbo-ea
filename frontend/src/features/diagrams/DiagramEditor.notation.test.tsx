@@ -38,14 +38,19 @@ const { TYPES } = vi.hoisted(() => ({
     { key: "Provider", label: "Provider", icon: "store", color: "#666666", sort_order: 3, fields_schema: [] },
   ],
 }));
-/** The metamodel hook's state; a test can hold it loading or failed. */
-const { MM } = vi.hoisted(() => ({ MM: { loading: false, error: false } }));
+/** What the metamodel hook holds; a test can leave either list empty
+ *  (still loading, or its fetch failed — the editor cannot tell, and need not). */
+const { MM, REL_TYPES } = vi.hoisted(() => ({
+  MM: { noTypes: false, noRelationTypes: false },
+  REL_TYPES: [
+    { key: "relAppToITC", label: "uses", source_type_key: "Application", target_type_key: "ITComponent", attributes_schema: [] },
+  ],
+}));
 vi.mock("@/hooks/useMetamodel", () => ({
   useMetamodel: () => ({
-    types: MM.loading || MM.error ? [] : TYPES,
-    relationTypes: [],
-    loading: MM.loading,
-    error: MM.error,
+    types: MM.noTypes ? [] : TYPES,
+    relationTypes: MM.noRelationTypes ? [] : REL_TYPES,
+    loading: false,
   }),
 }));
 
@@ -175,8 +180,8 @@ async function openMoreMenu() {
 }
 
 beforeEach(() => {
-  MM.loading = false;
-  MM.error = false;
+  MM.noTypes = false;
+  MM.noRelationTypes = false;
   stored = { xml: "" };
   invalidateDiagramNotation("standard");
   vi.mocked(api.get).mockImplementation(async (path: string) => {
@@ -297,7 +302,7 @@ describe("DiagramEditor notation", () => {
     expect(resolve({ cardId: "other", cardType: "ITComponent" }).archimate).toEqual(archimateCellLook("node"));
     expect(resolve({ cardId: "p", cardType: "Provider" })).toEqual({ color: "#666666", icon: "store" });
     expect(
-      await screen.findByText("ArchiMate notation applied. Cards redrawn: 2 · Lines redrawn: 0"),
+      await screen.findByText("ArchiMate notation applied. Cards redrawn: 2 · Lines redrawn: 0."),
     ).toBeInTheDocument();
 
     // The group's remembered child styles are dropped, and the next expansion uses that memory.
@@ -340,7 +345,7 @@ describe("DiagramEditor notation", () => {
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
     expect(vi.mocked(shapes.applyDiagramNotation).mock.calls[0][1]).toBe("standard");
     expect(
-      await screen.findByText("Standard notation applied. Cards redrawn: 2 · Lines redrawn: 0"),
+      await screen.findByText("Standard notation applied. Cards redrawn: 2 · Lines redrawn: 0."),
     ).toBeInTheDocument();
     expect(await saveAndReadPayload()).toMatchObject({ notation: "standard" });
   });
@@ -359,7 +364,7 @@ describe("DiagramEditor notation", () => {
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
     expect(vi.mocked(shapes.applyDiagramNotation).mock.calls[0][1]).toBe("archimate");
     expect(
-      await screen.findByText("ArchiMate shapes and lines updated. Cards redrawn: 0 · Lines redrawn: 12"),
+      await screen.findByText("ArchiMate shapes and lines updated. Cards redrawn: 0 · Lines redrawn: 12."),
     ).toBeInTheDocument();
     expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
   });
@@ -431,9 +436,10 @@ describe("DiagramEditor notation actions need the metamodel", () => {
   const item = (menu: HTMLElement, text: string) => within(menu).getByText(text).closest("li")!;
 
   it.each([
-    ["while it is loading", { loading: true, error: false }, "Available once the card and relation types have loaded."],
-    ["after it failed to load", { loading: false, error: true }, "The card and relation types could not be loaded. Reload the page to try again."],
-  ])("disables every notation entry %s and says why", async (_when, state, reason) => {
+    ["no card types", { noTypes: true, noRelationTypes: false }],
+    ["no relation types", { noTypes: false, noRelationTypes: true }],
+    ["neither", { noTypes: true, noRelationTypes: true }],
+  ])("disables every notation entry while the editor has %s, and says why", async (_what, state) => {
     for (const notation of ["standard", "archimate"]) {
       Object.assign(MM, state);
       stored = { xml: "", notation };
@@ -446,14 +452,14 @@ describe("DiagramEditor notation actions need the metamodel", () => {
           : ["Apply ArchiMate notation"];
       for (const text of entries) {
         expect(item(menu, text)).toHaveAttribute("aria-disabled", "true");
-        expect(item(menu, text)).toHaveTextContent(reason);
+        expect(item(menu, text)).toHaveTextContent("Available once the card and relation types have loaded.");
       }
       for (const child of Array.from(menu.children)) expect(child.tagName).toBe("LI");
       view.unmount();
     }
   });
 
-  it("enables them once it has loaded", async () => {
+  it("enables them once both lists are there", async () => {
     stored = { xml: "", notation: "archimate" };
     renderEditor();
     await screen.findByText("Landscape");
@@ -469,7 +475,7 @@ describe("DiagramEditor notation actions need the metamodel", () => {
     await screen.findByText("Landscape");
     fireEvent.click(within(await openMoreMenu()).getByText("Update ArchiMate shapes and lines"));
     const dialog = await screen.findByRole("dialog");
-    MM.loading = true;
+    MM.noRelationTypes = true;
     view.rerender(editorTreeForRerender());
     fireEvent.click(within(dialog).getByRole("button", { name: "Update" }));
     expect(

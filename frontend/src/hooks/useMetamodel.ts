@@ -8,12 +8,6 @@ type Subscriber = (snap: Snapshot) => void;
 let _cache: Snapshot | null = null;
 let _inflight: Promise<Snapshot> | null = null;
 const _subscribers: Set<Subscriber> = new Set();
-/** The last fetch failed: the next one that succeeds is broadcast, so a
- *  consumer left with the error hears about it whoever started the fetch. */
-let _lastFailed = false;
-/** Bumped by every fetch: a fetch `invalidateCache` superseded may still
- *  settle, and must then touch neither the cache nor the failure flag. */
-let _generation = 0;
 
 async function _fetch(): Promise<Snapshot> {
   const [t, r] = await Promise.all([
@@ -26,23 +20,13 @@ async function _fetch(): Promise<Snapshot> {
 function _fetchOnce(): Promise<Snapshot> {
   if (_cache) return Promise.resolve(_cache);
   if (_inflight) return _inflight;
-  const gen = ++_generation;
   _inflight = _fetch()
     .then((snap) => {
-      if (gen !== _generation) return _cache ?? snap;
       _cache = snap;
-      if (_lastFailed) {
-        _lastFailed = false;
-        for (const sub of _subscribers) sub(snap);
-      }
       return snap;
     })
-    .catch((err) => {
-      if (gen === _generation) _lastFailed = true;
-      throw err;
-    })
     .finally(() => {
-      if (gen === _generation) _inflight = null;
+      _inflight = null;
     });
   return _inflight;
 }
@@ -51,8 +35,6 @@ export function useMetamodel() {
   const [types, setTypes] = useState<CardType[]>(_cache?.types || []);
   const [relationTypes, setRelationTypes] = useState<RelationType[]>(_cache?.relationTypes || []);
   const [loading, setLoading] = useState(!_cache);
-  // The fetch failed: empty lists then mean "unknown", not "none configured".
-  const [error, setError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,7 +42,6 @@ export function useMetamodel() {
       if (cancelled) return;
       setTypes(snap.types);
       setRelationTypes(snap.relationTypes);
-      setError(false);
     };
     _subscribers.add(sub);
     // Always ask, even on a warm cache (which answers without a request): the
@@ -69,11 +50,6 @@ export function useMetamodel() {
     // render would otherwise never be filled.
     _fetchOnce()
       .then(sub)
-      .catch(() => {
-        // A failure is news only while nothing is cached (a superseded fetch
-        // can fail after a newer one already filled the cache).
-        if (!cancelled && !_cache) setError(true);
-      })
       .finally(() => setLoading(false));
     return () => {
       cancelled = true;
@@ -88,7 +64,7 @@ export function useMetamodel() {
       (r) => r.source_type_key === typeKey || r.target_type_key === typeKey,
     );
 
-  return { types, relationTypes, loading, error, getType, getRelationsForType, invalidateCache };
+  return { types, relationTypes, loading, getType, getRelationsForType, invalidateCache };
 }
 
 /**

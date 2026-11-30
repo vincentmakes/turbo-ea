@@ -147,6 +147,11 @@ def validate_relationship(value: object) -> str | None:
     raise ArchimateMappingError(f"archimate_relationship: unknown ArchiMate relationship {value!r}")
 
 
+def _same(a: object, b: object) -> bool:
+    """Exactly the same stored value: same type and equal (``True`` is not ``1``)."""
+    return type(a) is type(b) and a == b
+
+
 def validate_subtypes(subtypes: object, stored: object = None) -> None:
     """Check the ``archimate_element`` of every subtype object that carries one.
 
@@ -154,8 +159,8 @@ def validate_subtypes(subtypes: object, stored: object = None) -> None:
     as absent. Anything else must be a known element id, or
     :class:`ArchimateMappingError` is raised — that is all this rejects. A
     subtype that re-sends exactly a ``(key, archimate_element)`` pair ``stored``
-    holds is exempt, whatever its key (pairs are compared with ``==``, never
-    hashed, and every stored entry counts), so a value that arrived another way
+    holds is exempt, whatever its key (pairs are compared by type and ``==``,
+    never hashed, and every stored entry counts), so a value that arrived another way
     (a workspace bundle) cannot block an unrelated edit. Subtype keys
     themselves are not validated here, nor anywhere else, as on main."""
     if not isinstance(subtypes, list):
@@ -170,6 +175,6 @@ def validate_subtypes(subtypes: object, stored: object = None) -> None:
             continue
         value = st["archimate_element"]
         key = st.get("key")
-        if (key, value) in current:
+        if any(_same(key, k) and _same(value, v) for k, v in current):
             continue
         validate_element(value, where=f"subtype {key!r} archimate_element")

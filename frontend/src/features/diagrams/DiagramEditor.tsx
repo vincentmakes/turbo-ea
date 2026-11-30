@@ -729,15 +729,12 @@ export default function DiagramEditor() {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   // Metamodel
-  const {
-    types: fsTypes,
-    relationTypes,
-    loading: metamodelLoading,
-    error: metamodelError,
-  } = useMetamodel();
+  const { types: fsTypes, relationTypes } = useMetamodel();
   // The notation actions redraw from the card and relation types: without them
-  // every card would read as unmapped and turn into a standard box.
-  const metamodelReady = !metamodelLoading && !metamodelError;
+  // every card would read as unmapped and turn into a standard box. Non-empty
+  // is the gate — built-in types can be hidden, never deleted, so an empty list
+  // means "not loaded (yet)", and with every type hidden there is nothing to do.
+  const metamodelReady = fsTypes.length > 0 && relationTypes.length > 0;
   const metamodelReadyRef = useRef(metamodelReady);
   metamodelReadyRef.current = metamodelReady;
   const typeLabel = useTypeLabel();
@@ -3473,11 +3470,7 @@ export default function DiagramEditor() {
     null,
   );
   /** Why the notation actions are unavailable, shown under each entry. */
-  const notationBlockedReason = metamodelError
-    ? t("editor.notation.metamodelFailed")
-    : metamodelLoading
-      ? t("editor.notation.needsMetamodel")
-      : undefined;
+  const notationBlockedReason = metamodelReady ? undefined : t("editor.notation.needsMetamodel");
 
   /** Show / hide the relation verb on every relation edge. Display-only — the
    *  label value stays on the cell, so this is reversible and costs no data.
@@ -3573,24 +3566,28 @@ export default function DiagramEditor() {
       const from = notationRef.current;
       const reapplied = target === from;
       // Unknown type: assume it may carry a flow, so a lone arrowhead stays ambiguous.
-      let unloadedLeft = 0;
+      // A type that is not loaded (hidden) is only read here for a stamped line
+      // going back to standard: its stamp names a concrete relationship whose
+      // markers say which way it runs, so no flow is assumed. (A Flow line
+      // reads the same either way: its marker sits where the standard arrow
+      // would. An association has no markers and is left as drawn.)
       const relationTypeHasFlow = (key: string | null) => {
         const rt = relTypesRef.current.find((x) => x.key === key);
-        return !rt || (rt.attributes_schema ?? []).some((f) => f.key === "flowDirection");
+        return !!rt && (rt.attributes_schema ?? []).some((f) => f.key === "flowDirection");
       };
-      const { converted, edges } = applyDiagramNotation(
+      // Lines left as drawn although the diagram changes notation under them:
+      // their type is not loaded, or which way they run cannot be read.
+      let linesLeft = 0;
+      const { converted, edges, leftUnloaded } = applyDiagramNotation(
         frame,
         target,
         // A card type the loaded metamodel does not have (hidden by an admin)
         // is not "unmapped": with no known colour or icon its cards are left
         // exactly as drawn, in either direction, and the user is told.
-        ({ cardId, cardType }) => {
-          if (fsTypesRef.current.some((x) => x.key === cardType)) {
-            return lookForType(cardType, subtypeById.get(cardId), target);
-          }
-          unloadedLeft += 1;
-          return null;
-        },
+        ({ cardId, cardType }) =>
+          fsTypesRef.current.some((x) => x.key === cardType)
+            ? lookForType(cardType, subtypeById.get(cardId), target)
+            : null,
         {
           // The edge half: markers, dashes, the pending marker and the label
           // visibility follow the notation; everything else on the edge stays.
@@ -3601,7 +3598,7 @@ export default function DiagramEditor() {
             // load has no relationship to be drawn as: left as drawn, and the
             // user is told. Toward standard its own stamp is all it needs.
             if (target === "archimate" && !relTypesRef.current.some((x) => x.key === type)) {
-              unloadedLeft += 1;
+              if (!readEdgeArchimate(style)) linesLeft += 1;
               return null;
             }
             const pending = value.getAttribute("pending") === "1";
@@ -3637,7 +3634,10 @@ export default function DiagramEditor() {
                     flow,
                     typeHasFlow: relationTypeHasFlow(type),
                   });
-            if (!direction) return withRelationLabelHidden(style, verbHiddenAsDrawn(hides, target, style));
+            if (!direction) {
+              if ((target === "archimate") !== (drawnAs !== undefined)) linesLeft += 1;
+              return withRelationLabelHidden(style, verbHiddenAsDrawn(hides, target, style));
+            }
             return restyleRelationEdge(style, {
               ...direction,
               pending,
@@ -3657,18 +3657,23 @@ export default function DiagramEditor() {
       // The notation rides in `data`, not the XML: tell DrawIO the diagram has
       // unsaved changes even when no cell needed redrawing.
       postToDrawIO({ action: "status", modified: true });
-      const counts = { cards: converted, lines: edges };
-      const done =
+      // One whole-sentence message per action, with or without the note on
+      // what was left as drawn: no translated fragments joined in code.
+      const left = (leftUnloaded ?? 0) + linesLeft;
+      const counts = { cards: converted, lines: edges, left };
+      const message =
         target === "archimate"
           ? reapplied
-            ? t("editor.notation.updatedArchimate", counts)
-            : t("editor.notation.appliedArchimate", counts)
-          : t("editor.notation.appliedStandard", counts);
-      setSnackMsg(
-        unloadedLeft > 0
-          ? `${done} ${t("editor.notation.leftUnloaded", { count: unloadedLeft })}`
-          : done,
-      );
+            ? left > 0
+              ? t("editor.notation.updatedArchimateWithLeft", counts)
+              : t("editor.notation.updatedArchimate", counts)
+            : left > 0
+              ? t("editor.notation.appliedArchimateWithLeft", counts)
+              : t("editor.notation.appliedArchimate", counts)
+          : left > 0
+            ? t("editor.notation.appliedStandardWithLeft", counts)
+            : t("editor.notation.appliedStandard", counts);
+      setSnackMsg(message);
       // Logos and view colours follow the new shapes (a stencil cell takes no logo).
       applyViewRef.current();
     },

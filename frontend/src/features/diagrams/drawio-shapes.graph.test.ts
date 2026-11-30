@@ -1716,7 +1716,7 @@ describe("applyDiagramNotation", () => {
     const result = applyDiagramNotation(f.iframe, "archimate", look);
 
     expect(changes).toBe(1);
-    expect(result).toEqual({ converted: 2, unchanged: 1, skipped: 3, edges: 0 });
+    expect(result).toEqual({ converted: 2, unchanged: 1, skipped: 3, edges: 0, leftUnloaded: 0 });
     expect(styleTokens(f.cells.app.style)).toMatchObject({ appType: "comp", fillColor: ARCHIMATE_LAYER_FILL.application });
     expect(styleTokens(f.cells.itc.style)).toMatchObject({ appType: "node" });
     expect(f.cells.itc.style).not.toContain("image=");
@@ -1832,7 +1832,20 @@ describe("applyDiagramNotation", () => {
     expect(changes).toBe(1);
   });
 
+  it("counts a card of a type it was not given a look for only where it would have redrawn it", () => {
+    const stencilCell = cardCell("s", { cardId: "S", cardType: "Hidden", name: "S", style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style });
+    const boxCell = cardCell("b", { cardId: "B", cardType: "Hidden", name: "B", style: STANDARD_APP });
+    const unknown = () => null;
+    const toStandard = fakeIframe({ cells: [stencilCell, boxCell] });
+    const before = [stencilCell.style, boxCell.style];
+    // Toward standard only a stencil would have been redrawn.
+    expect(applyDiagramNotation(toStandard.iframe, "standard", unknown)).toMatchObject({ converted: 0, skipped: 2, leftUnloaded: 1 });
+    // Toward ArchiMate whether either would be depends on a mapping it cannot read: both.
+    expect(applyDiagramNotation(toStandard.iframe, "archimate", unknown)).toMatchObject({ converted: 0, skipped: 2, leftUnloaded: 2 });
+    expect([stencilCell.style, boxCell.style]).toEqual(before);
+  });
+
   it("does nothing without a graph", () => {
-    expect(applyDiagramNotation(NO_GRAPH, "archimate", look)).toEqual({ converted: 0, unchanged: 0, skipped: 0, edges: 0 });
+    expect(applyDiagramNotation(NO_GRAPH, "archimate", look)).toEqual({ converted: 0, unchanged: 0, skipped: 0, edges: 0, leftUnloaded: 0 });
   });
 });

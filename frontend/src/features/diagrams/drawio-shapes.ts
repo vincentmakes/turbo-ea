@@ -4898,6 +4898,12 @@ export interface NotationApplyResult {
   unchanged: number;
   /** Card cells left alone on purpose: containers, unlinked stubs, user shapes. */
   skipped: number;
+  /** Card cells left as drawn because `resolveLook` knew nothing of their type
+   *  (not in the loaded metamodel) where a known type would have been redrawn:
+   *  toward standard a stencil cell (only stencils change that way); toward
+   *  ArchiMate every such card cell, since whether it would change depends on
+   *  a mapping that cannot be read. Also counted in `skipped`. */
+  leftUnloaded: number;
   /** Relation edges whose line was redrawn through `opts.edgeStyle` — markers,
    *  dashes, opacity or ArchiMate stamp; a verb shown or hidden alone does not
    *  count (0 until it is given). */
@@ -4943,7 +4949,13 @@ export function applyDiagramNotation(
   resolveLook: (card: { cardId: string; cardType: string }) => CardLook | null,
   opts: ApplyNotationOptions = {},
 ): NotationApplyResult {
-  const result: NotationApplyResult = { converted: 0, unchanged: 0, skipped: 0, edges: 0 };
+  const result: NotationApplyResult = {
+    converted: 0,
+    unchanged: 0,
+    skipped: 0,
+    edges: 0,
+    leftUnloaded: 0,
+  };
   const ctx = getMxGraph(iframe);
   if (!ctx) return result;
   const { graph } = ctx;
@@ -4981,6 +4993,7 @@ export function applyDiagramNotation(
       const isStencil = isArchimateStyle(styleStr);
       const look = resolveLook({ cardId, cardType });
       if (!look) {
+        if (notation === "archimate" || isStencil) result.leftUnloaded += 1;
         result.skipped += 1;
         continue;
       }

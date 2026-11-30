@@ -910,52 +910,69 @@ describe("apply notation converts relation lines", () => {
     expect(actual.isArchimateStyle(unmappedCard.style)).toBe(false);
     expect(actual.readEdgeArchimate(knownLine.style)).toBeUndefined();
     expect(result).toMatchObject({ converted: 1, edges: 1 });
-    // The user is told what was left and why.
+    // The user is told what was left and why: the hidden-type card (whether it
+    // needed redrawing cannot be told); the hidden-type line is already an
+    // ArchiMate line on an ArchiMate diagram, so it is not "left".
     expect(
-      await screen.findByText(/Left as drawn because their type is hidden or unavailable: 2\./),
+      await screen.findByText(
+        "ArchiMate shapes and lines updated. Cards redrawn: 1 · Lines redrawn: 1. Left as drawn, because their type is hidden or their direction cannot be read: 1.",
+      ),
     ).toBeInTheDocument();
   });
 
-  it("to standard, redraws a line of a type the metamodel did not load from its own stamp; its cards stay as drawn", async () => {
+  it("to standard, redraws a line of a type the metamodel did not load from its own stamp; what it cannot read is left and counted", async () => {
     stored = { xml: "", notation: "archimate", hideRelationLabels: false };
     const stencil = (look: string) =>
       actual.buildCardCellData({ cardId: "x", cardType: "x", name: "x", color: "#0f7eb5", archimate: archimateCellLook(look), x: 0, y: 0 }).style;
     const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
     const hiddenCard = cardCell("p-cell", { cardId: "prov-1", cardType: "Provider", name: "Acme", style: stencil("business-actor") });
+    // Already a standard box: nothing would have been redrawn, so not counted.
+    const hiddenBox = cardCell("q-cell", { cardId: "prov-2", cardType: "Provider", name: "Beta", style: "rounded=1;fillColor=#666666;" });
     const standard = actual.relationEdgeStyle({ incoming: true });
-    // Synced, its relation fetched: the direction is known.
+    // Synced, but GET /relations withholds a relation touching a hidden card
+    // type, and no `reversed` stamp: only the stamp and the markers say how
+    // it runs — serving has distinct ends, so that is enough.
     const synced = edgeCell("synced", hiddenCard, app, {
       relationType: "relHidden",
       relationId: "r-hidden",
       style: actual.restyleRelationEdge(standard, { incoming: true, archimate: SERVING, hideLabel: true }),
     });
-    // No stamp says which way it runs, and nothing loaded says whether its
-    // type carries a flow: a lone serving marker could be either, so it is
-    // left as drawn — but its verb follows the standard diagram's setting.
-    const unread = edgeCell("unread", app, hiddenCard, {
+    // An association says nothing about which way it runs: left. A Flow line's
+    // marker sits where the standard arrow would, flow or direction alike.
+    const assoc = edgeCell("assoc", app, hiddenCard, {
       relationType: "relHidden",
-      style: actual.relationEdgeStyle({ archimate: SERVING, hideLabel: true }),
+      relationId: "r-assoc",
+      style: actual.relationEdgeStyle({ archimate: { relationship: "association" }, hideLabel: true }),
     });
-    relations = [rel("r-hidden", "relHidden", ["app-1", "Application"], ["prov-1", "Provider"])];
-    const f = fakeIframe({ cells: [app, hiddenCard, synced, unread] });
+    const flowLine = edgeCell("flowline", app, hiddenCard, {
+      relationType: "relHidden",
+      style: actual.relationEdgeStyle({ archimate: { relationship: "flow" }, hideLabel: true }),
+    });
+    relations = [];
+    const f = fakeIframe({ cells: [app, hiddenCard, hiddenBox, synced, assoc, flowLine] });
     vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([
       { edgeCellId: "synced", relationId: "r-hidden", relationType: "relHidden", edgeLabel: "", sourceCardId: "prov-1", targetCardId: "app-1", sourceName: "?", targetName: "?" },
+      { edgeCellId: "assoc", relationId: "r-assoc", relationType: "relHidden", edgeLabel: "", sourceCardId: "app-1", targetCardId: "prov-1", sourceName: "?", targetName: "?" },
     ] as never);
-    const cardBefore = hiddenCard.style;
-    const unreadBefore = unread.style;
+    const before = { card: hiddenCard.style, box: hiddenBox.style, assoc: assoc.style, flow: flowLine.style };
     const lastResult = convertFor(f);
     renderEditor();
     await screen.findByText("Landscape");
     await runAction("Apply standard notation", "Apply");
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
     const result = lastResult();
+    // The standard arrow, its verb shown as this diagram shows verbs.
     expect(synced.style).toBe(standard);
-    expect(actual.readEdgeArchimate(unread.style)).toEqual({ relationship: "serving", inverse: true });
-    expect(unread.style).toBe(actual.withRelationLabelHidden(unreadBefore, false));
-    expect(hiddenCard.style).toBe(cardBefore);
-    expect(result).toMatchObject({ converted: 0, edges: 1 });
+    expect(flowLine.style).toBe(actual.restyleRelationEdge(before.flow, {}));
+    expect(assoc.style).toBe(actual.withRelationLabelHidden(before.assoc, false));
+    expect(hiddenCard.style).toBe(before.card);
+    expect(hiddenBox.style).toBe(before.box);
+    expect(result).toMatchObject({ converted: 0, edges: 2 });
+    // The stencil card and the association.
     expect(
-      await screen.findByText(/Left as drawn because their type is hidden or unavailable: 1\./),
+      await screen.findByText(
+        "Standard notation applied. Cards redrawn: 0 · Lines redrawn: 2. Left as drawn, because their type is hidden or their direction cannot be read: 2.",
+      ),
     ).toBeInTheDocument();
   });
 
