@@ -39,6 +39,7 @@ Klik på **+ Ny type** for at oprette en brugerdefineret korttype. Konfigurer:
 | **Ikon** | Google Material Symbol-ikonnavn |
 | **Farve** | Brandfarve for typen (bruges i lager, rapporter og diagrammer) |
 | **Kategori** | Det arkitekturlag, typen grupperes under — vælg en eksisterende kategori, eller skriv et nyt navn for at oprette en (se [Kategorier](#kategorier-arkitekturlag)) |
+| **ArchiMate-element** | Valgfrit: det ArchiMate-element, som kort af denne type tegnes som i ArchiMate-diagrammer (se [ArchiMate®-tilknytning](#archimate-mapping)) |
 | **Har hierarki** | Hvorvidt kort af denne type kan have forælder/barn-relationer |
 
 ### Redigering af en type
@@ -288,9 +289,12 @@ Turbo EA kan tegne diagrammer i [ArchiMate-notation](../guide/diagrams.md#archim
 
 ### Korttyper og undertyper
 
-Åbn en korttype for at vise **typedetaljeskuffen**. Feltet **ArchiMate-element** findes under **Typeegenskaber**, lige under **Farve** og over **Understøtter hierarki (forælder/barn)**: Vælg et element fra listen, der er grupperet efter ArchiMate-lag (Motivation, Strategi, Forretning, Applikation, Teknologi, Implementering og migrering, Fælles) og kan søges i efter navn. Ryd feltet for at lade typen stå uden tilknytning.
+En korttypes element kan angives fire steder, alle med den samme vælger **ArchiMate-element**. Listen er grupperet efter ArchiMate-lag (Motivation, Strategi, Forretning, Applikation, Teknologi, Implementering og migrering, Fælles) og kan søges i efter navn; ved siden af hvert element viser en lille tegning, hvordan det ser ud i et ArchiMate-diagram, i sit lags farve. Ryd feltet for at lade typen stå uden tilknytning.
 
-En undertype kan tegnes som et andet element end sin korttype — en *Hardware*-IT-komponent som en Enhed, en *SaaS*-komponent som en Teknologitjeneste. Klik på undertypens chip for at åbne dialogen **Undertypeskabelon**, og vælg det i feltet **ArchiMate-element** øverst. Hvis feltet er tomt (det viser *Samme som korttypen*), tegnes undertypen som korttypens element.
+**Når du opretter typen.** Dialogen **Opret korttype**, som **+ Ny type** åbner, har et felt **ArchiMate-element** lige under farven. Det er valgfrit: lad det stå tomt og angiv det senere.
+**Fra typens felt i listen.** Hver korttype på fanen **Korttyper** har en chip med tegningen og navnet på sit element eller **Intet ArchiMate-element**, hvis den ikke har noget. Klik på chippen (eller giv den fokus og tryk Enter eller mellemrum) for at åbne vælgeren lige der; at vælge eller rydde et element gemmes med det samme uden at åbne typen. Mislykkes det at gemme, bliver årsagen stående i vælgeren, så du kan prøve igen.
+**I typedetaljeskuffen.** Åbn en korttype: Feltet **ArchiMate-element** findes under **Typeegenskaber**, lige under **Farve** og over **Understøtter hierarki (forælder/barn)**, og det gemmes sammen med resten af typen.
+**Pr. undertype.** En undertype kan tegnes som et andet element end sin korttype — en *Hardware*-IT-komponent som en Enhed, en *SaaS*-komponent som en Teknologitjeneste. Når du tilføjer en undertype med **Tilføj undertype** i skuffen, kan du med et felt **ArchiMate-element** under nøgle og etiket vælge det med det samme. For en eksisterende undertype klikker du på dens chip for at åbne dialogen **Undertypeskabelon** og vælger det i feltet **ArchiMate-element** øverst. Hvis feltet er tomt (det viser *Samme som korttypen*), tegnes undertypen som korttypens element.
 
 Hvis en værdi er kommet med et importeret arbejdsområde, og denne version af Turbo EA ikke kender den, viser feltet den under **Findes ikke i denne ArchiMate-version**; den behandles som ikke tilknyttet, indtil du vælger et andet element.
 
@@ -335,7 +339,7 @@ To knapper på fanen **Korttyper**, ved siden af **Administrer kategorier**, æn
 
 Hver knap åbner først en dialog, der viser hver korttype, der ville ændre sig, med nuværende og ny farve side om side, og gør intet, før du klikker på **Anvend på N typer** (eller **Gendan N typer**). Hvis alle typer allerede har farven, siger dialogen, at der intet er at ændre. Skjulte korttyper er med.
 
-Disse knapper ændrer **selve korttypernes farver**, så de nye farver vises overalt, hvor en typefarve bruges — inventaret, rapporter, Layered Dependency View og diagrammer i standardnotation — for alle brugere. Lagfarverne er mørkere end de lyse udfyldninger i ArchiMate-diagrammer, så ikoner og tekst forbliver læselige på en hvid side; diagrammer tegnet i ArchiMate-notation bruger altid ArchiMate-bibliotekets egne udfyldninger, uanset korttypernes farver. Hver farveændring registreres i Sikkerhed og administration-loggen, og en enkelt indbygget type kan stadig nulstilles med nulstillingsknappen ved siden af dens farveprøve.
+Disse knapper ændrer **selve korttypernes farver**, så de nye farver vises overalt, hvor en typefarve bruges — inventaret, rapporter, Layered Dependency View og diagrammer i standardnotation — for alle brugere. Lagfarverne er mørkere end de lyse udfyldninger i ArchiMate-diagrammer, så ikoner og tekst forbliver læselige på en hvid side; diagrammer tegnet i ArchiMate-notation bruger altid de klassiske lyse ArchiMate-lagudfyldninger (lysegul for Forretning, lyseblå for Applikation, lysegrøn for Teknologi og så videre), uanset korttypernes farver. Hver farveændring registreres i Sikkerhed og administration-loggen, og en enkelt indbygget type kan stadig nulstilles med nulstillingsknappen ved siden af dens farveprøve.
 
 ArchiMate® er et registreret varemærke tilhørende The Open Group.
 

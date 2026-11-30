@@ -157,12 +157,12 @@ Le bouton Sync de la barre d'outils affiche une pastille pulsée « N non synchr
 
 Un diagramme peut être dessiné dans la notation **standard** de Turbo EA — les fiches colorées avec icônes et les flèches grises décrites plus haut — ou en **notation ArchiMate**, où les fiches sont dessinées comme des formes ArchiMate 4 et les relations comme des lignes de relation ArchiMate. La notation appartient à chaque diagramme : une équipe peut donc garder les deux types côte à côte.
 
-**La choisir.** La boîte de dialogue **Nouveau diagramme** comporte une liste **Notation** (**Standard** ou **ArchiMate®**). Elle démarre sur la valeur par défaut définie par votre administrateur (voir [Paramètres](../admin/settings.md#default-diagram-notation)) ; ce que vous choisissez est enregistré avec le diagramme, et modifier plus tard la valeur par défaut ne change pas les diagrammes existants.
+**La choisir.** La boîte de dialogue **Nouveau diagramme** comporte une liste **Notation** (**Standard** ou **ArchiMate®**). Un nouveau diagramme démarre en notation standard, sauf si vous choisissez **ArchiMate®**, et ce choix est enregistré avec le diagramme.
 
 **Ce que dessine un diagramme en notation ArchiMate :**
 
 - **Les fiches comme éléments ArchiMate.** Chaque fiche est dessinée comme l'élément auquel son type de fiche — ou son sous-type — est associé dans le [métamodèle](../admin/metamodel.md#archimate-mapping) : une Application comme un Composant applicatif, une Organisation comme un Acteur métier, un composant IT Hardware comme un Dispositif, etc. Le nom de la fiche, son lien vers l'inventaire et ses lignes **Afficher sur la fiche** fonctionnent comme sur n'importe quelle autre fiche.
-- **Couleurs de couche.** Chaque forme est remplie avec la couleur de la bibliothèque ArchiMate pour sa couche — métier en jaune, application en bleu, technologie en vert — quelle que soit la couleur du type de fiche ailleurs dans Turbo EA.
+- **Couleurs de couche.** Chaque forme est remplie avec la couleur ArchiMate classique et vive de sa couche — métier en jaune, application en bleu clair, technologie en vert — quelle que soit la couleur du type de fiche ailleurs dans Turbo EA.
 - **Les relations comme relations ArchiMate.** Une relation dont le type est associé est dessinée comme cette relation, avec sa propre ligne et sa propre pointe de flèche (Service rendu, Réalisation, Affectation, Accès, Flux, Déclenchement, …), orientée dans le sens où va la relation ArchiMate. Une relation dont le type est associé à Flux — Application vers Interface, par défaut — est orientée selon son sens de flux (fournisseur ou consommateur), comme dans la notation standard.
 - **Pas de verbe sur les lignes ArchiMate.** Une ligne dessinée comme relation ArchiMate n'affiche aucun verbe : la ligne elle-même dit ce qu'est la relation. Une ligne qui n'est pas dessinée comme relation ArchiMate — le plus souvent parce que son type de relation n'a pas d'association ArchiMate — garde la flèche standard et son verbe, et **Masquer les libellés de relation** continue de les masquer.
 - **Demi-opacité pour ce qui n'est pas encore synchronisé.** Plusieurs formes et lignes ArchiMate sont en pointillés par définition ; une fiche ou une relation qui n'a pas encore été poussée vers l'inventaire est donc dessinée à demi-opacité plutôt qu'en pointillés.
@@ -182,8 +182,9 @@ Le redessin est **une seule étape d'annulation** : un seul Ctrl+Z (Cmd+Z sur Ma
 
 - Les logos de fiche et les icônes de type de fiche ne sont pas affichés sur les formes ArchiMate — la forme indique de quel genre de chose il s'agit — ; **Appliquer les icônes de type de fiche** est donc indisponible sur un diagramme ArchiMate (le menu en donne la raison sous l'entrée).
 - Un type de fiche (ou de relation) sans association ArchiMate garde la forme (ou la flèche) standard sur un diagramme ArchiMate. Un administrateur peut l'associer dans le métamodèle.
+- Une forme glissée sur le diagramme depuis la propre bibliothèque ArchiMate 4 de DrawIO garde la couleur, plus sourde, de cette bibliothèque ; elle ne correspond donc pas aux fiches dessinées en notation ArchiMate.
 - Modifier plus tard une association ou la couleur d'un type de fiche ne repeint pas les diagrammes déjà dessinés. Lancez **Mettre à jour les formes et lignes ArchiMate** pour remettre un diagramme ArchiMate à jour avec l'association.
-- La [Layered Dependency View](reports.md#dependencies-report), son bouton **Créer un diagramme** et les rapports restent dans la notation propre à Turbo EA.
+- La [Layered Dependency View](reports.md#dependencies-report) et les rapports restent dans la notation propre à Turbo EA. Un diagramme créé depuis la vue avec son bouton **Créer un diagramme** peut l'être dans l'une ou l'autre notation.
 
 ArchiMate® est une marque déposée de The Open Group.
 

@@ -39,6 +39,7 @@ Klicken Sie auf **+ Neuer Typ**, um einen benutzerdefinierten Kartentyp zu erste
 | **Symbol** | Google Material Symbol-Symbolname |
 | **Farbe** | Markenfarbe für den Typ (verwendet in Inventar, Berichten und Diagrammen) |
 | **Kategorie** | Die Architekturebene, unter der der Typ gruppiert wird — wählen Sie eine vorhandene Kategorie oder geben Sie einen neuen Namen ein, um eine zu erstellen (siehe [Kategorien](#kategorien-architekturebenen)) |
+| **ArchiMate-Element** | Optional: das ArchiMate-Element, als das Karten dieses Typs in ArchiMate-Diagrammen gezeichnet werden (siehe [ArchiMate®-Zuordnung](#archimate-mapping)) |
 | **Hat Hierarchie** | Ob Karten dieses Typs Eltern-/Kind-Beziehungen haben können |
 
 ### Einen Typ bearbeiten
@@ -288,9 +289,12 @@ Turbo EA kann Diagramme in [ArchiMate-Notation](../guide/diagrams.md#archimate-n
 
 ### Kartentypen und Untertypen
 
-Öffnen Sie einen Kartentyp, um den **Typ-Drawer** anzuzeigen. Das Feld **ArchiMate-Element** steht unter **Typ-Eigenschaften**, direkt unter **Farbe** und über **Unterstützt Hierarchie (Über-/Untergeordnet)**: Wählen Sie ein Element aus der nach ArchiMate-Ebenen gruppierten Liste (Motivation, Strategie, Geschäft, Anwendung, Technologie, Implementierung und Migration, Allgemein), die sich nach Namen durchsuchen lässt. Leeren Sie das Feld, um den Typ nicht zuzuordnen.
+Das Element eines Kartentyps lässt sich an vier Stellen festlegen, überall mit derselben Auswahl **ArchiMate-Element**. Die Liste ist nach ArchiMate-Ebenen gruppiert (Motivation, Strategie, Geschäft, Anwendung, Technologie, Implementierung und Migration, Allgemein) und lässt sich nach Namen durchsuchen; neben jedem Element zeigt eine kleine Zeichnung, wie es in einem ArchiMate-Diagramm in der Farbe seiner Ebene aussieht. Leeren Sie das Feld, um den Typ nicht zuzuordnen.
 
-Ein Untertyp kann als anderes Element gezeichnet werden als sein Kartentyp — eine IT-Komponente vom Untertyp *Hardware* als Gerät, eine vom Untertyp *SaaS* als Technologieservice. Klicken Sie auf den Chip des Untertyps, um den Dialog **Untertyp-Vorlage** zu öffnen, und wählen Sie das Element im Feld **ArchiMate-Element** oben. Bleibt das Feld leer (es zeigt *Wie der Kartentyp*), wird der Untertyp als Element des Kartentyps gezeichnet.
+**Beim Erstellen des Typs.** Der Dialog **Kartentyp erstellen**, den **+ Neuer Typ** öffnet, hat direkt unter der Farbe ein Feld **ArchiMate-Element**. Es ist optional: Lassen Sie es leer und legen Sie es später fest.
+**Über die Kachel des Typs in der Liste.** Jeder Kartentyp auf dem Tab **Kartentypen** trägt einen Chip mit der Zeichnung und dem Namen seines Elements, oder **Kein ArchiMate-Element**, wenn er keines hat. Klicken Sie auf den Chip (oder fokussieren Sie ihn und drücken Sie Eingabe oder Leertaste), um die Auswahl direkt dort zu öffnen; Auswählen oder Leeren eines Elements wird sofort gespeichert, ohne den Typ zu öffnen. Schlägt das Speichern fehl, bleibt der Grund in der Auswahl stehen, sodass Sie es erneut versuchen können.
+**Im Typ-Drawer.** Öffnen Sie einen Kartentyp: Das Feld **ArchiMate-Element** steht unter **Typ-Eigenschaften**, direkt unter **Farbe** und über **Unterstützt Hierarchie (Über-/Untergeordnet)** und wird mit dem Rest des Typs gespeichert.
+**Pro Untertyp.** Ein Untertyp kann als anderes Element gezeichnet werden als sein Kartentyp — eine IT-Komponente vom Untertyp *Hardware* als Gerät, eine vom Untertyp *SaaS* als Technologieservice. Wenn Sie im Drawer mit **Untertyp hinzufügen** einen Untertyp anlegen, können Sie in einem Feld **ArchiMate-Element** unter Schlüssel und Bezeichnung sofort eines wählen. Klicken Sie bei einem vorhandenen Untertyp auf seinen Chip, um den Dialog **Untertyp-Vorlage** zu öffnen, und wählen Sie das Element im Feld **ArchiMate-Element** oben. Bleibt das Feld leer (es zeigt *Wie der Kartentyp*), wird der Untertyp als Element des Kartentyps gezeichnet.
 
 Stammt ein Wert aus einem importierten Arbeitsbereich und ist dieser Turbo-EA-Version unbekannt, zeigt das Feld ihn unter **Nicht in dieser ArchiMate-Version** an; er wird als nicht zugeordnet behandelt, bis Sie ein anderes Element wählen.
 
@@ -335,7 +339,7 @@ Zwei Schaltflächen im Tab **Kartentypen**, neben **Kategorien verwalten**, änd
 
 Jede Schaltfläche öffnet zuerst einen Dialog, der jeden Kartentyp auflistet, der sich ändern würde, mit aktueller und neuer Farbe nebeneinander, und tut nichts, bis Sie auf **Auf N Typen anwenden** (bzw. **N Typen wiederherstellen**) klicken. Hat bereits jeder Typ die Farbe, sagt der Dialog, dass nichts zu ändern ist. Ausgeblendete Kartentypen sind eingeschlossen.
 
-Diese Schaltflächen ändern die **Kartentypfarben selbst**, die neuen Farben erscheinen also überall dort, wo eine Typfarbe verwendet wird — im Inventar, in Berichten, in der Layered Dependency View und in Diagrammen in Standardnotation — und zwar für alle Benutzer. Die Ebenenfarben sind dunkler als die hellen Füllungen von ArchiMate-Diagrammen, damit Symbole und Text auf einer weißen Seite lesbar bleiben; Diagramme in ArchiMate-Notation verwenden immer die eigenen Füllungen der ArchiMate-Bibliothek, unabhängig von den Kartentypfarben. Jede Farbänderung wird im Protokoll Sicherheit & Administration festgehalten, und ein einzelner vordefinierter Typ lässt sich weiterhin mit der Zurücksetzen-Schaltfläche neben seinem Farbfeld zurücksetzen.
+Diese Schaltflächen ändern die **Kartentypfarben selbst**, die neuen Farben erscheinen also überall dort, wo eine Typfarbe verwendet wird — im Inventar, in Berichten, in der Layered Dependency View und in Diagrammen in Standardnotation — und zwar für alle Benutzer. Die Ebenenfarben sind dunkler als die hellen Füllungen von ArchiMate-Diagrammen, damit Symbole und Text auf einer weißen Seite lesbar bleiben; Diagramme in ArchiMate-Notation verwenden immer die klassischen hellen ArchiMate-Ebenenfüllungen (hellgelb für Geschäft, hellblau für Anwendung, hellgrün für Technologie usw.), unabhängig von den Kartentypfarben. Jede Farbänderung wird im Protokoll Sicherheit & Administration festgehalten, und ein einzelner vordefinierter Typ lässt sich weiterhin mit der Zurücksetzen-Schaltfläche neben seinem Farbfeld zurücksetzen.
 
 ArchiMate® ist eine eingetragene Marke von The Open Group.
 

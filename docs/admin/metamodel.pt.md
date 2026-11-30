@@ -39,6 +39,7 @@ Clique em **+ Novo Tipo** para criar um tipo de card personalizado. Configure:
 | **Ícone** | Nome do ícone Google Material Symbol |
 | **Cor** | Cor da marca para o tipo (usada no inventário, relatórios e diagramas) |
 | **Categoria** | A camada de arquitetura em que o tipo é agrupado — escolha uma categoria existente ou escreva um novo nome para criar uma (consulte [Categorias](#categorias-camadas-de-arquitetura)) |
+| **Elemento ArchiMate** | Opcional: o elemento ArchiMate como o qual os cards deste tipo são desenhados nos diagramas ArchiMate (ver [Mapeamento ArchiMate®](#archimate-mapping)) |
 | **Possui Hierarquia** | Se cards deste tipo podem ter relacionamentos pai/filho |
 | **Permitir logótipos personalizados** | Se os editores podem carregar um logótipo por cartão, apresentado em vez do ícone do tipo (ativo de origem para Aplicação e Componente de TI) |
 
@@ -289,9 +290,12 @@ O Turbo EA pode desenhar diagramas em [notação ArchiMate](../guide/diagrams.md
 
 ### Tipos de card e subtipos
 
-Abra um tipo de card para mostrar o **painel de detalhes do tipo**. O campo **Elemento ArchiMate** fica em **Propriedades do tipo**, logo abaixo de **Cor** e acima de **Suporta hierarquia (pai / filho)**: escolha um elemento da lista, agrupada por camada ArchiMate (Motivação, Estratégia, Negócio, Aplicação, Tecnologia, Implementação e migração, Comum) e pesquisável por nome. Limpe o campo para deixar o tipo sem mapeamento.
+O elemento de um tipo de card pode ser definido em quatro locais, todos com o mesmo seletor **Elemento ArchiMate**. A lista está agrupada por camada ArchiMate (Motivação, Estratégia, Negócio, Aplicação, Tecnologia, Implementação e migração, Comum) e é pesquisável por nome; junto a cada elemento, um pequeno desenho mostra o seu aspeto num diagrama ArchiMate, na cor da sua camada. Limpe o campo para deixar o tipo sem mapeamento.
 
-Um subtipo pode ser desenhado como um elemento diferente do do seu tipo de card — um componente de TI *Hardware* como Dispositivo, um *SaaS* como Serviço de tecnologia. Clique no chip do subtipo para abrir a caixa de diálogo **Modelo de subtipo** e escolha-o no campo **Elemento ArchiMate** no topo. Se ficar vazio (o campo indica *Igual ao tipo de card*), o subtipo é desenhado como o elemento do tipo de card.
+**Ao criar o tipo.** A caixa de diálogo **Criar tipo de ficha** aberta por **+ Novo tipo** tem um campo **Elemento ArchiMate** logo abaixo da cor. É opcional: deixe-o vazio e defina-o mais tarde.
+**A partir do mosaico do tipo na lista.** Cada tipo de card do separador **Tipos de ficha** tem um chip com o desenho e o nome do seu elemento, ou **Nenhum elemento ArchiMate** se não tiver nenhum. Clique no chip (ou dê-lhe o foco e prima Enter ou Espaço) para abrir o seletor ali mesmo; escolher ou limpar um elemento guarda-o logo, sem abrir o tipo. Se a gravação falhar, o motivo fica no seletor para que possa tentar de novo.
+**No painel de detalhes do tipo.** Abra um tipo de card: o campo **Elemento ArchiMate** fica em **Propriedades do tipo**, logo abaixo de **Cor** e acima de **Suporta hierarquia (pai / filho)**, e é guardado com o resto do tipo.
+**Por subtipo.** Um subtipo pode ser desenhado como um elemento diferente do do seu tipo de card — um componente de TI *Hardware* como Dispositivo, um *SaaS* como Serviço de tecnologia. Quando adiciona um subtipo com **Adicionar subtipo** no painel, um campo **Elemento ArchiMate** sob a chave e a etiqueta permite escolhê-lo logo. Para um subtipo existente, clique no seu chip para abrir a caixa de diálogo **Modelo de subtipo** e escolha-o no campo **Elemento ArchiMate** no topo. Se ficar vazio (o campo indica *Igual ao tipo de card*), o subtipo é desenhado como o elemento do tipo de card.
 
 Se um valor chegou com um espaço de trabalho importado e esta versão do Turbo EA não o conhece, o campo mostra-o em **Não existe nesta versão do ArchiMate**; é tratado como não mapeado até escolher outro elemento.
 
@@ -336,7 +340,7 @@ Dois botões no separador **Tipos de ficha**, junto a **Gerir categorias**, alte
 
 Cada botão abre primeiro uma caixa de diálogo que lista cada tipo de card que mudaria, com a cor atual e a nova lado a lado, e não faz nada até clicar em **Aplicar a N tipos** (ou **Restaurar N tipos**). Se todos os tipos já tiverem a cor, a caixa de diálogo indica que não há nada a alterar. Os tipos de card ocultos estão incluídos.
 
-Estes botões alteram as **próprias cores dos tipos de card**, pelo que as novas cores aparecem em todo o lado onde se usa a cor de um tipo — o inventário, os relatórios, a Vista de Dependências em Camadas e os diagramas em notação padrão — para todos os utilizadores. As cores das camadas são mais escuras do que os preenchimentos claros dos diagramas ArchiMate, para que os ícones e o texto se mantenham legíveis numa página branca; os diagramas desenhados em notação ArchiMate usam sempre os preenchimentos próprios da biblioteca ArchiMate, sejam quais forem as cores dos tipos de card. Cada alteração de cor é registada no registo de Segurança e administração, e um tipo integrado individual continua a poder ser reposto com o botão de repor junto à sua amostra de cor.
+Estes botões alteram as **próprias cores dos tipos de card**, pelo que as novas cores aparecem em todo o lado onde se usa a cor de um tipo — o inventário, os relatórios, a Vista de Dependências em Camadas e os diagramas em notação padrão — para todos os utilizadores. As cores das camadas são mais escuras do que os preenchimentos claros dos diagramas ArchiMate, para que os ícones e o texto se mantenham legíveis numa página branca; os diagramas desenhados em notação ArchiMate usam sempre os preenchimentos pálidos clássicos das camadas ArchiMate (amarelo-claro para Negócio, azul-claro para Aplicação, verde-claro para Tecnologia, e assim por diante), sejam quais forem as cores dos tipos de card. Cada alteração de cor é registada no registo de Segurança e administração, e um tipo integrado individual continua a poder ser reposto com o botão de repor junto à sua amostra de cor.
 
 ArchiMate® é uma marca registada da The Open Group.
 

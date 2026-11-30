@@ -157,12 +157,12 @@ Die Sync-Schaltfläche der Symbolleiste zeigt eine pulsierende «N unsynchron»-
 
 Ein Diagramm kann in der **Standardnotation** von Turbo EA gezeichnet werden — den oben beschriebenen farbigen Karten mit Symbolen und grauen Pfeilen — oder in der **ArchiMate-Notation**, in der Karten als ArchiMate-4-Formen und Beziehungen als ArchiMate-Beziehungslinien gezeichnet werden. Die Notation gehört zu jedem einzelnen Diagramm, ein Team kann also beide Arten nebeneinander führen.
 
-**Auswahl.** Der Dialog **Neues Diagramm** enthält eine Auswahl **Notation** (**Standard** oder **ArchiMate®**). Sie beginnt mit dem Standardwert, den Ihr Administrator festgelegt hat (siehe [Einstellungen](../admin/settings.md#default-diagram-notation)); was Sie wählen, wird mit dem Diagramm gespeichert, und eine spätere Änderung des Standardwerts ändert bestehende Diagramme nicht.
+**Auswahl.** Der Dialog **Neues Diagramm** enthält eine Auswahl **Notation** (**Standard** oder **ArchiMate®**). Ein neues Diagramm beginnt in der Standardnotation, sofern Sie nicht **ArchiMate®** wählen; die Wahl wird mit dem Diagramm gespeichert.
 
 **Was ein Diagramm in ArchiMate-Notation zeichnet:**
 
 - **Karten als ArchiMate-Elemente.** Jede Karte wird als das Element gezeichnet, dem ihr Kartentyp — oder ihr Untertyp — im [Metamodell](../admin/metamodel.md#archimate-mapping) zugeordnet ist: eine Anwendung als Anwendungskomponente, eine Organisation als Geschäftsakteur, eine Hardware-IT-Komponente als Gerät usw. Name der Karte, Link zum Inventar und die Zeilen unter **Auf Karte anzeigen** funktionieren wie bei jeder anderen Karte.
-- **Ebenenfarben.** Jede Form wird mit der Farbe der ArchiMate-Bibliothek für ihre Ebene gefüllt — Geschäft gelb, Anwendung blau, Technologie grün —, unabhängig von der Farbe des Kartentyps an anderer Stelle in Turbo EA.
+- **Ebenenfarben.** Jede Form wird mit der leuchtenden, klassischen ArchiMate-Farbe für ihre Ebene gefüllt — Geschäft gelb, Anwendung hellblau, Technologie grün —, unabhängig von der Farbe des Kartentyps an anderer Stelle in Turbo EA.
 - **Beziehungen als ArchiMate-Beziehungen.** Eine Beziehung, deren Typ zugeordnet ist, wird als diese Beziehung mit eigener Linie und Pfeilspitze gezeichnet (Bedienung, Realisierung, Zuordnung, Zugriff, Fluss, Auslösung, …) und zeigt in die Richtung, in die die ArchiMate-Beziehung verläuft. Eine Beziehung, deren Typ Fluss zugeordnet ist — standardmäßig Anwendung zu Schnittstelle —, zeigt wie in der Standardnotation in die Richtung ihrer Flussrichtung (Anbieter oder Konsument).
 - **Kein Verb auf ArchiMate-Linien.** Eine als ArchiMate-Beziehung gezeichnete Linie zeigt kein Verb: Die Linie selbst sagt, was die Beziehung ist. Eine Linie, die nicht als ArchiMate-Beziehung gezeichnet wird — meist weil ihr Beziehungstyp keine ArchiMate-Zuordnung hat —, behält den Standardpfeil und ihr Verb, und **Beziehungsbeschriftungen ausblenden** blendet diese weiterhin aus.
 - **Halbe Deckkraft für Nicht-Synchronisiertes.** Mehrere ArchiMate-Formen und -Linien sind per Definition gestrichelt; eine Karte oder Beziehung, die noch nicht ins Inventar übertragen wurde, wird daher mit halber Deckkraft statt gestrichelt gezeichnet.
@@ -182,8 +182,9 @@ Das Neuzeichnen ist **ein Rückgängig-Schritt**: Ein einzelnes Strg+Z (Cmd+Z au
 
 - Karten-Logos und Kartentyp-Symbole werden auf ArchiMate-Formen nicht angezeigt — die Form sagt, um welche Art von Ding es sich handelt —, daher ist **Kartentyp-Symbole anwenden** in einem ArchiMate-Diagramm nicht verfügbar (das Menü nennt den Grund unter dem Eintrag).
 - Ein Kartentyp (oder Beziehungstyp) ohne ArchiMate-Zuordnung behält in einem ArchiMate-Diagramm die Standardform (bzw. den Standardpfeil). Ein Administrator kann ihn im Metamodell zuordnen.
+- Eine Form, die aus der eigenen ArchiMate-4-Bibliothek von DrawIO auf das Diagramm gezogen wird, behält die eigene, gedämpftere Farbe dieser Bibliothek und passt daher nicht zu den in ArchiMate-Notation gezeichneten Karten.
 - Eine spätere Änderung einer Zuordnung oder einer Kartentypfarbe zeichnet bereits gezeichnete Diagramme nicht neu. Führen Sie **ArchiMate-Formen und -Linien aktualisieren** aus, um ein ArchiMate-Diagramm auf den Stand der Zuordnung zu bringen.
-- Die [Layered Dependency View](reports.md#dependencies-report), ihre Schaltfläche **Diagramm erstellen** und die Berichte bleiben in der eigenen Notation von Turbo EA.
+- Die [Layered Dependency View](reports.md#dependencies-report) und die Berichte bleiben in der eigenen Notation von Turbo EA. Ein Diagramm, das aus der Ansicht mit ihrer Schaltfläche **Diagramm erstellen** erstellt wird, kann in beiden Notationen erstellt werden.
 
 ArchiMate® ist eine eingetragene Marke von The Open Group.
 
