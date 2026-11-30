@@ -14,7 +14,7 @@ import { screen, waitFor, within, fireEvent } from "@testing-library/react";
 import type { CardType, FieldDef, RelationType } from "@/types";
 import i18n, { LOCALE_LABELS } from "@/i18n";
 import { mockApi } from "@/test/apiMock";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import {
   APPLICATION_TYPE,
   CARD_TYPES,
@@ -559,6 +559,53 @@ describe("TypeDetailDrawer — subtypes", () => {
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     const body = lastPatchBody() as { subtypes: Record<string, unknown>[] };
     expect(body.subtypes[2]).toEqual({ key: "saas", label: "SaaS", hidden_fields: [] });
+  });
+
+  describe("the inline add row starts empty for the next type or the next opening", () => {
+    const props = { types: CARD_TYPES, relationTypes: RELATION_TYPES, onClose: vi.fn(), onRefresh: vi.fn() };
+    const addSub = () => screen.getByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) });
+    const picker = () => screen.getByPlaceholderText(ta("metamodel.archimate.sameAsType"));
+
+    /** Open the add row on the current type, fill it in and pick Device — then leave it. */
+    async function leaveFilledRow(user: ReturnType<typeof renderWithProviders>["user"]) {
+      await user.click(addSub());
+      await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "stale");
+      await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "Stale");
+      await user.type(picker(), "device");
+      await user.click(await screen.findByRole("option", { name: "Device" }));
+    }
+
+    async function addAndReadNewSubtype(user: ReturnType<typeof renderWithProviders>["user"]) {
+      await user.click(await screen.findByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) }));
+      expect(picker()).toHaveValue("");
+      expect(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") })).toHaveValue("");
+      expect(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") })).toHaveValue("");
+      await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "saas");
+      await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "SaaS");
+      await user.click(screen.getByRole("button", { name: tc("actions.add") }));
+      await waitFor(() => expect(mockApi.callsOf("patch", /^\/metamodel\/types\//)).toHaveLength(1));
+      const body = lastPatchBody() as { subtypes: Record<string, unknown>[] };
+      return body.subtypes[body.subtypes.length - 1];
+    }
+
+    it("when the drawer switches to another type", async () => {
+      const { user, rerender } = renderWithProviders(<TypeDetailDrawer {...props} open typeKey="ITComponent" />);
+      await screen.findByRole("dialog");
+      await leaveFilledRow(user);
+      rerender(wrapWithProviders(<TypeDetailDrawer {...props} open typeKey="Application" />));
+      expect(await screen.findByText("Microservice (microservice)")).toBeInTheDocument();
+      expect(await addAndReadNewSubtype(user)).toEqual({ key: "saas", label: "SaaS", hidden_fields: [] });
+      expect(mockApi.callsOf("patch", /^\/metamodel\/types\//)[0].path).toBe("/metamodel/types/Application");
+    });
+
+    it("when the drawer is closed and opened again", async () => {
+      const { user, rerender } = renderWithProviders(<TypeDetailDrawer {...props} open typeKey="Application" />);
+      await screen.findByRole("dialog");
+      await leaveFilledRow(user);
+      rerender(wrapWithProviders(<TypeDetailDrawer {...props} open={false} typeKey="Application" />));
+      rerender(wrapWithProviders(<TypeDetailDrawer {...props} open typeKey="Application" />));
+      expect(await addAndReadNewSubtype(user)).toEqual({ key: "saas", label: "SaaS", hidden_fields: [] });
+    });
   });
 
   it("keeps Add disabled on an invalid key and cancels the inline form", async () => {

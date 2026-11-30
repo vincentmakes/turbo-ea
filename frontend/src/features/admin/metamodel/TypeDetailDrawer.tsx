@@ -230,6 +230,16 @@ export default function TypeDetailDrawer({
         setIdMissing(0);
       });
 
+  /* The inline Add Subtype row starts closed and empty for every type and every
+     opening: a key, label or element left in it must never be saved onto the
+     next type the drawer shows. */
+  useEffect(() => {
+    setAddSubOpen(false);
+    setNewSubKey("");
+    setNewSubLabel("");
+    setNewSubArchimate(null);
+  }, [open, cardTypeKey]);
+
   /* Initialise local state from the type whenever the dialog opens or the type changes */
   useEffect(() => {
     if (cardTypeKey) {

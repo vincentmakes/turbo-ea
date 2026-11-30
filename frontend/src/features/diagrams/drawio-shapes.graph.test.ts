@@ -309,6 +309,43 @@ describe("insertPendingCard / markCellSynced", () => {
   });
 });
 
+describe("markCellSynced — a pending ArchiMate stencil that syncs as a standard card", () => {
+  // Its type lost its element between drawing and Sync: markCellSynced gets no
+  // `archimate`, and the stencil's label gutter is not a standard icon's.
+  const pendingStencil = () => {
+    const f = fakeIframe();
+    const id = insertPendingCard(f.iframe, {
+      tempId: "pending-a",
+      type: "Application",
+      name: "Draft",
+      color: "#0f7eb5",
+      archimate: archimateCellLook("application-component"),
+      x: 0,
+      y: 0,
+    })!;
+    expect(f.model.getCell(id)!.style).toContain("spacingLeft=");
+    return { f, id };
+  };
+
+  it("ends exactly as a freshly inserted synced standard card of that colour", () => {
+    const { f, id } = pendingStencil();
+    expect(markCellSynced(f.iframe, id, "real-id", "#336699")).toBe(true);
+    const fresh = buildCardCellData({ cardId: "real-id", cardType: "Application", name: "Draft", color: "#336699", x: 0, y: 0 }).style;
+    expect(f.model.getCell(id)!.style).toBe(fresh);
+    expect(f.model.getCell(id)!.style).not.toContain("spacing");
+  });
+
+  it("carries none of the stencil's gutter or shape across as if they were a standard icon's", () => {
+    const { f, id } = pendingStencil();
+    markCellSynced(f.iframe, id, "real-id", "#336699");
+    const tokens = styleTokens(f.model.getCell(id)!.style);
+    expect(tokens.spacingLeft).toBeUndefined();
+    expect(tokens.spacingRight).toBeUndefined();
+    expect(tokens.spacing).toBeUndefined();
+    expect(tokens.shape).toBeUndefined();
+  });
+});
+
 describe("updateCellLabel", () => {
   it("renames the card and re-renders its stored detail rows", () => {
     const rows = [{ label: "Owner", value: "Alice" }];

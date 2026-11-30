@@ -1378,8 +1378,11 @@ export function markCellSynced(
       // A stencil cell carries no icon to carry over.
       model.setStyle(cell, buildSyncedStyle({ color, archimate }));
     } else {
-      // Carry the pending cell's icon tokens across the dashed→solid restyle.
-      const carried = iconTokensFromStyle((model.getStyle(cell) || "") as string);
+      // Carry the pending cell's icon tokens across the dashed→solid restyle —
+      // only from a standard card: a stencil (its type lost its element before
+      // Sync) has no icon, and its label gutter is not an icon's.
+      const current = (model.getStyle(cell) || "") as string;
+      const carried = isArchimateStyle(current) ? [] : iconTokensFromStyle(current);
       const base = buildSyncedStyle({ color });
       model.setStyle(cell, carried.length ? `${base};${carried.join(";")}` : base);
     }
