@@ -35,6 +35,7 @@ import type {
 } from "@/types";
 import { emptyField } from "./helpers";
 import TypeColorPreview from "./TypeColorPreview";
+import ArchimateElementPicker from "./ArchimateElementPicker";
 import { useRelationLabel, useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { expandSides, sideFlags, sideKey } from "@/lib/relationSort";
 import FieldEditorDialog from "./FieldEditorDialog";
@@ -101,6 +102,8 @@ export default function TypeDetailDrawer({
   const [category, setCategory] = useState("");
   const [color, setColor] = useState<string>(brand.primary);
   const [icon, setIcon] = useState("category");
+  // The ArchiMate element this type's cards are drawn as (null = unmapped).
+  const [archimateElement, setArchimateElement] = useState<string | null>(null);
   const [hasHierarchy, setHasHierarchy] = useState(false);
   const [hasSuccessors, setHasSuccessors] = useState(false);
   const [allowCardLogo, setAllowCardLogo] = useState(false);
@@ -153,6 +156,8 @@ export default function TypeDetailDrawer({
   const [draftHiddenFields, setDraftHiddenFields] = useState<Set<string>>(new Set());
   // Side keys of the mandatory relations the subtype being edited exempts (#1296).
   const [draftOptionalRelations, setDraftOptionalRelations] = useState<Set<string>>(new Set());
+  // The subtype's own ArchiMate element; null = inherit the type's.
+  const [draftArchimateElement, setDraftArchimateElement] = useState<string | null>(null);
 
   /* --- Translation dialog --- */
   const [translationDialogOpen, setTranslationDialogOpen] = useState(false);
@@ -232,6 +237,7 @@ export default function TypeDetailDrawer({
       setCategory(cardTypeKey.category || "");
       setColor(cardTypeKey.color);
       setIcon(cardTypeKey.icon);
+      setArchimateElement(cardTypeKey.archimate_element ?? null);
       setHasHierarchy(cardTypeKey.has_hierarchy);
       setHasSuccessors(cardTypeKey.has_successors);
       setAllowCardLogo(cardTypeKey.allow_card_logo);
@@ -298,6 +304,7 @@ export default function TypeDetailDrawer({
         category,
         color,
         icon,
+        archimate_element: archimateElement,
         has_hierarchy: hasHierarchy,
         has_successors: hasSuccessors,
         allow_card_logo: allowCardLogo,
@@ -440,6 +447,7 @@ export default function TypeDetailDrawer({
     const sub = (cardTypeKey.subtypes || []).find((s) => s.key === subKey);
     setDraftHiddenFields(new Set(sub?.hidden_fields ?? []));
     setDraftOptionalRelations(new Set(sub?.optional_relations ?? []));
+    setDraftArchimateElement(sub?.archimate_element ?? null);
     setSubtypeError(null);
     setEditingSubtypeKey(subKey);
   };
@@ -468,11 +476,17 @@ export default function TypeDetailDrawer({
       if (s.key !== editingSubtypeKey) return s;
       // A side ticked earlier whose relation is no longer mandatory is kept
       // as stored: it is inert until the relation is made mandatory again.
-      return {
+      const next = {
         ...s,
         hidden_fields: [...draftHiddenFields],
         optional_relations: [...draftOptionalRelations],
       };
+      // null clears an override (the subtype inherits the type's element); a
+      // subtype that never had one is left without the key.
+      if (draftArchimateElement !== null || s.archimate_element != null) {
+        next.archimate_element = draftArchimateElement;
+      }
+      return next;
     });
     setSubtypeError(null);
     if (await runTypePatch({ subtypes }, setSubtypeError, "metamodel.typeDrawer.failedToSave")) {
@@ -816,6 +830,12 @@ export default function TypeDetailDrawer({
                   </Tooltip>
                 )}
             </Box>
+            <ArchimateElementPicker
+              value={archimateElement}
+              onChange={setArchimateElement}
+              label={t("metamodel.archimate.element")}
+              helperText={t("metamodel.archimate.elementHelp")}
+            />
             <FormControlLabel
               control={<Switch checked={hasHierarchy} onChange={(e) => setHasHierarchy(e.target.checked)} />}
               label={t("metamodel.typeDrawer.supportsHierarchy")}
@@ -1327,6 +1347,16 @@ export default function TypeDetailDrawer({
               {subtypeError}
             </Alert>
           )}
+          <Box sx={{ mb: 3 }}>
+            <ArchimateElementPicker
+              value={draftArchimateElement}
+              onChange={setDraftArchimateElement}
+              label={t("metamodel.archimate.element")}
+              placeholder={t("metamodel.archimate.sameAsType")}
+              helperText={t("metamodel.archimate.subtypeElementHelp")}
+              disabled={mutating}
+            />
+          </Box>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             {t("metamodel.typeDrawer.subtypeTemplateHelp")}
           </Typography>

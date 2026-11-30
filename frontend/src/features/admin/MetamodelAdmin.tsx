@@ -35,6 +35,7 @@ import RelationsTabContent from "./metamodel/RelationsTabContent";
 import LifecyclePhaseHelpPanel from "./metamodel/LifecyclePhaseHelpPanel";
 import CategoryCombobox from "./metamodel/CategoryCombobox";
 import ManageCategoriesDialog from "./metamodel/ManageCategoriesDialog";
+import PalettePresetDialog, { type PalettePreset } from "./metamodel/PalettePresetDialog";
 import { categoryErrorMessage } from "./metamodel/categoryErrors";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { categoryDisplayName, defaultNewTypeCategory } from "@/lib/cardTypeOrder";
@@ -94,6 +95,8 @@ export default function MetamodelAdmin() {
   const [createTypeOpen, setCreateTypeOpen] = useState(false);
   const [createTypeError, setCreateTypeError] = useState<string | null>(null);
   const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false);
+  /* --- Colour presets ("Apply ArchiMate colours" / "Restore default colours") --- */
+  const [palettePreset, setPalettePreset] = useState<PalettePreset | null>(null);
   const [newType, setNewType] = useState<NewTypeDraft>(() => emptyNewType(null));
 
   /* ---- Data fetching ---- */
@@ -210,6 +213,20 @@ export default function MetamodelAdmin() {
               label={t("metamodel.showHiddenTypes")}
             />
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+              <Button
+                variant="outlined"
+                startIcon={<MaterialSymbol icon="palette" size={18} />}
+                onClick={() => setPalettePreset("archimate")}
+              >
+                {t("metamodel.archimate.applyColours")}
+              </Button>
+              <Button
+                variant="outlined"
+                startIcon={<MaterialSymbol icon="restart_alt" size={18} />}
+                onClick={() => setPalettePreset("default")}
+              >
+                {t("metamodel.archimate.restoreColours")}
+              </Button>
               <Button
                 variant="outlined"
                 startIcon={<MaterialSymbol icon="layers" size={18} />}
@@ -466,6 +483,14 @@ export default function MetamodelAdmin() {
         open={manageCategoriesOpen}
         onClose={() => setManageCategoriesOpen(false)}
         types={types}
+      />
+
+      {/* Hidden types are included: a preset recolours the whole metamodel. */}
+      <PalettePresetDialog
+        preset={palettePreset}
+        types={types}
+        onClose={() => setPalettePreset(null)}
+        onApplied={refresh}
       />
 
       {/* ============================================================ */}

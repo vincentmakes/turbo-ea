@@ -38,6 +38,11 @@ import { CARDINALITY_OPTIONS } from "./constants";
 import { successorRelationKeys } from "@/lib/successorRelation";
 import { expandSides, sideFlags, sideKey } from "@/lib/relationSort";
 import { useTheme } from "@mui/material/styles";
+import {
+  ARCHIMATE_RELATIONSHIPS,
+  ARCHIMATE_RELATIONSHIP_IDS,
+  isArchimateRelationship,
+} from "@/lib/archimate";
 
 /**
  * English is the base language: it lives in the `label` / `reverse_label`
@@ -107,6 +112,98 @@ function TrackLifecycleSwitch({
   );
 }
 
+/** The ArchiMate half of a relation type: its relationship and direction. */
+interface ArchimateMapping {
+  relationship: string | null;
+  inverse: boolean;
+}
+
+/**
+ * The ArchiMate relationship a relation type is drawn as, and whether it runs
+ * against the relation (from the target card type to the source one). The
+ * helper text says which way it runs in the relation's own words; the switch
+ * means nothing, and is disabled, until a relationship is chosen.
+ */
+export function ArchimateRelationshipControls({
+  value,
+  onChange,
+  sourceLabel,
+  targetLabel,
+  verb,
+  reverseVerb,
+}: {
+  value: ArchimateMapping;
+  onChange: (value: ArchimateMapping) => void;
+  sourceLabel: string;
+  targetLabel: string;
+  verb: string;
+  reverseVerb: string;
+}) {
+  const { t } = useTranslation(["admin", "common"]);
+  const hintId = useId();
+  const { relationship, inverse } = value;
+  // A stored id this release does not know is still listed, under its raw id.
+  const unknown = relationship && !isArchimateRelationship(relationship) ? relationship : null;
+  const name = isArchimateRelationship(relationship)
+    ? t(ARCHIMATE_RELATIONSHIPS[relationship].labelKey)
+    : (relationship ?? "");
+  const shownVerb = inverse ? reverseVerb : verb;
+  const vars = {
+    relationship: name,
+    from: inverse ? targetLabel : sourceLabel,
+    to: inverse ? sourceLabel : targetLabel,
+    verb: shownVerb,
+  };
+  const hint = !relationship
+    ? t("metamodel.archimate.inverseNeedsRelationship")
+    : shownVerb.trim()
+      ? t("metamodel.archimate.direction", vars)
+      : t("metamodel.archimate.directionNoVerb", vars);
+  return (
+    <Box sx={{ mt: 2 }}>
+      <TextField
+        select
+        fullWidth
+        label={t("metamodel.archimate.relationship")}
+        value={relationship ?? ""}
+        onChange={(e) => {
+          const next = e.target.value || null;
+          // Clearing the relationship clears its direction with it.
+          onChange({ relationship: next, inverse: next ? inverse : false });
+        }}
+        SelectProps={{ displayEmpty: true }}
+      >
+        <MenuItem value="">
+          <em>{t("metamodel.archimate.notMapped")}</em>
+        </MenuItem>
+        {ARCHIMATE_RELATIONSHIP_IDS.map((id) => (
+          <MenuItem key={id} value={id}>
+            {t(ARCHIMATE_RELATIONSHIPS[id].labelKey)}
+          </MenuItem>
+        ))}
+        {unknown && (
+          <MenuItem value={unknown}>{unknown}</MenuItem>
+        )}
+      </TextField>
+      <FormControlLabel
+        sx={{ mt: 1 }}
+        control={
+          <Switch
+            checked={!!relationship && inverse}
+            disabled={!relationship}
+            onChange={(e) => onChange({ relationship, inverse: e.target.checked })}
+            inputProps={{ "aria-describedby": hintId }}
+          />
+        }
+        label={t("metamodel.archimate.inverse")}
+      />
+      <Typography id={hintId} variant="caption" color="text.secondary" component="div">
+        {hint}
+      </Typography>
+    </Box>
+  );
+}
+
 /** The create dialog's empty form, with `source` as the source type. */
 function blankRelation(source = "") {
   return {
@@ -117,6 +214,8 @@ function blankRelation(source = "") {
     target_type_key: "",
     cardinality: "1:n" as "1:1" | "1:n" | "n:m",
     lifecycle_enabled: false,
+    archimate_relationship: null as string | null,
+    archimate_inverse: false,
     translations: {} as MetamodelTranslations,
   };
 }
@@ -307,6 +406,8 @@ export default function RelationTypesPanel({
         reverse_label: editRel.reverse_label,
         cardinality: editRel.cardinality,
         lifecycle_enabled: !!editRel.lifecycle_enabled,
+        archimate_relationship: editRel.archimate_relationship ?? null,
+        archimate_inverse: !!editRel.archimate_relationship && !!editRel.archimate_inverse,
         // `translations` is NOT NULL in the DB — send an empty map, never null.
         translations: cleanTranslations(editRel.translations) || {},
       });
@@ -777,6 +878,31 @@ export default function RelationTypesPanel({
             checked={newRel.lifecycle_enabled}
             onChange={(v) => setNewRel({ ...newRel, lifecycle_enabled: v })}
           />
+          <ArchimateRelationshipControls
+            value={{
+              relationship: newRel.archimate_relationship,
+              inverse: newRel.archimate_inverse,
+            }}
+            onChange={(v) =>
+              setNewRel({
+                ...newRel,
+                archimate_relationship: v.relationship,
+                archimate_inverse: v.inverse,
+              })
+            }
+            sourceLabel={
+              typeLabel(resolveType(newRel.source_type_key)) ||
+              newRel.source_type_key ||
+              t("metamodel.sourceType")
+            }
+            targetLabel={
+              typeLabel(resolveType(newRel.target_type_key)) ||
+              newRel.target_type_key ||
+              t("metamodel.targetType")
+            }
+            verb={newRel.label}
+            reverseVerb={newRel.reverse_label}
+          />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateRelOpen(false)}>{t("common:actions.cancel")}</Button>
@@ -899,6 +1025,27 @@ export default function RelationTypesPanel({
               <TrackLifecycleSwitch
                 checked={!!editRel.lifecycle_enabled}
                 onChange={(v) => setEditRel({ ...editRel, lifecycle_enabled: v })}
+              />
+              <ArchimateRelationshipControls
+                value={{
+                  relationship: editRel.archimate_relationship ?? null,
+                  inverse: !!editRel.archimate_inverse,
+                }}
+                onChange={(v) =>
+                  setEditRel({
+                    ...editRel,
+                    archimate_relationship: v.relationship,
+                    archimate_inverse: v.inverse,
+                  })
+                }
+                sourceLabel={
+                  typeLabel(resolveType(editRel.source_type_key)) || editRel.source_type_key
+                }
+                targetLabel={
+                  typeLabel(resolveType(editRel.target_type_key)) || editRel.target_type_key
+                }
+                verb={relationLabel(editRel)}
+                reverseVerb={editRel.reverse_label ? relationLabel(editRel, true) : ""}
               />
             </DialogContent>
             <DialogActions>

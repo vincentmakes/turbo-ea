@@ -1657,3 +1657,92 @@ describe("TypeDetailDrawer — confirmations escape user-typed names", () => {
     expect(document.body.querySelector("[data-xss]")).toBeNull();
   });
 });
+
+/* ------------------------------------------------------------------------- */
+/*  ArchiMate element                                                         */
+/* ------------------------------------------------------------------------- */
+
+describe("TypeDetailDrawer — ArchiMate element", () => {
+  const ELEMENT_FIELD = ta("metamodel.archimate.element");
+  const MAPPED: CardType = {
+    ...APPLICATION_TYPE,
+    archimate_element: "application-component",
+    subtypes: [
+      { key: "businessApplication", label: "Business Application" },
+      { key: "microservice", label: "Microservice", archimate_element: "application-service" },
+    ],
+  };
+
+  it("prefills the type's element and sends a newly picked one with the header save", async () => {
+    const { user, onRefresh } = renderDrawer("Application", [APPLICATION_TYPE]);
+    await screen.findByRole("dialog");
+    const field = screen.getByRole("combobox", { name: ELEMENT_FIELD });
+    expect(field).toHaveValue("");
+    expect(field).toHaveAttribute("placeholder", ta("metamodel.archimate.notMapped"));
+
+    await user.click(field);
+    await user.type(field, "Application Comp");
+    await user.click(await screen.findByRole("option", { name: "Application Component" }));
+    await user.click(screen.getByRole("button", { name: tc("actions.save") }));
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(lastPatchBody()).toMatchObject({ archimate_element: "application-component" });
+  });
+
+  it("clears the type's element to null", async () => {
+    const { user, onRefresh } = renderDrawer("Application", [MAPPED]);
+    await screen.findByRole("dialog");
+    const field = screen.getByRole("combobox", { name: ELEMENT_FIELD });
+    expect(field).toHaveValue("Application Component");
+
+    // Emptying the input clears the pick (MUI's own "clear" reason).
+    await user.clear(field);
+    await user.click(screen.getByRole("button", { name: tc("actions.save") }));
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(lastPatchBody()).toMatchObject({ archimate_element: null });
+  });
+
+  it("sets a subtype's own element in the template dialog", async () => {
+    const { user, onRefresh } = renderDrawer("Application", [MAPPED]);
+    await screen.findByRole("dialog");
+    await user.click(screen.getByText("Business Application (businessApplication)"));
+    const dialog = await screen.findByRole("dialog", {
+      name: endsWith(ta("metamodel.typeDrawer.subtypeTemplate", { name: "Business Application" })),
+    });
+    const field = within(dialog).getByRole("combobox", { name: ELEMENT_FIELD });
+    // Empty reads as inheriting the type's element.
+    expect(field).toHaveAttribute("placeholder", ta("metamodel.archimate.sameAsType"));
+
+    await user.click(field);
+    await user.type(field, "Product");
+    await user.click(await screen.findByRole("option", { name: "Product" }));
+    await user.click(within(dialog).getByRole("button", { name: tc("actions.save") }));
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    const subtypes = lastPatchBody().subtypes as Record<string, unknown>[];
+    expect(subtypes[0]).toMatchObject({ key: "businessApplication", archimate_element: "product" });
+    // The other subtype's override is untouched.
+    expect(subtypes[1]).toEqual(MAPPED.subtypes![1]);
+  });
+
+  it("clears a subtype's override to null so it inherits again", async () => {
+    const { user, onRefresh } = renderDrawer("Application", [MAPPED]);
+    await screen.findByRole("dialog");
+    await user.click(screen.getByText("Microservice (microservice)"));
+    const dialog = await screen.findByRole("dialog", {
+      name: endsWith(ta("metamodel.typeDrawer.subtypeTemplate", { name: "Microservice" })),
+    });
+    const field = within(dialog).getByRole("combobox", { name: ELEMENT_FIELD });
+    expect(field).toHaveValue("Application Service");
+    // Emptying the input clears the pick (MUI's own "clear" reason).
+    await user.clear(field);
+    await user.click(within(dialog).getByRole("button", { name: tc("actions.save") }));
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    const subtypes = lastPatchBody().subtypes as Record<string, unknown>[];
+    expect(subtypes[1]).toMatchObject({ key: "microservice", archimate_element: null });
+    // A subtype that never had one does not gain the key.
+    expect(subtypes[0]).not.toHaveProperty("archimate_element");
+  });
+});

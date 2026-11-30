@@ -49,6 +49,7 @@ import {
 import { invalidateLoginBranding } from "@/hooks/useLoginBranding";
 import { useNavbarStyle } from "@/hooks/useNavbarStyle";
 import NavbarStyleCard from "./NavbarStyleCard";
+import DiagramNotationCard from "./DiagramNotationCard";
 import CustomLocalesSection from "./customLocales/CustomLocalesSection";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useEnabledLocales } from "@/hooks/useEnabledLocales";
@@ -1297,6 +1298,9 @@ function GeneralTab() {
           </Button>
         </Box>
       </Paper>
+
+      {/* Default notation for new diagrams */}
+      <DiagramNotationCard onSaved={setSnack} onError={setError} />
 
       {/* Fiscal Year Start */}
       <Paper sx={{ p: 3, mb: 3 }}>

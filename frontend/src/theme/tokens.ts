@@ -404,6 +404,53 @@ export const LAYER_COLORS = {
   "Technical Architecture": "#d29270",
 } as const;
 
+// ── ArchiMate® 4 layers (`lib/archimate.ts`) ─────────────────────────────
+// Keyed by the layer id of `ArchimateLayer` (the `archiDomain` value the
+// DrawIO ArchiMate 4 stencils take).
+
+/**
+ * The ArchiMate 4 library's own fill per layer, copied from DrawIO v32.6.9
+ * `js/diagramly/sidebar/Sidebar-ArchiMate4.js` (each palette's `fillColor=`).
+ * Pale by design: used only inside diagrams drawn in ArchiMate notation, never
+ * as a card-type colour (it fails the colour picker's contrast warning on a
+ * white page).
+ */
+export const ARCHIMATE_LAYER_FILL = {
+  common: "#E5DFD3",
+  motivation: "#D1BADC",
+  strategy: "#EFBD5D",
+  business: "#EDD779",
+  application: "#B0D0D9",
+  technology: "#BCD9AE",
+  implementation: "#F1BBB7",
+} as const;
+
+/**
+ * A readable mid-tone of the same hue per layer: what "Apply ArchiMate
+ * colours" writes to `card_types.color`. Each has relative luminance ≤ 0.6 and
+ * clears the colour picker's low-contrast warning on both white and the dark
+ * theme's `#121212` (pinned by `archimateTokens.test.ts`).
+ */
+export const ARCHIMATE_LAYER_ACCENT = {
+  common: "#857660",
+  motivation: "#8f5aa8",
+  strategy: "#c27c12",
+  business: "#a99a1b",
+  application: "#2f8aa6",
+  technology: "#4f9132",
+  implementation: "#c4463e",
+} as const;
+
+/**
+ * The two backgrounds a card-type colour must stay visible on: white paper and
+ * the dark theme's page. The colour picker warns below 1.6:1 against either;
+ * the ArchiMate palette preset keeps every colour it writes above that.
+ */
+export const TYPE_COLOR_CONTRAST_BACKGROUNDS = {
+  light: "#ffffff",
+  dark: "#121212",
+} as const;
+
 /**
  * The colour of a layer that has none of its own: a custom category created
  * without one (the backend's default too, `card_type_categories.DEFAULT_COLOR`)

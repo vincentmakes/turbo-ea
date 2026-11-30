@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import MetamodelAdmin from "./MetamodelAdmin";
 
@@ -655,5 +655,56 @@ describe("MetamodelAdmin — locale-aware relation verbs (#912)", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
     const body = vi.mocked(api.patch).mock.calls[0][1] as { translations: unknown };
     expect(body.translations).not.toBeNull();
+  });
+});
+
+describe("MetamodelAdmin — colour presets", () => {
+  const MAPPED = [
+    { ...MOCK_TYPES[0], archimate_element: "application-component", default_color: "#0f7eb5" },
+    { ...MOCK_TYPES[1], archimate_element: "goal", default_color: "#c7527d" },
+  ];
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.includes("/metamodel/types")) return Promise.resolve(MAPPED);
+      if (path.includes("/metamodel/relation-types")) return Promise.resolve(MOCK_RELATION_TYPES);
+      return Promise.resolve({});
+    });
+    vi.mocked(api.patch).mockResolvedValue({});
+  });
+
+  it("applies the ArchiMate colours to the loaded types, then refreshes the metamodel", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await screen.findByText("Objective");
+    const getsBefore = vi.mocked(api.get).mock.calls.length;
+    await user.click(screen.getByRole("button", { name: /Apply ArchiMate colours$/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
+
+    await user.click(within(dialog).getByRole("button", { name: "Apply to 2 types" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.patch).mock.calls.map((c) => c[0])).toEqual([
+      "/metamodel/types/Application",
+      "/metamodel/types/Objective",
+    ]);
+    // The existing invalidation path: the shared cache, then the page's own read.
+    await waitFor(() =>
+      expect(vi.mocked(useMetamodel).mock.results[0].value.invalidateCache).toHaveBeenCalled(),
+    );
+    await waitFor(() => expect(vi.mocked(api.get).mock.calls.length).toBeGreaterThan(getsBefore));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("opens Restore default colours, which says when nothing would change", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await screen.findByText("Objective");
+    await user.click(screen.getByRole("button", { name: /Restore default colours$/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Nothing to change: every card type already has this colour."),
+    ).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
   });
 });

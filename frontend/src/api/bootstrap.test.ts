@@ -355,3 +355,43 @@ describe("refreshBootstrap", () => {
     ]);
   });
 });
+
+describe("primeBootstrap — default diagram notation", () => {
+  it("primes the notation so the hook never fetches its own endpoint", async () => {
+    const { boot } = await fresh();
+    vi.mocked(api.get).mockResolvedValueOnce({ ...BASE, diagram_notation: "archimate" });
+    await boot.primeBootstrap();
+
+    const { renderHook } = await import("@testing-library/react");
+    const { useDiagramNotation } = await import("@/hooks/useDiagramNotation");
+    const { result } = renderHook(() => useDiagramNotation());
+    expect(result.current).toBe("archimate");
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads an unknown value as the house style", async () => {
+    const { boot } = await fresh();
+    vi.mocked(api.get).mockResolvedValueOnce({ ...BASE, diagram_notation: "uml" });
+    await boot.primeBootstrap();
+
+    const { renderHook } = await import("@testing-library/react");
+    const { useDiagramNotation } = await import("@/hooks/useDiagramNotation");
+    const { result } = renderHook(() => useDiagramNotation());
+    expect(result.current).toBe("standard");
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the hook to its own read when an older backend omits the key", async () => {
+    const { boot } = await fresh();
+    vi.mocked(api.get)
+      .mockResolvedValueOnce({ ...BASE })
+      .mockResolvedValueOnce({ notation: "archimate" });
+    await boot.primeBootstrap();
+
+    const { renderHook, waitFor } = await import("@testing-library/react");
+    const { useDiagramNotation } = await import("@/hooks/useDiagramNotation");
+    const { result } = renderHook(() => useDiagramNotation());
+    await waitFor(() => expect(result.current).toBe("archimate"));
+    expect(api.get).toHaveBeenLastCalledWith("/settings/diagram-notation");
+  });
+});
