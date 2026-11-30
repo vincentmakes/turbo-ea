@@ -65,6 +65,59 @@ describe("useMetamodel", () => {
     expect(result.current.error).toBe(false);
   });
 
+  it("a later invalidateCache that succeeds clears the error and fills the lists", async () => {
+    const types = [{ key: "Application", label: "Application" }];
+    vi.mocked(api.get)
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce(types)
+      .mockResolvedValueOnce([]);
+    const mod = await import("./useMetamodel");
+    const { result } = renderHook(() => mod.useMetamodel());
+    await waitFor(() => expect(result.current.error).toBe(true));
+    await mod.invalidateCache();
+    await waitFor(() => expect(result.current.types).toEqual(types));
+    expect(result.current.error).toBe(false);
+  });
+
+  it("a consumer that failed hears about another consumer's fetch that succeeded", async () => {
+    const types = [{ key: "Application", label: "Application" }];
+    const rels = [{ key: "r", source_type_key: "Application", target_type_key: "Application" }];
+    vi.mocked(api.get)
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce(types)
+      .mockResolvedValueOnce(rels);
+    const { useMetamodel } = await import("./useMetamodel");
+    const a = renderHook(() => useMetamodel());
+    await waitFor(() => expect(a.result.current.error).toBe(true));
+    const b = renderHook(() => useMetamodel());
+    await waitFor(() => expect(b.result.current.types).toEqual(types));
+    await waitFor(() => expect(a.result.current.types).toEqual(types));
+    expect(a.result.current.relationTypes).toEqual(rels);
+    expect(a.result.current.error).toBe(false);
+    expect(b.result.current.error).toBe(false);
+    expect(api.get).toHaveBeenCalledTimes(4);
+  });
+
+  it("the normal path makes one request per list and never reports an error", async () => {
+    const types = [{ key: "Application", label: "Application" }];
+    vi.mocked(api.get).mockResolvedValueOnce(types).mockResolvedValueOnce([]);
+    const { useMetamodel } = await import("./useMetamodel");
+    const seen: boolean[] = [];
+    const a = renderHook(() => {
+      const r = useMetamodel();
+      seen.push(r.error);
+      return r;
+    });
+    await waitFor(() => expect(a.result.current.loading).toBe(false));
+    const b = renderHook(() => useMetamodel());
+    await waitFor(() => expect(b.result.current.types).toEqual(types));
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(seen.every((e) => e === false)).toBe(true);
+    expect(a.result.current.types).toEqual(types);
+  });
+
   it("getType returns matching type", async () => {
     const mockTypes = [
       { key: "Application", label: "Application" },

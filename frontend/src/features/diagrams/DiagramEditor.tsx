@@ -3580,13 +3580,19 @@ export default function DiagramEditor() {
       const { converted, edges } = applyDiagramNotation(
         frame,
         target,
-        ({ cardId, cardType }) => lookForType(cardType, subtypeById.get(cardId), target),
+        // A type the loaded metamodel does not have (hidden by an admin) is
+        // not "unmapped": its cards and lines are left exactly as drawn.
+        ({ cardId, cardType }) =>
+          fsTypesRef.current.some((x) => x.key === cardType)
+            ? lookForType(cardType, subtypeById.get(cardId), target)
+            : null,
         {
           // The edge half: markers, dashes, the pending marker and the label
           // visibility follow the notation; everything else on the edge stays.
           edgeStyle: ({ cell, style }) => {
             const value = cell.value;
             const type = value.getAttribute("relationType");
+            if (!relTypesRef.current.some((x) => x.key === type)) return null;
             const pending = value.getAttribute("pending") === "1";
             const hides = hideRelationLabelsRef.current;
             // How the line is drawn NOW is its own stamp, never the live

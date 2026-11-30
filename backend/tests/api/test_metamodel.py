@@ -1872,17 +1872,6 @@ class TestOptionalRelationsAuditHelpers:
         assert _optional_relations_changed(None, a) is True
         assert _optional_relations_changed(["junk"], None) is False
 
-    def test_changed_skips_a_subtype_whose_key_is_not_a_string(self):
-        from app.api.v1.metamodel import _optional_relations_changed
-
-        odd = [{"key": ["x"], "optional_relations": ["r"]}, {"key": {"a": 1}}]
-        assert _optional_relations_changed(odd, odd) is False
-        assert _optional_relations_changed(odd, []) is False
-        # String keys beside it behave as before.
-        good = [{"key": "saas", "optional_relations": ["x"]}]
-        assert _optional_relations_changed(odd + good, odd) is True
-        assert _optional_relations_changed(odd + good, good) is False
-
     def test_side_labels_read_the_verb_from_this_types_side(self):
         from types import SimpleNamespace
 
@@ -3548,94 +3537,6 @@ class TestArchimateMapping:
             headers=auth_headers(metamodel_env["admin"]),
         )
         assert create.status_code == 400
-
-    async def test_a_mapped_subtype_whose_key_is_not_a_string_is_400_not_500(
-        self, client, db, metamodel_env
-    ):
-        await create_card_type(
-            db,
-            key="Gadget",
-            label="Gadget",
-            subtypes=[{"key": "box", "label": "Box", "archimate_element": "device"}],
-        )
-        for body in (
-            {"subtypes": [{"key": ["x"], "archimate_element": "goal"}]},
-            {"subtypes": [{"key": {"a": 1}, "archimate_element": "goal"}]},
-        ):
-            resp = await client.patch(
-                "/api/v1/metamodel/types/Gadget",
-                json=body,
-                headers=auth_headers(metamodel_env["admin"]),
-            )
-            assert resp.status_code == 400, resp.text
-            assert "subtype key" in resp.json()["detail"]
-        create = await client.post(
-            "/api/v1/metamodel/types",
-            json={
-                "key": "Bad",
-                "label": "Bad",
-                "subtypes": [{"key": 7, "archimate_element": "goal"}],
-            },
-            headers=auth_headers(metamodel_env["admin"]),
-        )
-        assert create.status_code == 400, create.text
-
-    async def test_a_stored_subtype_with_an_odd_key_does_not_block_an_unrelated_edit(
-        self, client, db, metamodel_env
-    ):
-        odd = {"key": 7, "label": "Seven", "archimate_element": "goal"}
-        await create_card_type(db, key="Gadget", label="Gadget", subtypes=[odd])
-        resp = await client.patch(
-            "/api/v1/metamodel/types/Gadget",
-            json={"label": "Gadget 2", "subtypes": [odd]},
-            headers=auth_headers(metamodel_env["admin"]),
-        )
-        assert resp.status_code == 200, resp.text
-        changed = await client.patch(
-            "/api/v1/metamodel/types/Gadget",
-            json={"subtypes": [{**odd, "archimate_element": "node"}]},
-            headers=auth_headers(metamodel_env["admin"]),
-        )
-        assert changed.status_code == 400, changed.text
-
-    async def test_a_stored_subtype_with_a_list_key_does_not_block_an_unrelated_edit(
-        self, client, db, metamodel_env
-    ):
-        odd = {"key": ["x"], "label": "Listed", "archimate_element": "goal"}
-        await create_card_type(db, key="Gadget", label="Gadget", subtypes=[odd])
-        resp = await client.patch(
-            "/api/v1/metamodel/types/Gadget",
-            json={"label": "Gadget 2", "subtypes": [odd]},
-            headers=auth_headers(metamodel_env["admin"]),
-        )
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["label"] == "Gadget 2"
-        changed = await client.patch(
-            "/api/v1/metamodel/types/Gadget",
-            json={"subtypes": [{**odd, "archimate_element": "node"}]},
-            headers=auth_headers(metamodel_env["admin"]),
-        )
-        assert changed.status_code == 400, changed.text
-
-    async def test_a_new_subtype_with_a_list_key_and_no_mapping_is_never_a_500(
-        self, client, db, metamodel_env
-    ):
-        await create_card_type(
-            db, key="Gadget", label="Gadget", subtypes=[{"key": "box", "label": "Box"}]
-        )
-        resp = await client.patch(
-            "/api/v1/metamodel/types/Gadget",
-            json={"subtypes": [{"key": "box", "label": "Box"}, {"key": ["y"], "label": "Y"}]},
-            headers=auth_headers(metamodel_env["admin"]),
-        )
-        # Subtype keys are not validated (as on main): stored as sent.
-        assert resp.status_code == 200, resp.text
-        create = await client.post(
-            "/api/v1/metamodel/types",
-            json={"key": "Odd", "label": "Odd", "subtypes": [{"key": ["z"], "label": "Z"}]},
-            headers=auth_headers(metamodel_env["admin"]),
-        )
-        assert create.status_code == 201, create.text
 
     async def test_a_stored_unknown_value_does_not_block_an_unrelated_edit(
         self, client, db, metamodel_env

@@ -92,24 +92,20 @@ def test_validate_subtypes_checks_only_subtypes_that_carry_the_key():
         )
 
 
-def test_validate_subtypes_refuses_a_mapped_subtype_whose_key_is_not_a_string():
-    for key in (["x"], {"a": 1}, 7):
-        with pytest.raises(ArchimateMappingError, match="subtype key"):
-            validate_subtypes([{"key": key, "archimate_element": "goal"}])
-    # An unhashable key already stored never breaks the lookup either.
-    stored = [{"key": ["x"], "archimate_element": "goal"}, {"key": "a", "archimate_element": "old"}]
-    validate_subtypes([{"key": "a", "archimate_element": "old"}], stored)
-    # A subtype without a mapping is not this check's business.
-    validate_subtypes([{"key": ["x"]}])
-
-
-def test_validate_subtypes_lets_an_unchanged_stored_entry_with_an_odd_key_through():
-    # Arrived another way (a workspace bundle): re-sending it unchanged is fine.
-    for key in (["x"], 7):
-        stored = [{"key": key, "archimate_element": "goal"}]
-        validate_subtypes([{"key": key, "archimate_element": "goal"}], stored)
-        with pytest.raises(ArchimateMappingError, match="subtype key"):
-            validate_subtypes([{"key": key, "archimate_element": "node"}], stored)
+def test_validate_subtypes_never_trips_over_a_key_that_is_not_a_string():
+    # Subtype keys are not validated (as on main); only the element is.
+    for st in ({"key": ["x"]}, {"key": {"a": 1}}, {"key": 7}, {"key": None}, {}):
+        validate_subtypes([{**st, "archimate_element": "goal"}])
+        validate_subtypes(
+            [{**st, "archimate_element": "goal"}], [{**st, "archimate_element": "goal"}]
+        )
+        with pytest.raises(ArchimateMappingError):
+            validate_subtypes([{**st, "archimate_element": "widget"}])
+        # No exemption without a string key: a stored unknown id is refused again.
+        with pytest.raises(ArchimateMappingError):
+            validate_subtypes(
+                [{**st, "archimate_element": "old"}], [{**st, "archimate_element": "old"}]
+            )
 
 
 def test_validate_subtypes_accepts_a_stored_value_resent_unchanged():

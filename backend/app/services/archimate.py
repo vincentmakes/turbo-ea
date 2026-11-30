@@ -151,27 +151,25 @@ def validate_subtypes(subtypes: object, stored: object = None) -> None:
     """Check the ``archimate_element`` of every subtype object that carries one.
 
     An absent key inherits the type's element; an explicit ``None`` is the same
-    as absent. Anything else must be a known element id — unless it is exactly
-    what the same subtype (by key) already stores in ``stored``, so a value that
-    arrived another way (a workspace bundle) cannot block an unrelated edit."""
+    as absent. Anything else must be a known element id, or
+    :class:`ArchimateMappingError` is raised — that is all this rejects. A
+    subtype whose ``key`` is a string may re-send exactly what ``stored`` holds
+    for that key, so a value that arrived another way (a workspace bundle)
+    cannot block an unrelated edit; a subtype whose key is not a string gets no
+    lookup and no exemption, its element validated like a new one. Subtype keys
+    themselves are not validated here, nor anywhere else, as on main."""
     if not isinstance(subtypes, list):
         return
-    # Pairs, not a dict: a stored key may be anything a bundle carried (a list
-    # is not even hashable), and an unchanged entry must still get through.
-    current = [
-        (st.get("key"), st.get("archimate_element"))
+    current = {
+        st["key"]: st.get("archimate_element")
         for st in (stored if isinstance(stored, list) else [])
-        if isinstance(st, dict) and "archimate_element" in st
-    ]
+        if isinstance(st, dict) and "archimate_element" in st and isinstance(st.get("key"), str)
+    }
     for st in subtypes:
         if not (isinstance(st, dict) and "archimate_element" in st):
             continue
         value = st["archimate_element"]
         key = st.get("key")
-        if (key, value) in current:
+        if isinstance(key, str) and key in current and current[key] == value:
             continue
-        # A new or changed mapping is reported by its subtype's key, which is a
-        # string; anything else is refused here.
-        if key is not None and not isinstance(key, str):
-            raise ArchimateMappingError(f"subtype key must be a string, got {key!r}")
         validate_element(value, where=f"subtype {key!r} archimate_element")

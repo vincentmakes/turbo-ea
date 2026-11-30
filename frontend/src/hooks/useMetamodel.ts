@@ -8,6 +8,9 @@ type Subscriber = (snap: Snapshot) => void;
 let _cache: Snapshot | null = null;
 let _inflight: Promise<Snapshot> | null = null;
 const _subscribers: Set<Subscriber> = new Set();
+/** The last fetch failed: the next one that succeeds is broadcast, so a
+ *  consumer left with the error hears about it whoever started the fetch. */
+let _lastFailed = false;
 
 async function _fetch(): Promise<Snapshot> {
   const [t, r] = await Promise.all([
@@ -23,7 +26,15 @@ function _fetchOnce(): Promise<Snapshot> {
   _inflight = _fetch()
     .then((snap) => {
       _cache = snap;
+      if (_lastFailed) {
+        _lastFailed = false;
+        for (const sub of _subscribers) sub(snap);
+      }
       return snap;
+    })
+    .catch((err) => {
+      _lastFailed = true;
+      throw err;
     })
     .finally(() => {
       _inflight = null;
@@ -44,6 +55,7 @@ export function useMetamodel() {
       if (cancelled) return;
       setTypes(snap.types);
       setRelationTypes(snap.relationTypes);
+      setError(false);
     };
     _subscribers.add(sub);
     // Always ask, even on a warm cache (which answers without a request): the

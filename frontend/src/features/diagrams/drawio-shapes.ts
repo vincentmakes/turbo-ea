@@ -4933,12 +4933,14 @@ export interface ApplyNotationOptions {
  *
  * `resolveLook` answers the card's look for the target notation (the editor's
  * `lookForType`, with the card's subtype resolved by id); its `archimate` is
- * ignored when converting to standard.
+ * ignored when converting to standard. It answers `null` for a card it knows
+ * nothing about (its type is not in the loaded metamodel — hidden, say), which
+ * is then left exactly as drawn and counted as skipped.
  */
 export function applyDiagramNotation(
   iframe: HTMLIFrameElement,
   notation: DiagramNotation,
-  resolveLook: (card: { cardId: string; cardType: string }) => CardLook,
+  resolveLook: (card: { cardId: string; cardType: string }) => CardLook | null,
   opts: ApplyNotationOptions = {},
 ): NotationApplyResult {
   const result: NotationApplyResult = { converted: 0, unchanged: 0, skipped: 0, edges: 0 };
@@ -4978,6 +4980,10 @@ export function applyDiagramNotation(
 
       const isStencil = isArchimateStyle(styleStr);
       const look = resolveLook({ cardId, cardType });
+      if (!look) {
+        result.skipped += 1;
+        continue;
+      }
       const target: CardLook | null =
         notation === "archimate" && look.archimate
           ? look

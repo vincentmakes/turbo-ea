@@ -20,6 +20,8 @@ const { TYPES, REL_TYPES } = vi.hoisted(() => ({
     { key: "Application", label: "Application", icon: "apps", color: "#0f7eb5", sort_order: 1, fields_schema: [], archimate_element: "application-component" },
     { key: "ITComponent", label: "IT Component", icon: "dns", color: "#d29270", sort_order: 2, fields_schema: [], archimate_element: "node" },
     { key: "Interface", label: "Interface", icon: "api", color: "#02afa4", sort_order: 3, fields_schema: [], archimate_element: "application-interface" },
+    // Loaded, with no ArchiMate element.
+    { key: "Organization", label: "Organization", icon: "corporate_fare", color: "#2889ff", sort_order: 4, fields_schema: [], archimate_element: null },
   ],
   REL_TYPES: [
     // Mapped, ArchiMate source is the relation's target (the IT Component serves the Application).
@@ -129,6 +131,7 @@ import {
 } from "@/test/mxGraphFake";
 import * as shapes from "./drawio-shapes";
 import type { RelationEdgeStyleOptions } from "./drawio-shapes";
+import { archimateCellLook } from "./notation";
 import DiagramEditor from "./DiagramEditor";
 
 const actual = await vi.importActual<typeof import("./drawio-shapes")>("./drawio-shapes");
@@ -846,6 +849,57 @@ describe("apply notation converts relation lines", () => {
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(2));
     runCall(f, 1);
     expect(line.style).toBe(hand);
+  });
+
+  it("Update leaves cards and lines whose type is not in the loaded metamodel exactly as drawn", async () => {
+    stored = { xml: "", notation: "archimate" };
+    const stencil = (look: string) =>
+      actual.buildCardCellData({ cardId: "x", cardType: "x", name: "x", color: "#0f7eb5", archimate: archimateCellLook(look), x: 0, y: 0 }).style;
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM", style: stencil("application-component") });
+    // A Provider stencil: the Provider type is hidden, so the editor never loaded it.
+    const hiddenCard = cardCell("p-cell", { cardId: "prov-1", cardType: "Provider", name: "Acme", style: stencil("business-actor") });
+    // Loaded but mapped to nothing: goes back to the standard card, as before.
+    const unmappedCard = cardCell("o-cell", { cardId: "org-1", cardType: "Organization", name: "HQ", style: stencil("business-actor") });
+    const hiddenLine = edgeCell("hidden", app, hiddenCard, {
+      relationType: "relHidden",
+      relationId: "r-hidden",
+      style: actual.relationEdgeStyle({ archimate: SERVING, hideLabel: true }),
+    });
+    // Drawn as serving earlier; its loaded type has no relationship now.
+    const knownLine = edgeCell("known", app, unmappedCard, {
+      relationType: "relUnmapped",
+      relationId: "r-known",
+      style: actual.relationEdgeStyle({ archimate: SERVING, hideLabel: true }),
+    });
+    relations = [
+      rel("r-hidden", "relHidden", ["app-1", "Application"], ["prov-1", "Provider"]),
+      rel("r-known", "relUnmapped", ["app-1", "Application"], ["org-1", "Organization"]),
+    ];
+    const f = fakeIframe({ cells: [app, hiddenCard, unmappedCard, hiddenLine, knownLine] });
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue(
+      [hiddenLine, knownLine].map((c) => ({
+        edgeCellId: c.id,
+        relationId: c.value.getAttribute("relationId"),
+        relationType: c.value.getAttribute("relationType"),
+        edgeLabel: "",
+        sourceCardId: c.source!.value.getAttribute("cardId"),
+        targetCardId: c.target!.value.getAttribute("cardId"),
+        sourceName: "?",
+        targetName: "?",
+      })) as never,
+    );
+    const before = { card: hiddenCard.style, line: hiddenLine.style };
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Update ArchiMate shapes and lines", "Update");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    const result = runCall(f, 0);
+    expect(hiddenCard.style).toBe(before.card);
+    expect(hiddenLine.style).toBe(before.line);
+    // The known ones still convert in the same run, and only they are counted.
+    expect(actual.isArchimateStyle(unmappedCard.style)).toBe(false);
+    expect(actual.readEdgeArchimate(knownLine.style)).toBeUndefined();
+    expect(result).toMatchObject({ converted: 1, edges: 1 });
   });
 
   it("changes nothing and says so when the relations cannot be read", async () => {
