@@ -78,8 +78,8 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 | Table | Model | Purpose |
 |-------|-------|---------|
 | `users` | `User` | Email, display_name, password_hash, role_key (FK to roles), is_active, SSO fields, password_reset_token / password_reset_expires_at (local-account forgot-password flow) |
-| `card_types` | `CardType` | Metamodel: types with key, label, icon, color, category, subtypes (JSONB), fields_schema (JSONB), section_config (JSONB), stakeholder_roles (JSONB), has_hierarchy, built_in, is_hidden, sort_order |
-| `relation_types` | `RelationType` | Metamodel: allowed relations between types with label, reverse_label, cardinality, attributes_schema (JSONB) |
+| `card_types` | `CardType` | Metamodel: types with key, label, icon, color, category, subtypes (JSONB), fields_schema (JSONB), section_config (JSONB), stakeholder_roles (JSONB), has_hierarchy, built_in, is_hidden, sort_order, archimate_element (ArchiMate 4 element id, nullable; a subtype may carry its own in `subtypes[i].archimate_element`) |
+| `relation_types` | `RelationType` | Metamodel: allowed relations between types with label, reverse_label, cardinality, attributes_schema (JSONB), archimate_relationship (ArchiMate relationship id, nullable), archimate_inverse (bool: the ArchiMate source is the relation's target) |
 | `cards` | `Card` | The core entity. Type, subtype, name, description, parent_id (hierarchy), lifecycle (JSONB), attributes (JSONB), status, approval_status, data_quality (float 0-100), archived_at |
 | `relations` | `Relation` | Links between cards. Type key, source_id, target_id, attributes (JSONB) |
 

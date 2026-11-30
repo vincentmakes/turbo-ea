@@ -535,6 +535,8 @@ These are presentation/interaction concerns layered in the component — they do
 - It **is** an opinionated, layered EA dependency view, inspired by ArchiMate's layering principle and the C4 Model's "good defaults, fewer choices" philosophy.
 - It **is not** the [C4 Model](https://c4model.com) (Context / Container / Component / Code zoom levels of one system).
 - It **is not** ArchiMate — there are no fixed stencils, formal relationship semantics, or viewpoints. Element vocabulary is driven by the admin-configurable metamodel.
+
+That is a statement about this view only. DrawIO diagrams can be drawn in ArchiMate notation (a per-diagram setting, see `.claude/rules/diagrams.md`), using ArchiMate 4 stencils mapped from the metamodel; the layer colours for that live in `ARCHIMATE_LAYER_FILL` (the library fills used inside ArchiMate diagrams) and `ARCHIMATE_LAYER_ACCENT` (the readable mid-tones the "Apply ArchiMate colours" preset writes to card types) in `frontend/src/theme/tokens.ts`.
 - It **is not** UML, BPMN, or a deployment diagram.
 
 **Rosetta stone**

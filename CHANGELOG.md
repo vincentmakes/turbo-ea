@@ -5,6 +5,18 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.227.0] - 2026-11-30
+
+### Added
+- Card types and their subtypes can be mapped to ArchiMate® 4 elements, and relation types to ArchiMate relationships, in the metamodel admin; the built-in types come mapped.
+- An "Apply ArchiMate colours" action in the metamodel admin recolours mapped card types by ArchiMate layer, optionally in shades per type, and "Restore default colours" puts the built-in types back.
+- Diagrams can be drawn in ArchiMate notation: cards as ArchiMate 4 shapes in their layer's colour and relations as ArchiMate relationship lines. The notation is chosen per diagram when it is created, from a default an admin sets.
+- The diagram editor's More actions menu converts an existing diagram to ArchiMate notation or back to standard notation in one undoable step.
+
+### Fixed
+- Initiative icons and the selection bar in EA Delivery, the Apps and Data tabs of the Process Navigator drawer, the card icon on the survey response page and the uncoloured cards in the Portfolio report now use the card type's configured colour instead of the default palette.
+- Updating a diagram's drawing through the MCP server no longer deletes the diagram's other settings (colour view, card labels, hidden relation labels and thumbnail).
+
 ## [2.226.0] - 2026-11-29
 
 ### Changed

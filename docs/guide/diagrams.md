@@ -41,7 +41,7 @@ Use the **Insert Cards** dialog (opened from the toolbar or the right-click menu
 
 The same dialog opens in single-select mode for **Change Linked Card** and **Link to Existing Card**.
 
-Each card on the canvas shows its **card-type icon** as a small white glyph in the top-left corner, next to the type colour — so a card's type is conveyed by both icon and colour. This matches the icons used across the app and improves readability for colour-blind users. The icon appears on cards inserted from now on. To add icons to cards already on an older diagram, click **Apply card-type icons** in the editor toolbar. A card that carries its own **logo** shows that instead, with the card-type icon kept as a small badge in its corner — so the shape says both which product it is and what kind of card. Logos appear when the diagram opens and refresh when one is changed; a card with no logo, and every card of a type where an administrator has switched logos off, is drawn exactly as before. A **Card logos** tick in the same menu turns them off if you want an unadorned diagram; it is on by default.
+In the standard notation, each card on the canvas shows its **card-type icon** as a small white glyph in the top-left corner, next to the type colour — so a card's type is conveyed by both icon and colour. This matches the icons used across the app and improves readability for colour-blind users. The icon appears on cards inserted from now on. To add icons to cards already on an older diagram, click **Apply card-type icons** in the editor toolbar. A card that carries its own **logo** shows that instead, with the card-type icon kept as a small badge in its corner — so the shape says both which product it is and what kind of card. Logos appear when the diagram opens and refresh when one is changed; a card with no logo, and every card of a type where an administrator has switched logos off, is drawn exactly as before. A **Card logos** tick in the same menu turns them off if you want an unadorned diagram; it is on by default.
 
 ### Right-click actions
 
@@ -130,7 +130,41 @@ This matches what the [Layered Dependency View](reports.md) already draws, so a 
 
 Every relation edge carries its verb — *provides*, *consumes*, *supports*. On a dense landscape that quickly becomes more noise than information, so the **⋮** overflow menu offers **Hide relation labels** (and **Show relation labels** to bring them back).
 
+On a diagram in [ArchiMate notation](#archimate-notation) the setting applies to the relations that are not drawn as ArchiMate relationships; the ones that are never show a verb.
+
 This is display-only: the relation itself is untouched, so hiding is free to undo. The setting is saved with the diagram, so the read-only viewer, any [published diagram](#sharing-a-diagram-outside-turbo-ea) and PNG/SVG exports all match what you arranged. Edges you draw afterwards follow the current setting. Annotation edges you labelled yourself are left alone — only Turbo EA relation edges are affected.
+
+### ArchiMate® notation {: #archimate-notation }
+
+A diagram can be drawn in Turbo EA's **standard** notation — the coloured, iconed cards and grey arrows described above — or in **ArchiMate notation**, where cards are drawn as ArchiMate 4 shapes and relations as ArchiMate relationship lines. The notation belongs to each diagram, so a team can keep both kinds side by side.
+
+**Choosing it.** The **New Diagram** dialog has a **Notation** select (**Standard** or **ArchiMate®**). It starts on the default your administrator has set (see [Settings](../admin/settings.md#default-diagram-notation)); whatever you pick is saved with the diagram, and changing the default later does not change existing diagrams.
+
+**What an ArchiMate-notation diagram draws:**
+
+- **Cards as ArchiMate elements.** Each card is drawn as the element its card type — or its subtype — is mapped to in the [metamodel](../admin/metamodel.md#archimate-mapping): an Application as an Application Component, an Organization as a Business Actor, a Hardware IT Component as a Device, and so on. The card's name, its link to the inventory and its **Show on card** lines work as on any other card.
+- **Layer colours.** Each shape is filled with the ArchiMate library's colour for its layer — business yellow, application blue, technology green — whatever colour the card type has elsewhere in Turbo EA.
+- **Relations as ArchiMate relationships.** A relation whose type is mapped is drawn as that relationship, with its own line and arrowhead (Serving, Realization, Assignment, Access, Flow, Triggering, …), pointing the way the ArchiMate relationship runs. A relation whose type is mapped to Flow — Application to Interface, by default — points the way its flow direction says (provider or consumer), as in the standard notation.
+- **No verb on ArchiMate lines.** A line drawn as an ArchiMate relationship shows no verb: the line itself says what the relation is. A relation whose type has no ArchiMate mapping keeps the standard arrow and keeps its verb, and **Hide relation labels** still hides those.
+- **Half opacity for what is not yet synced.** Several ArchiMate shapes and lines are dashed by definition, so a card or relation that has not been pushed to the inventory yet is drawn at half opacity instead of dashed.
+- **The ArchiMate library in DrawIO.** DrawIO's shape panel also opens its ArchiMate 4 library, so you can drag in elements that have no card type in Turbo EA — a Junction, a Requirement — as plain shapes. This does not change the libraries you have chosen for your other diagrams.
+
+**Converting an existing diagram.** Open the **⋮** (**More actions**) menu in the editor and choose **Apply ArchiMate notation** — or, on an ArchiMate diagram, **Apply standard notation**. A dialog says what will change; nothing happens until you click **Apply**. Turbo EA first loads the cards and relations on the canvas from the inventory; if that fails, it says so and changes nothing. Then, in one step:
+
+- **To ArchiMate notation**, every card whose card type (or subtype) has an element is redrawn as that element. A **fill colour you chose by hand on those cards is replaced** by the layer colour, and **card logos are removed** from them. Relation lines whose type has a relationship are redrawn as that relationship and lose their verb.
+- **To standard notation**, every card drawn as an ArchiMate element goes back to a standard card in its card-type colour and icon — again replacing a hand-chosen fill — and card logos come back if the diagram shows them. Relation lines go back to standard arrows, and their verbs come back unless the diagram hides relation labels.
+- **Left alone:** containers (they keep their look; the cards inside them are converted), shapes not linked to a card, cards you have turned into another shape (an ellipse, a cloud, …), card positions and sizes, text size and style, and the routing and waypoints of lines.
+
+The redrawing is **one undo step**: a single Ctrl+Z (Cmd+Z on a Mac) puts every shape and line back as it was. To switch the diagram itself back to the other notation, run the opposite action from the same menu. A snackbar tells you how many cards were redrawn. Save the diagram to keep the change.
+
+**Limits:**
+
+- Card logos and card-type icons are not shown on ArchiMate shapes — the shape says what kind of thing the card is — so **Apply card-type icons** is unavailable on an ArchiMate diagram.
+- A card type (or relation type) with no ArchiMate mapping keeps the standard shape (or arrow) on an ArchiMate diagram. An administrator can map it in the metamodel.
+- Changing a mapping or a card type colour later does not repaint diagrams that are already drawn. Run **Apply ArchiMate notation** again to bring an ArchiMate diagram up to date with the mapping.
+- The [Layered Dependency View](reports.md#dependencies-report), its **Create diagram** button and the reports stay in Turbo EA's own notation.
+
+ArchiMate® is a registered trademark of The Open Group.
 
 ### Sync drawer
 
