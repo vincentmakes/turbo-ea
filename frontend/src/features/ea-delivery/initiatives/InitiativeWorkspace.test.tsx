@@ -33,7 +33,7 @@ import {
   makeSubtype,
 } from "@/test/fixtures/metamodel";
 import type { ArchitectureDecision, Card, DiagramSummary, SoAW } from "@/types";
-import { FAVORITE_COLOR } from "@/theme/tokens";
+import { CARD_TYPE_COLORS, FAVORITE_COLOR, STATUS_COLORS } from "@/theme/tokens";
 import InitiativeWorkspace from "./InitiativeWorkspace";
 import type { InitiativeTreeNode } from "./useInitiativeData";
 
@@ -553,5 +553,30 @@ describe("InitiativeWorkspace — what the role may read and create", () => {
     ]);
     await user.click(items[0]);
     expect(onCreateArtefact).toHaveBeenCalledWith("soaw", undefined);
+  });
+});
+
+describe("InitiativeWorkspace — the Initiative type's configured colour", () => {
+  // Not the default palette's Initiative colour: an admin re-coloured the type.
+  const CONFIGURED = "#c2185b";
+  const initiativeSelection = (initiative: Card): Props["selection"] => ({
+    kind: "initiative",
+    node: node(initiative, { children: [node(CHILD, { level: 1 })] }),
+  });
+
+  it("paints the header icon and the child rows in the colour the metamodel row carries", () => {
+    withMetamodel([{ ...INITIATIVE_TYPE, color: CONFIGURED }]);
+    renderWorkspace(initiativeSelection(PROGRAM));
+    const icons = screen.getAllByText("rocket_launch");
+    expect(icons).toHaveLength(2);
+    for (const icon of icons) expect(icon).toHaveStyle({ color: CONFIGURED });
+  });
+
+  it("keeps an archived initiative's header grey and falls back to the default palette before load", () => {
+    withMetamodel([]);
+    renderWorkspace(initiativeSelection(ARCHIVED));
+    const [header, child] = screen.getAllByText("rocket_launch");
+    expect(header).toHaveStyle({ color: STATUS_COLORS.neutral });
+    expect(child).toHaveStyle({ color: CARD_TYPE_COLORS.Initiative });
   });
 });

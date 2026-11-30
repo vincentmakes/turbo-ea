@@ -1452,6 +1452,9 @@ function DrawerApps({
   const theme = useTheme();
   const { t } = useTranslation(["bpm", "common"]);
   const subtypeLabel = useCardSubtypeLabel();
+  // The configured type colour the source carries (the app reads it from the
+  // metamodel; a portal has none and gets the default palette).
+  const appColor = useNavigatorSource().typeColors?.application || CARD_TYPE_COLORS.Application;
   const apps = useMemo(
     () => Array.from(node.deepUniqueApps.values()).sort((a, b) => a.name.localeCompare(b.name)),
     [node],
@@ -1486,7 +1489,7 @@ function DrawerApps({
             "&:hover": { bgcolor: "action.hover" },
           }}
         >
-          <MaterialSymbol icon="apps" size={18} color={CARD_TYPE_COLORS.Application} />
+          <MaterialSymbol icon="apps" size={18} color={appColor} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="body2" sx={{ fontWeight: 500, fontSize: "0.85rem" }}>
               {app.name}
@@ -1523,6 +1526,8 @@ function DrawerData({
 }) {
   const theme = useTheme();
   const { t } = useTranslation(["bpm", "common"]);
+  const dataColor =
+    useNavigatorSource().typeColors?.data_object || CARD_TYPE_COLORS.DataObject;
   const dataObjs = useMemo(
     () => Array.from(node.deepDataObjects.values()).sort((a, b) => a.name.localeCompare(b.name)),
     [node],
@@ -1557,7 +1562,7 @@ function DrawerData({
             "&:hover": { bgcolor: "action.hover" },
           }}
         >
-          <MaterialSymbol icon="database" size={18} color={CARD_TYPE_COLORS.DataObject} />
+          <MaterialSymbol icon="database" size={18} color={dataColor} />
           <Typography variant="body2" sx={{ fontWeight: 500, fontSize: "0.85rem" }}>
             {d.name}
           </Typography>

@@ -1139,9 +1139,12 @@ export default function PortfolioReport({
   );
 
   // Resolve the active Color By into a descriptor + shared bucket labels.
+  // With nothing to colour by, a card wears the Application type's colour as
+  // the admin configured it (the default palette until the metamodel loads).
+  const appColor = metamodelTypes.find((tp) => tp.key === "Application")?.color;
   const colorRes = useMemo<ColorResolution>(
-    () => resolveColorBy(colorBy, selectFields, relSubtypes),
-    [colorBy, selectFields, relSubtypes],
+    () => resolveColorBy(colorBy, selectFields, relSubtypes, appColor),
+    [colorBy, selectFields, relSubtypes, appColor],
   );
   const colorLabels = useMemo<ColorLabels>(
     () => ({
