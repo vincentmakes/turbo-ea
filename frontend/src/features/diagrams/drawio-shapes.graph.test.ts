@@ -1649,6 +1649,79 @@ describe("a card that becomes a container takes its card type's colour, not a st
   });
 });
 
+describe("overlays on an ArchiMate stencil keep clear of its corner icon", () => {
+  // The stencil draws its element icon in the top-right ~20×20 px (to y ≈ 28 with
+  // its inset), right where a standard card's chevron sits.
+  const stencil = (id: string, height: number) =>
+    cardCell(id, {
+      cardId: `id-${id}`,
+      cardType: "Application",
+      name: id,
+      style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style,
+      geometry: { x: 0, y: 0, width: 210, height },
+    });
+  /** The overlay's box on the cell, from its right/middle alignment and offset. */
+  const boxOf = (o: { image: { height: number }; offset: { y: number } | null }, height: number) => {
+    const centre = height / 2 + (o.offset?.y ?? 0);
+    return { top: centre - o.image.height / 2, bottom: centre + o.image.height / 2 };
+  };
+
+  it.each([
+    ["a card", 60],
+    ["a drill-down child", 50],
+    ["an expansion child", 40],
+    ["a tall card", 120],
+  ])("puts the chevron and the collapse sign on the right edge below the icon on %s", (_what, height) => {
+    const c = stencil("s", height);
+    const f = fakeIframe({ cells: [c] });
+    for (const add of [
+      () => addChevronOverlay(f.iframe, "s", vi.fn()),
+      () => addExpandOverlay(f.iframe, "s", true, vi.fn()),
+    ]) {
+      add();
+      const [o] = f.graph.getCellOverlays(c)!;
+      expect([o.align, o.verticalAlign]).toEqual(["right", "middle"]);
+      const box = boxOf(o, height);
+      expect(box.top).toBeGreaterThanOrEqual(28);
+      // Centred when there is room, never lower than the cell's bottom edge.
+      expect(box.top + 12).toBe(Math.min(height, Math.max(height / 2, 40)));
+    }
+  });
+
+  it("leaves a standard card's overlay where it always was", () => {
+    const c = cardCell("c", { cardId: "id-c", cardType: "Application", style: STANDARD_APP, geometry: { x: 0, y: 0, width: 210, height: 60 } });
+    const f = fakeIframe({ cells: [c] });
+    addChevronOverlay(f.iframe, "c", vi.fn());
+    expect(f.graph.getCellOverlays(c)![0].offset).toEqual({ x: 0, y: -14 });
+  });
+
+  it("the resync sign stays top-left, clear of the icon and of the chevron", () => {
+    const c = stencil("s", 60);
+    const f = fakeIframe({ cells: [c] });
+    addChevronOverlay(f.iframe, "s", vi.fn());
+    addResyncOverlay(f.iframe, "s", vi.fn());
+    const [chevron, resync] = f.graph.getCellOverlays(c)!;
+    expect([resync.align, resync.verticalAlign]).toEqual(["left", "top"]);
+    expect(chevron.align).toBe("right");
+  });
+
+  it("applyDiagramNotation moves the overlays of the cells it converts, both ways", () => {
+    const c = cardCell("c", { cardId: "id-c", cardType: "Application", style: STANDARD_APP, geometry: { x: 0, y: 0, width: 210, height: 60 } });
+    const f = fakeIframe({ cells: [c] });
+    addChevronOverlay(f.iframe, "c", vi.fn());
+    addResyncOverlay(f.iframe, "c", vi.fn());
+    const look = () => ({ color: APP_COLOR, archimate: COMPONENT });
+    applyDiagramNotation(f.iframe, "archimate", look);
+    const [chevron, resync] = f.graph.getCellOverlays(c)!;
+    expect(chevron.offset).toEqual({ x: 0, y: 10 });
+    expect(resync.offset).toEqual({ x: 0, y: 0 });
+    expect(f.graph.refreshed).toContain(c);
+    applyDiagramNotation(f.iframe, "standard", look);
+    expect(f.graph.getCellOverlays(c)![0].offset).toEqual({ x: 0, y: -14 });
+    expect(f.graph.getCellOverlays(c)![1].offset).toEqual({ x: 0, y: 0 });
+  });
+});
+
 describe("icon and logo passes leave ArchiMate cells alone", () => {
   const stencil = () =>
     cardCell("a", { cardId: "card-a", cardType: "Application", name: "A", style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style });

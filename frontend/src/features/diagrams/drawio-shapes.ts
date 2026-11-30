@@ -1864,6 +1864,31 @@ export function captureGroupChildLayout(
 }
 
 /**
+ * The ArchiMate 4 stencil draws its element icon in the cell's top-right
+ * corner, down to about this many pixels from the top (a ~20 px icon plus its
+ * inset): the band a right-edge overlay must stay below on a stencil cell.
+ */
+const STENCIL_ICON_BAND = 28;
+
+/**
+ * Where the chevron / collapse overlay sits on the right edge (ALIGN_RIGHT,
+ * ALIGN_MIDDLE plus this offset). A standard card keeps it lifted 14 px above
+ * the centre, clear of mxGraph's East connection arrow. On an ArchiMate
+ * stencil that is the element icon's corner, so the 24 px overlay goes down
+ * until its top clears the icon band: centred on a card of 80 px or more,
+ * lower on a shorter one, at most down to the cell's bottom corner (a 40 px
+ * expansion child). Read from the cell's CURRENT style, so it is right
+ * whenever the overlay is (re)added.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function rightEdgeOverlayOffset(win: any, graph: any, cell: any): unknown {
+  if (!isArchimateStyle(graph.getModel().getStyle(cell))) return new win.mxPoint(0, -14);
+  const height = graph.getCellGeometry(cell)?.height || CARD_BASE_H;
+  const down = Math.min(height / 2, Math.max(0, STENCIL_ICON_BAND + 12 - height / 2));
+  return new win.mxPoint(0, down);
+}
+
+/**
  * Add a +/− overlay icon to a card cell.
  */
 export function addExpandOverlay(
@@ -1889,7 +1914,7 @@ export function addExpandOverlay(
     expanded ? "Collapse" : "Expand related cards",
     win.mxConstants.ALIGN_RIGHT,
     win.mxConstants.ALIGN_MIDDLE,
-    new win.mxPoint(0, -14),
+    rightEdgeOverlayOffset(win, graph, cell),
   );
   overlay.cursor = "pointer";
   overlay.addListener(win.mxEvent.CLICK, () => onClick());
@@ -4013,7 +4038,7 @@ export function addChevronOverlay(
     "Expand related cards",
     win.mxConstants.ALIGN_RIGHT,
     win.mxConstants.ALIGN_MIDDLE,
-    new win.mxPoint(0, -14),
+    rightEdgeOverlayOffset(win, graph, cell),
   );
   overlay.cursor = "pointer";
   overlay.addListener(win.mxEvent.CLICK, (_s: unknown, evt: { properties?: { event?: MouseEvent } }) => {
@@ -4959,9 +4984,11 @@ export function applyDiagramNotation(
   };
   const ctx = getMxGraph(iframe);
   if (!ctx) return result;
-  const { graph } = ctx;
+  const { win, graph } = ctx;
   const model = graph.getModel();
   const cells = model.cells || {};
+  // Converted cells whose right-edge overlay must follow the new shape.
+  const moved: unknown[] = [];
 
   model.beginUpdate();
   try {
@@ -5023,10 +5050,20 @@ export function applyDiagramNotation(
       }
       model.setStyle(cell, next);
       result.converted += 1;
+      for (const overlay of graph.getCellOverlays?.(cell) ?? []) {
+        if (
+          overlay.align === win.mxConstants.ALIGN_RIGHT &&
+          overlay.verticalAlign === win.mxConstants.ALIGN_MIDDLE
+        ) {
+          overlay.offset = rightEdgeOverlayOffset(win, graph, cell);
+          moved.push(cell);
+        }
+      }
     }
   } finally {
     model.endUpdate();
   }
+  for (const cell of moved) graph.refresh(cell);
   return result;
 }
 

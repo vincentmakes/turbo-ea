@@ -133,6 +133,38 @@ async function stencilReport(frame: Frame, cellIds: string[], graphExpr: "__turb
   );
 }
 
+/**
+ * The editor's overlays (expand chevron, collapse sign, resync "!") on the
+ * given cells: how many there are, and which sit over the top-right 24×24 px
+ * of their cell, where an ArchiMate stencil draws its element icon.
+ */
+async function overlaysOverCorner(frame: Frame, cellIds: string[]) {
+  return frame.evaluate((ids) => {
+    type Box = { x: number; y: number; width: number; height: number };
+    type Graph = {
+      getModel: () => { getCell: (id: string) => unknown };
+      view: { scale: number; getState: (c: unknown) => (Box & { overlays?: { getValues: () => Array<{ bounds: Box }> } }) | null };
+      refresh: () => void;
+    };
+    const graph = (window as unknown as { __turboGraph: Graph }).__turboGraph;
+    graph.refresh();
+    const corner = 24 * graph.view.scale;
+    let count = 0;
+    const over: string[] = [];
+    for (const id of ids) {
+      const state = graph.view.getState(graph.getModel().getCell(id));
+      if (!state) continue;
+      for (const { bounds: b } of state.overlays?.getValues() ?? []) {
+        count += 1;
+        const left = state.x + state.width - corner;
+        const hits = b.x < state.x + state.width && b.x + b.width > left && b.y < state.y + corner && b.y + b.height > state.y;
+        if (hits) over.push(id);
+      }
+    }
+    return { count, over };
+  }, cellIds);
+}
+
 /** The lightbox viewer's frame with its graph on `window.__e2eLightbox`. */
 async function lightboxFrame(page: Page): Promise<Frame> {
   const locator = page.locator(`iframe[title="${t("diagrams:viewer.title")}"]`);
@@ -235,6 +267,9 @@ test.describe("diagram ArchiMate notation", () => {
     await expect
       .poll(async () => (await stencilReport(frame, cellIds, "__turboGraph")).filter((r) => !r.ok), { timeout: 30_000 })
       .toEqual([]);
+    // The expand overlays moved off the stencil's corner icon.
+    await expect.poll(async () => (await overlaysOverCorner(frame, cellIds)).over, { timeout: 30_000 }).toEqual([]);
+    expect((await overlaysOverCorner(frame, cellIds)).count).toBeGreaterThan(0);
 
     // The notation is saved with the diagram.
     const saved = page.waitForResponse(
