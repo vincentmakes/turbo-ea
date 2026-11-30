@@ -48,7 +48,7 @@ Cliccate su qualsiasi tipo per aprire il **Cassetto dettaglio tipo**. Qui potete
 
 #### Colore del tipo
 
-Ogni tipo di scheda — inclusi quelli predefiniti — ha un colore personalizzabile usato nell'inventario, nei report, nelle viste delle dipendenze e nei diagrammi. Questo consente di allineare Turbo EA alle convenzioni visive della propria organizzazione (ad esempio le palette TOGAF/ArchiMate: elementi di business in giallo/arancione, applicazioni in blu).
+Ogni tipo di card — compresi quelli integrati — ha un colore personalizzabile usato nell'inventario, nei report, nelle viste delle dipendenze e nei diagrammi. Questo consente di allineare Turbo EA alle convenzioni visive della vostra organizzazione. Per colorare in un solo passaggio tutti i tipi di card associati in base al loro livello ArchiMate®, usate **Applica i colori ArchiMate** (vedere [Colori ArchiMate](#archimate-colours)).
 
 - Scegliere un colore con il campione di colore nel pannello. Un avviso appare quando il colore scelto ha un contrasto molto basso su sfondi chiari o scuri.
 - I tipi predefiniti mostrano un pulsante di **ripristino** accanto al campione di colore quando il colore differisce dal valore predefinito di Turbo EA, così è sempre possibile tornare alla palette standard.
@@ -282,6 +282,63 @@ I valori integrati (Proprietario, Utente, Stakeholder, i valori della direzione 
 ## Calcoli
 
 I campi calcolati utilizzano formule definite dall'amministratore per calcolare automaticamente i valori quando le card vengono salvate. Vedi [Calcoli](calculations.md) per la guida completa.
+
+## Mappatura ArchiMate® {: #archimate-mapping }
+
+Turbo EA può disegnare i diagrammi in [notazione ArchiMate](../guide/diagrams.md#archimate-notation). Ciò che decide come una card o una relazione vi viene disegnata è la **mappatura** che mantenete nel metamodello: ogni tipo di card (e, se volete, ogni sottotipo) indica l'elemento ArchiMate 4 con cui viene disegnato, e ogni tipo di relazione indica la relazione ArchiMate con cui viene disegnato. I tipi integrati sono già mappati; ogni valore può essere modificato o cancellato, e i tipi personalizzati si mappano allo stesso modo. Un tipo lasciato senza mappatura mantiene la forma o la freccia standard di Turbo EA in un diagramma ArchiMate.
+
+### Tipi di card e sottotipi
+
+Aprite un tipo di card per mostrare il **pannello dei dettagli del tipo**. Il campo **Elemento ArchiMate** si trova sotto **Proprietà del tipo**, subito sotto **Colore** e sopra **Supporta gerarchia (Genitore / Figlio)**: scegliete un elemento dall'elenco, raggruppato per livello ArchiMate (Motivazione, Strategia, Business, Applicazione, Tecnologia, Implementazione e migrazione, Comune) e ricercabile per nome. Cancellate il campo per lasciare il tipo senza mappatura.
+
+Un sottotipo può essere disegnato come un elemento diverso da quello del suo tipo di card: un componente IT *Hardware* come Dispositivo, uno *SaaS* come Servizio tecnologico. Fate clic sul chip del sottotipo per aprire la finestra **Modello del sottotipo** e sceglietelo nel campo **Elemento ArchiMate** in alto. Se resta vuoto (il campo indica *Come il tipo di card*), il sottotipo viene disegnato come l'elemento del tipo di card.
+
+Se un valore è arrivato con uno spazio di lavoro importato e questa versione di Turbo EA non lo conosce, il campo lo mostra sotto **Non presente in questa versione di ArchiMate**; viene trattato come non mappato finché non scegliete un altro elemento.
+
+### Tipi di relazione
+
+Le finestre di creazione e modifica di un tipo di relazione hanno un menu **Relazione ArchiMate** (scegliete **Non associato** per cancellarla) e un interruttore **Va dalla destinazione all'origine**.
+
+Una relazione ArchiMate ha una propria direzione, che non sempre coincide con quella in cui si legge il verbo della vostra relazione. L'interruttore indica come le due si combinano: disattivato, la relazione ArchiMate va dal tipo di card di origine della relazione alla sua destinazione; attivato, va dalla destinazione all'origine. La frase sotto l'interruttore descrive il risultato a parole, così potete verificarlo prima di salvare.
+
+Ad esempio, la relazione integrata **Organizzazione *usa* Applicazione** è mappata su **Servizio** con l'interruttore attivato: in ArchiMate è l'applicazione a servire l'organizzazione, quindi la linea è disegnata come *Applicazione serve Organizzazione* — la punta della freccia del servizio è rivolta verso l'Organizzazione. **Applicazione *supporta* Capacità di business**, mappata su **Realizzazione** con l'interruttore disattivato, è disegnata come *Applicazione realizza Capacità di business*.
+
+L'interruttore ha significato solo quando è scelta una relazione; cancellando la relazione viene azzerato anche lui.
+
+### La mappatura predefinita
+
+I tipi di card integrati sono mappati come segue. Un sottotipo non elencato viene disegnato come l'elemento del suo tipo di card.
+
+| Tipo di card | Elemento ArchiMate | Sottotipi con elemento proprio |
+|--------------|--------------------|--------------------------------|
+| Obiettivo | Obiettivo | – |
+| Piattaforma | Raggruppamento | – |
+| Iniziativa | Pacchetto di lavoro | – |
+| Organizzazione | Attore di business | Regione → Posizione |
+| Capacità di business | Capacità | – |
+| Contesto di business | Funzione di business | Processo → Processo di business; Flusso di valore e Customer Journey → Flusso di valore; Prodotto di business → Prodotto; Capacità ESG → Capacità |
+| Processo di business | Processo di business | – |
+| Applicazione | Componente applicativo | – |
+| Interfaccia | Interfaccia applicativa | – |
+| Oggetto dati | Oggetto dati | – |
+| Componente IT | Nodo | Software → Software di sistema; Hardware → Dispositivo; SaaS, PaaS e Servizio → Servizio tecnologico; Modello IA → Artefatto |
+| Categoria tecnica | Raggruppamento | – |
+| Fornitore | Attore di business | – |
+
+Sono mappati anche i tipi di relazione integrati — su Realizzazione, Servizio, Accesso, Assegnazione, Aggregazione, Flusso, Innesco, Influenza o Associazione, ciascuno con la direzione impostata — e così i tipi di relazione di lineage (predecessore / successore), disegnati come Innesco dal predecessore al successore. Aprite un tipo di relazione qualsiasi per vederne o modificarne la mappatura. Le modifiche alla mappatura vengono registrate nel registro Sicurezza e amministrazione.
+
+### Colori ArchiMate {: #archimate-colours }
+
+Due pulsanti nella scheda **Tipi di scheda**, accanto a **Gestisci categorie**, cambiano in un solo passaggio i colori dei tipi di card:
+
+- **Applica i colori ArchiMate** assegna a ogni tipo di card mappato su un elemento ArchiMate il colore del livello di quell'elemento — un colore per i tipi di business, un altro per quelli applicativi e così via. I tipi di card senza elemento mantengono il proprio colore. Selezionate **Sfuma i tipi che condividono un livello** per dare a ciascun tipo di un livello una propria sfumatura, più chiara o più scura, del colore del livello, così che, ad esempio, Organizzazione e Processo di business restino distinguibili.
+- **Ripristina i colori predefiniti** riporta ogni tipo di card integrato al colore con cui è stato fornito. I tipi di card personalizzati mantengono il proprio colore; se serve, ripristinatene uno a mano nel suo pannello.
+
+Ogni pulsante apre prima una finestra che elenca ogni tipo di card che cambierebbe, con colore attuale e nuovo affiancati, e non fa nulla finché non fate clic su **Applica a N tipi** (o **Ripristina N tipi**). Se ogni tipo ha già il colore, la finestra indica che non c'è nulla da modificare. I tipi di card nascosti sono inclusi.
+
+Questi pulsanti modificano i **colori stessi dei tipi di card**, quindi i nuovi colori compaiono ovunque venga usato il colore di un tipo — inventario, report, Layered Dependency View e diagrammi in notazione standard — per tutti gli utenti. I colori dei livelli sono più scuri dei riempimenti chiari dei diagrammi ArchiMate, in modo che icone e testo restino leggibili su una pagina bianca; i diagrammi disegnati in notazione ArchiMate usano sempre i riempimenti propri della libreria ArchiMate, qualunque siano i colori dei tipi di card. Ogni modifica di colore viene registrata nel registro Sicurezza e amministrazione, e un singolo tipo integrato può comunque essere ripristinato con il pulsante di ripristino accanto al suo campione di colore.
+
+ArchiMate® è un marchio registrato di The Open Group.
 
 ## Tag
 

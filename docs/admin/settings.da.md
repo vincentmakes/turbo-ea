@@ -4,7 +4,7 @@ Siden **Indstillinger** under **Admin → Indstillinger** (`/admin/settings`) er
 
 | Faneblad | URL | Hvad det styrer | Fuld vejledning |
 |-----|-----|------------------|------------|
-| **Generelt** | `/admin/settings?tab=general` | Udseende (logo, favicon, valuta, datoformat, aktiverede sprog, regnskabsår), e-mail-afsendelse, **modulkontakter** (BPM, PPM, GRC, TurboLens, Sponsor button, TurboRPG-tilstand) | Denne side |
+| **Generelt** | `/admin/settings?tab=general` | Udseende (logo, favicon, valuta, datoformat, standarddiagramnotation, aktiverede sprog, regnskabsår), e-mail-afsendelse, **modulkontakter** (BPM, PPM, GRC, TurboLens, Sponsor button, TurboRPG-tilstand) | Denne side |
 | **Autentificering** | `/admin/settings?tab=authentication` | SSO-udbydere, registrering, adgangskodepolitik | [Autentificering og SSO](sso.md) |
 | **AI** | `/admin/settings?tab=ai` | LLM-udbyder, model, websøgningsbackend, AI-forslagskontakter pr. korttype | [AI-funktioner](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Massetilknytning af produkter til endoflife.date-poster | [End-of-Life (EOL)](eol.md) |
@@ -64,6 +64,12 @@ Slå til, hvilke sprog der er tilgængelige for brugere i deres sprogvælger. Al
 Mindst ét sprog skal forblive aktiveret til enhver tid.
 
 Et sprog, der ikke findes på denne liste, kan tilføjes som et [brugerdefineret sprog](custom-languages.md): du opretter det under **Brugerdefinerede sprog** lige nedenfor og udfylder dets oversættelser fra en fil, med din AI-udbyder eller via en AI-assistent.
+
+### Standarddiagramnotation {: #default-diagram-notation }
+
+Vælg den notation, nye diagrammer starter i: **Standard** (Turbo EA's egne farvede kort og pile, standardværdien) eller **ArchiMate** (kort tegnet som ArchiMate® 4-former og relationer som ArchiMate-relationer — se [ArchiMate-notation](../guide/diagrams.md#archimate-notation)). Vælg en værdi under **Notation for nye diagrammer**, og klik på **Gem**.
+
+Dette angiver kun startværdien for listen **Notation** i dialogen Nyt diagram; den, der opretter et diagram, kan stadig vælge den anden. Eksisterende diagrammer beholder deres egen notation — hvis du vil konvertere et, skal du bruge **Anvend ArchiMate-notation** eller **Anvend standardnotation** i diagrameditoren. Ændringen af indstillingen registreres i Sikkerhed og administration-loggen.
 
 ### Regnskabsårets start
 

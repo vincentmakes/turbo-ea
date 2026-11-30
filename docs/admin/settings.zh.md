@@ -4,7 +4,7 @@
 
 | 标签页 | URL | 控制内容 | 完整指南 |
 |--------|-----|----------|----------|
-| **常规** | `/admin/settings?tab=general` | 外观（Logo、favicon、货币、日期格式、已启用语言、财年）、电子邮件发送、**模块开关**（BPM、PPM、GRC、TurboLens、赞助按钮、TurboRPG 模式） | 本页 |
+| **常规** | `/admin/settings?tab=general` | 外观（Logo、favicon、货币、日期格式、默认图表符号体系、已启用语言、财年）、电子邮件发送、**模块开关**（BPM、PPM、GRC、TurboLens、赞助按钮、TurboRPG 模式） | 本页 |
 | **认证** | `/admin/settings?tab=authentication` | SSO 提供商、注册、密码策略 | [认证与 SSO](sso.md) |
 | **AI** | `/admin/settings?tab=ai` | LLM 提供商、模型、网络搜索后端、按卡片类型的 AI 建议开关 | [AI 功能](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | 将产品批量链接到 endoflife.date 条目 | [生命周期结束 (EOL)](eol.md) |
@@ -64,6 +64,12 @@
 必须始终保持至少一种语言启用。
 
 不在此列表中的语言可以添加为[自定义语言](custom-languages.md)：您在下方紧接着的**自定义语言**中创建它，并通过文件、您的 AI 提供商或 AI 助手来填写其翻译。
+
+### 默认图表符号体系 {: #default-diagram-notation }
+
+选择新图表开始时使用的符号体系：**标准**（Turbo EA 自己的彩色卡片和箭头，默认值）或 **ArchiMate**（卡片绘制为 ArchiMate® 4 形状，关系绘制为 ArchiMate 关系——参见 [ArchiMate 符号体系](../guide/diagrams.md#archimate-notation)）。在**新图表的符号体系**下选择一个值，然后点击**保存**。
+
+这只设定「新建图表」对话框中**符号体系**下拉框的起始值；创建图表的人仍可选择另一种。现有图表保留各自的符号体系——如需转换，请在图表编辑器中使用**应用 ArchiMate 符号体系**或**应用标准符号体系**。更改该设置会记录在安全与管理日志中。
 
 ### 财年起始月份
 

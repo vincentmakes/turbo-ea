@@ -41,7 +41,7 @@ Use el diálogo **Insertar tarjetas** (desde la barra de herramientas o el menú
 
 El mismo diálogo se abre en modo de selección única para **Cambiar tarjeta vinculada** y **Vincular a tarjeta existente**.
 
-Cada tarjeta en el lienzo muestra su **icono de tipo de tarjeta** como un pequeño glifo blanco en la esquina superior izquierda, junto al color del tipo — de modo que el tipo de una tarjeta se transmite tanto por el icono como por el color. Esto coincide con los iconos usados en toda la aplicación y mejora la legibilidad para usuarios daltónicos. El icono aparece en las tarjetas insertadas a partir de ahora. Para añadir iconos a las tarjetas que ya están en un diagrama anterior, haz clic en **Aplicar iconos de tipo de tarjeta** en la barra de herramientas del editor. Si una tarjeta tiene su propio **logotipo**, se muestra este en su lugar, conservando el icono del tipo de tarjeta como una pequeña insignia en la esquina, de modo que la forma indica tanto el producto como el tipo de tarjeta. Los logotipos aparecen al abrir el diagrama y se actualizan cuando se cambia alguno; una tarjeta sin logotipo, y toda tarjeta de un tipo en el que un administrador ha desactivado los logotipos, se dibuja exactamente igual que antes. Una casilla **Logotipos de las tarjetas** en el mismo menú los desactiva si prefiere un diagrama sin adornos; está activada de forma predeterminada.
+En la notación estándar, cada tarjeta en el lienzo muestra su **icono de tipo de tarjeta** como un pequeño glifo blanco en la esquina superior izquierda, junto al color del tipo — de modo que el tipo de una tarjeta se transmite tanto por el icono como por el color. Esto coincide con los iconos usados en toda la aplicación y mejora la legibilidad para usuarios daltónicos. El icono aparece en las tarjetas insertadas a partir de ahora. Para añadir iconos a las tarjetas que ya están en un diagrama anterior, haz clic en **Aplicar iconos de tipo de tarjeta** en la barra de herramientas del editor. Si una tarjeta tiene su propio **logotipo**, se muestra este en su lugar, conservando el icono del tipo de tarjeta como una pequeña insignia en la esquina, de modo que la forma indica tanto el producto como el tipo de tarjeta. Los logotipos aparecen al abrir el diagrama y se actualizan cuando se cambia alguno; una tarjeta sin logotipo, y toda tarjeta de un tipo en el que un administrador ha desactivado los logotipos, se dibuja exactamente igual que antes. Una casilla **Logotipos de las tarjetas** en el mismo menú los desactiva si prefiere un diagrama sin adornos; está activada de forma predeterminada.
 
 ### Acciones del clic derecho
 
@@ -129,6 +129,8 @@ Coincide con lo que la [Layered Dependency View](reports.md) ya dibuja, así que
 
 Cada arista de relación lleva su verbo — *proporciona*, *consume*, *da soporte*. En un paisaje denso eso se convierte enseguida en más ruido que información, así que el menú **⋮** ofrece **Ocultar etiquetas de relación** (y **Mostrar** para recuperarlas).
 
+En un diagrama en [notación ArchiMate](#archimate-notation), el ajuste se aplica a las relaciones que no se dibujan como relaciones de ArchiMate; las que sí se dibujan así nunca muestran un verbo.
+
 Solo afecta a la visualización: la relación en sí no se modifica, así que ocultarla es reversible. El ajuste se guarda con el diagrama, de modo que el visor de solo lectura, cualquier diagrama publicado y las exportaciones PNG/SVG coinciden con lo que has preparado. Las aristas que dibujes después siguen el ajuste actual. Las aristas de anotación que hayas etiquetado tú quedan intactas: solo se ven afectadas las de relación de Turbo EA.
 
 ### Panel de Sync
@@ -150,6 +152,40 @@ El botón **Sync** de la barra de herramientas abre el panel lateral con todo lo
 Turbo EA **comprueba automáticamente los cambios del inventario cada vez que abre un diagrama** -- una insignia azul en el botón Sync de la barra de herramientas cuenta los cambios pendientes de revisión. Nada se aplica sin su confirmación; la insignia solo le invita a abrir el panel. El botón **Comprobar actualizaciones** del panel vuelve a ejecutar la misma comprobación bajo demanda.
 
 El botón Sync de la barra de herramientas muestra una pastilla pulsante «N sin sincronizar» mientras haya trabajo pendiente. Salir de la pestaña con cambios sin sincronizar dispara un aviso del navegador, y el lienzo se autoguarda en almacenamiento local cada cinco segundos para poder restaurarse tras un refresco accidental.
+
+### Notación ArchiMate® {: #archimate-notation }
+
+Un diagrama puede dibujarse en la notación **estándar** de Turbo EA —las fichas de colores con iconos y las flechas grises descritas arriba— o en **notación ArchiMate**, donde las fichas se dibujan como formas de ArchiMate 4 y las relaciones como líneas de relación de ArchiMate. La notación pertenece a cada diagrama, de modo que un equipo puede tener ambos tipos a la vez.
+
+**Elegirla.** El cuadro de diálogo **Nuevo diagrama** tiene una lista **Notación** (**Estándar** o **ArchiMate®**). Empieza con el valor predeterminado que haya fijado su administrador (consulte [Configuración](../admin/settings.md#default-diagram-notation)); lo que elija se guarda con el diagrama, y cambiar el valor predeterminado más adelante no modifica los diagramas existentes.
+
+**Qué dibuja un diagrama en notación ArchiMate:**
+
+- **Fichas como elementos de ArchiMate.** Cada ficha se dibuja como el elemento al que está asignado su tipo de ficha —o su subtipo— en el [metamodelo](../admin/metamodel.md#archimate-mapping): una Aplicación como Componente de aplicación, una Organización como Actor de negocio, un componente de TI Hardware como Dispositivo, etc. El nombre de la ficha, su enlace al inventario y sus líneas de **Mostrar en la tarjeta** funcionan como en cualquier otra ficha.
+- **Colores de capa.** Cada forma se rellena con el color de la biblioteca de ArchiMate para su capa —negocio en amarillo, aplicación en azul, tecnología en verde—, sea cual sea el color del tipo de ficha en el resto de Turbo EA.
+- **Relaciones como relaciones de ArchiMate.** Una relación cuyo tipo está asignado se dibuja como esa relación, con su propia línea y punta de flecha (Servicio, Realización, Asignación, Acceso, Flujo, Disparo, …), apuntando en el sentido en que va la relación de ArchiMate. Una relación cuyo tipo está asignado a Flujo —Aplicación a Interfaz, por defecto— apunta en el sentido que indica su dirección de flujo (proveedor o consumidor), como en la notación estándar.
+- **Sin verbo en las líneas de ArchiMate.** Una línea dibujada como relación de ArchiMate no muestra verbo: la propia línea dice qué es la relación. Una línea que no se dibuja como relación de ArchiMate —normalmente porque su tipo de relación no tiene asignación de ArchiMate— conserva la flecha estándar y su verbo, y **Ocultar etiquetas de relación** sigue ocultándolos.
+- **Mitad de opacidad para lo que aún no está sincronizado.** Varias formas y líneas de ArchiMate son discontinuas por definición, por lo que una ficha o relación que aún no se ha enviado al inventario se dibuja con la mitad de opacidad en lugar de discontinua.
+- **La biblioteca de ArchiMate en DrawIO.** El panel de formas de DrawIO también abre su biblioteca de ArchiMate 4, de modo que puede arrastrar elementos que no tienen tipo de ficha en Turbo EA —una Unión, un Requisito— como formas simples. Esto no cambia las bibliotecas que haya elegido para sus otros diagramas.
+
+**Convertir un diagrama existente.** Abra el menú **⋮** (**Más acciones**) en el editor y elija **Aplicar notación ArchiMate** o, en un diagrama ArchiMate, **Aplicar notación estándar**. Un cuadro de diálogo indica qué cambiará; no ocurre nada hasta que haga clic en **Aplicar**. Turbo EA carga primero del inventario las fichas y relaciones del lienzo; si falla, lo indica y no cambia nada. Después, en un solo paso:
+
+- **A notación ArchiMate**, cada ficha cuyo tipo de ficha (o subtipo) tiene un elemento se redibuja como ese elemento. Un **color de relleno elegido a mano en esas fichas se sustituye** por el color de la capa, y se **quitan los logotipos de ficha**. Las líneas de relación cuyo tipo tiene una relación se redibujan como esa relación y pierden su verbo.
+- **A notación estándar**, cada ficha dibujada como elemento de ArchiMate vuelve a ser una ficha estándar con el color y el icono de su tipo de ficha —de nuevo sustituyendo un relleno elegido a mano— y los logotipos de ficha vuelven si el diagrama los muestra. Las líneas de relación vuelven a ser flechas estándar y sus verbos reaparecen, salvo que el diagrama oculte las etiquetas de relación.
+- **Se dejan como están:** los contenedores (conservan su aspecto; las fichas que contienen sí se convierten), las formas no vinculadas a una ficha, las fichas que haya convertido en otra forma (una elipse, una nube, …), las posiciones y tamaños de las fichas, el tamaño y el estilo del texto, el trazado y los puntos intermedios de las líneas, las líneas de relación cuyo tipo no tiene relación de ArchiMate (incluidas las puntas de flecha o los guiones que les haya puesto; solo su verbo sigue el ajuste de etiquetas del diagrama), las fichas cuyo tipo ha ocultado un administrador y, al aplicar o actualizar la notación ArchiMate, las líneas cuyo tipo está oculto. Estas quedan exactamente como están, y el mensaje indica cuántas fichas y líneas hubo que dejar como estaban.
+
+El redibujado es **un solo paso de deshacer**: un único Ctrl+Z (Cmd+Z en Mac) devuelve cada forma y línea a como estaba. Para volver a cambiar el propio diagrama a la otra notación, ejecute la acción contraria desde el mismo menú. Un mensaje indica cuántas fichas y cuántas líneas de relación se redibujaron. Guarde el diagrama para conservar el cambio.
+
+**Actualizar un diagrama ArchiMate.** En un diagrama ArchiMate, el mismo menú ofrece también **Actualizar formas y líneas de ArchiMate**. Redibuja las fichas y las líneas de relación según la asignación actual, en un solo paso de deshacer como la conversión: las fichas y líneas que ya coinciden quedan exactamente como están, una ficha cuyo tipo ha perdido su elemento vuelve a ser una ficha estándar, y una línea cuyo tipo de relación ha perdido su relación vuelve a ser una flecha estándar con su verbo. Como en la conversión, un relleno elegido a mano en una ficha ArchiMate se sustituye; todo lo que la notación no dibuja se conserva.
+
+**Límites:**
+
+- Los logotipos de ficha y los iconos de tipo de ficha no se muestran en las formas de ArchiMate —la forma indica qué clase de cosa es—, por lo que **Aplicar iconos de tipo de tarjeta** no está disponible en un diagrama ArchiMate (el menú explica el motivo bajo la entrada).
+- Un tipo de ficha (o de relación) sin asignación de ArchiMate conserva la forma (o flecha) estándar en un diagrama ArchiMate. Un administrador puede asignarlo en el metamodelo.
+- Cambiar más adelante una asignación o el color de un tipo de ficha no repinta los diagramas ya dibujados. Ejecute **Actualizar formas y líneas de ArchiMate** para poner al día un diagrama ArchiMate con la asignación.
+- La [Vista de Dependencias en Capas](reports.md#dependencies-report), su botón **Crear diagrama** y los informes siguen en la notación propia de Turbo EA.
+
+ArchiMate® es una marca registrada de The Open Group.
 
 ### Vincular diagramas a tarjetas
 

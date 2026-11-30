@@ -48,7 +48,7 @@ Clique em qualquer tipo para abrir o **Painel de Detalhe do Tipo**. Aqui você p
 
 #### Cor do tipo
 
-Cada tipo de cartão — incluindo os nativos — tem uma cor personalizável usada no inventário, nos relatórios, nas vistas de dependências e nos diagramas. Isso permite alinhar o Turbo EA às convenções visuais da sua organização (por exemplo, paletas TOGAF/ArchiMate: elementos de negócio em amarelo/laranja, aplicações em azul).
+Cada tipo de ficha — incluindo os integrados — tem uma cor personalizável, usada no inventário, nos relatórios, nas vistas de dependências e nos diagramas. Isto permite alinhar o Turbo EA com as convenções visuais da sua organização. Para colorir todos os tipos de ficha mapeados pela respetiva camada ArchiMate® num só passo, use **Aplicar cores ArchiMate** (consulte [Cores ArchiMate](#archimate-colours)).
 
 - Escolha uma cor com a amostra de cor no painel. Um aviso aparece quando a cor escolhida tem contraste muito baixo sobre fundos claros ou escuros.
 - Os tipos nativos mostram um botão de **redefinir** ao lado da amostra de cor sempre que a cor difere do padrão do Turbo EA, para que seja sempre possível voltar à paleta padrão.
@@ -282,6 +282,63 @@ Os valores integrados (Proprietário, Utilizador, Parte interessada, os valores 
 ## Cálculos
 
 Campos calculados usam fórmulas definidas pelo administrador para computar automaticamente valores quando cards são salvos. Veja [Cálculos](calculations.md) para o guia completo.
+
+## Mapeamento ArchiMate® {: #archimate-mapping }
+
+O Turbo EA pode desenhar diagramas em [notação ArchiMate](../guide/diagrams.md#archimate-notation). O que decide como um card ou uma relação é aí desenhado é o **mapeamento** que mantém no metamodelo: cada tipo de card (e, se quiser, cada subtipo) indica o elemento ArchiMate 4 como o qual é desenhado, e cada tipo de relação indica a relação ArchiMate como a qual é desenhado. Os tipos integrados vêm mapeados; qualquer valor pode ser alterado ou limpo, e os tipos personalizados mapeiam-se da mesma forma. Um tipo deixado sem mapeamento mantém a forma ou a seta padrão do Turbo EA num diagrama ArchiMate.
+
+### Tipos de card e subtipos
+
+Abra um tipo de card para mostrar o **painel de detalhes do tipo**. O campo **Elemento ArchiMate** fica em **Propriedades do tipo**, logo abaixo de **Cor** e acima de **Suporta hierarquia (pai / filho)**: escolha um elemento da lista, agrupada por camada ArchiMate (Motivação, Estratégia, Negócio, Aplicação, Tecnologia, Implementação e migração, Comum) e pesquisável por nome. Limpe o campo para deixar o tipo sem mapeamento.
+
+Um subtipo pode ser desenhado como um elemento diferente do do seu tipo de card — um componente de TI *Hardware* como Dispositivo, um *SaaS* como Serviço de tecnologia. Clique no chip do subtipo para abrir a caixa de diálogo **Modelo de subtipo** e escolha-o no campo **Elemento ArchiMate** no topo. Se ficar vazio (o campo indica *Igual ao tipo de card*), o subtipo é desenhado como o elemento do tipo de card.
+
+Se um valor chegou com um espaço de trabalho importado e esta versão do Turbo EA não o conhece, o campo mostra-o em **Não existe nesta versão do ArchiMate**; é tratado como não mapeado até escolher outro elemento.
+
+### Tipos de relação
+
+As caixas de diálogo de criação e edição de um tipo de relação têm uma lista **Relação ArchiMate** (escolha **Não mapeado** para a limpar) e um interruptor **Vai do destino para a origem**.
+
+Uma relação ArchiMate tem a sua própria direção, que nem sempre é aquela em que o verbo da sua relação se lê. O interruptor indica como as duas encaixam: desligado, a relação ArchiMate vai do tipo de card de origem da relação para o seu destino; ligado, vai do destino para a origem. A frase sob o interruptor descreve o resultado por palavras suas, para que o possa verificar antes de guardar.
+
+Por exemplo, a relação integrada **Organização *usa* Aplicação** está mapeada para **Serviço** com o interruptor ligado: em ArchiMate é a aplicação que serve a organização, pelo que a linha é desenhada como *Aplicação serve Organização* — a ponta da seta do Serviço aponta para a Organização. **Aplicação *suporta* Capacidade de negócio**, mapeada para **Realização** com o interruptor desligado, é desenhada como *Aplicação realiza Capacidade de negócio*.
+
+O interruptor só tem significado depois de escolhida uma relação; limpar a relação limpa-o também.
+
+### O mapeamento predefinido
+
+Os tipos de card integrados estão mapeados como se segue. Um subtipo que não conste é desenhado como o elemento do seu tipo de card.
+
+| Tipo de card | Elemento ArchiMate | Subtipos com elemento próprio |
+|--------------|--------------------|-------------------------------|
+| Objetivo | Objetivo | – |
+| Plataforma | Agrupamento | – |
+| Iniciativa | Pacote de trabalho | – |
+| Organização | Ator de negócio | Região → Localização |
+| Capacidade de negócio | Capacidade | – |
+| Contexto de negócio | Função de negócio | Processo → Processo de negócio; Cadeia de valor e Jornada do cliente → Cadeia de valor; Produto de negócio → Produto; Capacidade ESG → Capacidade |
+| Processo de negócio | Processo de negócio | – |
+| Aplicação | Componente de aplicação | – |
+| Interface | Interface de aplicação | – |
+| Objeto de dados | Objeto de dados | – |
+| Componente de TI | Nó | Software → Software de sistema; Hardware → Dispositivo; SaaS, PaaS e Serviço → Serviço de tecnologia; Modelo de IA → Artefacto |
+| Categoria técnica | Agrupamento | – |
+| Fornecedor | Ator de negócio | – |
+
+Os tipos de relação integrados também estão mapeados — para Realização, Serviço, Acesso, Atribuição, Agregação, Fluxo, Acionamento, Influência ou Associação, cada um com a sua direção definida — tal como os tipos de relação de linhagem (predecessor / sucessor), desenhados como Acionamento do predecessor para o sucessor. Abra qualquer tipo de relação para ver ou alterar o seu mapeamento. As alterações ao mapeamento são registadas no registo de Segurança e administração.
+
+### Cores ArchiMate {: #archimate-colours }
+
+Dois botões no separador **Tipos de ficha**, junto a **Gerir categorias**, alteram as cores dos tipos de card num só passo:
+
+- **Aplicar cores ArchiMate** dá a cada tipo de card mapeado para um elemento ArchiMate a cor da camada desse elemento — uma cor para os tipos de negócio, outra para os de aplicação, e assim por diante. Os tipos de card sem elemento mantêm a sua cor. Marque **Variar o tom dos tipos que partilham uma camada** para dar a cada tipo de uma camada o seu próprio tom, mais claro ou mais escuro, da cor da camada, de modo que, por exemplo, Organização e Processo de negócio continuem distinguíveis.
+- **Restaurar cores padrão** devolve cada tipo de card integrado à cor com que foi fornecido. Os tipos de card personalizados mantêm a sua cor; se precisar, reponha um à mão no respetivo painel.
+
+Cada botão abre primeiro uma caixa de diálogo que lista cada tipo de card que mudaria, com a cor atual e a nova lado a lado, e não faz nada até clicar em **Aplicar a N tipos** (ou **Restaurar N tipos**). Se todos os tipos já tiverem a cor, a caixa de diálogo indica que não há nada a alterar. Os tipos de card ocultos estão incluídos.
+
+Estes botões alteram as **próprias cores dos tipos de card**, pelo que as novas cores aparecem em todo o lado onde se usa a cor de um tipo — o inventário, os relatórios, a Vista de Dependências em Camadas e os diagramas em notação padrão — para todos os utilizadores. As cores das camadas são mais escuras do que os preenchimentos claros dos diagramas ArchiMate, para que os ícones e o texto se mantenham legíveis numa página branca; os diagramas desenhados em notação ArchiMate usam sempre os preenchimentos próprios da biblioteca ArchiMate, sejam quais forem as cores dos tipos de card. Cada alteração de cor é registada no registo de Segurança e administração, e um tipo integrado individual continua a poder ser reposto com o botão de repor junto à sua amostra de cor.
+
+ArchiMate® é uma marca registada da The Open Group.
 
 ## Tags
 

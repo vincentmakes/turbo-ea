@@ -4,7 +4,7 @@ A página de **Configurações** em **Admin → Configurações** (`/admin/setti
 
 | Aba | URL | O que controla | Guia completo |
 |-----|-----|----------------|---------------|
-| **Geral** | `/admin/settings?tab=general` | Aparência (logo, favicon, moeda, formato de data, idiomas habilitados, ano fiscal), envio de e-mail, **alternâncias de módulos** (BPM, PPM, GRC, TurboLens, Sponsor button, Modo TurboRPG) | Esta página |
+| **Geral** | `/admin/settings?tab=general` | Aparência (logo, favicon, moeda, formato de data, notação de diagrama predefinida, idiomas habilitados, ano fiscal), envio de e-mail, **alternâncias de módulos** (BPM, PPM, GRC, TurboLens, Sponsor button, Modo TurboRPG) | Esta página |
 | **Autenticação** | `/admin/settings?tab=authentication` | Provedores SSO, registro, política de senha | [Autenticação e SSO](sso.md) |
 | **IA** | `/admin/settings?tab=ai` | Provedor LLM, modelo, backend de busca web, alternâncias de sugestão IA por tipo de card | [Capacidades de IA](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Vinculação em massa de produtos a entradas de endoflife.date | [Fim de vida (EOL)](eol.md) |
@@ -64,6 +64,12 @@ Alterne quais idiomas estão disponíveis para os usuários no seletor de idioma
 Pelo menos um idioma deve permanecer habilitado o tempo todo.
 
 Um idioma que não esteja nesta lista pode ser adicionado como [idioma personalizado](custom-languages.md): você o cria em **Idiomas personalizados**, logo abaixo, e preenche as traduções a partir de um arquivo, com o seu provedor de IA ou por meio de um assistente de IA.
+
+### Notação de diagrama predefinida {: #default-diagram-notation }
+
+Escolha a notação com que os novos diagramas começam: **Padrão** (os cards coloridos e as setas próprios do Turbo EA, a predefinição) ou **ArchiMate** (cards desenhados como formas ArchiMate® 4 e relações como relações ArchiMate — consulte [Notação ArchiMate](../guide/diagrams.md#archimate-notation)). Escolha um valor em **Notação para novos diagramas** e clique em **Guardar**.
+
+Isto define apenas o valor inicial da lista **Notação** na caixa de diálogo Novo diagrama; quem cria um diagrama pode escolher a outra. Os diagramas existentes mantêm a sua própria notação — para converter um, use **Aplicar notação ArchiMate** ou **Aplicar notação padrão** no editor de diagramas. A alteração da definição é registada no registo de Segurança e administração.
 
 ### Início do Ano Fiscal
 

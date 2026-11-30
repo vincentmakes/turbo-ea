@@ -41,7 +41,7 @@ Use a caixa de diálogo **Inserir cartões** (a partir da barra de ferramentas o
 
 A mesma caixa abre em modo seleção única para **Mudar cartão vinculado** e **Vincular a cartão existente**.
 
-Cada cartão na tela mostra o seu **ícone de tipo de cartão** como um pequeno glifo branco no canto superior esquerdo, ao lado da cor do tipo — assim o tipo de um cartão é transmitido tanto pelo ícone quanto pela cor. Isso corresponde aos ícones usados em toda a aplicação e melhora a legibilidade para utilizadores daltónicos. O ícone aparece nos cartões inseridos a partir de agora. Para adicionar ícones aos cartões já presentes num diagrama mais antigo, clique em **Aplicar ícones de tipo de cartão** na barra de ferramentas do editor. Se um cartão tiver o seu próprio **logótipo**, é esse que aparece, mantendo o ícone do tipo de cartão como um pequeno emblema no canto — assim a forma indica tanto o produto como o tipo de cartão. Os logótipos surgem ao abrir o diagrama e são atualizados quando algum muda; um cartão sem logótipo, e qualquer cartão de um tipo em que um administrador desativou os logótipos, é desenhado exatamente como antes. Uma caixa **Logótipos dos cartões** no mesmo menu desativa-os se preferir um diagrama sem adornos; está ativada por predefinição.
+Na notação padrão, cada cartão na tela mostra o seu **ícone de tipo de cartão** como um pequeno glifo branco no canto superior esquerdo, ao lado da cor do tipo — assim o tipo de um cartão é transmitido tanto pelo ícone quanto pela cor. Isso corresponde aos ícones usados em toda a aplicação e melhora a legibilidade para utilizadores daltónicos. O ícone aparece nos cartões inseridos a partir de agora. Para adicionar ícones aos cartões já presentes num diagrama mais antigo, clique em **Aplicar ícones de tipo de cartão** na barra de ferramentas do editor. Se um cartão tiver o seu próprio **logótipo**, é esse que aparece, mantendo o ícone do tipo de cartão como um pequeno emblema no canto — assim a forma indica tanto o produto como o tipo de cartão. Os logótipos surgem ao abrir o diagrama e são atualizados quando algum muda; um cartão sem logótipo, e qualquer cartão de um tipo em que um administrador desativou os logótipos, é desenhado exatamente como antes. Uma caixa **Logótipos dos cartões** no mesmo menu desativa-os se preferir um diagrama sem adornos; está ativada por predefinição.
 
 ### Ações do clique direito
 
@@ -129,6 +129,8 @@ Corresponde ao que a [Layered Dependency View](reports.md) já desenha, pelo que
 
 Cada aresta de relação exibe o seu verbo — *fornece*, *consome*, *suporta*. Num panorama denso isso torna-se depressa mais ruído do que informação, por isso o menu **⋮** oferece **Ocultar etiquetas de relação** (e **Mostrar** para as trazer de volta).
 
+Num diagrama em [notação ArchiMate](#archimate-notation), a definição aplica-se às relações que não são desenhadas como relações ArchiMate; as que o são nunca mostram um verbo.
+
 Aplica-se apenas à apresentação: a relação em si não é alterada, pelo que ocultar é reversível. A definição é guardada com o diagrama, portanto o visualizador só de leitura, qualquer diagrama publicado e as exportações PNG/SVG correspondem ao que preparou. As arestas que desenhar depois seguem a definição atual. As arestas de anotação que etiquetou são deixadas em paz — só as de relação do Turbo EA são afetadas.
 
 ### Painel Sync
@@ -150,6 +152,40 @@ O botão **Sync** da barra de ferramentas abre o painel lateral com tudo o que e
 O Turbo EA **verifica automaticamente as alterações do inventário sempre que abre um diagrama** -- um distintivo azul no botão Sync da barra de ferramentas conta as alterações a rever. Nada é aplicado sem a sua confirmação; o distintivo apenas o convida a abrir o painel. O botão **Verificar atualizações** do painel executa novamente a mesma verificação quando quiser.
 
 O botão Sync da barra mostra uma pílula pulsante «N por sincronizar» sempre que haja trabalho pendente. Sair do separador com alterações por sincronizar dispara um aviso do navegador, e a tela é guardada automaticamente no armazenamento local a cada cinco segundos para poder ser restaurada após uma atualização acidental.
+
+### Notação ArchiMate® {: #archimate-notation }
+
+Um diagrama pode ser desenhado na notação **padrão** do Turbo EA — os cards coloridos com ícones e as setas cinzentas descritos acima — ou em **notação ArchiMate**, em que os cards são desenhados como formas ArchiMate 4 e as relações como linhas de relação ArchiMate. A notação pertence a cada diagrama, pelo que uma equipa pode manter os dois tipos lado a lado.
+
+**Escolhê-la.** A caixa de diálogo **Novo diagrama** tem uma lista **Notação** (**Padrão** ou **ArchiMate®**). Começa no valor predefinido definido pelo seu administrador (consulte [Definições](../admin/settings.md#default-diagram-notation)); o que escolher é guardado com o diagrama, e alterar a predefinição mais tarde não muda os diagramas existentes.
+
+**O que desenha um diagrama em notação ArchiMate:**
+
+- **Cards como elementos ArchiMate.** Cada card é desenhado como o elemento para o qual o seu tipo de card — ou subtipo — está mapeado no [metamodelo](../admin/metamodel.md#archimate-mapping): uma Aplicação como Componente de aplicação, uma Organização como Ator de negócio, um componente de TI Hardware como Dispositivo, e assim por diante. O nome do card, a sua ligação ao inventário e as suas linhas de **Mostrar no cartão** funcionam como em qualquer outro card.
+- **Cores das camadas.** Cada forma é preenchida com a cor da biblioteca ArchiMate para a sua camada — negócio amarelo, aplicação azul, tecnologia verde — seja qual for a cor do tipo de card no resto do Turbo EA.
+- **Relações como relações ArchiMate.** Uma relação cujo tipo está mapeado é desenhada como essa relação, com a sua própria linha e ponta de seta (Serviço, Realização, Atribuição, Acesso, Fluxo, Acionamento, …), a apontar no sentido em que a relação ArchiMate vai. Uma relação cujo tipo está mapeado para Fluxo — Aplicação para Interface, por predefinição — aponta no sentido da sua direção de fluxo (fornecedor ou consumidor), como na notação padrão.
+- **Sem verbo nas linhas ArchiMate.** Uma linha desenhada como relação ArchiMate não mostra verbo: a própria linha diz o que é a relação. Uma linha que não é desenhada como relação ArchiMate — normalmente porque o seu tipo de relação não tem mapeamento ArchiMate — mantém a seta padrão e o seu verbo, e **Ocultar etiquetas de relação** continua a ocultá-los.
+- **Meia opacidade para o que ainda não está sincronizado.** Várias formas e linhas ArchiMate são tracejadas por definição; um card ou uma relação que ainda não foi enviado para o inventário é por isso desenhado com meia opacidade em vez de tracejado.
+- **A biblioteca ArchiMate no DrawIO.** O painel de formas do DrawIO abre também a sua biblioteca ArchiMate 4, para que possa arrastar elementos que não têm tipo de card no Turbo EA — uma Junção, um Requisito — como formas simples. Isto não altera as bibliotecas que escolheu para os seus outros diagramas.
+
+**Converter um diagrama existente.** Abra o menu **⋮** (**Mais ações**) no editor e escolha **Aplicar notação ArchiMate** — ou, num diagrama ArchiMate, **Aplicar notação padrão**. Uma caixa de diálogo indica o que vai mudar; nada acontece até clicar em **Aplicar**. O Turbo EA carrega primeiro do inventário os cards e as relações da tela; se isso falhar, di-lo e não altera nada. Depois, num só passo:
+
+- **Para a notação ArchiMate**, cada card cujo tipo de card (ou subtipo) tem um elemento é redesenhado como esse elemento. Uma **cor de preenchimento escolhida à mão nesses cards é substituída** pela cor da camada, e os **logótipos dos cards são removidos**. As linhas de relação cujo tipo tem uma relação são redesenhadas como essa relação e perdem o verbo.
+- **Para a notação padrão**, cada card desenhado como elemento ArchiMate volta a ser um card padrão com a cor e o ícone do seu tipo de card — de novo substituindo um preenchimento escolhido à mão — e os logótipos dos cards regressam se o diagrama os mostrar. As linhas de relação voltam a ser setas padrão e os seus verbos regressam, a menos que o diagrama oculte as etiquetas de relação.
+- **Deixados como estão:** os contentores (mantêm o aspeto; os cards dentro deles são convertidos), as formas não ligadas a um card, os cards que transformou noutra forma (uma elipse, uma nuvem, …), as posições e os tamanhos dos cards, o tamanho e o estilo do texto, o encaminhamento e os pontos de passagem das linhas, as linhas de relação cujo tipo não tem relação ArchiMate (incluindo as pontas de seta ou os tracejados que lhes definiu; só o verbo segue a definição de etiquetas do diagrama), os cards cujo tipo foi ocultado por um administrador e — ao aplicar ou atualizar a notação ArchiMate — as linhas cujo tipo está oculto. Ficam exatamente como estão, e a mensagem indica quantos cards e linhas tiveram de ser deixados como estavam.
+
+O redesenho é **um único passo de anulação**: um só Ctrl+Z (Cmd+Z num Mac) repõe cada forma e linha como estava. Para voltar a mudar o próprio diagrama para a outra notação, execute a ação oposta no mesmo menu. Uma mensagem indica quantos cards e quantas linhas de relação foram redesenhados. Guarde o diagrama para manter a alteração.
+
+**Atualizar um diagrama ArchiMate.** Num diagrama ArchiMate, o mesmo menu oferece também **Atualizar formas e linhas ArchiMate**. Redesenha os cards e as linhas de relação de acordo com o mapeamento atual, num único passo de anulação como a conversão: os cards e as linhas que já correspondem ficam exatamente como estão, um card cujo tipo perdeu o seu elemento volta a ser um card padrão, e uma linha cujo tipo de relação perdeu a sua relação volta a ser uma seta padrão com o seu verbo. Tal como na conversão, um preenchimento escolhido à mão num card ArchiMate é substituído; tudo o que a notação não desenha é mantido.
+
+**Limites:**
+
+- Os logótipos dos cards e os ícones de tipo de card não são mostrados nas formas ArchiMate — a forma diz que tipo de coisa é — pelo que **Aplicar ícones de tipo de cartão** não está disponível num diagrama ArchiMate (o menu explica o motivo sob a entrada).
+- Um tipo de card (ou de relação) sem mapeamento ArchiMate mantém a forma (ou seta) padrão num diagrama ArchiMate. Um administrador pode mapeá-lo no metamodelo.
+- Alterar mais tarde um mapeamento ou a cor de um tipo de card não repinta os diagramas já desenhados. Execute **Atualizar formas e linhas ArchiMate** para pôr um diagrama ArchiMate em dia com o mapeamento.
+- A [Vista de Dependências em Camadas](reports.md#dependencies-report), o seu botão **Criar diagrama** e os relatórios permanecem na notação própria do Turbo EA.
+
+ArchiMate® é uma marca registada da The Open Group.
 
 ### Vincular diagramas a cartões
 
