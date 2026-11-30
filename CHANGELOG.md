@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Card types and their subtypes can be mapped to ArchiMate® 4 elements, and relation types to ArchiMate relationships, in the metamodel admin; the built-in types come mapped.
+- An ArchiMate element can be assigned when creating a card type, when adding a subtype and from the chip on each type in the metamodel list, and the element picker shows a small drawing of each element.
 - An "Apply ArchiMate colours" action in the metamodel admin recolours mapped card types by ArchiMate layer, optionally in shades per type, and "Restore default colours" puts the built-in types back.
-- Diagrams can be drawn in ArchiMate notation: cards as ArchiMate 4 shapes in their layer's colour and relations as ArchiMate relationship lines. The notation is chosen per diagram when it is created, including for a diagram created from the dependency view.
+- Diagrams can be drawn in ArchiMate notation, chosen per diagram when it is created (including from the dependency view's Create diagram): cards as ArchiMate 4 shapes in the bright, classic ArchiMate layer colours and relations as ArchiMate relationship lines.
 - The diagram editor's More actions menu converts an existing diagram to ArchiMate notation or back to standard notation in one undoable step, and "Update ArchiMate shapes and lines" redraws an ArchiMate diagram after its mapping changes.
 
 ### Fixed

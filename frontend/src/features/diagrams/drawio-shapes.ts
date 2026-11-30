@@ -470,6 +470,14 @@ function buildIconImage(icon?: string): string | null {
 }
 
 /**
+ * The label gutter beside a card's corner icon: 4 + 24 px on each side, so a
+ * name that wraps to the top of the cell stays clear of a ~20 px icon and
+ * stays centred. The standard card's type icon (top-left) and the ArchiMate
+ * stencil's element icon (top-right, {@link STENCIL_ICON_BAND}) both use it.
+ */
+const CARD_ICON_GUTTER = ["spacing=4", "spacingLeft=24", "spacingRight=24"] as const;
+
+/**
  * Extra mxGraph style tokens that render the card-type icon as a small white
  * glyph in the top-left corner of the shape. Returns [] when the icon isn't
  * available, so cells fall back to the plain coloured rectangle.
@@ -522,9 +530,7 @@ function iconStyleParts(
     // `spacing` insets the icon from the top-left corner; the gutters reserve
     // room on BOTH sides so the centred card name stays centred on the card
     // and never overlaps the glyph, even when it wraps to several lines.
-    "spacing=4",
-    "spacingLeft=24",
-    "spacingRight=24",
+    ...CARD_ICON_GUTTER,
   ];
 }
 
@@ -995,8 +1001,9 @@ export interface CardLook {
  * shadow; `pending`: dashed instead of the shadow). With it, the cell is the
  * ArchiMate 4 stencil: the layer's library fill, a font colour readable on it,
  * the neutral stencil stroke (the stencil draws its corner icon in the stroke
- * colour), no card-type icon and no logo, and `opacity=50` for pending — dashes
- * belong to the element there (Grouping is dashed by definition).
+ * colour), no card-type icon and no logo, the iconed card's label gutter on
+ * both sides (the element icon sits top-right), and `opacity=50` for pending —
+ * dashes belong to the element there (Grouping is dashed by definition).
  */
 function cardCellStyle(
   look: CardLook,
@@ -1015,6 +1022,8 @@ function cardCellStyle(
       `strokeColor=${ARCHIMATE_STENCIL_STROKE}`,
       fontSize,
       "fontStyle=1",
+      // Symmetric, so the name stays centred while it clears the element icon.
+      ...CARD_ICON_GUTTER,
       ...(opts.pending ? ["opacity=50"] : []),
     ].join(";");
   }
@@ -4835,8 +4844,11 @@ export function resetViewColors(
 
 /**
  * Style keys a notation owns on a card cell: the shape and its stencil
- * params, the rounded box, the image family (card-type icon and logo), fill,
- * stroke, font colour, shadow and the pending marker (dashes or opacity).
+ * params, the rounded box, the image family (card-type icon and logo), the
+ * label gutter beside the corner icon (every `spacing*` key: the iconed card's
+ * and the stencil's alike, so each notation ends with exactly what its fresh
+ * insert has), fill, stroke, font colour, shadow and the pending marker
+ * (dashes or opacity).
  * Everything else on the cell — font size and style, label placement, the
  * view stamp — is the user's and survives a conversion.
  */
