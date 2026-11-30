@@ -3,7 +3,7 @@ title: "ArchiMate support targets ArchiMate 4, is chosen per diagram, and keeps 
 author: Claude
 date: 2026-11-30
 branch: claude/happy-cori-8qcdzg
-cost: { minutes: 232, tokens: 701504 }
+cost: { minutes: 303, tokens: 1482232 }
 id: l-2a4d1f09
 scope: repo
 status: active
@@ -35,6 +35,12 @@ The owner asked (2026-11-30) for ArchiMate support after many user requests and 
 - A card or line whose type the loaded metamodel does not contain (an admin hid it) is left as drawn when converting toward ArchiMate. Going back to standard, a line is redrawn from its own record. The message tells the user how many were left.
 - The notation actions are available once the card types have loaded. Relation types are not required: a workspace may have every one hidden.
 - With no CI on a branch without a pull request, the branch was verified locally end to end, and that run found a defect no unit test and no review pass had: the editor's expand chevron sat on top of the ArchiMate corner icon.
+The owner tried the first build (2026-11-30) and reversed three of its choices. These replace what the earlier part of this learning says on the same points.
+
+- There is no instance-wide default notation. A new diagram starts standard unless ArchiMate is picked in the New Diagram dialog or in the dependency view's Create diagram menu; an existing one changes through the editor's notation actions. The owner wants notation chosen when needed, not configured.
+- Shapes on ArchiMate diagrams are ArchiMate 4 stencils filled with the classic bright layer colours of DrawIO's ArchiMate 3.2 library. The ArchiMate 4 library's own fills read as muted and "far from ArchiMate" to the owner. The mid-tone accent colours the app uses for a card type's pills were judged fine and kept, so an accent no longer shares a hue with its layer's fill; that mismatch is accepted.
+- Create diagram in the dependency view offers standard or ArchiMate notation. The view on screen stays in the house notation.
+- An ArchiMate element can be assigned where a card type is created, where a subtype is added, and from a chip on each type in the metamodel list; the picker shows a small drawing of each element.
 
 ## Tried and ruled out
 - ArchiMate 3.2 (the original plan) and "both versions, chosen per diagram": the second roughly doubles the style table, the conversion paths and the browser checks.
@@ -49,6 +55,9 @@ The owner asked (2026-11-30) for ArchiMate support after many user requests and 
 - Making a metamodel save answer cleanly for a subtype whose key is not a string. Each fix opened another gap (a save with no audit entry, other readers that index subtypes by key). Subtype keys are validated nowhere on main; the branch leaves that as it is and only guarantees its own validator does not crash. Proper validation is a change of its own.
 - Trusting one helper name when extracting a list from the DrawIO sidebar source: the Influence relationship is built with a different helper than its neighbours and was missed, by two agents and by the check meant to confirm them.
 - Wrapping a menu item in a tooltip: the menu then gives keyboard focus to the wrapper. A disabled item explains itself in its own secondary text.
+- Re-deriving the accent colours from the new fills so they match in hue: the owner said the pills are fine as they are.
+- Reproducing the 58 element drawings by hand, or shipping images: they are generated from the real DrawIO and committed, so they match what a diagram draws and can be regenerated when the DrawIO pin moves.
+- A second review marathon: this round took one review pass with small findings, because each package was built to leave existing output byte-identical unless its new inputs are given.
 
 ## Watch out
 - Stencil style strings and fill colours must be copied from the pinned DrawIO checkout, never written from memory; the repo's DrawIO install script fetches it.
@@ -73,3 +82,15 @@ In the code:
 - Local stack: PostgreSQL 16 via `pg_ctlcluster 16 main start`, role and databases `turboea` / `turboea_test`; backend venv with `uv venv --python 3.12` and `uv pip install -e ".[dev]"`; frontend install with `npx --yes npm@11 ci`.
 - Build and browser suite: `NODE_OPTIONS=--max-old-space-size=8192 npx vite build`, `scripts/e2e/install-drawio.sh frontend/dist/drawio`, backend with `SEED_DEMO=true` on port 8000, then `E2E_CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test --trace off`.
 - CI's migration rollback check, run by hand: create the schema from the models, `alembic stamp head`, `alembic downgrade -1`, `alembic upgrade head`.
+- A shape dragged from DrawIO's own ArchiMate 4 sidebar library keeps that library's muted colour and does not match the cards.
+- An ArchiMate association line has no arrowhead, so converting an exported diagram back to standard leaves it as drawn; several built-in relation types map to association.
+- CI has a separate backend type check that lint and tests do not cover; an earlier learning says so and it was skipped in round one.
+- A popover opened from a clickable tile still sends its clicks up to the tile through React, although it is drawn elsewhere on the page.
+
+- Removed: `GET`/`PATCH /settings/diagram-notation`, `diagram_notation` on `/settings/bootstrap`, `general_settings.diagramNotation`, `useDiagramNotation`, `DiagramNotationCard`.
+- Fills: `ARCHIMATE_LAYER_FILL` in `frontend/src/theme/tokens.ts`, values from `Sidebar-ArchiMate3.js` of DrawIO v32.6.9; accents: `ARCHIMATE_LAYER_ACCENT`, unchanged.
+- Export: `withArchimateInputs` in `frontend/src/features/reports/ldvDiagramExport.ts`; shared resolvers `cardArchimateLook`, `relationArchimate` in `frontend/src/features/diagrams/notation.ts`.
+- Previews: `npm run gen:archimate-icons` writes `frontend/src/lib/archimateIcons.ts`; shown through `ArchimateElementIcon`.
+- Tile chip: `frontend/src/features/admin/metamodel/ArchimateTypeChip.tsx`.
+- Label gutter on stencil cells: `CARD_ICON_GUTTER` in `frontend/src/features/diagrams/drawio-shapes.ts`.
+- Backend type check: `python -m mypy app/` from `backend/`.
