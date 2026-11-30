@@ -101,11 +101,28 @@ def test_validate_subtypes_never_trips_over_a_key_that_is_not_a_string():
         )
         with pytest.raises(ArchimateMappingError):
             validate_subtypes([{**st, "archimate_element": "widget"}])
-        # No exemption without a string key: a stored unknown id is refused again.
+
+
+def test_validate_subtypes_exempts_any_stored_pair_resent_unchanged():
+    # Whatever the key (a workspace bundle may carry anything), an identical
+    # stored (key, element) pair never blocks an unrelated edit.
+    for st in ({"key": ["x"]}, {"key": {"a": 1}}, {"key": 7}, {"key": None}, {}):
+        stored = [{**st, "archimate_element": "legacy-thing"}]
+        validate_subtypes([{**st, "archimate_element": "legacy-thing"}], stored)
         with pytest.raises(ArchimateMappingError):
-            validate_subtypes(
-                [{**st, "archimate_element": "old"}], [{**st, "archimate_element": "old"}]
-            )
+            validate_subtypes([{**st, "archimate_element": "other-thing"}], stored)
+    # A duplicated stored key: every stored pair counts, not only the last.
+    stored = [
+        {"key": "a", "archimate_element": "first-old"},
+        {"key": "a", "archimate_element": "second-old"},
+    ]
+    validate_subtypes(
+        [
+            {"key": "a", "archimate_element": "first-old"},
+            {"key": "a", "archimate_element": "second-old"},
+        ],
+        stored,
+    )
 
 
 def test_validate_subtypes_accepts_a_stored_value_resent_unchanged():

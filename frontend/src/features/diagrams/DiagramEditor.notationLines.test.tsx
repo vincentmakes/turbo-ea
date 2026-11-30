@@ -626,6 +626,15 @@ describe("apply notation converts relation lines", () => {
     return { f, kinds };
   }
 
+  /** Make the editor's own call run the real conversion on `f`, so what it
+   *  reports afterwards (the message) sees what the conversion did. */
+  function convertFor(f: ReturnType<typeof fakeIframe>) {
+    vi.mocked(shapes.applyDiagramNotation).mockImplementation((_frame, target, resolve, opts) =>
+      actual.applyDiagramNotation(f.iframe, target, resolve, opts),
+    );
+    return () => vi.mocked(shapes.applyDiagramNotation).mock.results.at(-1)!.value;
+  }
+
   /** Run the seam the editor handed over through the real conversion. */
   function runCall(f: ReturnType<typeof fakeIframe>, n: number) {
     const [, target, resolve, opts] = vi.mocked(shapes.applyDiagramNotation).mock.calls[n];
@@ -889,17 +898,65 @@ describe("apply notation converts relation lines", () => {
       })) as never,
     );
     const before = { card: hiddenCard.style, line: hiddenLine.style };
+    const lastResult = convertFor(f);
     renderEditor();
     await screen.findByText("Landscape");
     await runAction("Update ArchiMate shapes and lines", "Update");
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
-    const result = runCall(f, 0);
+    const result = lastResult();
     expect(hiddenCard.style).toBe(before.card);
     expect(hiddenLine.style).toBe(before.line);
     // The known ones still convert in the same run, and only they are counted.
     expect(actual.isArchimateStyle(unmappedCard.style)).toBe(false);
     expect(actual.readEdgeArchimate(knownLine.style)).toBeUndefined();
     expect(result).toMatchObject({ converted: 1, edges: 1 });
+    // The user is told what was left and why.
+    expect(
+      await screen.findByText(/Left as drawn because their type is hidden or unavailable: 2\./),
+    ).toBeInTheDocument();
+  });
+
+  it("to standard, redraws a line of a type the metamodel did not load from its own stamp; its cards stay as drawn", async () => {
+    stored = { xml: "", notation: "archimate", hideRelationLabels: false };
+    const stencil = (look: string) =>
+      actual.buildCardCellData({ cardId: "x", cardType: "x", name: "x", color: "#0f7eb5", archimate: archimateCellLook(look), x: 0, y: 0 }).style;
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const hiddenCard = cardCell("p-cell", { cardId: "prov-1", cardType: "Provider", name: "Acme", style: stencil("business-actor") });
+    const standard = actual.relationEdgeStyle({ incoming: true });
+    // Synced, its relation fetched: the direction is known.
+    const synced = edgeCell("synced", hiddenCard, app, {
+      relationType: "relHidden",
+      relationId: "r-hidden",
+      style: actual.restyleRelationEdge(standard, { incoming: true, archimate: SERVING, hideLabel: true }),
+    });
+    // No stamp says which way it runs, and nothing loaded says whether its
+    // type carries a flow: a lone serving marker could be either, so it is
+    // left as drawn — but its verb follows the standard diagram's setting.
+    const unread = edgeCell("unread", app, hiddenCard, {
+      relationType: "relHidden",
+      style: actual.relationEdgeStyle({ archimate: SERVING, hideLabel: true }),
+    });
+    relations = [rel("r-hidden", "relHidden", ["app-1", "Application"], ["prov-1", "Provider"])];
+    const f = fakeIframe({ cells: [app, hiddenCard, synced, unread] });
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([
+      { edgeCellId: "synced", relationId: "r-hidden", relationType: "relHidden", edgeLabel: "", sourceCardId: "prov-1", targetCardId: "app-1", sourceName: "?", targetName: "?" },
+    ] as never);
+    const cardBefore = hiddenCard.style;
+    const unreadBefore = unread.style;
+    const lastResult = convertFor(f);
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Apply standard notation", "Apply");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    const result = lastResult();
+    expect(synced.style).toBe(standard);
+    expect(actual.readEdgeArchimate(unread.style)).toEqual({ relationship: "serving", inverse: true });
+    expect(unread.style).toBe(actual.withRelationLabelHidden(unreadBefore, false));
+    expect(hiddenCard.style).toBe(cardBefore);
+    expect(result).toMatchObject({ converted: 0, edges: 1 });
+    expect(
+      await screen.findByText(/Left as drawn because their type is hidden or unavailable: 1\./),
+    ).toBeInTheDocument();
   });
 
   it("changes nothing and says so when the relations cannot be read", async () => {

@@ -118,6 +118,55 @@ describe("useMetamodel", () => {
     expect(a.result.current.types).toEqual(types);
   });
 
+  it("a superseded fetch that fails late neither reports an error nor marks the next fetch", async () => {
+    const types = [{ key: "Application", label: "Application" }];
+    const rejects: Array<(e: Error) => void> = [];
+    const pending = () => new Promise((_, reject) => rejects.push(reject));
+    vi.mocked(api.get)
+      .mockImplementationOnce(pending as never)
+      .mockImplementationOnce(pending as never)
+      .mockResolvedValueOnce(types)
+      .mockResolvedValueOnce([]);
+    const mod = await import("./useMetamodel");
+    const { result } = renderHook(() => mod.useMetamodel());
+    // Fetch A is still pending when the cache is invalidated; fetch B succeeds.
+    await mod.invalidateCache();
+    await waitFor(() => expect(result.current.types).toEqual(types));
+    // Now A fails.
+    rejects.forEach((reject) => reject(new Error("late")));
+    await new Promise((r) => setTimeout(r, 0));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.types).toEqual(types);
+    expect(result.current.error).toBe(false);
+    // A later consumer reads the warm cache: no request, no broadcast-worthy failure left behind.
+    const b = renderHook(() => mod.useMetamodel());
+    await waitFor(() => expect(b.result.current.types).toEqual(types));
+    expect(b.result.current.error).toBe(false);
+    expect(api.get).toHaveBeenCalledTimes(4);
+  });
+
+  it("a superseded fetch that succeeds late does not overwrite the newer cache", async () => {
+    const older = [{ key: "Old", label: "Old" }];
+    const newer = [{ key: "New", label: "New" }];
+    const resolves: Array<(v: unknown) => void> = [];
+    const pending = () => new Promise((resolve) => resolves.push(resolve));
+    vi.mocked(api.get)
+      .mockImplementationOnce(pending as never)
+      .mockImplementationOnce(pending as never)
+      .mockResolvedValueOnce(newer)
+      .mockResolvedValueOnce([]);
+    const mod = await import("./useMetamodel");
+    const a = renderHook(() => mod.useMetamodel());
+    await mod.invalidateCache();
+    await waitFor(() => expect(a.result.current.types).toEqual(newer));
+    resolves[0](older);
+    resolves[1]([]);
+    await new Promise((r) => setTimeout(r, 0));
+    const b = renderHook(() => mod.useMetamodel());
+    await waitFor(() => expect(b.result.current.loading).toBe(false));
+    expect(b.result.current.types).toEqual(newer);
+  });
+
   it("getType returns matching type", async () => {
     const mockTypes = [
       { key: "Application", label: "Application" },

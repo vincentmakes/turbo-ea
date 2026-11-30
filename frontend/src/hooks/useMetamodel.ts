@@ -11,6 +11,9 @@ const _subscribers: Set<Subscriber> = new Set();
 /** The last fetch failed: the next one that succeeds is broadcast, so a
  *  consumer left with the error hears about it whoever started the fetch. */
 let _lastFailed = false;
+/** Bumped by every fetch: a fetch `invalidateCache` superseded may still
+ *  settle, and must then touch neither the cache nor the failure flag. */
+let _generation = 0;
 
 async function _fetch(): Promise<Snapshot> {
   const [t, r] = await Promise.all([
@@ -23,8 +26,10 @@ async function _fetch(): Promise<Snapshot> {
 function _fetchOnce(): Promise<Snapshot> {
   if (_cache) return Promise.resolve(_cache);
   if (_inflight) return _inflight;
+  const gen = ++_generation;
   _inflight = _fetch()
     .then((snap) => {
+      if (gen !== _generation) return _cache ?? snap;
       _cache = snap;
       if (_lastFailed) {
         _lastFailed = false;
@@ -33,11 +38,11 @@ function _fetchOnce(): Promise<Snapshot> {
       return snap;
     })
     .catch((err) => {
-      _lastFailed = true;
+      if (gen === _generation) _lastFailed = true;
       throw err;
     })
     .finally(() => {
-      _inflight = null;
+      if (gen === _generation) _inflight = null;
     });
   return _inflight;
 }
@@ -65,7 +70,9 @@ export function useMetamodel() {
     _fetchOnce()
       .then(sub)
       .catch(() => {
-        if (!cancelled) setError(true);
+        // A failure is news only while nothing is cached (a superseded fetch
+        // can fail after a newer one already filled the cache).
+        if (!cancelled && !_cache) setError(true);
       })
       .finally(() => setLoading(false));
     return () => {

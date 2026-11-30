@@ -153,23 +153,23 @@ def validate_subtypes(subtypes: object, stored: object = None) -> None:
     An absent key inherits the type's element; an explicit ``None`` is the same
     as absent. Anything else must be a known element id, or
     :class:`ArchimateMappingError` is raised — that is all this rejects. A
-    subtype whose ``key`` is a string may re-send exactly what ``stored`` holds
-    for that key, so a value that arrived another way (a workspace bundle)
-    cannot block an unrelated edit; a subtype whose key is not a string gets no
-    lookup and no exemption, its element validated like a new one. Subtype keys
+    subtype that re-sends exactly a ``(key, archimate_element)`` pair ``stored``
+    holds is exempt, whatever its key (pairs are compared with ``==``, never
+    hashed, and every stored entry counts), so a value that arrived another way
+    (a workspace bundle) cannot block an unrelated edit. Subtype keys
     themselves are not validated here, nor anywhere else, as on main."""
     if not isinstance(subtypes, list):
         return
-    current = {
-        st["key"]: st.get("archimate_element")
+    current = [
+        (st.get("key"), st.get("archimate_element"))
         for st in (stored if isinstance(stored, list) else [])
-        if isinstance(st, dict) and "archimate_element" in st and isinstance(st.get("key"), str)
-    }
+        if isinstance(st, dict) and "archimate_element" in st
+    ]
     for st in subtypes:
         if not (isinstance(st, dict) and "archimate_element" in st):
             continue
         value = st["archimate_element"]
         key = st.get("key")
-        if isinstance(key, str) and key in current and current[key] == value:
+        if (key, value) in current:
             continue
         validate_element(value, where=f"subtype {key!r} archimate_element")

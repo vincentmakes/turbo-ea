@@ -3573,6 +3573,7 @@ export default function DiagramEditor() {
       const from = notationRef.current;
       const reapplied = target === from;
       // Unknown type: assume it may carry a flow, so a lone arrowhead stays ambiguous.
+      let unloadedLeft = 0;
       const relationTypeHasFlow = (key: string | null) => {
         const rt = relTypesRef.current.find((x) => x.key === key);
         return !rt || (rt.attributes_schema ?? []).some((f) => f.key === "flowDirection");
@@ -3580,19 +3581,29 @@ export default function DiagramEditor() {
       const { converted, edges } = applyDiagramNotation(
         frame,
         target,
-        // A type the loaded metamodel does not have (hidden by an admin) is
-        // not "unmapped": its cards and lines are left exactly as drawn.
-        ({ cardId, cardType }) =>
-          fsTypesRef.current.some((x) => x.key === cardType)
-            ? lookForType(cardType, subtypeById.get(cardId), target)
-            : null,
+        // A card type the loaded metamodel does not have (hidden by an admin)
+        // is not "unmapped": with no known colour or icon its cards are left
+        // exactly as drawn, in either direction, and the user is told.
+        ({ cardId, cardType }) => {
+          if (fsTypesRef.current.some((x) => x.key === cardType)) {
+            return lookForType(cardType, subtypeById.get(cardId), target);
+          }
+          unloadedLeft += 1;
+          return null;
+        },
         {
           // The edge half: markers, dashes, the pending marker and the label
           // visibility follow the notation; everything else on the edge stays.
           edgeStyle: ({ cell, style }) => {
             const value = cell.value;
             const type = value.getAttribute("relationType");
-            if (!relTypesRef.current.some((x) => x.key === type)) return null;
+            // Toward ArchiMate a line of a relation type the metamodel did not
+            // load has no relationship to be drawn as: left as drawn, and the
+            // user is told. Toward standard its own stamp is all it needs.
+            if (target === "archimate" && !relTypesRef.current.some((x) => x.key === type)) {
+              unloadedLeft += 1;
+              return null;
+            }
             const pending = value.getAttribute("pending") === "1";
             const hides = hideRelationLabelsRef.current;
             // How the line is drawn NOW is its own stamp, never the live
@@ -3647,12 +3658,16 @@ export default function DiagramEditor() {
       // unsaved changes even when no cell needed redrawing.
       postToDrawIO({ action: "status", modified: true });
       const counts = { cards: converted, lines: edges };
-      setSnackMsg(
+      const done =
         target === "archimate"
           ? reapplied
             ? t("editor.notation.updatedArchimate", counts)
             : t("editor.notation.appliedArchimate", counts)
-          : t("editor.notation.appliedStandard", counts),
+          : t("editor.notation.appliedStandard", counts);
+      setSnackMsg(
+        unloadedLeft > 0
+          ? `${done} ${t("editor.notation.leftUnloaded", { count: unloadedLeft })}`
+          : done,
       );
       // Logos and view colours follow the new shapes (a stencil cell takes no logo).
       applyViewRef.current();

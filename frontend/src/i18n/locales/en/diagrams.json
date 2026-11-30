@@ -114,6 +114,7 @@
   "editor.notation.appliedArchimate": "ArchiMate notation applied. Cards redrawn: {{cards}} · Lines redrawn: {{lines}}",
   "editor.notation.appliedStandard": "Standard notation applied. Cards redrawn: {{cards}} · Lines redrawn: {{lines}}",
   "editor.notation.updatedArchimate": "ArchiMate shapes and lines updated. Cards redrawn: {{cards}} · Lines redrawn: {{lines}}",
+  "editor.notation.leftUnloaded": "Left as drawn because their type is hidden or unavailable: {{count}}.",
   "editor.notation.failed": "Could not load the cards on this diagram. Nothing was changed.",
   "editor.notation.needsMetamodel": "Available once the card and relation types have loaded.",
   "editor.notation.metamodelFailed": "The card and relation types could not be loaded. Reload the page to try again.",
