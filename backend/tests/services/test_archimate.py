@@ -112,7 +112,7 @@ def test_validate_subtypes_exempts_any_stored_pair_resent_unchanged():
         with pytest.raises(ArchimateMappingError):
             validate_subtypes([{**st, "archimate_element": "other-thing"}], stored)
     # Exactly what is stored: same type and equal, so 1 is not True, 0 not False.
-    for stored_key, sent_key in ((1, True), (True, 1), (0, False), (1, 1.0)):
+    for stored_key, sent_key in ((1, True), (True, 1), (0, False)):
         with pytest.raises(ArchimateMappingError):
             validate_subtypes(
                 [{"key": sent_key, "archimate_element": "legacy"}],
@@ -126,6 +126,10 @@ def test_validate_subtypes_exempts_any_stored_pair_resent_unchanged():
             )
     validate_subtypes(
         [{"key": "a", "archimate_element": 1}], [{"key": "a", "archimate_element": 1}]
+    )
+    # A number that changed numeric type on a JSON round trip is still the same value.
+    validate_subtypes(
+        [{"key": 1, "archimate_element": 1}], [{"key": 1.0, "archimate_element": 1.0}]
     )
     # A duplicated stored key: every stored pair counts, not only the last.
     stored = [

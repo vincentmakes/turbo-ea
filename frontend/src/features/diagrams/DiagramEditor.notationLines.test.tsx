@@ -38,7 +38,8 @@ vi.mock("@/hooks/useMetamodel", () => ({
   useMetamodel: () => ({
     types: TYPES,
     relationTypes: META.relationTypes ?? REL_TYPES,
-    loading: META.relationTypes !== null && META.relationTypes.length === 0,
+    // Loaded: an empty list here is a workspace whose relation types are all hidden.
+    loading: false,
   }),
 }));
 
@@ -972,6 +973,113 @@ describe("apply notation converts relation lines", () => {
     expect(
       await screen.findByText(
         "Standard notation applied. Cards redrawn: 0 · Lines redrawn: 2. Left as drawn, because their type is hidden or their direction cannot be read: 2.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  const endsOf = (style: string) => {
+    const t = styleTokens(style);
+    return [t.startArrow, t.endArrow];
+  };
+
+  it("to standard, redraws stamped Flow lines of a type the metamodel did not load with their heads where they were", async () => {
+    stored = { xml: "", notation: "archimate", hideRelationLabels: false };
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const itf = cardCell("i-cell", { cardId: "int-1", cardType: "Interface", name: "API" });
+    const FLOW_AM = { relationship: "flow" } as const;
+    const flows = (["forward", "reverse", "bidirectional"] as const).map((flow) =>
+      edgeCell(`f-${flow}`, app, itf, {
+        relationType: "relHidden",
+        style: actual.relationEdgeStyle({ flow, archimate: FLOW_AM, hideLabel: true }),
+      }),
+    );
+    relations = [];
+    const f = fakeIframe({ cells: [app, itf, ...flows] });
+    const lastResult = convertFor(f);
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Apply standard notation", "Apply");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(flows.map((c) => endsOf(c.style))).toEqual([
+      ["none", "block"],
+      ["block", "none"],
+      ["block", "block"],
+    ]);
+    for (const c of flows) expect(actual.readEdgeArchimate(c.style)).toBeUndefined();
+    expect(lastResult()).toMatchObject({ edges: 3 });
+    expect(
+      await screen.findByText("Standard notation applied. Cards redrawn: 0 · Lines redrawn: 3."),
+    ).toBeInTheDocument();
+  });
+
+  it("goes back to standard with no relation types loaded at all (every one hidden)", async () => {
+    stored = { xml: "", notation: "archimate", hideRelationLabels: false };
+    META.relationTypes = [];
+    const stencil = actual.buildCardCellData({ cardId: "x", cardType: "x", name: "x", color: "#0f7eb5", archimate: archimateCellLook("application-component"), x: 0, y: 0 }).style;
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM", style: stencil });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    const line = edgeCell("served", app, itc, {
+      relationType: "relAppToITC",
+      style: actual.relationEdgeStyle({ incoming: true, archimate: SERVING, hideLabel: true }),
+    });
+    relations = [];
+    const f = fakeIframe({ cells: [app, itc, line] });
+    const lastResult = convertFor(f);
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Apply standard notation", "Apply");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(actual.isArchimateStyle(app.style)).toBe(false);
+    expect(line.style).toBe(actual.relationEdgeStyle({ incoming: true }));
+    expect(lastResult()).toMatchObject({ converted: 1, edges: 1 });
+  });
+
+  it("Update counts a stamped line it should have redrawn but whose direction it cannot read", async () => {
+    stored = { xml: "", notation: "archimate" };
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    // Drawn as an association; its type is mapped to serving now; no relation, no stamp of its way.
+    const before = actual.relationEdgeStyle({ archimate: { relationship: "association" }, hideLabel: true });
+    const line = edgeCell("assoc", app, itc, { relationType: "relAppToITC", style: before });
+    relations = [];
+    const f = fakeIframe({ cells: [app, itc, line] });
+    convertFor(f);
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Update ArchiMate shapes and lines", "Update");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(line.style).toBe(before);
+    expect(
+      await screen.findByText(
+        "ArchiMate shapes and lines updated. Cards redrawn: 2 · Lines redrawn: 0. Left as drawn, because their type is hidden or their direction cannot be read: 1.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("Apply ArchiMate counts the lines it leaves and says so", async () => {
+    stored = { xml: "", notation: "standard" };
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM", style: actual.buildCardCellData({ cardId: "x", cardType: "x", name: "x", color: "#0f7eb5", x: 0, y: 0 }).style });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    // A relation type the metamodel did not load: nothing to draw it as.
+    const hidden = edgeCell("hidden", app, itc, { relationType: "relHidden", style: actual.relationEdgeStyle({}) });
+    // Mapped to association, its way known only from its arrowhead: kept so it is not lost.
+    META.relationTypes = REL_TYPES.map((rt) =>
+      rt.key === "relAppToITC" ? { ...rt, archimate_relationship: "association" } : rt,
+    );
+    const unread = edgeCell("unread", app, itc, { relationType: "relAppToITC", style: actual.relationEdgeStyle({ incoming: true }) });
+    relations = [];
+    const before = { hidden: hidden.style, unread: unread.style };
+    const f = fakeIframe({ cells: [app, itc, hidden, unread] });
+    convertFor(f);
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Apply ArchiMate notation", "Apply");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(hidden.style).toBe(before.hidden);
+    expect(unread.style).toBe(before.unread);
+    expect(
+      await screen.findByText(
+        "ArchiMate notation applied. Cards redrawn: 2 · Lines redrawn: 0. Left as drawn, because their type is hidden or their direction cannot be read: 2.",
       ),
     ).toBeInTheDocument();
   });

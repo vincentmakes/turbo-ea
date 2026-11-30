@@ -394,9 +394,10 @@ export interface EdgeMarkerReading {
   next?: RelationEdgeArchimate;
   /** The edge's own `flowDirection` stamp, when it has one. */
   flow?: RelationFlowDirection;
-  /** The relation type declares a `flowDirection` attribute (pass true when
-   *  the type is unknown): then a lone arrowhead may be a flow, not the
-   *  relation's direction. */
+  /** The line's arrowheads may encode a flow rather than the relation's
+   *  direction: its relation type declares a `flowDirection` attribute, or —
+   *  for a type the caller does not know — the line is stamped as the Flow
+   *  relationship. Then a lone arrowhead may be a flow, not the direction. */
   typeHasFlow: boolean;
 }
 

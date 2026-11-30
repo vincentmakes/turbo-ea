@@ -148,8 +148,10 @@ def validate_relationship(value: object) -> str | None:
 
 
 def _same(a: object, b: object) -> bool:
-    """Exactly the same stored value: same type and equal (``True`` is not ``1``)."""
-    return type(a) is type(b) and a == b
+    """The same stored value: equal, with a boolean never equal to a number
+    (``True`` is not ``1``), while ``1`` and ``1.0`` — one number after a JSON
+    round trip — are."""
+    return isinstance(a, bool) == isinstance(b, bool) and a == b
 
 
 def validate_subtypes(subtypes: object, stored: object = None) -> None:
@@ -159,9 +161,10 @@ def validate_subtypes(subtypes: object, stored: object = None) -> None:
     as absent. Anything else must be a known element id, or
     :class:`ArchimateMappingError` is raised — that is all this rejects. A
     subtype that re-sends exactly a ``(key, archimate_element)`` pair ``stored``
-    holds is exempt, whatever its key (pairs are compared by type and ``==``,
-    never hashed, and every stored entry counts), so a value that arrived another way
-    (a workspace bundle) cannot block an unrelated edit. Subtype keys
+    holds is exempt, whatever its key (pairs are compared with ``==``, a
+    boolean never matching a number, never hashed, and every stored entry
+    counts), so a value that arrived another way (a workspace bundle) cannot
+    block an unrelated edit. Subtype keys
     themselves are not validated here, nor anywhere else, as on main."""
     if not isinstance(subtypes, list):
         return

@@ -258,6 +258,13 @@ function verbHiddenAsDrawn(diagramHides: boolean, notation: DiagramNotation, sty
   );
 }
 
+/** Two drawings of a line: the same ArchiMate relationship and inverse flag,
+ *  or both the standard line (undefined). */
+function sameEdgeDrawing(a?: RelationEdgeArchimate, b?: RelationEdgeArchimate): boolean {
+  if (!a || !b) return !a && !b;
+  return a.relationship === b.relationship && !!a.inverse === !!b.inverse;
+}
+
 /** A More-menu item's explanation under its label: wraps (a MenuItem does not). */
 const MENU_HINT_SX = { whiteSpace: "normal", maxWidth: 320 } as const;
 
@@ -729,12 +736,13 @@ export default function DiagramEditor() {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   // Metamodel
-  const { types: fsTypes, relationTypes } = useMetamodel();
-  // The notation actions redraw from the card and relation types: without them
-  // every card would read as unmapped and turn into a standard box. Non-empty
-  // is the gate — built-in types can be hidden, never deleted, so an empty list
-  // means "not loaded (yet)", and with every type hidden there is nothing to do.
-  const metamodelReady = fsTypes.length > 0 && relationTypes.length > 0;
+  const { types: fsTypes, relationTypes, loading: metamodelLoading } = useMetamodel();
+  // The notation actions redraw from the card types: without them every card
+  // would read as unmapped and turn into a standard box. Built-in card types
+  // can be hidden, never deleted, so a finished load with none means it
+  // failed. Relation types are not required — every one may be hidden, and a
+  // line of a type that is not loaded follows its own rules.
+  const metamodelReady = !metamodelLoading && fsTypes.length > 0;
   const metamodelReadyRef = useRef(metamodelReady);
   metamodelReadyRef.current = metamodelReady;
   const typeLabel = useTypeLabel();
@@ -3470,7 +3478,11 @@ export default function DiagramEditor() {
     null,
   );
   /** Why the notation actions are unavailable, shown under each entry. */
-  const notationBlockedReason = metamodelReady ? undefined : t("editor.notation.needsMetamodel");
+  const notationBlockedReason = metamodelReady
+    ? undefined
+    : metamodelLoading
+      ? t("editor.notation.needsMetamodel")
+      : t("editor.notation.metamodelFailed");
 
   /** Show / hide the relation verb on every relation edge. Display-only — the
    *  label value stays on the cell, so this is reversible and costs no data.
@@ -3566,14 +3578,14 @@ export default function DiagramEditor() {
       const from = notationRef.current;
       const reapplied = target === from;
       // Unknown type: assume it may carry a flow, so a lone arrowhead stays ambiguous.
-      // A type that is not loaded (hidden) is only read here for a stamped line
-      // going back to standard: its stamp names a concrete relationship whose
-      // markers say which way it runs, so no flow is assumed. (A Flow line
-      // reads the same either way: its marker sits where the standard arrow
-      // would. An association has no markers and is left as drawn.)
-      const relationTypeHasFlow = (key: string | null) => {
+      // A loaded type carries a flow when it declares the attribute. A type that
+      // is not loaded (hidden) is only read here for a stamped line going back
+      // to standard, and its stamp says it: a Flow line's markers may encode a
+      // flow (forward, reverse or both), any other relationship's do not.
+      const relationTypeHasFlow = (key: string | null, drawnAs?: RelationEdgeArchimate) => {
         const rt = relTypesRef.current.find((x) => x.key === key);
-        return !!rt && (rt.attributes_schema ?? []).some((f) => f.key === "flowDirection");
+        if (!rt) return drawnAs?.relationship === "flow";
+        return (rt.attributes_schema ?? []).some((f) => f.key === "flowDirection");
       };
       // Lines left as drawn although the diagram changes notation under them:
       // their type is not loaded, or which way they run cannot be read.
@@ -3632,10 +3644,11 @@ export default function DiagramEditor() {
                     drawnAs,
                     next: archimate,
                     flow,
-                    typeHasFlow: relationTypeHasFlow(type),
+                    typeHasFlow: relationTypeHasFlow(type, drawnAs),
                   });
             if (!direction) {
-              if ((target === "archimate") !== (drawnAs !== undefined)) linesLeft += 1;
+              // Counted when the drawing it wanted differs from the one it has.
+              if (!sameEdgeDrawing(archimate, drawnAs)) linesLeft += 1;
               return withRelationLabelHidden(style, verbHiddenAsDrawn(hides, target, style));
             }
             return restyleRelationEdge(style, {

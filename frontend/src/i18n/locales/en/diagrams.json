@@ -119,6 +119,7 @@
   "editor.notation.updatedArchimateWithLeft": "ArchiMate shapes and lines updated. Cards redrawn: {{cards}} · Lines redrawn: {{lines}}. Left as drawn, because their type is hidden or their direction cannot be read: {{left}}.",
   "editor.notation.failed": "Could not load the cards on this diagram. Nothing was changed.",
   "editor.notation.needsMetamodel": "Available once the card and relation types have loaded.",
+  "editor.notation.metamodelFailed": "The card and relation types could not be loaded. Reload the page to try again.",
   "editor.notation.metamodelMissing": "The card and relation types are not loaded. Nothing was changed.",
   "editor.notation.labelsMappedHidden": "In ArchiMate notation this applies to the lines that are not drawn as ArchiMate relationships. Lines drawn as ArchiMate relationships never show a verb in this notation: the line itself says what each one is.",
   "editor.notation.iconsDisabled": "Card-type icons are not shown in ArchiMate notation: the element shape says what each card is.",

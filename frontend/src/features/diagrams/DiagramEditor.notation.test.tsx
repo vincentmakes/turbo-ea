@@ -41,7 +41,7 @@ const { TYPES } = vi.hoisted(() => ({
 /** What the metamodel hook holds; a test can leave either list empty
  *  (still loading, or its fetch failed — the editor cannot tell, and need not). */
 const { MM, REL_TYPES } = vi.hoisted(() => ({
-  MM: { noTypes: false, noRelationTypes: false },
+  MM: { noTypes: false, noRelationTypes: false, loading: false },
   REL_TYPES: [
     { key: "relAppToITC", label: "uses", source_type_key: "Application", target_type_key: "ITComponent", attributes_schema: [] },
   ],
@@ -50,7 +50,7 @@ vi.mock("@/hooks/useMetamodel", () => ({
   useMetamodel: () => ({
     types: MM.noTypes ? [] : TYPES,
     relationTypes: MM.noRelationTypes ? [] : REL_TYPES,
-    loading: false,
+    loading: MM.loading,
   }),
 }));
 
@@ -182,6 +182,7 @@ async function openMoreMenu() {
 beforeEach(() => {
   MM.noTypes = false;
   MM.noRelationTypes = false;
+  MM.loading = false;
   stored = { xml: "" };
   invalidateDiagramNotation("standard");
   vi.mocked(api.get).mockImplementation(async (path: string) => {
@@ -435,11 +436,12 @@ describe("DiagramEditor notation", () => {
 describe("DiagramEditor notation actions need the metamodel", () => {
   const item = (menu: HTMLElement, text: string) => within(menu).getByText(text).closest("li")!;
 
+  const LOADING = "Available once the card and relation types have loaded.";
+  const FAILED = "The card and relation types could not be loaded. Reload the page to try again.";
   it.each([
-    ["no card types", { noTypes: true, noRelationTypes: false }],
-    ["no relation types", { noTypes: false, noRelationTypes: true }],
-    ["neither", { noTypes: true, noRelationTypes: true }],
-  ])("disables every notation entry while the editor has %s, and says why", async (_what, state) => {
+    ["while it loads", { loading: true, noTypes: true, noRelationTypes: true }, LOADING],
+    ["once a load ended with no card types (it failed)", { loading: false, noTypes: true, noRelationTypes: true }, FAILED],
+  ])("disables every notation entry %s, and says why", async (_when, state, hint) => {
     for (const notation of ["standard", "archimate"]) {
       Object.assign(MM, state);
       stored = { xml: "", notation };
@@ -452,10 +454,22 @@ describe("DiagramEditor notation actions need the metamodel", () => {
           : ["Apply ArchiMate notation"];
       for (const text of entries) {
         expect(item(menu, text)).toHaveAttribute("aria-disabled", "true");
-        expect(item(menu, text)).toHaveTextContent("Available once the card and relation types have loaded.");
+        expect(item(menu, text)).toHaveTextContent(hint);
       }
       for (const child of Array.from(menu.children)) expect(child.tagName).toBe("LI");
       view.unmount();
+    }
+  });
+
+  it("does not need relation types: with every one hidden the entries stay available", async () => {
+    MM.noRelationTypes = true;
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    const menu = await openMoreMenu();
+    for (const text of ["Update ArchiMate shapes and lines", "Apply standard notation"]) {
+      expect(item(menu, text)).not.toHaveAttribute("aria-disabled");
+      expect(item(menu, text)).not.toHaveTextContent(LOADING);
     }
   });
 
@@ -475,7 +489,7 @@ describe("DiagramEditor notation actions need the metamodel", () => {
     await screen.findByText("Landscape");
     fireEvent.click(within(await openMoreMenu()).getByText("Update ArchiMate shapes and lines"));
     const dialog = await screen.findByRole("dialog");
-    MM.noRelationTypes = true;
+    MM.noTypes = true;
     view.rerender(editorTreeForRerender());
     fireEvent.click(within(dialog).getByRole("button", { name: "Update" }));
     expect(
