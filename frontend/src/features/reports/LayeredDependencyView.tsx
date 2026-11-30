@@ -1482,8 +1482,9 @@ function LayeredDependencyInner({
         name,
         // Seed the diagram's own display settings from the report's, so the
         // editor's card-display dropdown opens pre-set to what was on screen
-        // and a later re-apply reproduces the same rows.
-        data: { xml, cardLabels: toCardLabels(settings) },
+        // and a later re-apply reproduces the same rows. The export is house
+        // notation, stamped explicitly rather than left to the read default.
+        data: { xml, cardLabels: toCardLabels(settings), notation: "standard" },
       });
       setCreateOpen(false);
       navigate(`/diagrams/${created.id}/edit`);

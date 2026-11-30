@@ -176,6 +176,26 @@ describe("DiagramViewer", () => {
     expect(src).not.toBe(d.data.xml);
   });
 
+  it("hands an ArchiMate-notation diagram to DrawIO untouched, even when its cards have logos", async () => {
+    // A stencil cell takes no logo: the viewer's XML pass must leave it as saved.
+    const stencil =
+      "shape=mxgraph.archimate4.element;appType=comp;archiType=square;archiDomain=application;" +
+      "outlineConnect=0;whiteSpace=wrap;html=1;fillColor=#B0D0D9;fontColor=#000000;strokeColor=#000000;fontSize=12;fontStyle=1";
+    const xml = diagramXml(["card-1"]).replace("rounded=1;fillColor=#0f7eb5", stencil);
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "ArchiMate view", type: "free", data: { xml, notation: "archimate" } };
+      if (path.startsWith("/cards?ids=")) {
+        return { items: [{ id: "card-1", name: "card-1", type: "Application", logo_updated_at: "2026-01-01" }] };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+    renderViewer();
+    await waitFor(() => expect(iframe()).not.toBeNull());
+    expect(mockGet.mock.calls.some(([p]) => String(p).startsWith("/cards?ids="))).toBe(true);
+    const src = decodeURIComponent(iframe()!.getAttribute("src")!.split("#R")[1]);
+    expect(src).toBe(xml);
+  });
+
   it("composes each logo on its type's colour, the default layer colour for an unknown type", async () => {
     vi.mocked(composeCardLogoImage).mockClear();
     mockGet.mockImplementation(async (path: string) => {

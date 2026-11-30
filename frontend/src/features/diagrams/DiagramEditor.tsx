@@ -89,6 +89,7 @@ import {
   applyViewToGraph,
   setRelationLabelsHidden,
   applyCardTypeIcons,
+  applyDiagramNotation,
   applyCardLogos,
   applyCardLabels,
   attachCardLabelEditListener,
@@ -100,6 +101,7 @@ import {
 } from "./drawio-shapes";
 import type {
   CardLogoLookup,
+  CardLook,
   HierarchyChild,
   ParentChangeEvent,
   PendingParentChange,
@@ -113,9 +115,23 @@ import type {
   RemovedRelationTombstone,
 } from "./drawio-shapes";
 import { edgeIncoming, groupRelationsByOtherCard, relationsInEffect } from "./expandChildren";
-import { applyMemory, hasDeletions, recordCollapse, recordExpansion } from "./groupMemory";
+import {
+  applyMemory,
+  forgetChildStyles,
+  hasDeletions,
+  recordCollapse,
+  recordExpansion,
+} from "./groupMemory";
 import type { GroupMemory } from "./groupMemory";
 import { relationCreatePayload } from "./relationSync";
+import {
+  archimateCellLook,
+  readDiagramNotation,
+  stripNotationLib,
+  withNotationLib,
+  type ArchimateCellLook,
+} from "./notation";
+import { elementFor } from "@/lib/archimate";
 import { cardCreatePayload } from "./cardSync";
 import ExpandMenu from "./ExpandMenu";
 import type { ExpandMenuPick, ExpandMenuTarget } from "./ExpandMenu";
@@ -155,7 +171,7 @@ import {
 } from "@/lib/cardDisplayFields";
 import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
 import { useAuthContext } from "@/hooks/AuthContext";
-import type { Card, CardType, Relation, RelationType } from "@/types";
+import type { Card, CardType, DiagramNotation, Relation, RelationType } from "@/types";
 import {
   flowDirectionBadge,
   type RelationAttributes,
@@ -235,6 +251,10 @@ interface DiagramData {
      *  setRelationLabelsHidden). Rides with the diagram so the viewer
      *  and any published embed match what the author arranged. */
     hideRelationLabels?: boolean;
+    /** How cards are drawn: house style or ArchiMate shapes. Read as
+     *  `notation ?? "standard"` (`readDiagramNotation`), never the admin
+     *  default, which is stamped only when a diagram is created. */
+    notation?: DiagramNotation;
   };
 }
 
@@ -655,6 +675,13 @@ export default function DiagramEditor() {
   // Last value we persisted (or loaded), to skip redundant PATCHes when the
   // `librariesChanged` watcher re-fires with an unchanged set.
   const lastPersistedLibsRef = useRef<string>(libsParam);
+  // What the iframe actually opens with: the user's set plus the ArchiMate 4
+  // library on an ArchiMate-notation diagram. Fixed when the diagram loads (the
+  // iframe only mounts after that) so applying a notation later never reloads
+  // the editor, and never written back to the user's preference.
+  const [drawioLibs, setDrawioLibs] = useState(libsParam);
+  const drawioLibsRef = useRef(libsParam);
+  drawioLibsRef.current = drawioLibs;
   const canManage = useMemo(() => {
     const perms = user?.permissions;
     if (!perms) return false;
@@ -864,6 +891,14 @@ export default function DiagramEditor() {
   const [hideRelationLabels, setHideRelationLabels] = useState(false);
   const hideRelationLabelsRef = useRef(false);
   hideRelationLabelsRef.current = hideRelationLabels;
+  // How cards are drawn on this diagram. A ref mirrors it for the same reason
+  // as `hideRelationLabelsRef`: the insert / sync / expand callbacks that build
+  // card cells are declared long before and would close over a stale value.
+  const [notation, setNotation] = useState<DiagramNotation>("standard");
+  const notationRef = useRef<DiagramNotation>("standard");
+  notationRef.current = notation;
+  // The notation change waiting on the user's confirmation.
+  const [notationConfirm, setNotationConfirm] = useState<DiagramNotation | null>(null);
   const [activeTypeKeys, setActiveTypeKeys] = useState<string[]>([]);
 
   // Local autosave restore prompt
@@ -889,6 +924,9 @@ export default function DiagramEditor() {
         if (d.data?.view) setView(normaliseViewSource(d.data.view));
         if (d.data?.cardLabels) setCardLabels(d.data.cardLabels);
         setHideRelationLabels(Boolean(d.data?.hideRelationLabels));
+        const stored = readDiagramNotation(d.data);
+        setNotation(stored);
+        setDrawioLibs(withNotationLib(libsParam, stored));
         // Check for a newer locally-autosaved draft once per mount.
         if (!restoreCheckedRef.current) {
           restoreCheckedRef.current = true;
@@ -911,7 +949,7 @@ export default function DiagramEditor() {
       })
       .catch(() => setSnackMsg(t("editor.errors.loadFailed")))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, libsParam]);
 
   const postToDrawIO = useCallback((msg: Record<string, unknown>) => {
     const frame = iframeRef.current;
@@ -933,6 +971,7 @@ export default function DiagramEditor() {
             view,
             cardLabels,
             hideRelationLabels,
+            notation,
           },
         };
         await api.patch(`/diagrams/${diagram.id}`, payload);
@@ -947,6 +986,7 @@ export default function DiagramEditor() {
                   view,
                   cardLabels,
                   hideRelationLabels,
+                  notation,
                 },
               }
             : prev,
@@ -965,7 +1005,7 @@ export default function DiagramEditor() {
         setSaving(false);
       }
     },
-    [diagram, view, cardLabels, hideRelationLabels],
+    [diagram, view, cardLabels, hideRelationLabels, notation],
   );
 
   /* ---------- Expand / collapse ---------- */
@@ -1115,16 +1155,40 @@ export default function DiagramEditor() {
     [openExpandMenu],
   );
 
-  /** Map a hierarchy reference to the metamodel-derived colour we use for
-   *  drill-down / roll-up child cells. */
-  const colorForType = useCallback((typeKey: string): string => {
-    return fsTypesRef.current.find((tp) => tp.key === typeKey)?.color || DEFAULT_LAYER_COLOR;
-  }, []);
+  /** The ArchiMate element a card of this type (and subtype) is drawn as on
+   *  this diagram — undefined in standard notation and for an unmapped type,
+   *  which then keeps its house look. */
+  const archimateFor = useCallback(
+    (
+      type: CardType | undefined,
+      subtype?: string | null,
+      target: DiagramNotation = notationRef.current,
+    ): { archimate?: ArchimateCellLook } => {
+      if (target !== "archimate") return {};
+      const archimate = archimateCellLook(elementFor(type, subtype));
+      return archimate ? { archimate } : {};
+    },
+    [],
+  );
 
-  /** Card-type icon name for drill-down / roll-up child cells. */
-  const iconForType = useCallback((typeKey: string): string | undefined => {
-    return fsTypesRef.current.find((tp) => tp.key === typeKey)?.icon;
-  }, []);
+  /** How a card of this type (and subtype) is drawn: the card-type colour and
+   *  icon, plus the ArchiMate element on an ArchiMate-notation diagram. The one
+   *  resolver behind every card cell the editor builds. */
+  const lookForType = useCallback(
+    (
+      typeKey: string,
+      subtype?: string | null,
+      target: DiagramNotation = notationRef.current,
+    ): CardLook => {
+      const tp = fsTypesRef.current.find((x) => x.key === typeKey);
+      return {
+        color: tp?.color || DEFAULT_LAYER_COLOR,
+        icon: tp?.icon,
+        ...archimateFor(tp, subtype, target),
+      };
+    },
+    [archimateFor],
+  );
 
   /** Resolve a relation-type key (e.g. "appUsesItc") to its human-readable
    *  label (e.g. "uses") for the delete-confirmation dialog. Falls back
@@ -1203,8 +1267,7 @@ export default function DiagramEditor() {
             id: other.id,
             name: other.name,
             type: other.type,
-            color: colorForType(other.type),
-            icon: iconForType(other.type),
+            ...lookForType(other.type, other.subtype),
             relationType: primary.type,
             relationId: primary.id,
             ...relationEdgeMeta(primary, target.cardId),
@@ -1334,8 +1397,7 @@ export default function DiagramEditor() {
             id: c.id,
             name: c.name,
             type: c.type,
-            color: colorForType(c.type),
-            icon: iconForType(c.type),
+            ...lookForType(c.type, c.subtype),
           }));
         if (hChildren.length === 0) {
           setSnackMsg(t("editor.allChildrenAlreadyOnCanvas"));
@@ -1382,7 +1444,8 @@ export default function DiagramEditor() {
           setSnackMsg(t("editor.parentAlreadyOnCanvas"));
           return;
         }
-        const parentColor = colorForType(pick.parent.type);
+        // The container stays a swimlane in both notations: colour only.
+        const parentColor = lookForType(pick.parent.type).color;
         // Partition the parent's children into two buckets:
         //   - already on the canvas as a top-level cell → RE-PARENT the
         //     existing cell into the new container (keeps its identity so
@@ -1395,13 +1458,7 @@ export default function DiagramEditor() {
         const selectedIds = new Set(pick.siblings.map((s) => s.id));
         const siblings: Array<{
           cellId: string | null;
-          card: {
-            id: string;
-            name: string;
-            type: string;
-            color: string;
-            icon?: string;
-          };
+          card: HierarchyChild;
         }> = [];
         for (const s of pick.allSiblings) {
           const existingId = findExistingCardCellId(frame, s.id);
@@ -1409,8 +1466,7 @@ export default function DiagramEditor() {
             id: s.id,
             name: s.name,
             type: s.type,
-            color: colorForType(s.type),
-            icon: iconForType(s.type),
+            ...lookForType(s.type, s.subtype),
           };
           if (existingId) {
             // Only re-parent top-level cells. A sibling already nested in
@@ -1458,7 +1514,7 @@ export default function DiagramEditor() {
         applyViewRef.current();
       }
     },
-    [t, requestCollapseGroup, colorForType, registerCellId],
+    [t, requestCollapseGroup, lookForType, registerCellId],
   );
 
   /** The orange `!` on a group that leaves something out: forget what the user
@@ -1887,6 +1943,7 @@ export default function DiagramEditor() {
           name: card.name,
           color: ct.color,
           icon: ct.icon,
+          ...archimateFor(ct, card.subtype),
         });
         if (ok) {
           const targetCellId = relinkTargetCellId;
@@ -1935,6 +1992,7 @@ export default function DiagramEditor() {
           name: c.name,
           color: ct.color,
           icon: ct.icon,
+          ...archimateFor(ct, c.subtype),
           // Compose here rather than waiting for the next view pass, so a
           // freshly inserted card doesn't sit blank next to its neighbours.
           detailLines: detailLinesForCardRef.current(c),
@@ -1960,7 +2018,7 @@ export default function DiagramEditor() {
         setSnackMsg(t("editor.insertedMany", { count: insertedCount }));
       }
     },
-    [relinkTargetCellId],
+    [relinkTargetCellId, archimateFor],
   );
 
   /* ---------- Unlink / Convert handlers (Phase 2) ---------- */
@@ -2144,6 +2202,8 @@ export default function DiagramEditor() {
           description: data.description,
           color,
           icon: typeInfo?.icon,
+          // A card created on the canvas has no subtype yet: type-level element.
+          ...archimateFor(typeInfo),
         });
         if (ok) {
           // The shape was previously a plain DrawIO vertex with no cardId,
@@ -2176,6 +2236,7 @@ export default function DiagramEditor() {
         description: data.description,
         color,
         icon: typeInfo?.icon,
+        ...archimateFor(typeInfo),
         x,
         y,
       });
@@ -2187,7 +2248,7 @@ export default function DiagramEditor() {
       }
       setCreateOpen(false);
     },
-    [refreshSyncPanel, convertTargetCellId],
+    [refreshSyncPanel, convertTargetCellId, archimateFor],
   );
 
   /* ---------- Relation picker result ---------- */
@@ -2261,7 +2322,16 @@ export default function DiagramEditor() {
         // The cell is the authority (it holds the description); the panel's
         // snapshot is the fallback should the cell have gone meanwhile.
         const resp = await api.post<Card>("/cards", cardCreatePayload(raw ?? item));
-        markCellSynced(frame, cellId, resp.id, item.typeColor);
+        markCellSynced(
+          frame,
+          cellId,
+          resp.id,
+          item.typeColor,
+          archimateFor(
+            fsTypesRef.current.find((tp) => tp.key === (raw?.type ?? item.type)),
+            resp.subtype,
+          ).archimate,
+        );
         // Attach chevron now that it has a real ID and the per-relation
         // expand menu can resolve its neighbours.
         addChevronOverlay(frame, cellId, (anchor) =>
@@ -2287,7 +2357,7 @@ export default function DiagramEditor() {
         setSyncing(false);
       }
     },
-    [pendingCards, refreshSyncPanel],
+    [pendingCards, refreshSyncPanel, archimateFor],
   );
 
   const handleSyncRel = useCallback(
@@ -2364,7 +2434,13 @@ export default function DiagramEditor() {
         const typeInfo = fsTypesRef.current.find((t) => t.key === p.type);
         try {
           const resp = await api.post<Card>("/cards", cardCreatePayload(p));
-          markCellSynced(frame, p.cellId, resp.id, typeInfo?.color || DEFAULT_LAYER_COLOR);
+          markCellSynced(
+            frame,
+            p.cellId,
+            resp.id,
+            typeInfo?.color || DEFAULT_LAYER_COLOR,
+            archimateFor(typeInfo, resp.subtype).archimate,
+          );
           const insertedCellId = p.cellId;
           const insertedCardId = resp.id;
           addChevronOverlay(frame, insertedCellId, (anchor) =>
@@ -2456,6 +2532,7 @@ export default function DiagramEditor() {
     }
   }, [
     refreshSyncPanel,
+    archimateFor,
     pendingRelRemovals,
     pendingParentChanges,
   ]);
@@ -2791,7 +2868,9 @@ export default function DiagramEditor() {
 
         case "librariesChanged":
           if (typeof msg.libraries === "string") {
-            const libs = msg.libraries;
+            // The library a diagram's notation added is display-only: never
+            // saved into the user's own preference.
+            const libs = stripNotationLib(msg.libraries, libsParam, drawioLibsRef.current);
             // Skip redundant writes when the watcher re-fires unchanged.
             if (libs !== lastPersistedLibsRef.current) {
               lastPersistedLibsRef.current = libs;
@@ -2878,6 +2957,7 @@ export default function DiagramEditor() {
     handleContainerizeRequest,
     handleDetachRequest,
     refreshUser,
+    libsParam,
   ]);
 
   // Refresh sync panel counts whenever it opens
@@ -3324,6 +3404,50 @@ export default function DiagramEditor() {
     );
   }, [t]);
 
+  /** Redraw the card cells in `target` notation — confirmed in the dialog
+   *  first, one undo step on the canvas. The cards' subtypes come from one
+   *  `fetchCardsByIds` (a subtype may map to its own element); when that fails
+   *  nothing is changed, rather than drawing a card as the wrong element. */
+  const handleApplyNotation = useCallback(
+    async (target: DiagramNotation) => {
+      setNotationConfirm(null);
+      const frame = iframeRef.current;
+      if (!frame) return;
+      const snapshot = collectCanvasCards();
+      const subtypeById = new Map<string, string | null | undefined>();
+      if (target === "archimate" && snapshot && snapshot.ids.length > 0) {
+        try {
+          for (const c of await fetchCardsByIds(snapshot.ids)) subtypeById.set(c.id, c.subtype);
+        } catch {
+          setSnackMsg(t("editor.notation.failed"));
+          return;
+        }
+      }
+      if (iframeRef.current !== frame) return;
+      const { converted } = applyDiagramNotation(frame, target, ({ cardId, cardType }) =>
+        lookForType(cardType, subtypeById.get(cardId), target),
+      );
+      notationRef.current = target;
+      setNotation(target);
+      // A child re-expanded later is drawn in the new notation, not restored in
+      // the style it had before; where the user put it is still remembered.
+      for (const [cellId, memory] of groupMemoryRef.current) {
+        groupMemoryRef.current.set(cellId, forgetChildStyles(memory));
+      }
+      // The notation rides in `data`, not the XML: tell DrawIO the diagram has
+      // unsaved changes even when no cell needed redrawing.
+      postToDrawIO({ action: "status", modified: true });
+      setSnackMsg(
+        target === "archimate"
+          ? t("editor.notation.appliedArchimate", { count: converted })
+          : t("editor.notation.appliedStandard", { count: converted }),
+      );
+      // Logos and view colours follow the new shapes (a stencil cell takes no logo).
+      applyViewRef.current();
+    },
+    [collectCanvasCards, lookForType, postToDrawIO, t],
+  );
+
   // Re-apply the view when the diagram is first loaded or the user picks a new
   // perspective. Deliberately keyed on the diagram *id*, not the diagram object:
   // `saveDiagram` calls `setDiagram`, so depending on the object re-ran the whole
@@ -3441,7 +3565,7 @@ export default function DiagramEditor() {
   if (!diagram)
     return <Typography color="error">{t("editor.notFound")}</Typography>;
 
-  const iframeSrc = `${DRAWIO_BASE_URL}?${buildDrawioUrlParams(libsParam)}`;
+  const iframeSrc = `${DRAWIO_BASE_URL}?${buildDrawioUrlParams(drawioLibs)}`;
 
   return (
     <Box
@@ -3502,11 +3626,35 @@ export default function DiagramEditor() {
           open={Boolean(moreMenuAnchor)}
           onClose={() => setMoreMenuAnchor(null)}
         >
-          <MenuItem onClick={handleApplyIcons}>
+          {/* A Tooltip needs an element that takes pointer events: the
+              disabled item is wrapped so the reason still shows. */}
+          <Tooltip
+            title={notation === "archimate" ? t("editor.notation.iconsDisabled") : ""}
+            placement="left"
+          >
+            <span>
+              <MenuItem onClick={handleApplyIcons} disabled={notation === "archimate"}>
+                <ListItemIcon>
+                  <MaterialSymbol icon="emoji_symbols" size={20} />
+                </ListItemIcon>
+                <ListItemText>{t("editor.toolbar.applyIcons")}</ListItemText>
+              </MenuItem>
+            </span>
+          </Tooltip>
+          <MenuItem
+            onClick={() => {
+              setMoreMenuAnchor(null);
+              setNotationConfirm(notation === "archimate" ? "standard" : "archimate");
+            }}
+          >
             <ListItemIcon>
-              <MaterialSymbol icon="emoji_symbols" size={20} />
+              <MaterialSymbol icon="schema" size={20} />
             </ListItemIcon>
-            <ListItemText>{t("editor.toolbar.applyIcons")}</ListItemText>
+            <ListItemText>
+              {notation === "archimate"
+                ? t("editor.notation.applyStandard")
+                : t("editor.notation.applyArchimate")}
+            </ListItemText>
           </MenuItem>
           <MenuItem onClick={handleToggleRelationLabels}>
             <ListItemIcon>
@@ -3821,6 +3969,39 @@ export default function DiagramEditor() {
             autoFocus
           >
             {t("editor.deleteRelation.yes")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={notationConfirm !== null}
+        onClose={() => setNotationConfirm(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>
+          {notationConfirm === "archimate"
+            ? t("editor.notation.confirmArchimateTitle")
+            : t("editor.notation.confirmStandardTitle")}
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {notationConfirm === "archimate"
+              ? t("editor.notation.confirmArchimateBody")
+              : t("editor.notation.confirmStandardBody")}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setNotationConfirm(null)}>
+            {t("common:actions.cancel")}
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              if (notationConfirm) void handleApplyNotation(notationConfirm);
+            }}
+          >
+            {t("editor.notation.confirm")}
           </Button>
         </DialogActions>
       </Dialog>

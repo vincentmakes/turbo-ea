@@ -9,7 +9,11 @@
 
 import { logoGutterFor } from "./cardLogoImage";
 import { ICON_PATHS } from "./iconPaths";
-import { readableTextColor, tint } from "@/lib/color";
+import { contrastRatio, readableTextColor, tint } from "@/lib/color";
+import { ARCHIMATE_SHAPE_PREFIX } from "@/lib/archimate";
+import { ARCHIMATE_STENCIL_STROKE } from "@/theme/tokens";
+import type { ArchimateCellLook } from "./notation";
+import type { DiagramNotation } from "@/types";
 
 /** Escape a string for safe inclusion in XML attribute/text content. */
 function escapeXml(value: string): string {
@@ -706,6 +710,93 @@ export function firstLineText(html: string): string {
   return (body.textContent || "").replace(/\s+/g, " ").trim();
 }
 
+/* ------------------------------------------------------------------ */
+/*  Card cell look — the one style builder every card cell goes through */
+/* ------------------------------------------------------------------ */
+
+/**
+ * How a card cell is drawn: its card-type colour and icon (standard notation)
+ * and, on a diagram in ArchiMate notation whose card type (or subtype) maps to
+ * an element, that element's stencil. A card whose type maps to nothing is
+ * drawn exactly as in standard notation, even on an ArchiMate diagram.
+ */
+export interface CardLook {
+  color: string;
+  /** Card-type Material Symbols icon name (e.g. "apps"). Optional. */
+  icon?: string;
+  /** Set → the cell is drawn as this ArchiMate element (`notation.ts`). */
+  archimate?: ArchimateCellLook;
+}
+
+/**
+ * The style of a card cell. **The single source of truth** for how a card
+ * looks on a diagram: the picker insert, a pending card, the pending → synced
+ * switch, relink, expansion children and drill-down / roll-up children all
+ * build their style here.
+ *
+ * Without `look.archimate` the output is byte-for-byte what each of those
+ * sites hand-rolled before (full card: shadow; `small` child: font 11, no
+ * shadow; `pending`: dashed instead of the shadow). With it, the cell is the
+ * ArchiMate 4 stencil: the layer's library fill, a font colour readable on it,
+ * the neutral stencil stroke (the stencil draws its corner icon in the stroke
+ * colour), no card-type icon and no logo, and `opacity=50` for pending — dashes
+ * belong to the element there (Grouping is dashed by definition).
+ */
+function cardCellStyle(
+  look: CardLook,
+  opts: { pending?: boolean; small?: boolean } = {},
+): string {
+  const fontSize = `fontSize=${opts.small ? 11 : 12}`;
+  if (look.archimate) {
+    const { style, fill } = look.archimate;
+    return [
+      ...style.split(";").filter(Boolean),
+      "outlineConnect=0",
+      "whiteSpace=wrap",
+      "html=1",
+      `fillColor=${fill ?? "none"}`,
+      `fontColor=${stencilFontColor(fill)}`,
+      `strokeColor=${ARCHIMATE_STENCIL_STROKE}`,
+      fontSize,
+      "fontStyle=1",
+      ...(opts.pending ? ["opacity=50"] : []),
+    ].join(";");
+  }
+  const { color, icon } = look;
+  return [
+    "rounded=1",
+    "whiteSpace=wrap",
+    "html=1",
+    `fillColor=${color}`,
+    `fontColor=${readableTextColor(color)}`,
+    `strokeColor=${darken(color)}`,
+    fontSize,
+    "fontStyle=1",
+    "arcSize=12",
+    ...(opts.pending ? ["dashed=1", "dashPattern=5 3"] : opts.small ? [] : ["shadow=1"]),
+    ...iconStyleParts(icon),
+  ].join(";");
+}
+
+/**
+ * The label colour on an ArchiMate layer fill: whichever of the stencil's dark
+ * stroke and white reads better. Not `readableTextColor`: its luminance cut-off
+ * puts white on the library's pale fills (application, motivation, strategy,
+ * implementation), which a render against DrawIO showed to be barely legible.
+ */
+function stencilFontColor(fill: string | null): string {
+  if (!fill) return ARCHIMATE_STENCIL_STROKE;
+  const white = "#ffffff";
+  return contrastRatio(fill, ARCHIMATE_STENCIL_STROKE) >= contrastRatio(fill, white)
+    ? ARCHIMATE_STENCIL_STROKE
+    : white;
+}
+
+/** True when a style draws an ArchiMate 4 stencil. */
+export function isArchimateStyle(style: unknown): boolean {
+  return typeof style === "string" && style.includes(`shape=${ARCHIMATE_SHAPE_PREFIX}`);
+}
+
 export interface InsertCardOpts {
   cardId: string;
   cardType: string;
@@ -713,6 +804,8 @@ export interface InsertCardOpts {
   color: string;
   /** Card-type Material Symbols icon name (e.g. "apps"). Optional. */
   icon?: string;
+  /** The ArchiMate element to draw the card as (ArchiMate notation only). */
+  archimate?: ArchimateCellLook;
   /** Attribute rows to render under the name (max {@link MAX_CARD_DETAIL_LINES}). */
   detailLines?: CardDetailLine[];
   x: number;
@@ -740,24 +833,11 @@ export interface CardCellData {
  * Build the data for inserting a card shape via the mxGraph API.
  */
 export function buildCardCellData(opts: InsertCardOpts): CardCellData {
-  const { cardId, cardType, name, color, icon, x, y } = opts;
+  const { cardId, cardType, name, color, icon, archimate, x, y } = opts;
   const detailLines = opts.detailLines ?? [];
-  const stroke = darken(color);
   const cellId = `card-${cardId.slice(0, 8)}-${Date.now()}`;
 
-  const style = [
-    "rounded=1",
-    "whiteSpace=wrap",
-    "html=1",
-    `fillColor=${color}`,
-    `fontColor=${readableTextColor(color)}`,
-    `strokeColor=${stroke}`,
-    "fontSize=12",
-    "fontStyle=1",
-    "arcSize=12",
-    "shadow=1",
-    ...iconStyleParts(icon),
-  ].join(";");
+  const style = cardCellStyle({ color, icon, archimate });
 
   return {
     cellId,
@@ -872,29 +952,15 @@ export function extractCardIds(xml: string): string[] {
 /*  Pending (unsynchronised) cell helpers                              */
 /* ------------------------------------------------------------------ */
 
-/** Style for a pending (not-yet-synced) card cell — dashed border */
-function buildPendingStyle(color: string, icon?: string): string {
-  const stroke = darken(color);
-  return [
-    "rounded=1", "whiteSpace=wrap", "html=1",
-    `fillColor=${color}`, `fontColor=${readableTextColor(color)}`,
-    `strokeColor=${stroke}`, "fontSize=12",
-    "fontStyle=1", "arcSize=12",
-    "dashed=1", "dashPattern=5 3",
-    ...iconStyleParts(icon),
-  ].join(";");
+/** Style for a pending (not-yet-synced) card cell — dashed border (or, in
+ *  ArchiMate notation, half opacity). */
+function buildPendingStyle(look: CardLook): string {
+  return cardCellStyle(look, { pending: true });
 }
 
 /** Style for a synced (normal) card cell */
-function buildSyncedStyle(color: string, icon?: string): string {
-  const stroke = darken(color);
-  return [
-    "rounded=1", "whiteSpace=wrap", "html=1",
-    `fillColor=${color}`, `fontColor=${readableTextColor(color)}`,
-    `strokeColor=${stroke}`, "fontSize=12",
-    "fontStyle=1", "arcSize=12", "shadow=1",
-    ...iconStyleParts(icon),
-  ].join(";");
+function buildSyncedStyle(look: CardLook): string {
+  return cardCellStyle(look);
 }
 
 /**
@@ -911,6 +977,8 @@ export function insertPendingCard(
     description?: string;
     color: string;
     icon?: string;
+    /** The ArchiMate element to draw the card as (ArchiMate notation only). */
+    archimate?: ArchimateCellLook;
     x: number;
     y: number;
   },
@@ -943,7 +1011,7 @@ export function insertPendingCard(
       opts.y,
       210,
       60,
-      buildPendingStyle(opts.color, opts.icon),
+      buildPendingStyle(opts),
     );
   } finally {
     model.endUpdate();
@@ -1008,12 +1076,17 @@ function setPendingDescription(obj: any, description: string | undefined): void 
 /**
  * Mark a pending cell as synced: update its cardId to the real one
  * and switch from dashed to solid style.
+ *
+ * `archimate` (ArchiMate notation, mapped type) keeps the cell the element it
+ * was drawn as: without it a pending ArchiMate cell would revert to a rounded
+ * box the moment it synced.
  */
 export function markCellSynced(
   iframe: HTMLIFrameElement,
   cellId: string,
   realCardId: string,
   color: string,
+  archimate?: ArchimateCellLook,
 ): boolean {
   const ctx = getMxGraph(iframe);
   if (!ctx) return false;
@@ -1035,10 +1108,15 @@ export function markCellSynced(
         obj.removeAttribute(CARD_DESCRIPTION_ATTR);
       }
     }
-    // Carry the pending cell's icon tokens across the dashed→solid restyle.
-    const carried = iconTokensFromStyle((model.getStyle(cell) || "") as string);
-    const base = buildSyncedStyle(color);
-    model.setStyle(cell, carried.length ? `${base};${carried.join(";")}` : base);
+    if (archimate) {
+      // A stencil cell carries no icon to carry over.
+      model.setStyle(cell, buildSyncedStyle({ color, archimate }));
+    } else {
+      // Carry the pending cell's icon tokens across the dashed→solid restyle.
+      const carried = iconTokensFromStyle((model.getStyle(cell) || "") as string);
+      const base = buildSyncedStyle({ color });
+      model.setStyle(cell, carried.length ? `${base};${carried.join(";")}` : base);
+    }
   } finally {
     model.endUpdate();
   }
@@ -1445,6 +1523,8 @@ export interface ExpandChildData {
   color: string;
   /** Card-type Material Symbols icon name. Optional. */
   icon?: string;
+  /** The ArchiMate element to draw the child as (ArchiMate notation only). */
+  archimate?: ArchimateCellLook;
   relationType: string;
   /** The relation's verb *as read from the expanded card*, i.e. already
    *  reversed when the relation points at it rather than away from it. Falls
@@ -2936,7 +3016,15 @@ export function unlinkCell(
 export function relinkCell(
   iframe: HTMLIFrameElement,
   cellId: string,
-  opts: { cardId: string; cardType: string; name: string; color: string; icon?: string },
+  opts: {
+    cardId: string;
+    cardType: string;
+    name: string;
+    color: string;
+    icon?: string;
+    /** The new card's ArchiMate element (ArchiMate notation only). */
+    archimate?: ArchimateCellLook;
+  },
 ): boolean {
   const ctx = getMxGraph(iframe);
   if (!ctx) return false;
@@ -2950,7 +3038,10 @@ export function relinkCell(
   try {
     let value = cell.value;
     // Was this cell previously associated with a card? If so we treat it
-    // as card-shaped and replace the visual style entirely.
+    // as card-shaped and replace the visual style entirely — an ArchiMate
+    // card cell included (it carries the same attributes), so it takes the
+    // new card's element. A shape the user drew, even one dragged from the
+    // ArchiMate library, carries none and keeps its shape below.
     const wasCardShaped =
       !!value?.getAttribute && (
         !!value.getAttribute("cardId") || !!value.getAttribute("cardType")
@@ -2976,7 +3067,7 @@ export function relinkCell(
       value.removeAttribute("childCellIds");
     }
     if (wasCardShaped) {
-      model.setStyle(cell, buildSyncedStyle(opts.color, opts.icon));
+      model.setStyle(cell, buildSyncedStyle(opts));
     } else {
       // Preserve the user's shape — only update fill + stroke + font
       // colour so the cell visibly belongs to the target card type
@@ -3060,6 +3151,8 @@ export function convertShapeToPendingCard(
     description?: string;
     color: string;
     icon?: string;
+    /** The ArchiMate element to draw the card as (ArchiMate notation only). */
+    archimate?: ArchimateCellLook;
   },
 ): boolean {
   const ctx = getMxGraph(iframe);
@@ -3080,7 +3173,7 @@ export function convertShapeToPendingCard(
     obj.setAttribute("pending", "1");
     setPendingDescription(obj, opts.description);
     model.setValue(cell, obj);
-    model.setStyle(cell, buildPendingStyle(opts.color, opts.icon));
+    model.setStyle(cell, buildPendingStyle(opts));
     graph.refresh(cell);
   } finally {
     model.endUpdate();
@@ -3775,19 +3868,7 @@ function insertChildVertex(
 ): ExpandedEdgeInfo {
   const cid = `fsg-${ch.id.slice(0, 8)}-${Date.now()}-${index}`;
   const edgeCellId = `fse-${cid}`;
-  const stroke = darken(ch.color);
-  const style = [
-    "rounded=1",
-    "whiteSpace=wrap",
-    "html=1",
-    `fillColor=${ch.color}`,
-    `fontColor=${readableTextColor(ch.color)}`,
-    `strokeColor=${stroke}`,
-    "fontSize=11",
-    "fontStyle=1",
-    "arcSize=12",
-    ...iconStyleParts(ch.icon),
-  ].join(";");
+  const style = cardCellStyle(ch, { small: true });
 
   const xmlDoc = win.mxUtils.createXmlDocument();
   const obj = xmlDoc.createElement("object");
@@ -3919,6 +4000,8 @@ export interface HierarchyChild {
   color: string;
   /** Card-type Material Symbols icon name. Optional. */
   icon?: string;
+  /** The ArchiMate element to draw the child as (ArchiMate notation only). */
+  archimate?: ArchimateCellLook;
 }
 
 /**
@@ -4025,19 +4108,7 @@ export function drillDownInto(
       const y = HEADER + PAD + r * (CHILD_H + GAP);
 
       const cellId = `dd-${ch.id.slice(0, 8)}-${Date.now()}-${i}`;
-      const childStroke = darken(ch.color);
-      const childStyle = [
-        "rounded=1",
-        "whiteSpace=wrap",
-        "html=1",
-        `fillColor=${ch.color}`,
-        `fontColor=${readableTextColor(ch.color)}`,
-        `strokeColor=${childStroke}`,
-        "fontSize=11",
-        "fontStyle=1",
-        "arcSize=12",
-        ...iconStyleParts(ch.icon),
-      ].join(";");
+      const childStyle = cardCellStyle(ch, { small: true });
 
       const xmlDoc = win.mxUtils.createXmlDocument();
       const obj = xmlDoc.createElement("object");
@@ -4184,19 +4255,7 @@ export function rollUpInto(
       }
 
       const newCellId = `ruc-${card.id.slice(0, 8)}-${Date.now()}-${i}`;
-      const childStroke = darken(card.color);
-      const childStyle = [
-        "rounded=1",
-        "whiteSpace=wrap",
-        "html=1",
-        `fillColor=${card.color}`,
-        `fontColor=${readableTextColor(card.color)}`,
-        `strokeColor=${childStroke}`,
-        "fontSize=11",
-        "fontStyle=1",
-        "arcSize=12",
-        ...iconStyleParts(card.icon),
-      ].join(";");
+      const childStyle = cardCellStyle(card, { small: true });
 
       const childObj = xmlDoc.createElement("object");
       setCardLabel(childObj, card.name);
@@ -4443,6 +4502,210 @@ export function resetViewColors(
     model.endUpdate();
   }
   return touched;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Notation — redraw card cells in ArchiMate or standard notation      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Style keys a notation owns on a card cell: the shape and its stencil
+ * params, the rounded box, the image family (card-type icon and logo), fill,
+ * stroke, font colour, shadow and the pending marker (dashes or opacity).
+ * Everything else on the cell — font size and style, label placement, the
+ * view stamp — is the user's and survives a conversion.
+ */
+const NOTATION_OWNED_KEYS = new Set([
+  "shape",
+  "appType",
+  "archiType",
+  "archiDomain",
+  "outlineConnect",
+  "rounded",
+  "arcSize",
+  "fillColor",
+  "strokeColor",
+  "fontColor",
+  "shadow",
+  "dashed",
+  "dashPattern",
+  "opacity",
+  LOGO_STAMP_KEY,
+]);
+
+function styleKey(part: string): string {
+  const i = part.indexOf("=");
+  return i < 0 ? part : part.slice(0, i);
+}
+
+function isNotationOwned(part: string): boolean {
+  const key = styleKey(part);
+  return NOTATION_OWNED_KEYS.has(key) || key.startsWith("image") || key.startsWith("spacing");
+}
+
+/**
+ * Is this style one of ours — a plain card box (no `shape`), an iconed or
+ * logo'd card (`shape=label`) or an ArchiMate stencil? A card cell the user
+ * turned into an ellipse, a cloud or any other shape keeps it; so does a
+ * bare-stylename shape (`ellipse;…`), which none of our builders writes.
+ */
+function isCardShapedStyle(parts: string[]): boolean {
+  if (parts.some((p) => !p.includes("="))) return false;
+  const shape = readStylePart(parts, "shape");
+  return shape == null || shape === "label" || shape.startsWith(ARCHIMATE_SHAPE_PREFIX);
+}
+
+/**
+ * Rebuild `current` as `fresh` while keeping what the user set: the keys the
+ * notation owns come from `fresh`; every other key keeps the cell's value
+ * (in `fresh`'s order, then the cell's own extras after it). An untouched card
+ * therefore comes out exactly as a fresh insert. On a cell a view has painted
+ * (`turboBaseFill` stamp) the new fill / stroke become the stamped base and the
+ * painted colours stay, so resetting the view lands on the new notation.
+ */
+function restyleCardCell(current: string, fresh: string): string {
+  const cur = current.split(";").filter(Boolean);
+  const curByKey = new Map(cur.map((p) => [styleKey(p), p]));
+  const freshParts = fresh.split(";").filter(Boolean);
+  const freshKeys = new Set(freshParts.map(styleKey));
+  let out = freshParts.map((p) =>
+    !isNotationOwned(p) && curByKey.has(styleKey(p)) ? curByKey.get(styleKey(p))! : p,
+  );
+  for (const p of cur) {
+    if (!isNotationOwned(p) && !freshKeys.has(styleKey(p))) out.push(p);
+  }
+  if (readStylePart(cur, BASE_FILL_KEY) != null) {
+    const painted = { fillColor: readStylePart(cur, "fillColor"), strokeColor: readStylePart(cur, "strokeColor") };
+    const base = {
+      [BASE_FILL_KEY]: readStylePart(freshParts, "fillColor") ?? NO_STYLE_VALUE,
+      [BASE_STROKE_KEY]: readStylePart(freshParts, "strokeColor") ?? NO_STYLE_VALUE,
+    };
+    out = out.map((p) => {
+      const key = styleKey(p);
+      if (key === "fillColor" && painted.fillColor != null) return `fillColor=${painted.fillColor}`;
+      if (key === "strokeColor" && painted.strokeColor != null) return `strokeColor=${painted.strokeColor}`;
+      if (key === BASE_FILL_KEY || key === BASE_STROKE_KEY) return `${key}=${base[key]}`;
+      return p;
+    });
+  }
+  return out.join(";");
+}
+
+/** What {@link applyDiagramNotation} did, for the editor's snackbar. */
+export interface NotationApplyResult {
+  /** Card cells whose style changed. */
+  converted: number;
+  /** Card cells already drawn in the notation (or unmapped and left as they are). */
+  unchanged: number;
+  /** Card cells left alone on purpose: containers, unlinked stubs, user shapes. */
+  skipped: number;
+  /** Relation edges restyled through `opts.edgeStyle` (0 until it is given). */
+  edges: number;
+}
+
+export interface ApplyNotationOptions {
+  /**
+   * SEAM for relation edges (the relation-line package): called once per edge
+   * cell inside the SAME model update as the card cells, so the whole
+   * conversion stays one undo step. Return the edge's new style, or null to
+   * leave it as it is. Not given → edges are not touched.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  edgeStyle?: (edge: { cell: any; style: string }) => string | null;
+}
+
+/**
+ * Redraw every card cell on the canvas in `notation`. User-triggered and
+ * confirmed by the editor; ONE model update, so one Ctrl+Z undoes it.
+ *
+ * - Keeps geometry, the user object (attributes, label) and every style key
+ *   the notation does not own (see {@link NOTATION_OWNED_KEYS}).
+ * - To ArchiMate: a card whose type (subtype) maps to an element becomes that
+ *   element; an unmapped card is left as it is — unless it is still drawn as a
+ *   stencil (its mapping was removed), then it goes back to the standard box.
+ * - To standard: only stencil cells change, back to exactly what a fresh
+ *   insert draws (card-type colour and icon). A standard cell is left alone,
+ *   so a fill chosen by hand there survives.
+ * - Skips swimlane containers (both notations keep them; their children
+ *   convert), unlinked stubs (no `cardId`), edges and every cell whose shape
+ *   is not one of ours. Idempotent.
+ *
+ * `resolveLook` answers the card's look for the target notation (the editor's
+ * `lookForType`, with the card's subtype resolved by id); its `archimate` is
+ * ignored when converting to standard.
+ */
+export function applyDiagramNotation(
+  iframe: HTMLIFrameElement,
+  notation: DiagramNotation,
+  resolveLook: (card: { cardId: string; cardType: string }) => CardLook,
+  opts: ApplyNotationOptions = {},
+): NotationApplyResult {
+  const result: NotationApplyResult = { converted: 0, unchanged: 0, skipped: 0, edges: 0 };
+  const ctx = getMxGraph(iframe);
+  if (!ctx) return result;
+  const { graph } = ctx;
+  const model = graph.getModel();
+  const cells = model.cells || {};
+
+  model.beginUpdate();
+  try {
+    for (const k of Object.keys(cells)) {
+      const cell = cells[k];
+      if (!cell) continue;
+      const styleStr = (model.getStyle(cell) || "") as string;
+      if (cell.edge) {
+        // ── Relation edges: the next package plugs in here. ──
+        if (opts.edgeStyle && cell.value?.getAttribute?.("relationType")) {
+          const next = opts.edgeStyle({ cell, style: styleStr });
+          if (next != null && next !== styleStr) {
+            model.setStyle(cell, next);
+            result.edges += 1;
+          }
+        }
+        continue;
+      }
+      if (!cell.value?.getAttribute) continue;
+      const cardType = cell.value.getAttribute("cardType");
+      if (!cardType) continue;
+      const cardId = cell.value.getAttribute("cardId");
+      const parts = styleStr.split(";").filter(Boolean);
+      if (!cardId || isSwimlaneStyle(styleStr) || !isCardShapedStyle(parts)) {
+        result.skipped += 1;
+        continue;
+      }
+
+      const isStencil = isArchimateStyle(styleStr);
+      const look = resolveLook({ cardId, cardType });
+      const target: CardLook | null =
+        notation === "archimate" && look.archimate
+          ? look
+          : isStencil
+            ? { color: look.color, icon: look.icon }
+            : null;
+      if (!target) {
+        result.unchanged += 1;
+        continue;
+      }
+      const fresh = cardCellStyle(target, {
+        pending: cell.value.getAttribute("pending") === "1",
+        small: Boolean(
+          cell.value.getAttribute("parentGroupCell") ||
+            cell.value.getAttribute("drillDownChild") ||
+            cell.value.getAttribute("rollUpChild"),
+        ),
+      });
+      const next = restyleCardCell(styleStr, fresh);
+      if (next === styleStr) {
+        result.unchanged += 1;
+        continue;
+      }
+      model.setStyle(cell, next);
+      result.converted += 1;
+    }
+  } finally {
+    model.endUpdate();
+  }
+  return result;
 }
 
 /**

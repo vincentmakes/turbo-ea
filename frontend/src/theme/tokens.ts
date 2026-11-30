@@ -442,6 +442,13 @@ export const ARCHIMATE_LAYER_ACCENT = {
 } as const;
 
 /**
+ * The stroke of a card cell drawn in ArchiMate notation. Neutral and dark on
+ * purpose: the ArchiMate 4 stencil draws its corner icon in the stroke colour,
+ * so it must read on every layer fill. DrawIO's own default for the library.
+ */
+export const ARCHIMATE_STENCIL_STROKE = "#000000";
+
+/**
  * The two backgrounds a card-type colour must stay visible on: white paper and
  * the dark theme's page. The colour picker warns below 1.6:1 against either;
  * the ArchiMate palette preset keeps every colour it writes above that.

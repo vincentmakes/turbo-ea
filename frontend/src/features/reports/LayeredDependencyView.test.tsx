@@ -389,6 +389,17 @@ describe("LayeredDependencyView create diagram", () => {
     expect(body.data.cardLabels).toEqual(toCardLabels(getLdvSettings()));
   });
 
+  it("stamps the exported diagram as standard notation, whatever the admin default", async () => {
+    mockApi.on("post", "/diagrams", { id: "diag-9" });
+    renderView({ canCreateDiagram: true });
+    openCreate();
+    fireEvent.change(nameField(), { target: { value: "Export" } });
+    fireEvent.keyDown(nameField(), { key: "Enter" });
+    await waitFor(() => expect(mockApi.callsOf("post", "/diagrams")).toHaveLength(1));
+    const body = mockApi.callsOf("post", "/diagrams")[0].body as { data: { notation?: string } };
+    expect(body.data.notation).toBe("standard");
+  });
+
   it("keeps the dialog open with the error when the request fails", async () => {
     mockApi.fail("post", "/diagrams", 500);
     renderView({ canCreateDiagram: true });

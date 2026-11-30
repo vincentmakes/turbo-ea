@@ -1,0 +1,251 @@
+/**
+ * ArchiMate® notation in the DrawIO diagram editor and viewer, against the
+ * DrawIO release the image ships. jsdom cannot tell a registered ArchiMate 4
+ * stencil from DrawIO's silent rectangle fallback, so this is the guard for
+ * the stencil tokens in `lib/archimate.ts` — and for any future DrawIO bump:
+ *
+ * - every element style the card-cell builder emits (synced and pending) is
+ *   drawn as the registered `mxgraph.archimate4.*` shape in the editor, which
+ *   opens an ArchiMate diagram with the `archimate4` library added, and in the
+ *   read-only lightbox viewer;
+ * - "Apply ArchiMate notation" redraws a standard diagram's cards as stencils.
+ *
+ * The sweep draws plain vertices (no card attributes) so the canvas dedup and
+ * the inventory check leave them alone; the apply spec uses a copy of the demo
+ * landscape. `afterAll` deletes both diagrams.
+ */
+import path from "node:path";
+
+import type { Frame, Page } from "@playwright/test";
+// Vite's own bundler (pinned in package.json `overrides`). The card-cell
+// builder cannot be imported into Node directly — `lib/color.ts` reaches a MUI
+// directory import Node's ESM loader refuses — so the spec bundles the real
+// builder and runs it in the browser, never a copy of its output.
+import { buildSync } from "esbuild";
+
+import { BASE_URL, E2E_DIR, STORAGE_STATE, drawio, expect, gotoApp, readCanvas, test, waitForDrawio } from "./fixtures";
+import { t } from "./i18n";
+
+test.describe.configure({ mode: "serial" });
+
+interface ElementStyle {
+  id: string;
+  synced: string;
+  pending: string;
+}
+
+/** Builds, in the page, the synced and pending style of every element exactly as the card-cell builder writes them. */
+const STYLE_PROBE = `
+import { buildCardCellData, insertPendingCard } from "@/features/diagrams/drawio-shapes";
+import { archimateCellLook } from "@/features/diagrams/notation";
+import { ARCHIMATE_ELEMENT_IDS } from "@/lib/archimate";
+
+window.__e2eArchimateStyles = ARCHIMATE_ELEMENT_IDS.map((id) => {
+  const archimate = archimateCellLook(id);
+  const synced = buildCardCellData({ cardId: "e2e-0000", cardType: "T", name: id, color: "#0f7eb5", archimate, x: 0, y: 0 }).style;
+  let pending = "";
+  // insertPendingCard is the only public door to the pending style: hand it a
+  // stand-in graph that records the style it inserts with.
+  const iframe = {
+    contentWindow: {
+      __turboGraph: {
+        getModel: () => ({ beginUpdate() {}, endUpdate() {} }),
+        getDefaultParent: () => null,
+        insertVertex: (...args) => { pending = args[7]; },
+      },
+      mxUtils: { createXmlDocument: () => document.implementation.createDocument(null, null, null) },
+    },
+  };
+  insertPendingCard(iframe, { tempId: "pending-e2e", type: "T", name: id, color: "#0f7eb5", archimate, x: 0, y: 0 });
+  return { id, synced, pending };
+});
+`;
+
+async function elementStyles(page: Page): Promise<ElementStyle[]> {
+  const root = path.join(E2E_DIR, "..");
+  const out = buildSync({
+    stdin: { contents: STYLE_PROBE, resolveDir: root, loader: "ts" },
+    bundle: true,
+    format: "iife",
+    write: false,
+    alias: { "@": path.join(root, "src") },
+    logLevel: "silent",
+  });
+  await page.addScriptTag({ content: out.outputFiles[0].text });
+  const styles = await page.evaluate(() => (window as unknown as { __e2eArchimateStyles: ElementStyle[] }).__e2eArchimateStyles);
+  expect(styles.length, "every element in lib/archimate.ts").toBeGreaterThan(50);
+  return styles;
+}
+
+function sweepXml(styles: ElementStyle[]): string {
+  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const cells = styles
+    .flatMap((s, i) => {
+      const x = (i % 8) * 230;
+      const y = Math.floor(i / 8) * 90;
+      return [
+        `<mxCell id="s-${s.id}" value="${esc(s.id)}" style="${esc(s.synced)}" vertex="1" parent="1"><mxGeometry x="${x}" y="${y}" width="210" height="60" as="geometry"/></mxCell>`,
+        `<mxCell id="p-${s.id}" value="${esc(s.id)}" style="${esc(s.pending)}" vertex="1" parent="1"><mxGeometry x="${x}" y="${900 + y}" width="210" height="60" as="geometry"/></mxCell>`,
+      ];
+    })
+    .join("");
+  return `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel>`;
+}
+
+/**
+ * For each cell: is it drawn by the shape registered under its `shape=` name
+ * (not DrawIO's rectangle fallback, which an unknown name silently gets), with
+ * more than one drawn primitive (the box plus the element's corner icon)?
+ */
+async function stencilReport(frame: Frame, cellIds: string[], graphExpr: "__turboGraph" | "__e2eLightbox") {
+  return frame.evaluate(
+    ({ ids, key }) => {
+      type Shape = { constructor: unknown; node?: Element };
+      type Graph = {
+        getModel: () => { getCell: (id: string) => unknown };
+        view: { getState: (c: unknown) => { shape?: Shape } | null };
+        getCellStyle: (c: unknown) => { shape?: string };
+        refresh: () => void;
+      };
+      const w = window as unknown as Record<string, unknown> & {
+        mxCellRenderer: { defaultShapes: Record<string, unknown> };
+        mxRectangleShape: unknown;
+      };
+      const graph = w[key] as Graph;
+      graph.refresh();
+      return ids.map((id) => {
+        const cell = graph.getModel().getCell(id);
+        if (!cell) return { id, ok: false, why: "missing" };
+        const name = graph.getCellStyle(cell).shape ?? "";
+        const shape = graph.view.getState(cell)?.shape;
+        const registered = w.mxCellRenderer.defaultShapes[name];
+        const prims = shape?.node?.querySelectorAll("path,rect,ellipse,polygon,polyline,line").length ?? 0;
+        const ok =
+          name.startsWith("mxgraph.archimate4.") &&
+          !!registered &&
+          shape?.constructor === registered &&
+          shape?.constructor !== w.mxRectangleShape &&
+          prims > 1;
+        return { id, ok, why: ok ? "" : `${name}: registered=${!!registered} prims=${prims}` };
+      });
+    },
+    { ids: cellIds, key: graphExpr },
+  );
+}
+
+/** The lightbox viewer's frame with its graph on `window.__e2eLightbox`. */
+async function lightboxFrame(page: Page): Promise<Frame> {
+  const locator = page.locator(`iframe[title="${t("diagrams:viewer.title")}"]`);
+  await expect(locator).toBeVisible({ timeout: 60_000 });
+  const frame = await (await locator.elementHandle())?.contentFrame();
+  if (!frame) throw new Error("the viewer iframe has no content frame");
+  await frame.locator(".geDiagramContainer").waitFor({ state: "visible", timeout: 60_000 });
+  await expect
+    .poll(
+      () =>
+        frame.evaluate(
+          () =>
+            new Promise<boolean>((resolve) => {
+              const w = window as unknown as {
+                Draw?: { loadPlugin: (cb: (ui: { editor: { graph: unknown } }) => void) => void };
+                __e2eLightbox?: unknown;
+              };
+              if (w.__e2eLightbox) return resolve(true);
+              if (!w.Draw?.loadPlugin) return resolve(false);
+              w.Draw.loadPlugin((ui) => {
+                w.__e2eLightbox = ui.editor.graph;
+                resolve(true);
+              });
+            }),
+        ),
+      { timeout: 60_000 },
+    )
+    .toBe(true);
+  return frame;
+}
+
+test.describe("diagram ArchiMate notation", () => {
+  const created: string[] = [];
+
+  test.beforeEach(({ page }) => {
+    page.on("dialog", (dialog) => dialog.accept().catch(() => {}));
+  });
+
+  test.afterAll(async ({ playwright }) => {
+    const api = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
+    for (const id of created) await api.delete(`/api/v1/diagrams/${id}`);
+    await api.dispose();
+  });
+
+  test("draws every ArchiMate element as its registered ArchiMate 4 shape in the editor and the viewer", async ({
+    page,
+    playwright,
+  }) => {
+    await gotoApp(page, "/diagrams");
+    const styles = await elementStyles(page);
+    const ids = styles.flatMap((s) => [`s-${s.id}`, `p-${s.id}`]);
+    const api = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
+    const res = await api.post("/api/v1/diagrams", {
+      data: { name: `E2E ArchiMate ${Date.now()}`, data: { xml: sweepXml(styles), notation: "archimate" } },
+    });
+    expect(res.ok(), `POST /diagrams answered ${res.status()}`).toBeTruthy();
+    const id = ((await res.json()) as { id: string }).id;
+    created.push(id);
+    await api.dispose();
+
+    await gotoApp(page, `/diagrams/${id}/edit`);
+    const editorSrc = await page.locator(`iframe[title="${t("diagrams:editor.title")}"]`).getAttribute("src");
+    expect(new URLSearchParams(editorSrc!.split("?")[1]).get("libs")?.split(";")).toContain("archimate4");
+    const frame = await waitForDrawio(page);
+    await expect
+      .poll(async () => (await stencilReport(frame, ids, "__turboGraph")).filter((r) => !r.ok), { timeout: 30_000 })
+      .toEqual([]);
+
+    await gotoApp(page, `/diagrams/${id}`);
+    const viewer = await lightboxFrame(page);
+    await expect
+      .poll(async () => (await stencilReport(viewer, ids, "__e2eLightbox")).filter((r) => !r.ok), { timeout: 30_000 })
+      .toEqual([]);
+  });
+
+  test("Apply ArchiMate notation redraws a standard diagram's cards as stencils", async ({ page, demo, playwright }) => {
+    const api = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
+    const original = (await (await api.get(`/api/v1/diagrams/${demo.landscapeDiagramId}`)).json()) as {
+      data: { xml: string };
+    };
+    const res = await api.post("/api/v1/diagrams", {
+      data: { name: `E2E ArchiMate apply ${Date.now()}`, data: { xml: original.data.xml } },
+    });
+    expect(res.ok(), `POST /diagrams answered ${res.status()}`).toBeTruthy();
+    const id = ((await res.json()) as { id: string }).id;
+    created.push(id);
+    await api.dispose();
+
+    await gotoApp(page, `/diagrams/${id}/edit`);
+    const frame = await waitForDrawio(page);
+    await expect.poll(async () => (await readCanvas(frame)).cards.length).toBeGreaterThan(0);
+    const cellIds = (await readCanvas(frame)).cards.map((c) => c.cellId);
+
+    await page.getByRole("button", { name: t("diagrams:editor.toolbar.moreActions") }).click();
+    await page.getByRole("menuitem", { name: t("diagrams:editor.notation.applyArchimate") }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: t("diagrams:editor.notation.confirm") }).click();
+
+    // The demo landscape's Applications map to Application Component.
+    await expect
+      .poll(async () => (await stencilReport(frame, cellIds, "__turboGraph")).filter((r) => !r.ok), { timeout: 30_000 })
+      .toEqual([]);
+
+    // The notation is saved with the diagram.
+    const saved = page.waitForResponse(
+      (r) => r.url().includes(`/api/v1/diagrams/${id}`) && r.request().method() === "PATCH",
+      { timeout: 30_000 },
+    );
+    const box = await drawio(page).locator(".geDiagramContainer").boundingBox();
+    if (!box) throw new Error("no canvas box");
+    await drawio(page).locator(".geDiagramContainer").click({ position: { x: box.width - 40, y: box.height - 40 } });
+    await page.keyboard.press("Control+s");
+    const body = JSON.parse((await saved).request().postData() ?? "{}") as { data?: { notation?: string } };
+    expect(body.data?.notation).toBe("archimate");
+  });
+});
