@@ -2655,8 +2655,6 @@
   "securityLog.values.1_1": "1:1",
   "securityLog.values.1_n": "1:n",
   "securityLog.values.n_m": "n:m",
-  "securityLog.values.standard": "Standard",
-  "securityLog.values.archimate": "ArchiMate®",
   "securityLog.values.single": "Single",
   "securityLog.values.multi": "Multiple",
   "securityLog.values.snow_to_turbo": "ServiceNow → Turbo EA",
@@ -2795,7 +2793,6 @@
   "securityLog.settings.mcp": "MCP server",
   "securityLog.settings.principles-display": "Principles display",
   "securityLog.settings.lifecycle-phase-help": "Lifecycle phase help",
-  "securityLog.settings.diagram-notation": "Default diagram notation",
   "securityLog.fields.connection": "Connection",
   "securityLog.fields.display_fields": "Displayed fields",
   "securityLog.values.description": "Description",
@@ -3120,7 +3117,6 @@
   "securityLog.fields.archimate_element": "ArchiMate element",
   "securityLog.fields.archimate_relationship": "ArchiMate relationship",
   "securityLog.fields.archimate_inverse": "ArchiMate direction reversed",
-  "securityLog.fields.diagram_notation": "Default diagram notation",
   "securityLog.values.community": "the community library",
   "securityLog.values.pack_unreachable": "the pack could not be downloaded",
   "securityLog.values.pack_too_large": "the pack is too large",
@@ -3343,12 +3339,5 @@
   "metamodel.archimate.restoreCount_one": "Restore {{count}} type",
   "metamodel.archimate.restoreCount_other": "Restore {{count}} types",
   "metamodel.archimate.someFailed_one": "{{count}} type could not be changed:",
-  "metamodel.archimate.someFailed_other": "{{count}} types could not be changed:",
-  "settings.diagramNotation.title": "Default diagram notation",
-  "settings.diagramNotation.description": "The notation a new diagram starts in. Existing diagrams keep their own notation.",
-  "settings.diagramNotation.label": "Notation for new diagrams",
-  "settings.diagramNotation.standard": "Standard",
-  "settings.diagramNotation.archimate": "ArchiMate",
-  "settings.diagramNotation.updated": "Default diagram notation updated",
-  "settings.diagramNotation.saveFailed": "Could not save the default diagram notation"
+  "metamodel.archimate.someFailed_other": "{{count}} types could not be changed:"
 }

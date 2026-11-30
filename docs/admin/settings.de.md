@@ -4,7 +4,7 @@ Die **Einstellungen**-Seite unter **Admin → Einstellungen** (`/admin/settings`
 
 | Reiter | URL | Was er steuert | Vollständige Anleitung |
 |--------|-----|----------------|------------------------|
-| **Allgemein** | `/admin/settings?tab=general` | Erscheinungsbild (Logo, Favicon, Währung, Datumsformat, Standard-Diagrammnotation, aktivierte Sprachen, Geschäftsjahr), E-Mail-Versand, **Modul-Schalter** (BPM, PPM, GRC, TurboLens, Sponsor button, TurboRPG-Modus) | Diese Seite |
+| **Allgemein** | `/admin/settings?tab=general` | Erscheinungsbild (Logo, Favicon, Währung, Datumsformat, aktivierte Sprachen, Geschäftsjahr), E-Mail-Versand, **Modul-Schalter** (BPM, PPM, GRC, TurboLens, Sponsor button, TurboRPG-Modus) | Diese Seite |
 | **Authentifizierung** | `/admin/settings?tab=authentication` | SSO-Provider, Registrierung, Passwortrichtlinie | [Authentifizierung & SSO](sso.md) |
 | **KI** | `/admin/settings?tab=ai` | LLM-Provider, Modell, Websuch-Backend, Pro-Kartentyp-KI-Suggestionsschalter | [KI-Funktionen](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Massen-Verknüpfung von Produkten zu endoflife.date-Einträgen | [End-of-Life (EOL)](eol.md) |
@@ -64,12 +64,6 @@ Schalten Sie um, welche Sprachen den Benutzern in ihrer Sprachauswahl zur Verfü
 Mindestens eine Sprache muss jederzeit aktiviert bleiben.
 
 Eine Sprache, die nicht in dieser Liste steht, kann als [benutzerdefinierte Sprache](custom-languages.md) hinzugefügt werden: Sie legen sie weiter unten unter **Benutzerdefinierte Sprachen** an und befüllen ihre Übersetzungen aus einer Datei, mit Ihrem KI-Anbieter oder über einen KI-Assistenten.
-
-### Standard-Diagrammnotation {: #default-diagram-notation }
-
-Wählen Sie die Notation, in der neue Diagramme beginnen: **Standard** (die eigenen farbigen Karten und Pfeile von Turbo EA, die Voreinstellung) oder **ArchiMate** (Karten als ArchiMate®-4-Formen und Beziehungen als ArchiMate-Beziehungen — siehe [ArchiMate-Notation](../guide/diagrams.md#archimate-notation)). Wählen Sie einen Wert unter **Notation für neue Diagramme** und klicken Sie auf **Speichern**.
-
-Das legt nur den Startwert der Auswahl **Notation** im Dialog „Neues Diagramm“ fest; wer ein Diagramm erstellt, kann weiterhin die andere wählen. Bestehende Diagramme behalten ihre eigene Notation — um eines umzustellen, verwenden Sie im Diagrammeditor **ArchiMate-Notation anwenden** oder **Standardnotation anwenden**. Die Änderung der Einstellung wird im Protokoll Sicherheit & Administration festgehalten.
 
 ### Beginn des Geschäftsjahres
 

@@ -2655,8 +2655,6 @@
   "securityLog.values.1_1": "1:1",
   "securityLog.values.1_n": "1:n",
   "securityLog.values.n_m": "n:m",
-  "securityLog.values.standard": "Standard",
-  "securityLog.values.archimate": "ArchiMate®",
   "securityLog.values.single": "Einfach",
   "securityLog.values.multi": "Mehrfach",
   "securityLog.values.snow_to_turbo": "ServiceNow → Turbo EA",
@@ -2795,7 +2793,6 @@
   "securityLog.settings.mcp": "MCP-Server",
   "securityLog.settings.principles-display": "Anzeige der Prinzipien",
   "securityLog.settings.lifecycle-phase-help": "Hilfe zu Lebenszyklusphasen",
-  "securityLog.settings.diagram-notation": "Standard-Diagrammnotation",
   "securityLog.fields.connection": "Verbindung",
   "securityLog.fields.display_fields": "Angezeigte Felder",
   "securityLog.values.description": "Beschreibung",
@@ -3120,7 +3117,6 @@
   "securityLog.fields.archimate_element": "ArchiMate-Element",
   "securityLog.fields.archimate_relationship": "ArchiMate-Beziehung",
   "securityLog.fields.archimate_inverse": "ArchiMate-Richtung umgekehrt",
-  "securityLog.fields.diagram_notation": "Standard-Diagrammnotation",
   "securityLog.values.community": "die Community-Bibliothek",
   "securityLog.values.pack_unreachable": "das Paket konnte nicht heruntergeladen werden",
   "securityLog.values.pack_too_large": "das Paket ist zu groß",
@@ -3343,12 +3339,5 @@
   "metamodel.archimate.restoreCount_one": "{{count}} Typ wiederherstellen",
   "metamodel.archimate.restoreCount_other": "{{count}} Typen wiederherstellen",
   "metamodel.archimate.someFailed_one": "{{count}} Typ konnte nicht geändert werden:",
-  "metamodel.archimate.someFailed_other": "{{count}} Typen konnten nicht geändert werden:",
-  "settings.diagramNotation.title": "Standard-Diagrammnotation",
-  "settings.diagramNotation.description": "Die Notation, in der ein neues Diagramm beginnt. Bestehende Diagramme behalten ihre eigene Notation.",
-  "settings.diagramNotation.label": "Notation für neue Diagramme",
-  "settings.diagramNotation.standard": "Standard",
-  "settings.diagramNotation.archimate": "ArchiMate",
-  "settings.diagramNotation.updated": "Standard-Diagrammnotation aktualisiert",
-  "settings.diagramNotation.saveFailed": "Die Standard-Diagrammnotation konnte nicht gespeichert werden"
+  "metamodel.archimate.someFailed_other": "{{count}} Typen konnten nicht geändert werden:"
 }

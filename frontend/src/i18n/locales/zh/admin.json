@@ -2655,8 +2655,6 @@
   "securityLog.values.1_1": "1:1",
   "securityLog.values.1_n": "1:n",
   "securityLog.values.n_m": "n:m",
-  "securityLog.values.standard": "标准",
-  "securityLog.values.archimate": "ArchiMate®",
   "securityLog.values.single": "单选",
   "securityLog.values.multi": "多选",
   "securityLog.values.snow_to_turbo": "ServiceNow → Turbo EA",
@@ -2795,7 +2793,6 @@
   "securityLog.settings.mcp": "MCP 服务器",
   "securityLog.settings.principles-display": "原则显示",
   "securityLog.settings.lifecycle-phase-help": "生命周期阶段帮助",
-  "securityLog.settings.diagram-notation": "默认图表符号体系",
   "securityLog.fields.connection": "连接",
   "securityLog.fields.display_fields": "显示的字段",
   "securityLog.values.description": "描述",
@@ -3120,7 +3117,6 @@
   "securityLog.fields.archimate_element": "ArchiMate 元素",
   "securityLog.fields.archimate_relationship": "ArchiMate 关系",
   "securityLog.fields.archimate_inverse": "ArchiMate 方向已反转",
-  "securityLog.fields.diagram_notation": "默认图表符号体系",
   "securityLog.values.community": "社区库",
   "securityLog.values.pack_unreachable": "无法下载该语言包",
   "securityLog.values.pack_too_large": "该语言包过大",
@@ -3343,12 +3339,5 @@
   "metamodel.archimate.restoreCount_one": "恢复 {{count}} 个类型",
   "metamodel.archimate.restoreCount_other": "恢复 {{count}} 个类型",
   "metamodel.archimate.someFailed_one": "{{count}} 个类型无法更改：",
-  "metamodel.archimate.someFailed_other": "{{count}} 个类型无法更改：",
-  "settings.diagramNotation.title": "默认图表符号体系",
-  "settings.diagramNotation.description": "新图表开始时使用的符号体系。现有图表保留各自的符号体系。",
-  "settings.diagramNotation.label": "新图表的符号体系",
-  "settings.diagramNotation.standard": "标准",
-  "settings.diagramNotation.archimate": "ArchiMate",
-  "settings.diagramNotation.updated": "默认图表符号体系已更新",
-  "settings.diagramNotation.saveFailed": "无法保存默认图表符号体系"
+  "metamodel.archimate.someFailed_other": "{{count}} 个类型无法更改："
 }

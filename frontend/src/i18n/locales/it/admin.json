@@ -2655,8 +2655,6 @@
   "securityLog.values.1_1": "1:1",
   "securityLog.values.1_n": "1:n",
   "securityLog.values.n_m": "n:m",
-  "securityLog.values.standard": "Standard",
-  "securityLog.values.archimate": "ArchiMate®",
   "securityLog.values.single": "Singola",
   "securityLog.values.multi": "Multipla",
   "securityLog.values.snow_to_turbo": "ServiceNow → Turbo EA",
@@ -2795,7 +2793,6 @@
   "securityLog.settings.mcp": "Server MCP",
   "securityLog.settings.principles-display": "Visualizzazione dei principi",
   "securityLog.settings.lifecycle-phase-help": "Guida alle fasi del ciclo di vita",
-  "securityLog.settings.diagram-notation": "Notazione predefinita dei diagrammi",
   "securityLog.fields.connection": "Connessione",
   "securityLog.fields.display_fields": "Campi visualizzati",
   "securityLog.values.description": "Descrizione",
@@ -3120,7 +3117,6 @@
   "securityLog.fields.archimate_element": "Elemento ArchiMate",
   "securityLog.fields.archimate_relationship": "Relazione ArchiMate",
   "securityLog.fields.archimate_inverse": "Direzione ArchiMate invertita",
-  "securityLog.fields.diagram_notation": "Notazione predefinita dei diagrammi",
   "securityLog.values.community": "la libreria della community",
   "securityLog.values.pack_unreachable": "il pacchetto non può essere scaricato",
   "securityLog.values.pack_too_large": "il pacchetto è troppo grande",
@@ -3343,12 +3339,5 @@
   "metamodel.archimate.restoreCount_one": "Ripristina {{count}} tipo",
   "metamodel.archimate.restoreCount_other": "Ripristina {{count}} tipi",
   "metamodel.archimate.someFailed_one": "Impossibile modificare {{count}} tipo:",
-  "metamodel.archimate.someFailed_other": "Impossibile modificare {{count}} tipi:",
-  "settings.diagramNotation.title": "Notazione predefinita dei diagrammi",
-  "settings.diagramNotation.description": "La notazione con cui inizia un nuovo diagramma. I diagrammi esistenti mantengono la propria notazione.",
-  "settings.diagramNotation.label": "Notazione per i nuovi diagrammi",
-  "settings.diagramNotation.standard": "Standard",
-  "settings.diagramNotation.archimate": "ArchiMate",
-  "settings.diagramNotation.updated": "Notazione predefinita dei diagrammi aggiornata",
-  "settings.diagramNotation.saveFailed": "Impossibile salvare la notazione predefinita dei diagrammi"
+  "metamodel.archimate.someFailed_other": "Impossibile modificare {{count}} tipi:"
 }

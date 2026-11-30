@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 vi.mock("@/api/client", async (importOriginal) => ({
@@ -11,7 +11,6 @@ vi.mock("@/hooks/useMetamodel", () => ({
 }));
 
 import { api } from "@/api/client";
-import { invalidateDiagramNotation } from "@/hooks/useDiagramNotation";
 import CreateDiagramDialog from "./CreateDiagramDialog";
 
 function renderDialog() {
@@ -35,59 +34,56 @@ beforeEach(() => {
 });
 afterEach(() => vi.clearAllMocks());
 
+function pickNotation(label: string) {
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Notation" }));
+  fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: label }));
+}
+
 describe("CreateDiagramDialog notation", () => {
-  it("starts from the admin default and stamps it on the new diagram", async () => {
-    invalidateDiagramNotation("archimate");
+  it("starts on standard and stamps it on the new diagram", async () => {
     renderDialog();
-    expect(await screen.findByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate®");
+    expect(await screen.findByRole("combobox", { name: "Notation" })).toHaveTextContent("Standard");
     const body = await create("Landscape");
-    expect(body).toMatchObject({ name: "Landscape", data: { notation: "archimate" } });
+    expect(body).toMatchObject({ name: "Landscape", data: { notation: "standard" } });
   });
 
-  it("writes the notation the user picked", async () => {
-    invalidateDiagramNotation("archimate");
+  it("writes ArchiMate when the user picks it", async () => {
     renderDialog();
-    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Notation" }));
-    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Standard" }));
-    expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("Standard");
-    const body = await create("Plain");
-    expect(body.data).toEqual({ notation: "standard" });
+    await screen.findByRole("combobox", { name: "Notation" });
+    pickNotation("ArchiMate®");
+    expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate®");
+    const body = await create("Layered");
+    expect(body.data).toEqual({ notation: "archimate" });
   });
 
-  it("keeps what was typed when the admin default arrives late, and follows it until the user picks", async () => {
-    invalidateDiagramNotation("standard");
+  it("keeps what was typed when a notation is picked", async () => {
     renderDialog();
     const name = screen.getByRole("textbox", { name: "Name" });
     fireEvent.change(name, { target: { value: "Half typed" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Notes" } });
-    // The fallback GET resolves while the dialog is open.
-    act(() => invalidateDiagramNotation("archimate"));
-    expect(await screen.findByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate®");
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+      target: { value: "Notes" },
+    });
+    pickNotation("ArchiMate®");
     expect(name).toHaveValue("Half typed");
     expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Notes");
-    // Once the user picks, a later default no longer moves the select.
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Notation" }));
-    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Standard" }));
-    act(() => invalidateDiagramNotation("archimate"));
-    expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("Standard");
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({
       name: "Half typed",
       description: "Notes",
-      data: { notation: "standard" },
+      data: { notation: "archimate" },
     });
   });
 
-  it("starts from the default again when it is reopened", async () => {
-    invalidateDiagramNotation("archimate");
+  it("starts on standard again when it is reopened after ArchiMate was picked", async () => {
     const view = render(
       <MemoryRouter>
         <CreateDiagramDialog open onClose={() => {}} navigateOnCreate={false} />
       </MemoryRouter>,
     );
-    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Notation" }));
-    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Standard" }));
+    await screen.findByRole("combobox", { name: "Notation" });
+    pickNotation("ArchiMate®");
+    expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate®");
     for (const open of [false, true]) {
       view.rerender(
         <MemoryRouter>
@@ -95,13 +91,10 @@ describe("CreateDiagramDialog notation", () => {
         </MemoryRouter>,
       );
     }
-    expect(await screen.findByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate®");
-  });
-
-  it("defaults to standard when the admin default is standard", async () => {
-    invalidateDiagramNotation("standard");
-    renderDialog();
-    const body = await create("Other");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("Standard"),
+    );
+    const body = await create("Again");
     expect(body.data).toEqual({ notation: "standard" });
   });
 });

@@ -3,10 +3,9 @@
  * the create dialogs and the shape builders share. A leaf module — no API
  * client, no hooks — so it stays real in tests that mock `drawio-shapes`.
  *
- * The read rule is `data.notation ?? "standard"`, never the admin default: the
- * default is stamped onto a diagram once, when `CreateDiagramDialog` creates
- * it, so an existing, seeded or MCP-authored diagram never changes meaning
- * because an admin changed a setting.
+ * The read rule is `data.notation ?? "standard"`: a diagram without a stored
+ * notation is standard. The notation is chosen in the New Diagram dialog
+ * (`CreateDiagramDialog`) or changed by the editor's notation actions.
  */
 import {
   ARCHIMATE_ELEMENTS,

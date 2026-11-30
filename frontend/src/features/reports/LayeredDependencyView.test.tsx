@@ -389,7 +389,7 @@ describe("LayeredDependencyView create diagram", () => {
     expect(body.data.cardLabels).toEqual(toCardLabels(getLdvSettings()));
   });
 
-  it("stamps the exported diagram as standard notation, whatever the admin default", async () => {
+  it("stamps the exported diagram as standard notation", async () => {
     mockApi.on("post", "/diagrams", { id: "diag-9" });
     renderView({ canCreateDiagram: true });
     openCreate();

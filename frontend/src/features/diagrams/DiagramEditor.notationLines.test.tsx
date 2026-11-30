@@ -119,7 +119,6 @@ vi.mock("./ExpandMenu", () => ({
 
 import { api } from "@/api/client";
 import { AuthProvider } from "@/hooks/AuthContext";
-import { invalidateDiagramNotation } from "@/hooks/useDiagramNotation";
 import type { User } from "@/types";
 import {
   cardCell,
@@ -213,7 +212,6 @@ beforeEach(() => {
   stored = { xml: "" };
   relations = [];
   relationsFail = false;
-  invalidateDiagramNotation("standard");
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === "/diagrams/d1") return { id: "d1", name: "Landscape", type: "free", data: stored };
     if (path.startsWith("/cards?ids=")) {

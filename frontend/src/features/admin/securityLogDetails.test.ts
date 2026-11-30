@@ -303,8 +303,6 @@ describe("classifyValue", () => {
     expect(classifyValue("serving", "archimate_relationship")).toBe("code");
     expect(classifyValue("not-an-element", "archimate_element")).toBe("text");
     expect(classifyValue("application-component", "other")).toBe("text");
-    expect(classifyValue("archimate", "diagram_notation")).toBe("code");
-    expect(classifyValue("standard", "diagram_notation")).toBe("code");
   });
 
   it("labels a portal's visitor filter items: the filter surface, the subtype filter", () => {

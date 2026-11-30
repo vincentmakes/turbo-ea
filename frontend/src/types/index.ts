@@ -457,7 +457,7 @@ export interface RelationType {
 /**
  * How a diagram draws cards and relation lines: the house style, or ArchiMate
  * shapes and relationship lines. Stored per diagram (`data.notation`, read as
- * `"standard"` when absent); the admin default only seeds new diagrams.
+ * `"standard"` when absent).
  */
 export type DiagramNotation = "standard" | "archimate";
 

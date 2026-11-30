@@ -4121,9 +4121,7 @@ async def test_review_outcomes_roundtrip_with_their_user_by_email(db, tmp_path):
 async def test_archimate_mapping_round_trips(db):
     """A card type's element, a subtype's own element and a relation type's
     relationship + inverse flag are exported and land on the rows the import
-    creates; the default notation setting travels with the settings."""
-    from app.services.workspace_io.secrets import strip_secrets
-
+    creates."""
     user = await create_user(db, email="am@test.com", role="admin")
     await create_card_type(
         db,
@@ -4171,10 +4169,6 @@ async def test_archimate_mapping_round_trips(db):
         await db.execute(select(RelationType).where(RelationType.key == "gadgetFeeds"))
     ).scalar_one()
     assert (rt.archimate_relationship, rt.archimate_inverse) == ("serving", True)
-
-    # The admin default notation is configuration, not instance-local state.
-    general, _ = strip_secrets({"diagramNotation": "archimate"}, {})
-    assert general == {"diagramNotation": "archimate"}
 
 
 async def test_a_bundle_without_archimate_columns_leaves_the_targets_mapping(db):

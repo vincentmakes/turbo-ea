@@ -116,7 +116,6 @@ vi.mock("./ExpandMenu", () => ({
 
 import { api } from "@/api/client";
 import { AuthProvider } from "@/hooks/AuthContext";
-import { invalidateDiagramNotation } from "@/hooks/useDiagramNotation";
 import type { User } from "@/types";
 import * as shapes from "./drawio-shapes";
 import { applyMemory, forgetChildStyles } from "./groupMemory";
@@ -184,7 +183,6 @@ beforeEach(() => {
   MM.noRelationTypes = false;
   MM.loading = false;
   stored = { xml: "" };
-  invalidateDiagramNotation("standard");
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === "/diagrams/d1") return { id: "d1", name: "Landscape", type: "free", data: stored };
     if (path.startsWith("/cards?ids=")) {
@@ -211,8 +209,7 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("DiagramEditor notation", () => {
-  it("reads a diagram without a stored notation as standard, even when the admin default is ArchiMate", async () => {
-    invalidateDiagramNotation("archimate");
+  it("reads a diagram without a stored notation as standard", async () => {
     renderEditor();
     await screen.findByText("Landscape");
     fireEvent.click(screen.getByText("create-app"));

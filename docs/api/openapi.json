@@ -6451,23 +6451,6 @@
         "title": "DiagramGroupsUpdate",
         "type": "object"
       },
-      "DiagramNotationPayload": {
-        "properties": {
-          "notation": {
-            "enum": [
-              "standard",
-              "archimate"
-            ],
-            "title": "Notation",
-            "type": "string"
-          }
-        },
-        "required": [
-          "notation"
-        ],
-        "title": "DiagramNotationPayload",
-        "type": "object"
-      },
       "DiagramPublishRequest": {
         "properties": {
           "access_mode": {
@@ -45120,64 +45103,6 @@
           }
         },
         "summary": "Update Date Format",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/api/v1/settings/diagram-notation": {
-      "get": {
-        "description": "The notation a new diagram starts in: ``\"standard\"`` (the house style,\nthe default) or ``\"archimate\"``. Only the create dialog reads it \u2014 an\nexisting diagram keeps the notation stamped in its own ``data.notation``.\nThe value also rides along on ``GET /settings/bootstrap``; this read is the\nhook's fallback.",
-        "operationId": "get_diagram_notation_api_v1_settings_diagram_notation_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Diagram Notation",
-        "tags": [
-          "settings"
-        ]
-      },
-      "patch": {
-        "description": "Admin endpoint \u2014 set the default notation for new diagrams.\n\nThe one key is merged server-side (``||``), so no other setting is read\nback or rewritten.",
-        "operationId": "update_diagram_notation_api_v1_settings_diagram_notation_patch",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DiagramNotationPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Diagram Notation",
         "tags": [
           "settings"
         ]

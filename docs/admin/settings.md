@@ -4,7 +4,7 @@ The **Settings** page at **Admin → Settings** (`/admin/settings`) is the centr
 
 | Tab | URL | What it controls | Full guide |
 |-----|-----|------------------|------------|
-| **General** | `/admin/settings?tab=general` | Appearance (logo, favicon, currency, date format, default diagram notation, enabled languages, fiscal year), email delivery, **module toggles** (BPM, PPM, GRC, TurboLens, Sponsor button, TurboRPG mode) | This page |
+| **General** | `/admin/settings?tab=general` | Appearance (logo, favicon, currency, date format, enabled languages, fiscal year), email delivery, **module toggles** (BPM, PPM, GRC, TurboLens, Sponsor button, TurboRPG mode) | This page |
 | **Authentication** | `/admin/settings?tab=authentication` | SSO providers, registration, password policy | [Authentication & SSO](sso.md) |
 | **AI** | `/admin/settings?tab=ai` | LLM provider, model, web search backend, per-card-type AI suggestion toggles | [AI Capabilities](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Mass-linking products to endoflife.date entries | [End-of-Life (EOL)](eol.md) |
@@ -54,12 +54,6 @@ Choose how dates are displayed throughout the application. The selected format a
 - `MMM DD, YYYY` (e.g. `Apr 29, 2026`)
 
 Changes take effect immediately for everyone — no reload required.
-
-### Default diagram notation
-
-Choose the notation new diagrams start in: **Standard** (Turbo EA's own coloured cards and arrows, the default) or **ArchiMate** (cards drawn as ArchiMate® 4 shapes and relations as ArchiMate relationships — see [ArchiMate notation](../guide/diagrams.md#archimate-notation)). Pick a value under **Notation for new diagrams** and click **Save**.
-
-This only sets the starting value of the **Notation** select in the New Diagram dialog; whoever creates a diagram can still pick the other one. Existing diagrams keep their own notation — to convert one, use **Apply ArchiMate notation** or **Apply standard notation** in the diagram editor. Changing the setting is recorded in the Security & admin log.
 
 ### Enabled Languages
 

@@ -4,7 +4,7 @@ La pagina **Impostazioni** sotto **Admin → Impostazioni** (`/admin/settings`) 
 
 | Scheda | URL | Cosa controlla | Guida completa |
 |--------|-----|----------------|----------------|
-| **Generale** | `/admin/settings?tab=general` | Aspetto (logo, favicon, valuta, formato data, notazione predefinita dei diagrammi, lingue abilitate, anno fiscale), invio email, **interruttori dei moduli** (BPM, PPM, GRC, TurboLens, Sponsor button, Modalità TurboRPG) | Questa pagina |
+| **Generale** | `/admin/settings?tab=general` | Aspetto (logo, favicon, valuta, formato data, lingue abilitate, anno fiscale), invio email, **interruttori dei moduli** (BPM, PPM, GRC, TurboLens, Sponsor button, Modalità TurboRPG) | Questa pagina |
 | **Autenticazione** | `/admin/settings?tab=authentication` | Provider SSO, registrazione, politica delle password | [Autenticazione & SSO](sso.md) |
 | **IA** | `/admin/settings?tab=ai` | Provider LLM, modello, backend di ricerca web, interruttori di suggerimento IA per tipo di card | [Funzionalità IA](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Collegamento in massa dei prodotti a voci di endoflife.date | [Fine vita (EOL)](eol.md) |
@@ -64,12 +64,6 @@ Attivate/disattivate quali lingue sono disponibili per gli utenti nel selettore 
 Almeno una lingua deve rimanere abilitata in ogni momento.
 
 Una lingua che non è in questo elenco può essere aggiunta come [lingua personalizzata](custom-languages.md): la crei in **Lingue personalizzate**, subito sotto, e ne compili le traduzioni da un file, con il tuo provider IA o tramite un assistente IA.
-
-### Notazione predefinita dei diagrammi {: #default-diagram-notation }
-
-Scegliete la notazione con cui iniziano i nuovi diagrammi: **Standard** (le card colorate e le frecce proprie di Turbo EA, il valore predefinito) oppure **ArchiMate** (card disegnate come forme ArchiMate® 4 e relazioni come relazioni ArchiMate — vedere [Notazione ArchiMate](../guide/diagrams.md#archimate-notation)). Scegliete un valore in **Notazione per i nuovi diagrammi** e fate clic su **Salva**.
-
-Questo imposta solo il valore iniziale del menu **Notazione** nella finestra Nuovo diagramma; chi crea un diagramma può comunque scegliere l'altra. I diagrammi esistenti mantengono la propria notazione: per convertirne uno, usate **Applica la notazione ArchiMate** o **Applica la notazione standard** nell'editor dei diagrammi. La modifica dell'impostazione viene registrata nel registro Sicurezza e amministrazione.
 
 ### Inizio dell'anno fiscale
 

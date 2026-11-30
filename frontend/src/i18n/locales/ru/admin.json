@@ -2781,8 +2781,6 @@
   "securityLog.values.1_1": "1:1",
   "securityLog.values.1_n": "1:n",
   "securityLog.values.n_m": "n:m",
-  "securityLog.values.standard": "Стандартная",
-  "securityLog.values.archimate": "ArchiMate®",
   "securityLog.values.single": "Одиночный",
   "securityLog.values.multi": "Множественный",
   "securityLog.values.snow_to_turbo": "ServiceNow → Turbo EA",
@@ -2921,7 +2919,6 @@
   "securityLog.settings.mcp": "Сервер MCP",
   "securityLog.settings.principles-display": "Отображение принципов",
   "securityLog.settings.lifecycle-phase-help": "Справка по этапам жизненного цикла",
-  "securityLog.settings.diagram-notation": "Нотация диаграмм по умолчанию",
   "securityLog.fields.connection": "Подключение",
   "securityLog.fields.display_fields": "Отображаемые поля",
   "securityLog.values.description": "Описание",
@@ -3256,7 +3253,6 @@
   "securityLog.fields.archimate_element": "Элемент ArchiMate",
   "securityLog.fields.archimate_relationship": "Связь ArchiMate",
   "securityLog.fields.archimate_inverse": "Направление ArchiMate изменено на обратное",
-  "securityLog.fields.diagram_notation": "Нотация диаграмм по умолчанию",
   "securityLog.values.community": "библиотека сообщества",
   "securityLog.values.pack_unreachable": "не удалось скачать пакет",
   "securityLog.values.pack_too_large": "пакет слишком большой",
@@ -3487,12 +3483,5 @@
   "metamodel.archimate.someFailed_one": "Не удалось изменить {{count}} тип:",
   "metamodel.archimate.someFailed_few": "Не удалось изменить {{count}} типа:",
   "metamodel.archimate.someFailed_many": "Не удалось изменить {{count}} типов:",
-  "metamodel.archimate.someFailed_other": "Не удалось изменить {{count}} типа:",
-  "settings.diagramNotation.title": "Нотация диаграмм по умолчанию",
-  "settings.diagramNotation.description": "Нотация, в которой начинается новая диаграмма. Существующие диаграммы сохраняют свою нотацию.",
-  "settings.diagramNotation.label": "Нотация для новых диаграмм",
-  "settings.diagramNotation.standard": "Стандартная",
-  "settings.diagramNotation.archimate": "ArchiMate",
-  "settings.diagramNotation.updated": "Нотация диаграмм по умолчанию обновлена",
-  "settings.diagramNotation.saveFailed": "Не удалось сохранить нотацию диаграмм по умолчанию"
+  "metamodel.archimate.someFailed_other": "Не удалось изменить {{count}} типа:"
 }

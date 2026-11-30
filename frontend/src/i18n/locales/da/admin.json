@@ -2655,8 +2655,6 @@
   "securityLog.values.1_1": "1:1",
   "securityLog.values.1_n": "1:n",
   "securityLog.values.n_m": "n:m",
-  "securityLog.values.standard": "Standard",
-  "securityLog.values.archimate": "ArchiMate®",
   "securityLog.values.single": "Enkelt",
   "securityLog.values.multi": "Flere",
   "securityLog.values.snow_to_turbo": "ServiceNow → Turbo EA",
@@ -2795,7 +2793,6 @@
   "securityLog.settings.mcp": "MCP-server",
   "securityLog.settings.principles-display": "Visning af principper",
   "securityLog.settings.lifecycle-phase-help": "Hjælp til livscyklusfaser",
-  "securityLog.settings.diagram-notation": "Standarddiagramnotation",
   "securityLog.fields.connection": "Forbindelse",
   "securityLog.fields.display_fields": "Viste felter",
   "securityLog.values.description": "Beskrivelse",
@@ -3120,7 +3117,6 @@
   "securityLog.fields.archimate_element": "ArchiMate-element",
   "securityLog.fields.archimate_relationship": "ArchiMate-relation",
   "securityLog.fields.archimate_inverse": "ArchiMate-retning vendt om",
-  "securityLog.fields.diagram_notation": "Standarddiagramnotation",
   "securityLog.values.community": "fællesskabsbiblioteket",
   "securityLog.values.pack_unreachable": "pakken kunne ikke downloades",
   "securityLog.values.pack_too_large": "pakken er for stor",
@@ -3343,12 +3339,5 @@
   "metamodel.archimate.restoreCount_one": "Gendan {{count}} type",
   "metamodel.archimate.restoreCount_other": "Gendan {{count}} typer",
   "metamodel.archimate.someFailed_one": "{{count}} type kunne ikke ændres:",
-  "metamodel.archimate.someFailed_other": "{{count}} typer kunne ikke ændres:",
-  "settings.diagramNotation.title": "Standarddiagramnotation",
-  "settings.diagramNotation.description": "Den notation, et nyt diagram starter i. Eksisterende diagrammer beholder deres egen notation.",
-  "settings.diagramNotation.label": "Notation for nye diagrammer",
-  "settings.diagramNotation.standard": "Standard",
-  "settings.diagramNotation.archimate": "ArchiMate",
-  "settings.diagramNotation.updated": "Standarddiagramnotation opdateret",
-  "settings.diagramNotation.saveFailed": "Standarddiagramnotationen kunne ikke gemmes"
+  "metamodel.archimate.someFailed_other": "{{count}} typer kunne ikke ændres:"
 }

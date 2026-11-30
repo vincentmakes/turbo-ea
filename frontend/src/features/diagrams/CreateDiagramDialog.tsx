@@ -15,7 +15,6 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
-import { useDiagramNotation } from "@/hooks/useDiagramNotation";
 import type { Card, DiagramNotation } from "@/types";
 
 interface Props {
@@ -40,13 +39,10 @@ export default function CreateDiagramDialog({
   const navigate = useNavigate();
   const { types: metamodelTypes } = useMetamodel();
   const typeLabel = useTypeLabel();
-  // The admin's default seeds the select; the choice is stamped onto the new
-  // diagram's `data.notation`, the only place a diagram's notation is read from.
-  // The select follows the default (which may arrive while the dialog is open)
-  // until the user picks one; reopening forgets the pick.
-  const defaultNotation = useDiagramNotation();
-  const [pickedNotation, setPickedNotation] = useState<DiagramNotation | null>(null);
-  const notation = pickedNotation ?? defaultNotation;
+  // A new diagram starts in standard notation unless ArchiMate is picked here;
+  // the choice is stamped onto the diagram's `data.notation`, the only place a
+  // diagram's notation is read from.
+  const [notation, setNotation] = useState<DiagramNotation>("standard");
 
   const [allCards, setAllCards] = useState<Card[]>([]);
   const [name, setName] = useState("");
@@ -60,7 +56,7 @@ export default function CreateDiagramDialog({
       setName("");
       setDescription("");
       setCardIds(initialCardIds ?? []);
-      setPickedNotation(null);
+      setNotation("standard");
     }
   }, [open, initialCardIds]);
 
@@ -135,7 +131,7 @@ export default function CreateDiagramDialog({
           fullWidth
           label={t("gallery.notation.label")}
           value={notation}
-          onChange={(e) => setPickedNotation(e.target.value as DiagramNotation)}
+          onChange={(e) => setNotation(e.target.value as DiagramNotation)}
           helperText={t("gallery.notation.helperText")}
           sx={{ mb: 2 }}
         >

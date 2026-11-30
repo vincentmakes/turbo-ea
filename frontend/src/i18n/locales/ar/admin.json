@@ -2907,8 +2907,6 @@
   "securityLog.values.1_1": "1:1",
   "securityLog.values.1_n": "1:n",
   "securityLog.values.n_m": "n:m",
-  "securityLog.values.standard": "قياسي",
-  "securityLog.values.archimate": "ArchiMate®",
   "securityLog.values.single": "فردي",
   "securityLog.values.multi": "متعدد",
   "securityLog.values.snow_to_turbo": "ServiceNow → Turbo EA",
@@ -3047,7 +3045,6 @@
   "securityLog.settings.mcp": "خادم MCP",
   "securityLog.settings.principles-display": "عرض المبادئ",
   "securityLog.settings.lifecycle-phase-help": "تعليمات مراحل دورة الحياة",
-  "securityLog.settings.diagram-notation": "تدوين المخططات الافتراضي",
   "securityLog.fields.connection": "الاتصال",
   "securityLog.fields.display_fields": "الحقول المعروضة",
   "securityLog.values.description": "الوصف",
@@ -3392,7 +3389,6 @@
   "securityLog.fields.archimate_element": "عنصر ArchiMate",
   "securityLog.fields.archimate_relationship": "علاقة ArchiMate",
   "securityLog.fields.archimate_inverse": "اتجاه ArchiMate معكوس",
-  "securityLog.fields.diagram_notation": "تدوين المخططات الافتراضي",
   "securityLog.values.community": "مكتبة المجتمع",
   "securityLog.values.pack_unreachable": "تعذّر تنزيل الحزمة",
   "securityLog.values.pack_too_large": "الحزمة كبيرة جدًا",
@@ -3631,12 +3627,5 @@
   "metamodel.archimate.someFailed_two": "تعذّر تغيير نوعين ({{count}}):",
   "metamodel.archimate.someFailed_few": "تعذّر تغيير {{count}} أنواع:",
   "metamodel.archimate.someFailed_many": "تعذّر تغيير {{count}} نوعًا:",
-  "metamodel.archimate.someFailed_other": "تعذّر تغيير {{count}} نوع:",
-  "settings.diagramNotation.title": "تدوين المخططات الافتراضي",
-  "settings.diagramNotation.description": "التدوين الذي يبدأ به المخطط الجديد. تحتفظ المخططات الحالية بتدوينها الخاص.",
-  "settings.diagramNotation.label": "التدوين للمخططات الجديدة",
-  "settings.diagramNotation.standard": "قياسي",
-  "settings.diagramNotation.archimate": "ArchiMate",
-  "settings.diagramNotation.updated": "تم تحديث تدوين المخططات الافتراضي",
-  "settings.diagramNotation.saveFailed": "تعذّر حفظ تدوين المخططات الافتراضي"
+  "metamodel.archimate.someFailed_other": "تعذّر تغيير {{count}} نوع:"
 }

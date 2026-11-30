@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import cast, func, literal, or_, select, update
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -410,7 +409,6 @@ async def get_bootstrap(db: AsyncSession = Depends(get_db)):
         "grc_enabled": general.get("grcEnabled", True),
         "sponsor_button_enabled": general.get("sponsorButtonEnabled", True),
         "gamification_enabled": general.get("gamificationEnabled", False),
-        "diagram_notation": _diagram_notation(general),
         "update_check_enabled": general.get("updateCheckEnabled", True),
         "announce_upgrades_enabled": general.get("announceUpgradesEnabled", True),
         "extension_notices_enabled": general.get("extensionNoticesEnabled", True),
@@ -1027,70 +1025,6 @@ async def update_gamification_enabled(
     row.general_settings = general
 
     await _audit_setting(db, user, "gamification-enabled", old, general["gamificationEnabled"])
-    await db.commit()
-    return {"ok": True}
-
-
-DiagramNotation = Literal["standard", "archimate"]
-DEFAULT_DIAGRAM_NOTATION: DiagramNotation = "standard"
-_DIAGRAM_NOTATIONS: frozenset[str] = frozenset({"standard", "archimate"})
-
-
-def _diagram_notation(general: Mapping[str, Any]) -> str:
-    """The stored default notation for new diagrams; ``"standard"`` when unset
-    or when the stored value is not one this release knows."""
-    value = general.get("diagramNotation")
-    return value if value in _DIAGRAM_NOTATIONS else DEFAULT_DIAGRAM_NOTATION
-
-
-class DiagramNotationPayload(BaseModel):
-    notation: DiagramNotation
-
-
-@router.get("/diagram-notation")
-async def get_diagram_notation(
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    """The notation a new diagram starts in: ``"standard"`` (the house style,
-    the default) or ``"archimate"``. Only the create dialog reads it — an
-    existing diagram keeps the notation stamped in its own ``data.notation``.
-    The value also rides along on ``GET /settings/bootstrap``; this read is the
-    hook's fallback."""
-    result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
-    row = result.scalar_one_or_none()
-    general = (row.general_settings if row else None) or {}
-    return {"notation": _diagram_notation(general)}
-
-
-@router.patch("/diagram-notation")
-async def update_diagram_notation(
-    body: DiagramNotationPayload,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    """Admin endpoint — set the default notation for new diagrams.
-
-    The one key is merged server-side (``||``), so no other setting is read
-    back or rewritten."""
-    await PermissionService.require_permission(db, user, "admin.settings")
-
-    row = await _get_or_create_row(db)
-    old = _diagram_notation(row.general_settings or {})
-    await db.execute(
-        update(AppSettings)
-        .where(AppSettings.id == "default")
-        .values(
-            general_settings=func.coalesce(
-                AppSettings.general_settings, cast(literal({}, JSONB), JSONB)
-            ).op("||")(literal({"diagramNotation": body.notation}, JSONB))
-        )
-        .execution_options(synchronize_session=False)
-    )
-    # The row in this session still holds the blob as it was read.
-    db.expire(row, ["general_settings"])
-
-    await _audit_setting(db, user, "diagram-notation", old, body.notation)
     await db.commit()
     return {"ok": True}
 

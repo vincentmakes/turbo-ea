@@ -29,7 +29,6 @@ import { invalidateCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { invalidateGrcEnabled } from "@/hooks/useGrcEnabled";
 import { invalidateSponsorButtonEnabled } from "@/hooks/useSponsorButtonEnabled";
 import { invalidateGamificationEnabled } from "@/hooks/useGamificationEnabled";
-import { invalidateDiagramNotation, toDiagramNotation } from "@/hooks/useDiagramNotation";
 import { invalidatePpmEnabled } from "@/hooks/usePpmEnabled";
 import { invalidateArchiveRetentionDays } from "@/hooks/useArchiveRetentionDays";
 import { invalidateAuditLogRetentionDays } from "@/hooks/useAuditLogRetentionDays";
@@ -61,9 +60,6 @@ type BootstrapResponse = {
   grc_enabled: boolean;
   sponsor_button_enabled: boolean;
   gamification_enabled: boolean;
-  /** The default notation for new diagrams. Absent on a backend older than
-   *  ArchiMate support. */
-  diagram_notation?: string;
   file_uploads_enabled: boolean;
   enabled_locales: string[];
   /** The enabled custom (admin-added) languages. */
@@ -120,11 +116,6 @@ export function primeBootstrap(): Promise<void> {
       invalidateSponsorButtonEnabled(r.sponsor_button_enabled);
       // Off unless the backend says true (an older backend omits the key).
       invalidateGamificationEnabled(r.gamification_enabled === true);
-      // Only prime when the backend sent it, so an older backend leaves the
-      // hook to its own read (which then falls back to the house style).
-      if (typeof r.diagram_notation === "string") {
-        invalidateDiagramNotation(toDiagramNotation(r.diagram_notation));
-      }
       invalidateFileUploadsEnabled(r.file_uploads_enabled);
 
       if (typeof r.archive_retention_days === "number") {

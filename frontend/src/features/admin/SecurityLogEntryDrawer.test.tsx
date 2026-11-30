@@ -593,28 +593,7 @@ describe("SecurityLogEntryDrawer — change items", () => {
   });
 });
 
-describe("SecurityLogEntryDrawer — diagram notation and ArchiMate mapping", () => {
-  it("names the notation setting and its values", () => {
-    renderDrawer(
-      entry({
-        category: "admin",
-        action: "admin.settings.updated",
-        outcome: "success",
-        target_type: "setting",
-        target_id: "diagram-notation",
-        target_label: "diagram-notation",
-        details: { changes: { diagram_notation: { old: "standard", new: "archimate" } } },
-      }),
-    );
-    const table = screen.getByTestId("security-details-diff");
-    expect(within(table).getByText("Standard")).toBeInTheDocument();
-    expect(within(table).getByText("ArchiMate®")).toBeInTheDocument();
-    expect(within(table).queryByText("archimate")).not.toBeInTheDocument();
-    expect(metaValue("securityLog.columns.target").textContent).toBe(
-      "Setting · Default diagram notation",
-    );
-  });
-
+describe("SecurityLogEntryDrawer — ArchiMate mapping", () => {
   it("names ArchiMate elements and relationships by their ArchiMate names", () => {
     renderDrawer(
       entry({

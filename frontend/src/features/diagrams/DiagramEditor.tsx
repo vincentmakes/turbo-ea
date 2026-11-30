@@ -288,8 +288,8 @@ interface DiagramData {
      *  and any published embed match what the author arranged. */
     hideRelationLabels?: boolean;
     /** How cards are drawn: house style or ArchiMate shapes. Read as
-     *  `notation ?? "standard"` (`readDiagramNotation`), never the admin
-     *  default, which is stamped only when a diagram is created. */
+     *  `notation ?? "standard"` (`readDiagramNotation`); chosen in the New
+     *  Diagram dialog or changed by the editor's notation actions. */
     notation?: DiagramNotation;
   };
 }
