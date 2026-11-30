@@ -46,6 +46,25 @@ describe("useMetamodel", () => {
     expect(result.current.relationTypes).toEqual(mockRelTypes);
   });
 
+  it("says when the metamodel could not be loaded, apart from a load that is still running", async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error("boom"));
+    const { useMetamodel } = await import("./useMetamodel");
+    const { result } = renderHook(() => useMetamodel());
+    expect(result.current.loading).toBe(true);
+    expect(result.current.error).toBe(false);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe(true);
+    expect(result.current.types).toEqual([]);
+  });
+
+  it("reports no error for a load that succeeded", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const { useMetamodel } = await import("./useMetamodel");
+    const { result } = renderHook(() => useMetamodel());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe(false);
+  });
+
   it("getType returns matching type", async () => {
     const mockTypes = [
       { key: "Application", label: "Application" },

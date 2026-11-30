@@ -317,6 +317,16 @@ const RELATION_NOTATION_KEYS = new Set([
   NO_LABEL_PART.split("=")[0],
 ]);
 
+/** The notation-owned parts of an edge style that say how it is DRAWN (all of
+ *  {@link RELATION_NOTATION_KEYS} but the verb's `noLabel`), for comparison. */
+function lineDrawingOf(style: string): string {
+  const parts = style.split(";").filter(Boolean);
+  return [...RELATION_NOTATION_KEYS]
+    .filter((k) => k !== NO_LABEL_PART.split("=")[0])
+    .map((k) => `${k}=${readStylePart(parts, k) ?? ""}`)
+    .join(";");
+}
+
 function partKey(part: string): string {
   const i = part.indexOf("=");
   return i < 0 ? part : part.slice(0, i);
@@ -4888,7 +4898,9 @@ export interface NotationApplyResult {
   unchanged: number;
   /** Card cells left alone on purpose: containers, unlinked stubs, user shapes. */
   skipped: number;
-  /** Relation edges restyled through `opts.edgeStyle` (0 until it is given). */
+  /** Relation edges whose line was redrawn through `opts.edgeStyle` — markers,
+   *  dashes, opacity or ArchiMate stamp; a verb shown or hidden alone does not
+   *  count (0 until it is given). */
   edges: number;
 }
 
@@ -4948,7 +4960,8 @@ export function applyDiagramNotation(
           const next = opts.edgeStyle({ cell, style: styleStr });
           if (next != null && next !== styleStr) {
             model.setStyle(cell, next);
-            result.edges += 1;
+            // Only a redrawn line counts; showing or hiding its verb does not.
+            if (lineDrawingOf(next) !== lineDrawingOf(styleStr)) result.edges += 1;
           }
         }
         continue;

@@ -38,8 +38,15 @@ const { TYPES } = vi.hoisted(() => ({
     { key: "Provider", label: "Provider", icon: "store", color: "#666666", sort_order: 3, fields_schema: [] },
   ],
 }));
+/** The metamodel hook's state; a test can hold it loading or failed. */
+const { MM } = vi.hoisted(() => ({ MM: { loading: false, error: false } }));
 vi.mock("@/hooks/useMetamodel", () => ({
-  useMetamodel: () => ({ types: TYPES, relationTypes: [], loading: false }),
+  useMetamodel: () => ({
+    types: MM.loading || MM.error ? [] : TYPES,
+    relationTypes: [],
+    loading: MM.loading,
+    error: MM.error,
+  }),
 }));
 
 vi.mock("./drawio-shapes", async (importOriginal) => {
@@ -131,16 +138,20 @@ const SCAN = {
 
 let stored: Record<string, unknown> = {};
 
-function renderEditor() {
-  return render(
+function editorTreeForRerender() {
+  return (
     <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
       <AuthProvider user={admin} refreshUser={async () => {}}>
         <Routes>
           <Route path="/diagrams/:id/edit" element={<DiagramEditor />} />
         </Routes>
       </AuthProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderEditor() {
+  return render(editorTreeForRerender());
 }
 
 function post(msg: Record<string, unknown>) {
@@ -164,6 +175,8 @@ async function openMoreMenu() {
 }
 
 beforeEach(() => {
+  MM.loading = false;
+  MM.error = false;
   stored = { xml: "" };
   invalidateDiagramNotation("standard");
   vi.mocked(api.get).mockImplementation(async (path: string) => {
@@ -399,7 +412,7 @@ describe("DiagramEditor notation", () => {
       expect(icons).toHaveTextContent("the element shape says what each card is");
       await waitFor(() => expect(document.activeElement).toBe(update));
       const labels = items(menu).at(-1)!;
-      expect(labels).toHaveTextContent("applies to relations without an ArchiMate mapping");
+      expect(labels).toHaveTextContent("applies to the lines that are not drawn as ArchiMate relationships");
       fireEvent.keyDown(update, { key: "Enter" });
       expect(await screen.findByRole("dialog")).toHaveTextContent("Update ArchiMate shapes and lines?");
     });
@@ -411,6 +424,59 @@ describe("DiagramEditor notation", () => {
     const menu = await openMoreMenu();
     expect(within(menu).getByText("Apply card-type icons").closest("li")).not.toHaveAttribute("aria-disabled");
     expect(within(menu).getByText("Apply ArchiMate notation")).toBeInTheDocument();
+  });
+});
+
+describe("DiagramEditor notation actions need the metamodel", () => {
+  const item = (menu: HTMLElement, text: string) => within(menu).getByText(text).closest("li")!;
+
+  it.each([
+    ["while it is loading", { loading: true, error: false }, "Available once the card and relation types have loaded."],
+    ["after it failed to load", { loading: false, error: true }, "The card and relation types could not be loaded. Reload the page to try again."],
+  ])("disables every notation entry %s and says why", async (_when, state, reason) => {
+    for (const notation of ["standard", "archimate"]) {
+      Object.assign(MM, state);
+      stored = { xml: "", notation };
+      const view = renderEditor();
+      await screen.findByText("Landscape");
+      const menu = await openMoreMenu();
+      const entries =
+        notation === "archimate"
+          ? ["Update ArchiMate shapes and lines", "Apply standard notation"]
+          : ["Apply ArchiMate notation"];
+      for (const text of entries) {
+        expect(item(menu, text)).toHaveAttribute("aria-disabled", "true");
+        expect(item(menu, text)).toHaveTextContent(reason);
+      }
+      for (const child of Array.from(menu.children)) expect(child.tagName).toBe("LI");
+      view.unmount();
+    }
+  });
+
+  it("enables them once it has loaded", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    const menu = await openMoreMenu();
+    for (const text of ["Update ArchiMate shapes and lines", "Apply standard notation"]) {
+      expect(item(menu, text)).not.toHaveAttribute("aria-disabled");
+    }
+  });
+
+  it("refuses to redraw anything when the metamodel is gone by the time the user confirms", async () => {
+    stored = { xml: "", notation: "archimate" };
+    const view = renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Update ArchiMate shapes and lines"));
+    const dialog = await screen.findByRole("dialog");
+    MM.loading = true;
+    view.rerender(editorTreeForRerender());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Update" }));
+    expect(
+      await screen.findByText("The card and relation types are not loaded. Nothing was changed."),
+    ).toBeInTheDocument();
+    expect(shapes.applyDiagramNotation).not.toHaveBeenCalled();
+    expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
   });
 });
 

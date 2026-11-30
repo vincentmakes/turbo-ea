@@ -26,7 +26,7 @@ renamed/moved, changed, each in input order.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Hashable, Iterable, Mapping
 from typing import Any
 
 AUDIT_ITEM_KINDS: frozenset[str] = frozenset(
@@ -200,13 +200,14 @@ def _label_of(entry: Mapping[str, Any], key: str = "key", label: str = "label") 
 
 def _index(entries: Iterable[Any], key: str) -> dict[Any, dict]:
     """``{key: entry}`` in input order; the first entry wins a duplicate key and
-    an entry that is not a mapping or carries no key is skipped."""
+    an entry that is not a mapping, carries no key, or whose key cannot index
+    it (a list a workspace bundle carried is not hashable) is skipped."""
     out: dict[Any, dict] = {}
     for entry in entries:
         if not isinstance(entry, Mapping):
             continue
         k = entry.get(key)
-        if k is None or k in out:
+        if k is None or not isinstance(k, Hashable) or k in out:
             continue
         out[k] = dict(entry)
     return out

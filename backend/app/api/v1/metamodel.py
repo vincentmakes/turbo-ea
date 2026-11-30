@@ -181,10 +181,12 @@ def _optional_relations_changed(before: object, after: object) -> bool:
     """Did any subtype's ``optional_relations`` move? Gates the label query."""
 
     def by_key(subtypes: object) -> dict:
+        # A key that is not a string (one a workspace bundle carried) names no
+        # subtype the UI can edit, and a list one is not even hashable.
         return {
-            st.get("key"): st.get("optional_relations") or []
+            st["key"]: st.get("optional_relations") or []
             for st in (subtypes if isinstance(subtypes, list) else [])
-            if isinstance(st, dict)
+            if isinstance(st, dict) and isinstance(st.get("key"), str)
         }
 
     return by_key(before) != by_key(after)

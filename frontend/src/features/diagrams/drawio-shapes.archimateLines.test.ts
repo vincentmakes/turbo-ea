@@ -439,6 +439,19 @@ describe("applyDiagramNotation with restyleRelationEdge as the edge seam", () =>
       });
   const look = () => ({ color: "#0f7eb5" });
 
+  it("counts a line only when it was redrawn, not when only its verb was shown or hidden", () => {
+    const f = canvas();
+    const before = f.cells.synced.style;
+    const result = applyDiagramNotation(f.iframe, "archimate", look, {
+      edgeStyle: ({ cell, style }) =>
+        cell.id === "synced" ? withRelationLabelHidden(style, true) : seam(true)({ cell, style }),
+    });
+    // The verb change is applied …
+    expect(f.cells.synced.style).toBe(withRelationLabelHidden(before, true));
+    // … but only the pending line, actually redrawn, is counted.
+    expect(result.edges).toBe(1);
+  });
+
   it("converts relation edges only, in one model update, and counts them", () => {
     const f = canvas();
     let changes = 0;

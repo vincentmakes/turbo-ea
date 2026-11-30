@@ -416,7 +416,7 @@ describe("relation verbs in ArchiMate notation", () => {
     expect(item).not.toHaveAttribute("aria-disabled");
     // Explained inside the item, not by a tooltip wrapped around it (keyboard focus).
     expect(item).toHaveTextContent(
-      "In ArchiMate notation this applies to relations without an ArchiMate mapping",
+      "In ArchiMate notation this applies to the lines that are not drawn as ArchiMate relationships",
     );
     fireEvent.click(item);
     // One bulk pass, decided per edge from how it is drawn.

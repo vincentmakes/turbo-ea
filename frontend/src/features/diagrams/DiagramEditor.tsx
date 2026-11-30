@@ -729,7 +729,17 @@ export default function DiagramEditor() {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   // Metamodel
-  const { types: fsTypes, relationTypes } = useMetamodel();
+  const {
+    types: fsTypes,
+    relationTypes,
+    loading: metamodelLoading,
+    error: metamodelError,
+  } = useMetamodel();
+  // The notation actions redraw from the card and relation types: without them
+  // every card would read as unmapped and turn into a standard box.
+  const metamodelReady = !metamodelLoading && !metamodelError;
+  const metamodelReadyRef = useRef(metamodelReady);
+  metamodelReadyRef.current = metamodelReady;
   const typeLabel = useTypeLabel();
   const fieldLabel = useFieldLabel();
   const optionLabel = useOptionLabel();
@@ -3462,6 +3472,12 @@ export default function DiagramEditor() {
   const [moreMenuAnchor, setMoreMenuAnchor] = useState<null | HTMLElement>(
     null,
   );
+  /** Why the notation actions are unavailable, shown under each entry. */
+  const notationBlockedReason = metamodelError
+    ? t("editor.notation.metamodelFailed")
+    : metamodelLoading
+      ? t("editor.notation.needsMetamodel")
+      : undefined;
 
   /** Show / hide the relation verb on every relation edge. Display-only — the
    *  label value stays on the cell, so this is reversible and costs no data.
@@ -3515,6 +3531,10 @@ export default function DiagramEditor() {
       setNotationConfirm(null);
       const frame = iframeRef.current;
       if (!frame) return;
+      if (!metamodelReadyRef.current) {
+        setSnackMsg(t("editor.notation.metamodelMissing"));
+        return;
+      }
       const snapshot = collectCanvasCards();
       const syncedEdges = scanSyncedRelationEdges(frame);
       const ids = Array.from(
@@ -3546,6 +3566,10 @@ export default function DiagramEditor() {
         }
       }
       if (iframeRef.current !== frame) return;
+      if (!metamodelReadyRef.current) {
+        setSnackMsg(t("editor.notation.metamodelMissing"));
+        return;
+      }
       const from = notationRef.current;
       const reapplied = target === from;
       // Unknown type: assume it may carry a flow, so a lone arrowhead stays ambiguous.
@@ -3845,6 +3869,7 @@ export default function DiagramEditor() {
               current mapping, after an admin changed it or a colour. */}
           {notation === "archimate" && (
             <MenuItem
+              disabled={!metamodelReady}
               onClick={() => {
                 setMoreMenuAnchor(null);
                 setNotationConfirm("archimate");
@@ -3853,10 +3878,15 @@ export default function DiagramEditor() {
               <ListItemIcon>
                 <MaterialSymbol icon="sync" size={20} />
               </ListItemIcon>
-              <ListItemText>{t("editor.notation.updateArchimate")}</ListItemText>
+              <ListItemText
+                primary={t("editor.notation.updateArchimate")}
+                secondary={notationBlockedReason}
+                slotProps={{ secondary: { sx: MENU_HINT_SX } }}
+              />
             </MenuItem>
           )}
           <MenuItem
+            disabled={!metamodelReady}
             onClick={() => {
               setMoreMenuAnchor(null);
               setNotationConfirm(notation === "archimate" ? "standard" : "archimate");
@@ -3865,11 +3895,15 @@ export default function DiagramEditor() {
             <ListItemIcon>
               <MaterialSymbol icon="schema" size={20} />
             </ListItemIcon>
-            <ListItemText>
-              {notation === "archimate"
-                ? t("editor.notation.applyStandard")
-                : t("editor.notation.applyArchimate")}
-            </ListItemText>
+            <ListItemText
+              primary={
+                notation === "archimate"
+                  ? t("editor.notation.applyStandard")
+                  : t("editor.notation.applyArchimate")
+              }
+              secondary={notationBlockedReason}
+              slotProps={{ secondary: { sx: MENU_HINT_SX } }}
+            />
           </MenuItem>
           {/* In ArchiMate notation the control still governs the relations
               without a mapping; a mapped relation never shows its verb. */}

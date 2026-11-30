@@ -125,6 +125,20 @@ def test_keyed_list_no_change_is_empty():
     assert keyed_list_items(subtypes, copy.deepcopy(subtypes), noun="subtype") == []
 
 
+def test_keyed_list_skips_an_entry_whose_key_cannot_index_it():
+    # A list key (a workspace bundle can carry one) is not hashable.
+    odd = {"key": ["x"], "label": "Listed"}
+    good = {"key": "saas", "label": "SaaS"}
+    assert keyed_list_items([odd, good], [odd, good], noun="subtype") == []
+    assert keyed_list_items([odd], [odd, good], noun="subtype") == [
+        {"kind": "subtype.added", "label": "SaaS"}
+    ]
+    # Hashable keys behave as before, an int included.
+    assert keyed_list_items([], [{"key": 7, "label": "Seven"}], noun="subtype") == [
+        {"kind": "subtype.added", "label": "Seven"}
+    ]
+
+
 def test_keyed_list_malformed_input_reads_as_empty():
     assert keyed_list_items(None, "nope", noun="subtype") == []
     assert keyed_list_items(

@@ -35,6 +35,8 @@ export function useMetamodel() {
   const [types, setTypes] = useState<CardType[]>(_cache?.types || []);
   const [relationTypes, setRelationTypes] = useState<RelationType[]>(_cache?.relationTypes || []);
   const [loading, setLoading] = useState(!_cache);
+  // The fetch failed: empty lists then mean "unknown", not "none configured".
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,6 +52,9 @@ export function useMetamodel() {
     // render would otherwise never be filled.
     _fetchOnce()
       .then(sub)
+      .catch(() => {
+        if (!cancelled) setError(true);
+      })
       .finally(() => setLoading(false));
     return () => {
       cancelled = true;
@@ -64,7 +69,7 @@ export function useMetamodel() {
       (r) => r.source_type_key === typeKey || r.target_type_key === typeKey,
     );
 
-  return { types, relationTypes, loading, getType, getRelationsForType, invalidateCache };
+  return { types, relationTypes, loading, error, getType, getRelationsForType, invalidateCache };
 }
 
 /**
