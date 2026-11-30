@@ -3609,6 +3609,26 @@ async def get_diagram(diagram_id: str) -> str:
     return _fmt(data)
 
 
+# Keys of a diagram's stored `data` that `update_diagram` never sends back:
+# `xml` is the one being replaced, and `card_refs` is derived from it — the
+# backend re-extracts it on every PATCH.
+_DIAGRAM_DATA_REPLACED_KEYS = frozenset({"xml", "card_refs"})
+
+
+def _diagram_data_without_xml(stored_data: object) -> dict:
+    """The stored diagram ``data`` an XML update must carry over unchanged.
+
+    ``thumbnail`` is kept on purpose, although it pictures the drawing before
+    this update: the MCP server cannot render a new one, and the web editor
+    keeps the stored thumbnail too whenever it saves without a fresh export
+    (`saveDiagram(msg.xml)` on exit). The next save in the editor replaces it;
+    dropping it instead would blank the gallery tile until then.
+    """
+    if not isinstance(stored_data, dict):
+        return {}
+    return {k: v for k, v in stored_data.items() if k not in _DIAGRAM_DATA_REPLACED_KEYS}
+
+
 @mcp.tool(annotations=_WRITE_DESTRUCTIVE_ANNOT)
 async def update_diagram(
     diagram_id: str,
@@ -3619,7 +3639,8 @@ async def update_diagram(
     dry_run: bool = True,
 ) -> str:
     """Update an existing diagram. Only fields with non-empty values
-    are sent; ``drawio_xml`` replaces the canvas verbatim.
+    are sent; ``drawio_xml`` replaces the canvas verbatim and keeps the
+    diagram's other settings (view, card labels, notation, thumbnail).
 
     Args:
         diagram_id: Diagram UUID.
@@ -3638,8 +3659,21 @@ async def update_diagram(
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
     payload: dict = {}
+    kept_data_keys: list[str] = []
     if drawio_xml:
-        payload["data"] = {"xml": drawio_xml}
+        # `PATCH /diagrams/{id}` stores `data` whole, so sending `{"xml": …}`
+        # alone deleted every other setting the diagram carries (`view`,
+        # `cardLabels`, `hideRelationLabels`, `notation`, `thumbnail`). Read
+        # the stored `data` first and replace only the XML, as the web editor
+        # does (`saveDiagram` spreads `diagram.data` before setting `xml`).
+        try:
+            stored = await TurboEAClient(token).get(f"/diagrams/{diagram_id}")
+        except httpx.HTTPStatusError as exc:
+            return _fmt({"error": "diagram_unavailable", "diagram_id": diagram_id, **_refusal(exc)})
+        stored_data = stored.get("data") if isinstance(stored, dict) else None
+        merged = _diagram_data_without_xml(stored_data)
+        kept_data_keys = sorted(merged)
+        payload["data"] = {**merged, "xml": drawio_xml}
     if name:
         payload["name"] = name
     if description:
@@ -3661,15 +3695,19 @@ async def update_diagram(
             if (ignored := _backend_ignored_dry_run(data, batch)) is not None:
                 return ignored
             batch.summary = {"diagram_id": diagram_id, "status": "previewed"}
+            # The kept keys are named, not echoed: a thumbnail is a whole SVG.
+            shown = {**payload, "data": {"xml": drawio_xml}} if drawio_xml else payload
             preview: dict = {
                 "dry_run": True,
                 "diagram_id": diagram_id,
-                "would_update": payload,
+                "would_update": shown,
                 "verified": data,
                 **_preview_fields(batch),
             }
             if drawio_xml:
                 preview["new_card_refs"] = _DRAWIO_CARD_ID_RE.findall(drawio_xml)
+            if kept_data_keys:
+                preview["kept_data_keys"] = kept_data_keys
             return _fmt(preview)
         if isinstance(data, dict):
             data["batch_id"] = batch.batch_id
