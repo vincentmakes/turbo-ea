@@ -12,6 +12,7 @@ import { ICON_PATHS } from "./iconPaths";
 import { contrastRatio, isHexColor, readableTextColor, tint } from "@/lib/color";
 import {
   ARCHIMATE_SHAPE_PREFIX,
+  isArchimateRelationship,
   relationshipLineStyle,
   type ArchimateRelationshipId,
 } from "@/lib/archimate";
@@ -74,6 +75,20 @@ const LOGO_STAMP_KEY = "turboLogo";
  *  relation verb is still needed by the sync side-table and by anyone who
  *  turns the labels back on. */
 const NO_LABEL_PART = "noLabel=1";
+
+/**
+ * Stamped onto a relation edge drawn as an ArchiMate relationship, recording
+ * HOW it is drawn: `turboArchimate=<relationship id>` and, when the relation
+ * type runs against that relationship, `turboArchimateInverse=1`. Written only
+ * by {@link relationEdgeStyle} with its `archimate` input, so a standard line
+ * carries neither. Same family as {@link BASE_FILL_KEY} / {@link LOGO_STAMP_KEY}:
+ * a plain style part (DrawIO ignores keys it does not know) that travels with
+ * the markers it describes. Read by {@link readEdgeArchimate}: "is this line an
+ * ArchiMate line, and which" is answered by the stamp, never by the relation
+ * type's current mapping, which an admin may have changed since it was drawn.
+ */
+const ARCHIMATE_STAMP_KEY = "turboArchimate";
+const ARCHIMATE_INVERSE_STAMP_KEY = "turboArchimateInverse";
 
 /**
  * The one colour every Turbo EA relation edge is drawn in.
@@ -260,8 +275,25 @@ export function relationEdgeStyle(opts: RelationEdgeStyleOptions = {}): string {
     anchor(opts.exit, "exit") +
     anchor(opts.entry, "entry") +
     (line ? line.dash : opts.pending ? "dashed=1;dashPattern=5 3;" : "") +
+    (opts.archimate
+      ? `${ARCHIMATE_STAMP_KEY}=${opts.archimate.relationship};` +
+        (opts.archimate.inverse ? `${ARCHIMATE_INVERSE_STAMP_KEY}=1;` : "")
+      : "") +
     (opts.hideLabel ? `${NO_LABEL_PART};` : "")
   );
+}
+
+/**
+ * How a relation edge is drawn, from its own stamp: the ArchiMate relationship
+ * (and inverse flag) it was drawn as, or undefined for a standard line.
+ */
+export function readEdgeArchimate(style: string): RelationEdgeArchimate | undefined {
+  const parts = String(style ?? "").split(";").filter(Boolean);
+  const relationship = readStylePart(parts, ARCHIMATE_STAMP_KEY);
+  if (!relationship || !isArchimateRelationship(relationship)) return undefined;
+  return readStylePart(parts, ARCHIMATE_INVERSE_STAMP_KEY) === "1"
+    ? { relationship, inverse: true }
+    : { relationship };
 }
 
 /**
@@ -280,6 +312,8 @@ const RELATION_NOTATION_KEYS = new Set([
   "dashed",
   "dashPattern",
   "opacity",
+  ARCHIMATE_STAMP_KEY,
+  ARCHIMATE_INVERSE_STAMP_KEY,
   NO_LABEL_PART.split("=")[0],
 ]);
 
@@ -342,10 +376,11 @@ const FLOW_CANDIDATES: Array<RelationFlowDirection | undefined> = [
 
 /** What {@link edgeDirectionFromMarkers} reads an edge against. */
 export interface EdgeMarkerReading {
-  /** How the edge is drawn now: its relation type's ArchiMate relationship on
-   *  an ArchiMate diagram, undefined for the standard arrow. */
+  /** How the edge is drawn now — its own stamp ({@link readEdgeArchimate}),
+   *  undefined for the standard arrow. Never the relation type's current
+   *  mapping, which may have changed since the line was drawn. */
   drawnAs?: RelationEdgeArchimate;
-  /** How it is about to be drawn (same meaning). */
+  /** How it is about to be drawn: the current mapping, or undefined. */
   next?: RelationEdgeArchimate;
   /** The edge's own `flowDirection` stamp, when it has one. */
   flow?: RelationFlowDirection;
@@ -3409,7 +3444,8 @@ export function convertShapeToPendingCard(
  * not lose it. An ArchiMate stencil's fill is the layer's pale library fill (or
  * `none` for Grouping), which says nothing about the card and puts white text
  * on a pale header or no header at all, so a stencil card takes its card type's
- * own colour from `colorForType` — the colour the roll-up container takes. A
+ * own colour from `colorForType` — the colour the roll-up container takes. An
+ * ArchiMate library shape that is not a card keeps a fill of its own. A
  * fill that is not a `#rrggbb` colour is never used: `darken` cannot shade it.
  */
 function containerFill(
@@ -3419,9 +3455,11 @@ function containerFill(
   fallback: string,
 ): string {
   const own = /fillColor=([^;]+)/.exec(style)?.[1];
-  if (own && isHexColor(own) && !isArchimateStyle(style)) return own;
   const value = cell.value as { getAttribute?: (name: string) => string | null } | null;
   const cardType = value?.getAttribute ? value.getAttribute("cardType") : null;
+  // Only a CARD drawn as a stencil has a fill that is not its own (the layer's);
+  // a library shape the user coloured keeps that colour.
+  if (own && isHexColor(own) && !(cardType && isArchimateStyle(style))) return own;
   const typeColor = cardType && colorForType ? colorForType(cardType) : undefined;
   return isHexColor(typeColor) ? typeColor : fallback;
 }
@@ -4641,14 +4679,15 @@ export function applyViewToGraph(
  *
  * Scoped deliberately to edges carrying a `relationType`: a plain annotation
  * edge that the architect labelled by hand is theirs, not ours, and keeps its
- * text. `hidden` may be decided per edge from its relation type — on an
- * ArchiMate-notation diagram a mapped relation's verb stays hidden whatever the
- * diagram's choice (`relationLabelHidden`). Returns how many edges actually
- * changed.
+ * text. `hidden` may be decided per edge from its relation type and its current
+ * style — on an ArchiMate-notation diagram a line drawn as an ArchiMate
+ * relationship (its {@link readEdgeArchimate} stamp) keeps its verb hidden
+ * whatever the diagram's choice (`relationLabelHidden`). Returns how many edges
+ * actually changed.
  */
 export function setRelationLabelsHidden(
   iframe: HTMLIFrameElement,
-  hidden: boolean | ((relationType: string) => boolean),
+  hidden: boolean | ((relationType: string, style: string) => boolean),
 ): number {
   const ctx = getMxGraph(iframe);
   if (!ctx) return 0;
@@ -4665,9 +4704,9 @@ export function setRelationLabelsHidden(
       if (!cell.value?.getAttribute) continue;
       const relationType = cell.value.getAttribute("relationType");
       if (!relationType) continue;
-      const want = typeof hidden === "function" ? hidden(relationType) : hidden;
-
       const styleStr = (model.getStyle(cell) || "") as string;
+      const want = typeof hidden === "function" ? hidden(relationType, styleStr) : hidden;
+
       const parts = styleStr.split(";").filter(Boolean);
       const isHidden = parts.includes(NO_LABEL_PART);
       // Already in the requested state — leave the style byte-identical rather

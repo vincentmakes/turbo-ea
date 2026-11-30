@@ -103,6 +103,15 @@ def test_validate_subtypes_refuses_a_mapped_subtype_whose_key_is_not_a_string():
     validate_subtypes([{"key": ["x"]}])
 
 
+def test_validate_subtypes_lets_an_unchanged_stored_entry_with_an_odd_key_through():
+    # Arrived another way (a workspace bundle): re-sending it unchanged is fine.
+    for key in (["x"], 7):
+        stored = [{"key": key, "archimate_element": "goal"}]
+        validate_subtypes([{"key": key, "archimate_element": "goal"}], stored)
+        with pytest.raises(ArchimateMappingError, match="subtype key"):
+            validate_subtypes([{"key": key, "archimate_element": "node"}], stored)
+
+
 def test_validate_subtypes_accepts_a_stored_value_resent_unchanged():
     stored = [{"key": "a", "archimate_element": "old"}, {"key": "b"}]
     validate_subtypes([{"key": "a", "archimate_element": "old"}], stored)

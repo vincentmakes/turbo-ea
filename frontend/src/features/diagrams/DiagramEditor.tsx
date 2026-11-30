@@ -100,6 +100,7 @@ import {
   readCardName,
   readFlowDirection,
   restyleRelationEdge,
+  readEdgeArchimate,
   edgeDirectionFromMarkers,
   withRelationLabelHidden,
 } from "./drawio-shapes";
@@ -242,6 +243,20 @@ function buildDrawioUrlParams(libs: string): string {
 
 const EMPTY_DIAGRAM =
   '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+
+/**
+ * Is a relation line's verb hidden? The diagram's own choice, or always for a
+ * line DRAWN as an ArchiMate relationship (its stamp, `readEdgeArchimate`) on an
+ * ArchiMate diagram. Decided from how the line is drawn, never from its relation
+ * type's current mapping: a mapping changed since, or a line the notation action
+ * left as it was, would otherwise lose (or keep) its verb wrongly.
+ */
+function verbHiddenAsDrawn(diagramHides: boolean, notation: DiagramNotation, style: string): boolean {
+  return relationLabelHidden(
+    diagramHides,
+    notation === "archimate" && readEdgeArchimate(style) !== undefined,
+  );
+}
 
 /** A More-menu item's explanation under its label: wraps (a MenuItem does not). */
 const MENU_HINT_SX = { whiteSpace: "normal", maxWidth: 320 } as const;
@@ -3456,9 +3471,10 @@ export default function DiagramEditor() {
     const frame = iframeRef.current;
     if (!frame) return;
     const next = !hideRelationLabelsRef.current;
-    // Per edge: on an ArchiMate diagram a mapped relation's verb stays hidden.
-    const touched = setRelationLabelsHidden(frame, (type) =>
-      relationLabelHidden(next, edgeArchimate(type) !== undefined),
+    // Per edge: on an ArchiMate diagram a line drawn as ArchiMate keeps its verb hidden.
+    const notationNow = notationRef.current;
+    const touched = setRelationLabelsHidden(frame, (_type, style) =>
+      verbHiddenAsDrawn(next, notationNow, style),
     );
     setHideRelationLabels(next);
     setSnackMsg(
@@ -3466,7 +3482,7 @@ export default function DiagramEditor() {
         ? t("editor.toolbar.relationLabelsHidden", { count: touched })
         : t("editor.toolbar.relationLabelsShown", { count: touched }),
     );
-  }, [t, edgeArchimate]);
+  }, [t]);
 
   /** Upgrade cards already on the canvas with their card-type icon. Lets users
    *  add icons to diagrams created before the icon feature existed. */
@@ -3537,7 +3553,7 @@ export default function DiagramEditor() {
         const rt = relTypesRef.current.find((x) => x.key === key);
         return !rt || (rt.attributes_schema ?? []).some((f) => f.key === "flowDirection");
       };
-      const { converted } = applyDiagramNotation(
+      const { converted, edges } = applyDiagramNotation(
         frame,
         target,
         ({ cardId, cardType }) => lookForType(cardType, subtypeById.get(cardId), target),
@@ -3548,14 +3564,16 @@ export default function DiagramEditor() {
             const value = cell.value;
             const type = value.getAttribute("relationType");
             const pending = value.getAttribute("pending") === "1";
-            const hideLabel = labelsHiddenFor(type, target);
+            const hides = hideRelationLabelsRef.current;
+            // How the line is drawn NOW is its own stamp, never the live
+            // mapping (an admin may have changed it since); how it is to be
+            // drawn is the mapping.
+            const drawnAs = readEdgeArchimate(style);
             const archimate = edgeArchimate(type, target);
-            // To ArchiMate, a relation type with no relationship keeps its line
-            // exactly as drawn (hand-set markers included): only the verb
-            // follows the per-edge rule.
-            if (from === "standard" && target === "archimate" && !archimate) {
-              return withRelationLabelHidden(style, hideLabel);
-            }
+            // A standard line staying standard (no relationship to draw it as)
+            // is the user's line: markers, dashes and all are left as they are,
+            // in every direction of the action; only the verb follows the rule.
+            if (!archimate && !drawnAs) return withRelationLabelHidden(style, hides);
             const flow = readFlowDirection(value.getAttribute("flowDirection"));
             // A pending edge says itself which way it runs (the picker stamps
             // both), a synced one is read against its relation, and a
@@ -3567,18 +3585,24 @@ export default function DiagramEditor() {
                 (value.getAttribute("reversed") === "1" ? true : undefined));
             // Anything else — a Dependencies-report export, an expansion whose
             // relation is gone — is read from the arrowheads it shows now, or
-            // left alone when they cannot say.
+            // left alone when they cannot say; then its verb follows how it is
+            // still drawn, on the diagram's new notation.
             const direction =
               incoming !== undefined
                 ? { incoming, flow }
                 : edgeDirectionFromMarkers(style, {
-                    drawnAs: edgeArchimate(type, from),
+                    drawnAs,
                     next: archimate,
                     flow,
                     typeHasFlow: relationTypeHasFlow(type),
                   });
-            if (!direction) return null;
-            return restyleRelationEdge(style, { ...direction, pending, hideLabel, archimate });
+            if (!direction) return withRelationLabelHidden(style, verbHiddenAsDrawn(hides, target, style));
+            return restyleRelationEdge(style, {
+              ...direction,
+              pending,
+              hideLabel: relationLabelHidden(hides, archimate !== undefined),
+              archimate,
+            });
           },
         },
       );
@@ -3592,41 +3616,35 @@ export default function DiagramEditor() {
       // The notation rides in `data`, not the XML: tell DrawIO the diagram has
       // unsaved changes even when no cell needed redrawing.
       postToDrawIO({ action: "status", modified: true });
+      const counts = { cards: converted, lines: edges };
       setSnackMsg(
         target === "archimate"
           ? reapplied
-            ? t("editor.notation.updatedArchimate", { count: converted })
-            : t("editor.notation.appliedArchimate", { count: converted })
-          : t("editor.notation.appliedStandard", { count: converted }),
+            ? t("editor.notation.updatedArchimate", counts)
+            : t("editor.notation.appliedArchimate", counts)
+          : t("editor.notation.appliedStandard", counts),
       );
       // Logos and view colours follow the new shapes (a stencil cell takes no logo).
       applyViewRef.current();
     },
-    [collectCanvasCards, lookForType, edgeArchimate, labelsHiddenFor, postToDrawIO, t],
+    [collectCanvasCards, lookForType, edgeArchimate, postToDrawIO, t],
   );
 
-  /* Self-heal the relation verbs once per load: the setting normally rides in
-     the saved cell styles, but re-asserting it keeps the stored flag and the
-     canvas in step if they ever diverge (a no-op when they agree — the helper
-     skips cells in the right state). A diagram that hides its verbs hides
-     every one, which needs no metamodel. An ArchiMate diagram that shows them
-     decides per edge from the relation types, so it waits for them: read
-     before they arrive (or when their fetch failed) every type looks
-     unmapped, and the pass would strip `noLabel` from every mapped line. */
-  const labelsHealedRef = useRef(false);
+  /* Self-heal the relation verbs once DrawIO is ready: the setting normally
+     rides in the saved cell styles, but re-asserting it keeps the stored flag
+     and the canvas in step if they ever diverge (a no-op when they agree — the
+     helper skips cells in the right state). Decided per line from how it is
+     drawn (its ArchiMate stamp), so it needs no metamodel and cannot strip a
+     verb because the relation types have not arrived. */
   useEffect(() => {
-    if (!drawioReady || labelsHealedRef.current) return;
+    if (!drawioReady) return;
     const frame = iframeRef.current;
     if (!frame) return;
     const hides = hideRelationLabelsRef.current;
-    if (!hides && notationRef.current !== "archimate") {
-      labelsHealedRef.current = true;
-      return;
-    }
-    if (!hides && relationTypes.length === 0) return;
-    labelsHealedRef.current = true;
-    setRelationLabelsHidden(frame, (type) => labelsHiddenFor(type));
-  }, [drawioReady, relationTypes, labelsHiddenFor]);
+    const notationNow = notationRef.current;
+    if (!hides && notationNow !== "archimate") return;
+    setRelationLabelsHidden(frame, (_type, style) => verbHiddenAsDrawn(hides, notationNow, style));
+  }, [drawioReady]);
 
   // Re-apply the view when the diagram is first loaded or the user picks a new
   // perspective. Deliberately keyed on the diagram *id*, not the diagram object:

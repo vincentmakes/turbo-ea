@@ -156,20 +156,22 @@ def validate_subtypes(subtypes: object, stored: object = None) -> None:
     arrived another way (a workspace bundle) cannot block an unrelated edit."""
     if not isinstance(subtypes, list):
         return
-    current = {
-        st["key"]: st.get("archimate_element")
+    # Pairs, not a dict: a stored key may be anything a bundle carried (a list
+    # is not even hashable), and an unchanged entry must still get through.
+    current = [
+        (st.get("key"), st.get("archimate_element"))
         for st in (stored if isinstance(stored, list) else [])
-        if isinstance(st, dict) and "archimate_element" in st and isinstance(st.get("key"), str)
-    }
+        if isinstance(st, dict) and "archimate_element" in st
+    ]
     for st in subtypes:
         if not (isinstance(st, dict) and "archimate_element" in st):
             continue
         value = st["archimate_element"]
         key = st.get("key")
-        # A mapping is looked up and reported by its subtype's key, which is a
-        # string; anything else (a list is not even hashable) is refused here.
+        if (key, value) in current:
+            continue
+        # A new or changed mapping is reported by its subtype's key, which is a
+        # string; anything else is refused here.
         if key is not None and not isinstance(key, str):
             raise ArchimateMappingError(f"subtype key must be a string, got {key!r}")
-        if key in current and current[key] == value:
-            continue
         validate_element(value, where=f"subtype {key!r} archimate_element")

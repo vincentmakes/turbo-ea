@@ -201,14 +201,14 @@ export function changeKindKey(kind: string): string {
  * relationship id is labelled by the ArchiMate names the metamodel editor
  * shows (`common:archimate.*`), not by a second copy under `securityLog.values`.
  */
-const FIELD_CODE_KEYS: Record<string, (code: string) => string> = {
-  archimate_element: (code) => `common:archimate.elements.${code}`,
-  archimate_relationship: (code) => `common:archimate.relationships.${code}`,
-};
+const FIELD_CODE_KEYS = new Map<string, (code: string) => string>([
+  ["archimate_element", (code) => `common:archimate.elements.${code}`],
+  ["archimate_relationship", (code) => `common:archimate.relationships.${code}`],
+]);
 
 /** The namespace-qualified i18n key naming a code under `field`. */
 export function codeLabelKey(code: string, field = ""): string {
-  const scoped = FIELD_CODE_KEYS[toSnake(field)];
+  const scoped = FIELD_CODE_KEYS.get(toSnake(field));
   return scoped ? scoped(code) : `admin:${valueLabelKey(code)}`;
 }
 

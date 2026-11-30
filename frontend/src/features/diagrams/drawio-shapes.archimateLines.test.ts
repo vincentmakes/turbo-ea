@@ -18,6 +18,7 @@ import {
   applyEdgeFlowDirection,
   expandCardGroupAt,
   markEdgeSynced,
+  readEdgeArchimate,
   readFlowDirection,
   relationEdgeStyle,
   restyleRelationEdge,
@@ -41,7 +42,9 @@ import {
 
 const MARKER_KEYS = ["startArrow", "startFill", "startSize", "endArrow", "endFill", "endSize"];
 const DASH_KEYS = ["dashed", "dashPattern"];
-const OWNED = new Set([...MARKER_KEYS, ...DASH_KEYS, "opacity", "noLabel"]);
+/** The stamp saying how the line is drawn (`turboArchimate*`) is the notation's too. */
+const STAMP_KEYS = ["turboArchimate", "turboArchimateInverse"];
+const OWNED = new Set([...MARKER_KEYS, ...DASH_KEYS, ...STAMP_KEYS, "opacity", "noLabel"]);
 
 const parts = (style: string) => style.split(";").filter(Boolean);
 const keyOf = (part: string) => part.split("=")[0];
@@ -179,6 +182,28 @@ describe("relationEdgeStyle — ArchiMate relationships", () => {
     });
   });
 
+  it("stamps the relationship and inverse flag it drew, and a standard line carries no stamp", () => {
+    for (const id of ARCHIMATE_RELATIONSHIP_IDS) {
+      for (const inverse of [false, true]) {
+        const style = relationEdgeStyle({ archimate: am(id, inverse) });
+        expect(pick(style, STAMP_KEYS)).toEqual(
+          inverse ? [`turboArchimate=${id}`, "turboArchimateInverse=1"] : [`turboArchimate=${id}`],
+        );
+        expect(readEdgeArchimate(style)).toEqual(inverse ? { relationship: id, inverse: true } : { relationship: id });
+      }
+    }
+    for (const opts of [{}, { incoming: true }, { flow: "bidirectional" as const, pending: true }]) {
+      expect(pick(relationEdgeStyle(opts), STAMP_KEYS)).toEqual([]);
+      expect(readEdgeArchimate(relationEdgeStyle(opts))).toBeUndefined();
+    }
+    expect(readEdgeArchimate("turboArchimate=not-a-relationship;")).toBeUndefined();
+    expect(readEdgeArchimate("")).toBeUndefined();
+    // Redrawn standard, the stamp goes; redrawn as another relationship, it is replaced.
+    const served = relationEdgeStyle({ archimate: am("serving", true) });
+    expect(readEdgeArchimate(restyleRelationEdge(served, {}))).toBeUndefined();
+    expect(readEdgeArchimate(restyleRelationEdge(served, { archimate: am("flow") }))).toEqual({ relationship: "flow" });
+  });
+
   it("leaves router, anchors, stroke width, weight chip, font and label visibility untouched", () => {
     const variants: RelationEdgeStyleOptions[] = [
       {},
@@ -231,6 +256,9 @@ function edgeFrame(attrs: Record<string, string> = {}, style = "") {
 
 describe("edge builders delegate to relationEdgeStyle with the ArchiMate mapping", () => {
   const SERVING = am("serving", true);
+  /** What the stamp on a line drawn with `m` reads back as. */
+  const drawnAs = (m?: RelationEdgeArchimate) =>
+    m && (m.inverse ? { relationship: m.relationship, inverse: true } : { relationship: m.relationship });
 
   it("stampEdgeAsRelation", () => {
     for (const mapping of [undefined, SERVING]) {
@@ -239,6 +267,7 @@ describe("edge builders delegate to relationEdgeStyle with the ArchiMate mapping
       expect(f.edge.style).toBe(
         relationEdgeStyle({ incoming: true, pending: true, hideLabel: true, flow: "reverse", archimate: mapping }),
       );
+      expect(readEdgeArchimate(f.edge.style)).toEqual(drawnAs(mapping));
     }
   });
 
@@ -259,6 +288,7 @@ describe("edge builders delegate to relationEdgeStyle with the ArchiMate mapping
         relationEdgeStyle({ incoming: true, flow: "forward", hideLabel: true, archimate: mapping }),
       );
       expect(styleTokens(f.edge.style).opacity).toBeUndefined();
+      expect(readEdgeArchimate(f.edge.style)).toEqual(drawnAs(mapping));
     }
   });
 
@@ -269,6 +299,7 @@ describe("edge builders delegate to relationEdgeStyle with the ArchiMate mapping
       expect(f.edge.style).toBe(
         relationEdgeStyle({ flow: "bidirectional", hideLabel: true, archimate: mapping }),
       );
+      expect(readEdgeArchimate(f.edge.style)).toEqual(drawnAs(mapping));
     }
   });
 
@@ -308,6 +339,9 @@ describe("edge builders delegate to relationEdgeStyle with the ArchiMate mapping
     );
     // … an unmapped relation type keeps the standard line and the diagram's choice.
     expect(byRel.get("r3")).toBe(relationEdgeStyle({ hideLabel: hide, orthogonal: true }));
+    expect(readEdgeArchimate(byRel.get("r1")!)).toEqual(drawnAs(SERVING));
+    expect(readEdgeArchimate(byRel.get("r2")!)).toEqual({ relationship: "association" });
+    expect(readEdgeArchimate(byRel.get("r3")!)).toBeUndefined();
   });
 });
 

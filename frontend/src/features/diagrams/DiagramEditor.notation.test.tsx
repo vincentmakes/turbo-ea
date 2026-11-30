@@ -283,7 +283,9 @@ describe("DiagramEditor notation", () => {
     );
     expect(resolve({ cardId: "other", cardType: "ITComponent" }).archimate).toEqual(archimateCellLook("node"));
     expect(resolve({ cardId: "p", cardType: "Provider" })).toEqual({ color: "#666666", icon: "store" });
-    expect(await screen.findByText("ArchiMate notation applied: 2 cards redrawn")).toBeInTheDocument();
+    expect(
+      await screen.findByText("ArchiMate notation applied. Cards redrawn: 2 · Lines redrawn: 0"),
+    ).toBeInTheDocument();
 
     // The group's remembered child styles are dropped, and the next expansion uses that memory.
     expect(forgetChildStyles).toHaveBeenCalledTimes(1);
@@ -324,11 +326,16 @@ describe("DiagramEditor notation", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
     expect(vi.mocked(shapes.applyDiagramNotation).mock.calls[0][1]).toBe("standard");
+    expect(
+      await screen.findByText("Standard notation applied. Cards redrawn: 2 · Lines redrawn: 0"),
+    ).toBeInTheDocument();
     expect(await saveAndReadPayload()).toMatchObject({ notation: "standard" });
   });
 
   it("re-applies ArchiMate notation on an ArchiMate diagram, with a confirm that fits a re-apply", async () => {
     stored = { xml: "", notation: "archimate" };
+    // An update that only redrew lines must say so.
+    vi.mocked(shapes.applyDiagramNotation).mockReturnValue({ converted: 0, unchanged: 2, skipped: 0, edges: 12 });
     renderEditor();
     await screen.findByText("Landscape");
     fireEvent.click(within(await openMoreMenu()).getByText("Update ArchiMate shapes and lines"));
@@ -338,7 +345,9 @@ describe("DiagramEditor notation", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Update" }));
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
     expect(vi.mocked(shapes.applyDiagramNotation).mock.calls[0][1]).toBe("archimate");
-    expect(await screen.findByText("ArchiMate shapes and lines updated: 2 cards redrawn")).toBeInTheDocument();
+    expect(
+      await screen.findByText("ArchiMate shapes and lines updated. Cards redrawn: 0 · Lines redrawn: 12"),
+    ).toBeInTheDocument();
     expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
   });
 

@@ -1633,6 +1633,16 @@ describe("a card that becomes a container takes its card type's colour, not a st
     expect(styleTokens(plain.style).fillColor).toBe("#123456");
   });
 
+  it("a library ArchiMate shape that is not a card keeps the fill the user gave it", () => {
+    const shape = plainCell("lib", {
+      label: "Box",
+      style: "shape=mxgraph.archimate4.element;appType=node;archiDomain=technology;fillColor=#ffcc00;",
+    });
+    const f = fakeIframe({ cells: [shape] });
+    convertShapeToContainer(f.iframe, "lib", "Group", colorFor);
+    expect(styleTokens(shape.style).fillColor).toBe("#ffcc00");
+  });
+
   it("a card colour that is not a hex never produces a #NaN stroke", () => {
     const style = buildCardCellData({ ...insertOpts, color: "none" }).style;
     noNaN(style);

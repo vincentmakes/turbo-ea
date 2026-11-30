@@ -3569,6 +3569,24 @@ class TestArchimateMapping:
         )
         assert create.status_code == 400, create.text
 
+    async def test_a_stored_subtype_with_an_odd_key_does_not_block_an_unrelated_edit(
+        self, client, db, metamodel_env
+    ):
+        odd = {"key": 7, "label": "Seven", "archimate_element": "goal"}
+        await create_card_type(db, key="Gadget", label="Gadget", subtypes=[odd])
+        resp = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={"label": "Gadget 2", "subtypes": [odd]},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 200, resp.text
+        changed = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={"subtypes": [{**odd, "archimate_element": "node"}]},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert changed.status_code == 400, changed.text
+
     async def test_a_stored_unknown_value_does_not_block_an_unrelated_edit(
         self, client, db, metamodel_env
     ):

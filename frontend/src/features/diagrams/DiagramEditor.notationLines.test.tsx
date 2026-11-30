@@ -134,6 +134,11 @@ import DiagramEditor from "./DiagramEditor";
 const actual = await vi.importActual<typeof import("./drawio-shapes")>("./drawio-shapes");
 
 const SERVING = { relationship: "serving", inverse: true } as const;
+const parts = (style: string) => style.split(";").filter(Boolean);
+/** A line drawn as an ArchiMate relationship (it carries the stamp) and a standard one. */
+const STAMPED = actual.relationEdgeStyle({ archimate: SERVING, hideLabel: true });
+const UNSTAMPED = actual.relationEdgeStyle({});
+type Decide = (type: string, style: string) => boolean;
 const FLOW = { relationship: "flow", inverse: false } as const;
 
 const admin = {
@@ -261,6 +266,7 @@ beforeEach(() => {
   vi.mocked(shapes.readFlowDirection).mockImplementation(actual.readFlowDirection);
   vi.mocked(shapes.edgeDirectionFromMarkers).mockImplementation(actual.edgeDirectionFromMarkers);
   vi.mocked(shapes.withRelationLabelHidden).mockImplementation(actual.withRelationLabelHidden);
+  vi.mocked(shapes.readEdgeArchimate).mockImplementation(actual.readEdgeArchimate);
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -413,22 +419,23 @@ describe("relation verbs in ArchiMate notation", () => {
       "In ArchiMate notation this applies to relations without an ArchiMate mapping",
     );
     fireEvent.click(item);
-    // One bulk pass, decided per edge: only the unmapped relation follows the toggle.
+    // One bulk pass, decided per edge from how it is drawn.
     const [, hidden] = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0];
-    const decide = hidden as (type: string) => boolean;
-    expect(decide("relAppToITC")).toBe(true);
-    expect(decide("relUnmapped")).toBe(true);
+    const decide = hidden as Decide;
+    expect(decide("relAppToITC", STAMPED)).toBe(true);
+    expect(decide("relUnmapped", UNSTAMPED)).toBe(true);
     expect(await saveAndReadPayload()).toMatchObject({ hideRelationLabels: true });
   });
 
-  it("showing labels again on an ArchiMate diagram leaves mapped relations without a verb", async () => {
+  it("showing labels again on an ArchiMate diagram leaves lines drawn as ArchiMate without a verb", async () => {
     stored = { xml: "", notation: "archimate", hideRelationLabels: true };
     renderEditor();
     await screen.findByText("Landscape");
     fireEvent.click(within(await openMoreMenu()).getByText("Show relation labels"));
-    const decide = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0][1] as (type: string) => boolean;
-    expect(decide("relAppToITC")).toBe(true);
-    expect(decide("relUnmapped")).toBe(false);
+    const decide = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0][1] as Decide;
+    // How the line is drawn decides, not the type's current mapping.
+    expect(decide("relUnmapped", STAMPED)).toBe(true);
+    expect(decide("relAppToITC", UNSTAMPED)).toBe(false);
   });
 
   it("keeps the control in standard notation", async () => {
@@ -437,9 +444,9 @@ describe("relation verbs in ArchiMate notation", () => {
     const menu = await openMoreMenu();
     expect(within(menu).getByText("Hide relation labels").closest("li")).not.toHaveAttribute("aria-disabled");
     fireEvent.click(within(menu).getByText("Hide relation labels"));
-    const decide = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0][1] as (type: string) => boolean;
-    expect(decide("relAppToITC")).toBe(true);
-    expect(decide("relUnmapped")).toBe(true);
+    const decide = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0][1] as Decide;
+    expect(decide("relAppToITC", UNSTAMPED)).toBe(true);
+    expect(decide("relUnmapped", UNSTAMPED)).toBe(true);
   });
 
   async function bootDrawio() {
@@ -465,52 +472,46 @@ describe("relation verbs in ArchiMate notation", () => {
   }
 
   it.each([
-    ["archimate", false, { relAppToITC: true, relUnmapped: false }],
-    ["archimate", true, { relAppToITC: true, relUnmapped: true }],
-    ["standard", true, { relAppToITC: true, relUnmapped: true }],
+    ["archimate", false, { stamped: true, unstamped: false }],
+    ["archimate", true, { stamped: true, unstamped: true }],
+    ["standard", true, { stamped: true, unstamped: true }],
   ] as const)("re-asserts verb visibility per edge on load (%s, hideRelationLabels %s)", async (notation, hidden, want) => {
     stored = { xml: "", notation, hideRelationLabels: hidden };
     const frame = await bootDrawio();
     const call = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0];
     expect(call[0]).toBe(frame);
-    const decide = call[1] as (type: string) => boolean;
-    expect({ relAppToITC: decide("relAppToITC"), relUnmapped: decide("relUnmapped") }).toEqual(want);
+    const decide = call[1] as Decide;
+    expect({ stamped: decide("relUnmapped", STAMPED), unstamped: decide("relAppToITC", UNSTAMPED) }).toEqual(want);
   });
 
-  it("waits for the relation types when they arrive after DrawIO, then hides only the mapped verbs", async () => {
+  it.each([
+    ["before the metamodel arrives", false],
+    ["when the metamodel never loads", true],
+  ])("leaves every line's verb as saved %s: it decides from how each line is drawn", async (_when, never) => {
     stored = { xml: "", notation: "archimate", hideRelationLabels: false };
     META.relationTypes = [];
     const frame = await bootDrawio();
-    // Without the metamodel every type reads as unmapped: un-hiding then would
-    // strip `noLabel` from every mapped line, and the next save would keep it.
-    expect(shapes.setRelationLabelsHidden).not.toHaveBeenCalled();
-    META.relationTypes = REL_TYPES;
-    view.rerender(editorTree());
-    await waitFor(() => expect(shapes.setRelationLabelsHidden).toHaveBeenCalledTimes(1));
+    // Runs at once, without the metamodel: the stamp says how each line is drawn.
+    expect(shapes.setRelationLabelsHidden).toHaveBeenCalledTimes(1);
     const [target, decide] = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0];
     expect(target).toBe(frame);
-    const d = decide as (type: string) => boolean;
-    expect({ relAppToITC: d("relAppToITC"), relUnmapped: d("relUnmapped") }).toEqual({ relAppToITC: true, relUnmapped: false });
-    // Once per load: a later metamodel refresh does not re-run it.
-    META.relationTypes = [...REL_TYPES];
-    view.rerender(editorTree());
-    expect(shapes.setRelationLabelsHidden).toHaveBeenCalledTimes(1);
-  });
-
-  it("un-hides nothing when the relation types never load", async () => {
-    stored = { xml: "", notation: "archimate", hideRelationLabels: false };
-    META.relationTypes = [];
-    await bootDrawio();
-    view.rerender(editorTree());
-    expect(shapes.setRelationLabelsHidden).not.toHaveBeenCalled();
+    const d = decide as Decide;
+    expect(d("relAppToITC", STAMPED)).toBe(true);
+    expect(d("relAppToITC", UNSTAMPED)).toBe(false);
+    if (!never) {
+      // Once per load: the metamodel arriving later does not re-run it.
+      META.relationTypes = REL_TYPES;
+      view.rerender(editorTree());
+      expect(shapes.setRelationLabelsHidden).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("still hides every verb at once on a diagram that hides them, metamodel or not", async () => {
     stored = { xml: "", notation: "archimate", hideRelationLabels: true };
     META.relationTypes = [];
     await bootDrawio();
-    const decide = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0][1] as (type: string) => boolean;
-    expect([decide("relAppToITC"), decide("relUnmapped")]).toEqual([true, true]);
+    const decide = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0][1] as Decide;
+    expect([decide("relAppToITC", STAMPED), decide("relUnmapped", UNSTAMPED)]).toEqual([true, true]);
   });
 
   it("leaves a standard diagram that shows its verbs alone on load", async () => {
@@ -710,6 +711,141 @@ describe("apply notation converts relation lines", () => {
     for (const id of ["consumes", "both", "uses", "gone"]) {
       expect(styleTokens(f.cells[id].style)).toEqual(styleTokens(before[id]));
     }
+  });
+
+  /** Run a More-menu notation action through its confirm dialog. */
+  async function runAction(entry: string, button: "Apply" | "Update") {
+    fireEvent.click(within(await openMoreMenu()).getByText(entry));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: button }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }
+  /** Change relAppToITC's mapping the way an admin would, mid-session. */
+  function remap(relationship: string | null, inverse = false) {
+    META.relationTypes = REL_TYPES.map((rt) =>
+      rt.key === "relAppToITC" ? { ...rt, archimate_relationship: relationship, archimate_inverse: inverse } : rt,
+    );
+    view.rerender(editorTree());
+  }
+
+  it("repaints a line with no direction stamp after its relation type is remapped, re-inverted or cleared", async () => {
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    // A Dependencies-report export: no relationId, no stamps.
+    const before = `${actual.relationEdgeStyle({ orthogonal: true })}html=1;`;
+    const line = edgeCell("ldv", app, itc, { relationType: "relAppToITC", style: before });
+    const f = fakeIframe({ cells: [app, itc, line] });
+    renderEditor();
+    await screen.findByText("Landscape");
+    let n = 0;
+    const run = async (entry: string, button: "Apply" | "Update") => {
+      await runAction(entry, button);
+      await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(n + 1));
+      runCall(f, n++);
+    };
+    const drawnLike = (opts: RelationEdgeStyleOptions) =>
+      expect(styleTokens(line.style)).toEqual(styleTokens(actual.restyleRelationEdge(before, opts)));
+
+    await run("Apply ArchiMate notation", "Apply");
+    drawnLike({ archimate: SERVING, hideLabel: true });
+
+    remap("composition");
+    await run("Update ArchiMate shapes and lines", "Update");
+    drawnLike({ archimate: { relationship: "composition", inverse: false }, hideLabel: true });
+
+    remap("composition", true);
+    await run("Update ArchiMate shapes and lines", "Update");
+    drawnLike({ archimate: { relationship: "composition", inverse: true }, hideLabel: true });
+
+    // Mapping cleared: back to the standard arrow, verb shown.
+    remap(null);
+    await run("Update ArchiMate shapes and lines", "Update");
+    expect(styleTokens(line.style)).toEqual(styleTokens(before));
+  });
+
+  it("takes a line whose mapping was cleared back to the standard arrow and verb when converting to standard", async () => {
+    stored = { xml: "", notation: "archimate" };
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    const standard = `${actual.relationEdgeStyle({ orthogonal: true })}html=1;`;
+    const line = edgeCell("ldv", app, itc, {
+      relationType: "relAppToITC",
+      style: actual.restyleRelationEdge(standard, { archimate: SERVING, hideLabel: true }),
+    });
+    const f = fakeIframe({ cells: [app, itc, line] });
+    // The admin has cleared the mapping since the line was drawn.
+    META.relationTypes = REL_TYPES.map((rt) =>
+      rt.key === "relAppToITC" ? { ...rt, archimate_relationship: null } : rt,
+    );
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Apply standard notation", "Apply");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    runCall(f, 0);
+    expect(styleTokens(line.style)).toEqual(styleTokens(standard));
+  });
+
+  it("a line it leaves alone shows its verb as drawn: a standard arrow keeps it on an ArchiMate diagram, a left-over ArchiMate line gets it back on a standard one", async () => {
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    const ASSOCIATION = { relationship: "association", inverse: false } as const;
+    // Its relation is gone and an association line cannot say which way it ran.
+    const assoc = edgeCell("assoc", app, itc, {
+      relationType: "relAppToITC",
+      relationId: "r-gone",
+      style: actual.relationEdgeStyle({ archimate: ASSOCIATION, hideLabel: true }),
+    });
+    stored = { xml: "", notation: "archimate" };
+    relations = [];
+    const f = fakeIframe({ cells: [app, itc, assoc] });
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Apply standard notation", "Apply");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    runCall(f, 0);
+    // Left as the association it is, but a standard diagram shows its verb.
+    expect(actual.readEdgeArchimate(assoc.style)).toEqual({ relationship: "association" });
+    expect(parts(assoc.style)).not.toContain("noLabel=1");
+  });
+
+  it("a standard arrow it cannot turn into an association keeps its verb on the ArchiMate diagram", async () => {
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    const before = actual.relationEdgeStyle({ incoming: true });
+    const line = edgeCell("ldv", app, itc, { relationType: "relAppToITC", style: before });
+    META.relationTypes = REL_TYPES.map((rt) =>
+      rt.key === "relAppToITC" ? { ...rt, archimate_relationship: "association" } : rt,
+    );
+    const f = fakeIframe({ cells: [app, itc, line] });
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Apply ArchiMate notation", "Apply");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    runCall(f, 0);
+    // Left as drawn (an association could not say which way it runs), verb kept.
+    expect(line.style).toBe(before);
+  });
+
+  it("leaves a hand-styled line of an unmapped relation type alone in every direction, Update included", async () => {
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    const hand = "edgeStyle=entityRelationEdgeStyle;strokeColor=#4a4a4a;endArrow=classic;startArrow=none;dashed=1;opacity=40;";
+    const line = edgeCell("hand", app, itc, { relationType: "relUnmapped", relationId: "r-unmapped", style: hand });
+    relations = [rel("r-unmapped", "relUnmapped", ["app-1", "Application"], ["itc-1", "ITComponent"])];
+    stored = { xml: "", notation: "archimate" };
+    const f = fakeIframe({ cells: [app, itc, line] });
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([
+      { edgeCellId: "hand", relationId: "r-unmapped", relationType: "relUnmapped", edgeLabel: "", sourceCardId: "app-1", targetCardId: "itc-1", sourceName: "?", targetName: "?" },
+    ] as never);
+    renderEditor();
+    await screen.findByText("Landscape");
+    await runAction("Update ArchiMate shapes and lines", "Update");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    runCall(f, 0);
+    expect(line.style).toBe(hand);
+    await runAction("Apply standard notation", "Apply");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(2));
+    runCall(f, 1);
+    expect(line.style).toBe(hand);
   });
 
   it("changes nothing and says so when the relations cannot be read", async () => {
