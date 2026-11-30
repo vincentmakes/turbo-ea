@@ -5691,6 +5691,14 @@ export interface DiagramCardInput {
   /** The group box the card sits in, when the source view had it in one.
    *  `x` / `y` are then RELATIVE to that box, as an mxGraph child's are. */
   groupKey?: string;
+  /** The card's subtype key, as the source view knew it. Carried so a caller
+   *  can resolve a subtype's own ArchiMate element; the serialiser itself
+   *  does not write it. */
+  subtype?: string;
+  /** Draw the card as this ArchiMate element (an ArchiMate-notation export,
+   *  type or subtype mapped — `cardArchimateLook`, `notation.ts`). Left
+   *  undefined, the card is the standard box, byte for byte. */
+  archimate?: ArchimateCellLook;
 }
 
 /** A relation edge between two cards on a generated diagram. */
@@ -5709,6 +5717,12 @@ export interface DiagramRelInput {
    *  as the card positions. Given these, the edge is routed orthogonally
    *  through them instead of being re-routed by DrawIO. */
   waypoints?: { x: number; y: number }[];
+  /** Draw the line as this ArchiMate relationship (an ArchiMate-notation
+   *  export, relation type mapped — `relationArchimate`, `notation.ts`): the
+   *  builder's markers and dashes, its `turboArchimate` record, and no verb
+   *  (`noLabel=1`; the forward verb stays the label value). Left undefined,
+   *  the line is the standard arrow with its verb, byte for byte. */
+  archimate?: RelationEdgeArchimate;
 }
 
 /** A background swim-lane box (one per EA layer). */
@@ -5779,6 +5793,13 @@ export interface DiagramConnectorInput {
  * not one of them: `scanDiagramItems` falls through every branch for it, the
  * stale check never sees it, and deleting it asks nothing. Its label carries
  * the count, and its stroke thickens with it (`relationEdgeStyle({ weight })`).
+ *
+ * An **ArchiMate** export is the same call with `archimate` set on the cards
+ * and lines whose types map (the caller resolves them with `notation.ts`): a
+ * mapped card is its element's stencil, a mapped line that relationship with
+ * its `turboArchimate` record and no verb. Whatever maps to nothing stays
+ * standard, and so do lanes, group boxes and merged connectors. Without any
+ * `archimate` input the output is byte-identical to the standard export.
  */
 export function buildLdvDiagramXml(
   cards: DiagramCardInput[],
@@ -5864,6 +5885,7 @@ export function buildLdvDiagramXml(
       name: c.name,
       color: c.color,
       icon: c.icon,
+      archimate: c.archimate,
       detailLines: c.detailLines,
       x: c.x,
       y: c.y,
@@ -5898,11 +5920,16 @@ export function buildLdvDiagramXml(
     // Edges are emitted source -> target, so the default (end) arrowhead
     // already points at the relation's target.
     const routed = !!rel.waypoints?.length || !!rel.exit || !!rel.entry;
+    // A line drawn as an ArchiMate relationship shows no verb: the line says
+    // what the relation is (`relationLabelHidden`). The label value below
+    // stays the forward verb, so standard notation can bring it back.
     const style = `${relationEdgeStyle({
       flow: rel.flow,
       orthogonal: routed,
       exit: rel.exit,
       entry: rel.entry,
+      archimate: rel.archimate,
+      hideLabel: relationLabelHidden(false, rel.archimate !== undefined),
     })}html=1;`;
     // A route the caller computed travels as explicit waypoints; without one
     // the edge keeps an empty geometry and DrawIO routes it itself.

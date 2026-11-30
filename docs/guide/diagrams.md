@@ -164,7 +164,7 @@ The redrawing is **one undo step**: a single Ctrl+Z (Cmd+Z on a Mac) puts every 
 - Card logos and card-type icons are not shown on ArchiMate shapes — the shape says what kind of thing the card is — so **Apply card-type icons** is unavailable on an ArchiMate diagram (the menu says why under the entry).
 - A card type (or relation type) with no ArchiMate mapping keeps the standard shape (or arrow) on an ArchiMate diagram. An administrator can map it in the metamodel.
 - Changing a mapping or a card type colour later does not repaint diagrams that are already drawn. Run **Update ArchiMate shapes and lines** to bring an ArchiMate diagram up to date with the mapping.
-- The [Layered Dependency View](reports.md#dependencies-report), its **Create diagram** button and the reports stay in Turbo EA's own notation.
+- The [Layered Dependency View](reports.md#dependencies-report) and the reports stay in Turbo EA's own notation. A diagram made from the view with its **Create diagram** button can be created in either notation.
 
 ArchiMate® is a registered trademark of The Open Group.
 

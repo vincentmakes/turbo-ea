@@ -136,14 +136,14 @@ import {
 import type { GroupMemory } from "./groupMemory";
 import { relationCreatePayload } from "./relationSync";
 import {
-  archimateCellLook,
+  cardTypeArchimateLook,
   readDiagramNotation,
+  relationArchimate,
   relationLabelHidden,
   stripNotationLib,
   withNotationLib,
   type ArchimateCellLook,
 } from "./notation";
-import { elementFor, isArchimateRelationship } from "@/lib/archimate";
 import { cardCreatePayload } from "./cardSync";
 import ExpandMenu from "./ExpandMenu";
 import type { ExpandMenuPick, ExpandMenuTarget } from "./ExpandMenu";
@@ -1171,10 +1171,8 @@ export default function DiagramEditor() {
       relationTypeKey: string | null | undefined,
       target: DiagramNotation = notationRef.current,
     ): RelationEdgeArchimate | undefined => {
-      if (target !== "archimate" || !relationTypeKey) return undefined;
-      const rt = relTypesRef.current.find((x) => x.key === relationTypeKey);
-      if (!rt || !isArchimateRelationship(rt.archimate_relationship)) return undefined;
-      return { relationship: rt.archimate_relationship, inverse: Boolean(rt.archimate_inverse) };
+      if (target !== "archimate") return undefined;
+      return relationArchimate(relTypesRef.current, relationTypeKey);
     },
     [],
   );
@@ -1263,7 +1261,7 @@ export default function DiagramEditor() {
       target: DiagramNotation = notationRef.current,
     ): { archimate?: ArchimateCellLook } => {
       if (target !== "archimate") return {};
-      const archimate = archimateCellLook(elementFor(type, subtype));
+      const archimate = cardTypeArchimateLook(type, subtype);
       return archimate ? { archimate } : {};
     },
     [],

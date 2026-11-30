@@ -79,10 +79,10 @@ import { useTypeLabel, useFieldLabel } from "@/hooks/useResolveLabel";
 import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useLdvSettings, toCardLabels } from "./ldvDisplaySettings";
-import type { CardType } from "@/types";
+import type { CardType, DiagramNotation } from "@/types";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { buildLdvDiagramXml } from "@/features/diagrams/drawio-shapes";
-import { collectDiagramInputs } from "./ldvDiagramExport";
+import { collectDiagramInputs, withArchimateInputs } from "./ldvDiagramExport";
 import LdvExportAggregatedDialog from "./LdvExportAggregatedDialog";
 import { withRelationStates } from "./ldvLayoutShared";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -1431,6 +1431,10 @@ function LayeredDependencyInner({
      inside, and its merged connectors as decoration — said to the reader in
      a confirmation step first, since a line standing for N relations cannot
      be synced or flagged the way a relation line is. */
+  const [createMenuAnchor, setCreateMenuAnchor] = useState<HTMLElement | null>(null);
+  // The notation the reader picked in the Create-diagram menu; carried through
+  // the aggregated caveat and the name dialog into the post.
+  const [createNotation, setCreateNotation] = useState<DiagramNotation>("standard");
   const [createConfirmOpen, setCreateConfirmOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
@@ -1446,10 +1450,15 @@ function LayeredDependencyInner({
     setCreateOpen(true);
   }, [centerName, t]);
 
-  const openCreateDialog = useCallback(() => {
-    if (settings.aggregateBy !== "none") setCreateConfirmOpen(true);
-    else openCreateNameDialog();
-  }, [settings.aggregateBy, openCreateNameDialog]);
+  const openCreateDialog = useCallback(
+    (notation: DiagramNotation) => {
+      setCreateMenuAnchor(null);
+      setCreateNotation(notation);
+      if (settings.aggregateBy !== "none") setCreateConfirmOpen(true);
+      else openCreateNameDialog();
+    },
+    [settings.aggregateBy, openCreateNameDialog],
+  );
 
   const submitCreateDiagram = useCallback(async () => {
     const name = createName.trim();
@@ -1458,7 +1467,7 @@ function LayeredDependencyInner({
     setCreateError(false);
     try {
       // Live nodes, so a dragged box or card exports where the reader put it.
-      const { cards, rels, layers, groups, connectors } = collectDiagramInputs(
+      const collected = collectDiagramInputs(
         getNodes(),
         rfEdges,
         settings.showType
@@ -1470,6 +1479,13 @@ function LayeredDependencyInner({
             }
           : {},
       );
+      // ArchiMate: cards and lines whose types map are drawn as their element
+      // and relationship, resolved exactly as the diagram editor resolves them.
+      // Standard: the inputs go through untouched, so the XML is today's.
+      const { cards, rels, layers, groups, connectors } =
+        createNotation === "archimate"
+          ? withArchimateInputs(collected, types, relationTypes)
+          : collected;
 
       if (cards.length === 0) {
         setCreateError(true);
@@ -1482,9 +1498,10 @@ function LayeredDependencyInner({
         name,
         // Seed the diagram's own display settings from the report's, so the
         // editor's card-display dropdown opens pre-set to what was on screen
-        // and a later re-apply reproduces the same rows. The export is house
-        // notation, stamped explicitly rather than left to the read default.
-        data: { xml, cardLabels: toCardLabels(settings), notation: "standard" },
+        // and a later re-apply reproduces the same rows. The notation is the
+        // one the reader chose, stamped explicitly rather than left to the
+        // read default.
+        data: { xml, cardLabels: toCardLabels(settings), notation: createNotation },
       });
       setCreateOpen(false);
       navigate(`/diagrams/${created.id}/edit`);
@@ -1493,7 +1510,18 @@ function LayeredDependencyInner({
     } finally {
       setCreating(false);
     }
-  }, [createName, creating, getNodes, rfEdges, navigate, settings, t]);
+  }, [
+    createName,
+    creating,
+    getNodes,
+    rfEdges,
+    navigate,
+    settings,
+    t,
+    createNotation,
+    types,
+    relationTypes,
+  ]);
 
   // ReactFlow's `fitView` prop only fits on the initial render. When the parent
   // navigates to a new centre, the new graph is laid out at different coordinates
@@ -2001,7 +2029,7 @@ function LayeredDependencyInner({
           </Tooltip>
           {canCreateDiagram && (
             <Tooltip title={t("dependency.createDiagram")} arrow>
-              <IconButton size="small" onClick={openCreateDialog}>
+              <IconButton size="small" onClick={(e) => setCreateMenuAnchor(e.currentTarget)}>
                 <MaterialSymbol icon="note_add" size={19} />
               </IconButton>
             </Tooltip>
@@ -2218,7 +2246,28 @@ function LayeredDependencyInner({
         </MenuItem>
       </Menu>
 
-      {/* Create-diagram: the aggregated-view caveat, then the name */}
+      {/* Create-diagram: the notation, then the aggregated-view caveat, then
+          the name. Every direct child is a MenuItem, so MenuList keeps focus. */}
+      <Menu
+        anchorEl={createMenuAnchor}
+        open={Boolean(createMenuAnchor)}
+        onClose={() => setCreateMenuAnchor(null)}
+        container={isFullscreen ? containerRef.current : undefined}
+      >
+        <MenuItem onClick={() => openCreateDialog("standard")}>
+          <ListItemIcon>
+            <MaterialSymbol icon="account_tree" size={18} />
+          </ListItemIcon>
+          <ListItemText>{t("dependency.createDiagramStandard")}</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={() => openCreateDialog("archimate")}>
+          <ListItemIcon>
+            <MaterialSymbol icon="schema" size={18} />
+          </ListItemIcon>
+          <ListItemText>{t("dependency.createDiagramArchimate")}</ListItemText>
+        </MenuItem>
+      </Menu>
+
       <LdvExportAggregatedDialog
         open={createConfirmOpen}
         onClose={() => setCreateConfirmOpen(false)}
@@ -2236,7 +2285,9 @@ function LayeredDependencyInner({
         <DialogTitle>{t("dependency.createDiagramTitle")}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {t("dependency.createDiagramHint")}
+            {createNotation === "archimate"
+              ? t("dependency.createDiagramHintArchimate")
+              : t("dependency.createDiagramHint")}
           </Typography>
           <TextField
             autoFocus

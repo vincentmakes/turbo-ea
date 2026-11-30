@@ -10,10 +10,13 @@
 import {
   ARCHIMATE_ELEMENTS,
   ARCHIMATE_LIBRARY,
+  elementFor,
   fillForElement,
   isArchimateElement,
+  isArchimateRelationship,
+  type ArchimateRelationshipId,
 } from "@/lib/archimate";
-import type { DiagramNotation } from "@/types";
+import type { CardType, DiagramNotation, RelationType } from "@/types";
 
 /** How a card cell is drawn in ArchiMate notation (see `cardCellStyle`). */
 export interface ArchimateCellLook {
@@ -47,6 +50,66 @@ export function archimateCellLook(elementId: string | null | undefined): Archima
   if (!isArchimateElement(elementId)) return undefined;
   const def = ARCHIMATE_ELEMENTS[elementId];
   return { style: def.style, fill: def.noFill ? null : fillForElement(elementId) };
+}
+
+/** The parts of a card type the ArchiMate element is resolved from. */
+export type ArchimateCardTypeInput = Pick<CardType, "key" | "archimate_element" | "subtypes">;
+
+/** The parts of a relation type the ArchiMate relationship is resolved from. */
+export type ArchimateRelationTypeInput = Pick<
+  RelationType,
+  "key" | "archimate_relationship" | "archimate_inverse"
+>;
+
+/**
+ * The ArchiMate look of a card of `cardType` (and subtype): the subtype's own
+ * element when it names one, else the type's, else undefined (an unmapped
+ * card keeps the standard box). The pure body behind the editor's
+ * `archimateFor`; notation-agnostic — the caller decides when ArchiMate
+ * applies.
+ */
+export function cardTypeArchimateLook(
+  cardType: Pick<CardType, "archimate_element" | "subtypes"> | null | undefined,
+  subtype?: string | null,
+): ArchimateCellLook | undefined {
+  return archimateCellLook(elementFor(cardType, subtype));
+}
+
+/**
+ * The ArchiMate look of a card, by its type KEY among the loaded card types
+ * (and its subtype). Undefined for an unknown key or an unmapped type. The
+ * resolver the dependency view's ArchiMate export draws cards with; it shares
+ * {@link cardTypeArchimateLook} with the editor.
+ */
+export function cardArchimateLook(
+  cardTypes: readonly ArchimateCardTypeInput[],
+  typeKey: string | null | undefined,
+  subtype?: string | null,
+): ArchimateCellLook | undefined {
+  if (!typeKey) return undefined;
+  return cardTypeArchimateLook(
+    cardTypes.find((x) => x.key === typeKey),
+    subtype,
+  );
+}
+
+/**
+ * The ArchiMate relationship a relation of type `relationTypeKey` is drawn as,
+ * with the type's inverse flag — undefined for an unknown key, a type with no
+ * mapping, or a mapping that is not a known relationship id (the line then
+ * keeps the standard arrow and its verb). The pure body behind the editor's
+ * `edgeArchimate` and the dependency view's ArchiMate export. The shape is
+ * `RelationEdgeArchimate` (`drawio-shapes.ts`), spelled out here so this
+ * module stays a leaf.
+ */
+export function relationArchimate(
+  relationTypes: readonly ArchimateRelationTypeInput[],
+  relationTypeKey: string | null | undefined,
+): { relationship: ArchimateRelationshipId; inverse: boolean } | undefined {
+  if (!relationTypeKey) return undefined;
+  const rt = relationTypes.find((x) => x.key === relationTypeKey);
+  if (!rt || !isArchimateRelationship(rt.archimate_relationship)) return undefined;
+  return { relationship: rt.archimate_relationship, inverse: Boolean(rt.archimate_inverse) };
 }
 
 /**

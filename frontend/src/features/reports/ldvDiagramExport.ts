@@ -29,6 +29,12 @@ import {
   type LdvEdgeData,
   type LdvClusterData,
 } from "./layeredDependencyLayout";
+import {
+  cardArchimateLook,
+  relationArchimate,
+  type ArchimateCardTypeInput,
+  type ArchimateRelationTypeInput,
+} from "@/features/diagrams/notation";
 import { absolutePosition, exportRoute, type XY } from "./ldvEdgeRouting";
 import { boxSize } from "./ldvLaneSizing";
 
@@ -103,6 +109,8 @@ export function collectDiagramInputs(
         w,
         h,
         ...(inBox ? { groupKey: n.parentId } : {}),
+        // The subtype, so an ArchiMate export can draw a subtype's own element.
+        ...(d.subtypeKey ? { subtype: d.subtypeKey } : {}),
       });
       exported.add(n.id);
     } else if (n.type === "ldvGroup") {
@@ -172,4 +180,30 @@ export function collectDiagramInputs(
   }
 
   return { cards, rels, layers, groups, connectors };
+}
+
+/**
+ * The ArchiMate half of an ArchiMate-notation export: each card whose type
+ * (or subtype) maps to an element gets that look, each line whose relation
+ * type maps to a relationship gets it — resolved by the same functions the
+ * diagram editor draws with (`notation.ts`). What maps to nothing is returned
+ * untouched, so it stays standard; lanes, group boxes and merged connectors
+ * (which stand for N relations and have no relation type) are not touched.
+ */
+export function withArchimateInputs(
+  inputs: DiagramInputs,
+  cardTypes: readonly ArchimateCardTypeInput[],
+  relationTypes: readonly ArchimateRelationTypeInput[],
+): DiagramInputs {
+  return {
+    ...inputs,
+    cards: inputs.cards.map((c) => {
+      const archimate = cardArchimateLook(cardTypes, c.cardType, c.subtype);
+      return archimate ? { ...c, archimate } : c;
+    }),
+    rels: inputs.rels.map((r) => {
+      const archimate = relationArchimate(relationTypes, r.relationType);
+      return archimate ? { ...r, archimate } : r;
+    }),
+  };
 }

@@ -8,7 +8,10 @@
  *   drawn as the registered `mxgraph.archimate4.*` shape in the editor, which
  *   opens an ArchiMate diagram with the `archimate4` library added, and in the
  *   read-only lightbox viewer;
- * - "Apply ArchiMate notation" redraws a standard diagram's cards as stencils.
+ * - "Apply ArchiMate notation" redraws a standard diagram's cards as stencils;
+ * - the dependency view's "Create diagram → ArchiMate notation" opens a
+ *   diagram whose cards are stencils and whose mapped lines carry their
+ *   relationship record.
  *
  * The sweep draws plain vertices (no card attributes) so the canvas dedup and
  * the inventory check leave them alone; the apply spec uses a copy of the demo
@@ -282,5 +285,62 @@ test.describe("diagram ArchiMate notation", () => {
     await page.keyboard.press("Control+s");
     const body = JSON.parse((await saved).request().postData() ?? "{}") as { data?: { notation?: string } };
     expect(body.data?.notation).toBe("archimate");
+  });
+
+  test("Create diagram from the dependency view in ArchiMate notation opens a diagram of stencils and relationships", async ({
+    page,
+    demo,
+  }) => {
+    await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+    await expect(page.locator(`.react-flow__node[data-id="${demo.sapId}"]`)).toBeVisible();
+    await expect.poll(() => page.locator(".react-flow__edge").count()).toBeGreaterThan(0);
+
+    await page.getByRole("button", { name: t("reports:dependency.createDiagram") }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveCount(2);
+    await menu
+      .getByRole("menuitem", { name: new RegExp(`${t("reports:dependency.createDiagramArchimate")}$`) })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(t("reports:dependency.createDiagramHintArchimate"))).toBeVisible();
+    await dialog.getByLabel(t("reports:dependency.createDiagramNameLabel")).fill(`E2E LDV ArchiMate ${Date.now()}`);
+    await dialog.getByRole("button", { name: t("reports:dependency.createDiagramSubmit"), exact: true }).click();
+
+    await page.waitForURL(/\/diagrams\/[^/]+\/edit$/, { timeout: 30_000 });
+    const id = new URL(page.url()).pathname.split("/")[2];
+    created.push(id);
+    // The editor opens it as an ArchiMate diagram: the ArchiMate 4 library is added.
+    const editorSrc = await page.locator(`iframe[title="${t("diagrams:editor.title")}"]`).getAttribute("src");
+    expect(new URLSearchParams(editorSrc!.split("?")[1]).get("libs")?.split(";")).toContain("archimate4");
+    const frame = await waitForDrawio(page);
+    await expect.poll(async () => (await readCanvas(frame)).cards.length).toBeGreaterThan(0);
+
+    // Every card drawn as a stencil is the registered ArchiMate 4 shape, and
+    // the demo's built-in types are mapped, so there are such cards.
+    const stencilIds = await frame.evaluate(() => {
+      type Cell = { id: string; edge?: boolean; style?: string; value?: { getAttribute?: (k: string) => string | null } };
+      const graph = (window as unknown as { __turboGraph: { getModel: () => { cells: Record<string, Cell> } } })
+        .__turboGraph;
+      return Object.values(graph.getModel().cells)
+        .filter((c) => !c.edge && c.value?.getAttribute?.("cardId") && (c.style ?? "").includes("shape=mxgraph.archimate4."))
+        .map((c) => c.id);
+    });
+    expect(stencilIds.length).toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await stencilReport(frame, stencilIds, "__turboGraph")).filter((r) => !r.ok), { timeout: 30_000 })
+      .toEqual([]);
+
+    // At least one relation line carries the relationship record and no verb.
+    const recorded = await frame.evaluate(() => {
+      type Cell = { edge?: boolean; style?: string; value?: { getAttribute?: (k: string) => string | null } };
+      const graph = (window as unknown as { __turboGraph: { getModel: () => { cells: Record<string, Cell> } } })
+        .__turboGraph;
+      return Object.values(graph.getModel().cells)
+        .filter((c) => c.edge && c.value?.getAttribute?.("relationType"))
+        .map((c) => c.style ?? "")
+        .filter((style) => /(^|;)turboArchimate=[a-z-]+/.test(style));
+    });
+    expect(recorded.length).toBeGreaterThan(0);
+    for (const style of recorded) expect(style).toContain("noLabel=1");
   });
 });

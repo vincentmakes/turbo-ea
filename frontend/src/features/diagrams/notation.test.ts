@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ARCHIMATE_LAYER_FILL } from "@/theme/tokens";
 import {
   archimateCellLook,
+  cardArchimateLook,
+  cardTypeArchimateLook,
+  relationArchimate,
   readDiagramNotation,
   relationLabelHidden,
   stripNotationLib,
@@ -65,5 +68,77 @@ describe("relationLabelHidden", () => {
     expect(relationLabelHidden(true, true)).toBe(true);
     expect(relationLabelHidden(false, false)).toBe(false);
     expect(relationLabelHidden(true, false)).toBe(true);
+  });
+});
+
+describe("cardArchimateLook / cardTypeArchimateLook", () => {
+  const types = [
+    {
+      key: "Application",
+      archimate_element: "application-component",
+      subtypes: [
+        { key: "microservice", label: "Microservice", archimate_element: "application-service" },
+        { key: "plain", label: "Plain" },
+      ],
+    },
+    { key: "Provider", archimate_element: null, subtypes: [] },
+    { key: "Odd", archimate_element: "not-an-element" },
+  ];
+
+  it("draws a mapped type as its element, through the same look as archimateCellLook", () => {
+    expect(cardArchimateLook(types, "Application")).toEqual(
+      archimateCellLook("application-component"),
+    );
+    expect(cardArchimateLook(types, "Application")!.style).toContain("shape=mxgraph.archimate4.");
+  });
+
+  it("lets a subtype's own element win, and a subtype without one inherit the type's", () => {
+    expect(cardArchimateLook(types, "Application", "microservice")).toEqual(
+      archimateCellLook("application-service"),
+    );
+    expect(cardArchimateLook(types, "Application", "plain")).toEqual(
+      archimateCellLook("application-component"),
+    );
+    expect(cardArchimateLook(types, "Application", "unknownSub")).toEqual(
+      archimateCellLook("application-component"),
+    );
+  });
+
+  it("knows nothing about an unmapped type, an unknown element id or an unknown key", () => {
+    expect(cardArchimateLook(types, "Provider")).toBeUndefined();
+    expect(cardArchimateLook(types, "Odd")).toBeUndefined();
+    expect(cardArchimateLook(types, "Nope")).toBeUndefined();
+    expect(cardArchimateLook(types, "")).toBeUndefined();
+    expect(cardArchimateLook(types, null)).toBeUndefined();
+  });
+
+  it("resolves from the type object itself — the editor's archimateFor body", () => {
+    expect(cardTypeArchimateLook(types[0], "microservice")).toEqual(
+      archimateCellLook("application-service"),
+    );
+    expect(cardTypeArchimateLook(undefined)).toBeUndefined();
+    expect(cardTypeArchimateLook(types[1])).toBeUndefined();
+  });
+});
+
+describe("relationArchimate", () => {
+  const rts = [
+    { key: "relAppToITC", archimate_relationship: "serving" },
+    { key: "relAppToBC", archimate_relationship: "realization", archimate_inverse: true },
+    { key: "relNone", archimate_relationship: null },
+    { key: "relOdd", archimate_relationship: "teleportation" },
+  ];
+
+  it("gives a mapped type's relationship and its inverse flag (false when unset)", () => {
+    expect(relationArchimate(rts, "relAppToITC")).toEqual({ relationship: "serving", inverse: false });
+    expect(relationArchimate(rts, "relAppToBC")).toEqual({ relationship: "realization", inverse: true });
+  });
+
+  it("knows nothing about an unmapped type, an unknown relationship id or an unknown key", () => {
+    expect(relationArchimate(rts, "relNone")).toBeUndefined();
+    expect(relationArchimate(rts, "relOdd")).toBeUndefined();
+    expect(relationArchimate(rts, "relMissing")).toBeUndefined();
+    expect(relationArchimate(rts, "")).toBeUndefined();
+    expect(relationArchimate(rts, undefined)).toBeUndefined();
   });
 });
