@@ -10,7 +10,11 @@
 import { logoGutterFor } from "./cardLogoImage";
 import { ICON_PATHS } from "./iconPaths";
 import { contrastRatio, readableTextColor, tint } from "@/lib/color";
-import { ARCHIMATE_SHAPE_PREFIX } from "@/lib/archimate";
+import {
+  ARCHIMATE_SHAPE_PREFIX,
+  relationshipLineStyle,
+  type ArchimateRelationshipId,
+} from "@/lib/archimate";
 import { ARCHIMATE_STENCIL_STROKE } from "@/theme/tokens";
 import type { ArchimateCellLook } from "./notation";
 import type { DiagramNotation } from "@/types";
@@ -85,6 +89,21 @@ export const RELATION_EDGE_COLOR = "#4a4a4a";
  */
 export type RelationFlowDirection = "forward" | "reverse" | "bidirectional";
 
+/**
+ * The ArchiMate relationship a relation edge is drawn as, on an
+ * ArchiMate-notation diagram whose relation type maps to one. Resolved by the
+ * editor from the edge's stamped `relationType` and the metamodel
+ * (`RelationType.archimate_relationship` / `archimate_inverse`); never stored
+ * on the edge.
+ */
+export interface RelationEdgeArchimate {
+  relationship: ArchimateRelationshipId;
+  /** The ArchiMate source is the relation's TARGET (the relation type runs
+   *  against the ArchiMate relationship). Not the edge's `reversed`
+   *  attribute, which is `incoming`. */
+  inverse?: boolean;
+}
+
 export interface RelationEdgeStyleOptions {
   /** The relation runs child → parent, i.e. against the direction the mxGraph
    *  edge was inserted in. Only the arrowhead moves; the edge's endpoints stay
@@ -115,6 +134,13 @@ export interface RelationEdgeStyleOptions {
    *  the edge is an ordinary one-relation line. */
   weight?: number;
   entry?: { x: number; y: number };
+  /** Draw the edge as this ArchiMate relationship (ArchiMate notation, mapped
+   *  relation type): its markers and dash pattern replace the arrowhead and
+   *  pending dashes, and pending becomes `opacity=50` because several
+   *  relationships are dashed by definition. Colour, router, anchors, stroke
+   *  width and font are untouched. Left undefined, the output is exactly the
+   *  standard notation's. */
+  archimate?: RelationEdgeArchimate;
 }
 
 /**
@@ -146,6 +172,54 @@ function relationArrowParts(opts: RelationEdgeStyleOptions): string {
     : "startArrow=block;startFill=1;endArrow=none";
 }
 
+/** Split a `relationshipLineStyle` fragment into its marker and dash tokens. */
+function splitLineStyle(fragment: string): { markers: string[]; dash: string[] } {
+  const parts = fragment.split(";").filter(Boolean);
+  const isDash = (p: string) => p.startsWith("dashed=") || p.startsWith("dashPattern=");
+  return { markers: parts.filter((p) => !isDash(p)), dash: parts.filter(isDash) };
+}
+
+/**
+ * The marker and dash slots of an ArchiMate-notation relation edge. Every
+ * token comes from `relationshipLineStyle` (`lib/archimate.ts`), the one table
+ * of how each relationship is drawn; this only decides its orientation.
+ *
+ * The ArchiMate TARGET marker sits at the drawn edge's END when
+ * `inverse === incoming` — `inverse` puts the ArchiMate source on the
+ * relation's target, `incoming` puts the relation's target at the drawn
+ * start, and the two cancel. Endpoints never flip.
+ *
+ * `flow` is honoured only for the `flow` relationship, exactly as the
+ * standard arrow reads it (`inverse` ignored); a bidirectional flow carries
+ * the target marker at both ends. For every other relationship a
+ * `flowDirection` does not move the markers.
+ */
+function archimateLineParts(
+  archimate: RelationEdgeArchimate,
+  opts: RelationEdgeStyleOptions,
+): { arrow: string; dash: string } {
+  const { relationship } = archimate;
+  const forward = splitLineStyle(relationshipLineStyle(relationship, false) ?? "");
+  let markers: string[];
+  if (relationship === "flow" && opts.flow === "bidirectional") {
+    const backward = splitLineStyle(relationshipLineStyle(relationship, true) ?? "");
+    markers = [
+      ...backward.markers.filter((p) => p.startsWith("start")),
+      ...forward.markers.filter((p) => p.startsWith("end")),
+    ];
+  } else {
+    const targetAtEnd =
+      relationship === "flow" && opts.flow
+        ? (opts.flow === "forward") !== !!opts.incoming
+        : !!archimate.inverse === !!opts.incoming;
+    markers = targetAtEnd
+      ? forward.markers
+      : splitLineStyle(relationshipLineStyle(relationship, true) ?? "").markers;
+  }
+  const dash = forward.dash.map((p) => `${p};`).join("") + (opts.pending ? "opacity=50;" : "");
+  return { arrow: markers.join(";"), dash };
+}
+
 /**
  * Build the style for a relation edge. **The single source of truth** for how
  * a relation looks on a diagram.
@@ -164,7 +238,8 @@ function relationArrowParts(opts: RelationEdgeStyleOptions): string {
  * Dependency View already draws.
  */
 export function relationEdgeStyle(opts: RelationEdgeStyleOptions = {}): string {
-  const arrow = relationArrowParts(opts);
+  const line = opts.archimate ? archimateLineParts(opts.archimate, opts) : null;
+  const arrow = line ? line.arrow : relationArrowParts(opts);
   const router = opts.orthogonal ? "orthogonalEdgeStyle;rounded=1" : "entityRelationEdgeStyle";
   const anchor = (p: { x: number; y: number } | undefined, kind: "exit" | "entry") =>
     p ? `${kind}X=${p.x};${kind}Y=${p.y};${kind}Dx=0;${kind}Dy=0;` : "";
@@ -181,9 +256,63 @@ export function relationEdgeStyle(opts: RelationEdgeStyleOptions = {}): string {
     chip +
     anchor(opts.exit, "exit") +
     anchor(opts.entry, "entry") +
-    (opts.pending ? "dashed=1;dashPattern=5 3;" : "") +
+    (line ? line.dash : opts.pending ? "dashed=1;dashPattern=5 3;" : "") +
     (opts.hideLabel ? `${NO_LABEL_PART};` : "")
   );
+}
+
+/**
+ * The style keys a diagram's notation owns on a relation edge: the markers,
+ * the dash pattern, the pending marker (`opacity` in ArchiMate notation) and
+ * the label visibility. Everything else — router, waypoints (geometry),
+ * anchors, stroke width, font, anything set by hand — belongs to the edge.
+ */
+const RELATION_NOTATION_KEYS = new Set([
+  "startArrow",
+  "startFill",
+  "startSize",
+  "endArrow",
+  "endFill",
+  "endSize",
+  "dashed",
+  "dashPattern",
+  "opacity",
+  NO_LABEL_PART.split("=")[0],
+]);
+
+function partKey(part: string): string {
+  const i = part.indexOf("=");
+  return i < 0 ? part : part.slice(0, i);
+}
+
+/**
+ * Redraw a relation edge's markers, dashes and label visibility for `opts`
+ * (the target notation's inputs), keeping every other key of `current`.
+ *
+ * The parts come from {@link relationEdgeStyle} itself — there is no second
+ * table. They are laid out in the builder's order, a key the builder writes
+ * but the notation does not own keeps the edge's own value (and is left out
+ * when the edge never had it), and the edge's remaining keys follow. So an
+ * edge the builder drew converts to the other notation and back byte for
+ * byte, and converting twice changes nothing.
+ */
+export function restyleRelationEdge(current: string, opts: RelationEdgeStyleOptions): string {
+  const cur = current.split(";").filter(Boolean);
+  const curByKey = new Map(cur.map((p) => [partKey(p), p]));
+  const fresh = relationEdgeStyle(opts).split(";").filter(Boolean);
+  const freshKeys = new Set(fresh.map(partKey));
+  const out: string[] = [];
+  for (const p of fresh) {
+    const key = partKey(p);
+    if (RELATION_NOTATION_KEYS.has(key)) out.push(p);
+    else if (curByKey.has(key)) out.push(curByKey.get(key)!);
+  }
+  for (const p of cur) {
+    const key = partKey(p);
+    if (!RELATION_NOTATION_KEYS.has(key) && !freshKeys.has(key)) out.push(p);
+  }
+  const joined = out.join(";");
+  return current.endsWith(";") && joined ? `${joined};` : joined;
 }
 
 /** Read the value of a `key=value` mxGraph style part, or null when absent. */
@@ -1032,6 +1161,7 @@ export function stampEdgeAsRelation(
   pending: boolean,
   hideLabel = false,
   flow?: RelationFlowDirection,
+  archimate?: RelationEdgeArchimate,
 ): boolean {
   const ctx = getMxGraph(iframe);
   if (!ctx) return false;
@@ -1060,7 +1190,7 @@ export function stampEdgeAsRelation(
     model.setValue(edge, obj);
 
     graph.setCellStyles("edgeStyle", "entityRelationEdgeStyle", [edge]);
-    model.setStyle(edge, relationEdgeStyle({ incoming, flow, pending, hideLabel }));
+    model.setStyle(edge, relationEdgeStyle({ incoming, flow, pending, hideLabel, archimate }));
   } finally {
     model.endUpdate();
   }
@@ -1134,6 +1264,7 @@ export function markEdgeSynced(
   incoming: boolean,
   relationId?: string,
   hideLabel = false,
+  archimate?: RelationEdgeArchimate,
 ): boolean {
   const ctx = getMxGraph(iframe);
   if (!ctx) return false;
@@ -1152,8 +1283,8 @@ export function markEdgeSynced(
     // stampEdgeAsRelation already stamped it, so the two cannot disagree.
     const flow = readFlowDirection(obj?.getAttribute?.("flowDirection"));
     // Same builder as every other path — the pending -> synced switch only
-    // drops the dashes.
-    model.setStyle(edge, relationEdgeStyle({ incoming, flow, hideLabel }));
+    // drops the pending marker (dashes, or the opacity in ArchiMate notation).
+    model.setStyle(edge, relationEdgeStyle({ incoming, flow, hideLabel, archimate }));
   } finally {
     model.endUpdate();
   }
@@ -1376,6 +1507,7 @@ export function applyEdgeFlowDirection(
   flow: RelationFlowDirection | undefined,
   incoming: boolean,
   hideLabel = false,
+  archimate?: RelationEdgeArchimate,
 ): boolean {
   const ctx = getMxGraph(iframe);
   if (!ctx) return false;
@@ -1393,7 +1525,7 @@ export function applyEdgeFlowDirection(
     } else {
       obj?.removeAttribute?.("flowDirection");
     }
-    model.setStyle(edge, relationEdgeStyle({ incoming, flow, hideLabel }));
+    model.setStyle(edge, relationEdgeStyle({ incoming, flow, hideLabel, archimate }));
   } finally {
     model.endUpdate();
   }
@@ -1537,6 +1669,9 @@ export interface ExpandChildData {
   /** The relation's `flowDirection` attribute, when it has one. Decides the
    *  arrowhead in place of `incoming` — see {@link RelationEdgeStyleOptions}. */
   flow?: RelationFlowDirection;
+  /** The ArchiMate relationship the edge is drawn as (ArchiMate notation,
+   *  mapped relation type only). */
+  relationArchimate?: RelationEdgeArchimate;
   /** Backend relation id, when known. Stamped onto the connecting edge so
    *  canvas deletions can fire `DELETE /relations/{id}`. */
   relationId?: string;
@@ -1558,6 +1693,7 @@ export interface ExpandChildRelation {
   relationLabel?: string;
   incoming?: boolean;
   flow?: RelationFlowDirection;
+  relationArchimate?: RelationEdgeArchimate;
 }
 
 /**
@@ -1768,6 +1904,7 @@ function insertRelationEdges(
       relationLabel: ch.relationLabel,
       incoming: ch.incoming,
       flow: ch.flow,
+      relationArchimate: ch.relationArchimate,
     },
     ...(ch.extraRelations ?? []),
   ];
@@ -1792,6 +1929,7 @@ function insertRelationEdges(
         flow: rel.flow,
         hideLabel: hideLabels,
         ...(fan ? { orthogonal: true } : {}),
+        ...(rel.relationArchimate ? { archimate: rel.relationArchimate } : {}),
       }),
     );
 

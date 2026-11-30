@@ -181,6 +181,8 @@ beforeEach(() => {
   });
   vi.mocked(api.patch).mockResolvedValue({});
   vi.mocked(shapes.scanDiagramItems).mockReturnValue(SCAN as never);
+  // The apply action reads the synced relation edges too (relation lines).
+  vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([]);
   vi.mocked(shapes.applyViewToGraph).mockReturnValue({ restored: 0, painted: 0 } as never);
   vi.mocked(shapes.readCardCellBoxes).mockReturnValue([]);
   vi.mocked(shapes.applyDiagramNotation).mockReturnValue({ converted: 2, unchanged: 0, skipped: 0, edges: 0 });

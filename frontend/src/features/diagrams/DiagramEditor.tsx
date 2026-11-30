@@ -98,6 +98,8 @@ import {
   logoLookupFor,
   readCardCellBoxes,
   readCardName,
+  readFlowDirection,
+  restyleRelationEdge,
 } from "./drawio-shapes";
 import type {
   CardLogoLookup,
@@ -111,10 +113,16 @@ import type {
   CardDetailLine,
   ChildLayout,
   ExpandChildData,
+  RelationEdgeArchimate,
   RelationFlowDirection,
   RemovedRelationTombstone,
 } from "./drawio-shapes";
-import { edgeIncoming, groupRelationsByOtherCard, relationsInEffect } from "./expandChildren";
+import {
+  drawnEdgeIncoming,
+  edgeIncoming,
+  groupRelationsByOtherCard,
+  relationsInEffect,
+} from "./expandChildren";
 import {
   applyMemory,
   forgetChildStyles,
@@ -131,7 +139,7 @@ import {
   withNotationLib,
   type ArchimateCellLook,
 } from "./notation";
-import { elementFor } from "@/lib/archimate";
+import { elementFor, isArchimateRelationship } from "@/lib/archimate";
 import { cardCreatePayload } from "./cardSync";
 import ExpandMenu from "./ExpandMenu";
 import type { ExpandMenuPick, ExpandMenuTarget } from "./ExpandMenu";
@@ -1101,6 +1109,34 @@ export default function DiagramEditor() {
     [],
   );
 
+  /** The ArchiMate relationship a relation of this type is drawn as on this
+   *  diagram — undefined in standard notation and for a relation type with no
+   *  (known) mapping, which then keeps the standard line. Resolved from the
+   *  type key the edge is stamped with and the metamodel; never stored on the
+   *  edge. The one resolver behind every relation edge the editor styles. */
+  const edgeArchimate = useCallback(
+    (
+      relationTypeKey: string | null | undefined,
+      target: DiagramNotation = notationRef.current,
+    ): RelationEdgeArchimate | undefined => {
+      if (target !== "archimate" || !relationTypeKey) return undefined;
+      const rt = relTypesRef.current.find((x) => x.key === relationTypeKey);
+      if (!rt || !isArchimateRelationship(rt.archimate_relationship)) return undefined;
+      return { relationship: rt.archimate_relationship, inverse: Boolean(rt.archimate_inverse) };
+    },
+    [],
+  );
+
+  /** Are relation verbs drawn hidden? The diagram's own `hideRelationLabels`
+   *  choice, or always in ArchiMate notation — where the line itself says what
+   *  the relation is. The stored choice is never overwritten, so returning to
+   *  standard notation shows exactly what the user had. */
+  const labelsHiddenFor = useCallback(
+    (target: DiagramNotation = notationRef.current): boolean =>
+      hideRelationLabelsRef.current || target === "archimate",
+    [],
+  );
+
   /** Verb + direction for an edge inserted by an expansion.
    *
    *  The verb is **always the forward label**, never the reverse one. An edge
@@ -1124,13 +1160,15 @@ export default function DiagramEditor() {
   const relationEdgeMeta = useCallback(
     (rel: Relation, expandedCardId: string) => {
       const rt = relTypesRef.current.find((x) => x.key === rel.type);
+      const relationArchimate = edgeArchimate(rel.type);
       return {
         incoming: edgeIncoming(rel, expandedCardId, rt),
         flow: relationFlowFor(rt, rel.attributes as RelationAttributes | undefined),
         relationLabel: rt ? relationLabel(rt, i18n.language) : "",
+        ...(relationArchimate ? { relationArchimate } : {}),
       };
     },
-    [i18n.language],
+    [i18n.language, edgeArchimate],
   );
 
   /** Open the per-relation-type ExpandMenu for a card. Snapshots the
@@ -1294,7 +1332,7 @@ export default function DiagramEditor() {
             target.cellId,
             visible,
             "right",
-            hideRelationLabelsRef.current,
+            labelsHiddenFor(),
           );
           pristineChildLayoutRef.current.set(
             target.cellId,
@@ -1514,7 +1552,7 @@ export default function DiagramEditor() {
         applyViewRef.current();
       }
     },
-    [t, requestCollapseGroup, lookForType, registerCellId],
+    [t, requestCollapseGroup, lookForType, registerCellId, labelsHiddenFor],
   );
 
   /** The orange `!` on a group that leaves something out: forget what the user
@@ -2277,8 +2315,9 @@ export default function DiagramEditor() {
         verb,
         reversed,
         true,
-        hideRelationLabelsRef.current,
+        labelsHiddenFor(),
         relationFlowFor(relType, attributes),
+        edgeArchimate(relType.key),
       );
 
       if (attributes && Object.keys(attributes).length > 0) {
@@ -2392,7 +2431,8 @@ export default function DiagramEditor() {
           edgeCellId,
           rel.reversed,
           created.id,
-          hideRelationLabelsRef.current,
+          labelsHiddenFor(),
+          edgeArchimate(rel.relationType),
         );
         // Mirror the new relation into the side-table so a later canvas
         // delete still reaches the confirm dialog. The endpoint cellIds,
@@ -2419,7 +2459,7 @@ export default function DiagramEditor() {
         setSyncing(false);
       }
     },
-    [refreshSyncPanel],
+    [refreshSyncPanel, edgeArchimate, labelsHiddenFor],
   );
 
   const handleSyncAll = useCallback(async () => {
@@ -2473,7 +2513,8 @@ export default function DiagramEditor() {
             r.edgeCellId,
             r.reversed,
             created.id,
-            hideRelationLabelsRef.current,
+            labelsHiddenFor(),
+            edgeArchimate(r.relationType),
           );
           const endpoints = describeEdgeEndpoints(frame, r.edgeCellId);
           registerEdgeRelation(r.edgeCellId, {
@@ -2533,6 +2574,8 @@ export default function DiagramEditor() {
   }, [
     refreshSyncPanel,
     archimateFor,
+    edgeArchimate,
+    labelsHiddenFor,
     pendingRelRemovals,
     pendingParentChanges,
   ]);
@@ -2747,16 +2790,22 @@ export default function DiagramEditor() {
       const frame = iframeRef.current;
       const item = staleItems.find((s) => s.cellId === cellId);
       if (!frame || !item || item.kind !== "relationFlowChanged") return;
+      // The stale item names the edge, not its relation type: read the type
+      // off the edge so the restyle keeps an ArchiMate line an ArchiMate line.
+      const relationType = scanSyncedRelationEdges(frame).find(
+        (e) => e.edgeCellId === cellId,
+      )?.relationType;
       applyEdgeFlowDirection(
         frame,
         cellId,
         item.newFlow,
         item.incoming,
-        hideRelationLabelsRef.current,
+        labelsHiddenFor(),
+        edgeArchimate(relationType),
       );
       setStaleItems((prev) => prev.filter((s) => s.cellId !== cellId));
     },
-    [staleItems],
+    [staleItems, edgeArchimate, labelsHiddenFor],
   );
 
   /** Resolve every stale item at once with its kind's default action. */
@@ -2816,7 +2865,7 @@ export default function DiagramEditor() {
                   // styles, but re-asserting it here keeps the stored flag and
                   // the canvas in step if they ever diverge. A no-op when they
                   // already agree — the helper skips cells in the right state.
-                  if (hideRelationLabelsRef.current) {
+                  if (labelsHiddenFor()) {
                     setRelationLabelsHidden(iframeRef.current, true);
                   }
                   setDrawioReady(true);
@@ -2949,6 +2998,7 @@ export default function DiagramEditor() {
   }, [
     diagram,
     postToDrawIO,
+    labelsHiddenFor,
     saveDiagram,
     navigate,
     handleUnlinkRequest,
@@ -3404,28 +3454,73 @@ export default function DiagramEditor() {
     );
   }, [t]);
 
-  /** Redraw the card cells in `target` notation — confirmed in the dialog
-   *  first, one undo step on the canvas. The cards' subtypes come from one
-   *  `fetchCardsByIds` (a subtype may map to its own element); when that fails
-   *  nothing is changed, rather than drawing a card as the wrong element. */
+  /** Redraw the card cells and relation lines in `target` notation —
+   *  confirmed in the dialog first, one undo step on the canvas. The cards'
+   *  subtypes (a subtype may map to its own element) and the relations behind
+   *  the synced edges (which way each edge runs against its relation, the same
+   *  data and formula as the stale check) come from one `fetchInventoryState`
+   *  before the model update; when that fails nothing is changed, rather than
+   *  drawing a card as the wrong element or a line the wrong way round. */
   const handleApplyNotation = useCallback(
     async (target: DiagramNotation) => {
       setNotationConfirm(null);
       const frame = iframeRef.current;
       if (!frame) return;
       const snapshot = collectCanvasCards();
+      const syncedEdges = scanSyncedRelationEdges(frame);
+      const ids = Array.from(
+        new Set([
+          ...(snapshot?.ids ?? []),
+          ...syncedEdges.flatMap((e) => [e.sourceCardId, e.targetCardId]),
+        ]),
+      ).filter(Boolean);
       const subtypeById = new Map<string, string | null | undefined>();
-      if (target === "archimate" && snapshot && snapshot.ids.length > 0) {
+      const incomingByEdge = new Map<string, boolean>();
+      const needCards = target === "archimate" && (snapshot?.ids.length ?? 0) > 0;
+      if ((needCards || syncedEdges.length > 0) && ids.length > 0) {
         try {
-          for (const c of await fetchCardsByIds(snapshot.ids)) subtypeById.set(c.id, c.subtype);
+          const inventory = await fetchInventoryState(ids);
+          for (const c of inventory.cardById.values()) subtypeById.set(c.id, c.subtype);
+          for (const e of syncedEdges) {
+            const relation = inventory.relationById.get(e.relationId);
+            if (!relation) continue;
+            const runsAgainst = runsAgainstType(
+              relTypesRef.current.find((x) => x.key === relation.type),
+              relation.source?.type,
+              relation.target?.type,
+            );
+            incomingByEdge.set(e.edgeCellId, drawnEdgeIncoming(e, relation, runsAgainst));
+          }
         } catch {
           setSnackMsg(t("editor.notation.failed"));
           return;
         }
       }
       if (iframeRef.current !== frame) return;
-      const { converted } = applyDiagramNotation(frame, target, ({ cardId, cardType }) =>
-        lookForType(cardType, subtypeById.get(cardId), target),
+      const hideLabel = labelsHiddenFor(target);
+      const { converted } = applyDiagramNotation(
+        frame,
+        target,
+        ({ cardId, cardType }) => lookForType(cardType, subtypeById.get(cardId), target),
+        {
+          // The edge half: markers, dashes, the pending marker and the label
+          // visibility follow the notation; everything else on the edge stays.
+          edgeStyle: ({ cell, style }) => {
+            const value = cell.value;
+            const pending = value.getAttribute("pending") === "1";
+            // A pending edge says itself which way it runs; a synced one is
+            // read against its relation. An edge whose relation is gone (the
+            // stale check flags it) falls back to its own stamp.
+            const known = pending ? undefined : incomingByEdge.get(cell.id);
+            return restyleRelationEdge(style, {
+              incoming: known ?? value.getAttribute("reversed") === "1",
+              flow: readFlowDirection(value.getAttribute("flowDirection")),
+              pending,
+              hideLabel,
+              archimate: edgeArchimate(value.getAttribute("relationType"), target),
+            });
+          },
+        },
       );
       notationRef.current = target;
       setNotation(target);
@@ -3445,7 +3540,7 @@ export default function DiagramEditor() {
       // Logos and view colours follow the new shapes (a stencil cell takes no logo).
       applyViewRef.current();
     },
-    [collectCanvasCards, lookForType, postToDrawIO, t],
+    [collectCanvasCards, lookForType, edgeArchimate, labelsHiddenFor, postToDrawIO, t],
   );
 
   // Re-apply the view when the diagram is first loaded or the user picks a new
@@ -3656,19 +3751,31 @@ export default function DiagramEditor() {
                 : t("editor.notation.applyArchimate")}
             </ListItemText>
           </MenuItem>
-          <MenuItem onClick={handleToggleRelationLabels}>
-            <ListItemIcon>
-              <MaterialSymbol
-                icon={hideRelationLabels ? "label" : "label_off"}
-                size={20}
-              />
-            </ListItemIcon>
-            <ListItemText>
-              {hideRelationLabels
-                ? t("editor.toolbar.showRelationLabels")
-                : t("editor.toolbar.hideRelationLabels")}
-            </ListItemText>
-          </MenuItem>
+          {/* ArchiMate notation never draws the verbs; the diagram's own
+              choice is kept for when it returns to standard notation. */}
+          <Tooltip
+            title={notation === "archimate" ? t("editor.notation.labelsDisabled") : ""}
+            placement="left"
+          >
+            <span>
+              <MenuItem
+                onClick={handleToggleRelationLabels}
+                disabled={notation === "archimate"}
+              >
+                <ListItemIcon>
+                  <MaterialSymbol
+                    icon={hideRelationLabels ? "label" : "label_off"}
+                    size={20}
+                  />
+                </ListItemIcon>
+                <ListItemText>
+                  {hideRelationLabels
+                    ? t("editor.toolbar.showRelationLabels")
+                    : t("editor.toolbar.hideRelationLabels")}
+                </ListItemText>
+              </MenuItem>
+            </span>
+          </Tooltip>
         </Menu>
 
         {/* View perspective dropdown (Phase 5) */}

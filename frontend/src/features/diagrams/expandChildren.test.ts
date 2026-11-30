@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  drawnEdgeIncoming,
   edgeIncoming,
   groupRelationsByOtherCard,
   pruneDeletedRelations,
@@ -221,5 +222,45 @@ describe("relationsInEffect", () => {
       rel({ id: "now", type: "t", lifecycle: { active: "2000-01-01", endOfLife: "2999-01-01" } }),
     ];
     expect(relationsInEffect(rels).map((r) => r.id)).toEqual(["now"]);
+  });
+});
+
+describe("drawnEdgeIncoming — the stale check's and the notation conversion's formula", () => {
+  const relation = { source_id: "a", target_id: "b" };
+
+  it("is false for an edge drawn the relation's way, true for one drawn against it", () => {
+    expect(drawnEdgeIncoming({ sourceCardId: "a", targetCardId: "b" }, relation, false)).toBe(false);
+    expect(drawnEdgeIncoming({ sourceCardId: "b", targetCardId: "a" }, relation, false)).toBe(true);
+  });
+
+  it("reads a row stored against its type on the type's axis", () => {
+    expect(drawnEdgeIncoming({ sourceCardId: "a", targetCardId: "b" }, relation, true)).toBe(true);
+    expect(drawnEdgeIncoming({ sourceCardId: "b", targetCardId: "a" }, relation, true)).toBe(false);
+  });
+
+  it("does not read an edge between other cards as reversed", () => {
+    expect(drawnEdgeIncoming({ sourceCardId: "b", targetCardId: "c" }, relation, false)).toBe(false);
+  });
+});
+
+describe("pruneDeletedRelations keeps each relation's ArchiMate line", () => {
+  it("promotes a surviving extra relation with its own mapping", () => {
+    const child: ExpandChildData = {
+      id: "x",
+      name: "X",
+      type: "Application",
+      color: "#0f7eb5",
+      relationType: "relA",
+      relationId: "r1",
+      relationArchimate: { relationship: "serving", inverse: true },
+      extraRelations: [
+        { relationType: "relB", relationId: "r2", relationArchimate: { relationship: "flow" } },
+        { relationType: "relC", relationId: "r3" },
+      ],
+    };
+    const [out] = pruneDeletedRelations([child], new Set(["r1"]));
+    expect(out.relationId).toBe("r2");
+    expect(out.relationArchimate).toEqual({ relationship: "flow" });
+    expect(out.extraRelations).toEqual([{ relationType: "relC", relationId: "r3" }]);
   });
 });

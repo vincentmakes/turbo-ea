@@ -1,0 +1,541 @@
+/**
+ * DiagramEditor — relation lines in ArchiMate notation. Same harness as
+ * `DiagramEditor.notation.test.tsx`: every `drawio-shapes` helper is a spy and
+ * each test drives the editor through the callbacks DrawIO and the dialogs
+ * would. The conversion test runs the REAL `applyDiagramNotation` with the
+ * edge seam the editor handed over, on an `mxGraphFake` canvas.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import type { CardType } from "@/types";
+
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/client")>()),
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}));
+
+const { TYPES, REL_TYPES } = vi.hoisted(() => ({
+  TYPES: [
+    { key: "Application", label: "Application", icon: "apps", color: "#0f7eb5", sort_order: 1, fields_schema: [], archimate_element: "application-component" },
+    { key: "ITComponent", label: "IT Component", icon: "dns", color: "#d29270", sort_order: 2, fields_schema: [], archimate_element: "node" },
+    { key: "Interface", label: "Interface", icon: "api", color: "#02afa4", sort_order: 3, fields_schema: [], archimate_element: "application-interface" },
+  ],
+  REL_TYPES: [
+    // Mapped, ArchiMate source is the relation's target (the IT Component serves the Application).
+    { key: "relAppToITC", label: "uses", source_type_key: "Application", target_type_key: "ITComponent", archimate_relationship: "serving", archimate_inverse: true, attributes_schema: [] },
+    // Mapped to flow; the arrow follows flowDirection.
+    { key: "relAppToInterface", label: "provides / consumes", source_type_key: "Application", target_type_key: "Interface", archimate_relationship: "flow", archimate_inverse: false, attributes_schema: [{ key: "flowDirection", type: "single_select" }] },
+    // No mapping: the standard line, even on an ArchiMate diagram.
+    { key: "relUnmapped", label: "relates to", source_type_key: "Application", target_type_key: "ITComponent", archimate_relationship: null, archimate_inverse: false, attributes_schema: [] },
+  ],
+}));
+vi.mock("@/hooks/useMetamodel", () => ({
+  useMetamodel: () => ({ types: TYPES, relationTypes: REL_TYPES, loading: false }),
+}));
+
+vi.mock("./drawio-shapes", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return Object.fromEntries(
+    Object.entries(actual).map(([k, v]) => [k, typeof v === "function" ? vi.fn() : v]),
+  );
+});
+vi.mock("./cardLogoImage", () => ({ composeCardLogoImage: vi.fn(async () => undefined) }));
+
+const { stub } = vi.hoisted(() => ({
+  stub: (name: string) => ({ default: () => <div data-testid={name} /> }),
+}));
+vi.mock("@/components/CardDetailSidePanel", () => stub("side"));
+vi.mock("./ColorBySelector", () => stub("color-by"));
+vi.mock("@/components/cardDisplay/ShowOnCardSelector", () => stub("show-on-card"));
+vi.mock("./CreateOnDiagramDialog", () => stub("create"));
+vi.mock("./RelationPickerDialog", () => ({
+  default: ({ onSelect }: { onSelect: (rt: unknown, dir: string, attrs?: unknown) => void }) => (
+    <>
+      <button onClick={() => onSelect(REL_TYPES[0], "reversed")}>pick-serving</button>
+      <button onClick={() => onSelect(REL_TYPES[2], "as-is")}>pick-unmapped</button>
+    </>
+  ),
+}));
+vi.mock("./DiagramSyncPanel", () => ({
+  default: (p: {
+    onSyncRel: (id: string) => void;
+    onCheckUpdates: () => void;
+    onAcceptStaleFlow: (id: string) => void;
+    staleItems: unknown[];
+  }) => (
+    <>
+      <button onClick={() => p.onSyncRel("e-pend")}>sync-rel</button>
+      <button onClick={() => p.onCheckUpdates()}>check-updates</button>
+      <button onClick={() => p.onAcceptStaleFlow("e-flow")}>accept-flow</button>
+      <span data-testid="stale-count">{p.staleItems.length}</span>
+    </>
+  ),
+}));
+vi.mock("./InsertCardsDialog", () => ({
+  default: ({ onInsert }: { onInsert: (cards: unknown[], types: Map<string, CardType>) => void }) => (
+    <button
+      onClick={() =>
+        onInsert(
+          [{ id: "app-1", name: "CRM", type: "Application" }],
+          new Map([["app-1", TYPES[0] as unknown as CardType]]),
+        )
+      }
+    >
+      insert-cards
+    </button>
+  ),
+}));
+vi.mock("./ExpandMenu", () => ({
+  default: ({ target, onPick }: { target: unknown; onPick: (p: unknown, t: unknown) => void }) =>
+    target ? (
+      <button
+        onClick={() =>
+          onPick(
+            {
+              mode: "show",
+              entries: [
+                { relation_type_key: "relAppToITC", direction: "outgoing" },
+                { relation_type_key: "relUnmapped", direction: "outgoing" },
+              ],
+            },
+            target,
+          )
+        }
+      >
+        pick-show
+      </button>
+    ) : null,
+}));
+
+import { api } from "@/api/client";
+import { AuthProvider } from "@/hooks/AuthContext";
+import { invalidateDiagramNotation } from "@/hooks/useDiagramNotation";
+import type { User } from "@/types";
+import {
+  cardCell,
+  edgeCell,
+  fakeIframe,
+  FakeGeometry,
+  FakePoint,
+  styleTokens,
+  type FakeCell,
+} from "@/test/mxGraphFake";
+import * as shapes from "./drawio-shapes";
+import type { RelationEdgeStyleOptions } from "./drawio-shapes";
+import DiagramEditor from "./DiagramEditor";
+
+const actual = await vi.importActual<typeof import("./drawio-shapes")>("./drawio-shapes");
+
+const SERVING = { relationship: "serving", inverse: true } as const;
+const FLOW = { relationship: "flow", inverse: false } as const;
+
+const admin = {
+  id: "u1",
+  email: "a@x",
+  display_name: "Admin",
+  permissions: { "*": true },
+  ui_preferences: { diagram_libraries: ["general"] },
+} as unknown as User;
+
+const rel = (id: string, type: string, src: [string, string], tgt: [string, string], attributes = {}) => ({
+  id,
+  type,
+  source_id: src[0],
+  target_id: tgt[0],
+  source: { id: src[0], name: src[0], type: src[1] },
+  target: { id: tgt[0], name: tgt[0], type: tgt[1] },
+  attributes,
+});
+
+let stored: Record<string, unknown> = {};
+let relations: ReturnType<typeof rel>[] = [];
+let relationsFail = false;
+
+function renderEditor() {
+  return render(
+    <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
+      <AuthProvider user={admin} refreshUser={async () => {}}>
+        <Routes>
+          <Route path="/diagrams/:id/edit" element={<DiagramEditor />} />
+        </Routes>
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+}
+
+function post(msg: Record<string, unknown>) {
+  act(() => {
+    window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(msg) }));
+  });
+}
+
+async function saveAndReadPayload() {
+  post({ event: "save", xml: "<mxGraphModel/>" });
+  post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/diagrams/d1", expect.anything()));
+  const call = vi.mocked(api.patch).mock.calls.find((c) => c[0] === "/diagrams/d1")!;
+  return (call[1] as { data: Record<string, unknown> }).data;
+}
+
+async function openMoreMenu() {
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  return screen.findByRole("menu");
+}
+
+async function applyNotation(label: "Apply ArchiMate notation" | "Apply standard notation") {
+  fireEvent.click(within(await openMoreMenu()).getByText(label));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+
+beforeEach(() => {
+  stored = { xml: "" };
+  relations = [];
+  relationsFail = false;
+  invalidateDiagramNotation("standard");
+  vi.mocked(api.get).mockImplementation(async (path: string) => {
+    if (path === "/diagrams/d1") return { id: "d1", name: "Landscape", type: "free", data: stored };
+    if (path.startsWith("/cards?ids=")) {
+      return {
+        items: [
+          { id: "app-1", name: "CRM", type: "Application", subtype: null },
+          { id: "itc-1", name: "Server", type: "ITComponent", subtype: null },
+          { id: "int-1", name: "API", type: "Interface", subtype: null },
+        ],
+      };
+    }
+    if (path.startsWith("/relations?")) {
+      if (relationsFail) throw new Error("boom");
+      return relations;
+    }
+    return [];
+  });
+  vi.mocked(api.patch).mockResolvedValue({});
+  vi.mocked(api.post).mockResolvedValue({ id: "rel-new" });
+  vi.mocked(shapes.scanDiagramItems).mockReturnValue({
+    pendingCards: [],
+    pendingRels: [
+      {
+        edgeCellId: "e-pend",
+        relationType: "relAppToITC",
+        relationLabel: "uses",
+        sourceCardId: "app-1",
+        targetCardId: "itc-1",
+        sourceName: "CRM",
+        targetName: "Server",
+        reversed: true,
+      },
+    ],
+    syncedFS: [
+      { cellId: "a-cell", cardId: "app-1", type: "Application", name: "CRM" },
+      { cellId: "k-cell", cardId: "itc-1", type: "ITComponent", name: "Server" },
+    ],
+    syncedChildren: [],
+  } as never);
+  vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([]);
+  vi.mocked(shapes.describeEdgeEndpoints).mockReturnValue({
+    sourceCellId: "a-cell",
+    targetCellId: "k-cell",
+    style: "",
+    label: "",
+  } as never);
+  vi.mocked(shapes.applyViewToGraph).mockReturnValue({ restored: 0, painted: 0 } as never);
+  vi.mocked(shapes.readCardCellBoxes).mockReturnValue([]);
+  vi.mocked(shapes.applyDiagramNotation).mockReturnValue({ converted: 0, unchanged: 0, skipped: 0, edges: 0 });
+  vi.mocked(shapes.insertCardIntoGraph).mockReturnValue(true);
+  vi.mocked(shapes.buildCardCellData).mockImplementation((o) => ({ ...o, cellId: `cell-${o.cardId}` }) as never);
+  vi.mocked(shapes.expandCardGroupAt).mockReturnValue([]);
+  vi.mocked(shapes.restyleRelationEdge).mockImplementation(actual.restyleRelationEdge);
+  vi.mocked(shapes.readFlowDirection).mockImplementation(actual.readFlowDirection);
+});
+afterEach(() => vi.clearAllMocks());
+
+describe("relation lines on an ArchiMate diagram", () => {
+  it("draws a picked relation as its mapped relationship, verb hidden", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    post({ event: "edgeConnected", edgeCellId: "e1", sourceType: "Application", targetType: "ITComponent" });
+    fireEvent.click(screen.getByText("pick-serving"));
+    const call = vi.mocked(shapes.stampEdgeAsRelation).mock.calls[0];
+    // (frame, edge, type, verb, reversed, pending, hideLabel, flow, archimate)
+    expect(call.slice(1, 7)).toEqual(["e1", "relAppToITC", "uses", true, true, true]);
+    expect(call[8]).toEqual(SERVING);
+  });
+
+  it("draws an unmapped relation type as the standard line, verb hidden like the rest", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    post({ event: "edgeConnected", edgeCellId: "e1", sourceType: "Application", targetType: "ITComponent" });
+    fireEvent.click(screen.getByText("pick-unmapped"));
+    const call = vi.mocked(shapes.stampEdgeAsRelation).mock.calls[0];
+    expect(call[6]).toBe(true);
+    expect(call[8]).toBeUndefined();
+  });
+
+  it("keeps the standard line and the verb on a standard diagram", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    post({ event: "edgeConnected", edgeCellId: "e1", sourceType: "Application", targetType: "ITComponent" });
+    fireEvent.click(screen.getByText("pick-serving"));
+    const call = vi.mocked(shapes.stampEdgeAsRelation).mock.calls[0];
+    expect(call[6]).toBe(false);
+    expect(call[8]).toBeUndefined();
+  });
+
+  it("keeps the mapped line when a pending relation is synced", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(screen.getByText("sync-rel"));
+    await waitFor(() => expect(shapes.markEdgeSynced).toHaveBeenCalledTimes(1));
+    const call = vi.mocked(shapes.markEdgeSynced).mock.calls[0];
+    // (frame, edge, incoming, relationId, hideLabel, archimate)
+    expect(call.slice(1)).toEqual(["e-pend", true, "rel-new", true, SERVING]);
+  });
+
+  it("draws expanded relations as their mapped relationships, the unmapped one as standard", async () => {
+    stored = { xml: "", notation: "archimate" };
+    relations = [
+      rel("r1", "relAppToITC", ["app-1", "Application"], ["itc-9", "ITComponent"]),
+      rel("r2", "relUnmapped", ["app-1", "Application"], ["itc-8", "ITComponent"]),
+    ];
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(screen.getByText("insert-cards"));
+    const chevron = vi.mocked(shapes.addChevronOverlay).mock.calls[0][2];
+    act(() => chevron({ x: 0, y: 0 }));
+    fireEvent.click(await screen.findByText("pick-show"));
+    await waitFor(() => expect(shapes.expandCardGroupAt).toHaveBeenCalledTimes(1));
+    const [, , children, , hideLabels] = vi.mocked(shapes.expandCardGroupAt).mock.calls[0];
+    expect(hideLabels).toBe(true);
+    const byRel = new Map(children.map((c) => [c.relationId, c.relationArchimate]));
+    expect(byRel.get("r1")).toEqual(SERVING);
+    expect(byRel.get("r2")).toBeUndefined();
+  });
+
+  it("keeps the ArchiMate line when the stale check moves a flow arrow", async () => {
+    stored = { xml: "", notation: "archimate" };
+    relations = [
+      rel("r-flow", "relAppToInterface", ["app-1", "Application"], ["int-1", "Interface"], {
+        flowDirection: "reverse",
+      }),
+    ];
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([
+      {
+        edgeCellId: "e-flow",
+        relationId: "r-flow",
+        relationType: "relAppToInterface",
+        edgeLabel: "",
+        sourceCardId: "app-1",
+        targetCardId: "int-1",
+        sourceName: "CRM",
+        targetName: "API",
+        flowDirection: "forward",
+      },
+    ]);
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(screen.getByText("check-updates"));
+    await waitFor(() => expect(screen.getByTestId("stale-count")).toHaveTextContent("1"));
+    fireEvent.click(screen.getByText("accept-flow"));
+    const call = vi.mocked(shapes.applyEdgeFlowDirection).mock.calls[0];
+    // (frame, edge, flow, incoming, hideLabel, archimate)
+    expect(call.slice(1)).toEqual(["e-flow", "reverse", false, true, FLOW]);
+  });
+});
+
+describe("relation verbs in ArchiMate notation", () => {
+  it("disables the show / hide labels control with the reason", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    const menu = await openMoreMenu();
+    const item = within(menu).getByText("Hide relation labels").closest("li")!;
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    fireEvent.mouseOver(item.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Relation verbs are not shown in ArchiMate notation",
+    );
+  });
+
+  it("keeps the control in standard notation", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    const menu = await openMoreMenu();
+    expect(within(menu).getByText("Hide relation labels").closest("li")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("hides verbs on load in ArchiMate notation", async () => {
+    stored = { xml: "", notation: "archimate" };
+    vi.mocked(shapes.collectExistingCardCellIds).mockReturnValue([]);
+    vi.mocked(shapes.collectExistingEdgeRelations).mockReturnValue([]);
+    renderEditor();
+    await screen.findByText("Landscape");
+    const frame = document.querySelector("iframe")!;
+    Object.defineProperty(frame, "contentWindow", {
+      value: { Draw: { loadPlugin: vi.fn() }, postMessage: vi.fn() },
+      configurable: true,
+    });
+    vi.useFakeTimers();
+    try {
+      post({ event: "init" });
+      await act(async () => {
+        vi.advanceTimersByTime(300);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(shapes.setRelationLabelsHidden).toHaveBeenCalledWith(frame, true);
+  });
+
+  it.each([false, true])(
+    "keeps the diagram's own hideRelationLabels (%s) through ArchiMate and back",
+    async (hidden) => {
+      stored = { xml: "", hideRelationLabels: hidden };
+      renderEditor();
+      await screen.findByText("Landscape");
+      await applyNotation("Apply ArchiMate notation");
+      await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+      expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate", hideRelationLabels: hidden });
+      vi.mocked(api.patch).mockClear();
+      await applyNotation("Apply standard notation");
+      await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(2));
+      expect(await saveAndReadPayload()).toMatchObject({ notation: "standard", hideRelationLabels: hidden });
+      // And the seam drew the verbs accordingly: always hidden in ArchiMate, the user's choice back in standard.
+      const seams = vi.mocked(shapes.applyDiagramNotation).mock.calls.map((c) => c[3]!.edgeStyle!);
+      const edge = { value: { getAttribute: (k: string) => (k === "relationType" ? "relAppToITC" : null) }, id: "x" };
+      expect(seams[0]({ cell: edge, style: "" })!.split(";")).toContain("noLabel=1");
+      expect(seams[1]({ cell: edge, style: "" })!.split(";").includes("noLabel=1")).toBe(hidden);
+    },
+  );
+
+  it("says in the confirm dialog that lines are redrawn and verbs are not shown", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Apply ArchiMate notation"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Relation lines are redrawn as ArchiMate relationships");
+    expect(dialog).toHaveTextContent("relation verbs are not shown in ArchiMate notation");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  The edge half of the conversion, end to end                        */
+/* ------------------------------------------------------------------ */
+
+describe("apply notation converts relation lines", () => {
+  type Kind = { id: string; opts: RelationEdgeStyleOptions; archimate?: typeof SERVING | typeof FLOW };
+
+  function canvas(hide: boolean) {
+    const app = cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+    const itc = cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+    const itf = cardCell("i-cell", { cardId: "int-1", cardType: "Interface", name: "API" });
+    const kinds: Kind[] = [
+      { id: "synced", opts: {}, archimate: SERVING },
+      { id: "incoming", opts: { incoming: true }, archimate: SERVING },
+      { id: "pending", opts: { pending: true, incoming: true }, archimate: SERVING },
+      { id: "flow", opts: { flow: "reverse" }, archimate: FLOW },
+      { id: "anchored", opts: { exit: { x: 1, y: 0.5 }, entry: { x: 0, y: 0.5 } }, archimate: SERVING },
+      { id: "unmapped", opts: {} },
+    ];
+    const style = (k: Kind) => actual.relationEdgeStyle({ ...k.opts, hideLabel: hide });
+    const cells: FakeCell[] = [
+      app,
+      itc,
+      itf,
+      edgeCell("synced", app, itc, { relationType: "relAppToITC", relationId: "r-synced", style: style(kinds[0]) }),
+      // Drawn ITC → App (an expansion from the IT Component) for an App → ITC relation.
+      edgeCell("incoming", itc, app, { relationType: "relAppToITC", relationId: "r-incoming", style: style(kinds[1]) }),
+      edgeCell("pending", app, itc, { relationType: "relAppToITC", pending: true, reversed: true, style: style(kinds[2]) }),
+      edgeCell("flow", app, itf, { relationType: "relAppToInterface", relationId: "r-flow", flowDirection: "reverse", style: style(kinds[3]) }),
+      edgeCell("anchored", app, itc, {
+        relationType: "relAppToITC",
+        relationId: "r-anchored",
+        style: style(kinds[4]),
+        geometry: Object.assign(new FakeGeometry(0, 0, 0, 0), { points: [new FakePoint(40, 80)] }),
+      }),
+      edgeCell("unmapped", app, itc, { relationType: "relUnmapped", relationId: "r-unmapped", style: style(kinds[5]) }),
+      edgeCell("connector", app, itc, { style: "endArrow=classic;dashed=1;" }),
+    ];
+    relations = [
+      rel("r-synced", "relAppToITC", ["app-1", "Application"], ["itc-1", "ITComponent"]),
+      rel("r-incoming", "relAppToITC", ["app-1", "Application"], ["itc-1", "ITComponent"]),
+      rel("r-flow", "relAppToInterface", ["app-1", "Application"], ["int-1", "Interface"], { flowDirection: "reverse" }),
+      rel("r-anchored", "relAppToITC", ["app-1", "Application"], ["itc-1", "ITComponent"]),
+      rel("r-unmapped", "relUnmapped", ["app-1", "Application"], ["itc-1", "ITComponent"]),
+    ];
+    const f = fakeIframe({ cells });
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue(
+      cells
+        .filter((c) => c.edge && c.value?.getAttribute?.("relationId"))
+        .map((c) => ({
+          edgeCellId: c.id,
+          relationId: c.value.getAttribute("relationId"),
+          relationType: c.value.getAttribute("relationType"),
+          edgeLabel: "",
+          sourceCardId: c.source!.value.getAttribute("cardId"),
+          targetCardId: c.target!.value.getAttribute("cardId"),
+          sourceName: "?",
+          targetName: "?",
+          flowDirection: actual.readFlowDirection(c.value.getAttribute("flowDirection")),
+        })),
+    );
+    return { f, kinds };
+  }
+
+  /** Run the seam the editor handed over through the real conversion. */
+  function runCall(f: ReturnType<typeof fakeIframe>, n: number) {
+    const [, target, resolve, opts] = vi.mocked(shapes.applyDiagramNotation).mock.calls[n];
+    return actual.applyDiagramNotation(f.iframe, target, resolve, opts);
+  }
+
+  it.each([false, true])("converts every kind of relation edge and back (labels hidden: %s)", async (hide) => {
+    stored = { xml: "", hideRelationLabels: hide };
+    const { f, kinds } = canvas(hide);
+    const before = Object.fromEntries(Object.values(f.cells).map((c) => [c.id, c.style]));
+    renderEditor();
+    await screen.findByText("Landscape");
+
+    await applyNotation("Apply ArchiMate notation");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    const toAm = runCall(f, 0);
+    // With the verbs already hidden, an unmapped line has nothing to change.
+    expect(toAm.edges).toBe(hide ? kinds.length - 1 : kinds.length);
+    for (const k of kinds) {
+      const want = actual.relationEdgeStyle({ ...k.opts, hideLabel: true, archimate: k.archimate });
+      // Anchors are the edge's own keys: kept, after the notation's parts.
+      if (k.id === "anchored") expect(styleTokens(f.cells[k.id].style)).toEqual(styleTokens(want));
+      else expect(f.cells[k.id].style).toBe(want);
+    }
+    expect(f.cells.connector.style).toBe(before.connector);
+    expect(f.cells.anchored.geometry!.points).toEqual([new FakePoint(40, 80)]);
+    // Idempotent.
+    expect(runCall(f, 0).edges).toBe(0);
+
+    await applyNotation("Apply standard notation");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(2));
+    runCall(f, 1);
+    for (const k of kinds) {
+      if (k.id === "anchored") expect(styleTokens(f.cells[k.id].style)).toEqual(styleTokens(before[k.id]));
+      else expect(f.cells[k.id].style).toBe(before[k.id]);
+    }
+    expect(f.cells.connector.style).toBe(before.connector);
+  });
+
+  it("changes nothing and says so when the relations cannot be read", async () => {
+    stored = { xml: "", notation: "archimate" };
+    canvas(false);
+    relationsFail = true;
+    renderEditor();
+    await screen.findByText("Landscape");
+    await applyNotation("Apply standard notation");
+    expect(
+      await screen.findByText("Could not load the cards on this diagram. Nothing was changed."),
+    ).toBeInTheDocument();
+    expect(shapes.applyDiagramNotation).not.toHaveBeenCalled();
+    expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
+  });
+});

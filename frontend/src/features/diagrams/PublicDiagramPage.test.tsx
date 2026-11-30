@@ -26,6 +26,7 @@ vi.mock("@/lib/publicSso", async (importOriginal) => ({
 import PublicDiagramPage from "./PublicDiagramPage";
 import { parseState, PUBLIC_SSO_MESSAGE_TYPE } from "@/lib/publicSso";
 import { createTheme } from "@mui/material/styles";
+import { relationEdgeStyle } from "./drawio-shapes";
 
 const SLUG = "abc123";
 const GATE = {
@@ -467,5 +468,25 @@ describe("PublicDiagramPage — colour legend", () => {
     renderPage();
     expect(await screen.findByTitle("Landscape")).toBeInTheDocument();
     expect(screen.queryByText(/cells? colored/)).toBeNull();
+  });
+});
+
+describe("PublicDiagramPage — ArchiMate relation verbs", () => {
+  it("hands DrawIO each relation edge's hidden verb exactly as the server sent it", async () => {
+    // Label visibility travels in each edge's own style in the XML, so the
+    // published page needs no notation of its own to draw no verbs.
+    const edgeStyle = relationEdgeStyle({ hideLabel: true, archimate: { relationship: "realization" } });
+    const xml =
+      `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>` +
+      `<object label="realizes" relationType="relAppToBC" id="e1"><mxCell style="${edgeStyle}" edge="1" parent="1">` +
+      `<mxGeometry relative="1" as="geometry"/></mxCell></object></root></mxGraphModel>`;
+    publicGet.mockImplementation((path: string) =>
+      Promise.resolve(path.endsWith("/gate") ? { access_mode: "public", name: "Open" } : { name: "Landscape", xml }),
+    );
+    renderPage();
+    const frame = await screen.findByTitle("Landscape");
+    const sent = decodeURIComponent(frame.getAttribute("src")!.split("#R")[1]);
+    expect(sent).toBe(xml);
+    expect(edgeStyle.split(";")).toContain("noLabel=1");
   });
 });

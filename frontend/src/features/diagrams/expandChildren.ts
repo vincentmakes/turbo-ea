@@ -92,6 +92,29 @@ export function edgeIncoming(
 }
 
 /**
+ * Does a DRAWN edge run against the inventory relation it stands for? That is
+ * `incoming` for an edge already on the canvas (synced, so it has a relation
+ * id): the edge's source card is the relation's target and its target card the
+ * relation's source — XORed with `runsAgainst`, whether the row is stored
+ * against its relation type's direction (`runsAgainstType`), because the
+ * arrowhead is read on the type's axis (#1140). The relation's own endpoints
+ * are the authority: expansion edges never stamp `reversed`.
+ *
+ * The one formula behind the stale check's flow restyle (`diffStaleItems`)
+ * and the notation conversion's per-edge `incoming`.
+ */
+export function drawnEdgeIncoming(
+  edge: { sourceCardId: string; targetCardId: string },
+  relation: Pick<Relation, "source_id" | "target_id">,
+  runsAgainst: boolean,
+): boolean {
+  return (
+    (edge.sourceCardId === relation.target_id && edge.targetCardId === relation.source_id) !==
+    runsAgainst
+  );
+}
+
+/**
  * Drop relations the user deleted from the canvas while the group was expanded.
  *
  * Collapse removes the child cells, so what survives is remembered by id and
@@ -119,6 +142,7 @@ export function pruneDeletedRelations(
         relationLabel: child.relationLabel,
         incoming: child.incoming,
         flow: child.flow,
+        relationArchimate: child.relationArchimate,
       },
       ...(child.extraRelations ?? []),
     ];
@@ -134,6 +158,7 @@ export function pruneDeletedRelations(
       relationLabel: primary.relationLabel,
       incoming: primary.incoming,
       flow: primary.flow,
+      relationArchimate: primary.relationArchimate,
       ...(extras.length > 0 ? { extraRelations: extras } : { extraRelations: undefined }),
     });
   }
