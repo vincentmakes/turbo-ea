@@ -364,6 +364,106 @@ class TestGamificationEnabledSettings:
 
 
 # -------------------------------------------------------------------
+# GET /settings/diagram-notation + PATCH /settings/diagram-notation
+# -------------------------------------------------------------------
+
+
+class TestDiagramNotationSettings:
+    async def test_defaults_to_standard_in_bootstrap_and_get(self, client, db, settings_env):
+        boot = await client.get("/api/v1/settings/bootstrap")
+        assert boot.status_code == 200
+        assert boot.json()["diagram_notation"] == "standard"
+        resp = await client.get(
+            "/api/v1/settings/diagram-notation", headers=auth_headers(settings_env["member"])
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"notation": "standard"}
+
+    async def test_get_requires_auth(self, client, db, settings_env):
+        resp = await client.get("/api/v1/settings/diagram-notation")
+        assert resp.status_code == 401
+
+    async def test_admin_sets_it_and_other_settings_survive(self, client, db, settings_env):
+        admin = settings_env["admin"]
+        await client.patch(
+            "/api/v1/settings/gamification-enabled",
+            json={"enabled": True},
+            headers=auth_headers(admin),
+        )
+        resp = await client.patch(
+            "/api/v1/settings/diagram-notation",
+            json={"notation": "archimate"},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"ok": True}
+        got = await client.get("/api/v1/settings/diagram-notation", headers=auth_headers(admin))
+        assert got.json() == {"notation": "archimate"}
+        boot = await client.get("/api/v1/settings/bootstrap")
+        assert boot.json()["diagram_notation"] == "archimate"
+        # The key-scoped write left the neighbouring key alone.
+        assert boot.json()["gamification_enabled"] is True
+
+        back = await client.patch(
+            "/api/v1/settings/diagram-notation",
+            json={"notation": "standard"},
+            headers=auth_headers(admin),
+        )
+        assert back.status_code == 200
+        got = await client.get("/api/v1/settings/diagram-notation", headers=auth_headers(admin))
+        assert got.json() == {"notation": "standard"}
+
+    async def test_change_is_audited(self, client, db, settings_env):
+        from sqlalchemy import select
+
+        from app.models.audit_log import AuditLogEntry
+
+        admin = settings_env["admin"]
+        await client.patch(
+            "/api/v1/settings/diagram-notation",
+            json={"notation": "archimate"},
+            headers=auth_headers(admin),
+        )
+        rows = (
+            (
+                await db.execute(
+                    select(AuditLogEntry).where(AuditLogEntry.action == "admin.settings.updated")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        [row] = [r for r in rows if r.target_id == "diagram-notation"]
+        assert row.details == {
+            "changes": {"diagram_notation": {"old": "standard", "new": "archimate"}}
+        }
+
+    async def test_member_cannot_set_it(self, client, db, settings_env):
+        resp = await client.patch(
+            "/api/v1/settings/diagram-notation",
+            json={"notation": "archimate"},
+            headers=auth_headers(settings_env["member"]),
+        )
+        assert resp.status_code == 403
+        got = await client.get(
+            "/api/v1/settings/diagram-notation", headers=auth_headers(settings_env["admin"])
+        )
+        assert got.json() == {"notation": "standard"}
+
+    async def test_an_unknown_notation_is_422(self, client, db, settings_env):
+        admin = settings_env["admin"]
+        for value in ("archimate4", "", None, 1):
+            resp = await client.patch(
+                "/api/v1/settings/diagram-notation",
+                json={"notation": value},
+                headers=auth_headers(admin),
+            )
+            assert resp.status_code == 422, value
+        got = await client.get("/api/v1/settings/diagram-notation", headers=auth_headers(admin))
+        assert got.json() == {"notation": "standard"}
+
+
+# -------------------------------------------------------------------
 # PATCH /settings/update-check-enabled
 # -------------------------------------------------------------------
 

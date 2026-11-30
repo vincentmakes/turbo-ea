@@ -40,3 +40,12 @@ class RelationType(Base, UUIDMixin, TimestampMixin):
     lifecycle_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # The ArchiMate relationship this type is drawn as in an ArchiMate-notation
+    # diagram (an id of ``services/archimate.ARCHIMATE_RELATIONSHIPS``); NULL is
+    # unmapped. ``archimate_inverse`` means the ArchiMate source is this
+    # relation's *target* — not ``reversed``, which already means something on
+    # a diagram edge. Migration 184.
+    archimate_relationship: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    archimate_inverse: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )

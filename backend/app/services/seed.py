@@ -1410,6 +1410,7 @@ TYPES = [
     # -- Strategy & Transformation layer --
     {
         "key": "Objective",
+        "archimate_element": "goal",
         "label": "Objective",
         "description": "Strategic objectives and goals that drive the enterprise architecture.",
         "icon": "flag",
@@ -1561,6 +1562,7 @@ TYPES = [
     },
     {
         "key": "Platform",
+        "archimate_element": "grouping",
         "label": "Platform",
         "description": "Technology or business platforms that group applications and components.",
         "icon": "layers",
@@ -1699,6 +1701,7 @@ TYPES = [
     },
     {
         "key": "Initiative",
+        "archimate_element": "work-package",
         "label": "Initiative",
         "description": "Projects, programs, and epics that transform the enterprise architecture.",
         "icon": "rocket_launch",
@@ -2152,6 +2155,7 @@ TYPES = [
     # -- Business Architecture layer --
     {
         "key": "Organization",
+        "archimate_element": "business-actor",
         "label": "Organization",
         "description": "Organizational units, regions, legal entities, teams, and customers.",
         "icon": "corporate_fare",
@@ -2177,6 +2181,7 @@ TYPES = [
             },
             {
                 "key": "region",
+                "archimate_element": "location",
                 "label": "Region",
                 "translations": {
                     "de": "Region",
@@ -2320,6 +2325,7 @@ TYPES = [
     },
     {
         "key": "BusinessCapability",
+        "archimate_element": "capability",
         "label": "Business Capability",
         "description": "Stable decomposition of what the business does, independent of how it is done.",
         "icon": "account_tree",
@@ -2623,6 +2629,7 @@ TYPES = [
     },
     {
         "key": "BusinessContext",
+        "archimate_element": "business-function",
         "label": "Business Context",
         "description": "Business processes, value streams, customer journeys, and products.",
         "icon": "swap_horiz",
@@ -2632,6 +2639,7 @@ TYPES = [
         "subtypes": [
             {
                 "key": "process",
+                "archimate_element": "business-process",
                 "label": "Process",
                 "translations": {
                     "de": "Prozess",
@@ -2648,6 +2656,7 @@ TYPES = [
             },
             {
                 "key": "valueStream",
+                "archimate_element": "value-stream",
                 "label": "Value Stream",
                 "translations": {
                     "de": "Wertstrom",
@@ -2664,6 +2673,7 @@ TYPES = [
             },
             {
                 "key": "customerJourney",
+                "archimate_element": "value-stream",
                 "label": "Customer Journey",
                 "translations": {
                     "de": "Customer Journey",
@@ -2680,6 +2690,7 @@ TYPES = [
             },
             {
                 "key": "businessProduct",
+                "archimate_element": "product",
                 "label": "Business Product",
                 "translations": {
                     "de": "Geschäftsprodukt",
@@ -2696,6 +2707,7 @@ TYPES = [
             },
             {
                 "key": "esgCapability",
+                "archimate_element": "capability",
                 "label": "ESG Capability",
                 "translations": {
                     "de": "ESG-Fähigkeit",
@@ -2841,6 +2853,7 @@ TYPES = [
     # -- BPM layer --
     {
         "key": "BusinessProcess",
+        "archimate_element": "business-process",
         "label": "Business Process",
         "description": "Business processes with BPMN 2.0 flow modeling, lifecycle, and maturity tracking.",
         "icon": "route",
@@ -3200,6 +3213,7 @@ TYPES = [
     # -- Application & Data Architecture layer --
     {
         "key": "Application",
+        "archimate_element": "application-component",
         "label": "Application",
         "description": "Software applications, microservices, and deployments in the IT landscape.",
         "icon": "apps",
@@ -3529,6 +3543,7 @@ TYPES = [
     },
     {
         "key": "Interface",
+        "archimate_element": "application-interface",
         "label": "Interface",
         "description": "Data flows and integrations between applications.",
         "icon": "sync_alt",
@@ -3684,6 +3699,7 @@ TYPES = [
     },
     {
         "key": "DataObject",
+        "archimate_element": "data-object",
         "label": "Data Object",
         "description": "Business data objects and their classifications.",
         "icon": "database",
@@ -3791,6 +3807,7 @@ TYPES = [
     # -- Technical Architecture layer --
     {
         "key": "ITComponent",
+        "archimate_element": "node",
         "label": "IT Component",
         "description": "Technology components: software, hardware, SaaS, PaaS, IaaS, services.",
         "icon": "memory",
@@ -3802,6 +3819,7 @@ TYPES = [
         "subtypes": [
             {
                 "key": "software",
+                "archimate_element": "system-software",
                 "label": "Software",
                 "translations": {
                     "de": "Software",
@@ -3818,6 +3836,7 @@ TYPES = [
             },
             {
                 "key": "hardware",
+                "archimate_element": "device",
                 "label": "Hardware",
                 "translations": {
                     "de": "Hardware",
@@ -3834,6 +3853,7 @@ TYPES = [
             },
             {
                 "key": "saas",
+                "archimate_element": "technology-service",
                 "label": "SaaS",
                 "translations": {
                     "de": "SaaS",
@@ -3850,6 +3870,7 @@ TYPES = [
             },
             {
                 "key": "paas",
+                "archimate_element": "technology-service",
                 "label": "PaaS",
                 "translations": {
                     "de": "PaaS",
@@ -3882,6 +3903,7 @@ TYPES = [
             },
             {
                 "key": "service",
+                "archimate_element": "technology-service",
                 "label": "Service",
                 "translations": {
                     "de": "Dienst",
@@ -3898,6 +3920,7 @@ TYPES = [
             },
             {
                 "key": "aiModel",
+                "archimate_element": "artifact",
                 "label": "AI Model",
                 "translations": {
                     "de": "KI-Modell",
@@ -4079,6 +4102,7 @@ TYPES = [
     },
     {
         "key": "TechCategory",
+        "archimate_element": "grouping",
         "label": "Tech Category",
         "description": "Technology categories for classifying IT components (e.g., Databases, Middleware).",
         "icon": "category",
@@ -4115,6 +4139,7 @@ TYPES = [
     },
     {
         "key": "Provider",
+        "archimate_element": "business-actor",
         "label": "Provider",
         "description": "External technology providers and vendors.",
         "icon": "storefront",
@@ -4483,6 +4508,12 @@ SUCCESSOR_TRANSLATIONS: dict = {
 }
 
 
+# In ArchiMate a successor is *triggered by* what it succeeds: the ArchiMate
+# source is the row's target (the predecessor), hence inverse. Shared with the
+# lineage relation type ``metamodel.py`` auto-provisions.
+SUCCESSOR_ARCHIMATE: dict = {"archimate_relationship": "triggering", "archimate_inverse": True}
+
+
 def _successor_relation(key: str, type_key: str, sort_order: int) -> dict:
     """One card type's lineage relation type.
 
@@ -4500,6 +4531,7 @@ def _successor_relation(key: str, type_key: str, sort_order: int) -> dict:
         "cardinality": "n:m",
         "sort_order": sort_order,
         "translations": copy.deepcopy(SUCCESSOR_TRANSLATIONS),
+        **SUCCESSOR_ARCHIMATE,
     }
 
 
@@ -4507,6 +4539,8 @@ RELATIONS = [
     # Strategy & Transformation connections
     {
         "key": "relObjectiveToBC",
+        "archimate_relationship": "realization",
+        "archimate_inverse": True,
         "label": "improves",
         "reverse_label": "is improved by",
         "source_type_key": "Objective",
@@ -4540,6 +4574,8 @@ RELATIONS = [
     },
     {
         "key": "relPlatformToObjective",
+        # ArchiMate 4 has no influence relationship: a directed association.
+        "archimate_relationship": "association-directed",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "Platform",
@@ -4573,6 +4609,7 @@ RELATIONS = [
     },
     {
         "key": "relPlatformToApp",
+        "archimate_relationship": "aggregation",
         "label": "runs",
         "reverse_label": "runs on",
         "source_type_key": "Platform",
@@ -4606,6 +4643,7 @@ RELATIONS = [
     },
     {
         "key": "relPlatformToITC",
+        "archimate_relationship": "aggregation",
         "label": "implements",
         "reverse_label": "is implemented by",
         "source_type_key": "Platform",
@@ -4639,6 +4677,7 @@ RELATIONS = [
     },
     {
         "key": "relInitiativeToObjective",
+        "archimate_relationship": "realization",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "Initiative",
@@ -4672,6 +4711,7 @@ RELATIONS = [
     },
     {
         "key": "relInitiativeToPlatform",
+        "archimate_relationship": "association",
         "label": "affects",
         "reverse_label": "is affected by",
         "source_type_key": "Initiative",
@@ -4705,6 +4745,7 @@ RELATIONS = [
     },
     {
         "key": "relInitiativeToBC",
+        "archimate_relationship": "realization",
         "label": "improves",
         "reverse_label": "is improved by",
         "source_type_key": "Initiative",
@@ -4738,6 +4779,7 @@ RELATIONS = [
     },
     {
         "key": "relInitiativeToApp",
+        "archimate_relationship": "association",
         "label": "affects",
         "reverse_label": "is affected by",
         "source_type_key": "Initiative",
@@ -4771,6 +4813,7 @@ RELATIONS = [
     },
     {
         "key": "relInitiativeToInterface",
+        "archimate_relationship": "association",
         "label": "affects",
         "reverse_label": "is affected by",
         "source_type_key": "Initiative",
@@ -4804,6 +4847,7 @@ RELATIONS = [
     },
     {
         "key": "relInitiativeToDataObj",
+        "archimate_relationship": "association",
         "label": "affects",
         "reverse_label": "is affected by",
         "source_type_key": "Initiative",
@@ -4837,6 +4881,7 @@ RELATIONS = [
     },
     {
         "key": "relInitiativeToITC",
+        "archimate_relationship": "association",
         "label": "affects",
         "reverse_label": "is affected by",
         "source_type_key": "Initiative",
@@ -4871,6 +4916,7 @@ RELATIONS = [
     # Organization connections
     {
         "key": "relOrgToObjective",
+        "archimate_relationship": "association",
         "label": "owns",
         "reverse_label": "is owned by",
         "source_type_key": "Organization",
@@ -4904,6 +4950,7 @@ RELATIONS = [
     },
     {
         "key": "relOrgToInitiative",
+        "archimate_relationship": "assignment",
         "label": "owns",
         "reverse_label": "is owned by",
         "source_type_key": "Organization",
@@ -4937,6 +4984,7 @@ RELATIONS = [
     },
     {
         "key": "relOrgToBizCtx",
+        "archimate_relationship": "assignment",
         "label": "owns",
         "reverse_label": "is owned by",
         "source_type_key": "Organization",
@@ -4970,6 +5018,8 @@ RELATIONS = [
     },
     {
         "key": "relOrgToApp",
+        "archimate_relationship": "serving",
+        "archimate_inverse": True,
         "label": "uses",
         "reverse_label": "is used by",
         "source_type_key": "Organization",
@@ -5022,6 +5072,7 @@ RELATIONS = [
     },
     {
         "key": "relOrgToITC",
+        "archimate_relationship": "association",
         "label": "owns",
         "reverse_label": "is owned by",
         "source_type_key": "Organization",
@@ -5056,6 +5107,7 @@ RELATIONS = [
     # Application connections
     {
         "key": "relAppToBC",
+        "archimate_relationship": "realization",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "Application",
@@ -5108,6 +5160,7 @@ RELATIONS = [
     },
     {
         "key": "relAppToBizCtx",
+        "archimate_relationship": "serving",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "Application",
@@ -5141,6 +5194,7 @@ RELATIONS = [
     },
     {
         "key": "relAppToInterface",
+        "archimate_relationship": "flow",
         "label": "provides / consumes",
         "reverse_label": "is provided / consumed by",
         "source_type_key": "Application",
@@ -5175,6 +5229,7 @@ RELATIONS = [
     },
     {
         "key": "relAppToDataObj",
+        "archimate_relationship": "access",
         "label": "CRUD",
         "reverse_label": "is used by",
         "source_type_key": "Application",
@@ -5209,6 +5264,8 @@ RELATIONS = [
     },
     {
         "key": "relAppToITC",
+        "archimate_relationship": "serving",
+        "archimate_inverse": True,
         "label": "uses",
         "reverse_label": "is used by",
         "source_type_key": "Application",
@@ -5261,6 +5318,8 @@ RELATIONS = [
     # IT Component connections
     {
         "key": "relITCToTechCat",
+        "archimate_relationship": "aggregation",
+        "archimate_inverse": True,
         "label": "belongs to",
         "reverse_label": "includes",
         "source_type_key": "ITComponent",
@@ -5294,6 +5353,7 @@ RELATIONS = [
     },
     {
         "key": "relITCToPlatform",
+        "archimate_relationship": "realization",
         "label": "implements",
         "reverse_label": "is implemented by",
         "source_type_key": "ITComponent",
@@ -5328,6 +5388,7 @@ RELATIONS = [
     # Interface connections
     {
         "key": "relInterfaceToDataObj",
+        "archimate_relationship": "access",
         "label": "transfers",
         "reverse_label": "is transferred by",
         "source_type_key": "Interface",
@@ -5361,6 +5422,8 @@ RELATIONS = [
     },
     {
         "key": "relInterfaceToITC",
+        "archimate_relationship": "serving",
+        "archimate_inverse": True,
         "label": "uses",
         "reverse_label": "is used by",
         "source_type_key": "Interface",
@@ -5395,6 +5458,7 @@ RELATIONS = [
     # Provider connections
     {
         "key": "relProviderToInitiative",
+        "archimate_relationship": "association",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "Provider",
@@ -5428,6 +5492,7 @@ RELATIONS = [
     },
     {
         "key": "relProviderToApp",
+        "archimate_relationship": "association",
         "label": "offers",
         "reverse_label": "is offered by",
         "source_type_key": "Provider",
@@ -5461,6 +5526,7 @@ RELATIONS = [
     },
     {
         "key": "relProviderToITC",
+        "archimate_relationship": "association",
         "label": "offers",
         "reverse_label": "is offered by",
         "source_type_key": "Provider",
@@ -5495,6 +5561,7 @@ RELATIONS = [
     # Business Context connections
     {
         "key": "relBizCtxToBC",
+        "archimate_relationship": "association",
         "label": "is associated with",
         "reverse_label": "is associated with",
         "source_type_key": "BusinessContext",
@@ -5529,6 +5596,7 @@ RELATIONS = [
     # BPM — Business Process connections
     {
         "key": "relProcessToBC",
+        "archimate_relationship": "realization",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "BusinessProcess",
@@ -5581,6 +5649,8 @@ RELATIONS = [
     },
     {
         "key": "relProcessToApp",
+        "archimate_relationship": "serving",
+        "archimate_inverse": True,
         "label": "is supported by",
         "reverse_label": "supports",
         "source_type_key": "BusinessProcess",
@@ -5709,6 +5779,7 @@ RELATIONS = [
     },
     {
         "key": "relProcessToDataObj",
+        "archimate_relationship": "access",
         "label": "uses",
         "reverse_label": "is used by",
         "source_type_key": "BusinessProcess",
@@ -5743,6 +5814,8 @@ RELATIONS = [
     },
     {
         "key": "relProcessToITC",
+        "archimate_relationship": "serving",
+        "archimate_inverse": True,
         "label": "uses",
         "reverse_label": "is used by",
         "source_type_key": "BusinessProcess",
@@ -5776,6 +5849,8 @@ RELATIONS = [
     },
     {
         "key": "relProcessDependency",
+        "archimate_relationship": "serving",
+        "archimate_inverse": True,
         "label": "depends on",
         "reverse_label": "is depended on by",
         "source_type_key": "BusinessProcess",
@@ -5809,6 +5884,7 @@ RELATIONS = [
     },
     {
         "key": "relProcessCalls",
+        "archimate_relationship": "triggering",
         "label": "calls",
         "reverse_label": "is called by",
         "source_type_key": "BusinessProcess",
@@ -5842,6 +5918,8 @@ RELATIONS = [
     },
     {
         "key": "relProcessToOrg",
+        "archimate_relationship": "assignment",
+        "archimate_inverse": True,
         "label": "is owned by",
         "reverse_label": "owns",
         "source_type_key": "BusinessProcess",
@@ -5875,6 +5953,7 @@ RELATIONS = [
     },
     {
         "key": "relProcessToInitiative",
+        "archimate_relationship": "association",
         "label": "is affected by",
         "reverse_label": "affects",
         "source_type_key": "BusinessProcess",
@@ -5908,6 +5987,8 @@ RELATIONS = [
     },
     {
         "key": "relProcessToObjective",
+        # ArchiMate 4 has no influence relationship: a directed association.
+        "archimate_relationship": "association-directed",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "BusinessProcess",
@@ -5941,6 +6022,7 @@ RELATIONS = [
     },
     {
         "key": "relProcessToBizCtx",
+        "archimate_relationship": "realization",
         "label": "realizes",
         "reverse_label": "is realized by",
         "source_type_key": "BusinessProcess",
@@ -6804,6 +6886,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
             has_hierarchy=t.get("has_hierarchy", False),
             has_successors=t.get("has_successors", False),
             allow_card_logo=t.get("allow_card_logo", False),
+            archimate_element=t.get("archimate_element"),
             subtypes=t.get("subtypes", []),
             fields_schema=t.get("fields_schema", []),
             stakeholder_roles=t.get("stakeholder_roles", roles),
@@ -6851,6 +6934,8 @@ async def seed_metamodel(db: AsyncSession) -> None:
             is_hidden=False,
             sort_order=r.get("sort_order", i),
             translations=r.get("translations", {}),
+            archimate_relationship=r.get("archimate_relationship"),
+            archimate_inverse=r.get("archimate_inverse", False),
         )
         db.add(rt)
 

@@ -549,3 +549,57 @@ class TestSeedPreservesAdminTranslations:
         assert all(o["translations"]["de"] for o in usage["options"][:5])
         assert usage["options"][3]["hidden"] is True
         assert usage["options"][5] == {"key": "approves", "label": "Approves", "built_in": False}
+
+
+# ---------------------------------------------------------------------------
+# ArchiMate default mapping
+# ---------------------------------------------------------------------------
+
+
+class TestSeedArchimateMapping:
+    def test_every_seed_value_is_in_the_vocabulary(self):
+        from app.services.archimate import ARCHIMATE_ELEMENTS, ARCHIMATE_RELATIONSHIPS
+
+        for t in TYPES:
+            assert t["archimate_element"] in ARCHIMATE_ELEMENTS, t["key"]
+            for st in t.get("subtypes", []):
+                if "archimate_element" in st:
+                    assert st["archimate_element"] in ARCHIMATE_ELEMENTS, (t["key"], st["key"])
+        for r in RELATIONS:
+            if "archimate_relationship" in r:
+                assert r["archimate_relationship"] in ARCHIMATE_RELATIONSHIPS, r["key"]
+            assert isinstance(r.get("archimate_inverse", False), bool), r["key"]
+
+    async def test_a_fresh_install_gets_the_mapping(self, db):
+        await seed_metamodel(db)
+        types = {t.key: t for t in (await db.execute(select(CardType))).scalars()}
+        assert types["Application"].archimate_element == "application-component"
+        assert types["Initiative"].archimate_element == "work-package"
+        itc_subs = {s["key"]: s for s in types["ITComponent"].subtypes}
+        assert itc_subs["software"]["archimate_element"] == "system-software"
+        assert "archimate_element" not in itc_subs["iaas"]
+        rels = {
+            r.key: (r.archimate_relationship, r.archimate_inverse)
+            for r in (await db.execute(select(RelationType))).scalars()
+        }
+        assert rels["relAppToBC"] == ("realization", False)
+        assert rels["relOrgToApp"] == ("serving", True)
+        assert rels["relAppSuccessor"] == ("triggering", True)
+        assert rels["relProviderToApp"] == ("association", False)
+        assert rels["relProcessToObjective"] == ("association-directed", False)
+        assert rels["relPlatformToObjective"] == ("association-directed", False)
+
+    async def test_a_reseed_does_not_overwrite_an_admins_mapping(self, db):
+        await seed_metamodel(db)
+        app = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        app.archimate_element = "node"
+        rel = (
+            await db.execute(select(RelationType).where(RelationType.key == "relAppToBC"))
+        ).scalar_one()
+        rel.archimate_relationship = None
+        await db.flush()
+        await seed_metamodel(db)
+        await db.refresh(app)
+        await db.refresh(rel)
+        assert app.archimate_element == "node"
+        assert rel.archimate_relationship is None

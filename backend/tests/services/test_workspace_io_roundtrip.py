@@ -4116,3 +4116,155 @@ async def test_review_outcomes_roundtrip_with_their_user_by_email(db, tmp_path):
     assert again.total_failed == 0, again.as_dict()
     sections = {s.sheet: s for s in again.sections}
     assert (sections["Adrs"].created, sections["Soaws"].created) == (0, 0)
+
+
+async def test_archimate_mapping_round_trips(db):
+    """A card type's element, a subtype's own element and a relation type's
+    relationship + inverse flag are exported and land on the rows the import
+    creates; the default notation setting travels with the settings."""
+    from app.services.workspace_io.secrets import strip_secrets
+
+    user = await create_user(db, email="am@test.com", role="admin")
+    await create_card_type(
+        db,
+        key="Gadget",
+        label="Gadget",
+        archimate_element="node",
+        subtypes=[
+            {"key": "box", "label": "Box", "archimate_element": "device"},
+            {"key": "plain", "label": "Plain"},
+        ],
+    )
+    db.add(
+        RelationType(
+            key="gadgetFeeds",
+            label="feeds",
+            source_type_key="Gadget",
+            target_type_key="Gadget",
+            built_in=False,
+            archimate_relationship="serving",
+            archimate_inverse=True,
+        )
+    )
+    await db.flush()
+
+    raw = await build_bundle(db)
+    exported = parse_bundle(raw)
+    [ct_row] = [r for r in exported.rows(schema.SHEET_CARD_TYPES) if r["key"] == "Gadget"]
+    assert ct_row["archimate_element"] == "node"
+    [rt_row] = [r for r in exported.rows(schema.SHEET_RELATION_TYPES) if r["key"] == "gadgetFeeds"]
+    assert rt_row["archimate_relationship"] == "serving"
+    assert rt_row["archimate_inverse"] is True
+
+    await db.execute(delete(RelationType).where(RelationType.key == "gadgetFeeds"))
+    await db.execute(delete(CardType).where(CardType.key == "Gadget"))
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    ct = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+    assert ct.archimate_element == "node"
+    subs = {s["key"]: s for s in ct.subtypes}
+    assert subs["box"]["archimate_element"] == "device"
+    assert "archimate_element" not in subs["plain"]
+    rt = (
+        await db.execute(select(RelationType).where(RelationType.key == "gadgetFeeds"))
+    ).scalar_one()
+    assert (rt.archimate_relationship, rt.archimate_inverse) == ("serving", True)
+
+    # The admin default notation is configuration, not instance-local state.
+    general, _ = strip_secrets({"diagramNotation": "archimate"}, {})
+    assert general == {"diagramNotation": "archimate"}
+
+
+async def test_a_bundle_without_archimate_columns_leaves_the_targets_mapping(db):
+    """A bundle older than the mapping carries none of the three columns (and
+    an empty ``archimate_inverse`` cell in a hand-built sheet): the target's
+    values stay as they are, and a type new to the target lands unmapped."""
+    user = await create_user(db, email="amold@test.com", role="admin")
+    await create_card_type(db, key="Gadget", label="Gadget", archimate_element="node")
+    db.add(
+        RelationType(
+            key="gadgetFeeds",
+            label="feeds",
+            source_type_key="Gadget",
+            target_type_key="Gadget",
+            built_in=False,
+            archimate_relationship="serving",
+            archimate_inverse=True,
+        )
+    )
+    await db.flush()
+
+    legacy_ct_columns = tuple(c for c in exp.CARD_TYPE_COLUMNS if c != "archimate_element")
+    legacy_rt_columns = tuple(
+        c for c in exp.RELATION_TYPE_COLUMNS if c not in ("archimate_relationship",)
+    )
+    card_type = {c: None for c in legacy_ct_columns} | {
+        "key": "Gadget",
+        "label": "Gadget renamed",
+        "icon": "widgets",
+        "color": "#123456",
+        "has_hierarchy": False,
+        "has_successors": False,
+        "allow_card_logo": False,
+        "subtypes": [],
+        "hierarchy_labels": [],
+        "fields_schema": [],
+        "stakeholder_roles": [],
+        "section_config": {},
+        "reference_config": {},
+        "role_permissions": {},
+        "built_in": False,
+        "is_hidden": False,
+        "sort_order": 0,
+        "translations": {},
+    }
+    new_type = card_type | {"key": "Fresh", "label": "Fresh"}
+    rel_type = {
+        "key": "gadgetFeeds",
+        "label": "feeds",
+        "reverse_label": None,
+        "description": None,
+        "source_type_key": "Gadget",
+        "target_type_key": "Gadget",
+        "cardinality": "n:m",
+        "attributes_schema": [],
+        "built_in": False,
+        "is_hidden": False,
+        "sort_order": 0,
+        "translations": {},
+        "source_visible": True,
+        "source_mandatory": False,
+        "target_visible": True,
+        "target_mandatory": False,
+        "lifecycle_enabled": False,
+        "archimate_inverse": None,
+    }
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (legacy_ct_columns, exp.CARD_TYPE_JSON, [card_type, new_type]),
+            schema.SHEET_RELATION_TYPES: (
+                # The empty inverse cell first, so it is read back as present.
+                (
+                    "archimate_inverse",
+                    *(c for c in legacy_rt_columns if c != "archimate_inverse"),
+                ),
+                exp.RELATION_TYPE_JSON,
+                [rel_type],
+            ),
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    ct = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+    await db.refresh(ct)
+    assert ct.label == "Gadget renamed"
+    assert ct.archimate_element == "node"
+    fresh = (await db.execute(select(CardType).where(CardType.key == "Fresh"))).scalar_one()
+    assert fresh.archimate_element is None
+    rt = (
+        await db.execute(select(RelationType).where(RelationType.key == "gadgetFeeds"))
+    ).scalar_one()
+    await db.refresh(rt)
+    assert (rt.archimate_relationship, rt.archimate_inverse) == ("serving", True)

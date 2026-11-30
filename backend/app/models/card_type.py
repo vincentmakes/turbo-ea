@@ -26,7 +26,14 @@ class CardType(Base, UUIDMixin, TimestampMixin):
     # upload only — never the serving endpoint, so switching it off hides logos
     # without destroying them.
     allow_card_logo: Mapped[bool] = mapped_column(Boolean, default=False)
-    subtypes: Mapped[list | None] = mapped_column(JSONB, default=list)  # [{key, label}]
+    # The ArchiMate element this type is drawn as in an ArchiMate-notation
+    # diagram (an id of ``services/archimate.ARCHIMATE_ELEMENTS``); NULL is
+    # unmapped. A subtype may override it with its own ``archimate_element``
+    # prop inside ``subtypes`` (absent = inherit). Migration 184.
+    archimate_element: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    subtypes: Mapped[list | None] = mapped_column(
+        JSONB, default=list
+    )  # [{key, label, …, archimate_element?}]
     # Vocabulary for labelling a parent/child link on hierarchical types
     # (discussion #1100): [{key, label, color, translations}]. Empty means the
     # feature is invisible, which is why every pre-existing install is unchanged.

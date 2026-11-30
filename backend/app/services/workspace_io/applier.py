@@ -847,6 +847,9 @@ async def _apply_relation_types(
         # about the switch: it must not write NULL into a NOT NULL column.
         if data.get("lifecycle_enabled") is None:
             data.pop("lifecycle_enabled", None)
+        # The same for the NOT NULL ``archimate_inverse`` switch.
+        if data.get("archimate_inverse") is None:
+            data.pop("archimate_inverse", None)
         key = data.get("key")
         if not key:
             sr.failed += 1

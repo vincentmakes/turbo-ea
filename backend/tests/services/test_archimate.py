@@ -1,0 +1,103 @@
+"""Unit tests for the ArchiMate vocabulary and validators (no database)."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from app.services import archimate
+from app.services.archimate import (
+    ARCHIMATE_ELEMENTS,
+    ARCHIMATE_RELATIONSHIPS,
+    ArchimateMappingError,
+    validate_element,
+    validate_relationship,
+    validate_subtypes,
+)
+
+
+def test_the_vocabularies_are_the_archimate_4_library():
+    assert len(ARCHIMATE_ELEMENTS) == 58
+    assert ARCHIMATE_RELATIONSHIPS == {
+        "aggregation",
+        "composition",
+        "assignment",
+        "realization",
+        "serving",
+        "access",
+        "association",
+        "association-directed",
+        "triggering",
+        "flow",
+        "specialization",
+    }
+    for element in ("application-component", "business-actor", "work-package", "role", "path"):
+        assert element in ARCHIMATE_ELEMENTS
+    # ArchiMate 3.2-only entries of the same DrawIO release are not accepted.
+    for legacy in ("business-interaction", "contract", "gap", "representation", "interface"):
+        assert legacy not in ARCHIMATE_ELEMENTS
+    assert "influence" not in ARCHIMATE_RELATIONSHIPS
+
+
+def test_every_id_is_kebab_case():
+    for value in ARCHIMATE_ELEMENTS | ARCHIMATE_RELATIONSHIPS:
+        assert re.fullmatch(r"[a-z]+(-[a-z]+)*", value), value
+        assert len(value) <= 30
+
+
+def test_the_docstring_names_the_version_and_the_source():
+    assert "ArchiMate 4" in archimate.__doc__
+    assert "Sidebar-ArchiMate4.js" in archimate.__doc__
+
+
+def test_validate_element():
+    assert validate_element("node") == "node"
+    assert validate_element(None) is None
+    for bad in ("Node", "nodes", "", 3, ["node"], "influence"):
+        with pytest.raises(ArchimateMappingError) as exc:
+            validate_element(bad)
+        assert "archimate_element" in str(exc.value)
+    with pytest.raises(ArchimateMappingError, match="^here: unknown ArchiMate element 'x'$"):
+        validate_element("x", where="here")
+
+
+def test_validate_relationship():
+    assert validate_relationship("serving") == "serving"
+    assert validate_relationship(None) is None
+    for bad in ("Serving", "node", "influence", "", 1, True):
+        with pytest.raises(
+            ArchimateMappingError, match="archimate_relationship: unknown ArchiMate relationship"
+        ):
+            validate_relationship(bad)
+
+
+def test_validate_subtypes_checks_only_subtypes_that_carry_the_key():
+    validate_subtypes(
+        [
+            {"key": "a", "archimate_element": "device"},
+            {"key": "b"},
+            {"key": "c", "archimate_element": None},
+            "junk",
+        ]
+    )
+    validate_subtypes(None)
+    validate_subtypes({"not": "a list"})
+    with pytest.raises(ArchimateMappingError, match="subtype 'b' archimate_element"):
+        validate_subtypes(
+            [{"key": "a", "archimate_element": "device"}, {"key": "b", "archimate_element": "x"}]
+        )
+
+
+def test_validate_subtypes_accepts_a_stored_value_resent_unchanged():
+    stored = [{"key": "a", "archimate_element": "old"}, {"key": "b"}]
+    validate_subtypes([{"key": "a", "archimate_element": "old"}], stored)
+    # A changed value, the same value on another key, or a new key is checked.
+    with pytest.raises(ArchimateMappingError):
+        validate_subtypes([{"key": "a", "archimate_element": "older"}], stored)
+    with pytest.raises(ArchimateMappingError):
+        validate_subtypes([{"key": "b", "archimate_element": "old"}], stored)
+    with pytest.raises(ArchimateMappingError):
+        validate_subtypes([{"key": "z", "archimate_element": "old"}], stored)
+    with pytest.raises(ArchimateMappingError):
+        validate_subtypes([{"key": "a", "archimate_element": "old"}], "junk")
