@@ -9,7 +9,7 @@
 
 import { logoGutterFor } from "./cardLogoImage";
 import { ICON_PATHS } from "./iconPaths";
-import { contrastRatio, readableTextColor, tint } from "@/lib/color";
+import { contrastRatio, isHexColor, readableTextColor, tint } from "@/lib/color";
 import {
   ARCHIMATE_SHAPE_PREFIX,
   relationshipLineStyle,
@@ -28,8 +28,11 @@ function escapeXml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** Darken a hex color by a factor (0-1) for stroke color */
+/** Darken a hex color by a factor (0-1) for stroke color. Anything that is
+ *  not a `#rrggbb` colour (`none`, `default`, a short hex) is returned as it
+ *  is: parsing it would write `#NaNNaNNaN` into the style. */
 function darken(hex: string, factor = 0.25): string {
+  if (!isHexColor(hex)) return hex;
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
@@ -313,6 +316,84 @@ export function restyleRelationEdge(current: string, opts: RelationEdgeStyleOpti
   }
   const joined = out.join(";");
   return current.endsWith(";") && joined ? `${joined};` : joined;
+}
+
+/** Show or hide a relation edge's verb and change nothing else on it. */
+export function withRelationLabelHidden(style: string, hidden: boolean): string {
+  const parts = style.split(";").filter(Boolean);
+  if (parts.includes(NO_LABEL_PART) === hidden) return style;
+  return (hidden ? [...parts, NO_LABEL_PART] : parts.filter((p) => p !== NO_LABEL_PART)).join(";");
+}
+
+/** The marker keys of an edge style — which end carries what. */
+const MARKER_KEYS = ["startArrow", "startFill", "startSize", "endArrow", "endFill", "endSize"];
+
+function markerSignature(style: string): string {
+  const parts = style.split(";").filter(Boolean);
+  return MARKER_KEYS.map((k) => `${k}=${readStylePart(parts, k) ?? ""}`).join(";");
+}
+
+const FLOW_CANDIDATES: Array<RelationFlowDirection | undefined> = [
+  undefined,
+  "forward",
+  "reverse",
+  "bidirectional",
+];
+
+/** What {@link edgeDirectionFromMarkers} reads an edge against. */
+export interface EdgeMarkerReading {
+  /** How the edge is drawn now: its relation type's ArchiMate relationship on
+   *  an ArchiMate diagram, undefined for the standard arrow. */
+  drawnAs?: RelationEdgeArchimate;
+  /** How it is about to be drawn (same meaning). */
+  next?: RelationEdgeArchimate;
+  /** The edge's own `flowDirection` stamp, when it has one. */
+  flow?: RelationFlowDirection;
+  /** The relation type declares a `flowDirection` attribute (pass true when
+   *  the type is unknown): then a lone arrowhead may be a flow, not the
+   *  relation's direction. */
+  typeHasFlow: boolean;
+}
+
+/**
+ * Which way a relation edge runs, read from the markers it is drawn with now,
+ * for an edge nothing else says it about: the Dependencies report's "Create
+ * diagram" writes neither `reversed` nor `flowDirection` nor a `relationId`
+ * (its flow is only in the arrowheads), and an expanded edge whose relation
+ * could not be fetched has no `reversed` stamp.
+ *
+ * Every `(incoming, flow)` the edge could stand for is drawn the way it is
+ * drawn now ({@link relationEdgeStyle} itself, no second table); those whose
+ * markers match are the readings. They must all redraw the same way in the
+ * `next` drawing, and every input that `next` drawing could stand for must
+ * draw the markers the edge shows now — so converting and converting back
+ * puts every arrowhead on the end it started on. Otherwise, and for an edge
+ * with no marker we drew (none, or a hand-set one), the answer is null: leave
+ * the edge as it is rather than guess. A line drawn as ArchiMate association
+ * (no markers at all) cannot say which way it runs, so an edge whose way is
+ * known only from its arrowhead is not turned into one.
+ */
+export function edgeDirectionFromMarkers(
+  style: string,
+  reading: EdgeMarkerReading,
+): { incoming: boolean; flow?: RelationFlowDirection } | null {
+  const flows = reading.flow
+    ? [reading.flow]
+    : reading.typeHasFlow
+      ? FLOW_CANDIDATES
+      : [undefined];
+  const candidates = [false, true].flatMap((incoming) => flows.map((flow) => ({ incoming, flow })));
+  const drawn = (c: { incoming: boolean; flow?: RelationFlowDirection }, as?: RelationEdgeArchimate) =>
+    markerSignature(relationEdgeStyle({ ...c, archimate: as }));
+  const now = markerSignature(style);
+  const matching = candidates.filter((c) => drawn(c, reading.drawnAs) === now);
+  if (matching.length === 0) return null;
+  const next = drawn(matching[0], reading.next);
+  if (matching.some((c) => drawn(c, reading.next) !== next)) return null;
+  const reversible = candidates.every(
+    (c) => drawn(c, reading.next) !== next || drawn(c, reading.drawnAs) === now,
+  );
+  return reversible ? matching[0] : null;
 }
 
 /** Read the value of a `key=value` mxGraph style part, or null when absent. */
@@ -3321,6 +3402,31 @@ export function convertShapeToPendingCard(
 }
 
 /**
+ * The fill a cell takes when it becomes a swimlane container.
+ *
+ * A house-notation cell keeps its own fill: that is the card-type colour, or a
+ * colour the user (or a view) chose, and turning the card into a container must
+ * not lose it. An ArchiMate stencil's fill is the layer's pale library fill (or
+ * `none` for Grouping), which says nothing about the card and puts white text
+ * on a pale header or no header at all, so a stencil card takes its card type's
+ * own colour from `colorForType` — the colour the roll-up container takes. A
+ * fill that is not a `#rrggbb` colour is never used: `darken` cannot shade it.
+ */
+function containerFill(
+  cell: { value?: unknown },
+  style: string,
+  colorForType: ((cardType: string) => string | undefined) | undefined,
+  fallback: string,
+): string {
+  const own = /fillColor=([^;]+)/.exec(style)?.[1];
+  if (own && isHexColor(own) && !isArchimateStyle(style)) return own;
+  const value = cell.value as { getAttribute?: (name: string) => string | null } | null;
+  const cardType = value?.getAttribute ? value.getAttribute("cardType") : null;
+  const typeColor = cardType && colorForType ? colorForType(cardType) : undefined;
+  return isHexColor(typeColor) ? typeColor : fallback;
+}
+
+/**
  * Convert any cell into a swimlane container. Used by the "Convert to
  * Container" context-menu action so a hand-drawn shape (or any existing
  * cell) becomes a drop target for other cards. The cell keeps its
@@ -3333,6 +3439,7 @@ export function convertShapeToContainer(
   iframe: HTMLIFrameElement,
   cellId: string,
   fallbackLabel: string,
+  colorForType?: (cardType: string) => string | undefined,
 ): boolean {
   const ctx = getMxGraph(iframe);
   if (!ctx) return false;
@@ -3380,8 +3487,7 @@ export function convertShapeToContainer(
     // Preserve any existing fill colour so the user's earlier choice
     // doesn't disappear; default to a neutral grey-blue.
     const currentStyle = String(model.getStyle(cell) || "");
-    const fillMatch = /fillColor=([^;]+)/.exec(currentStyle);
-    const fill = fillMatch?.[1] || "#90a4ae";
+    const fill = containerFill(cell, currentStyle, colorForType, "#90a4ae");
     const stroke = darken(fill);
     model.setStyle(
       cell,
@@ -4155,6 +4261,7 @@ export function drillDownInto(
   iframe: HTMLIFrameElement,
   parentCellId: string,
   children: HierarchyChild[],
+  colorForType?: (cardType: string) => string | undefined,
 ): Array<{ cellId: string; cardId: string }> {
   const ctx = getMxGraph(iframe);
   if (!ctx) return [];
@@ -4214,8 +4321,7 @@ export function drillDownInto(
     // tweaks (custom fill colour from "Convert to Container", for
     // example).
     if (!isAlreadyContainer) {
-      const parentColor =
-        /fillColor=([^;]+)/.exec(currentStyle)?.[1] || "#0f7eb5";
+      const parentColor = containerFill(parentCell, currentStyle, colorForType, "#0f7eb5");
       const stroke = darken(parentColor);
       model.setStyle(
         parentCell,

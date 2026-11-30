@@ -157,11 +157,13 @@ A diagram can be drawn in Turbo EA's **standard** notation — the coloured, ico
 
 The redrawing is **one undo step**: a single Ctrl+Z (Cmd+Z on a Mac) puts every shape and line back as it was. To switch the diagram itself back to the other notation, run the opposite action from the same menu. A snackbar tells you how many cards were redrawn. Save the diagram to keep the change.
 
+**Updating an ArchiMate diagram.** On an ArchiMate diagram the same menu also offers **Update ArchiMate shapes and lines**. It redraws the cards and relation lines to the current mapping, in one undo step like the conversion: cards and lines that already match stay exactly as they are, a card whose type has since lost its element goes back to a standard card, and a line whose relation type has lost its relationship goes back to a standard arrow with its verb. As with the conversion, a fill chosen by hand on an ArchiMate card is replaced; everything the notation does not draw is kept.
+
 **Limits:**
 
-- Card logos and card-type icons are not shown on ArchiMate shapes — the shape says what kind of thing the card is — so **Apply card-type icons** is unavailable on an ArchiMate diagram.
+- Card logos and card-type icons are not shown on ArchiMate shapes — the shape says what kind of thing the card is — so **Apply card-type icons** is unavailable on an ArchiMate diagram (the menu says why under the entry).
 - A card type (or relation type) with no ArchiMate mapping keeps the standard shape (or arrow) on an ArchiMate diagram. An administrator can map it in the metamodel.
-- Changing a mapping or a card type colour later does not repaint diagrams that are already drawn. Run **Apply ArchiMate notation** again to bring an ArchiMate diagram up to date with the mapping.
+- Changing a mapping or a card type colour later does not repaint diagrams that are already drawn. Run **Update ArchiMate shapes and lines** to bring an ArchiMate diagram up to date with the mapping.
 - The [Layered Dependency View](reports.md#dependencies-report), its **Create diagram** button and the reports stay in Turbo EA's own notation.
 
 ArchiMate® is a registered trademark of The Open Group.

@@ -157,14 +157,19 @@ def validate_subtypes(subtypes: object, stored: object = None) -> None:
     if not isinstance(subtypes, list):
         return
     current = {
-        st.get("key"): st.get("archimate_element")
+        st["key"]: st.get("archimate_element")
         for st in (stored if isinstance(stored, list) else [])
-        if isinstance(st, dict) and "archimate_element" in st
+        if isinstance(st, dict) and "archimate_element" in st and isinstance(st.get("key"), str)
     }
     for st in subtypes:
         if not (isinstance(st, dict) and "archimate_element" in st):
             continue
         value = st["archimate_element"]
-        if st.get("key") in current and current[st.get("key")] == value:
+        key = st.get("key")
+        # A mapping is looked up and reported by its subtype's key, which is a
+        # string; anything else (a list is not even hashable) is refused here.
+        if key is not None and not isinstance(key, str):
+            raise ArchimateMappingError(f"subtype key must be a string, got {key!r}")
+        if key in current and current[key] == value:
             continue
-        validate_element(value, where=f"subtype {st.get('key')!r} archimate_element")
+        validate_element(value, where=f"subtype {key!r} archimate_element")

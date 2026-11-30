@@ -77,6 +77,7 @@ import {
   applyCardLogosToXml,
   applyCardTypeIcons,
   applyDiagramNotation,
+  convertShapeToContainer,
   drillDownInto,
   isArchimateStyle,
   readCardCellBoxes,
@@ -1562,6 +1563,82 @@ describe("card cell style — ArchiMate notation", () => {
   });
 });
 
+describe("a card that becomes a container takes its card type's colour, not a stencil's fill", () => {
+  const TECH_CATEGORY = "#a6566d";
+  const CAPABILITY = archimateCellLook("capability")!;
+  const CAP_COLOR = "#003399";
+  const colorFor = (type: string) =>
+    ({ TechCategory: TECH_CATEGORY, BusinessCapability: CAP_COLOR })[type];
+  const stencilCard = (id: string, cardType: string, look: typeof GROUPING) =>
+    cardCell(id, {
+      cardId: `id-${id}`,
+      cardType,
+      name: id,
+      style: buildCardCellData({ ...insertOpts, cardType, archimate: look }).style,
+    });
+  const child = { id: "child-1", name: "C", type: "Application", color: APP_COLOR };
+  const noNaN = (style: string) => expect(style).not.toMatch(/NaN/);
+
+  it("drill-down on a Grouping stencil (fillColor=none) draws a visible header in the type colour", () => {
+    const f = fakeIframe({ cells: [stencilCard("g", "TechCategory", GROUPING)] });
+    drillDownInto(f.iframe, "g", [child], colorFor);
+    const style = f.cells.g.style;
+    noNaN(style);
+    expect(styleTokens(style)).toMatchObject({
+      shape: "swimlane",
+      fillColor: TECH_CATEGORY,
+      fontColor: "#ffffff",
+    });
+    expect(styleTokens(style).strokeColor).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("drill-down on a strategy-layer stencil does not put white text on the pale library fill", () => {
+    const f = fakeIframe({ cells: [stencilCard("c", "BusinessCapability", CAPABILITY)] });
+    drillDownInto(f.iframe, "c", [child], colorFor);
+    expect(styleTokens(f.cells.c.style)).toMatchObject({ fillColor: CAP_COLOR, fontColor: "#ffffff" });
+    expect(styleTokens(f.cells.c.style).fillColor).not.toBe(ARCHIMATE_LAYER_FILL.strategy);
+  });
+
+  it("convert-to-container on a stencil card takes the type colour too", () => {
+    const f = fakeIframe({ cells: [stencilCard("g", "TechCategory", GROUPING)] });
+    expect(convertShapeToContainer(f.iframe, "g", "Group", colorFor)).toBe(true);
+    noNaN(f.cells.g.style);
+    expect(styleTokens(f.cells.g.style).fillColor).toBe(TECH_CATEGORY);
+  });
+
+  it("without a type colour a stencil container falls back to the default, never #NaN", () => {
+    const f = fakeIframe({ cells: [stencilCard("g", "TechCategory", GROUPING)] });
+    drillDownInto(f.iframe, "g", [child]);
+    noNaN(f.cells.g.style);
+    expect(styleTokens(f.cells.g.style).fillColor).toBe(APP_COLOR);
+    const h = fakeIframe({ cells: [plainCell("s", { label: "x", style: "rounded=1;fillColor=none;" })] });
+    convertShapeToContainer(h.iframe, "s", "Group");
+    noNaN(h.cells.s.style);
+    expect(styleTokens(h.cells.s.style).fillColor).not.toBe("none");
+  });
+
+  it("a standard-notation cell keeps its own fill (a colour set by hand or by a view)", () => {
+    const recoloured = cardCell("p", {
+      cardId: "P",
+      cardType: "Application",
+      name: "P",
+      style: "rounded=1;whiteSpace=wrap;html=1;fillColor=#123456;",
+    });
+    const f = fakeIframe({ cells: [recoloured] });
+    drillDownInto(f.iframe, "p", [child], () => APP_COLOR);
+    expect(styleTokens(recoloured.style)).toMatchObject({ fillColor: "#123456", strokeColor: "#0e2741" });
+    const plain = plainCell("s", { label: "x", style: "rounded=1;fillColor=#123456;" });
+    const g = fakeIframe({ cells: [plain] });
+    convertShapeToContainer(g.iframe, "s", "Group", () => APP_COLOR);
+    expect(styleTokens(plain.style).fillColor).toBe("#123456");
+  });
+
+  it("a card colour that is not a hex never produces a #NaN stroke", () => {
+    const style = buildCardCellData({ ...insertOpts, color: "none" }).style;
+    noNaN(style);
+  });
+});
+
 describe("icon and logo passes leave ArchiMate cells alone", () => {
   const stencil = () =>
     cardCell("a", { cardId: "card-a", cardType: "Application", name: "A", style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style });
@@ -1708,6 +1785,14 @@ describe("applyDiagramNotation", () => {
     const f = fakeIframe({ cells: [hand] });
     expect(applyDiagramNotation(f.iframe, "standard", look)).toMatchObject({ converted: 0, unchanged: 1 });
     expect(hand.style).toBe("rounded=1;fillColor=#abcdef;");
+  });
+
+  it("re-applying ArchiMate leaves a cell already drawn to its mapping byte for byte, hand-set keys included", () => {
+    const style = `${buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style};fontFamily=Courier;labelPosition=left`;
+    const cell = cardCell("c", { cardId: "A", cardType: "Application", name: "A", style });
+    const f = fakeIframe({ cells: [cell] });
+    expect(applyDiagramNotation(f.iframe, "archimate", look)).toMatchObject({ converted: 0, unchanged: 1 });
+    expect(cell.style).toBe(style);
   });
 
   it("sends a stencil whose type is no longer mapped back to the standard card", () => {

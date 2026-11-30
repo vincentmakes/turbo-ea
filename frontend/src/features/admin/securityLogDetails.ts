@@ -196,9 +196,25 @@ export function changeKindKey(kind: string): string {
   return `securityLog.changes.${kind.replace(/\./g, "_")}`;
 }
 
-/** Whether this build has a label for an enumeration code. */
-export function hasValueLabel(code: string): boolean {
-  return i18n.exists(`admin:${valueLabelKey(code)}`);
+/**
+ * Fields whose codes are a vocabulary named elsewhere: an ArchiMate element or
+ * relationship id is labelled by the ArchiMate names the metamodel editor
+ * shows (`common:archimate.*`), not by a second copy under `securityLog.values`.
+ */
+const FIELD_CODE_KEYS: Record<string, (code: string) => string> = {
+  archimate_element: (code) => `common:archimate.elements.${code}`,
+  archimate_relationship: (code) => `common:archimate.relationships.${code}`,
+};
+
+/** The namespace-qualified i18n key naming a code under `field`. */
+export function codeLabelKey(code: string, field = ""): string {
+  const scoped = FIELD_CODE_KEYS[toSnake(field)];
+  return scoped ? scoped(code) : `admin:${valueLabelKey(code)}`;
+}
+
+/** Whether this build has a label for an enumeration code (under `field`). */
+export function hasValueLabel(code: string, field = ""): boolean {
+  return i18n.exists(codeLabelKey(code, field));
 }
 
 /**
@@ -209,7 +225,7 @@ export function hasValueLabel(code: string): boolean {
 export function classifyValue(
   value: unknown,
   field: string,
-  hasCode: (code: string) => boolean = hasValueLabel,
+  hasCode: (code: string, field: string) => boolean = hasValueLabel,
 ): ValueClass {
   if (value === null || value === undefined || value === "") return "empty";
   if (Array.isArray(value)) return value.length === 0 ? "empty" : "list";
@@ -225,7 +241,7 @@ export function classifyValue(
   if (LOCALE_FIELDS.has(name)) return "locale";
   if (value === DESCRIPTION_SECTION) return "code";
   if (TEXT_FIELDS.has(name)) return "text";
-  if (CODE_TOKEN_RE.test(value) && hasCode(value)) return "code";
+  if (CODE_TOKEN_RE.test(value) && hasCode(value, field)) return "code";
   return "text";
 }
 

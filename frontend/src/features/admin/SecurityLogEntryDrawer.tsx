@@ -61,7 +61,7 @@ import {
   splitTranslationProperty,
   translationScopeKey,
   valueFieldFor,
-  valueLabelKey,
+  codeLabelKey,
   type ChangeItem,
   type ChangePair,
   type DescribedDetails,
@@ -134,7 +134,7 @@ export function useValueFormatter(
           return (value as unknown[]).map((v) => text(v, field)).join(", ");
         case "code":
           // Only a code this build labels is classified as one.
-          return t(`admin:${valueLabelKey(value as string)}`);
+          return t(codeLabelKey(value as string, field));
         default:
           return typeof value === "string" ? value : JSON.stringify(value);
       }

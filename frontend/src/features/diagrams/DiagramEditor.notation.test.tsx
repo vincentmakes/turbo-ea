@@ -327,12 +327,159 @@ describe("DiagramEditor notation", () => {
     expect(await saveAndReadPayload()).toMatchObject({ notation: "standard" });
   });
 
+  it("re-applies ArchiMate notation on an ArchiMate diagram, with a confirm that fits a re-apply", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Update ArchiMate shapes and lines"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Update ArchiMate shapes and lines?");
+    expect(dialog).toHaveTextContent("current ArchiMate® mapping");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(shapes.applyDiagramNotation).mock.calls[0][1]).toBe("archimate");
+    expect(await screen.findByText("ArchiMate shapes and lines updated: 2 cards redrawn")).toBeInTheDocument();
+    expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
+  });
+
+  it("does not offer the ArchiMate update on a standard diagram", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    expect(within(await openMoreMenu()).queryByText("Update ArchiMate shapes and lines")).toBeNull();
+  });
+
+  describe("the More actions menu works from the keyboard", () => {
+    const items = (menu: HTMLElement) => Array.from(menu.children) as HTMLElement[];
+
+    it("has only menu items as direct children, in both notations", async () => {
+      for (const notation of ["standard", "archimate"]) {
+        stored = { xml: "", notation };
+        const view = renderEditor();
+        await screen.findByText("Landscape");
+        const menu = await openMoreMenu();
+        for (const child of items(menu)) {
+          expect(child.tagName).toBe("LI");
+          expect(child).toHaveAttribute("role", "menuitem");
+        }
+        view.unmount();
+      }
+    });
+
+    it("focuses the first item on open, moves with the arrows and activates with Enter (standard)", async () => {
+      renderEditor();
+      await screen.findByText("Landscape");
+      const menu = await openMoreMenu();
+      const [icons, applyArchimate] = items(menu);
+      await waitFor(() => expect(document.activeElement).toBe(icons));
+      expect(icons).toHaveTextContent("Apply card-type icons");
+      fireEvent.keyDown(icons, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(applyArchimate);
+      fireEvent.keyDown(applyArchimate, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(icons);
+      fireEvent.keyDown(icons, { key: "Enter" });
+      expect(shapes.applyCardTypeIcons).toHaveBeenCalledTimes(1);
+    });
+
+    it("skips the disabled icons item and explains it inside the item (ArchiMate)", async () => {
+      stored = { xml: "", notation: "archimate" };
+      renderEditor();
+      await screen.findByText("Landscape");
+      const menu = await openMoreMenu();
+      const [icons, update] = items(menu);
+      expect(icons).toHaveAttribute("aria-disabled", "true");
+      expect(icons).toHaveTextContent("the element shape says what each card is");
+      await waitFor(() => expect(document.activeElement).toBe(update));
+      const labels = items(menu).at(-1)!;
+      expect(labels).toHaveTextContent("applies to relations without an ArchiMate mapping");
+      fireEvent.keyDown(update, { key: "Enter" });
+      expect(await screen.findByRole("dialog")).toHaveTextContent("Update ArchiMate shapes and lines?");
+    });
+  });
+
   it("keeps card-type icons available in standard notation", async () => {
     renderEditor();
     await screen.findByText("Landscape");
     const menu = await openMoreMenu();
     expect(within(menu).getByText("Apply card-type icons").closest("li")).not.toHaveAttribute("aria-disabled");
     expect(within(menu).getByText("Apply ArchiMate notation")).toBeInTheDocument();
+  });
+});
+
+describe("DiagramEditor local draft keeps its notation", () => {
+  const KEY = "turbo-ea-diagram-draft-d1";
+  beforeEach(() => {
+    for (const fn of [
+      shapes.extractCardCellIdsFromXml,
+      shapes.extractEdgeRelationsFromXml,
+      shapes.collectExistingCardCellIds,
+      shapes.collectExistingEdgeRelations,
+    ]) {
+      vi.mocked(fn).mockReturnValue([] as never);
+    }
+  });
+  afterEach(() => {
+    localStorage.removeItem(KEY);
+    vi.useRealTimers();
+  });
+
+  async function restoreDraft(draft: Record<string, unknown>) {
+    localStorage.setItem(KEY, JSON.stringify({ xml: "<draft/>", savedAt: "2026-11-30T10:00:00Z", ...draft }));
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    expect(await screen.findByText("Unsaved draft restored")).toBeInTheDocument();
+  }
+
+  it("writes the diagram's notation into the autosaved draft", async () => {
+    stored = { xml: "", notation: "archimate" };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderEditor();
+    await screen.findByText("Landscape");
+    const frame = document.querySelector("iframe")!;
+    Object.defineProperty(frame, "contentWindow", {
+      value: {
+        __turboGraph: { getModel: () => ({}) },
+        mxCodec: class {
+          encode() {
+            return {};
+          }
+        },
+        mxUtils: { getXml: () => "<canvas/>" },
+        postMessage: vi.fn(),
+      },
+      configurable: true,
+    });
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ xml: "<canvas/>", notation: "archimate" });
+  });
+
+  it("restores a draft's notation with its XML: new cards and the save follow it", async () => {
+    stored = { xml: "<server/>" };
+    await restoreDraft({ notation: "archimate" });
+    fireEvent.click(screen.getByText("create-app"));
+    expect(vi.mocked(shapes.insertPendingCard).mock.calls[0][1].archimate).toEqual(
+      archimateCellLook("application-component"),
+    );
+    expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
+  });
+
+  it("restores a draft taken back to standard on an ArchiMate diagram", async () => {
+    stored = { xml: "<server/>", notation: "archimate" };
+    await restoreDraft({ notation: "standard" });
+    expect(await saveAndReadPayload()).toMatchObject({ notation: "standard" });
+  });
+
+  it("restores an older draft without a notation as before: the diagram's own", async () => {
+    stored = { xml: "<server/>", notation: "archimate" };
+    await restoreDraft({});
+    expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
+  });
+
+  it("offers a draft whose only change is the notation", async () => {
+    stored = { xml: "<same/>" };
+    await restoreDraft({ xml: "<same/>", notation: "archimate" });
+    expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
   });
 });
 

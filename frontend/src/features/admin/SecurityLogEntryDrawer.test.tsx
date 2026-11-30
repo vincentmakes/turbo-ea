@@ -593,6 +593,57 @@ describe("SecurityLogEntryDrawer — change items", () => {
   });
 });
 
+describe("SecurityLogEntryDrawer — diagram notation and ArchiMate mapping", () => {
+  it("names the notation setting and its values", () => {
+    renderDrawer(
+      entry({
+        category: "admin",
+        action: "admin.settings.updated",
+        outcome: "success",
+        target_type: "setting",
+        target_id: "diagram-notation",
+        target_label: "diagram-notation",
+        details: { changes: { diagram_notation: { old: "standard", new: "archimate" } } },
+      }),
+    );
+    const table = screen.getByTestId("security-details-diff");
+    expect(within(table).getByText("Standard")).toBeInTheDocument();
+    expect(within(table).getByText("ArchiMate®")).toBeInTheDocument();
+    expect(within(table).queryByText("archimate")).not.toBeInTheDocument();
+    expect(metaValue("securityLog.columns.target").textContent).toBe(
+      "Setting · Default diagram notation",
+    );
+  });
+
+  it("names ArchiMate elements and relationships by their ArchiMate names", () => {
+    renderDrawer(
+      entry({
+        category: "admin",
+        action: "admin.card_type.updated",
+        outcome: "success",
+        target_type: "card_type",
+        target_label: "Application",
+        details: {
+          changes: {
+            archimate_element: { old: "application-component", new: "application-collaboration" },
+            archimate_relationship: { old: "serving", new: "association-directed" },
+          },
+          items: [
+            { kind: "subtype.changed", label: "SaaS", property: "archimate_element", old: null, new: "technology-service" },
+          ],
+        },
+      }),
+    );
+    const table = screen.getByTestId("security-details-diff");
+    for (const name of ["Application Component", "Application Collaboration", "Serving"]) {
+      expect(within(table).getByText(name)).toBeInTheDocument();
+    }
+    expect(within(table).queryByText("application-component")).not.toBeInTheDocument();
+    expect(within(table).queryByText("association-directed")).not.toBeInTheDocument();
+    expect(items()[0]).toContain("Technology Service");
+  });
+});
+
 describe("SecurityLogEntryDrawer — formatted cells", () => {
   it("renders a nested value inside a change as JSON", () => {
     renderDrawer(entry({ details: { config: { old: { a: 1 }, new: null } } }));

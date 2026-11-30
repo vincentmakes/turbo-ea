@@ -13,6 +13,7 @@ import {
 } from "@/lib/archimate";
 import {
   applyDiagramNotation,
+  edgeDirectionFromMarkers,
   setRelationLabelsHidden,
   applyEdgeFlowDirection,
   expandCardGroupAt,
@@ -26,6 +27,7 @@ import {
   type RelationEdgeArchimate,
   type RelationEdgeStyleOptions,
   type RelationFlowDirection,
+  withRelationLabelHidden,
 } from "./drawio-shapes";
 import {
   cardCell,
@@ -464,5 +466,87 @@ describe("setRelationLabelsHidden decided per edge", () => {
     const e2 = edgeCell("e2", a, b, { relationType: "relUnmapped", style: relationEdgeStyle() });
     const f = fakeIframe({ cells: [a, b, e1, e2] });
     expect(setRelationLabelsHidden(f.iframe, true)).toBe(2);
+  });
+});
+
+describe("edgeDirectionFromMarkers — an edge nothing but its arrowheads describes", () => {
+  const FLOW_AM: RelationEdgeArchimate = { relationship: "flow" };
+  const SERVING_INV: RelationEdgeArchimate = { relationship: "serving", inverse: true };
+  const ASSOCIATION: RelationEdgeArchimate = { relationship: "association" };
+  /** What the Dependencies report's "Create diagram" writes: source → target, flow in the markers only. */
+  const ldv = (flow?: RelationFlowDirection) => `${relationEdgeStyle({ flow, orthogonal: true })}html=1;`;
+  const convert = (style: string, from: RelationEdgeArchimate | undefined, to: RelationEdgeArchimate | undefined, typeHasFlow: boolean) => {
+    const dir = edgeDirectionFromMarkers(style, { drawnAs: from, next: to, typeHasFlow });
+    return dir ? restyleRelationEdge(style, { ...dir, archimate: to, hideLabel: !!to }) : null;
+  };
+  const markers = (style: string) => {
+    const t = styleTokens(style);
+    return Object.fromEntries(MARKER_KEYS.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
+  };
+
+  it("forward: an arrowhead at the end is the relation's own direction", () => {
+    expect(edgeDirectionFromMarkers(relationEdgeStyle({}), { next: SERVING_INV, typeHasFlow: false })).toEqual({ incoming: false, flow: undefined });
+  });
+
+  it("incoming: an arrowhead at the start is a relation drawn against the edge", () => {
+    expect(edgeDirectionFromMarkers(relationEdgeStyle({ incoming: true }), { next: SERVING_INV, typeHasFlow: false })).toEqual({ incoming: true, flow: undefined });
+  });
+
+  it("reverse flow: a consumer's arrowhead stays at the provider end when drawn as ArchiMate flow, and comes back", () => {
+    const before = ldv("reverse");
+    const am = convert(before, undefined, FLOW_AM, true)!;
+    expect(markers(am)).toEqual(markers(relationEdgeStyle({ flow: "reverse", archimate: FLOW_AM })));
+    expect(styleTokens(am).startArrow).toBe("block");
+    expect(styleTokens(am).endArrow).toBe("none");
+    // Same keys and values; the orthogonal router's `rounded` may move.
+    expect(styleTokens(convert(am, FLOW_AM, undefined, true)!)).toEqual(styleTokens(before));
+  });
+
+  it("bidirectional: both heads survive the conversion and the way back", () => {
+    const before = ldv("bidirectional");
+    const am = convert(before, undefined, FLOW_AM, true)!;
+    expect(markers(am)).toEqual(markers(relationEdgeStyle({ flow: "bidirectional", archimate: FLOW_AM })));
+    expect(styleTokens(convert(am, FLOW_AM, undefined, true)!)).toEqual(styleTokens(before));
+  });
+
+  it("a flow-typed lone arrowhead is left alone where the relationship needs the relation's own direction", () => {
+    // Could be a consumer drawn forward, or a relation drawn against the edge.
+    expect(edgeDirectionFromMarkers(ldv("reverse"), { next: SERVING_INV, typeHasFlow: true })).toBeNull();
+  });
+
+  it("uses the edge's own flow stamp to tell those apart", () => {
+    expect(edgeDirectionFromMarkers(relationEdgeStyle({ flow: "reverse", incoming: true }), { next: SERVING_INV, typeHasFlow: true, flow: "reverse" })).toEqual({ incoming: true, flow: "reverse" });
+  });
+
+  it("no marker (or a marker we never draw) is left alone", () => {
+    expect(edgeDirectionFromMarkers("edgeStyle=entityRelationEdgeStyle;", { next: SERVING_INV, typeHasFlow: false })).toBeNull();
+    expect(edgeDirectionFromMarkers("startArrow=none;endArrow=none;", { next: SERVING_INV, typeHasFlow: false })).toBeNull();
+    expect(edgeDirectionFromMarkers("endArrow=classic;startArrow=none;", { typeHasFlow: false })).toBeNull();
+  });
+
+  it("never turns a direction known only from its arrowhead into an association, which could not give it back", () => {
+    expect(edgeDirectionFromMarkers(relationEdgeStyle({}), { next: ASSOCIATION, typeHasFlow: false })).toBeNull();
+    // …and an association line cannot say which end its arrowhead belongs on.
+    expect(edgeDirectionFromMarkers(relationEdgeStyle({ archimate: ASSOCIATION }), { drawnAs: ASSOCIATION, typeHasFlow: false })).toBeNull();
+  });
+
+  it("reads an inverse-mapped ArchiMate line back to the arrowhead it came from", () => {
+    for (const incoming of [false, true]) {
+      const before = relationEdgeStyle({ incoming });
+      const am = convert(before, undefined, SERVING_INV, false)!;
+      expect(am).toBe(restyleRelationEdge(before, { incoming, archimate: SERVING_INV, hideLabel: true }));
+      expect(convert(am, SERVING_INV, undefined, false)).toBe(before);
+    }
+  });
+});
+
+describe("withRelationLabelHidden", () => {
+  it("toggles only the verb", () => {
+    const style = relationEdgeStyle({ incoming: true });
+    expect(withRelationLabelHidden(style, false)).toBe(style);
+    const hidden = withRelationLabelHidden(style, true);
+    expect(hidden.split(";")).toContain("noLabel=1");
+    expect(withRelationLabelHidden(hidden, true)).toBe(hidden);
+    expect(withRelationLabelHidden(hidden, false)).toBe(style.replace(/;$/, ""));
   });
 });

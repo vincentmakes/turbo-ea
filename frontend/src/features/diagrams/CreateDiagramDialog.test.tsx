@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 vi.mock("@/api/client", async (importOriginal) => ({
@@ -52,6 +52,50 @@ describe("CreateDiagramDialog notation", () => {
     expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("Standard");
     const body = await create("Plain");
     expect(body.data).toEqual({ notation: "standard" });
+  });
+
+  it("keeps what was typed when the admin default arrives late, and follows it until the user picks", async () => {
+    invalidateDiagramNotation("standard");
+    renderDialog();
+    const name = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Half typed" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Notes" } });
+    // The fallback GET resolves while the dialog is open.
+    act(() => invalidateDiagramNotation("archimate"));
+    expect(await screen.findByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate®");
+    expect(name).toHaveValue("Half typed");
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Notes");
+    // Once the user picks, a later default no longer moves the select.
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Notation" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Standard" }));
+    act(() => invalidateDiagramNotation("archimate"));
+    expect(screen.getByRole("combobox", { name: "Notation" })).toHaveTextContent("Standard");
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({
+      name: "Half typed",
+      description: "Notes",
+      data: { notation: "standard" },
+    });
+  });
+
+  it("starts from the default again when it is reopened", async () => {
+    invalidateDiagramNotation("archimate");
+    const view = render(
+      <MemoryRouter>
+        <CreateDiagramDialog open onClose={() => {}} navigateOnCreate={false} />
+      </MemoryRouter>,
+    );
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Notation" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Standard" }));
+    for (const open of [false, true]) {
+      view.rerender(
+        <MemoryRouter>
+          <CreateDiagramDialog open={open} onClose={() => {}} navigateOnCreate={false} />
+        </MemoryRouter>,
+      );
+    }
+    expect(await screen.findByRole("combobox", { name: "Notation" })).toHaveTextContent("ArchiMate®");
   });
 
   it("defaults to standard when the admin default is standard", async () => {

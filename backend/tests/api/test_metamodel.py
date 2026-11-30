@@ -3538,6 +3538,37 @@ class TestArchimateMapping:
         )
         assert create.status_code == 400
 
+    async def test_a_mapped_subtype_whose_key_is_not_a_string_is_400_not_500(
+        self, client, db, metamodel_env
+    ):
+        await create_card_type(
+            db,
+            key="Gadget",
+            label="Gadget",
+            subtypes=[{"key": "box", "label": "Box", "archimate_element": "device"}],
+        )
+        for body in (
+            {"subtypes": [{"key": ["x"], "archimate_element": "goal"}]},
+            {"subtypes": [{"key": {"a": 1}, "archimate_element": "goal"}]},
+        ):
+            resp = await client.patch(
+                "/api/v1/metamodel/types/Gadget",
+                json=body,
+                headers=auth_headers(metamodel_env["admin"]),
+            )
+            assert resp.status_code == 400, resp.text
+            assert "subtype key" in resp.json()["detail"]
+        create = await client.post(
+            "/api/v1/metamodel/types",
+            json={
+                "key": "Bad",
+                "label": "Bad",
+                "subtypes": [{"key": 7, "archimate_element": "goal"}],
+            },
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert create.status_code == 400, create.text
+
     async def test_a_stored_unknown_value_does_not_block_an_unrelated_edit(
         self, client, db, metamodel_env
     ):

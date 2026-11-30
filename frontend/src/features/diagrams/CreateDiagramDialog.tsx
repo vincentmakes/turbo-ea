@@ -42,8 +42,11 @@ export default function CreateDiagramDialog({
   const typeLabel = useTypeLabel();
   // The admin's default seeds the select; the choice is stamped onto the new
   // diagram's `data.notation`, the only place a diagram's notation is read from.
+  // The select follows the default (which may arrive while the dialog is open)
+  // until the user picks one; reopening forgets the pick.
   const defaultNotation = useDiagramNotation();
-  const [notation, setNotation] = useState<DiagramNotation>(defaultNotation);
+  const [pickedNotation, setPickedNotation] = useState<DiagramNotation | null>(null);
+  const notation = pickedNotation ?? defaultNotation;
 
   const [allCards, setAllCards] = useState<Card[]>([]);
   const [name, setName] = useState("");
@@ -57,9 +60,9 @@ export default function CreateDiagramDialog({
       setName("");
       setDescription("");
       setCardIds(initialCardIds ?? []);
-      setNotation(defaultNotation);
+      setPickedNotation(null);
     }
-  }, [open, initialCardIds, defaultNotation]);
+  }, [open, initialCardIds]);
 
   // Lazy-load cards the first time the dialog opens.
   useEffect(() => {
@@ -132,7 +135,7 @@ export default function CreateDiagramDialog({
           fullWidth
           label={t("gallery.notation.label")}
           value={notation}
-          onChange={(e) => setNotation(e.target.value as DiagramNotation)}
+          onChange={(e) => setPickedNotation(e.target.value as DiagramNotation)}
           helperText={t("gallery.notation.helperText")}
           sx={{ mb: 2 }}
         >
