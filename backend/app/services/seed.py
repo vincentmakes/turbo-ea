@@ -4574,8 +4574,7 @@ RELATIONS = [
     },
     {
         "key": "relPlatformToObjective",
-        # ArchiMate 4 has no influence relationship: a directed association.
-        "archimate_relationship": "association-directed",
+        "archimate_relationship": "influence",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "Platform",
@@ -5987,8 +5986,7 @@ RELATIONS = [
     },
     {
         "key": "relProcessToObjective",
-        # ArchiMate 4 has no influence relationship: a directed association.
-        "archimate_relationship": "association-directed",
+        "archimate_relationship": "influence",
         "label": "supports",
         "reverse_label": "is supported by",
         "source_type_key": "BusinessProcess",

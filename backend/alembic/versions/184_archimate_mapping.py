@@ -27,9 +27,7 @@ written here, never imported from the seed:
   (``ext``). The subtype list is rewritten in Python, as migration 099 does,
   so no JSONB operators meet SQLAlchemy's bind-parameter parser.
 
-Custom types are never touched. ``relPlatformToObjective`` and
-``relProcessToObjective`` are a directed association: the ArchiMate 4 library
-has no *influence* relationship.
+Custom types are never touched.
 
 Downgrade drops the three columns (and the subtype props the upgrade wrote).
 
@@ -133,9 +131,9 @@ RELATION_MAPPING: dict[str, tuple[str, bool]] = {
     "relProcessSuccessor": ("triggering", True),
     "relInterfaceSuccessor": ("triggering", True),
     "relDataObjectSuccessor": ("triggering", True),
-    # association-directed (ArchiMate 4 has no influence)
-    "relPlatformToObjective": ("association-directed", False),
-    "relProcessToObjective": ("association-directed", False),
+    # influence
+    "relPlatformToObjective": ("influence", False),
+    "relProcessToObjective": ("influence", False),
     # association: every other built-in relation type
     "relInitiativeToPlatform": ("association", False),
     "relInitiativeToApp": ("association", False),

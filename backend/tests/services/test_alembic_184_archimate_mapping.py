@@ -111,8 +111,8 @@ def test_inline_relation_values_match_the_seed():
     assert seeded == mig.RELATION_MAPPING
     # Every built-in relation type is mapped.
     assert {r["key"] for r in seed.RELATIONS} == set(mig.RELATION_MAPPING)
-    assert mig.RELATION_MAPPING["relPlatformToObjective"] == ("association-directed", False)
-    assert mig.RELATION_MAPPING["relProcessToObjective"] == ("association-directed", False)
+    assert mig.RELATION_MAPPING["relPlatformToObjective"] == ("influence", False)
+    assert mig.RELATION_MAPPING["relProcessToObjective"] == ("influence", False)
 
 
 def test_every_inline_value_is_in_the_vocabulary():
@@ -262,8 +262,7 @@ async def test_backfill_fills_null_built_ins_and_keeps_everything_else(db):
         "relOrgToApp": ("association", False),
         # Custom (not built-in) row with a built-in key: untouched.
         "relAppToBC": (None, False),
-        # ArchiMate 4 has no influence: a directed association.
-        "relPlatformToObjective": ("association-directed", False),
+        "relPlatformToObjective": ("influence", False),
     }
 
     # Idempotent.

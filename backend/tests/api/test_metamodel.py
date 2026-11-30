@@ -3674,7 +3674,7 @@ class TestArchimateMapping:
         )
         admin = metamodel_env["admin"]
         for payload in (
-            {"archimate_relationship": "influence"},
+            {"archimate_relationship": "influences"},
             {"archimate_relationship": "depends-on"},
             {"archimate_inverse": "yes"},
         ):
@@ -3755,7 +3755,8 @@ class TestArchimateMapping:
         await create_relation_type(
             db, key="orgUsesApp", source_type_key="Organization", target_type_key="Application"
         )
-        assert "association-directed" in ARCHIMATE_RELATIONSHIPS
+        assert {"association-directed", "influence"} <= ARCHIMATE_RELATIONSHIPS
+        assert len(ARCHIMATE_RELATIONSHIPS) == 12
         for relationship in sorted(ARCHIMATE_RELATIONSHIPS):
             resp = await client.patch(
                 "/api/v1/metamodel/relation-types/orgUsesApp",

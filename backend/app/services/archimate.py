@@ -20,12 +20,14 @@ from memory:
   release also ships an ArchiMate 3.2 library (``Sidebar-ArchiMate3.js``); ids
   that exist only there (``interaction``, ``contract``, ``gap``, …) are
   deliberately not accepted.
-- **Relationships**: the edge entries of the "Relationships and Junctions"
-  palette, kebab-cased. Its three *Access* entries are one relationship drawn
-  three ways and add no id; *Association (Directed)* (``endArrow=openAsync``)
-  says something the undirected line does not — a direction — so it is its own
-  id, ``association-directed``, and ``association`` stays undirected. That
-  palette has no *Influence* entry, so ``influence`` is not accepted.
+- **Relationships**: every relationship of the "Relationships and Junctions"
+  palette, kebab-cased — the ``createEdgeTemplateEntry`` entries and
+  *Influence*, which that palette builds with ``addEntry`` instead. Its three
+  *Access* drawings are one id; *Association with Multiplicity* (also an
+  ``addEntry``) is a labelled *association*; *Association (Directed)*
+  (``endArrow=openAsync``) says something the undirected line does not — a
+  direction — so it is its own id, ``association-directed``, and
+  ``association`` stays undirected. Junctions are not relationships.
 
 When the pinned DrawIO version changes, re-derive both lists from the new
 sidebar file; ``frontend/src/lib/archimate.ts`` pins the same sets.
@@ -111,6 +113,7 @@ ARCHIMATE_RELATIONSHIPS: frozenset[str] = frozenset(
         "realization",
         "serving",
         "access",
+        "influence",
         "association",
         "association-directed",
         "triggering",

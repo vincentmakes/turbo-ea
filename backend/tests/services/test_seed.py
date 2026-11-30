@@ -586,8 +586,8 @@ class TestSeedArchimateMapping:
         assert rels["relOrgToApp"] == ("serving", True)
         assert rels["relAppSuccessor"] == ("triggering", True)
         assert rels["relProviderToApp"] == ("association", False)
-        assert rels["relProcessToObjective"] == ("association-directed", False)
-        assert rels["relPlatformToObjective"] == ("association-directed", False)
+        assert rels["relProcessToObjective"] == ("influence", False)
+        assert rels["relPlatformToObjective"] == ("influence", False)
 
     async def test_a_reseed_does_not_overwrite_an_admins_mapping(self, db):
         await seed_metamodel(db)

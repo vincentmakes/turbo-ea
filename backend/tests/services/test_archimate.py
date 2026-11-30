@@ -26,6 +26,7 @@ def test_the_vocabularies_are_the_archimate_4_library():
         "realization",
         "serving",
         "access",
+        "influence",
         "association",
         "association-directed",
         "triggering",
@@ -37,7 +38,9 @@ def test_the_vocabularies_are_the_archimate_4_library():
     # ArchiMate 3.2-only entries of the same DrawIO release are not accepted.
     for legacy in ("business-interaction", "contract", "gap", "representation", "interface"):
         assert legacy not in ARCHIMATE_ELEMENTS
-    assert "influence" not in ARCHIMATE_RELATIONSHIPS
+    # Built with ``addEntry`` in the palette, not ``createEdgeTemplateEntry``.
+    assert "influence" in ARCHIMATE_RELATIONSHIPS
+    assert validate_relationship("influence") == "influence"
 
 
 def test_every_id_is_kebab_case():
@@ -65,7 +68,7 @@ def test_validate_element():
 def test_validate_relationship():
     assert validate_relationship("serving") == "serving"
     assert validate_relationship(None) is None
-    for bad in ("Serving", "node", "influence", "", 1, True):
+    for bad in ("Serving", "node", "influences", "association-multiplicity", "", 1, True):
         with pytest.raises(
             ArchimateMappingError, match="archimate_relationship: unknown ArchiMate relationship"
         ):
