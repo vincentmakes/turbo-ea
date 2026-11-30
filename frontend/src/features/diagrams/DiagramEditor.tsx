@@ -135,6 +135,7 @@ import { relationCreatePayload } from "./relationSync";
 import {
   archimateCellLook,
   readDiagramNotation,
+  relationLabelHidden,
   stripNotationLib,
   withNotationLib,
   type ArchimateCellLook,
@@ -1127,14 +1128,22 @@ export default function DiagramEditor() {
     [],
   );
 
-  /** Are relation verbs drawn hidden? The diagram's own `hideRelationLabels`
-   *  choice, or always in ArchiMate notation — where the line itself says what
-   *  the relation is. The stored choice is never overwritten, so returning to
-   *  standard notation shows exactly what the user had. */
+  /** Is this relation type's verb drawn hidden? The diagram's own
+   *  `hideRelationLabels` choice, or always when the edge is drawn as an
+   *  ArchiMate relationship (ArchiMate notation, mapped type) — an unmapped
+   *  relation keeps the standard line and its verb (`relationLabelHidden`).
+   *  The stored choice is never overwritten, so returning to standard notation
+   *  shows exactly what the user had. */
   const labelsHiddenFor = useCallback(
-    (target: DiagramNotation = notationRef.current): boolean =>
-      hideRelationLabelsRef.current || target === "archimate",
-    [],
+    (
+      relationTypeKey: string | null | undefined,
+      target: DiagramNotation = notationRef.current,
+    ): boolean =>
+      relationLabelHidden(
+        hideRelationLabelsRef.current,
+        edgeArchimate(relationTypeKey, target) !== undefined,
+      ),
+    [edgeArchimate],
   );
 
   /** Verb + direction for an edge inserted by an expansion.
@@ -1332,7 +1341,8 @@ export default function DiagramEditor() {
             target.cellId,
             visible,
             "right",
-            labelsHiddenFor(),
+            // The diagram's own choice; each mapped line hides its verb itself.
+            hideRelationLabelsRef.current,
           );
           pristineChildLayoutRef.current.set(
             target.cellId,
@@ -2315,7 +2325,7 @@ export default function DiagramEditor() {
         verb,
         reversed,
         true,
-        labelsHiddenFor(),
+        labelsHiddenFor(relType.key),
         relationFlowFor(relType, attributes),
         edgeArchimate(relType.key),
       );
@@ -2431,7 +2441,7 @@ export default function DiagramEditor() {
           edgeCellId,
           rel.reversed,
           created.id,
-          labelsHiddenFor(),
+          labelsHiddenFor(rel.relationType),
           edgeArchimate(rel.relationType),
         );
         // Mirror the new relation into the side-table so a later canvas
@@ -2513,7 +2523,7 @@ export default function DiagramEditor() {
             r.edgeCellId,
             r.reversed,
             created.id,
-            labelsHiddenFor(),
+            labelsHiddenFor(r.relationType),
             edgeArchimate(r.relationType),
           );
           const endpoints = describeEdgeEndpoints(frame, r.edgeCellId);
@@ -2800,7 +2810,7 @@ export default function DiagramEditor() {
         cellId,
         item.newFlow,
         item.incoming,
-        labelsHiddenFor(),
+        labelsHiddenFor(relationType),
         edgeArchimate(relationType),
       );
       setStaleItems((prev) => prev.filter((s) => s.cellId !== cellId));
@@ -2865,8 +2875,8 @@ export default function DiagramEditor() {
                   // styles, but re-asserting it here keeps the stored flag and
                   // the canvas in step if they ever diverge. A no-op when they
                   // already agree — the helper skips cells in the right state.
-                  if (labelsHiddenFor()) {
-                    setRelationLabelsHidden(iframeRef.current, true);
+                  if (hideRelationLabelsRef.current || notationRef.current === "archimate") {
+                    setRelationLabelsHidden(iframeRef.current, (type) => labelsHiddenFor(type));
                   }
                   setDrawioReady(true);
                 }
@@ -3426,14 +3436,17 @@ export default function DiagramEditor() {
     const frame = iframeRef.current;
     if (!frame) return;
     const next = !hideRelationLabelsRef.current;
-    const touched = setRelationLabelsHidden(frame, next);
+    // Per edge: on an ArchiMate diagram a mapped relation's verb stays hidden.
+    const touched = setRelationLabelsHidden(frame, (type) =>
+      relationLabelHidden(next, edgeArchimate(type) !== undefined),
+    );
     setHideRelationLabels(next);
     setSnackMsg(
       next
         ? t("editor.toolbar.relationLabelsHidden", { count: touched })
         : t("editor.toolbar.relationLabelsShown", { count: touched }),
     );
-  }, [t]);
+  }, [t, edgeArchimate]);
 
   /** Upgrade cards already on the canvas with their card-type icon. Lets users
    *  add icons to diagrams created before the icon feature existed. */
@@ -3497,7 +3510,6 @@ export default function DiagramEditor() {
         }
       }
       if (iframeRef.current !== frame) return;
-      const hideLabel = labelsHiddenFor(target);
       const { converted } = applyDiagramNotation(
         frame,
         target,
@@ -3516,7 +3528,7 @@ export default function DiagramEditor() {
               incoming: known ?? value.getAttribute("reversed") === "1",
               flow: readFlowDirection(value.getAttribute("flowDirection")),
               pending,
-              hideLabel,
+              hideLabel: labelsHiddenFor(value.getAttribute("relationType"), target),
               archimate: edgeArchimate(value.getAttribute("relationType"), target),
             });
           },
@@ -3751,30 +3763,25 @@ export default function DiagramEditor() {
                 : t("editor.notation.applyArchimate")}
             </ListItemText>
           </MenuItem>
-          {/* ArchiMate notation never draws the verbs; the diagram's own
-              choice is kept for when it returns to standard notation. */}
+          {/* In ArchiMate notation the control still governs the relations
+              without a mapping; a mapped relation never shows its verb. */}
           <Tooltip
-            title={notation === "archimate" ? t("editor.notation.labelsDisabled") : ""}
+            title={notation === "archimate" ? t("editor.notation.labelsMappedHidden") : ""}
             placement="left"
           >
-            <span>
-              <MenuItem
-                onClick={handleToggleRelationLabels}
-                disabled={notation === "archimate"}
-              >
-                <ListItemIcon>
-                  <MaterialSymbol
-                    icon={hideRelationLabels ? "label" : "label_off"}
-                    size={20}
-                  />
-                </ListItemIcon>
-                <ListItemText>
-                  {hideRelationLabels
-                    ? t("editor.toolbar.showRelationLabels")
-                    : t("editor.toolbar.hideRelationLabels")}
-                </ListItemText>
-              </MenuItem>
-            </span>
+            <MenuItem onClick={handleToggleRelationLabels}>
+              <ListItemIcon>
+                <MaterialSymbol
+                  icon={hideRelationLabels ? "label" : "label_off"}
+                  size={20}
+                />
+              </ListItemIcon>
+              <ListItemText>
+                {hideRelationLabels
+                  ? t("editor.toolbar.showRelationLabels")
+                  : t("editor.toolbar.hideRelationLabels")}
+              </ListItemText>
+            </MenuItem>
           </Tooltip>
         </Menu>
 

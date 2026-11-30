@@ -13,6 +13,7 @@ import {
 } from "@/lib/archimate";
 import {
   applyDiagramNotation,
+  setRelationLabelsHidden,
   applyEdgeFlowDirection,
   expandCardGroupAt,
   markEdgeSynced,
@@ -269,7 +270,7 @@ describe("edge builders delegate to relationEdgeStyle with the ArchiMate mapping
     }
   });
 
-  it("expansion edges, the primary relation and every extra one", () => {
+  it.each([true, false])("expansion edges, the primary relation and every extra one (diagram hides verbs: %s)", (hide) => {
     const parent = cardCell("p", {
       cardId: "org",
       cardType: "Organization",
@@ -292,18 +293,19 @@ describe("edge builders delegate to relationEdgeStyle with the ArchiMate mapping
       ],
     };
     const f = fakeIframe({ cells: [parent] });
-    expandCardGroupAt(f.iframe, "p", [child], "right", true);
+    expandCardGroupAt(f.iframe, "p", [child], "right", hide);
     const edges = Object.values(f.cells).filter((c: FakeCell) => c.edge);
     const byRel = new Map(edges.map((e) => [e.value.getAttribute("relationId"), e.style]));
     // Several relations to one card fan out orthogonally — unchanged by the mapping.
+    // A mapped line never shows its verb …
     expect(byRel.get("r1")).toBe(
       relationEdgeStyle({ incoming: true, hideLabel: true, orthogonal: true, archimate: SERVING }),
     );
     expect(byRel.get("r2")).toBe(
       relationEdgeStyle({ hideLabel: true, orthogonal: true, archimate: am("association") }),
     );
-    // An unmapped relation type keeps the standard line.
-    expect(byRel.get("r3")).toBe(relationEdgeStyle({ hideLabel: true, orthogonal: true }));
+    // … an unmapped relation type keeps the standard line and the diagram's choice.
+    expect(byRel.get("r3")).toBe(relationEdgeStyle({ hideLabel: hide, orthogonal: true }));
   });
 });
 
@@ -427,5 +429,40 @@ describe("applyDiagramNotation with restyleRelationEdge as the edge seam", () =>
     expect(applyDiagramNotation(f.iframe, "standard", look, { edgeStyle: seam(false) }).edges).toBe(2);
     expect(f.cells.synced.style).toBe(original.synced);
     expect(f.cells.pending.style).toBe(original.pending);
+  });
+});
+
+describe("setRelationLabelsHidden decided per edge", () => {
+  it("flips only the edges the predicate leaves to the diagram's choice", () => {
+    const a = cardCell("a", { cardId: "A", cardType: "Application", name: "A" });
+    const b = cardCell("b", { cardId: "B", cardType: "ITComponent", name: "B" });
+    const mapped = edgeCell("mapped", a, b, {
+      relationType: "relMapped",
+      style: relationEdgeStyle({ hideLabel: true, archimate: am("serving") }),
+    });
+    const unmapped = edgeCell("unmapped", a, b, { relationType: "relUnmapped", style: relationEdgeStyle() });
+    const note = edgeCell("note", a, b, { label: "hand-written", style: "endArrow=classic;" });
+    const f = fakeIframe({ cells: [a, b, mapped, unmapped, note] });
+    const mappedBefore = f.cells.mapped.style;
+    const hiddenFor = (next: boolean) => (type: string) => next || type === "relMapped";
+
+    // Hide: only the unmapped edge changes; the mapped one already is.
+    expect(setRelationLabelsHidden(f.iframe, hiddenFor(true))).toBe(1);
+    expect(f.cells.unmapped.style.split(";")).toContain("noLabel=1");
+    expect(f.cells.mapped.style).toBe(mappedBefore);
+    // Show: the mapped edge keeps its verb hidden.
+    expect(setRelationLabelsHidden(f.iframe, hiddenFor(false))).toBe(1);
+    expect(styleTokens(f.cells.unmapped.style)).toEqual(styleTokens(relationEdgeStyle()));
+    expect(f.cells.mapped.style).toBe(mappedBefore);
+    expect(f.cells.note.style).toBe("endArrow=classic;");
+  });
+
+  it("still takes a plain boolean for every relation edge", () => {
+    const a = cardCell("a", { cardId: "A", cardType: "Application", name: "A" });
+    const b = cardCell("b", { cardId: "B", cardType: "ITComponent", name: "B" });
+    const e1 = edgeCell("e1", a, b, { relationType: "relMapped", style: relationEdgeStyle() });
+    const e2 = edgeCell("e2", a, b, { relationType: "relUnmapped", style: relationEdgeStyle() });
+    const f = fakeIframe({ cells: [a, b, e1, e2] });
+    expect(setRelationLabelsHidden(f.iframe, true)).toBe(2);
   });
 });

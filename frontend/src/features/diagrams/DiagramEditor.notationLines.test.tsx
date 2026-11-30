@@ -264,16 +264,19 @@ describe("relation lines on an ArchiMate diagram", () => {
     expect(call[8]).toEqual(SERVING);
   });
 
-  it("draws an unmapped relation type as the standard line, verb hidden like the rest", async () => {
-    stored = { xml: "", notation: "archimate" };
-    renderEditor();
-    await screen.findByText("Landscape");
-    post({ event: "edgeConnected", edgeCellId: "e1", sourceType: "Application", targetType: "ITComponent" });
-    fireEvent.click(screen.getByText("pick-unmapped"));
-    const call = vi.mocked(shapes.stampEdgeAsRelation).mock.calls[0];
-    expect(call[6]).toBe(true);
-    expect(call[8]).toBeUndefined();
-  });
+  it.each([false, true])(
+    "draws an unmapped relation type as the standard line with its verb, unless the diagram hides verbs (%s)",
+    async (hidden) => {
+      stored = { xml: "", notation: "archimate", hideRelationLabels: hidden };
+      renderEditor();
+      await screen.findByText("Landscape");
+      post({ event: "edgeConnected", edgeCellId: "e1", sourceType: "Application", targetType: "ITComponent" });
+      fireEvent.click(screen.getByText("pick-unmapped"));
+      const call = vi.mocked(shapes.stampEdgeAsRelation).mock.calls[0];
+      expect(call[6]).toBe(hidden);
+      expect(call[8]).toBeUndefined();
+    },
+  );
 
   it("keeps the standard line and the verb on a standard diagram", async () => {
     renderEditor();
@@ -296,6 +299,41 @@ describe("relation lines on an ArchiMate diagram", () => {
     expect(call.slice(1)).toEqual(["e-pend", true, "rel-new", true, SERVING]);
   });
 
+  it.each([false, true])(
+    "keeps an unmapped relation's verb when it is synced, unless the diagram hides verbs (%s)",
+    async (hidden) => {
+      stored = { xml: "", notation: "archimate", hideRelationLabels: hidden };
+      vi.mocked(shapes.scanDiagramItems).mockReturnValue({
+        pendingCards: [],
+        pendingRels: [
+          {
+            edgeCellId: "e-pend",
+            relationType: "relUnmapped",
+            relationLabel: "relates to",
+            sourceCardId: "app-1",
+            targetCardId: "itc-1",
+            sourceName: "CRM",
+            targetName: "Server",
+            reversed: false,
+          },
+        ],
+        syncedFS: [],
+        syncedChildren: [],
+      } as never);
+      renderEditor();
+      await screen.findByText("Landscape");
+      fireEvent.click(screen.getByText("sync-rel"));
+      await waitFor(() => expect(shapes.markEdgeSynced).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(shapes.markEdgeSynced).mock.calls[0].slice(1)).toEqual([
+        "e-pend",
+        false,
+        "rel-new",
+        hidden,
+        undefined,
+      ]);
+    },
+  );
+
   it("draws expanded relations as their mapped relationships, the unmapped one as standard", async () => {
     stored = { xml: "", notation: "archimate" };
     relations = [
@@ -310,7 +348,9 @@ describe("relation lines on an ArchiMate diagram", () => {
     fireEvent.click(await screen.findByText("pick-show"));
     await waitFor(() => expect(shapes.expandCardGroupAt).toHaveBeenCalledTimes(1));
     const [, , children, , hideLabels] = vi.mocked(shapes.expandCardGroupAt).mock.calls[0];
-    expect(hideLabels).toBe(true);
+    // The diagram's own choice; each mapped line hides its verb in the builder
+    // (`insertRelationEdges`, pinned in drawio-shapes.archimateLines.test.ts).
+    expect(hideLabels).toBe(false);
     const byRel = new Map(children.map((c) => [c.relationId, c.relationArchimate]));
     expect(byRel.get("r1")).toEqual(SERVING);
     expect(byRel.get("r2")).toBeUndefined();
@@ -348,17 +388,34 @@ describe("relation lines on an ArchiMate diagram", () => {
 });
 
 describe("relation verbs in ArchiMate notation", () => {
-  it("disables the show / hide labels control with the reason", async () => {
+  it("keeps the show / hide labels control for unmapped relations, saying mapped ones never show a verb", async () => {
     stored = { xml: "", notation: "archimate" };
     renderEditor();
     await screen.findByText("Landscape");
     const menu = await openMoreMenu();
     const item = within(menu).getByText("Hide relation labels").closest("li")!;
-    expect(item).toHaveAttribute("aria-disabled", "true");
-    fireEvent.mouseOver(item.parentElement!);
+    expect(item).not.toHaveAttribute("aria-disabled");
+    fireEvent.mouseOver(item);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "Relation verbs are not shown in ArchiMate notation",
+      "In ArchiMate notation this applies to relations without an ArchiMate mapping",
     );
+    fireEvent.click(item);
+    // One bulk pass, decided per edge: only the unmapped relation follows the toggle.
+    const [, hidden] = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0];
+    const decide = hidden as (type: string) => boolean;
+    expect(decide("relAppToITC")).toBe(true);
+    expect(decide("relUnmapped")).toBe(true);
+    expect(await saveAndReadPayload()).toMatchObject({ hideRelationLabels: true });
+  });
+
+  it("showing labels again on an ArchiMate diagram leaves mapped relations without a verb", async () => {
+    stored = { xml: "", notation: "archimate", hideRelationLabels: true };
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Show relation labels"));
+    const decide = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0][1] as (type: string) => boolean;
+    expect(decide("relAppToITC")).toBe(true);
+    expect(decide("relUnmapped")).toBe(false);
   });
 
   it("keeps the control in standard notation", async () => {
@@ -366,10 +423,13 @@ describe("relation verbs in ArchiMate notation", () => {
     await screen.findByText("Landscape");
     const menu = await openMoreMenu();
     expect(within(menu).getByText("Hide relation labels").closest("li")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(within(menu).getByText("Hide relation labels"));
+    const decide = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0][1] as (type: string) => boolean;
+    expect(decide("relAppToITC")).toBe(true);
+    expect(decide("relUnmapped")).toBe(true);
   });
 
-  it("hides verbs on load in ArchiMate notation", async () => {
-    stored = { xml: "", notation: "archimate" };
+  async function bootDrawio() {
     vi.mocked(shapes.collectExistingCardCellIds).mockReturnValue([]);
     vi.mocked(shapes.collectExistingEdgeRelations).mockReturnValue([]);
     renderEditor();
@@ -388,7 +448,25 @@ describe("relation verbs in ArchiMate notation", () => {
     } finally {
       vi.useRealTimers();
     }
-    expect(shapes.setRelationLabelsHidden).toHaveBeenCalledWith(frame, true);
+    return frame;
+  }
+
+  it.each([
+    ["archimate", false, { relAppToITC: true, relUnmapped: false }],
+    ["archimate", true, { relAppToITC: true, relUnmapped: true }],
+    ["standard", true, { relAppToITC: true, relUnmapped: true }],
+  ] as const)("re-asserts verb visibility per edge on load (%s, hideRelationLabels %s)", async (notation, hidden, want) => {
+    stored = { xml: "", notation, hideRelationLabels: hidden };
+    const frame = await bootDrawio();
+    const call = vi.mocked(shapes.setRelationLabelsHidden).mock.calls[0];
+    expect(call[0]).toBe(frame);
+    const decide = call[1] as (type: string) => boolean;
+    expect({ relAppToITC: decide("relAppToITC"), relUnmapped: decide("relUnmapped") }).toEqual(want);
+  });
+
+  it("leaves a standard diagram that shows its verbs alone on load", async () => {
+    await bootDrawio();
+    expect(shapes.setRelationLabelsHidden).not.toHaveBeenCalled();
   });
 
   it.each([false, true])(
@@ -407,8 +485,14 @@ describe("relation verbs in ArchiMate notation", () => {
       // And the seam drew the verbs accordingly: always hidden in ArchiMate, the user's choice back in standard.
       const seams = vi.mocked(shapes.applyDiagramNotation).mock.calls.map((c) => c[3]!.edgeStyle!);
       const edge = { value: { getAttribute: (k: string) => (k === "relationType" ? "relAppToITC" : null) }, id: "x" };
-      expect(seams[0]({ cell: edge, style: "" })!.split(";")).toContain("noLabel=1");
-      expect(seams[1]({ cell: edge, style: "" })!.split(";").includes("noLabel=1")).toBe(hidden);
+      const unmapped = { value: { getAttribute: (k: string) => (k === "relationType" ? "relUnmapped" : null) }, id: "y" };
+      const hides = (seam: (typeof seams)[number], cell: typeof edge) =>
+        seam({ cell, style: "" })!.split(";").includes("noLabel=1");
+      // Mapped: always hidden in ArchiMate. Unmapped: the diagram's choice in both notations.
+      expect(hides(seams[0], edge)).toBe(true);
+      expect(hides(seams[0], unmapped)).toBe(hidden);
+      expect(hides(seams[1], edge)).toBe(hidden);
+      expect(hides(seams[1], unmapped)).toBe(hidden);
     },
   );
 
@@ -418,7 +502,7 @@ describe("relation verbs in ArchiMate notation", () => {
     fireEvent.click(within(await openMoreMenu()).getByText("Apply ArchiMate notation"));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Relation lines are redrawn as ArchiMate relationships");
-    expect(dialog).toHaveTextContent("relation verbs are not shown in ArchiMate notation");
+    expect(dialog).toHaveTextContent("those lines show no relation verb; other relation lines keep theirs");
   });
 });
 
@@ -502,10 +586,10 @@ describe("apply notation converts relation lines", () => {
     await applyNotation("Apply ArchiMate notation");
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
     const toAm = runCall(f, 0);
-    // With the verbs already hidden, an unmapped line has nothing to change.
-    expect(toAm.edges).toBe(hide ? kinds.length - 1 : kinds.length);
+    // An unmapped line keeps the standard line and the diagram's verb setting: nothing to change.
+    expect(toAm.edges).toBe(kinds.length - 1);
     for (const k of kinds) {
-      const want = actual.relationEdgeStyle({ ...k.opts, hideLabel: true, archimate: k.archimate });
+      const want = actual.relationEdgeStyle({ ...k.opts, hideLabel: k.archimate ? true : hide, archimate: k.archimate });
       // Anchors are the edge's own keys: kept, after the notation's parts.
       if (k.id === "anchored") expect(styleTokens(f.cells[k.id].style)).toEqual(styleTokens(want));
       else expect(f.cells[k.id].style).toBe(want);

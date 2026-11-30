@@ -3,6 +3,7 @@ import { ARCHIMATE_LAYER_FILL } from "@/theme/tokens";
 import {
   archimateCellLook,
   readDiagramNotation,
+  relationLabelHidden,
   stripNotationLib,
   withNotationLib,
 } from "./notation";
@@ -55,5 +56,14 @@ describe("withNotationLib / stripNotationLib", () => {
     );
     // Standard diagram: nothing was added.
     expect(stripNotationLib("general;archimate4", "general", "general")).toBe("general;archimate4");
+  });
+});
+
+describe("relationLabelHidden", () => {
+  it("hides a mapped (ArchiMate) line's verb always, an unmapped one's only by the diagram's choice", () => {
+    expect(relationLabelHidden(false, true)).toBe(true);
+    expect(relationLabelHidden(true, true)).toBe(true);
+    expect(relationLabelHidden(false, false)).toBe(false);
+    expect(relationLabelHidden(true, false)).toBe(true);
   });
 });

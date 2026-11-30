@@ -16,7 +16,7 @@ import {
   type ArchimateRelationshipId,
 } from "@/lib/archimate";
 import { ARCHIMATE_STENCIL_STROKE } from "@/theme/tokens";
-import type { ArchimateCellLook } from "./notation";
+import { relationLabelHidden, type ArchimateCellLook } from "./notation";
 import type { DiagramNotation } from "@/types";
 
 /** Escape a string for safe inclusion in XML attribute/text content. */
@@ -1927,7 +1927,8 @@ function insertRelationEdges(
       relationEdgeStyle({
         incoming: rel.incoming,
         flow: rel.flow,
-        hideLabel: hideLabels,
+        // `hideLabels` is the diagram's own choice; an ArchiMate line never shows a verb.
+        hideLabel: relationLabelHidden(hideLabels, !!rel.relationArchimate),
         ...(fan ? { orthogonal: true } : {}),
         ...(rel.relationArchimate ? { archimate: rel.relationArchimate } : {}),
       }),
@@ -4534,11 +4535,14 @@ export function applyViewToGraph(
  *
  * Scoped deliberately to edges carrying a `relationType`: a plain annotation
  * edge that the architect labelled by hand is theirs, not ours, and keeps its
- * text. Returns how many edges actually changed.
+ * text. `hidden` may be decided per edge from its relation type — on an
+ * ArchiMate-notation diagram a mapped relation's verb stays hidden whatever the
+ * diagram's choice (`relationLabelHidden`). Returns how many edges actually
+ * changed.
  */
 export function setRelationLabelsHidden(
   iframe: HTMLIFrameElement,
-  hidden: boolean,
+  hidden: boolean | ((relationType: string) => boolean),
 ): number {
   const ctx = getMxGraph(iframe);
   if (!ctx) return 0;
@@ -4553,17 +4557,19 @@ export function setRelationLabelsHidden(
       const cell = cells[k];
       if (!cell?.edge) continue;
       if (!cell.value?.getAttribute) continue;
-      if (!cell.value.getAttribute("relationType")) continue;
+      const relationType = cell.value.getAttribute("relationType");
+      if (!relationType) continue;
+      const want = typeof hidden === "function" ? hidden(relationType) : hidden;
 
       const styleStr = (model.getStyle(cell) || "") as string;
       const parts = styleStr.split(";").filter(Boolean);
       const isHidden = parts.includes(NO_LABEL_PART);
       // Already in the requested state — leave the style byte-identical rather
       // than rewriting it, so a no-op toggle never dirties the diagram.
-      if (isHidden === hidden) continue;
+      if (isHidden === want) continue;
 
       const next = (
-        hidden
+        want
           ? [...parts, NO_LABEL_PART]
           : parts.filter((part) => part !== NO_LABEL_PART)
       ).join(";");

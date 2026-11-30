@@ -25,6 +25,19 @@ export interface ArchimateCellLook {
   fill: string | null;
 }
 
+/**
+ * Is a relation edge's verb hidden? The diagram's own `hideRelationLabels`
+ * choice, or always when the edge is drawn as an ArchiMate relationship (an
+ * ArchiMate-notation diagram, relation type mapped): there the line itself
+ * says what the relation is. An unmapped relation keeps the standard line and
+ * so keeps its verb, subject only to the diagram's choice — a plain block
+ * arrow with no label would read as ArchiMate triggering. The one per-edge
+ * rule behind every relation edge the editor styles and the expansion builder.
+ */
+export function relationLabelHidden(diagramHides: boolean, drawnAsArchimate: boolean): boolean {
+  return diagramHides || drawnAsArchimate;
+}
+
 /** A diagram's stored notation; anything absent or unknown reads as standard. */
 export function readDiagramNotation(data: { notation?: unknown } | null | undefined): DiagramNotation {
   return data?.notation === "archimate" ? "archimate" : "standard";
