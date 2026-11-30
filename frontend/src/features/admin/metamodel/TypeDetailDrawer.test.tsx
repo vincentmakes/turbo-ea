@@ -516,6 +516,51 @@ describe("TypeDetailDrawer — subtypes", () => {
     expect(await screen.findByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) })).toBeInTheDocument();
   });
 
+  it("adds a subtype drawn as its own ArchiMate element", async () => {
+    const { user, onRefresh } = renderDrawer();
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) }));
+    // The inline row's picker: empty means the card type's element.
+    const picker = screen.getByPlaceholderText(ta("metamodel.archimate.sameAsType"));
+    expect(picker).toHaveValue("");
+    await user.type(picker, "application serv");
+    await user.click(await screen.findByRole("option", { name: "Application Service" }));
+    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "saas");
+    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "SaaS");
+    await user.click(screen.getByRole("button", { name: tc("actions.add") }));
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(lastPatchBody()).toEqual({
+      subtypes: [
+        { key: "businessApplication", label: "Business Application" },
+        { key: "microservice", label: "Microservice" },
+        { key: "saas", label: "SaaS", hidden_fields: [], archimate_element: "application-service" },
+      ],
+    });
+    // The next inline add starts on "same as the card type" again.
+    await user.click(await screen.findByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) }));
+    expect(screen.getByPlaceholderText(ta("metamodel.archimate.sameAsType"))).toHaveValue("");
+  });
+
+  it("forgets a picked subtype element when the inline form is cancelled", async () => {
+    const { user, onRefresh } = renderDrawer();
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) }));
+    await user.type(screen.getByPlaceholderText(ta("metamodel.archimate.sameAsType")), "goal");
+    await user.click(await screen.findByRole("option", { name: "Goal" }));
+    const closes = screen.getAllByRole("button", { name: "close" });
+    await user.click(closes[closes.length - 1]);
+
+    await user.click(screen.getByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) }));
+    expect(screen.getByPlaceholderText(ta("metamodel.archimate.sameAsType"))).toHaveValue("");
+    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "saas");
+    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "SaaS");
+    await user.click(screen.getByRole("button", { name: tc("actions.add") }));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    const body = lastPatchBody() as { subtypes: Record<string, unknown>[] };
+    expect(body.subtypes[2]).toEqual({ key: "saas", label: "SaaS", hidden_fields: [] });
+  });
+
   it("keeps Add disabled on an invalid key and cancels the inline form", async () => {
     const { user } = renderDrawer();
     await screen.findByRole("dialog");

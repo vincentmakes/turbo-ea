@@ -39,6 +39,7 @@ Click **+ New Type** to create a custom card type. Configure:
 | **Icon** | Google Material Symbol icon name |
 | **Color** | Brand color for the type (used in inventory, reports, and diagrams) |
 | **Category** | The architecture layer the type is grouped under — pick an existing category or type a new name to create one (see [Categories](#categories-architecture-layers)) |
+| **ArchiMate element** | Optional: the ArchiMate element cards of this type are drawn as on ArchiMate diagrams (see [ArchiMate® mapping](#archimate-mapping)) |
 | **Has Hierarchy** | Whether cards of this type can have parent/child relationships |
 
 ### Editing a Type
@@ -286,9 +287,12 @@ Turbo EA can draw diagrams in [ArchiMate notation](../guide/diagrams.md#archimat
 
 ### Card types and subtypes
 
-Open a card type to show the **Type Detail Drawer**. The **ArchiMate element** field sits under **Type Properties**, just below the **Color** and above **Supports Hierarchy (Parent / Child)**: pick an element from the list, which is grouped by ArchiMate layer (Motivation, Strategy, Business, Application, Technology, Implementation and Migration, Common) and can be searched by name. Clear the field to leave the type unmapped.
+A card type's element can be set in four places, all with the same **ArchiMate element** picker. The list is grouped by ArchiMate layer (Motivation, Strategy, Business, Application, Technology, Implementation and Migration, Common) and can be searched by name; next to each element a small drawing shows how it looks on an ArchiMate diagram, in its layer's colour. Clear the field to leave the type unmapped.
 
-A subtype can be drawn as a different element than its card type — a *Hardware* IT Component as a Device, a *SaaS* one as a Technology Service. Click the subtype's chip to open the **Subtype Template** dialog and pick it in the **ArchiMate element** field at the top. Left empty (the field reads *Same as the card type*), the subtype is drawn as the card type's element.
+- **When you create the type.** The **Create Card Type** dialog that **+ New Type** opens has an **ArchiMate element** field just below the colour. It is optional: leave it empty and set it later.
+- **From the type's tile in the list.** Every card type on the **Card Types** tab carries a chip with its element's drawing and name, or **No ArchiMate element** when it has none. Click the chip (or focus it and press Enter or Space) to open the picker right there; choosing or clearing an element saves it at once, without opening the type. If the save fails, the reason stays in the picker so you can try again.
+- **In the Type Detail Drawer.** Open a card type: the **ArchiMate element** field sits under **Type Properties**, just below the **Color** and above **Supports Hierarchy (Parent / Child)**, and is saved with the rest of the type.
+- **Per subtype.** A subtype can be drawn as a different element than its card type — a *Hardware* IT Component as a Device, a *SaaS* one as a Technology Service. When you add a subtype with **Add Subtype** in the drawer, an **ArchiMate element** field under the key and label lets you pick it straight away. For an existing subtype, click its chip to open the **Subtype Template** dialog and pick it in the **ArchiMate element** field at the top. Left empty (the field reads *Same as the card type*), the subtype is drawn as the card type's element.
 
 If a value arrived with an imported workspace that this version of Turbo EA does not know, the field shows it under **Not in this ArchiMate version**; it is treated as unmapped until you pick another element.
 
@@ -333,7 +337,7 @@ Two buttons on the **Card Types** tab, next to **Manage categories**, change the
 
 Each button first opens a dialog listing every card type that would change, with its current and new colour side by side, and does nothing until you click **Apply to N types** (or **Restore N types**). If every type already has the colour, the dialog says there is nothing to change. Hidden card types are included.
 
-These buttons change the **card type colours themselves**, so the new colours appear everywhere a type colour is used — the inventory, reports, the Layered Dependency View and standard-notation diagrams — for every user. The layer colours are darker than the pale fills ArchiMate diagrams use, so that icons and text stay readable on a white page; diagrams drawn in ArchiMate notation always use the ArchiMate library's own fills, whatever the card type colours are. Every colour change is recorded in the Security & admin log, and a single built-in type can still be reset with the reset button next to its colour swatch.
+These buttons change the **card type colours themselves**, so the new colours appear everywhere a type colour is used — the inventory, reports, the Layered Dependency View and standard-notation diagrams — for every user. The layer colours are darker than the pale fills ArchiMate diagrams use, so that icons and text stay readable on a white page; diagrams drawn in ArchiMate notation always use the classic pale ArchiMate layer fills (light yellow for Business, light blue for Application, light green for Technology, and so on), whatever the card type colours are. Every colour change is recorded in the Security & admin log, and a single built-in type can still be reset with the reset button next to its colour swatch.
 
 ArchiMate® is a registered trademark of The Open Group.
 

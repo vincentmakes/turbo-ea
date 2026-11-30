@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
+import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
+import ArchimateElementIcon from "@/components/ArchimateElementIcon";
 import {
   ARCHIMATE_ELEMENTS,
   ARCHIMATE_ELEMENT_IDS,
@@ -10,7 +12,6 @@ import {
   isArchimateElement,
   layerLabelKey,
 } from "@/lib/archimate";
-import { ARCHIMATE_LAYER_ACCENT } from "@/theme/tokens";
 
 export interface ArchimateElementPickerProps {
   /** The stored element id, or null for none. */
@@ -30,7 +31,9 @@ const LAYER_ORDER = new Map<string, number>(ARCHIMATE_LAYERS.map((l, i) => [l, i
 
 /**
  * Pick the ArchiMate element a card type (or a subtype) is drawn as: grouped
- * by layer, searchable by name, clearable. A stored id this release does not
+ * by layer, searchable by name, clearable. Each option, and the chosen value,
+ * shows a miniature of how the element is drawn (`ArchimateElementIcon`).
+ * A stored id this release does not
  * know (it came in a workspace bundle) is still shown, under its raw id, so
  * the field never pretends to be empty.
  */
@@ -74,18 +77,15 @@ export default function ArchimateElementPicker({
         const { key, ...rest } = props as typeof props & { key: string };
         return (
           <Box component="li" key={key} {...rest} sx={{ display: "flex", gap: 1 }}>
-            <Box
-              aria-hidden
-              sx={{
-                width: 10,
-                height: 10,
-                borderRadius: "50%",
-                flexShrink: 0,
-                bgcolor: isArchimateElement(id)
-                  ? ARCHIMATE_LAYER_ACCENT[ARCHIMATE_ELEMENTS[id].layer]
-                  : "action.disabled",
-              }}
-            />
+            {isArchimateElement(id) ? (
+              <ArchimateElementIcon elementId={id} />
+            ) : (
+              // An unknown id has no drawing: an empty frame keeps the names aligned.
+              <Box
+                aria-hidden
+                sx={{ width: 36, height: 24, flexShrink: 0, border: 1, borderColor: "divider", borderStyle: "dashed" }}
+              />
+            )}
             {nameOf(id)}
           </Box>
         );
@@ -96,6 +96,16 @@ export default function ArchimateElementPicker({
           label={label}
           placeholder={placeholder ?? t("metamodel.archimate.notMapped")}
           helperText={helperText}
+          InputProps={{
+            ...params.InputProps,
+            startAdornment: isArchimateElement(value) ? (
+              <InputAdornment position="start" sx={{ ml: 0.5, mr: 0 }}>
+                <ArchimateElementIcon elementId={value} size={size === "small" ? 20 : 24} />
+              </InputAdornment>
+            ) : (
+              params.InputProps.startAdornment
+            ),
+          }}
         />
       )}
     />

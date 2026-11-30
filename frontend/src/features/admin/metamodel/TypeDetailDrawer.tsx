@@ -140,6 +140,7 @@ export default function TypeDetailDrawer({
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [newSubKey, setNewSubKey] = useState("");
   const [newSubLabel, setNewSubLabel] = useState("");
+  const [newSubArchimate, setNewSubArchimate] = useState<string | null>(null);
 
   /* --- Subtype inline rename (#1291) --- */
   const [renamingSubKey, setRenamingSubKey] = useState<string | null>(null);
@@ -359,13 +360,21 @@ export default function TypeDetailDrawer({
   /* --- Subtypes --- */
   const handleAddSubtype = async () => {
     if (!newSubKey || !newSubLabel) return;
+    // Empty means "same as the card type": the key is then not written, as the
+    // template dialog does for a subtype that never had an element.
     const updated = [
       ...(cardTypeKey.subtypes || []),
-      { key: newSubKey, label: newSubLabel, hidden_fields: [] },
+      {
+        key: newSubKey,
+        label: newSubLabel,
+        hidden_fields: [],
+        ...(newSubArchimate ? { archimate_element: newSubArchimate } : {}),
+      },
     ];
     if (await runTypePatch({ subtypes: updated }, setError, "metamodel.typeDrawer.failedToAddSubtype")) {
       setNewSubKey("");
       setNewSubLabel("");
+      setNewSubArchimate(null);
       setAddSubOpen(false);
     }
   };
@@ -1082,29 +1091,39 @@ export default function TypeDetailDrawer({
               </Typography>
             )}
             {addSubOpen ? (
-              <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
-                <KeyInput
-                  size="small"
-                  label={t("metamodel.typeDrawer.key")}
-                  value={newSubKey}
-                  onChange={setNewSubKey}
-                  sx={{ flex: 1 }}
-                  required={!!newSubLabel.trim()}
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+                <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+                  <KeyInput
+                    size="small"
+                    label={t("metamodel.typeDrawer.key")}
+                    value={newSubKey}
+                    onChange={setNewSubKey}
+                    sx={{ flex: 1 }}
+                    required={!!newSubLabel.trim()}
+                  />
+                  <TextField
+                    size="small"
+                    label={t("metamodel.typeDrawer.label")}
+                    value={newSubLabel}
+                    onChange={(e) => setNewSubLabel(e.target.value)}
+                    sx={{ flex: 1 }}
+                    error={!newSubLabel.trim()}
+                  />
+                  <Button size="small" variant="contained" onClick={handleAddSubtype} disabled={mutating || !newSubKey || !newSubLabel || !isValidKey(newSubKey)} sx={{ mt: "8px" }}>
+                    {mutating ? t("metamodel.typeDrawer.saving") : t("common:actions.add")}
+                  </Button>
+                  <IconButton size="small" onClick={() => { setAddSubOpen(false); setNewSubKey(""); setNewSubLabel(""); setNewSubArchimate(null); }} sx={{ mt: "8px" }}>
+                    <MaterialSymbol icon="close" size={18} />
+                  </IconButton>
+                </Box>
+                {/* Its own line: key, label and the actions already fill the drawer's width. */}
+                <ArchimateElementPicker
+                  value={newSubArchimate}
+                  onChange={setNewSubArchimate}
+                  label={t("metamodel.archimate.element")}
+                  placeholder={t("metamodel.archimate.sameAsType")}
+                  disabled={mutating}
                 />
-                <TextField
-                  size="small"
-                  label={t("metamodel.typeDrawer.label")}
-                  value={newSubLabel}
-                  onChange={(e) => setNewSubLabel(e.target.value)}
-                  sx={{ flex: 1 }}
-                  error={!newSubLabel.trim()}
-                />
-                <Button size="small" variant="contained" onClick={handleAddSubtype} disabled={mutating || !newSubKey || !newSubLabel || !isValidKey(newSubKey)} sx={{ mt: "8px" }}>
-                  {mutating ? t("metamodel.typeDrawer.saving") : t("common:actions.add")}
-                </Button>
-                <IconButton size="small" onClick={() => { setAddSubOpen(false); setNewSubKey(""); setNewSubLabel(""); }} sx={{ mt: "8px" }}>
-                  <MaterialSymbol icon="close" size={18} />
-                </IconButton>
               </Box>
             ) : (
               <Button size="small" startIcon={<MaterialSymbol icon="add" size={16} />} onClick={() => setAddSubOpen(true)}>

@@ -34,6 +34,8 @@ import { TypeDetailDrawer, MetamodelGraph } from "./metamodel";
 import RelationsTabContent from "./metamodel/RelationsTabContent";
 import LifecyclePhaseHelpPanel from "./metamodel/LifecyclePhaseHelpPanel";
 import CategoryCombobox from "./metamodel/CategoryCombobox";
+import ArchimateElementPicker from "./metamodel/ArchimateElementPicker";
+import ArchimateTypeChip from "./metamodel/ArchimateTypeChip";
 import ManageCategoriesDialog from "./metamodel/ManageCategoriesDialog";
 import PalettePresetDialog, { type PalettePreset } from "./metamodel/PalettePresetDialog";
 import { categoryErrorMessage } from "./metamodel/categoryErrors";
@@ -52,6 +54,8 @@ type NewTypeDraft = {
   label: string;
   icon: string;
   color: string;
+  /** The ArchiMate element cards of the type are drawn as, or `null` for none. */
+  archimate_element: string | null;
   /** A category registry key, or `null` for uncategorized. */
   category: string | null;
   has_hierarchy: boolean;
@@ -65,6 +69,7 @@ function emptyNewType(category: string | null): NewTypeDraft {
     label: "",
     icon: "category",
     color: brand.primary,
+    archimate_element: null,
     category,
     has_hierarchy: false,
     has_successors: false,
@@ -376,6 +381,12 @@ export default function MetamodelAdmin() {
                           sx={{ height: 22, fontSize: 11 }}
                         />
                       )}
+                      <ArchimateTypeChip
+                        typeKey={ct.key}
+                        typeLabel={ct.label}
+                        element={ct.archimate_element}
+                        onSaved={refresh}
+                      />
                     </Box>
 
                     <Box sx={{ display: "flex", gap: 2 }}>
@@ -545,6 +556,14 @@ export default function MetamodelAdmin() {
               value={newType.color}
               onChange={(c) => setNewType({ ...newType, color: c })}
               label={t("tags.color")}
+            />
+          </Box>
+          <Box sx={{ mb: 2 }}>
+            <ArchimateElementPicker
+              value={newType.archimate_element}
+              onChange={(v) => setNewType({ ...newType, archimate_element: v })}
+              label={t("metamodel.archimate.element")}
+              helperText={t("metamodel.archimate.newTypeHelp")}
             />
           </Box>
           <Box sx={{ mb: 2 }}>

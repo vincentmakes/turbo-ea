@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 
 import i18n from "@/i18n";
 import { renderWithProviders } from "@/test/render";
+import { ARCHIMATE_ICONS } from "@/lib/archimateIcons";
 import ArchimateElementPicker from "./ArchimateElementPicker";
 
 const tc = (key: string) => i18n.t(`common:${key}`) as string;
@@ -87,5 +88,27 @@ describe("ArchimateElementPicker", () => {
     expect(
       screen.getByText(i18n.t("admin:metamodel.archimate.unknownElement") as string),
     ).toBeInTheDocument();
+  });
+
+  it("shows each option's drawing beside its name", async () => {
+    const { user } = renderWithProviders(<Harness onChange={vi.fn()} />);
+    await user.type(screen.getByRole("combobox", { name: "Element" }), "data obj");
+    const option = await screen.findByRole("option", { name: "Data Object" });
+    expect(option.querySelector("img")).toHaveAttribute("src", ARCHIMATE_ICONS["data-object"]);
+  });
+
+  it("shows the chosen element's drawing in the field, and none once cleared", async () => {
+    const { user } = renderWithProviders(<Harness initial="goal" onChange={vi.fn()} />);
+    const field = screen.getByRole("combobox", { name: "Element" });
+    const root = field.closest(".MuiInputBase-root") as HTMLElement;
+    expect(root.querySelector("img")).toHaveAttribute("src", ARCHIMATE_ICONS.goal);
+    await user.clear(field);
+    await waitFor(() => expect(root.querySelector("img")).toBeNull());
+  });
+
+  it("shows no drawing in the field for an unknown id or none", () => {
+    renderWithProviders(<Harness initial="interaction" onChange={vi.fn()} />);
+    const root = screen.getByRole("combobox", { name: "Element" }).closest(".MuiInputBase-root") as HTMLElement;
+    expect(root.querySelector("img")).toBeNull();
   });
 });

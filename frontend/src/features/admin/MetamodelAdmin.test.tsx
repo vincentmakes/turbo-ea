@@ -708,3 +708,187 @@ describe("MetamodelAdmin — colour presets", () => {
     expect(api.patch).not.toHaveBeenCalled();
   });
 });
+
+describe("MetamodelAdmin — ArchiMate element of a type", () => {
+  const typesWith = (application: string | null) => [
+    { ...MOCK_TYPES[0], archimate_element: application },
+    { ...MOCK_TYPES[1], archimate_element: null },
+  ];
+
+  function serve(types: unknown[]) {
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.includes("/metamodel/types")) return Promise.resolve(types);
+      if (path.includes("/metamodel/relation-types")) return Promise.resolve(MOCK_RELATION_TYPES);
+      return Promise.resolve({});
+    });
+  }
+
+  const typeGets = () =>
+    vi.mocked(api.get).mock.calls.filter(([p]) => String(p).startsWith("/metamodel/types")).length;
+
+  /** The tile's chip: a mapped type's names its element, an unmapped one says so. */
+  const chipOf = (name: RegExp) => screen.findByRole("button", { name });
+
+  beforeEach(() => serve(typesWith("application-component")));
+
+  it("posts the element chosen in the New type dialog", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValueOnce({});
+    renderMetamodel();
+    await user.click(screen.getByRole("button", { name: /new type/i }));
+    const dialog = await screen.findByRole("dialog");
+    const picker = within(dialog).getByRole("combobox", { name: "ArchiMate element" });
+    await user.type(picker, "data obj");
+    await user.click(await screen.findByRole("option", { name: "Data Object" }));
+    await user.type(within(dialog).getByTestId("key-input"), "widget");
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Widget");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ key: "widget", archimate_element: "data-object" });
+  });
+
+  it("posts null when no element was chosen, and the next dialog starts empty", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValue({});
+    renderMetamodel();
+    await user.click(screen.getByRole("button", { name: /new type/i }));
+    let dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("combobox", { name: "ArchiMate element" }), "goal");
+    await user.click(await screen.findByRole("option", { name: "Goal" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByText("Create Card Type")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /new type/i }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("combobox", { name: "ArchiMate element" })).toHaveValue("");
+    await user.type(within(dialog).getByTestId("key-input"), "widget");
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Widget");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const body = vi.mocked(api.post).mock.calls[0][1] as Record<string, unknown>;
+    expect(body).toHaveProperty("archimate_element", null);
+  });
+
+  it("shows the element on a mapped tile and a muted chip on an unmapped one", async () => {
+    renderMetamodel();
+    const mapped = await chipOf(/ArchiMate element: Application Component/);
+    expect(mapped).toHaveTextContent("Application Component");
+    expect(mapped.querySelector("img")).toHaveAttribute("data-archimate-element", "application-component");
+    const unmapped = await chipOf(/No ArchiMate element/);
+    expect(unmapped).toHaveTextContent("No ArchiMate element");
+    expect(unmapped.querySelector("img")).toBeNull();
+  });
+
+  it("opens the picker from the chip without opening the type drawer, also on a click inside it", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await user.click(await chipOf(/No ArchiMate element/));
+    const popover = await screen.findByRole("dialog", { name: "ArchiMate element of Objective" });
+    expect(screen.queryByTestId("type-detail-drawer")).not.toBeInTheDocument();
+    // The popover is portaled, but React bubbles its clicks to the tile's onClick.
+    await user.click(within(popover).getByRole("combobox", { name: "ArchiMate element" }));
+    await user.click(popover);
+    expect(screen.queryByTestId("type-detail-drawer")).not.toBeInTheDocument();
+    // A click on the tile itself still opens it: the stop is the chip's, not a broken tile.
+    await user.keyboard("{Escape}");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /ArchiMate element of/ })).not.toBeInTheDocument());
+    await user.click(screen.getByText("Objective"));
+    expect(await screen.findByTestId("type-detail-drawer")).toBeInTheDocument();
+  });
+
+  it("PATCHes the chosen element, then refreshes the list", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.patch).mockResolvedValue({});
+    renderMetamodel();
+    await user.click(await chipOf(/No ArchiMate element/));
+    const popover = await screen.findByRole("dialog", { name: "ArchiMate element of Objective" });
+    const before = typeGets();
+    serve([typesWith("application-component")[0], { ...MOCK_TYPES[1], archimate_element: "goal" }]);
+    await user.type(within(popover).getByRole("combobox", { name: "ArchiMate element" }), "goal");
+    await user.click(await screen.findByRole("option", { name: "Goal" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.patch).mock.calls[0]).toEqual(["/metamodel/types/Objective", { archimate_element: "goal" }]);
+    expect(await chipOf(/ArchiMate element: Goal/)).toBeInTheDocument();
+    expect(typeGets()).toBeGreaterThan(before);
+    expect(vi.mocked(useMetamodel).mock.results[0].value.invalidateCache).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /ArchiMate element of/ })).not.toBeInTheDocument());
+    expect(screen.queryByTestId("type-detail-drawer")).not.toBeInTheDocument();
+  });
+
+  it("PATCHes null when the element is cleared", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.patch).mockResolvedValue({});
+    renderMetamodel();
+    await user.click(await chipOf(/ArchiMate element: Application Component/));
+    const popover = await screen.findByRole("dialog", { name: "ArchiMate element of Application" });
+    await user.clear(within(popover).getByRole("combobox", { name: "ArchiMate element" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.patch).mock.calls[0]).toEqual(["/metamodel/types/Application", { archimate_element: null }]);
+  });
+
+  it("sends no second request while the first save runs", async () => {
+    const user = userEvent.setup();
+    let settle: (v: unknown) => void = () => {};
+    vi.mocked(api.patch).mockImplementation(() => new Promise((resolve) => (settle = resolve)));
+    renderMetamodel();
+    await user.click(await chipOf(/No ArchiMate element/));
+    const popover = await screen.findByRole("dialog", { name: "ArchiMate element of Objective" });
+    const field = within(popover).getByRole("combobox", { name: "ArchiMate element" });
+    await user.type(field, "goal");
+    await user.click(await screen.findByRole("option", { name: "Goal" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    // Locked: the picker is disabled, and a choice that still reaches it is ignored.
+    await waitFor(() => expect(field).toBeDisabled());
+    fireEvent.keyDown(field, { key: "Backspace" });
+    fireEvent.change(field, { target: { value: "" } });
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    settle({});
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /ArchiMate element of/ })).not.toBeInTheDocument());
+    expect(api.patch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failed save inside the popover and keeps it open", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.patch).mockRejectedValueOnce(new Error("archimate_element: unknown ArchiMate element"));
+    renderMetamodel();
+    await user.click(await chipOf(/No ArchiMate element/));
+    const popover = await screen.findByRole("dialog", { name: "ArchiMate element of Objective" });
+    await user.type(within(popover).getByRole("combobox", { name: "ArchiMate element" }), "goal");
+    await user.click(await screen.findByRole("option", { name: "Goal" }));
+    expect(await within(popover).findByText("archimate_element: unknown ArchiMate element")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "ArchiMate element of Objective" })).toBeInTheDocument();
+    // Unlocked again for a retry.
+    expect(within(popover).getByRole("combobox", { name: "ArchiMate element" })).not.toBeDisabled();
+  });
+
+  it("falls back to a sentence when a failure has no message", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.patch).mockRejectedValueOnce("boom");
+    renderMetamodel();
+    await user.click(await chipOf(/No ArchiMate element/));
+    const popover = await screen.findByRole("dialog", { name: "ArchiMate element of Objective" });
+    await user.type(within(popover).getByRole("combobox", { name: "ArchiMate element" }), "goal");
+    await user.click(await screen.findByRole("option", { name: "Goal" }));
+    expect(await within(popover).findByText("The ArchiMate element could not be saved.")).toBeInTheDocument();
+  });
+
+  it("opens from the keyboard and Escape returns focus to the chip", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    const chip = await chipOf(/No ArchiMate element/);
+    chip.focus();
+    expect(chip).toHaveFocus();
+    expect(chip).toHaveAttribute("aria-expanded", "false");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog", { name: "ArchiMate element of Objective" })).toBeInTheDocument();
+    expect(chip).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByTestId("type-detail-drawer")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /ArchiMate element of/ })).not.toBeInTheDocument());
+    await waitFor(() => expect(chip).toHaveFocus());
+
+    await user.keyboard(" ");
+    expect(await screen.findByRole("dialog", { name: "ArchiMate element of Objective" })).toBeInTheDocument();
+  });
+});
