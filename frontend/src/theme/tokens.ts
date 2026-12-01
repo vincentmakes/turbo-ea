@@ -409,31 +409,29 @@ export const LAYER_COLORS = {
 // DrawIO ArchiMate 4 stencils take).
 
 /**
- * The fill per layer of a card drawn in ArchiMate notation. The shapes are the
- * ArchiMate 4 stencils; the fills are the classic ones of DrawIO's ArchiMate
- * 3.2 library, copied from DrawIO v32.6.9
- * `js/diagramly/sidebar/Sidebar-ArchiMate3.js` (each palette's `fillColor=`,
- * `common` from the Generic palette), in that file's own casing. Chosen by the
- * owner because the ArchiMate 4 library's own fills read as muted. Still pale
+ * The ArchiMate 4 library's own fill per layer, copied from DrawIO v32.6.9
+ * `js/diagramly/sidebar/Sidebar-ArchiMate4.js` (the `fillColor=` of each
+ * palette's `am` prefix), so that a card drawn in ArchiMate notation matches a
+ * shape dragged from DrawIO's ArchiMate 4 library onto the same diagram. Pale
  * by design: used only inside diagrams drawn in ArchiMate notation, never as a
  * card-type colour (it fails the colour picker's contrast warning on a white
  * page).
  */
 export const ARCHIMATE_LAYER_FILL = {
-  common: "#EBEBEB",
-  motivation: "#CCCCFF",
-  strategy: "#F5DEAA",
-  business: "#ffff99",
-  application: "#99ffff",
-  technology: "#AFFFAF",
-  implementation: "#FFE0E0",
+  common: "#E5DFD3",
+  motivation: "#D1BADC",
+  strategy: "#EFBD5D",
+  business: "#EDD779",
+  application: "#B0D0D9",
+  technology: "#BCD9AE",
+  implementation: "#F1BBB7",
 } as const;
 
 /**
- * A readable mid-tone of the layer's colour: what "Apply ArchiMate
- * colours" writes to `card_types.color`. Each has relative luminance ≤ 0.6 and
- * clears the colour picker's low-contrast warning on both white and the dark
- * theme's `#121212` (pinned by `archimateTokens.test.ts`).
+ * A readable mid-tone of the same hue as the layer's fill: what "Apply
+ * ArchiMate colours" writes to `card_types.color`. Each has relative luminance
+ * ≤ 0.6 and clears the colour picker's low-contrast warning on both white and
+ * the dark theme's `#121212` (pinned by `archimateTokens.test.ts`).
  */
 export const ARCHIMATE_LAYER_ACCENT = {
   common: "#857660",

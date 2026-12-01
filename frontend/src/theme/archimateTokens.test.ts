@@ -6,6 +6,16 @@ import { ARCHIMATE_LAYER_ACCENT, ARCHIMATE_LAYER_FILL, ARCHIMATE_STENCIL_STROKE 
 type Layer = keyof typeof ARCHIMATE_LAYER_FILL;
 const LAYERS = Object.keys(ARCHIMATE_LAYER_FILL) as Layer[];
 
+/** HSL hue in degrees of a #rrggbb colour. */
+function hue(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
 /** CIE L*a*b* of a #rrggbb colour (D65). */
 function lab(hex: string): [number, number, number] {
   const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -18,19 +28,18 @@ function lab(hex: string): [number, number, number] {
 }
 
 describe("ArchiMate layer tokens", () => {
-  it("fills are the classic ArchiMate 3.2 library's", () => {
-    // ArchiMate 4 shapes, classic fills: copied from DrawIO v32.6.9
-    // src/main/webapp/js/diagramly/sidebar/Sidebar-ArchiMate3.js, the `fillColor=` of each
-    // palette's prefix in that file's own casing (common = the Generic palette; implementation =
-    // `am2`, the prefix that palette's entries use — its `am3` is declared and never used).
+  it("fills equal the ArchiMate 4 library's own", () => {
+    // Copied from DrawIO v32.6.9 src/main/webapp/js/diagramly/sidebar/Sidebar-ArchiMate4.js,
+    // the `fillColor=` of each palette's `am` prefix, so a card matches a shape dragged from
+    // DrawIO's ArchiMate 4 library.
     expect(ARCHIMATE_LAYER_FILL).toEqual({
-      common: "#EBEBEB",
-      motivation: "#CCCCFF",
-      strategy: "#F5DEAA",
-      business: "#ffff99",
-      application: "#99ffff",
-      technology: "#AFFFAF",
-      implementation: "#FFE0E0",
+      common: "#E5DFD3",
+      motivation: "#D1BADC",
+      strategy: "#EFBD5D",
+      business: "#EDD779",
+      application: "#B0D0D9",
+      technology: "#BCD9AE",
+      implementation: "#F1BBB7",
     });
   });
 
@@ -44,7 +53,7 @@ describe("ArchiMate layer tokens", () => {
 
   it("keeps every pair of layer fills distinguishable on a diagram", () => {
     // The source palette reuses no value across these seven layers, so no pair is exempt.
-    // The closest pair is common vs implementation (ΔE ≈ 11).
+    // The closest pair is strategy vs business (ΔE ≈ 14.8).
     for (const [i, a] of LAYERS.entries()) {
       for (const b of LAYERS.slice(i + 1)) {
         const [la, lb] = [lab(ARCHIMATE_LAYER_FILL[a]), lab(ARCHIMATE_LAYER_FILL[b])];
@@ -66,10 +75,12 @@ describe("ArchiMate layer tokens", () => {
     expect(contrastRatio(accent, "#121212")).toBeGreaterThanOrEqual(1.6);
   });
 
-  it.each(LAYERS)("the %s accent is darker than its fill", (layer) => {
-    expect(relativeLuminance(ARCHIMATE_LAYER_ACCENT[layer])).toBeLessThan(
-      relativeLuminance(ARCHIMATE_LAYER_FILL[layer]),
-    );
+  it.each(LAYERS)("the %s accent keeps its fill's hue and is darker", (layer) => {
+    const fill = ARCHIMATE_LAYER_FILL[layer];
+    const accent = ARCHIMATE_LAYER_ACCENT[layer];
+    const delta = Math.abs(hue(fill) - hue(accent));
+    expect(Math.min(delta, 360 - delta)).toBeLessThanOrEqual(10);
+    expect(relativeLuminance(accent)).toBeLessThan(relativeLuminance(fill));
   });
 
   it("keeps every pair of layer accents distinguishable", () => {

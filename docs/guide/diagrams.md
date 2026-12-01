@@ -143,7 +143,7 @@ A diagram can be drawn in Turbo EA's **standard** notation — the coloured, ico
 **What an ArchiMate-notation diagram draws:**
 
 - **Cards as ArchiMate elements.** Each card is drawn as the element its card type — or its subtype — is mapped to in the [metamodel](../admin/metamodel.md#archimate-mapping): an Application as an Application Component, an Organization as a Business Actor, a Hardware IT Component as a Device, and so on. The card's name, its link to the inventory and its **Show on card** lines work as on any other card.
-- **Layer colours.** Each shape is filled with the bright, classic ArchiMate colour for its layer — business yellow, application light blue, technology green — whatever colour the card type has elsewhere in Turbo EA.
+- **Layer colours.** Each shape is filled with its ArchiMate layer's colour — the colours DrawIO's ArchiMate 4 library uses, so a card matches a shape dragged in from that library — whatever colour the card type has elsewhere in Turbo EA.
 - **Relations as ArchiMate relationships.** A relation whose type is mapped is drawn as that relationship, with its own line and arrowhead (Serving, Realization, Assignment, Access, Flow, Triggering, …), pointing the way the ArchiMate relationship runs. A relation whose type is mapped to Flow — Application to Interface, by default — points the way its flow direction says (provider or consumer), as in the standard notation.
 - **No verb on ArchiMate lines.** A line drawn as an ArchiMate relationship shows no verb: the line itself says what the relation is. A line that is not drawn as an ArchiMate relationship — usually because its relation type has no ArchiMate mapping — keeps the standard arrow and its verb, and **Hide relation labels** still hides those.
 - **Half opacity for what is not yet synced.** Several ArchiMate shapes and lines are dashed by definition, so a card or relation that has not been pushed to the inventory yet is drawn at half opacity instead of dashed.
@@ -163,7 +163,6 @@ The redrawing is **one undo step**: a single Ctrl+Z (Cmd+Z on a Mac) puts every 
 
 - Card logos and card-type icons are not shown on ArchiMate shapes — the shape says what kind of thing the card is — so **Apply card-type icons** is unavailable on an ArchiMate diagram (the menu says why under the entry).
 - A card type (or relation type) with no ArchiMate mapping keeps the standard shape (or arrow) on an ArchiMate diagram. An administrator can map it in the metamodel.
-- A shape dragged onto the diagram from DrawIO's own ArchiMate 4 library keeps that library's own, more muted colour, so it does not match the cards drawn in ArchiMate notation.
 - Changing a mapping or a card type colour later does not repaint diagrams that are already drawn. Run **Update ArchiMate shapes and lines** to bring an ArchiMate diagram up to date with the mapping.
 - The [Layered Dependency View](reports.md#dependencies-report) and the reports stay in Turbo EA's own notation. A diagram made from the view with its **Create diagram** button can be created in either notation.
 
