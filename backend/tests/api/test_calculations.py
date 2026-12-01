@@ -474,6 +474,114 @@ class TestBlanksAsZero:
         assert patched.json()["blanks_as_zero"] is False
 
 
+class TestRecalculateDaily:
+    """The per-calculation switch that re-runs it every night."""
+
+    TODAY_FORMULA = "DAYS_BETWEEN(TODAY(), data.costTotalAnnual)"
+
+    async def test_defaults_to_off(self, client, db, calc_env):
+        resp = await client.post(BASE, json=_payload(), headers=auth_headers(calc_env["admin"]))
+        assert resp.status_code == 201
+        assert resp.json()["recalculate_daily"] is False
+
+    async def test_round_trips_through_create_patch_and_list(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(recalculate_daily=True), headers=headers)
+        assert created.status_code == 201
+        assert created.json()["recalculate_daily"] is True
+        calc_id = created.json()["id"]
+
+        listed = await client.get(BASE, headers=headers)
+        assert [c["recalculate_daily"] for c in listed.json()] == [True]
+        fetched = await client.get(f"{BASE}/{calc_id}", headers=headers)
+        assert fetched.json()["recalculate_daily"] is True
+
+        patched = await client.patch(
+            f"{BASE}/{calc_id}", json={"recalculate_daily": False}, headers=headers
+        )
+        assert patched.status_code == 200
+        assert patched.json()["recalculate_daily"] is False
+
+    async def test_a_patch_that_does_not_name_it_leaves_it_on(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(recalculate_daily=True), headers=headers)
+        patched = await client.patch(
+            f"{BASE}/{created.json()['id']}", json={"name": "Renamed"}, headers=headers
+        )
+        assert patched.json()["recalculate_daily"] is True
+
+    async def test_a_member_cannot_switch_it_on(self, client, db, calc_env):
+        created = await client.post(BASE, json=_payload(), headers=auth_headers(calc_env["admin"]))
+        calc_id = created.json()["id"]
+        resp = await client.patch(
+            f"{BASE}/{calc_id}",
+            json={"recalculate_daily": True},
+            headers=auth_headers(calc_env["member"]),
+        )
+        assert resp.status_code == 403
+        after = await client.get(f"{BASE}/{calc_id}", headers=auth_headers(calc_env["admin"]))
+        assert after.json()["recalculate_daily"] is False
+
+    async def test_a_value_that_is_not_a_boolean_is_rejected(self, client, db, calc_env):
+        resp = await client.post(
+            BASE,
+            json=_payload(recalculate_daily="every night"),
+            headers=auth_headers(calc_env["admin"]),
+        )
+        assert resp.status_code == 422
+
+    async def test_today_without_the_switch_carries_a_warning(self, client, db, calc_env):
+        from app.services.calculation_lint import TODAY_WITHOUT_NIGHTLY
+
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(
+            BASE, json=_payload(formula=self.TODAY_FORMULA, target_field_key="x"), headers=headers
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["warnings"] == [TODAY_WITHOUT_NIGHTLY]
+
+        # Switching it on answers the warning, on the response and in the list.
+        patched = await client.patch(
+            f"{BASE}/{created.json()['id']}", json={"recalculate_daily": True}, headers=headers
+        )
+        assert patched.json()["warnings"] == []
+        listed = await client.get(BASE, headers=headers)
+        assert listed.json()[0]["warnings"] == []
+
+    async def test_a_formula_without_today_carries_none_either_way(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        for nightly in (False, True):
+            resp = await client.post(
+                BASE,
+                json=_payload(name=f"n-{nightly}", recalculate_daily=nightly),
+                headers=headers,
+            )
+            assert resp.json()["warnings"] == []
+
+    async def test_validate_takes_the_switch_as_the_editor_has_it(self, client, db, calc_env):
+        from app.services.calculation_lint import TODAY_WITHOUT_NIGHTLY
+
+        headers = auth_headers(calc_env["admin"])
+        body = {"formula": self.TODAY_FORMULA, "target_type_key": "Application"}
+        off = await client.post(f"{BASE}/validate", json=body, headers=headers)
+        assert off.status_code == 200
+        assert off.json()["warnings"] == [TODAY_WITHOUT_NIGHTLY]
+        on = await client.post(
+            f"{BASE}/validate", json=body | {"recalculate_daily": True}, headers=headers
+        )
+        assert on.json()["valid"] is True
+        assert on.json()["warnings"] == []
+
+    async def test_switching_it_is_recorded_in_the_security_log(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(), headers=headers)
+        await client.patch(
+            f"{BASE}/{created.json()['id']}", json={"recalculate_daily": True}, headers=headers
+        )
+        (row,) = await _audit_rows(db, "admin.calculation.updated")
+        assert row.details == {"changes": {"recalculate_daily": {"old": False, "new": True}}}
+
+
 class TestCalculationReadPermissions:
     async def test_viewer_cannot_list_calculations(self, client, db, calc_env):
         # Formulas and their error text are admin-only configuration.

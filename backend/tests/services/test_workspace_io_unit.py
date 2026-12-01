@@ -94,6 +94,29 @@ def test_strip_secrets_drops_instance_local_state():
     assert general[MARKER_KEY] == "2026-06-15"  # the input is not mutated
 
 
+def test_strip_secrets_drops_the_nightly_calculation_runs_day():
+    """Likewise the day of the last nightly calculation run: carried over, it
+    would make the target skip tonight's run."""
+    from app.services.calculation_daily_sweep import MARKER_KEY
+    from app.services.workspace_io.secrets import INSTANCE_LOCAL_GENERAL_KEYS
+
+    assert MARKER_KEY in INSTANCE_LOCAL_GENERAL_KEYS
+    assert len(INSTANCE_LOCAL_GENERAL_KEYS) == 2
+    g, _ = strip_secrets({MARKER_KEY: "2026-12-01", "currency": "EUR"}, {})
+    assert g == {"currency": "EUR"}
+
+
+def test_a_calculations_switches_are_carried():
+    """Both per-calculation switches are configuration and travel with it;
+    the run state stays behind."""
+    from app.services.workspace_io import schema
+
+    section = next(s for s in schema.CONFIG_SECTIONS if s.sheet == schema.SHEET_CALCULATIONS)
+    assert "blanks_as_zero" in section.columns
+    assert "recalculate_daily" in section.columns
+    assert not {"last_run_at", "last_error", "created_by"} & set(section.columns)
+
+
 def test_strip_secrets_scrubs_arbitrary_encrypted_value():
     general = {"nested": {"weird_secret": "enc:LEAK", "ok": "plain"}}
     g, _ = strip_secrets(general, {})

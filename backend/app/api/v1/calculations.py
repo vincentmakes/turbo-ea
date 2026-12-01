@@ -23,7 +23,7 @@ from app.services.calculation_engine import (
     unknown_fields_message,
     validate_formula,
 )
-from app.services.calculation_lint import lint_formula
+from app.services.calculation_lint import lint_formula, schedule_warnings
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/calculations", tags=["calculations"])
@@ -73,6 +73,7 @@ class CalculationCreate(BaseModel):
     formula: str = Field(..., max_length=MAX_FORMULA_LENGTH)
     execution_order: int = 0
     blanks_as_zero: bool = False
+    recalculate_daily: bool = False
 
 
 class CalculationUpdate(BaseModel):
@@ -83,6 +84,7 @@ class CalculationUpdate(BaseModel):
     formula: str | None = Field(None, max_length=MAX_FORMULA_LENGTH)
     execution_order: int | None = None
     blanks_as_zero: bool | None = None
+    recalculate_daily: bool | None = None
 
 
 class CalculationResponse(BaseModel):
@@ -95,9 +97,13 @@ class CalculationResponse(BaseModel):
     is_active: bool
     execution_order: int
     blanks_as_zero: bool = False
+    # Re-run once a day on every active card of the target type, for a formula
+    # that reads the date. Off by default.
+    recalculate_daily: bool = False
     # Advisory only: things the formula will do that are probably not what the
     # author meant, and that produce no error at runtime. Computed from the
-    # formula text alone (no DB), so it is cheap enough for the list endpoint.
+    # formula text and the calculation's own settings (no DB), so it is cheap
+    # enough for the list endpoint.
     warnings: list[str] = Field(default_factory=list)
     last_error: str | None = None
     last_run_at: str | None = None
@@ -147,6 +153,9 @@ class RecalcReport(BaseModel):
 class ValidateRequest(BaseModel):
     formula: str = Field(..., max_length=MAX_FORMULA_LENGTH)
     target_type_key: str
+    # The nightly switch as the editor has it, so the warnings returned are
+    # the ones saving would show.
+    recalculate_daily: bool = False
 
 
 class TestRequest(BaseModel):
@@ -167,7 +176,11 @@ def _to_response(calc: Calculation) -> CalculationResponse:
         is_active=calc.is_active,
         execution_order=calc.execution_order,
         blanks_as_zero=bool(calc.blanks_as_zero),
-        warnings=list(lint_formula(calc.formula)),
+        recalculate_daily=bool(calc.recalculate_daily),
+        warnings=[
+            *lint_formula(calc.formula),
+            *schedule_warnings(calc.formula, bool(calc.recalculate_daily)),
+        ],
         last_error=calc.last_error,
         last_run_at=calc.last_run_at.isoformat() if calc.last_run_at else None,
         created_by=str(calc.created_by) if calc.created_by else None,
@@ -255,6 +268,7 @@ async def create_calculation(
         formula=body.formula,
         execution_order=body.execution_order,
         blanks_as_zero=body.blanks_as_zero,
+        recalculate_daily=body.recalculate_daily,
         is_active=False,
         created_by=user.id,
     )
@@ -492,7 +506,9 @@ async def validate_formula_endpoint(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    return await validate_formula(body.formula, body.target_type_key, db)
+    return await validate_formula(
+        body.formula, body.target_type_key, db, recalculate_daily=body.recalculate_daily
+    )
 
 
 @router.post("/recalculate/{type_key}", response_model=RecalcReport)

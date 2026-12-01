@@ -22,7 +22,10 @@ Cliccate su **+ Nuovo calcolo** e configurate:
 | **Campo target** | Il campo dove il risultato viene memorizzato |
 | **Formula** | L'espressione da valutare (vedi la sintassi di seguito) |
 | **Ordine di esecuzione** | Ordine di esecuzione quando esistono più calcoli per lo stesso tipo (il numero più basso viene eseguito per primo) |
-| **Attivo** | Abilitare o disabilitare il calcolo |
+| **Trattare i numeri vuoti come zero** | Un campo numerico vuoto viene valutato come `0` anziché fallire (vedi [Gestire i valori vuoti](#handling-empty-values)) |
+| **Ricalcola ogni notte** | Riesegue il calcolo una volta al giorno su ogni card attiva del tipo, per una formula che legge la data (vedi [Lavorare con le date](#working-with-dates)) |
+
+Un nuovo calcolo viene salvato come inattivo. Attivatelo con l'interruttore **Attivo** nell'elenco.
 
 ## Sintassi delle formule
 
@@ -94,7 +97,7 @@ Estrarre una chiave semplice come `"costTotalAnnual"` la cerca sull'oggetto cont
 trova nulla e restituisce un elenco di `None`, che `SUM` riporta come `0`. Una formula sulle
 relazioni che restituisce ostinatamente `0` è quasi sempre un prefisso `attributes.` mancante.
 
-### Gestire i valori vuoti
+### Gestire i valori vuoti { #handling-empty-values }
 
 Un campo senza valore viene risolto in `None`, e `None` in un'espressione aritmetica genera un
 errore. Racchiudete in `COALESCE` ogni campo che potrebbe essere vuoto:
@@ -105,6 +108,35 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 `SUM`, `AVG`, `MIN` e `MAX` ignorano già le voci non numeriche, quindi non richiedono
 protezione.
+
+### Lavorare con le date { #working-with-dates }
+
+Un campo data, e ogni data del ciclo di vita, arriva a una formula come testo nella forma `YYYY-MM-DD`. Due funzioni lavorano con esse:
+
+* `TODAY()` restituisce la data di oggi nella stessa forma.
+* `DAYS_BETWEEN(start, end)` restituisce i giorni interi da `start` a `end`. È negativo quando `end` è la data precedente, e `None` quando uno dei due lati è vuoto o non è una data, così un campo data vuoto non fa fallire la formula.
+
+**Giorni mancanti a un campo data:**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Giorni da quando una card è diventata attiva:**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**Un flag invece di un numero:**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+Le date in questa forma si confrontano correttamente con `<`, `<=`, `>`, `>=` e `==`, come nell'ultimo esempio. Usate `DAYS_BETWEEN` per una differenza: sottrarre una data da un'altra è un errore.
+
+!!! warning "Una formula che usa TODAY() richiede «Ricalcola ogni notte»"
+    Un valore calcolato viene memorizzato e, per impostazione predefinita, viene ricalcolato solo quando la card viene salvata (vedi [Quando vengono eseguiti i calcoli](#when-calculations-run)). Un conto alla rovescia resterebbe quindi al numero del giorno in cui ogni card è stata salvata l'ultima volta. Attivate **Ricalcola ogni notte** sul calcolo per tenerlo aggiornato. L'elenco mostra un avviso su un calcolo che usa `TODAY()` senza di esso.
+
+«Oggi» è il giorno del server in UTC, lo stesso per ogni utente: intorno alla mezzanotte può differire dalla data del vostro orologio.
 
 ### Dati PPM sulle card Initiative { #ppm-data-on-initiative-cards }
 
@@ -195,6 +227,8 @@ La stessa formula vale per ogni livello: un progetto somma il proprio budget a n
 | `PLUCK(array, percorso)` | Estrae un percorso di chiave da ogni elemento | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, percorso, valore)` | Mantiene gli elementi il cui percorso di chiave è uguale a un valore | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valore, mappatura)` | Mappa valori categorici a punteggi | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Data di oggi (UTC) come `YYYY-MM-DD`, la forma in cui è memorizzato un campo data | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Giorni interi da `start` a `end`. Restituisce `None` se uno dei due è vuoto o non è una data | `DAYS_BETWEEN(TODAY(), data.endDate)` |
 
 Sono disponibili anche le funzioni Python sicure `len`, `str`, `int`, `float`, `bool`, `abs`,
 `round`, `min`, `max` e `sum`, oltre ai consueti operatori e confronti.
@@ -305,20 +339,22 @@ I calcoli di una card vengono rivalutati quando:
 * eseguite il calcolo manualmente dall'elenco, il che lo valuta per ogni card del tipo target
   e ne salva i risultati;
 * cambia una riga di budget, una riga di costo, un pacchetto di lavoro, un'attività, un rischio
-  o un report di stato PPM sulla card, per un'Iniziativa.
+  o un report di stato PPM sulla card, per un'Iniziativa;
 * la modifica precedente avviene su un'Iniziativa più in basso nella gerarchia: anche tutte
   le Iniziative sopra di essa vengono ricalcolate, a partire dal padre diretto, così
-  un'[aggregazione](#rolling-ppm-figures-up-the-initiative-hierarchy) segue la modifica.
+  un'[aggregazione](#rolling-ppm-figures-up-the-initiative-hierarchy) segue la modifica;
+* passa la notte, per un calcolo con **Ricalcola ogni notte** attivato (vedi
+  [Ricalcolare ogni notte](#recalculating-every-night)).
 
 Un'esecuzione manuale valuta le card di un tipo gerarchico partendo dal livello più profondo,
 le figlie prima del padre, così una formula che legge i valori calcolati delle figlie arriva al
-risultato in un'unica esecuzione.
+risultato in un'unica esecuzione. Un'esecuzione notturna fa lo stesso.
 
 **Non** vengono rivalutati quando viene modificata un'altra card da cui la formula legge. Se
 cambiate un costo su un componente IT, l'applicazione che lo aggrega non si muoverà finché
 quell'applicazione non viene salvata, non cambia una sua relazione o non eseguite il calcolo
 per il tipo. Per le aggregazioni su dati mantenuti da altri, eseguite il calcolo
-periodicamente o dopo un'importazione massiva.
+periodicamente o dopo un'importazione massiva, oppure attivate per esso **Ricalcola ogni notte**.
 
 !!! note "Nota"
     Lo stesso vale per i valori derivati da `parent` e `hierarchy_level`: si aggiornano alla
@@ -326,7 +362,18 @@ periodicamente o dopo un'importazione massiva.
     Proteggete sempre un riferimento a `parent` con `IF(parent, …)` in modo che le card
     radice, dove `parent` è `None`, non generino errori.
 
-## Ordine di esecuzione
+### Ricalcolare ogni notte { #recalculating-every-night }
+
+**Ricalcola ogni notte** è un interruttore di ogni calcolo, disattivato per impostazione predefinita. Quando è attivo, il calcolo viene rieseguito una volta al giorno, poco dopo la mezzanotte UTC, su ogni card attiva del suo tipo target. Serve per le formule che leggono la data, come un [conto alla rovescia verso una data di fine](#working-with-dates), il cui risultato cambia anche se nessuno salva nulla.
+
+* **Vengono rieseguiti solo i calcoli con l'interruttore attivo.** Ogni altro calcolo dello stesso tipo conserva il valore dell'ultima esecuzione. Un calcolo che legge il risultato di un calcolo notturno ha quindi bisogno a sua volta dell'interruttore, con un [ordine di esecuzione](#execution-order) più alto.
+* **L'esecuzione non è una modifica.** La data di *Modifica* di una card non cambia e nulla viene aggiunto alla sua cronologia. Il suo punteggio di qualità dei dati viene aggiornato, perché un campo calcolato vi contribuisce.
+* **Attivarlo non lo esegue.** I valori compaiono con la prossima esecuzione notturna. Per averli subito, usate **Ricalcola** nell'elenco.
+* **Ultima esecuzione** nell'elenco mostra quando il calcolo è stato eseguito l'ultima volta, comprese le esecuzioni notturne.
+
+L'esecuzione copre ogni notte tutte le card del tipo, quindi riservate l'interruttore ai calcoli che ne hanno bisogno.
+
+## Ordine di esecuzione { #execution-order }
 
 Quando più calcoli mirano allo stesso tipo di card, vengono eseguiti nell'ordine specificato dal loro valore di **ordine di esecuzione**. Questo è importante quando un calcolo dipende dal risultato di un altro: impostate la dipendenza per essere eseguita per prima (numero inferiore).
 

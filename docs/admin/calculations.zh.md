@@ -22,7 +22,10 @@
 | **目标字段** | 存储结果的字段 |
 | **公式** | 要执行的表达式（参见下方语法） |
 | **执行顺序** | 同一类型存在多个计算时的执行顺序（数字越小越先执行） |
-| **激活** | 启用或禁用计算 |
+| **将空数值视为零** | 空的数值字段按 `0` 求值，而不是报错（参见[处理空值](#handling-empty-values)） |
+| **每晚重新计算** | 每天对该类型的每张活动卡片重新运行一次计算，适用于读取日期的公式（参见[使用日期](#working-with-dates)） |
+
+新建的计算默认处于未激活状态。请在列表中使用**激活**开关将其打开。
 
 ## 公式语法
 
@@ -88,7 +91,7 @@ SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
 是 `None` 的列表，而 `SUM` 会把它汇报为 `0`。一条关系公式若顽固地返回 `0`，几乎总是缺少
 `attributes.` 前缀。
 
-### 处理空值
+### 处理空值 { #handling-empty-values }
 
 没有值的字段会解析为 `None`，而算术表达式中的 `None` 会引发错误。请用 `COALESCE` 包裹每个
 可能为空的字段：
@@ -98,6 +101,35 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 ```
 
 `SUM`、`AVG`、`MIN` 和 `MAX` 本身就会跳过非数值项，因此无需额外保护。
+
+### 使用日期 { #working-with-dates }
+
+日期字段以及每个生命周期日期，都会以 `YYYY-MM-DD` 格式的文本传入公式。有两个函数可处理它们：
+
+* `TODAY()` 以相同格式返回今天的日期。
+* `DAYS_BETWEEN(start, end)` 返回从 `start` 到 `end` 的整天数。当 `end` 早于 `start` 时为负数；任一方为空或不是日期时为 `None`，因此空的日期字段不会导致公式报错。
+
+**距某个日期字段还剩多少天：**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**卡片进入活动状态以来的天数：**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**用标记代替数字：**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+这种格式的日期可以直接用 `<`、`<=`、`>`、`>=` 和 `==` 正确比较，如最后一个示例所示。求差值请使用 `DAYS_BETWEEN`：把一个日期减去另一个日期会报错。
+
+!!! warning "使用 TODAY() 的公式需要「每晚重新计算」"
+    计算值是被存储的，默认只在卡片保存时重新计算（参见[计算何时运行](#when-calculations-run)）。因此倒计时会停留在每张卡片上次保存当天的数字。请在该计算上开启**每晚重新计算**以保持其最新。如果某个计算使用了 `TODAY()` 却未开启该开关，列表会显示警告。
+
+「今天」是服务器所在的 UTC 日期，对所有用户相同：临近午夜时，它可能与您自己时钟上的日期不同。
 
 ### Initiative 卡片上的 PPM 数据 { #ppm-data-on-initiative-cards }
 
@@ -188,6 +220,8 @@ PPM 投资组合看板会为没有自己预算行或成本行的上级显示其�
 | `PLUCK(array, 键路径)` | 从每项中提取一个键路径 | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, 键路径, value)` | 保留键路径等于指定值的项目 | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | 将分类值映射为分数 | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | 今天的日期（UTC），格式为 `YYYY-MM-DD`，即日期字段的存储形式 | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | 从 `start` 到 `end` 的整天数。任一方为空或不是日期时返回 `None` | `DAYS_BETWEEN(TODAY(), data.endDate)` |
 
 安全的 Python 内置函数 `len`、`str`、`int`、`float`、`bool`、`abs`、`round`、`min`、`max`
 和 `sum` 同样可用，常规运算符和比较运算符也可以使用。
@@ -286,23 +320,34 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 * 卡片被创建或保存；
 * 涉及该卡片的关系被创建、修改或删除（关系两端都会重新计算）；
 * 卡片被重新指定父级，此时其整个子树都会重新计算；
-* 您从列表中手动运行该计算，此时它会对目标类型的每张卡片求值并保存结果。
+* 您从列表中手动运行该计算，此时它会对目标类型的每张卡片求值并保存结果；
+* 对于举措，卡片上的 PPM 预算行、成本行、工作包、任务、风险或状态报告发生变化；
+* 上述变更发生在层级中位置更低的举措上：其上方的每个举措也会从直接上级开始依次重新计算，因此[汇总值](#rolling-ppm-figures-up-the-initiative-hierarchy)会随变更更新；
+* 夜间到来时，针对开启了**每晚重新计算**的计算（参见[每晚重新计算](#recalculating-every-night)）。
 
-* 对于举措，卡片上的 PPM 预算行、成本行、工作包、任务、风险或状态报告发生变化。
-* 上述变更发生在层级中位置更低的举措上：其上方的每个举措也会从直接上级开始依次重新计算，因此[汇总值](#rolling-ppm-figures-up-the-initiative-hierarchy)会随变更更新。
-
-手动运行会从最深的层级开始对层级类型的卡片求值，先下级后上级，因此读取下级计算值的公式只需运行一次即可得出最终结果。
+手动运行会从最深的层级开始对层级类型的卡片求值，先下级后上级，因此读取下级计算值的公式只需运行一次即可得出最终结果。 每晚运行的做法相同。
 
 当公式所读取的**另一张**卡片被编辑时，计算**不会**重新求值。如果您修改了某个 IT 组件上的成
 本，聚合该成本的应用不会随之变化，直到该应用被保存、它的某个关系发生变化，或您为该类型运行
-了这项计算。对于聚合他人维护数据的场景，请定期运行计算，或在批量导入之后运行。
+了这项计算。对于聚合他人维护数据的场景，请定期运行计算，或在批量导入之后运行，或为其开启**每晚重新计算**。
 
 !!! note "注意"
     `parent` 和 `hierarchy_level` 派生的值同理：它们在重新指定父级时以及手动运行时刷新，而
     非在每次编辑父卡片时刷新。请始终用 `IF(parent, …)` 保护 `parent` 引用，以免根卡片
     （此时 `parent` 为 `None`）报错。
 
-## 执行顺序
+### 每晚重新计算 { #recalculating-every-night }
+
+**每晚重新计算**是每个计算上的一个开关，默认关闭。开启后，该计算会每天运行一次（UTC 午夜过后不久），针对其目标类型的每张活动卡片。它适用于读取日期的公式，例如[距结束日期的倒计时](#working-with-dates)，即使无人保存任何内容，其结果也会变化。
+
+* **只有开启了开关的计算才会重新运行。** 同一类型的其他计算保留其上次运行的值。因此，读取夜间计算结果的计算也需要开启开关，并且[执行顺序](#execution-order)要更靠后。
+* **该运行不算编辑。** 卡片的*修改*日期不会变化，其历史记录中也不会新增内容。其数据质量评分会刷新，因为计算字段会计入评分。
+* **开启开关不会立即运行。** 数值会在下一次夜间运行时出现。若要立即得到，请使用列表中的**重新计算**。
+* 列表中的**上次运行**显示计算最近一次运行的时间，包括夜间运行。
+
+该运行每晚覆盖该类型的每张卡片，因此请只对需要的计算开启该开关。
+
+## 执行顺序 { #execution-order }
 
 当多个计算针对同一卡片类型时，它们按**执行顺序**值指定的顺序运行。当一个计算依赖于另一个计算的结果时，这很重要：将依赖项设置为先运行（较小的数字）。
 

@@ -22,7 +22,10 @@ Haga clic en **+ Nuevo Cálculo** y configure:
 | **Campo Objetivo** | El campo donde se almacena el resultado |
 | **Fórmula** | La expresión a evaluar (consulte la sintaxis a continuación) |
 | **Orden de Ejecución** | Orden de ejecución cuando existen múltiples cálculos para el mismo tipo (el menor se ejecuta primero) |
-| **Activo** | Habilitar o deshabilitar el cálculo |
+| **Tratar los números vacíos como cero** | Un campo numérico vacío se evalúa como `0` en lugar de fallar (consulte [Gestión de valores vacíos](#handling-empty-values)) |
+| **Recalcular cada noche** | Vuelve a ejecutar el cálculo una vez al día en cada ficha activa del tipo, para una fórmula que lee la fecha (consulte [Trabajar con fechas](#working-with-dates)) |
+
+Un cálculo nuevo se guarda inactivo. Actívelo con el interruptor **Activo** de la lista.
 
 ## Sintaxis de Fórmulas
 
@@ -95,7 +98,7 @@ Extraer una clave simple como `"costTotalAnnual"` la busca en el objeto envoltor
 encuentra nada y devuelve una lista de `None`, que `SUM` presenta como `0`. Una fórmula sobre
 relaciones que insiste en devolver `0` es casi siempre un prefijo `attributes.` que falta.
 
-### Gestión de valores vacíos
+### Gestión de valores vacíos { #handling-empty-values }
 
 Un campo sin valor se resuelve como `None`, y `None` en una expresión aritmética provoca un
 error. Envuelva con `COALESCE` todo campo que pueda estar vacío:
@@ -106,6 +109,35 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 `SUM`, `AVG`, `MIN` y `MAX` ya omiten las entradas no numéricas, así que no necesitan
 protección.
+
+### Trabajar con fechas { #working-with-dates }
+
+Un campo de fecha, y cada fecha del ciclo de vida, llega a una fórmula como texto con la forma `YYYY-MM-DD`. Dos funciones trabajan con ellas:
+
+* `TODAY()` devuelve la fecha de hoy con esa misma forma.
+* `DAYS_BETWEEN(start, end)` devuelve los días completos desde `start` hasta `end`. Es negativo cuando `end` es la fecha anterior, y `None` cuando algún lado está vacío o no es una fecha, de modo que un campo de fecha vacío no hace fallar la fórmula.
+
+**Días que faltan para un campo de fecha:**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Días desde que una ficha pasó a activa:**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**Un indicador en lugar de un número:**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+Las fechas con esta forma se comparan correctamente con `<`, `<=`, `>`, `>=` y `==`, como en el último ejemplo. Use `DAYS_BETWEEN` para una diferencia: restar una fecha de otra es un error.
+
+!!! warning "Una fórmula que usa TODAY() necesita «Recalcular cada noche»"
+    Un valor calculado se almacena y, por defecto, solo se recalcula cuando se guarda la ficha (consulte [Cuándo se ejecutan los cálculos](#when-calculations-run)). Por eso una cuenta atrás se quedaría en el número del día en que se guardó cada ficha por última vez. Active **Recalcular cada noche** en el cálculo para mantenerla al día. La lista muestra una advertencia en un cálculo que usa `TODAY()` sin ese interruptor.
+
+«Hoy» es el día del servidor en UTC, el mismo para todos los usuarios: cerca de la medianoche puede diferir de la fecha de su propio reloj.
 
 ### Datos de PPM en fichas de Iniciativa { #ppm-data-on-initiative-cards }
 
@@ -196,6 +228,8 @@ La misma fórmula sirve para todos los niveles: un proyecto suma su propio presu
 | `PLUCK(matriz, ruta)` | Extraer una ruta de clave de cada elemento | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(matriz, ruta, valor)` | Conservar los elementos cuya ruta de clave sea igual a un valor | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valor, mapeo)` | Mapear valores categóricos a puntuaciones | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Fecha de hoy (UTC) como `YYYY-MM-DD`, la forma en que se almacena un campo de fecha | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Días completos desde `start` hasta `end`. Devuelve `None` si alguno está vacío o no es una fecha | `DAYS_BETWEEN(TODAY(), data.endDate)` |
 
 También están disponibles las funciones integradas seguras de Python `len`, `str`, `int`,
 `float`, `bool`, `abs`, `round`, `min`, `max` y `sum`, junto con los operadores y
@@ -307,20 +341,22 @@ Los cálculos de una ficha se reevalúan cuando:
 * usted ejecuta el cálculo manualmente desde la lista, lo que lo evalúa para todas las fichas
   del tipo objetivo y guarda los resultados;
 * cambia una línea de presupuesto, una línea de costo, un paquete de trabajo, una tarea, un
-  riesgo o un informe de estado de PPM en la ficha, para una Iniciativa.
+  riesgo o un informe de estado de PPM en la ficha, para una Iniciativa;
 * el cambio anterior se produce en una Iniciativa situada más abajo en la jerarquía: todas
   las Iniciativas por encima de ella se recalculan también, empezando por el padre directo, de
-  modo que una [acumulación](#rolling-ppm-figures-up-the-initiative-hierarchy) sigue al cambio.
+  modo que una [acumulación](#rolling-ppm-figures-up-the-initiative-hierarchy) sigue al cambio;
+* pasa la noche, para un cálculo con **Recalcular cada noche** activado (consulte
+  [Recalcular cada noche](#recalculating-every-night)).
 
 Una ejecución manual evalúa las fichas de un tipo jerárquico empezando por el nivel más
 profundo, las hijas antes que su padre, de modo que una fórmula que lee los valores calculados
-de sus hijas queda resuelta en una sola ejecución.
+de sus hijas queda resuelta en una sola ejecución. Una ejecución nocturna hace lo mismo.
 
 **No** se reevalúan cuando se edita otra ficha de la que la fórmula lee datos. Si cambia un
 costo en un componente de TI, la aplicación que lo agrega no se moverá hasta que esa
 aplicación se guarde, cambie alguna de sus relaciones o ejecute el cálculo para el tipo. Para
 agregaciones sobre datos que mantienen otras personas, ejecute el cálculo periódicamente o
-después de una importación masiva.
+después de una importación masiva, o active **Recalcular cada noche** para él.
 
 !!! note "Nota"
     Lo mismo se aplica a los valores derivados de `parent` y `hierarchy_level`: se actualizan
@@ -328,7 +364,18 @@ después de una importación masiva.
     Proteja siempre una referencia a `parent` con `IF(parent, …)` para que las fichas raíz,
     donde `parent` es `None`, no den error.
 
-## Orden de Ejecución
+### Recalcular cada noche { #recalculating-every-night }
+
+**Recalcular cada noche** es un interruptor de cada cálculo, desactivado por defecto. Cuando está activado, el cálculo se vuelve a ejecutar una vez al día, poco después de la medianoche UTC, en cada ficha activa de su tipo objetivo. Existe para fórmulas que leen la fecha, como una [cuenta atrás hasta una fecha de fin](#working-with-dates), cuyo resultado cambia aunque nadie guarde nada.
+
+* **Solo se vuelven a ejecutar los cálculos con el interruptor activado.** Cualquier otro cálculo del mismo tipo conserva el valor de su última ejecución. Por eso un cálculo que lee el resultado de un cálculo nocturno también necesita el interruptor, con un [orden de ejecución](#execution-order) mayor.
+* **La ejecución no es una edición.** La fecha de *Modificación* de una ficha no cambia y no se añade nada a su historial. Su puntuación de calidad de datos se actualiza, ya que un campo calculado cuenta para ella.
+* **Activarlo no lo ejecuta.** Los valores aparecen con la siguiente ejecución nocturna. Para tenerlos de inmediato, use **Recalcular** en la lista.
+* **Última ejecución** en la lista muestra cuándo se ejecutó el cálculo por última vez, incluidas las ejecuciones nocturnas.
+
+La ejecución abarca cada noche todas las fichas del tipo, así que reserve el interruptor para los cálculos que lo necesiten.
+
+## Orden de Ejecución { #execution-order }
 
 Cuando múltiples cálculos tienen como objetivo el mismo tipo de ficha, se ejecutan en el orden especificado por su valor de **orden de ejecución**. Esto es importante cuando un cálculo depende del resultado de otro: establezca la dependencia para que se ejecute primero (número menor).
 

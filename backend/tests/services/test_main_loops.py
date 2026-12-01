@@ -267,6 +267,14 @@ LOOPS = [
         "Error in relation lifecycle sweep loop",
         [60, None],  # no back-off: the next run is tomorrow's
     ),
+    (
+        main._calculation_daily_sweep_loop,
+        "app.services.calculation_daily_sweep.run_calculation_daily_sweep",
+        lambda: AsyncMock(return_value=3),
+        [90, None],  # shortly after boot, then until just past midnight UTC
+        "Error in nightly calculation run loop",
+        [90, None],  # no back-off: the next run is tomorrow's
+    ),
 ]
 
 
@@ -438,3 +446,52 @@ async def test_the_relation_sweep_schedules_from_the_utc_clock(monkeypatch):
         await main._relation_lifecycle_sweep_loop()
     assert [now.tzinfo for now in seen] == [timezone.utc]
     assert fake_asyncio.sleeps == [main._RELATION_SWEEP_STARTUP_DELAY_SECONDS, 123.0]
+
+
+@pytest.mark.parametrize(("swept", "logged"), [(3, True), (0, False)])
+async def test_the_nightly_calculation_run_logs_only_when_it_recalculated(
+    db, patched_async_session, monkeypatch, caplog, swept, logged
+):
+    fake_asyncio = one_shot_asyncio()
+    monkeypatch.setattr(main, "asyncio", fake_asyncio)
+    monkeypatch.setattr(
+        "app.services.calculation_daily_sweep.run_calculation_daily_sweep",
+        AsyncMock(return_value=swept),
+    )
+    with (
+        caplog.at_level(logging.INFO, logger=main.logger.name),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await main._calculation_daily_sweep_loop()
+    message = f"Nightly calculation run recalculated {swept} card(s)"
+    assert (message in [r.getMessage() for r in caplog.records]) is logged
+    # The second wait is the one until a quarter past the next midnight UTC:
+    # after the relation lifecycle sweep's slot, five past.
+    now = datetime.now(timezone.utc)
+    target = now.replace(hour=0, minute=15, second=0, microsecond=0)
+    if target <= now:
+        target += timedelta(days=1)
+    assert fake_asyncio.sleeps[0] == main._CALCULATION_SWEEP_STARTUP_DELAY_SECONDS == 90
+    assert abs(fake_asyncio.sleeps[1] - (target - now).total_seconds()) < 5
+
+
+async def test_the_nightly_calculation_run_schedules_from_the_utc_clock(monkeypatch):
+    """The next run is computed from an aware UTC ``now``, at the run's own
+    minute of the hour."""
+    fake_asyncio = one_shot_asyncio()
+    monkeypatch.setattr(main, "asyncio", fake_asyncio)
+    monkeypatch.setattr(
+        "app.services.calculation_daily_sweep.run_calculation_daily_sweep",
+        AsyncMock(return_value=0),
+    )
+    seen: list[tuple[datetime, int]] = []
+
+    def until_next(now: datetime, *, minute: int) -> float:
+        seen.append((now, minute))
+        return 123.0
+
+    monkeypatch.setattr("app.services.relation_lifecycle_sweep.seconds_until_next_run", until_next)
+    with pytest.raises(asyncio.CancelledError):
+        await main._calculation_daily_sweep_loop()
+    assert [(now.tzinfo, minute) for now, minute in seen] == [(timezone.utc, 15)]
+    assert fake_asyncio.sleeps == [main._CALCULATION_SWEEP_STARTUP_DELAY_SECONDS, 123.0]

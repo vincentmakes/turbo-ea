@@ -22,7 +22,10 @@ Klicken Sie auf **+ Neue Berechnung** und konfigurieren Sie:
 | **Zielfeld** | Das Feld, in dem das Ergebnis gespeichert wird |
 | **Formel** | Der auszuwertende Ausdruck (siehe Syntax unten) |
 | **Ausführungsreihenfolge** | Reihenfolge der Ausführung, wenn mehrere Berechnungen für denselben Typ existieren (niedrigere Zahl wird zuerst ausgeführt) |
-| **Aktiv** | Die Berechnung aktivieren oder deaktivieren |
+| **Leere Zahlen als Null behandeln** | Ein leeres numerisches Feld wird als `0` ausgewertet, statt zu scheitern (siehe [Umgang mit leeren Werten](#handling-empty-values)) |
+| **Jede Nacht neu berechnen** | Führt die Berechnung einmal täglich für jede aktive Karte des Typs erneut aus, für eine Formel, die das Datum liest (siehe [Arbeiten mit Datumsangaben](#working-with-dates)) |
+
+Eine neue Berechnung wird inaktiv gespeichert. Schalten Sie sie in der Liste mit dem Schalter **Aktiv** ein.
 
 ## Formelsyntax
 
@@ -95,7 +98,7 @@ Ein blosser Schlüssel wie `"costTotalAnnual"` wird auf dem Hüllobjekt gesucht,
 gefunden und ergibt eine Liste aus `None`, die `SUM` als `0` meldet. Eine Beziehungsformel,
 die hartnäckig `0` liefert, ist fast immer ein fehlendes `attributes.`-Präfix.
 
-### Umgang mit leeren Werten
+### Umgang mit leeren Werten { #handling-empty-values }
 
 Ein Feld ohne Wert wird zu `None` aufgelöst, und `None` in einem arithmetischen Ausdruck löst
 einen Fehler aus. Umschliessen Sie jedes möglicherweise leere Feld mit `COALESCE`:
@@ -106,6 +109,35 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 `SUM`, `AVG`, `MIN` und `MAX` überspringen nicht-numerische Einträge bereits von sich aus und
 brauchen keine Absicherung.
+
+### Arbeiten mit Datumsangaben { #working-with-dates }
+
+Ein Datumsfeld und jedes Lebenszyklusdatum gelangen als Text in der Form `YYYY-MM-DD` in eine Formel. Zwei Funktionen arbeiten damit:
+
+* `TODAY()` liefert das heutige Datum in derselben Form.
+* `DAYS_BETWEEN(start, end)` liefert die ganzen Tage von `start` bis `end`. Der Wert ist negativ, wenn `end` das frühere Datum ist, und `None`, wenn eine Seite leer oder kein Datum ist, sodass ein leeres Datumsfeld die Formel nicht scheitern lässt.
+
+**Verbleibende Tage bis zu einem Datumsfeld:**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Tage, seit eine Karte aktiv wurde:**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**Ein Flag statt einer Zahl:**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+Datumsangaben in dieser Form lassen sich mit `<`, `<=`, `>`, `>=` und `==` korrekt vergleichen, wie im letzten Beispiel. Verwenden Sie `DAYS_BETWEEN` für eine Differenz: Ein Datum von einem anderen abzuziehen ist ein Fehler.
+
+!!! warning "Eine Formel mit TODAY() braucht „Jede Nacht neu berechnen“"
+    Ein berechneter Wert wird gespeichert und standardmässig nur neu berechnet, wenn die Karte gespeichert wird (siehe [Wann Berechnungen ausgeführt werden](#when-calculations-run)). Ein Countdown bliebe daher auf der Zahl des Tages stehen, an dem jede Karte zuletzt gespeichert wurde. Schalten Sie in der Berechnung **Jede Nacht neu berechnen** ein, damit er aktuell bleibt. Die Liste zeigt bei einer Berechnung, die `TODAY()` ohne diesen Schalter verwendet, eine Warnung an.
+
+„Heute“ ist der Tag des Servers in UTC, für alle Benutzer gleich: Um Mitternacht kann er vom Datum Ihrer eigenen Uhr abweichen.
 
 ### PPM-Daten auf Initiative-Karten { #ppm-data-on-initiative-cards }
 
@@ -196,6 +228,8 @@ Dieselbe Formel dient jeder Ebene: Ein Projekt addiert sein eigenes Budget zu ni
 | `PLUCK(array, schlüsselpfad)` | Einen Schlüsselpfad aus jedem Element extrahieren | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, schlüsselpfad, wert)` | Elemente behalten, deren Schlüsselpfad einem Wert entspricht | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(wert, zuordnung)` | Kategoriale Werte auf Punktzahlen abbilden | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Heutiges Datum (UTC) als `YYYY-MM-DD`, in der Form, in der ein Datumsfeld gespeichert wird | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Ganze Tage von `start` bis `end`. Liefert `None`, wenn eines von beiden leer oder kein Datum ist | `DAYS_BETWEEN(TODAY(), data.endDate)` |
 
 Die sicheren Python-Builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` und `sum` stehen ebenfalls zur Verfügung, ebenso die üblichen Operatoren und Vergleiche.
@@ -309,20 +343,22 @@ Die Berechnungen einer Karte werden neu ausgewertet, wenn:
 * Sie die Berechnung manuell aus der Liste ausführen, wodurch sie für jede Karte des Zieltyps
   ausgewertet und die Ergebnisse gespeichert werden;
 * eine PPM-Budgetzeile, Kostenzeile, ein Arbeitspaket, eine Aufgabe, ein Risiko oder ein
-  Statusbericht auf der Karte geändert wird, bei einer Initiative.
+  Statusbericht auf der Karte geändert wird, bei einer Initiative;
 * die obige Änderung an einer Initiative weiter unten in der Hierarchie erfolgt: Jede
   Initiative darüber wird ebenfalls neu berechnet, die nächstgelegene zuerst, sodass eine
-  [Aufsummierung](#rolling-ppm-figures-up-the-initiative-hierarchy) der Änderung folgt.
+  [Aufsummierung](#rolling-ppm-figures-up-the-initiative-hierarchy) der Änderung folgt;
+* die Nacht vergeht, bei einer Berechnung mit eingeschaltetem **Jede Nacht neu berechnen** (siehe
+  [Jede Nacht neu berechnen](#recalculating-every-night)).
 
 Ein manueller Lauf wertet die Karten eines hierarchischen Typs von der tiefsten Ebene an aus,
 untergeordnete vor ihrer übergeordneten, sodass eine Formel, die die berechneten Werte ihrer
-untergeordneten Karten liest, in einem einzigen Lauf zum Endwert kommt.
+untergeordneten Karten liest, in einem einzigen Lauf zum Endwert kommt. Ein nächtlicher Lauf verfährt ebenso.
 
 Sie werden **nicht** neu ausgewertet, wenn eine andere Karte bearbeitet wird, aus der diese
 Formel liest. Wenn Sie Kosten an einer IT-Komponente ändern, bewegt sich eine Anwendung, die
 diese aggregiert, erst dann, wenn die Anwendung gespeichert wird, sich eine ihrer Beziehungen
 ändert oder Sie die Berechnung für den Typ ausführen. Führen Sie Berechnungen über Daten, die
-andere pflegen, regelmässig oder nach einem Massenimport aus.
+andere pflegen, regelmässig oder nach einem Massenimport aus, oder schalten Sie dafür **Jede Nacht neu berechnen** ein.
 
 !!! note "Hinweis"
     Dasselbe gilt für von `parent` und `hierarchy_level` abgeleitete Werte: Sie werden bei
@@ -331,7 +367,18 @@ andere pflegen, regelmässig oder nach einem Massenimport aus.
     `IF(parent, …)` ab, damit Wurzelkarten, bei denen `parent` `None` ist, keinen Fehler
     verursachen.
 
-## Ausführungsreihenfolge
+### Jede Nacht neu berechnen { #recalculating-every-night }
+
+**Jede Nacht neu berechnen** ist ein Schalter an jeder Berechnung und standardmässig aus. Ist er an, wird die Berechnung einmal täglich, kurz nach Mitternacht UTC, für jede aktive Karte ihres Zieltyps erneut ausgeführt. Er ist für Formeln gedacht, die das Datum lesen, etwa einen [Countdown bis zu einem Enddatum](#working-with-dates), dessen Ergebnis sich ändert, obwohl niemand etwas speichert.
+
+* **Nur die Berechnungen mit eingeschaltetem Schalter werden erneut ausgeführt.** Jede andere Berechnung desselben Typs behält den Wert ihres letzten Laufs. Eine Berechnung, die das Ergebnis einer nächtlichen Berechnung liest, braucht daher ebenfalls den Schalter, mit einer höheren [Ausführungsreihenfolge](#execution-order).
+* **Der Lauf ist keine Bearbeitung.** Das *Geändert*-Datum einer Karte ändert sich nicht, und ihrem Verlauf wird nichts hinzugefügt. Ihr Datenqualitätswert wird aktualisiert, da ein berechnetes Feld dazu zählt.
+* **Das Einschalten führt die Berechnung nicht aus.** Die Werte erscheinen mit dem nächsten nächtlichen Lauf. Um sie sofort zu erhalten, verwenden Sie in der Liste **Neu berechnen**.
+* **Letzter Lauf** in der Liste zeigt, wann die Berechnung zuletzt lief, nächtliche Läufe eingeschlossen.
+
+Der Lauf erfasst jede Nacht jede Karte des Typs; setzen Sie den Schalter daher nur bei den Berechnungen, die ihn brauchen.
+
+## Ausführungsreihenfolge { #execution-order }
 
 Wenn mehrere Berechnungen auf denselben Kartentyp abzielen, werden sie in der durch ihren **Ausführungsreihenfolge**-Wert festgelegten Reihenfolge ausgeführt. Dies ist wichtig, wenn eine Berechnung vom Ergebnis einer anderen abhängt: Setzen Sie die Abhängigkeit auf eine niedrigere Nummer, damit sie zuerst ausgeführt wird.
 

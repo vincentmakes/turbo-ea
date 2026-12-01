@@ -22,7 +22,10 @@ Klik på **+ Ny beregning** og konfigurer:
 | **Målfelt** | Feltet, hvor resultatet gemmes |
 | **Formel** | Udtrykket, der skal evalueres (se syntaks nedenfor) |
 | **Udførelsesrækkefølge** | Udførelsesrækkefølge, når flere beregninger eksisterer for samme type (lavere kører først) |
-| **Aktiv** | Aktivér eller deaktivér beregningen |
+| **Behandl tomme tal som nul** | Et tomt talfelt beregnes som `0` i stedet for at fejle (se [Håndtering af tomme værdier](#handling-empty-values)) |
+| **Genberegn hver nat** | Kører beregningen igen en gang i døgnet på hvert aktivt kort af typen, for en formel, der læser datoen (se [Arbejde med datoer](#working-with-dates)) |
+
+En ny beregning gemmes som inaktiv. Slå den til med kontakten **Aktiv** på listen.
 
 ## Formel-syntaks
 
@@ -93,7 +96,7 @@ En bar nøgle som `"costTotalAnnual"` bliver søgt på indpakningsobjektet, find
 en liste af `None`, som `SUM` rapporterer som `0`. En relationsformel, der stædigt returnerer
 `0`, mangler næsten altid præfikset `attributes.`.
 
-### Håndtering af tomme værdier
+### Håndtering af tomme værdier { #handling-empty-values }
 
 Et felt uden værdi opløses til `None`, og `None` i et regneudtryk udløser en fejl. Pak hvert
 felt, der kan være tomt, ind i `COALESCE`:
@@ -104,6 +107,35 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 `SUM`, `AVG`, `MIN` og `MAX` springer allerede ikke-numeriske poster over og behøver derfor
 ingen beskyttelse.
+
+### Arbejde med datoer { #working-with-dates }
+
+Et datofelt og hver livscyklusdato når frem til en formel som tekst på formen `YYYY-MM-DD`. To funktioner arbejder med dem:
+
+* `TODAY()` returnerer dagens dato på samme form.
+* `DAYS_BETWEEN(start, end)` returnerer de hele dage fra `start` til `end`. Den er negativ, når `end` er den tidligere dato, og `None`, når en af siderne er tom eller ikke en dato, så et tomt datofelt ikke får formlen til at fejle.
+
+**Dage tilbage til et datofelt:**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Dage siden et kort blev aktivt:**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**Et flag i stedet for et tal:**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+Datoer på denne form sammenlignes korrekt med `<`, `<=`, `>`, `>=` og `==`, som i det sidste eksempel. Brug `DAYS_BETWEEN` til en forskel: at trække en dato fra en anden giver en fejl.
+
+!!! warning "En formel, der bruger TODAY(), kræver «Genberegn hver nat»"
+    En beregnet værdi gemmes, og som standard genberegnes den kun, når kortet gemmes (se [Hvornår beregninger kører](#when-calculations-run)). En nedtælling ville derfor blive stående på tallet fra den dag, hvor hvert kort sidst blev gemt. Slå **Genberegn hver nat** til på beregningen for at holde den ajour. Listen viser en advarsel på en beregning, der bruger `TODAY()` uden den.
+
+«I dag» er serverens dag i UTC, den samme for alle brugere: omkring midnat kan den afvige fra datoen på dit eget ur.
 
 ### PPM-data på Initiative-kort { #ppm-data-on-initiative-cards }
 
@@ -194,6 +226,8 @@ Den samme formel gælder for alle niveauer: et projekt lægger sit eget budget t
 | `PLUCK(array, nøglesti)` | Udtræk en nøglesti fra hvert element | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, nøglesti, value)` | Behold de elementer, hvis nøglesti er lig en værdi | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Map kategoriske værdier til scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Dagens dato (UTC) som `YYYY-MM-DD`, den form et datofelt gemmes i | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Hele dage fra `start` til `end`. Returnerer `None`, når en af dem er tom eller ikke en dato | `DAYS_BETWEEN(TODAY(), data.endDate)` |
 
 De sikre Python-indbyggede funktioner `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` og `sum` er også tilgængelige sammen med de sædvanlige operatorer og
@@ -301,23 +335,24 @@ Et korts beregninger evalueres igen, når:
   relationen genberegnes);
 * kortet får en ny forælder, hvilket genberegner hele dets undertræ;
 * du kører beregningen manuelt fra listen, hvilket evaluerer den for hvert kort af måltypen og
-  gemmer resultaterne.
-
+  gemmer resultaterne;
 * en PPM-budgetlinje, omkostningslinje, arbejdspakke, opgave, risiko eller statusrapport på
-  kortet ændres, for et Initiative.
+  kortet ændres, for et Initiative;
 * ændringen ovenfor sker på et Initiative længere nede i hierarkiet: hvert Initiative over
   det genberegnes også, startende med det nærmeste overordnede, så en [summering](#rolling-ppm-figures-up-the-initiative-hierarchy)
-  følger ændringen.
+  følger ændringen;
+* natten går, for en beregning med **Genberegn hver nat** slået til (se
+  [Genberegning hver nat](#recalculating-every-night)).
 
 En manuel kørsel evaluerer kortene af en hierarkisk type fra det dybeste niveau, de
 underordnede før deres overordnede, så en formel, der læser de underordnedes beregnede værdier,
-når sit resultat i én kørsel.
+når sit resultat i én kørsel. En natlig kørsel gør det samme.
 
 De evalueres **ikke** igen, når et andet kort, som formlen læser fra, redigeres. Ændrer du en
 omkostning på en IT-komponent, flytter en applikation, der aggregerer den, sig ikke, før den
 applikation gemmes, en af dens relationer ændres, eller du kører beregningen for typen. For
 aggregeringer over data, som andre vedligeholder, bør du køre beregningen med jævne mellemrum
-eller efter en masseimport.
+eller efter en masseimport, eller slå **Genberegn hver nat** til for den.
 
 !!! note "Bemærk"
     Det samme gælder værdier afledt af `parent` og `hierarchy_level`: De opdateres, når kortet
@@ -325,7 +360,18 @@ eller efter en masseimport.
     kort. Beskyt altid en `parent`-reference med `IF(parent, …)`, så rodkort, hvor `parent` er
     `None`, ikke giver fejl.
 
-## Udførelsesrækkefølge
+### Genberegning hver nat { #recalculating-every-night }
+
+**Genberegn hver nat** er en kontakt på hver beregning, som er slået fra som standard. Når den er slået til, kører beregningen igen en gang i døgnet, kort efter midnat UTC, på hvert aktivt kort af sin måltype. Den findes til formler, der læser datoen, som en [nedtælling til en slutdato](#working-with-dates), hvis resultat ændrer sig, selv om ingen gemmer noget.
+
+* **Kun beregninger med kontakten slået til køres igen.** Enhver anden beregning af samme type beholder værdien fra sin seneste kørsel. En beregning, der læser resultatet af en natlig beregning, har derfor også brug for kontakten, med en højere [udførelsesrækkefølge](#execution-order).
+* **Kørslen er ikke en redigering.** Et korts *Ændret*-dato flytter sig ikke, og intet føjes til dets historik. Dets datakvalitetsscore opdateres, da et beregnet felt tæller med i den.
+* **At slå den til kører den ikke.** Værdierne vises ved den næste natlige kørsel. Brug **Genberegn** på listen for at få dem med det samme.
+* **Sidst kørt** på listen viser, hvornår beregningen sidst kørte, natlige kørsler medregnet.
+
+Kørslen omfatter hvert kort af typen hver nat, så brug kun kontakten på de beregninger, der har brug for den.
+
+## Udførelsesrækkefølge { #execution-order }
 
 Når flere beregninger er rettet mod den samme korttype, kører de i den rækkefølge, der er specificeret af deres **udførelsesrækkefølge**-værdi. Dette er vigtigt, når én beregning afhænger af resultatet af en anden: Sæt afhængigheden til at køre først (lavere nummer).
 

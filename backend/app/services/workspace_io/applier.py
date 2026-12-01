@@ -887,6 +887,13 @@ def _make_config_applier(sec: schema.ConfigSection):
         }
         for row in bundle.rows(sec.sheet):
             data = _coerce(row, sec.columns, sec.json_columns)
+            # An empty cell cannot clear a NOT NULL column (a calculation's
+            # ``blanks_as_zero`` / ``recalculate_daily`` switches in a
+            # hand-written content pack): it says nothing, like a column the
+            # sheet does not carry, so the row keeps its value — or takes the
+            # column's default when it is created.
+            columns = sec.model.__table__.columns
+            data = {k: v for k, v in data.items() if v is not None or columns[k].nullable}
             # A bundle exported from an install that predates the permission
             # renames carries keys the validators would reject. This path writes
             # straight onto the model, bypassing Pydantic entirely, so without

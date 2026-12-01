@@ -22,7 +22,10 @@ Click **+ New Calculation** and configure:
 | **Target Field** | The field where the result is stored |
 | **Formula** | The expression to evaluate (see syntax below) |
 | **Execution Order** | Order of execution when multiple calculations exist for the same type (lower runs first) |
-| **Active** | Enable or disable the calculation |
+| **Treat blank numbers as zero** | An empty numeric field evaluates as `0` instead of failing (see [Handling Empty Values](#handling-empty-values)) |
+| **Recalculate every night** | Re-runs the calculation once a day on every active card of the type, for a formula that reads the date (see [Working with Dates](#working-with-dates)) |
+
+A new calculation is saved inactive. Switch it on with the **Active** toggle in the list.
 
 ## Formula Syntax
 
@@ -109,6 +112,44 @@ zero** on the calculation instead. Empty fields then evaluate as `0` in arithmet
 `COALESCE` and `IF(x is None, …)` still behave. It is off by default, and worth two thoughts
 before turning it on: the result is *stored*, so a field that used to stay empty now holds a
 `0` and counts towards the card's completeness score.
+
+### Working with Dates
+
+A date field, and each lifecycle date, reaches a formula as text in the form `YYYY-MM-DD`.
+Two functions work with them:
+
+* `TODAY()` returns today's date in that same form.
+* `DAYS_BETWEEN(start, end)` returns the whole days from `start` to `end`. It is negative
+  when `end` is the earlier date, and `None` when either side is empty or is not a date, so
+  an empty date field does not fail the formula.
+
+**Days left until a date field:**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Days since a card went active:**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**A flag instead of a number:**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+Dates in this form compare correctly with `<`, `<=`, `>`, `>=` and `==`, as in the last
+example. Use `DAYS_BETWEEN` for a difference: subtracting one date from another is an error.
+
+!!! warning "A formula that uses TODAY() needs Recalculate every night"
+    A calculated value is stored, and by default it is only recomputed when the card is
+    saved (see [When Calculations Run](#when-calculations-run)). A countdown would therefore
+    stay at the number of the day each card was last saved. Switch on **Recalculate every
+    night** on the calculation to keep it current. The list shows a warning on a calculation
+    that uses `TODAY()` without it.
+
+"Today" is the server's day in UTC, the same for every user: around midnight it can differ
+from the date on your own clock.
 
 ### PPM Data on Initiative Cards
 
@@ -236,6 +277,8 @@ field per figure.
 | `PLUCK(array, key)` | Extract a key path from each item | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, key, value)` | Keep items whose key path equals a value | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Map categorical values to scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Today's date (UTC) as `YYYY-MM-DD`, the form a date field is stored in | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Whole days from `start` to `end`. Returns `None` when either is empty or not a date | `DAYS_BETWEEN(TODAY(), data.endDate)` |
 
 The safe Python builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`, `max`
 and `sum` are available too, as are the usual operators and comparisons.
@@ -355,28 +398,52 @@ Calculations for a card are re-evaluated when:
   recomputed);
 * the card is re-parented, which recomputes its whole subtree;
 * you run the calculation manually from the list, which evaluates it for every card of the
-  target type and saves the results.
-
+  target type and saves the results;
 * a PPM budget line, cost line, work package, task, risk or status report on the card
-  changes, for an Initiative.
+  changes, for an Initiative;
 * the change above happens on an Initiative lower in the hierarchy: every Initiative above
-  it is re-run as well, nearest parent first, so a [roll-up](#rolling-ppm-figures-up-the-initiative-hierarchy) follows the change.
+  it is re-run as well, nearest parent first, so a [roll-up](#rolling-ppm-figures-up-the-initiative-hierarchy) follows the change;
+* the night passes, for a calculation with **Recalculate every night** switched on (see
+  [Recalculating Every Night](#recalculating-every-night)).
 
 A manual run evaluates the cards of a hierarchical type deepest first, children before
 their parent, so a formula that reads its children's calculated values settles in one run.
+A nightly run does the same.
 
 They are **not** re-evaluated when a different card that this formula reads from is edited.
 If you change a cost on an IT Component, an application that aggregates it will not move
 until that application is saved, a relation on it changes, or you run the calculation for
 the type. The same applies to a card reading a *related* Initiative's `ppm` data. For
 aggregates over data other people maintain, run the calculation periodically or after a bulk
-import.
+import, or switch on **Recalculate every night** for it.
 
 !!! note
     The same applies to `parent`-derived and `hierarchy_level`-derived values: they refresh
     on re-parenting and on a manual run, not on every edit of the parent card. Always guard
     a `parent` reference with `IF(parent, …)` so root cards, where `parent` is `None`, do
     not error.
+
+### Recalculating Every Night
+
+**Recalculate every night** is a switch on each calculation, off by default. When it is on,
+the calculation is re-run once a day, shortly after midnight UTC, on every active card of
+its target type. It exists for formulas that read the date, such as a
+[countdown to an end date](#working-with-dates), whose result changes although nobody saves
+anything.
+
+* **Only the calculations with the switch on are re-run.** Every other calculation of the
+  same type keeps the value from its last run. A calculation that reads a nightly
+  calculation's result therefore needs the switch too, with a higher
+  [execution order](#execution-order).
+* **The run is not an edit.** A card's *Modified* date does not move and nothing is added to
+  its history. Its data quality score is refreshed, since a calculated field counts towards
+  it.
+* **Switching it on does not run it.** The values appear with the next nightly run. To have
+  them at once, use **Recalculate** in the list.
+* **Last Run** in the list shows when the calculation last ran, nightly runs included.
+
+The run covers every card of the type each night, so keep the switch for the calculations
+that need it.
 
 ## Execution Order
 

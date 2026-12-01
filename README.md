@@ -140,7 +140,7 @@ AI-powered EA analysis module that runs natively in Turbo EA using the same AI p
 ### Data Governance
 
 - **Data Maintenance Surveys** — Admin-driven workflows for keeping card data accurate at scale. Target by card type with tag/relation/attribute filters or a "not updated since" rule. Users maintain or confirm field values; admins review and apply changes in bulk.
-- **Calculated Fields** — Admin-configurable formula engine for computed fields. Supports IF, SUM, AVG, MIN, MAX, COUNT, ROUND, COALESCE, FILTER, MAP_SCORE with syntax-highlighted editor, inline autocomplete, cycle detection, and PPM budget/cost variables.
+- **Calculated Fields** — Admin-configurable formula engine for computed fields. Supports IF, SUM, AVG, MIN, MAX, COUNT, ROUND, COALESCE, FILTER, MAP_SCORE, TODAY, DAYS_BETWEEN with syntax-highlighted editor, inline autocomplete, cycle detection, PPM budget/cost variables, and optional nightly recalculation per calculation.
 - **End-of-Life Tracking** — Integration with endoflife.date for monitoring technology lifecycle status. Fuzzy product search, mass search/link for IT components, and dedicated EOL report.
 - **Data Quality Scoring** — Auto-calculated completeness percentage based on field schema weights. Data quality report shows by-type stats, orphaned/stale counts, and worst items, each drilling down to the inventory.
 - **Audit Log & Rollback** — Every write made by an AI assistant over MCP or by an extension lands in a mutation batch with a per-event diff. Admins browse the ledger by origin (web, API, MCP, extension), inspect exactly what changed, and roll back a whole batch in one click.

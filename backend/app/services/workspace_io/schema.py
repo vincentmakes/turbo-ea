@@ -233,6 +233,8 @@ CONFIG_SECTIONS: tuple[ConfigSection, ...] = (
             "formula",
             "is_active",
             "execution_order",
+            "blanks_as_zero",
+            "recalculate_daily",
         ),
         skip_columns=frozenset({"created_by", "last_error", "last_run_at"}),
     ),

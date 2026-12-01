@@ -526,6 +526,9 @@ export interface Calculation {
   execution_order: number;
   /** Treat an empty numeric field as 0 instead of failing. Opt-in per calculation. */
   blanks_as_zero?: boolean;
+  /** Re-run once a day on every active card of the target type, for a formula
+   *  that reads the date (TODAY()). Opt-in per calculation. */
+  recalculate_daily?: boolean;
   /** Advisory: things the formula will do that are probably not intended, and
    *  that raise no error at runtime (e.g. a PLUCK key missing `attributes.`). */
   warnings?: string[];

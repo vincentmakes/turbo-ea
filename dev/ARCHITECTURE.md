@@ -118,7 +118,7 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 
 | Table | Model | Purpose |
 |-------|-------|---------|
-| `calculations` | `Calculation` | Admin-defined formulas: name, formula, target_type_key, target_field_key, is_active, execution_order |
+| `calculations` | `Calculation` | Admin-defined formulas: name, formula, target_type_key, target_field_key, is_active, execution_order, blanks_as_zero, recalculate_daily (re-run nightly by `calculation_daily_sweep.py`) |
 
 ### Supporting Tables
 
@@ -298,10 +298,11 @@ Admin-defined formulas that automatically compute field values when cards are sa
 
 ### Engine (`calculation_engine.py`)
 - Safe sandboxed evaluation using `simpleeval`
-- **Built-in functions**: IF, SUM, AVG, MIN, MAX, COUNT, ROUND, ABS, LN, COALESCE, LOWER, UPPER, CONCAT, CONTAINS, PLUCK, FILTER, MAP_SCORE
+- **Built-in functions**: IF, SUM, AVG, MIN, MAX, COUNT, ROUND, ABS, LN, COALESCE, LOWER, UPPER, CONCAT, CONTAINS, PLUCK, FILTER, MAP_SCORE, TODAY, DAYS_BETWEEN
 - **Context variables**: Card attributes, relations data, lifecycle info
 - Automatic execution on card save via `run_calculations_for_card()`
 - Dependency ordering via `execution_order` field
+- **Nightly run** (`calculation_daily_sweep.py`, loop in `main.py`, 00:15 UTC): re-runs only the calculations with `recalculate_daily` on every ACTIVE card of their type, one short transaction per card inside `derived_maintenance` (no card event, no `updated_at` move). The day of the last complete run is `general_settings.calculationDailySweptThrough` (instance-local, not carried by workspace transfer). `TODAY()` is the UTC day
 
 ### Example Formulas
 ```

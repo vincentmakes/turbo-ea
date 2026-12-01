@@ -110,7 +110,9 @@ async def _get_ppm_exclusions(db: AsyncSession, card: Card) -> set[str]:
     return excluded
 
 
-async def recalculate_and_rescore(db: AsyncSession, card: Card) -> None:
+async def recalculate_and_rescore(
+    db: AsyncSession, card: Card, *, daily_only: bool = False
+) -> None:
     """Re-run a card's calculations, then re-score its data quality.
 
     The pair every write path owes after it changed something a formula can
@@ -120,9 +122,17 @@ async def recalculate_and_rescore(db: AsyncSession, card: Card) -> None:
     calculations would leave the score one edit stale, since a calculated
     field counts towards completeness like any other.
 
+    ``daily_only`` is the nightly run's: only the calculations switched to
+    recalculate every night are re-run; the score is refreshed all the same.
+
     Flushes nothing and commits nothing — the caller owns the transaction.
     """
-    await run_calculations_for_card(db, card, exclude_fields=await _get_ppm_exclusions(db, card))
+    await run_calculations_for_card(
+        db,
+        card,
+        exclude_fields=await _get_ppm_exclusions(db, card),
+        daily_only=daily_only,
+    )
     card.data_quality = await calc_data_quality(db, card)
 
 

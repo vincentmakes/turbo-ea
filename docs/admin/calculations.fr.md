@@ -22,7 +22,10 @@ Cliquez sur **+ Nouveau calcul** et configurez :
 | **Champ cible** | Le champ où le résultat est stocké |
 | **Formule** | L'expression à évaluer (voir la syntaxe ci-dessous) |
 | **Ordre d'exécution** | Ordre d'exécution lorsque plusieurs calculs existent pour le même type (le plus petit s'exécute en premier) |
-| **Actif** | Activer ou désactiver le calcul |
+| **Traiter les nombres vides comme zéro** | Un champ numérique vide est évalué à `0` au lieu d'échouer (voir [Gérer les valeurs vides](#handling-empty-values)) |
+| **Recalculer chaque nuit** | Relance le calcul une fois par jour sur chaque fiche active du type, pour une formule qui lit la date (voir [Travailler avec les dates](#working-with-dates)) |
+
+Un nouveau calcul est enregistré inactif. Activez-le avec l'interrupteur **Actif** de la liste.
 
 ## Syntaxe des formules
 
@@ -95,7 +98,7 @@ rien et renvoie une liste de `None`, que `SUM` restitue sous la forme `0`. Une f
 les relations qui renvoie obstinément `0` est presque toujours un préfixe `attributes.`
 manquant.
 
-### Gérer les valeurs vides
+### Gérer les valeurs vides { #handling-empty-values }
 
 Un champ sans valeur est résolu en `None`, et `None` dans une expression arithmétique
 déclenche une erreur. Encadrez avec `COALESCE` chaque champ susceptible d'être vide :
@@ -106,6 +109,35 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 `SUM`, `AVG`, `MIN` et `MAX` ignorent déjà les entrées non numériques : elles n'ont pas
 besoin de protection.
+
+### Travailler avec les dates { #working-with-dates }
+
+Un champ date, et chaque date de cycle de vie, arrive dans une formule sous forme de texte au format `YYYY-MM-DD`. Deux fonctions les exploitent :
+
+* `TODAY()` renvoie la date du jour sous ce même format.
+* `DAYS_BETWEEN(start, end)` renvoie le nombre de jours entiers de `start` à `end`. Il est négatif lorsque `end` est la date la plus ancienne, et vaut `None` lorsque l'un des côtés est vide ou n'est pas une date, de sorte qu'un champ date vide ne fait pas échouer la formule.
+
+**Jours restants jusqu'à un champ date :**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Jours écoulés depuis qu'une fiche est devenue active :**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**Un indicateur plutôt qu'un nombre :**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+Les dates sous ce format se comparent correctement avec `<`, `<=`, `>`, `>=` et `==`, comme dans le dernier exemple. Utilisez `DAYS_BETWEEN` pour une différence : soustraire une date d'une autre est une erreur.
+
+!!! warning "Une formule qui utilise TODAY() a besoin de « Recalculer chaque nuit »"
+    Une valeur calculée est enregistrée et, par défaut, elle n'est recalculée que lorsque la fiche est sauvegardée (voir [Quand les calculs s'exécutent](#when-calculations-run)). Un compte à rebours resterait donc au nombre du jour de la dernière sauvegarde de chaque fiche. Activez **Recalculer chaque nuit** sur le calcul pour le garder à jour. La liste affiche un avertissement sur un calcul qui utilise `TODAY()` sans cette option.
+
+« Aujourd'hui » est le jour du serveur en UTC, le même pour tous les utilisateurs : autour de minuit, il peut différer de la date de votre propre horloge.
 
 ### Données PPM sur les fiches Initiative { #ppm-data-on-initiative-cards }
 
@@ -234,6 +266,8 @@ un autre montant — un champ par montant.
 | `PLUCK(tableau, chemin)` | Extraire un chemin de clé de chaque élément | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(tableau, chemin, valeur)` | Conserver les éléments dont le chemin de clé vaut une valeur donnée | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valeur, correspondance)` | Associer des valeurs catégorielles à des scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Date du jour (UTC) au format `YYYY-MM-DD`, la forme dans laquelle un champ date est stocké | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Nombre de jours entiers de `start` à `end`. Renvoie `None` si l'un des deux est vide ou n'est pas une date | `DAYS_BETWEEN(TODAY(), data.endDate)` |
 
 Les fonctions Python sûres `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` et `sum` sont également disponibles, tout comme les opérateurs et comparaisons usuels.
@@ -344,20 +378,22 @@ Les calculs d'une fiche sont réévalués lorsque :
 * vous exécutez le calcul manuellement depuis la liste, ce qui l'évalue pour toutes les
   fiches du type cible et sauvegarde les résultats ;
 * une ligne de budget, une ligne de coût, un lot de travaux, une tâche, un risque ou un
-  rapport de statut PPM de la fiche change, pour une Initiative.
+  rapport de statut PPM de la fiche change, pour une Initiative;
 * la modification ci-dessus porte sur une Initiative située plus bas dans la hiérarchie :
   toutes les Initiatives au-dessus d'elle sont recalculées aussi, en commençant par le parent
-  direct, de sorte qu'une [agrégation](#rolling-ppm-figures-up-the-initiative-hierarchy) suit la modification.
+  direct, de sorte qu'une [agrégation](#rolling-ppm-figures-up-the-initiative-hierarchy) suit la modification;
+* la nuit passe, pour un calcul dont **Recalculer chaque nuit** est activé (voir
+  [Recalculer chaque nuit](#recalculating-every-night)).
 
 Une exécution manuelle évalue les fiches d'un type hiérarchique en commençant par le niveau le
 plus profond, les enfants avant leur parent, de sorte qu'une formule qui lit les valeurs
-calculées de ses enfants aboutit en une seule exécution.
+calculées de ses enfants aboutit en une seule exécution. Une exécution nocturne procède de la même façon.
 
 Ils ne sont **pas** réévalués lorsqu'une autre fiche lue par la formule est modifiée. Si vous
 changez un coût sur un composant IT, une application qui l'agrège ne bougera pas tant que
 cette application n'est pas sauvegardée, qu'une de ses relations ne change pas, ou que le
 calcul n'est pas exécuté pour le type. Pour les agrégats portant sur des données maintenues
-par d'autres, exécutez le calcul périodiquement ou après un import en masse.
+par d'autres, exécutez le calcul périodiquement ou après un import en masse, ou activez **Recalculer chaque nuit** pour lui.
 
 !!! note "Remarque"
     Il en va de même pour les valeurs dérivées de `parent` et de `hierarchy_level` : elles
@@ -366,7 +402,18 @@ par d'autres, exécutez le calcul périodiquement ou après un import en masse.
     `IF(parent, …)` afin que les fiches racines, où `parent` vaut `None`, ne génèrent pas
     d'erreur.
 
-## Ordre d'exécution
+### Recalculer chaque nuit { #recalculating-every-night }
+
+**Recalculer chaque nuit** est un interrupteur propre à chaque calcul, désactivé par défaut. Lorsqu'il est activé, le calcul est relancé une fois par jour, peu après minuit UTC, sur chaque fiche active de son type cible. Il sert aux formules qui lisent la date, comme un [compte à rebours jusqu'à une date de fin](#working-with-dates), dont le résultat change alors que personne ne sauvegarde rien.
+
+* **Seuls les calculs dont l'interrupteur est activé sont relancés.** Tout autre calcul du même type conserve la valeur de sa dernière exécution. Un calcul qui lit le résultat d'un calcul nocturne a donc lui aussi besoin de l'interrupteur, avec un [ordre d'exécution](#execution-order) plus élevé.
+* **L'exécution n'est pas une modification.** La date de *Modification* d'une fiche ne bouge pas et rien n'est ajouté à son historique. Son score de qualité des données est actualisé, car un champ calculé y contribue.
+* **L'activer ne lance pas le calcul.** Les valeurs apparaissent à la prochaine exécution nocturne. Pour les obtenir tout de suite, utilisez **Recalculer** dans la liste.
+* **Dernière exécution** dans la liste indique quand le calcul s'est exécuté pour la dernière fois, exécutions nocturnes comprises.
+
+L'exécution couvre chaque nuit toutes les fiches du type : réservez donc l'interrupteur aux calculs qui en ont besoin.
+
+## Ordre d'exécution { #execution-order }
 
 Lorsque plusieurs calculs ciblent le même type de fiche, ils s'exécutent dans l'ordre spécifié par leur valeur d'**ordre d'exécution**. C'est important lorsqu'un calcul dépend du résultat d'un autre : définissez la dépendance pour qu'elle s'exécute en premier (numéro inférieur).
 
