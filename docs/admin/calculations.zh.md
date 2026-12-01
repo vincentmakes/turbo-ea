@@ -104,10 +104,11 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 ### 使用日期 { #working-with-dates }
 
-日期字段以及每个生命周期日期，都会以 `YYYY-MM-DD` 格式的文本传入公式。有两个函数可处理它们：
+日期字段以及每个生命周期日期，都会以 `YYYY-MM-DD` 格式的文本传入公式。以下函数可处理它们：
 
 * `TODAY()` 以相同格式返回今天的日期。
 * `DAYS_BETWEEN(start, end)` 返回从 `start` 到 `end` 的整天数。当 `end` 早于 `start` 时为负数；任一方为空或不是日期时为 `None`，因此空的日期字段不会导致公式报错。
+* `YEAR(date)`、`MONTH(date)` 和 `DAY(date)` 以数字形式返回日期的一部分：年份、月份（1 到 12）和当月的日（1 到 31）。对于空值或不是日期的值，它们都返回 `None`。
 
 **距某个日期字段还剩多少天：**
 ```
@@ -122,6 +123,16 @@ DAYS_BETWEEN(data.lifecycle.active, TODAY())
 **用标记代替数字：**
 ```
 IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**某个日期是否落在当前年份？**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**日期所在的季度（1 到 4）：**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
 
 这种格式的日期可以直接用 `<`、`<=`、`>`、`>=` 和 `==` 正确比较，如最后一个示例所示。求差值请使用 `DAYS_BETWEEN`：把一个日期减去另一个日期会报错。
@@ -222,6 +233,9 @@ PPM 投资组合看板会为没有自己预算行或成本行的上级显示其�
 | `MAP_SCORE(value, mapping)` | 将分类值映射为分数 | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | 今天的日期（UTC），格式为 `YYYY-MM-DD`，即日期字段的存储形式 | `data.endDate < TODAY()` |
 | `DAYS_BETWEEN(start, end)` | 从 `start` 到 `end` 的整天数。任一方为空或不是日期时返回 `None` | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | 日期的年份。为空或不是日期时返回 `None` | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | 日期的月份，1 到 12。为空或不是日期时返回 `None` | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | 日期在当月的日，1 到 31。为空或不是日期时返回 `None` | `DAY(data.lifecycle.active)` |
 
 安全的 Python 内置函数 `len`、`str`、`int`、`float`、`bool`、`abs`、`round`、`min`、`max`
 和 `sum` 同样可用，常规运算符和比较运算符也可以使用。

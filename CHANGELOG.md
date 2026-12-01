@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [2.228.0] - 2026-12-01
 
 ### Added
-- Calculations can work with dates: `TODAY()` returns today's date and `DAYS_BETWEEN(start, end)` the days between two dates, so a field can show the days left until an end date.
+- Calculations can work with dates: `TODAY()` returns today's date, `DAYS_BETWEEN(start, end)` the days between two dates, and `YEAR(date)`, `MONTH(date)` and `DAY(date)` one part of a date, so a field can show the days left until an end date or whether it falls in the current year.
 - A calculation can be set to **Recalculate every night**, so a value that depends on today's date stays current without anyone saving the card. It is off by default and set per calculation.
 - A calculation that uses `TODAY()` without the nightly switch shows a warning in the calculations list.
 

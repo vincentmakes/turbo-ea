@@ -72,7 +72,7 @@ interface Suggestion {
 const FORMULA_FUNCTIONS = new Set([
   "IF", "SUM", "AVG", "MIN", "MAX", "COUNT", "ROUND", "ABS", "LN",
   "COALESCE", "LOWER", "UPPER", "CONCAT", "CONTAINS", "PLUCK",
-  "FILTER", "MAP_SCORE", "TODAY", "DAYS_BETWEEN",
+  "FILTER", "MAP_SCORE", "TODAY", "DAYS_BETWEEN", "YEAR", "MONTH", "DAY",
 ]);
 const FORMULA_BUILTINS = new Set([
   "len", "str", "int", "float", "bool", "abs", "round", "min", "max", "sum",
@@ -232,6 +232,9 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
       ["MAP_SCORE", 'MAP_SCORE(val, {"a":1,...})', "Map to score"],
       ["TODAY", "TODAY()", t("calculations.fnToday")],
       ["DAYS_BETWEEN", "DAYS_BETWEEN(start, end)", t("calculations.fnDaysBetween")],
+      ["YEAR", "YEAR(date)", t("calculations.fnYear")],
+      ["MONTH", "MONTH(date)", t("calculations.fnMonth")],
+      ["DAY", "DAY(date)", t("calculations.fnDay")],
     ];
     for (const [name, sig, desc] of fns) {
       items.push({ insert: name + "(", label: name, detail: `${sig} — ${desc}`, category: "Functions" });
@@ -613,6 +616,9 @@ hierarchy_level * 10
 # Days left until a date field (turn on "Recalculate every night")
 DAYS_BETWEEN(TODAY(), data.endDate)
 
+# Does a date fall in the current year? (also needs the nightly switch)
+YEAR(data.endDate) == YEAR(TODAY())
+
 # Weighted score
 scores = {"perfect": 4, "good": 3, "adequate": 2, "poor": 1}
 MAP_SCORE(data.stability, scores) * 0.5 + MAP_SCORE(data.security, scores) * 0.5
@@ -712,6 +718,7 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
     { name: 'MAP_SCORE(val, {"a":1,...})', desc: "Map key to score" },
     { name: "TODAY()", desc: t("calculations.fnToday") },
     { name: "DAYS_BETWEEN(start, end)", desc: t("calculations.fnDaysBetween") },
+    { name: "YEAR(date) / MONTH(date) / DAY(date)", desc: t("calculations.fnDateParts") },
   ];
 
   const contextVars = [

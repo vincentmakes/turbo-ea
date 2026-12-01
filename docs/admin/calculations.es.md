@@ -112,10 +112,11 @@ protección.
 
 ### Trabajar con fechas { #working-with-dates }
 
-Un campo de fecha, y cada fecha del ciclo de vida, llega a una fórmula como texto con la forma `YYYY-MM-DD`. Dos funciones trabajan con ellas:
+Un campo de fecha, y cada fecha del ciclo de vida, llega a una fórmula como texto con la forma `YYYY-MM-DD`. Estas funciones trabajan con ellas:
 
 * `TODAY()` devuelve la fecha de hoy con esa misma forma.
 * `DAYS_BETWEEN(start, end)` devuelve los días completos desde `start` hasta `end`. Es negativo cuando `end` es la fecha anterior, y `None` cuando algún lado está vacío o no es una fecha, de modo que un campo de fecha vacío no hace fallar la fórmula.
+* `YEAR(date)`, `MONTH(date)` y `DAY(date)` devuelven una parte de una fecha como número: el año, el mes (1 a 12) y el día del mes (1 a 31). Cada una devuelve `None` para un valor vacío o que no es una fecha.
 
 **Días que faltan para un campo de fecha:**
 ```
@@ -130,6 +131,16 @@ DAYS_BETWEEN(data.lifecycle.active, TODAY())
 **Un indicador en lugar de un número:**
 ```
 IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**¿Cae una fecha en el año en curso?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**El trimestre (1 a 4) en el que cae una fecha:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
 
 Las fechas con esta forma se comparan correctamente con `<`, `<=`, `>`, `>=` y `==`, como en el último ejemplo. Use `DAYS_BETWEEN` para una diferencia: restar una fecha de otra es un error.
@@ -230,6 +241,9 @@ La misma fórmula sirve para todos los niveles: un proyecto suma su propio presu
 | `MAP_SCORE(valor, mapeo)` | Mapear valores categóricos a puntuaciones | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Fecha de hoy (UTC) como `YYYY-MM-DD`, la forma en que se almacena un campo de fecha | `data.endDate < TODAY()` |
 | `DAYS_BETWEEN(start, end)` | Días completos desde `start` hasta `end`. Devuelve `None` si alguno está vacío o no es una fecha | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Año de una fecha. Devuelve `None` si está vacía o no es una fecha | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Mes de una fecha, de 1 a 12. Devuelve `None` si está vacía o no es una fecha | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Día del mes de una fecha, de 1 a 31. Devuelve `None` si está vacía o no es una fecha | `DAY(data.lifecycle.active)` |
 
 También están disponibles las funciones integradas seguras de Python `len`, `str`, `int`,
 `float`, `bool`, `abs`, `round`, `min`, `max` y `sum`, junto con los operadores y

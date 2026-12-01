@@ -107,10 +107,11 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 ### العمل مع التواريخ { #working-with-dates }
 
-يصل حقل التاريخ، وكل تاريخ من دورة الحياة، إلى الصيغة نصًّا بالشكل `YYYY-MM-DD`. وتعمل معهما دالتان:
+يصل حقل التاريخ، وكل تاريخ من دورة الحياة، إلى الصيغة نصًّا بالشكل `YYYY-MM-DD`. وتعمل معهما الدوال الآتية:
 
 * تُرجع `TODAY()` تاريخ اليوم بالشكل نفسه.
 * تُرجع `DAYS_BETWEEN(start, end)` عدد الأيام الكاملة من `start` إلى `end`. وتكون سالبة عندما يكون `end` هو التاريخ الأسبق، و`None` عندما يكون أحد الطرفين فارغًا أو ليس تاريخًا، فلا يتسبب حقل التاريخ الفارغ في إخفاق الصيغة.
+* تُرجع `YEAR(date)` و`MONTH(date)` و`DAY(date)` جزءًا من التاريخ على هيئة رقم: السنة، والشهر (من 1 إلى 12)، ويوم الشهر (من 1 إلى 31). وتُرجع كل منها `None` للقيمة الفارغة أو التي ليست تاريخًا.
 
 **الأيام المتبقية حتى حقل تاريخ:**
 ```
@@ -125,6 +126,16 @@ DAYS_BETWEEN(data.lifecycle.active, TODAY())
 **علامة بدلًا من رقم:**
 ```
 IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**هل يقع التاريخ في السنة الحالية؟**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**الربع (من 1 إلى 4) الذي يقع فيه التاريخ:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
 
 تُقارَن التواريخ بهذا الشكل مقارنة صحيحة باستخدام `<` و`<=` و`>` و`>=` و`==`، كما في المثال الأخير. استخدم `DAYS_BETWEEN` لحساب الفرق: طرح تاريخ من آخر يُسبِّب خطأً.
@@ -225,6 +236,9 @@ IF(ppm.tasksOverdue > 0, "At risk", COALESCE(ppm.scheduleHealth, "No report"))
 | `MAP_SCORE(value, mapping)` | تعيين القيم الفئوية إلى درجات | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | تاريخ اليوم (UTC) بصيغة `YYYY-MM-DD`، وهي الصيغة التي يُخزَّن بها حقل التاريخ | `data.endDate < TODAY()` |
 | `DAYS_BETWEEN(start, end)` | عدد الأيام الكاملة من `start` إلى `end`. تُرجع `None` إذا كان أحدهما فارغًا أو ليس تاريخًا | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | سنة التاريخ. تُرجع `None` إذا كان فارغًا أو ليس تاريخًا | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | شهر التاريخ، من 1 إلى 12. تُرجع `None` إذا كان فارغًا أو ليس تاريخًا | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | يوم الشهر في التاريخ، من 1 إلى 31. تُرجع `None` إذا كان فارغًا أو ليس تاريخًا | `DAY(data.lifecycle.active)` |
 
 كما تتوفر دوال بايثون المدمجة الآمنة `len` و`str` و`int` و`float` و`bool` و`abs` و`round`
 و`min` و`max` و`sum`، إضافة إلى المعاملات والمقارنات المعتادة.

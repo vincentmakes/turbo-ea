@@ -110,10 +110,11 @@ ingen beskyttelse.
 
 ### Arbejde med datoer { #working-with-dates }
 
-Et datofelt og hver livscyklusdato når frem til en formel som tekst på formen `YYYY-MM-DD`. To funktioner arbejder med dem:
+Et datofelt og hver livscyklusdato når frem til en formel som tekst på formen `YYYY-MM-DD`. Disse funktioner arbejder med dem:
 
 * `TODAY()` returnerer dagens dato på samme form.
 * `DAYS_BETWEEN(start, end)` returnerer de hele dage fra `start` til `end`. Den er negativ, når `end` er den tidligere dato, og `None`, når en af siderne er tom eller ikke en dato, så et tomt datofelt ikke får formlen til at fejle.
+* `YEAR(date)`, `MONTH(date)` og `DAY(date)` returnerer en del af en dato som et tal: året, måneden (1 til 12) og dagen i måneden (1 til 31). Hver af dem returnerer `None` for en tom værdi eller en, der ikke er en dato.
 
 **Dage tilbage til et datofelt:**
 ```
@@ -128,6 +129,16 @@ DAYS_BETWEEN(data.lifecycle.active, TODAY())
 **Et flag i stedet for et tal:**
 ```
 IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Falder en dato i det indeværende år?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**Kvartalet (1 til 4), en dato falder i:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
 
 Datoer på denne form sammenlignes korrekt med `<`, `<=`, `>`, `>=` og `==`, som i det sidste eksempel. Brug `DAYS_BETWEEN` til en forskel: at trække en dato fra en anden giver en fejl.
@@ -228,6 +239,9 @@ Den samme formel gælder for alle niveauer: et projekt lægger sit eget budget t
 | `MAP_SCORE(value, mapping)` | Map kategoriske værdier til scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Dagens dato (UTC) som `YYYY-MM-DD`, den form et datofelt gemmes i | `data.endDate < TODAY()` |
 | `DAYS_BETWEEN(start, end)` | Hele dage fra `start` til `end`. Returnerer `None`, når en af dem er tom eller ikke en dato | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Året i en dato. Returnerer `None`, når den er tom eller ikke en dato | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Måneden i en dato, 1 til 12. Returnerer `None`, når den er tom eller ikke en dato | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Dagen i måneden i en dato, 1 til 31. Returnerer `None`, når den er tom eller ikke en dato | `DAY(data.lifecycle.active)` |
 
 De sikre Python-indbyggede funktioner `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` og `sum` er også tilgængelige sammen med de sædvanlige operatorer og

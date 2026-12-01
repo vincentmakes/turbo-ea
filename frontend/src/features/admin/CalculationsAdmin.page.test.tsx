@@ -852,6 +852,32 @@ describe("FormulaEditor suggestions", () => {
     expect(textarea).toHaveValue("COALESCE(TODAY(), DAYS_BETWEEN(");
     await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
 
+    // … and the three parts of a date.
+    await user.type(textarea, "YEA");
+    const year = await screen.findByText("YEAR(date) — Year of a date; empty when it is not a date");
+    fireEvent.mouseDown(year);
+    expect(textarea).toHaveValue("COALESCE(TODAY(), DAYS_BETWEEN(YEAR(");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+    await user.type(textarea, "MON");
+    expect(
+      await screen.findByText("MONTH(date) — Month of a date (1-12); empty when it is not a date"),
+    ).toBeInTheDocument();
+    await user.clear(textarea);
+    await user.type(textarea, "DAY");
+    expect(
+      await screen.findByText(
+        "DAY(date) — Day of the month of a date (1-31); empty when it is not a date",
+      ),
+    ).toBeInTheDocument();
+    // DAYS_BETWEEN starts with the same letters and is offered beside it.
+    expect(
+      screen.getByText(
+        "DAYS_BETWEEN(start, end) — Whole days from start to end; empty when either is not a date",
+      ),
+    ).toBeInTheDocument();
+    await user.clear(textarea);
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+
     await user.type(textarea, "da");
     expect(await screen.findByText("Card fields object")).toBeInTheDocument();
     fireEvent.blur(textarea);
@@ -986,6 +1012,10 @@ describe("FormulaReference", () => {
     expect(
       within(dialog).getByText("Whole days from start to end; empty when either is not a date"),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText("YEAR(date) / MONTH(date) / DAY(date)")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Year, month (1-12) or day of the month (1-31) of a date"),
+    ).toBeInTheDocument();
 
     expect(within(dialog).getByText("Example Formulas")).toBeInTheDocument();
     const example = within(dialog).getByText("Example Formulas").parentElement?.querySelector("pre");
@@ -995,6 +1025,8 @@ describe("FormulaReference", () => {
     expect(example?.textContent).toContain("DAYS_BETWEEN(TODAY(), data.endDate)");
     expect(example?.innerHTML).toContain('<span class="hl-function">DAYS_BETWEEN</span>');
     expect(example?.innerHTML).toContain('<span class="hl-function">TODAY</span>');
+    expect(example?.textContent).toContain("YEAR(data.endDate) == YEAR(TODAY())");
+    expect(example?.innerHTML).toContain('<span class="hl-function">YEAR</span>');
   });
 
   it("builds the TIME Model example on the built-in suitability fields, so it saves on a stock install", async () => {

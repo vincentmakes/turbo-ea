@@ -1,4 +1,5 @@
-"""The formula language's date functions: ``TODAY()`` and ``DAYS_BETWEEN()``.
+"""The formula language's date functions: ``TODAY()``, ``DAYS_BETWEEN()`` and
+the parts of a date, ``YEAR()`` / ``MONTH()`` / ``DAY()``.
 
 Discussion 1468 asked for the days left until a date field. A date reaches a
 formula as the text a date field stores (``YYYY-MM-DD``), so before these two
@@ -16,8 +17,11 @@ import pytest
 
 from app.services import calculation_engine as engine
 from app.services.calculation_engine import (
+    _DAY,
     _DAYS_BETWEEN,
+    _MONTH,
     _TODAY,
+    _YEAR,
     SAFE_FUNCTIONS,
     _DotDict,
     _evaluate_formula,
@@ -128,3 +132,57 @@ class TestDaysBetween:
         assert _evaluate_formula(formula, _ctx(), blanks_as_zero=True) == 1
         with pytest.raises(TypeError):
             _evaluate_formula(formula, _ctx())
+
+
+class TestDateParts:
+    def test_each_part_of_a_date(self):
+        assert _YEAR("2026-12-04") == 2026
+        assert _MONTH("2026-12-04") == 12
+        assert _DAY("2026-12-04") == 4
+
+    def test_the_parts_are_not_mixed_up(self):
+        """A date whose three parts all differ, and where month and day could
+        each pass for the other."""
+        assert (_YEAR("2031-02-11"), _MONTH("2031-02-11"), _DAY("2031-02-11")) == (2031, 2, 11)
+
+    def test_the_parts_are_whole_numbers(self):
+        assert [type(f("2026-01-09")) for f in (_YEAR, _MONTH, _DAY)] == [int, int, int]
+        assert _MONTH("2026-01-09") == 1  # not "01"
+        assert _DAY("2026-01-09") == 9
+
+    def test_an_iso_timestamp_counts_as_its_day(self):
+        stamp = "2026-12-04T23:59:00+00:00"
+        assert (_YEAR(stamp), _MONTH(stamp), _DAY(stamp)) == (2026, 12, 4)
+
+    @pytest.mark.parametrize("fn", [_YEAR, _MONTH, _DAY])
+    @pytest.mark.parametrize("value", [None, "", "soon", "2026-13-01", 20261204, 3.5, True, []])
+    def test_a_blank_or_a_non_date_is_none(self, fn, value):
+        assert fn(value) is None
+
+    def test_they_are_offered_to_formulas(self):
+        assert SAFE_FUNCTIONS["YEAR"] is _YEAR
+        assert SAFE_FUNCTIONS["MONTH"] is _MONTH
+        assert SAFE_FUNCTIONS["DAY"] is _DAY
+
+    @pytest.mark.parametrize(
+        ("end_date", "this_year"),
+        [("2026-12-31", True), ("2026-01-01", True), ("2027-01-01", False), (None, False)],
+    )
+    def test_ends_this_year(self, today, end_date, this_year):
+        """The manual's example; an empty date is simply not this year."""
+        ctx = _ctx(endDate=end_date)
+        assert _evaluate_formula("YEAR(data.endDate) == YEAR(TODAY())", ctx) is this_year
+
+    @pytest.mark.parametrize(
+        ("end_date", "quarter"),
+        [("2026-01-15", 1), ("2026-03-31", 1), ("2026-04-01", 2), ("2026-12-04", 4), (None, None)],
+    )
+    def test_the_quarter_of_a_date(self, end_date, quarter):
+        """The manual's example, guarded for an empty date."""
+        formula = "IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)"
+        assert _evaluate_formula(formula, _ctx(endDate=end_date)) == quarter
+
+    def test_a_part_of_a_lifecycle_date(self):
+        ctx = _ctx(lifecycle=_DotDict({"endOfLife": "2029-06-30"}))
+        assert _evaluate_formula("YEAR(data.lifecycle.endOfLife)", ctx) == 2029
+        assert _evaluate_formula("DAY(data.lifecycle.active)", ctx) is None

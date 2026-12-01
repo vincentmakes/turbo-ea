@@ -116,12 +116,15 @@ before turning it on: the result is *stored*, so a field that used to stay empty
 ### Working with Dates
 
 A date field, and each lifecycle date, reaches a formula as text in the form `YYYY-MM-DD`.
-Two functions work with them:
+These functions work with them:
 
 * `TODAY()` returns today's date in that same form.
 * `DAYS_BETWEEN(start, end)` returns the whole days from `start` to `end`. It is negative
   when `end` is the earlier date, and `None` when either side is empty or is not a date, so
   an empty date field does not fail the formula.
+* `YEAR(date)`, `MONTH(date)` and `DAY(date)` return one part of a date as a number: the
+  year, the month (1 to 12) and the day of the month (1 to 31). Each returns `None` for an
+  empty value or one that is not a date.
 
 **Days left until a date field:**
 ```
@@ -136,6 +139,16 @@ DAYS_BETWEEN(data.lifecycle.active, TODAY())
 **A flag instead of a number:**
 ```
 IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Does a date fall in the current year?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**The quarter (1 to 4) a date falls in:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
 
 Dates in this form compare correctly with `<`, `<=`, `>`, `>=` and `==`, as in the last
@@ -279,6 +292,9 @@ field per figure.
 | `MAP_SCORE(value, mapping)` | Map categorical values to scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Today's date (UTC) as `YYYY-MM-DD`, the form a date field is stored in | `data.endDate < TODAY()` |
 | `DAYS_BETWEEN(start, end)` | Whole days from `start` to `end`. Returns `None` when either is empty or not a date | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Year of a date. Returns `None` when it is empty or not a date | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Month of a date, 1 to 12. Returns `None` when it is empty or not a date | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Day of the month of a date, 1 to 31. Returns `None` when it is empty or not a date | `DAY(data.lifecycle.active)` |
 
 The safe Python builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`, `max`
 and `sum` are available too, as are the usual operators and comparisons.

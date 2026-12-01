@@ -194,6 +194,25 @@ def _DAYS_BETWEEN(start: Any, end: Any) -> int | None:  # noqa: N802
     return (last - first).days
 
 
+def _YEAR(value: Any) -> int | None:  # noqa: N802
+    """The year of a date (``2026``). None for a blank or a non-date."""
+    day = parse_lifecycle_date(value)
+    return None if day is None else day.year
+
+
+def _MONTH(value: Any) -> int | None:  # noqa: N802
+    """The month of a date, 1 to 12. None for a blank or a non-date."""
+    day = parse_lifecycle_date(value)
+    return None if day is None else day.month
+
+
+def _DAY(value: Any) -> int | None:  # noqa: N802
+    """The day of the month of a date, 1 to 31. None for a blank or a
+    non-date."""
+    day = parse_lifecycle_date(value)
+    return None if day is None else day.day
+
+
 SAFE_FUNCTIONS = {
     "IF": _IF,
     "SUM": _SUM,
@@ -214,6 +233,9 @@ SAFE_FUNCTIONS = {
     "MAP_SCORE": _MAP_SCORE,
     "TODAY": _TODAY,
     "DAYS_BETWEEN": _DAYS_BETWEEN,
+    "YEAR": _YEAR,
+    "MONTH": _MONTH,
+    "DAY": _DAY,
     # Python builtins that are safe
     "len": len,
     "str": str,

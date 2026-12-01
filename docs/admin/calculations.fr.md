@@ -112,10 +112,11 @@ besoin de protection.
 
 ### Travailler avec les dates { #working-with-dates }
 
-Un champ date, et chaque date de cycle de vie, arrive dans une formule sous forme de texte au format `YYYY-MM-DD`. Deux fonctions les exploitent :
+Un champ date, et chaque date de cycle de vie, arrive dans une formule sous forme de texte au format `YYYY-MM-DD`. Ces fonctions les exploitent :
 
 * `TODAY()` renvoie la date du jour sous ce même format.
 * `DAYS_BETWEEN(start, end)` renvoie le nombre de jours entiers de `start` à `end`. Il est négatif lorsque `end` est la date la plus ancienne, et vaut `None` lorsque l'un des côtés est vide ou n'est pas une date, de sorte qu'un champ date vide ne fait pas échouer la formule.
+* `YEAR(date)`, `MONTH(date)` et `DAY(date)` renvoient une partie d'une date sous forme de nombre : l'année, le mois (1 à 12) et le jour du mois (1 à 31). Chacune renvoie `None` pour une valeur vide ou qui n'est pas une date.
 
 **Jours restants jusqu'à un champ date :**
 ```
@@ -130,6 +131,16 @@ DAYS_BETWEEN(data.lifecycle.active, TODAY())
 **Un indicateur plutôt qu'un nombre :**
 ```
 IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Une date tombe-t-elle dans l'année en cours ?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**Le trimestre (1 à 4) dans lequel tombe une date :**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
 
 Les dates sous ce format se comparent correctement avec `<`, `<=`, `>`, `>=` et `==`, comme dans le dernier exemple. Utilisez `DAYS_BETWEEN` pour une différence : soustraire une date d'une autre est une erreur.
@@ -268,6 +279,9 @@ un autre montant — un champ par montant.
 | `MAP_SCORE(valeur, correspondance)` | Associer des valeurs catégorielles à des scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Date du jour (UTC) au format `YYYY-MM-DD`, la forme dans laquelle un champ date est stocké | `data.endDate < TODAY()` |
 | `DAYS_BETWEEN(start, end)` | Nombre de jours entiers de `start` à `end`. Renvoie `None` si l'un des deux est vide ou n'est pas une date | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Année d'une date. Renvoie `None` si elle est vide ou n'est pas une date | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Mois d'une date, de 1 à 12. Renvoie `None` s'il est vide ou n'est pas une date | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Jour du mois d'une date, de 1 à 31. Renvoie `None` s'il est vide ou n'est pas une date | `DAY(data.lifecycle.active)` |
 
 Les fonctions Python sûres `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` et `sum` sont également disponibles, tout comme les opérateurs et comparaisons usuels.

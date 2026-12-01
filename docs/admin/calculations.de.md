@@ -112,10 +112,11 @@ brauchen keine Absicherung.
 
 ### Arbeiten mit Datumsangaben { #working-with-dates }
 
-Ein Datumsfeld und jedes Lebenszyklusdatum gelangen als Text in der Form `YYYY-MM-DD` in eine Formel. Zwei Funktionen arbeiten damit:
+Ein Datumsfeld und jedes Lebenszyklusdatum gelangen als Text in der Form `YYYY-MM-DD` in eine Formel. Diese Funktionen arbeiten damit:
 
 * `TODAY()` liefert das heutige Datum in derselben Form.
 * `DAYS_BETWEEN(start, end)` liefert die ganzen Tage von `start` bis `end`. Der Wert ist negativ, wenn `end` das frühere Datum ist, und `None`, wenn eine Seite leer oder kein Datum ist, sodass ein leeres Datumsfeld die Formel nicht scheitern lässt.
+* `YEAR(date)`, `MONTH(date)` und `DAY(date)` liefern einen Teil eines Datums als Zahl: das Jahr, den Monat (1 bis 12) und den Tag des Monats (1 bis 31). Jede Funktion liefert `None` für einen leeren Wert oder einen, der kein Datum ist.
 
 **Verbleibende Tage bis zu einem Datumsfeld:**
 ```
@@ -130,6 +131,16 @@ DAYS_BETWEEN(data.lifecycle.active, TODAY())
 **Ein Flag statt einer Zahl:**
 ```
 IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Fällt ein Datum in das laufende Jahr?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**Das Quartal (1 bis 4), in das ein Datum fällt:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
 
 Datumsangaben in dieser Form lassen sich mit `<`, `<=`, `>`, `>=` und `==` korrekt vergleichen, wie im letzten Beispiel. Verwenden Sie `DAYS_BETWEEN` für eine Differenz: Ein Datum von einem anderen abzuziehen ist ein Fehler.
@@ -230,6 +241,9 @@ Dieselbe Formel dient jeder Ebene: Ein Projekt addiert sein eigenes Budget zu ni
 | `MAP_SCORE(wert, zuordnung)` | Kategoriale Werte auf Punktzahlen abbilden | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Heutiges Datum (UTC) als `YYYY-MM-DD`, in der Form, in der ein Datumsfeld gespeichert wird | `data.endDate < TODAY()` |
 | `DAYS_BETWEEN(start, end)` | Ganze Tage von `start` bis `end`. Liefert `None`, wenn eines von beiden leer oder kein Datum ist | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Jahr eines Datums. Liefert `None`, wenn es leer oder kein Datum ist | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Monat eines Datums, 1 bis 12. Liefert `None`, wenn es leer oder kein Datum ist | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Tag des Monats eines Datums, 1 bis 31. Liefert `None`, wenn es leer oder kein Datum ist | `DAY(data.lifecycle.active)` |
 
 Die sicheren Python-Builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` und `sum` stehen ebenfalls zur Verfügung, ebenso die üblichen Operatoren und Vergleiche.

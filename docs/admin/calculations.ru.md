@@ -107,10 +107,11 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 ### Работа с датами { #working-with-dates }
 
-Поле даты и каждая дата жизненного цикла попадают в формулу как текст вида `YYYY-MM-DD`. С ними работают две функции:
+Поле даты и каждая дата жизненного цикла попадают в формулу как текст вида `YYYY-MM-DD`. С ними работают следующие функции:
 
 * `TODAY()` возвращает сегодняшнюю дату в том же виде.
 * `DAYS_BETWEEN(start, end)` возвращает целое число дней от `start` до `end`. Оно отрицательно, если `end` раньше, и равно `None`, если одна из сторон пуста или не является датой, поэтому пустое поле даты не приводит формулу к ошибке.
+* `YEAR(date)`, `MONTH(date)` и `DAY(date)` возвращают часть даты в виде числа: год, месяц (от 1 до 12) и день месяца (от 1 до 31). Каждая возвращает `None` для пустого значения или значения, не являющегося датой.
 
 **Сколько дней осталось до поля даты:**
 ```
@@ -125,6 +126,16 @@ DAYS_BETWEEN(data.lifecycle.active, TODAY())
 **Флаг вместо числа:**
 ```
 IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Попадает ли дата в текущий год?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**Квартал (от 1 до 4), в который попадает дата:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
 
 Даты в таком виде корректно сравниваются через `<`, `<=`, `>`, `>=` и `==`, как в последнем примере. Для разности используйте `DAYS_BETWEEN`: вычитание одной даты из другой приводит к ошибке.
@@ -225,6 +236,9 @@ IF(ppm.tasksOverdue > 0, "At risk", COALESCE(ppm.scheduleHealth, "No report"))
 | `MAP_SCORE(value, mapping)` | Сопоставление категориальных значений с оценками | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Сегодняшняя дата (UTC) в виде `YYYY-MM-DD`, в каком её хранит поле даты | `data.endDate < TODAY()` |
 | `DAYS_BETWEEN(start, end)` | Целых дней от `start` до `end`. Возвращает `None`, если одно из значений пусто или не является датой | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Год даты. Возвращает `None`, если значение пусто или не является датой | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Месяц даты, от 1 до 12. Возвращает `None`, если значение пусто или не является датой | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | День месяца даты, от 1 до 31. Возвращает `None`, если значение пусто или не является датой | `DAY(data.lifecycle.active)` |
 
 Также доступны безопасные встроенные функции Python `len`, `str`, `int`, `float`, `bool`,
 `abs`, `round`, `min`, `max` и `sum`, а также обычные операторы и сравнения.
