@@ -62,7 +62,7 @@ from app.services.workspace_io import exporter as exp
 from app.services.workspace_io import remap as rm
 from app.services.workspace_io import schema
 from app.services.workspace_io.bundle import WorkspaceBundle, from_cell
-from app.services.workspace_io.entities import apply_entity_section
+from app.services.workspace_io.entities import _nullable, apply_entity_section
 from app.services.workspace_io.secrets import (
     EMAIL_SECRET_PATHS,
     GENERAL_SECRET_PATHS,
@@ -892,8 +892,7 @@ def _make_config_applier(sec: schema.ConfigSection):
             # hand-written content pack): it says nothing, like a column the
             # sheet does not carry, so the row keeps its value — or takes the
             # column's default when it is created.
-            columns = sec.model.__table__.columns
-            data = {k: v for k, v in data.items() if v is not None or columns[k].nullable}
+            data = {k: v for k, v in data.items() if v is not None or _nullable(sec.model, k)}
             # A bundle exported from an install that predates the permission
             # renames carries keys the validators would reject. This path writes
             # straight onto the model, bypassing Pydantic entirely, so without
