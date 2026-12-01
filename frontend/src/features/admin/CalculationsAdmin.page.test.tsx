@@ -830,6 +830,8 @@ describe("FormulaEditor suggestions", () => {
       expect(list.getByText(key)).toBeInTheDocument();
       expect(list.getByText(label)).toBeInTheDocument();
     }
+    // Each is filed under its own heading, as the card's fields are under theirs.
+    expect(list.getAllByText("Lifecycle")).toHaveLength(5);
     // The card's own fields belong to data., not to data.lifecycle.
     expect(list.queryByText("Total Annual Cost (cost)")).not.toBeInTheDocument();
 

@@ -181,7 +181,7 @@ interface FormulaEditorProps {
 const TEXTAREA_ID = "formula-editor-textarea";
 
 function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEditorProps) {
-  const { t } = useTranslation(["admin", "common"]);
+  const { t } = useTranslation(["admin"]);
   const fieldLabel = useFieldLabel();
   const relLabel = useRelationLabel();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -314,18 +314,6 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
     return items;
   }, [cardType]);
 
-  // The five lifecycle dates (used after "data.lifecycle.")
-  const lifecyclePhaseSuggestions = useMemo(
-    () =>
-      PHASES.map((phase) => ({
-        insert: phase,
-        label: phase,
-        detail: `${t(`common:lifecycle.${phase}`)} (date)`,
-        category: "Lifecycle",
-      })),
-    [t],
-  );
-
   // Relation type keys (used after "relations." and "relation_count.")
   const relationKeySuggestions = useMemo(() => {
     if (!cardType) return [];
@@ -364,7 +352,13 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
     if (prefix === "data") {
       pool = dataFieldSuggestions;
     } else if (prefix === "data.lifecycle") {
-      pool = lifecyclePhaseSuggestions;
+      // The five lifecycle dates, labelled as a card labels them.
+      pool = PHASES.map((phase) => ({
+        insert: phase,
+        label: phase,
+        detail: `${t(`common:lifecycle.${phase}`)} (date)`,
+        category: "Lifecycle",
+      }));
     } else if (prefix === "relations" || prefix === "relation_count") {
       pool = relationKeySuggestions;
     } else if (prefix === "ppm") {
@@ -382,9 +376,9 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
     cursorToken,
     allSuggestions,
     dataFieldSuggestions,
-    lifecyclePhaseSuggestions,
     relationKeySuggestions,
     ppmFieldSuggestions,
+    t,
   ]);
 
   // Handle value change from the code editor
@@ -718,7 +712,7 @@ interface FormulaReferenceProps {
 }
 
 function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
-  const { t } = useTranslation(["admin", "common"]);
+  const { t } = useTranslation(["admin"]);
   const fieldLabel = useFieldLabel();
   const relLabel = useRelationLabel();
   const relTypes = relationTypes.filter(
