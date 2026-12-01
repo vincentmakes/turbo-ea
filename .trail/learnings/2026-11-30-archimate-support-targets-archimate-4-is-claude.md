@@ -3,7 +3,7 @@ title: "ArchiMate support targets ArchiMate 4, is chosen per diagram, and keeps 
 author: Claude
 date: 2026-11-30
 branch: claude/happy-cori-8qcdzg
-cost: { minutes: 303, tokens: 1482232 }
+cost: { minutes: 322, tokens: 2254488 }
 id: l-2a4d1f09
 scope: repo
 status: active
@@ -41,6 +41,11 @@ The owner tried the first build (2026-11-30) and reversed three of its choices. 
 - Shapes on ArchiMate diagrams are ArchiMate 4 stencils filled with the classic bright layer colours of DrawIO's ArchiMate 3.2 library. The ArchiMate 4 library's own fills read as muted and "far from ArchiMate" to the owner. The mid-tone accent colours the app uses for a card type's pills were judged fine and kept, so an accent no longer shares a hue with its layer's fill; that mismatch is accepted.
 - Create diagram in the dependency view offers standard or ArchiMate notation. The view on screen stays in the house notation.
 - An ArchiMate element can be assigned where a card type is created, where a subtype is added, and from a chip on each type in the metamodel list; the picker shows a small drawing of each element.
+The owner reversed round two's colour change (2026-12-01). Shapes on ArchiMate diagrams are filled with the colours DrawIO's own ArchiMate 4 library gives each layer. This replaces what the round-two part of this learning says about fills.
+
+The reason is consistency: a card drawn by Turbo EA and a shape the user drags from DrawIO's ArchiMate 4 library onto the same diagram now have the same fill. The owner had asked for brighter colours without knowing the first ones came from that library, and chose them once that was clear.
+
+The accent colours the app uses for a card type were derived from these fills, so each accent is again a darker tone of its layer's hue, and the test that says so is back.
 
 ## Tried and ruled out
 - ArchiMate 3.2 (the original plan) and "both versions, chosen per diagram": the second roughly doubles the style table, the conversion paths and the browser checks.
@@ -58,6 +63,7 @@ The owner tried the first build (2026-11-30) and reversed three of its choices. 
 - Re-deriving the accent colours from the new fills so they match in hue: the owner said the pills are fine as they are.
 - Reproducing the 58 element drawings by hand, or shipping images: they are generated from the real DrawIO and committed, so they match what a diagram draws and can be regenerated when the DrawIO pin moves.
 - A second review marathon: this round took one review pass with small findings, because each package was built to leave existing output byte-identical unless its new inputs are given.
+- The classic bright fills of DrawIO's ArchiMate 3.2 library on ArchiMate 4 shapes: they looked more like the ArchiMate people remember, but cards then stood out against any shape taken from the ArchiMate 4 library, and pills no longer shared a hue with the shapes.
 
 ## Watch out
 - Stencil style strings and fill colours must be copied from the pinned DrawIO checkout, never written from memory; the repo's DrawIO install script fetches it.
@@ -94,3 +100,8 @@ In the code:
 - Tile chip: `frontend/src/features/admin/metamodel/ArchimateTypeChip.tsx`.
 - Label gutter on stencil cells: `CARD_ICON_GUTTER` in `frontend/src/features/diagrams/drawio-shapes.ts`.
 - Backend type check: `python -m mypy app/` from `backend/`.
+- When someone says the ArchiMate colours look wrong, say where they come from before changing them. The round-two change and this reversal both came from the source not being stated up front.
+- The element previews are generated with the fills, so a fill change means regenerating and committing them.
+
+- `ARCHIMATE_LAYER_FILL` in `frontend/src/theme/tokens.ts`, copied from `js/diagramly/sidebar/Sidebar-ArchiMate4.js` of DrawIO v32.6.9; pinned, with the accent hue tie, by `frontend/src/theme/archimateTokens.test.ts`.
+- `npm run gen:archimate-icons` rewrites `frontend/src/lib/archimateIcons.ts`.
