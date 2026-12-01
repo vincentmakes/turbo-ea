@@ -413,9 +413,9 @@ export const LAYER_COLORS = {
  * `js/diagramly/sidebar/Sidebar-ArchiMate4.js` (the `fillColor=` of each
  * palette's `am` prefix), so that a card drawn in ArchiMate notation matches a
  * shape dragged from DrawIO's ArchiMate 4 library onto the same diagram. Pale
- * by design: used only inside diagrams drawn in ArchiMate notation, never as a
- * card-type colour (it fails the colour picker's contrast warning on a white
- * page).
+ * by design and used only inside diagrams drawn in ArchiMate notation: too
+ * light for icons and text drawn on a white page, which is why a card type's
+ * own colour is the separate `ARCHIMATE_LAYER_ACCENT`.
  */
 export const ARCHIMATE_LAYER_FILL = {
   common: "#E5DFD3",
