@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Upgraded the bundled DrawIO editor from v32.6.9 to v32.7.10.
 - Upgraded `bpmn-js` from 18.31.1 to 18.33.1.
 
+### Security
+- The routing library (React Router) is updated to 8.5.3, which fixes three advisories (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj, GHSA-mjj8-rxh9-q8f5). They affect its server-rendering modes, which Turbo EA does not use, so no installation was exposed; the normal upgrade is enough.
+
 ## [2.226.0] - 2026-11-29
 
 ### Changed
