@@ -61,6 +61,11 @@ describe("rawColumnValue", () => {
     expect(rawColumnValue({ field: "nested.key" }, { data: undefined })).toBeUndefined();
   });
 
+  it("stops at a null in the middle of a dotted field", () => {
+    expect(rawColumnValue({ field: "nested.key" }, { data: { nested: null } })).toBeUndefined();
+    expect(rawColumnValue({ field: "a.b.c" }, { data: { a: { b: null } } })).toBeUndefined();
+  });
+
   it("is undefined for a column with neither", () => {
     expect(rawColumnValue({ colId: "actions" }, { data: { kind: "k" } })).toBeUndefined();
   });
@@ -181,7 +186,9 @@ describe("displayColumns", () => {
   describe("the installed comparator", () => {
     const cmp = (col: ColDef<Row>, options?: Parameters<typeof displayColumns>[1]) =>
       one(col, options).comparator as (a: unknown, b: unknown, x?: unknown, y?: unknown) => number;
-    const byName = cmp({ field: "owner", valueFormatter: nameOf });
+    // Built per call, inside each test: a comparator made while the file is
+    // collected would build its collator before any test runs.
+    const byName = (a: unknown, b: unknown) => cmp({ field: "owner", valueFormatter: nameOf })(a, b);
 
     it("orders by the text shown, not by the id", () => {
       // ids ascend u1 < u2, names descend Zoe > adam.
@@ -201,6 +208,15 @@ describe("displayColumns", () => {
       expect(byName(null, "")).toBe(0);
     });
 
+    it("puts a blank first even when the other label sorts before the blank's text", () => {
+      // "adam Brown" sorts before "null" and "undefined", so a comparator that
+      // formatted the blank and compared the text would put it second.
+      expect(byName(null, "u2")).toBe(-1);
+      expect(byName("u2", null)).toBe(1);
+      expect(byName(undefined, "u2")).toBe(-1);
+      expect(byName("u2", undefined)).toBe(1);
+    });
+
     it("compares numbers as numbers, whatever their text looks like", () => {
       const pct = cmp({ field: "score", valueFormatter: (p) => `${p.value}%` });
       expect(pct(9.5, 10.25)).toBe(-1);
@@ -208,6 +224,17 @@ describe("displayColumns", () => {
       expect(pct(0.5, 0.5)).toBe(0);
       // Text order would put "100%" before "20.5%".
       expect(pct(100, 20.5)).toBe(1);
+      // Collated text ignores the sign: "-5%" would sort after "-3%".
+      expect(pct(-5, -3)).toBe(-1);
+      expect(pct(-3, -5)).toBe(1);
+      // Text order would put "2.25%" after "2.5%" (25 > 5).
+      expect(pct(2.25, 2.5)).toBe(-1);
+    });
+
+    it("compares numbers by value even when their labels order the other way", () => {
+      const rank = cmp({ field: "score", valueFormatter: (p) => (p.value === 1 ? "Zeta" : "Alpha") });
+      expect(rank(1, 2)).toBe(-1);
+      expect(rank(2, 1)).toBe(1);
     });
 
     it("compares booleans and ISO dates by their raw value", () => {
@@ -227,10 +254,44 @@ describe("displayColumns", () => {
       expect(mixed("x", 5)).toBeGreaterThan(0);
     });
 
+    it("uses the text when only one side is ordered", () => {
+      // "x" is not ordered, 5 is; the labels say "x" (alpha) < 5 (beta), while
+      // comparing the raw values would say "x" < 5 is false.
+      const mixed = cmp({ field: "kind", valueFormatter: (p) => (p.value === 5 ? "beta" : "alpha") });
+      expect(mixed("x", 5)).toBeLessThan(0);
+      expect(mixed(5, "x")).toBeGreaterThan(0);
+    });
+
+    it("uses the text for two ordered values of different kinds", () => {
+      // A number against an ISO date: raw `5 < "2026-01-01"` is false.
+      const numDate = cmp({ field: "kind", valueFormatter: (p) => (p.value === 5 ? "alpha" : "beta") });
+      expect(numDate(5, "2026-01-01")).toBeLessThan(0);
+      expect(numDate("2026-01-01", 5)).toBeGreaterThan(0);
+      // A boolean against a number: raw `true < 5` is true.
+      const boolNum = cmp({ field: "kind", valueFormatter: (p) => (p.value === true ? "zeta" : "alpha") });
+      expect(boolNum(true, 5)).toBeGreaterThan(0);
+      expect(boolNum(5, true)).toBeLessThan(0);
+    });
+
     it("only treats a string as a date when it starts like one", () => {
       const keyed = cmp({ field: "kind", valueFormatter: (p) => (p.value === "b-key" ? "Alpha" : "Beta") });
       // Raw order is a-key < b-key; the labels say Beta > Alpha.
       expect(keyed("a-key", "b-key")).toBeGreaterThan(0);
+    });
+
+    it.each([
+      ["a date later in the string", "a 2026-01-01", "b 2026-01-01"],
+      ["a one-digit year", "1-01-01", "2-01-01"],
+      ["a year of letters", "abcd-01-01", "abce-01-01"],
+      ["a one-digit month", "2026-1-15", "2026-2-01"],
+      ["a month of letters", "2026-ab-01", "2026-ac-01"],
+      ["a one-digit day", "2026-01-1", "2026-01-2"],
+      ["a day of letters", "2026-01-ab", "2026-01-ac"],
+    ])("compares %s by its label, not as a date", (_what, first, second) => {
+      // The raw strings ascend first < second; their labels run the other way.
+      const keyed = cmp({ field: "when", valueFormatter: (p) => (p.value === first ? "Zeta" : "Alpha") });
+      expect(keyed(first, second)).toBeGreaterThan(0);
+      expect(keyed(second, first)).toBeLessThan(0);
     });
 
     it("gives the formatter each row's own data", () => {
@@ -248,6 +309,15 @@ describe("displayColumns", () => {
     it("sorts digits inside text numerically", () => {
       const plain = cmp({ field: "kind", valueFormatter: (p) => `Item ${p.value}` });
       expect(plain("k10", "k9")).toBeGreaterThan(0);
+    });
+
+    it("collates numerically and ignoring case on a collator it builds for the test", () => {
+      // A locale no other test in this file uses, so this test builds (and
+      // covers) the collator's options rather than reading a cached one.
+      const own = cmp({ field: "kind", valueFormatter: (p) => String(p.value) }, { locale: "en-GB" });
+      expect(own("k9", "k10")).toBeLessThan(0);
+      expect(own("k10", "k9")).toBeGreaterThan(0);
+      expect(own("Abc", "aBC")).toBe(0);
     });
 
     const letters: ColDef<Row> = { field: "kind", valueFormatter: (p) => String(p.value) };
@@ -331,9 +401,21 @@ describe("compareSortKeys", () => {
     expect(compareSortKeys("A", "a")).toBe(0);
   });
 
+  it("orders negative and fractional numbers by value, where their text would not", () => {
+    // As text "-5" sorts after "-3" (the sign is not compared) and "2.25"
+    // after "2.5" (25 > 5).
+    expect(compareSortKeys(-5, -3)).toBeLessThan(0);
+    expect(compareSortKeys(-3, -5)).toBeGreaterThan(0);
+    expect(compareSortKeys(2.25, 2.5)).toBeLessThan(0);
+    expect(compareSortKeys(-5, 3)).toBeLessThan(0);
+  });
+
   it("compares a number with text as text", () => {
     expect(compareSortKeys(5, "a")).toBeLessThan(0);
     expect(compareSortKeys("a", 5)).toBeGreaterThan(0);
+    // By value -5 < -3; as text "-5" sorts after "-3".
+    expect(compareSortKeys(-5, "-3")).toBeGreaterThan(0);
+    expect(compareSortKeys("-3", -5)).toBeLessThan(0);
   });
 
   it("puts a blank first, whichever side it is on", () => {
