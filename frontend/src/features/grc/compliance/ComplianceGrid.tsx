@@ -56,6 +56,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
@@ -80,10 +81,35 @@ import {
 } from "@/features/turbolens/utils";
 import ComplianceFilterSidebar, {
   COMPLIANCE_GRID_COLUMNS,
+  LIFECYCLE_STATES,
   LOCKED_COMPLIANCE_COLUMNS,
+  SEVERITIES,
+  STATUSES,
   type ComplianceFilters,
 } from "./ComplianceFilterSidebar";
 import FindingDetailDrawer from "./FindingDetailDrawer";
+
+/**
+ * The cell-menu binding of one Set-shaped facet. In this grid a facet filters
+ * nothing when EVERY value is selected (the default, and what the sidebar's
+ * own section clear selects), so the binding reports that as no selection —
+ * the menu then offers no Clear — and clears by selecting every value again:
+ * an empty set would hide every finding.
+ */
+function allSelectedFacetBinding<K extends string>(
+  all: readonly K[],
+  get: () => Set<K>,
+  set: (next: Set<K>) => void,
+) {
+  return arrayFacetBinding<TurboLensComplianceFinding>({
+    get: () => {
+      const selected = get();
+      return all.every((value) => selected.has(value)) ? [] : Array.from(selected);
+    },
+    set: (values) => set(new Set(values.length === 0 ? all : (values as K[]))),
+    columnFilter: false,
+  });
+}
 
 interface Props {
   findings: TurboLensComplianceFinding[];
@@ -226,7 +252,7 @@ export default function ComplianceGrid({
   onCreate,
   onExport,
 }: Props) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const { t: tCards } = useTranslation("cards");
   const { t: tCommon } = useTranslation("common");
   const theme = useTheme();
@@ -409,6 +435,12 @@ export default function ComplianceGrid({
       field: "card_name",
       width: 280,
       minWidth: 200,
+      // A card-less (landscape) finding has no card name, yet its cell reads
+      // "Landscape": the filter has to see that text too.
+      filterValueGetter: (p) =>
+        p.data?.card_name && p.data.card_id
+          ? p.data.card_name
+          : tCards("compliance.grid.landscape"),
       cellClassRules: {
         "compliance-grid--group-start": (p) =>
           groupMode === "by_card" && isFirstOfCardGroup(p.data),
@@ -461,6 +493,10 @@ export default function ComplianceGrid({
       headerName: t("compliance_filter_severity"),
       field: "severity",
       width: 120,
+      // The label is the column's text (filter, Show matching); the order is
+      // the severity's rank, not its name.
+      valueFormatter: (p) => (p.value ? t(`compliance_severity_${p.value}`) : ""),
+      comparator: (a: string, b: string) => (SEVERITY_RANK[a] ?? 99) - (SEVERITY_RANK[b] ?? 99),
       cellRenderer: (p: ICellRendererParams<TurboLensComplianceFinding, string>) =>
         p.value ? (
           <Chip
@@ -474,6 +510,7 @@ export default function ComplianceGrid({
       headerName: t("compliance_filter_status"),
       field: "status",
       width: 170,
+      valueFormatter: (p) => (p.value ? t(`compliance_status_${p.value}`) : ""),
       cellRenderer: (p: ICellRendererParams<TurboLensComplianceFinding, string>) =>
         p.value ? (
           <Chip
@@ -505,6 +542,7 @@ export default function ComplianceGrid({
       headerName: tCards("compliance.grid.col.lifecycle"),
       field: "decision",
       width: 160,
+      valueFormatter: (p) => (p.value ? t(`compliance_decision_${p.value}`) : ""),
       cellRenderer: (p: ICellRendererParams<TurboLensComplianceFinding, string>) =>
         p.value ? (
           <Tooltip title={p.data?.review_note || ""}>
@@ -629,13 +667,13 @@ export default function ComplianceGrid({
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnDefs.map((c) => ({
+          displayColumns(columnDefs, { locale: i18n.language }).map((c) => ({
             ...c,
             hide: c.field ? !visibleColumns.has(c.field) : false,
           })),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section: only the columns actually
@@ -652,10 +690,9 @@ export default function ComplianceGrid({
   }, [visibleColumnDefs, tCards]);
 
   // Match the Inventory grid's defaults so the GRC table feels the same:
-  // sortable + filterable + resizable on every column. Per-column filter
-  // overrides below for Chip-rendered columns (severity / status /
-  // decision / ai) use a 'set' filter type so the user picks from valid
-  // values rather than typing free-form text.
+  // sortable + filterable + resizable on every column. The chip columns
+  // (severity / status / decision) filter as text on the label they show,
+  // through `displayColumns`.
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: true,
@@ -670,35 +707,31 @@ export default function ComplianceGrid({
   // delete-action column handles its own clicks and offers nothing to filter.
   // "Show matching" also selects the value in the filter sidebar. The filter
   // state is owned by the parent and Set-shaped, so the bindings adapt both
-  // ways through `onFiltersChange`.
+  // ways through `onFiltersChange`. Every binding is facet-only
+  // (`columnFilter: false`): the severity / status / decision cells render the
+  // *translated* label, so an equals filter on that text would be stranded by
+  // a locale switch, while the facet keys on the raw value and the parent
+  // filters the findings by it. "No filter" on a facet is every value
+  // selected, not none (`allSelectedFacetBinding`).
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
   const facetBindings = useMemo(
     () => ({
-      severity: arrayFacetBinding<TurboLensComplianceFinding>({
-        get: () => Array.from(filtersRef.current.severities),
-        set: (v) =>
-          onFiltersChange({
-            ...filtersRef.current,
-            severities: new Set(v as TurboLensComplianceFinding["severity"][]),
-          }),
-      }),
-      status: arrayFacetBinding<TurboLensComplianceFinding>({
-        get: () => Array.from(filtersRef.current.statuses),
-        set: (v) =>
-          onFiltersChange({
-            ...filtersRef.current,
-            statuses: new Set(v as ComplianceStatus[]),
-          }),
-      }),
-      decision: arrayFacetBinding<TurboLensComplianceFinding>({
-        get: () => Array.from(filtersRef.current.decisions),
-        set: (v) =>
-          onFiltersChange({
-            ...filtersRef.current,
-            decisions: new Set(v as ComplianceDecision[]),
-          }),
-      }),
+      severity: allSelectedFacetBinding(
+        SEVERITIES,
+        () => filtersRef.current.severities,
+        (severities) => onFiltersChange({ ...filtersRef.current, severities }),
+      ),
+      status: allSelectedFacetBinding(
+        STATUSES,
+        () => filtersRef.current.statuses,
+        (statuses) => onFiltersChange({ ...filtersRef.current, statuses }),
+      ),
+      decision: allSelectedFacetBinding(
+        LIFECYCLE_STATES,
+        () => filtersRef.current.decisions,
+        (decisions) => onFiltersChange({ ...filtersRef.current, decisions }),
+      ),
     }),
     [onFiltersChange],
   );

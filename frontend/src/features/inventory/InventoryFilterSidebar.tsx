@@ -58,6 +58,7 @@ import {
 import { compactPath } from "./queryPath";
 import { relationSideLabel, type RelationColumnSide } from "./relationColumns";
 import { setProblem, startTypes } from "./querySet";
+import { storableFilterModel } from "./filterModelDisplay";
 import type {
   ActiveQuery,
   CardQuerySet,
@@ -894,10 +895,8 @@ export default function InventoryFilterSidebar({
     const layout = {
       columns: [...Array.from(selectedColumns), ...viaColumns],
       column_state: cleaned.columnState ?? null,
-      column_filter_model:
-        cleaned.filterModel && Object.keys(cleaned.filterModel).length > 0
-          ? cleaned.filterModel
-          : null,
+      // A model left holding only the display-text marker stores as none.
+      column_filter_model: storableFilterModel(cleaned.filterModel),
     };
     if (editingBookmark && isQueryView(editingBookmark)) {
       // A query view's query is edited in the path strip (the page saves

@@ -48,6 +48,12 @@ export const STATUS_RANK: Record<EolStatusKey, number> = {
   supported: 0,
 };
 
+/** Sort two statuses from healthy to end of life; an unknown key sorts first. */
+export function compareEolStatuses(a: unknown, b: unknown): number {
+  const rank = (status: unknown) => STATUS_RANK[status as EolStatusKey] ?? -1;
+  return rank(a) - rank(b);
+}
+
 /** The worst of the statuses; a product with no cycle is unknown. */
 export function worstStatus(statuses: EolStatusKey[]): EolStatusKey {
   let worst: EolStatusKey = "unknown";

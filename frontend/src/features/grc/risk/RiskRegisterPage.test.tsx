@@ -108,6 +108,7 @@ vi.mock("@/components/StakeholderHoverCard", () => ({
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { CARD_TYPES, USERS } from "@/test/fixtures/metamodel";
 import { renderWithProviders, userWith } from "@/test/render";
@@ -517,7 +518,15 @@ describe("RiskRegisterPage — column definitions", () => {
     expect(gridStub.colDef("source_type").cellRenderer({ value: null })).toBeNull();
 
     expect(cell("created_via", { value: "mcp" }).getByText("MCP")).toBeInTheDocument();
-    expect(cell("created_via", { value: "web" }).queryByText(/./)).toBeNull();
+    // The web UI is not a marked channel: no chip, but the cell shows the
+    // text the column filters on.
+    const web = render(<div>{gridStub.colDef("created_via").cellRenderer({ value: "web" })}</div>);
+    expect(within(web.container).getByText("Web UI")).toBeInTheDocument();
+    expect(web.container.querySelector("[data-origin]")).toBeNull();
+    expect(cell("created_via", { value: null }).queryByText(/./)).toBeNull();
+    // The label the renderer is handed is the formatter's text, blank for no origin.
+    expect(cell("created_via", { value: "api" }).getByText(tc("origin.api"))).toBeInTheDocument();
+    expect(cell("created_via", { value: "" }).queryByText(/./)).toBeNull();
 
     expect(cell("initial_level", { value: "critical" }).getByText(t("risks.level.critical"))).toBeInTheDocument();
     expect(gridStub.colDef("initial_level").cellRenderer({ value: null })).toBeNull();
@@ -540,6 +549,156 @@ describe("RiskRegisterPage — column definitions", () => {
       .map((el) => el.textContent);
     expect(chips).toEqual(["CRM", "ERP", "Postgres"]);
     expect(cell("cards", { data: RISKS[1] }).getByText("—")).toBeInTheDocument();
+  });
+});
+
+describe("RiskRegisterPage — display text (#1470)", () => {
+  // Every fixture risk predates channel tracking: sample a web and an MCP one.
+  const ORIGIN_ROWS = [
+    { ...RISKS[0], id: "r-web", created_via: "web" },
+    { ...RISKS[1], id: "r-mcp", created_via: "mcp" },
+  ];
+  const LABEL_COLUMNS = [
+    ["category", "risks.category.security"],
+    ["source_type", "risks.source.manual"],
+    ["created_via", "common:origin.web"],
+    ["initial_level", "risks.level.critical"],
+    ["residual_level", null],
+    ["status", "risks.status.identified"],
+  ] as const;
+
+  it("filters every column on the text its cell shows", async () => {
+    renderPage();
+    await waitForRows();
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), { extraRows: ORIGIN_ROWS });
+  });
+
+  it.each(LABEL_COLUMNS)(
+    "filters %s as text on its label, never through an Enterprise filter",
+    async (id, labelKey) => {
+      renderPage();
+      await waitForRows();
+      const col = gridStub.colDef(id);
+      expect(col.filter).toBeUndefined();
+      const row = ORIGIN_ROWS[0];
+      // A blank residual level filters as blank (its cell shows a dash).
+      const label =
+        labelKey === null
+          ? null
+          : labelKey.startsWith("common:")
+            ? tc(labelKey.slice("common:".length))
+            : t(labelKey);
+      expect(col.filterValueGetter({ data: row })).toBe(label);
+      expect(label).not.toBe("");
+    },
+  );
+
+  it("reads the residual and origin labels of a row that has them", async () => {
+    renderPage();
+    await waitForRows();
+    expect(gridStub.colDef("residual_level").filterValueGetter({ data: RISKS[1] })).toBe(
+      t("risks.level.low"),
+    );
+    expect(gridStub.colDef("created_via").filterValueGetter({ data: ORIGIN_ROWS[1] })).toBe(
+      tc("origin.mcp"),
+    );
+    expect(gridStub.colDef("created_via").filterValueGetter({ data: RISKS[0] })).toBeUndefined();
+  });
+
+  it("keeps sorting the levels by severity, not by their labels", async () => {
+    renderPage();
+    await waitForRows();
+    // "Critical" < "Low" alphabetically too; "Medium" > "High" is the rank only.
+    expect(gridStub.colDef("initial_level").comparator("medium", "high")).toBe(1);
+    expect(gridStub.colDef("initial_level").comparator("high", "medium")).toBe(-1);
+    expect(gridStub.colDef("residual_level").comparator("medium", "high")).toBe(1);
+    expect(gridStub.colDef("residual_level").comparator(null, null)).toBe(0);
+  });
+});
+
+describe("RiskRegisterPage — Show matching", () => {
+  /** Right-click one cell, as AG Grid reports it, and pick a menu item. */
+  async function pickFromCellMenu(
+    user: ReturnType<typeof renderPage>["user"],
+    colId: string,
+    row: Risk,
+    item: string,
+  ) {
+    const props = gridStub.lastProps();
+    const def = { ...props.defaultColDef, ...gridStub.colDef(colId) };
+    const column = { getColId: () => colId, getColDef: () => def };
+    await act(async () => {
+      props.onCellContextMenu({ column, node: { data: row }, event: { clientX: 10, clientY: 10 } });
+    });
+    const menu = await screen.findByRole("menu");
+    await user.click(within(menu).getByText(item));
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+  }
+
+  it.each([
+    ["category", "category=security"],
+    ["status", "status=identified"],
+    ["source_type", "source_type=manual"],
+  ])(
+    "narrows by the %s facet alone: its cell shows a translated label, so no column filter",
+    async (colId, param) => {
+      const { user } = renderPage();
+      await waitForRows();
+      await pickFromCellMenu(user, colId, RISKS[0], tc("grid.showMatching"));
+      await waitFor(() =>
+        expect(listCalls().at(-1)!.path).toBe(`/risks?page=1&page_size=1000&${param}`),
+      );
+      await waitFor(() => expect(metricCalls().at(-1)!.path).toBe(`/risks/metrics?${param}`));
+      expect(gridStub.api().getFilterModel()).toEqual({});
+    },
+  );
+
+  it("clears a facet-only Show matching from the same menu", async () => {
+    const { user } = renderPage();
+    await waitForRows();
+    await pickFromCellMenu(user, "status", RISKS[0], tc("grid.showMatching"));
+    await waitFor(() =>
+      expect(listCalls().at(-1)!.path).toBe("/risks?page=1&page_size=1000&status=identified"),
+    );
+    await pickFromCellMenu(user, "status", RISKS[0], tc("grid.clearFilter"));
+    await waitFor(() => expect(listCalls().at(-1)!.path).toBe("/risks?page=1&page_size=1000"));
+    expect(gridStub.api().getFilterModel()).toEqual({});
+  });
+
+  it("mirrors an owner into the facet and a name filter: a name is not translated", async () => {
+    const { user } = renderPage();
+    await waitForRows();
+    await pickFromCellMenu(user, "owner_name", RISKS[0], tc("grid.showMatching"));
+    await waitFor(() =>
+      expect(listCalls().at(-1)!.path).toBe(
+        `/risks?page=1&page_size=1000&owner_id=${USERS[1].id}`,
+      ),
+    );
+    expect(gridStub.api().getFilterModel()).toEqual({
+      owner_name: { filterType: "text", type: "equals", filter: USERS[1].display_name },
+    });
+  });
+});
+
+describe("RiskRegisterPage — sort collation", () => {
+  it("sorts names in the UI language, re-collating when the language changes", async () => {
+    renderPage();
+    await waitForRows();
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      expect(gridStub.colDef("owner_name").comparator("Åse", "Zed")).toBe(1);
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      expect(gridStub.colDef("owner_name").comparator("Åse", "Zed")).toBe(-1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
   });
 });
 

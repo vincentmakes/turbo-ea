@@ -5,11 +5,25 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.226.1] - 2026-12-01
+## [2.227.0] - 2026-12-01
+
+### Added
+- UI SDK 1.43 for extensions: an extension's grid can filter and sort on the text its cells show, with the same helper the built-in grids use; a custom field type can say how its value reads as text, which the Inventory grid then filters, sorts and exports; and the cell menu's actions receive the cell's stored value as well as the text shown.
 
 ### Changed
 - Upgraded the bundled DrawIO editor from v32.6.9 to v32.7.10.
 - Upgraded `bpmn-js` from 18.31.1 to 18.33.1.
+- **Show matching** on a column backed by a left-panel filter now selects the value in the panel only, without also adding a column filter, so the filter survives a change of language and a saved view works for colleagues in any language: in the Inventory (card type, subtype, lifecycle, approval status, data quality, a single-select or Yes/No field), the Risk Register (category, status, source), Compliance (severity, status, decision), Users (status, sign-in method) and an initiative's risks (status).
+- The Inventory's **Created via** / **Modified via** columns, and the Risk Register's origin column, now read "Web UI" for a change made in the web interface, instead of an empty cell.
+- The Inventory's Data quality and percentage columns now filter as numbers, on the figure shown, so "greater than 80" works.
+- The Inventory's Lifecycle column sorts in phase order (Plan to End of Life), and severities sort by rank (Compliance severity, custom end-of-life product status), instead of alphabetically.
+
+### Fixed
+- A column filter now matches the text shown in the cell, in every grid ([#1470](https://github.com/vincentmakes/turbo-ea/issues/1470)): in the Inventory, Type, Subtype, Lifecycle, select and Yes/No fields, Created by / Modified by and Created via / Modified via; the Role, Auth and Status columns of Users; Compliance severity, status and decision; and the Security & admin log. In the Risk Register and the audit log's Changes tab, eight column filters that failed to open now work.
+- Sorting those columns follows the text shown, not stored codes or ids (#1470).
+- **Show matching** and **Filter out** in the cell menu filter on the text shown (#1470).
+- Saved views and remembered column filters from earlier versions keep working: filters saved with stored codes are read as the labels they stand for (#1470).
+- In Compliance, **Clear filter** in a cell's menu no longer hides every finding: it selects every severity, status or decision again, as the filter panel's own clear does.
 
 ### Security
 - The routing library (React Router) is updated to 8.5.3, which fixes three advisories (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj, GHSA-mjj8-rxh9-q8f5). They affect its server-rendering modes, which Turbo EA does not use, so no installation was exposed; the normal upgrade is enough.

@@ -1,11 +1,68 @@
 import { describe, it, expect } from "vitest";
-import { modelsEqual, pruneAction, type MirrorEntry } from "./facetColumnSync";
+import {
+  arrayFacetBinding,
+  modelsEqual,
+  nonBlankFacetValue,
+  pruneAction,
+  type MirrorEntry,
+} from "./facetColumnSync";
+import type { CellMenuContext } from "./useCellContextMenu";
 
 const MODEL = { filterType: "text", type: "equals", filter: "BROKEN" };
 const entry = (over: Partial<MirrorEntry> = {}): MirrorEntry => ({
   facetValue: "BROKEN",
   model: { ...MODEL },
   ...over,
+});
+
+const ctx = (over: Partial<CellMenuContext<unknown>>): CellMenuContext<unknown> => ({
+  colId: "status",
+  data: {},
+  displayValue: "Needs repair",
+  filterValue: "Needs repair",
+  rawValue: "BROKEN",
+  filterKind: "text",
+  ...over,
+});
+
+describe("nonBlankFacetValue", () => {
+  it("is the raw cell value, never the label the filter reads", () => {
+    expect(nonBlankFacetValue(ctx({}))).toBe("BROKEN");
+  });
+
+  it("turns a non-string raw value into its text", () => {
+    expect(nonBlankFacetValue(ctx({ rawValue: false }))).toBe("false");
+    expect(nonBlankFacetValue(ctx({ rawValue: 0 }))).toBe("0");
+  });
+
+  it("is null for a blank cell, whatever the filter text says", () => {
+    expect(nonBlankFacetValue(ctx({ rawValue: null }))).toBeNull();
+    expect(nonBlankFacetValue(ctx({ rawValue: undefined }))).toBeNull();
+    expect(nonBlankFacetValue(ctx({ rawValue: "" }))).toBeNull();
+  });
+});
+
+describe("arrayFacetBinding", () => {
+  it("defaults the facet value to the raw cell value", () => {
+    const binding = arrayFacetBinding<unknown>({ get: () => ["A"], set: () => {} });
+    expect(binding.toFacetValue(ctx({}))).toBe("BROKEN");
+    expect(binding.getValues()).toEqual(["A"]);
+    expect(binding.columnFilter).toBeUndefined();
+  });
+
+  it("uses the page's own facet value and its column-filter choice", () => {
+    const seen: string[][] = [];
+    const binding = arrayFacetBinding<unknown>({
+      get: () => [],
+      set: (values) => seen.push(values),
+      toFacetValue: () => "mine",
+      columnFilter: false,
+    });
+    expect(binding.toFacetValue(ctx({}))).toBe("mine");
+    expect(binding.columnFilter).toBe(false);
+    binding.setValues(["x"], ctx({}));
+    expect(seen).toEqual([["x"]]);
+  });
 });
 
 describe("modelsEqual", () => {

@@ -32,7 +32,6 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { alpha, useTheme, darken, lighten, type Theme } from "@mui/material/styles";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import OriginChip from "@/components/OriginChip";
 import LifecycleBadge, { getCurrentPhase } from "@/components/LifecycleBadge";
 import ArchiveDeleteDialog from "@/features/cards/ArchiveDeleteDialog";
 import BulkRestoreDialog from "@/features/cards/BulkRestoreDialog";
@@ -127,6 +126,22 @@ import {
   type RelationColumnSide,
 } from "./relationColumns";
 import ExtFieldCell from "./ExtFieldCell";
+import {
+  extensionFieldHasText,
+  extensionFieldText,
+  useExtensionFieldTypes,
+} from "@/lib/extensionHost";
+import { displayColumns } from "@/components/grid/displayColumns";
+import {
+  buildInventoryFilterVocabulary,
+  isPartOfFilterModel,
+  markDisplayFilterModel,
+  readStoredFilterModel,
+  storableFilterModel,
+  translateStoredFilterModel,
+} from "./filterModelDisplay";
+import OriginCell from "@/components/OriginCell";
+import { compareLifecyclePhases } from "@/lib/lifecyclePhases";
 import LinkifiedText from "@/components/LinkifiedText";
 import MuiLink from "@mui/material/Link";
 import { isLinkableHref } from "@/lib/linkify";
@@ -136,17 +151,28 @@ import { PercentBar, percentValue } from "@/components/PercentBar";
  * A `percentage` attribute column: the same bar card detail draws, and the
  * export carries the caption it is labelled with. Shared by the single-type
  * and common-fields branches below so the two cannot drift.
+ *
+ * It filters as a NUMBER, on the figure the caption shows: "equals 33" finds
+ * the cell reading 33%, and greater / less than work. (A text filter over the
+ * stored value could not match a rounded caption.)
  */
-const percentageColumnDef = {
-  valueFormatter: (p: { value?: unknown }) =>
-    p.value === null || p.value === undefined || p.value === ""
-      ? ""
-      : `${percentValue(Number(p.value))}%`,
-  cellRenderer: (p: { value: unknown }) =>
-    p.value === null || p.value === undefined || p.value === "" ? null : (
-      <PercentBar value={Number(p.value)} width={72} height={6} />
-    ),
-} as const;
+export function percentageColumn(fieldKey: string) {
+  return {
+    filter: "agNumberColumnFilter" as const,
+    filterValueGetter: (p: { data?: Card }) => {
+      const raw = (p.data?.attributes || {})[fieldKey];
+      return raw === null || raw === undefined || raw === "" ? null : percentValue(Number(raw));
+    },
+    valueFormatter: (p: { value?: unknown }) =>
+      p.value === null || p.value === undefined || p.value === ""
+        ? ""
+        : `${percentValue(Number(p.value))}%`,
+    cellRenderer: (p: { value: unknown }) =>
+      p.value === null || p.value === undefined || p.value === "" ? null : (
+        <PercentBar value={Number(p.value)} width={72} height={6} />
+      ),
+  };
+}
 
 /**
  * A free-text column (`description`, a `text` / `multiline_text` attribute)
@@ -186,6 +212,32 @@ const urlCell = {
   },
 } as const;
 const isFreeTextField = (type: string) => type === "text" || type === "multiline_text";
+
+/**
+ * The text an `ext.*` attribute cell stands for: the extension's own
+ * `fieldTypes[].text` (UI SDK 1.43) — or, when that throws or returns no
+ * string, the stored value as `ExtFieldCell` prints it without the extension.
+ */
+function extColumnText(field: FieldDef, value: unknown): string {
+  const text = extensionFieldText(field, value);
+  if (text !== null) return text;
+  return value === null || value === undefined ? "" : String(value);
+}
+
+/**
+ * The `valueFormatter` of an `ext.*` attribute column — only when its field
+ * type supplies `text`. As the formatter it is what the column's filter, sort
+ * and Excel export read (`displayColumns`); without `text` the column keeps no
+ * formatter, so it filters, sorts and exports its stored value with AG Grid's
+ * own inferred filter, exactly as before `text` existed.
+ */
+function extColumnFormatter(field: FieldDef): {
+  valueFormatter?: (p: { value?: unknown }) => string;
+} {
+  return extensionFieldHasText(field)
+    ? { valueFormatter: (p: { value?: unknown }) => extColumnText(field, p.value) }
+    : {};
+}
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { readableCardTypes } from "@/hooks/useReadableCardTypes";
 import { canCreateAnyCardType, hasTypePermission } from "@/components/RequirePermission";
@@ -800,24 +852,41 @@ export function currentFieldValue(card: Card, field: string): unknown {
 }
 
 /**
+ * The label one value of a multi-valued attribute cell shows as: the column's
+ * `valueFormatter` run on a one-value array. Null when the column has no
+ * formatter function or it gives no text. Exported for tests.
+ */
+export function oneValueLabel(formatter: unknown, key: unknown): string | null {
+  if (typeof formatter !== "function") return null;
+  const label: unknown = formatter({ value: [key] });
+  return typeof label === "string" && label !== "" ? label : null;
+}
+
+/**
  * Split a multi-valued cell into its values for the context menu's per-value
  * filter stage. Separators follow what each column's valueGetter/formatter
  * joins with: tags and multi-select attributes use ", ", relation,
  * stakeholder and matched-cards columns use "; " (a matched-cards cell cut at
- * its first hundred names ends in a "…" value, which names no card). Multi-select attribute cells display option
- * labels but filter on raw keys, so labels come from the display text and
- * filters from the raw array value. Exported for tests.
+ * its first hundred names ends in a "…" value, which names no card). A
+ * multi-select attribute cell is told apart by its raw value (an array of
+ * option keys); its filter reads the labels it shows, like every column that
+ * goes through `displayColumns`, so each value's filter IS its label. Each
+ * label comes from its own key through `labelOf` (the page asks the column's
+ * own formatter for that one key) — never from splitting the joined cell
+ * text, since an option label may itself contain ", " ("Yes, partially").
+ * A key `labelOf` has no label for stands for itself.
+ * Exported for tests.
  */
 export function splitInventoryCellValues(
   ctx: CellMenuContext<InventoryRow>,
+  labelOf?: (colId: string, key: unknown) => string | null,
 ): CellSplitValue[] | null {
   if (ctx.colId.startsWith("attr_")) {
-    if (!Array.isArray(ctx.filterValue)) return null;
-    const labels = ctx.displayValue ? ctx.displayValue.split(", ") : [];
-    return ctx.filterValue.map((key, i) => ({
-      label: labels[i] ?? String(key),
-      filter: String(key),
-    }));
+    if (!Array.isArray(ctx.rawValue)) return null;
+    return ctx.rawValue.map((key) => {
+      const label = labelOf?.(ctx.colId, key) ?? String(key);
+      return { label, filter: label };
+    });
   }
   const sep =
     ctx.colId === "core_tags"
@@ -849,6 +918,17 @@ export function splitInventoryCellValues(
  *    the facet is the band containing it, so the facet can mirror the cell
  *    while an equals filter on "85" could not.
  *
+ * Two rules every binding here follows:
+ *
+ *  - the facet value is derived from `ctx.rawValue` (a key), never from
+ *    `ctx.filterValue`: a column's filter reads the LABEL it shows;
+ *
+ *  - every binding is `columnFilter: false`. A mirrored column filter would
+ *    now be an equals on that translated label, and a column filter is saved
+ *    into views that other people open in their own language — the label
+ *    would match nothing for them. The facet holds the key, so it travels.
+ *    (The audit and security logs are facet-only for the same reason.)
+ *
  * Exported for tests.
  */
 export function buildInventoryFacetBindings(
@@ -860,13 +940,13 @@ export function buildInventoryFacetBindings(
     Array.isArray(v) ? v : v ? [v] : [];
   /** A raw cell value → facet value, treating blanks as the sidebar's "(empty)". */
   const orEmpty = (ctx: CellMenuContext<InventoryRow>): string =>
-    ctx.filterValue === null || ctx.filterValue === undefined || ctx.filterValue === ""
+    ctx.rawValue === null || ctx.rawValue === undefined || ctx.rawValue === ""
       ? EMPTY_VALUE
-      : String(ctx.filterValue);
+      : String(ctx.rawValue);
   const nonBlank = (ctx: CellMenuContext<InventoryRow>): string | null =>
-    ctx.filterValue === null || ctx.filterValue === undefined || ctx.filterValue === ""
+    ctx.rawValue === null || ctx.rawValue === undefined || ctx.rawValue === ""
       ? null
-      : String(ctx.filterValue);
+      : String(ctx.rawValue);
 
   const bindings: Record<string, FacetBinding<InventoryRow>> = {
     core_type: {
@@ -892,11 +972,13 @@ export function buildInventoryFacetBindings(
         }),
     },
     core_subtype: {
+      columnFilter: false,
       toFacetValue: orEmpty,
       getValues: () => filtersRef.current.subtypes,
       setValues: (values) => setFilters((prev) => ({ ...prev, subtypes: values })),
     },
     core_lifecycle: {
+      columnFilter: false,
       toFacetValue: orEmpty,
       getValues: () => filtersRef.current.lifecyclePhases,
       setValues: (values) => setFilters((prev) => ({ ...prev, lifecyclePhases: values })),
@@ -904,17 +986,17 @@ export function buildInventoryFacetBindings(
     core_approval_status: {
       // The Approval Status facet has no "(empty)" option — a blank cell
       // falls back to a plain blank column filter.
+      columnFilter: false,
       toFacetValue: nonBlank,
       getValues: () => filtersRef.current.approvalStatuses,
       setValues: (values) => setFilters((prev) => ({ ...prev, approvalStatuses: values })),
     },
     core_data_quality: {
-      // Facet-only. `filterKind` for this column resolves to "text", so a
-      // mirrored equals filter would narrow the grid to the one exact score
-      // while the facet header says "Complete (≥80%)".
+      // Facet-only: a mirrored equals filter would narrow the grid to the one
+      // exact score while the facet header says "Complete (≥80%)".
       columnFilter: false,
       toFacetValue: (ctx) => {
-        const score = Number(ctx.filterValue);
+        const score = Number(ctx.rawValue);
         return Number.isNaN(score) ? null : bandOf(score);
       },
       getValues: () => filtersRef.current.dataQualityBands,
@@ -934,6 +1016,7 @@ export function buildInventoryFacetBindings(
       const colId = `attr_${field.key}`;
       const isBoolean = field.type === "boolean";
       bindings[colId] = {
+        columnFilter: false,
         toFacetValue: isBoolean ? nonBlank : orEmpty,
         getValues: () => asArray(filtersRef.current.attributes[field.key]),
         setValues: (values) =>
@@ -1057,7 +1140,7 @@ export default function InventoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { formatDate, formatDateTime } = useDateFormat();
   // Text for the Created via / Modified via columns (filtering, export); the
-  // cell itself renders `OriginChip`, which shows nothing for the web UI.
+  // cell renders `OriginCell`: a chip for a marked channel, this text otherwise.
   const originLabel = useCallback(
     (value?: string | null) => (value ? t(`common:origin.${value}`) : ""),
     [t],
@@ -1549,13 +1632,46 @@ export default function InventoryPage() {
   // onFilterChanged wiping the model when a not-yet-present column is dropped;
   // `filterNonce` forces a re-apply when a view is applied without a columnDefs
   // change.
+  // The persisted model as loaded: without the display-text marker, and
+  // whether it carried one (see filterModelDisplay).
+  const [initialStoredFilter] = useState(() =>
+    readStoredFilterModel(savedPrefsRef.current?.columnFilterModel),
+  );
+  // In memory — this state, its ref and everything handed to AG Grid — a
+  // model never carries the marker.
   const [columnFilterModel, setColumnFilterModel] = useState<Record<string, unknown>>(
-    () => savedPrefsRef.current?.columnFilterModel ?? {},
+    () => initialStoredFilter.model ?? {},
   );
   const columnFilterModelRef = useRef(columnFilterModel);
   columnFilterModelRef.current = columnFilterModel;
   const applyingFilterRef = useRef(false);
   const [filterNonce, setFilterNonce] = useState(0);
+  // True while the model on the grid is still a LEGACY stored one — loaded
+  // from the browser's preferences or applied from a saved view (or a query
+  // draft's Cancel) WITHOUT the display-text marker — and nobody has edited a
+  // column filter since. Only such a model may hold the raw keys and ids older
+  // versions filtered on, so only such a model is translated to labels (see
+  // the effect ahead of the restore effect below, and filterModelDisplay).
+  // False once the model is display text: a stored model that carried the
+  // marker, or one the user edited. Such a model is stored WITH the marker
+  // (`storedColumnFilterModel`), so it is never translated on a later load.
+  // `filterIsDisplayText` mirrors it as state for what renders from it.
+  const filterModelIsStoredRef = useRef(!initialStoredFilter.isDisplayText);
+  const [filterIsDisplayText, setFilterIsDisplayText] = useState(
+    initialStoredFilter.isDisplayText,
+  );
+  const setFilterModelIsStored = useCallback((stored: boolean) => {
+    filterModelIsStoredRef.current = stored;
+    setFilterIsDisplayText(!stored);
+  }, []);
+  // The model in the form it is stored in (prefs, a saved view): marked when
+  // it is display text, bare while it is a legacy model still being
+  // translated — so an entry on a column that has not loaded yet can still be
+  // translated on a later load (translation is idempotent on labels).
+  const storedColumnFilterModel = useMemo(
+    () => (filterIsDisplayText ? markDisplayFilterModel(columnFilterModel) : columnFilterModel),
+    [filterIsDisplayText, columnFilterModel],
+  );
 
   // Set below, once useFacetColumnSync exists — applyColumnFilters is defined
   // before it and only needs to *call* the reset.
@@ -1564,16 +1680,24 @@ export default function InventoryPage() {
   // Apply a filter model (or clear with null). Used by the toolbar Clear button,
   // the sidebar "Clear all", and applying a saved view. Updates state/ref and
   // bumps the nonce; the restore effect performs the actual setFilterModel.
-  const applyColumnFilters = useCallback((model: Record<string, unknown> | null) => {
-    const next = model ?? {};
-    // Every model here is authored wholesale (view apply / clear-all), so no
-    // menu-created mirror survives it. Dropping the provenance first stops the
-    // facet-prune from racing the apply and deleting the incoming model.
-    resetFacetRegistryRef.current();
-    columnFilterModelRef.current = next;
-    setColumnFilterModel(next);
-    setFilterNonce((n) => n + 1);
-  }, []);
+  // The model arrives in its stored form: a marked one is display text and is
+  // never translated; the marker itself stays out of memory and the grid. A
+  // null / empty model counts as stored (there is nothing to translate).
+  const applyColumnFilters = useCallback(
+    (model: Record<string, unknown> | null) => {
+      const read = readStoredFilterModel(model);
+      const next = read.model ?? {};
+      // Every model here is authored wholesale (view apply / clear-all), so no
+      // menu-created mirror survives it. Dropping the provenance first stops
+      // the facet-prune from racing the apply and deleting the incoming model.
+      resetFacetRegistryRef.current();
+      setFilterModelIsStored(!read.isDisplayText);
+      columnFilterModelRef.current = next;
+      setColumnFilterModel(next);
+      setFilterNonce((n) => n + 1);
+    },
+    [setFilterModelIsStored],
+  );
 
   // A step that leaves `viaKeys` (its pill switched off, its view left, a
   // query edit that dropped or re-typed it) takes its column's filter, sort,
@@ -2078,7 +2202,7 @@ export default function InventoryPage() {
       columnState,
       columnOrder,
       frozenColumns,
-      columnFilterModel,
+      columnFilterModel: storedColumnFilterModel,
       sortModel,
       coreTagsMerged: true,
       groupBy,
@@ -2096,7 +2220,7 @@ export default function InventoryPage() {
     columnState,
     columnOrder,
     frozenColumns,
-    columnFilterModel,
+    storedColumnFilterModel,
     groupBy,
     groupTree,
     groupTreeLevel,
@@ -2368,9 +2492,14 @@ export default function InventoryPage() {
       if (clearFilters) {
         // The grid shows exactly what the chain matches: every facet, the
         // selected type and every column filter go (Cancel puts them back).
+        // The model in its STORED form, so Cancel restores it with the
+        // right flag: a filter the user typed comes back as display text
+        // and is not translated.
         draftRestoreRef.current = {
           filters: filtersRef.current,
-          columnFilterModel: columnFilterModelRef.current,
+          columnFilterModel: filterModelIsStoredRef.current
+            ? columnFilterModelRef.current
+            : markDisplayFilterModel(columnFilterModelRef.current),
         };
         setFilters(emptyFilters());
         applyColumnFilters({});
@@ -2460,10 +2589,8 @@ export default function InventoryPage() {
       if (stored && (storedColumns.via.length > 0 || nextVia.length > 0)) {
         body.columns = [...storedColumns.columns, ...nextVia];
         const layout = stripViaLayout(stored.column_filter_model, stored.column_state, nextKeys);
-        body.column_filter_model =
-          layout.filterModel && Object.keys(layout.filterModel).length > 0
-            ? layout.filterModel
-            : null;
+        // A model left holding only the display-text marker stores as none.
+        body.column_filter_model = storableFilterModel(layout.filterModel);
         body.column_state = layout.columnState ?? null;
       }
       const saved = await api.patch<Bookmark>(`/bookmarks/${viewId}`, body);
@@ -2955,10 +3082,21 @@ export default function InventoryPage() {
     [relationSides, relatedRefsOnSide, types, i18n.language, viaMatches, activeViaNodes],
   );
 
+  // One value of a multi-valued attribute cell as the cell shows it: the
+  // column's own formatter run on a one-value array (the multi-select
+  // formatter joins option labels, so one key yields exactly its label).
+  const splitCellValues = useCallback(
+    (ctx: CellMenuContext<InventoryRow>) =>
+      splitInventoryCellValues(ctx, (colId, key) =>
+        oneValueLabel(gridRef.current?.api?.getColumn(colId)?.getColDef().valueFormatter, key),
+      ),
+    [],
+  );
+
   const cellMenu = useCellContextMenu<InventoryRow>(gridRef, {
     disabled: () => gridEditMode,
     suppressForRow: (data) => !!data?.__group,
-    splitValues: splitInventoryCellValues,
+    splitValues: splitCellValues,
     facetSync: facetSync.cellMenu,
     pickAction: {
       icon: "visibility",
@@ -3222,8 +3360,15 @@ export default function InventoryPage() {
     // column filters (see useRowGrouping).
     grouping.handleFilterChanged();
     if (applyingFilterRef.current) return;
+    // A filter edited by hand or from the cell menu: what is typed from here
+    // on is the text a cell shows, and is never rewritten. (The grid echoing
+    // back part of the stored model — a column it does not hold yet, a filter
+    // cleared — is not an edit.)
+    if (!isPartOfFilterModel(model, columnFilterModelRef.current)) {
+      setFilterModelIsStored(false);
+    }
     setColumnFilterModel(model);
-  }, [grouping.handleFilterChanged]);
+  }, [grouping.handleFilterChanged, setFilterModelIsStored]);
 
   // Keep the item-count pill in sync with the rows AG Grid actually shows.
   // onModelUpdated fires after row data is set and after every filter/sort, so
@@ -3931,6 +4076,10 @@ export default function InventoryPage() {
     });
   }, [activeViaNodes, shownViaKeys, types, relationTypes, typeLabel, t, i18n.language]);
 
+  // The extension field-type registry: an `ext.*` column's formatter depends
+  // on whether its type supplies `text`, and a type can register after the
+  // first render.
+  const extFieldTypes = useExtensionFieldTypes();
   const columnDefs = useMemo<ColDef[]>(() => {
     // ── Display text for "Export current view" ──────────────────────────────
     // That export reads every cell with `getCellValue({ useFormatter: true })`,
@@ -3938,6 +4087,12 @@ export default function InventoryPage() {
     // value — it never consults `cellRenderer`. So every column whose renderer
     // maps a key to a label needs a matching `valueFormatter`, or the workbook
     // gets internal keys and record ids instead of what's on screen (#887).
+    // The same formatter is now ALSO what the header filter, the sort, the
+    // quick filter and the cell menu's "Show matching" read: the defs pass
+    // through `displayColumns` (#1470), which points them all at it. So a
+    // column never gets a label only in its `cellRenderer` — the label goes in
+    // the `valueFormatter` (or a `filterValueGetter` when the filter text is
+    // deliberately more than the cell shows, as for stakeholders).
     //
     // Two rules for these formatters:
     //   1. Read `p.value` ONLY, never `p.data`/`p.node`. `agSelectCellEditor`
@@ -4323,6 +4478,9 @@ export default function InventoryPage() {
         valueGetter: (p: { data?: Card }) => (p.data ? getLifecyclePhase(p.data) : ""),
         valueFormatter: (p: { value?: string }) =>
           p.value ? t(`common:lifecycle.${p.value}`) : "",
+        // A lifecycle is a sequence, so the column sorts in phase order, not
+        // by the phase's name (cards with no phase first).
+        comparator: compareLifecyclePhases,
         cellRenderer: (p: { data: Card }) => {
           const lifecycle = p.data?.lifecycle as
             | Record<string, string>
@@ -4409,6 +4567,12 @@ export default function InventoryPage() {
         headerName: t("columns.dataQuality"),
         width: 130,
         hide: !selectedColumns.has("core_data_quality"),
+        // A number filter on the figure the bar is labelled with: "equals 85"
+        // finds the cell reading 85% whatever the stored float. Named, so the
+        // filter no longer depends on the first row's value being a number.
+        filter: "agNumberColumnFilter",
+        cellDataType: false,
+        filterValueGetter: (p: { data?: Card }) => Math.round(p.data?.data_quality || 0),
         // The export carries the caption the bar is labelled with, not the raw
         // float — same rounding, same "missing reads as 0%".
         valueFormatter: (p: { value?: number }) => `${Math.round(p.value || 0)}%`,
@@ -4552,7 +4716,7 @@ export default function InventoryPage() {
               : {}),
             ...(field.type === "percentage"
               ? {
-                  ...percentageColumnDef,
+                  ...percentageColumn(field.key),
                   cellEditor: "agNumberCellEditor",
                   cellEditorParams: { min: 0, max: 100, precision: 2 },
                 }
@@ -4566,6 +4730,7 @@ export default function InventoryPage() {
             ...(field.type.startsWith("ext.")
               ? {
                   editable: false,
+                  ...extColumnFormatter(field),
                   cellRenderer: (p: { value: unknown }) => (
                     <ExtFieldCell field={field} value={p.value} />
                   ),
@@ -4616,11 +4781,12 @@ export default function InventoryPage() {
             : {}),
           ...(isFreeTextField(field.type) ? linkifiedCell : {}),
           ...(field.type === "url" ? urlCell : {}),
-          ...(field.type === "percentage" ? percentageColumnDef : {}),
+          ...(field.type === "percentage" ? percentageColumn(field.key) : {}),
           ...(field.type === "date" ? dateColumnFilterDef : {}),
           ...(field.type === "boolean" ? boolColumn : {}),
           ...(field.type.startsWith("ext.")
             ? {
+                ...extColumnFormatter(field),
                 cellRenderer: (p: { value: unknown }) => (
                   <ExtFieldCell field={field} value={p.value} />
                 ),
@@ -4744,6 +4910,9 @@ export default function InventoryPage() {
         // names; export/copy (valueFormatter) carries emails only.
         filterValueGetter: (p: { data?: Card }) => {
           const refs = (p.data?.stakeholders || []).filter((s) => s.role === roleKey);
+          // No stakeholder is blank, not "; ": the filter's Blank option
+          // must find the row, and "contains ;" must not.
+          if (refs.length === 0) return "";
           return `${stakeholdersToText(refs)}; ${stakeholdersToEmails(refs)}`;
         },
         valueFormatter: (p: { value?: StakeholderRef[] }) => stakeholdersToEmails(p.value),
@@ -4834,7 +5003,9 @@ export default function InventoryPage() {
         width: 130,
         hide: !selectedColumns.has("meta_created_via"),
         valueFormatter: (p: { value?: string | null }) => originLabel(p.value),
-        cellRenderer: (p: { value?: string | null }) => <OriginChip origin={p.value} />,
+        cellRenderer: (p: { value?: string | null }) => (
+          <OriginCell origin={p.value} label={originLabel(p.value)} />
+        ),
       },
       {
         colId: "meta_updated_via",
@@ -4843,7 +5014,9 @@ export default function InventoryPage() {
         width: 130,
         hide: !selectedColumns.has("meta_updated_via"),
         valueFormatter: (p: { value?: string | null }) => originLabel(p.value),
-        cellRenderer: (p: { value?: string | null }) => <OriginChip origin={p.value} />,
+        cellRenderer: (p: { value?: string | null }) => (
+          <OriginCell origin={p.value} label={originLabel(p.value)} />
+        ),
       }
     );
 
@@ -4853,7 +5026,11 @@ export default function InventoryPage() {
       ? cols
       : cols.filter((c) => c.colId !== LOGO_COLUMN_KEY);
 
-    const ordered = gridColumnOrder.applyOrder(columnFreeze.applyFrozen(applicable));
+    // `displayColumns` innermost: every column's filter, quick filter and sort
+    // read the text its cell shows (see components/grid/displayColumns.ts).
+    const ordered = gridColumnOrder.applyOrder(
+      columnFreeze.applyFrozen(displayColumns(applicable, { locale: i18n.language })),
+    );
 
     // Matched-cards columns sit right after Name, in the order they were
     // switched on. They are placed after the stored order is applied and are
@@ -4889,9 +5066,9 @@ export default function InventoryPage() {
     }));
     const at = ordered.findIndex((c) => colIdOf(c) === "core_name");
     const out = ordered.slice();
-    out.splice(at + 1, 0, ...columnFreeze.applyFrozen(viaCols));
+    out.splice(at + 1, 0, ...columnFreeze.applyFrozen(displayColumns(viaCols)));
     return out;
-  }, [viaColumnInfo, viaMatches, viaLoading, viaFailed, columnFreeze, gridColumnOrder, types, typeConfig, commonFields, gridEditMode, relationSides, relatedRefsOnSide, relationsLoading, selectedType, parentPaths, cardsById, parentNameOf, descendantIndex, filters.showArchived, selectedColumns, userNameMap, t, i18n.language, formatDate, formatDateTime, originLabel, canViewCostsGlobally, canManageStakeholders, canEditLogos, logoColumnAvailable, openLogoMenu, tagGroups, stakeholderRoles, typeLabel, fieldHelp, roleDescription, eolColumnAvailable, eolColumnForced, eolOf, eolLoading, tReports, calculatedKeys, treeActive]);
+  }, [viaColumnInfo, viaMatches, viaLoading, viaFailed, columnFreeze, gridColumnOrder, types, typeConfig, commonFields, gridEditMode, relationSides, relatedRefsOnSide, relationsLoading, selectedType, parentPaths, cardsById, parentNameOf, descendantIndex, filters.showArchived, selectedColumns, userNameMap, t, i18n.language, formatDate, formatDateTime, originLabel, canViewCostsGlobally, canManageStakeholders, canEditLogos, logoColumnAvailable, openLogoMenu, tagGroups, stakeholderRoles, typeLabel, fieldHelp, roleDescription, eolColumnAvailable, eolColumnForced, eolOf, eolLoading, tReports, calculatedKeys, treeActive, extFieldTypes]);
 
   // Feeds the Columns tab's "Column order" section: only the columns actually
   // on screen, built from the grid's own defs. On this page that matters twice
@@ -4944,6 +5121,32 @@ export default function InventoryPage() {
     api.applyColumnState({ state, applyOrder: false });
     applyingLayoutRef.current = false;
   }, [gridReady, columnDefs, layoutNonce]);
+
+  // A stored filter model written before column filters matched the text a
+  // cell shows holds raw keys and ids; translate those to the labels the
+  // columns now filter on, or an old saved view would open empty. Keyed like
+  // the restore effect below and placed ahead of it, so that effect applies
+  // the translated model in the same pass; the lookups the labels come from
+  // (metamodel, users) are `columnDefs` dependencies, so a model restored
+  // before they load is translated when they arrive.
+  const filterVocabulary = useMemo(
+    () =>
+      buildInventoryFilterVocabulary(columnDefs, {
+        typeKeys: types.map((tp) => tp.key),
+        subtypeKeys: (typeConfig?.subtypes ?? []).map((st) => st.key),
+        userIds: Object.keys(userNameMap),
+        fields: typeConfig ? typeConfig.fields_schema.flatMap((sec) => sec.fields) : commonFields,
+      }),
+    [columnDefs, types, typeConfig, userNameMap, commonFields],
+  );
+  useEffect(() => {
+    if (!filterModelIsStoredRef.current) return;
+    const model = columnFilterModelRef.current;
+    const next = translateStoredFilterModel(model, filterVocabulary);
+    if (next === model) return;
+    columnFilterModelRef.current = next;
+    setColumnFilterModel(next);
+  }, [filterVocabulary, filterNonce]);
 
   // Restore the saved column-filter model onto the grid. Like the layout effect
   // above, keyed on `columnDefs` so filters on attribute/relation columns land
@@ -5251,7 +5454,8 @@ export default function InventoryPage() {
             columnState={columnState}
             onApplyColumnState={applyColumnLayout}
             onApplyColumnFilters={applyColumnFilters}
-            columnFilterModel={columnFilterModel}
+            // Only saved into a view: its stored form (marked when display text).
+            columnFilterModel={storedColumnFilterModel}
             groupBy={groupBy}
             onGroupByChange={setGroupBy}
             groupTree={groupTree}
@@ -5306,7 +5510,8 @@ export default function InventoryPage() {
           columnState={columnState}
           onApplyColumnState={applyColumnLayout}
           onApplyColumnFilters={applyColumnFilters}
-          columnFilterModel={columnFilterModel}
+          // Only saved into a view: its stored form (marked when display text).
+          columnFilterModel={storedColumnFilterModel}
           groupBy={groupBy}
           onGroupByChange={setGroupBy}
           groupTree={groupTree}

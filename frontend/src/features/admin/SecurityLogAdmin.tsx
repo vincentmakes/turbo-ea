@@ -31,6 +31,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
@@ -173,7 +174,7 @@ function single(v: string): string[] {
 // ──────────────────────────────────────────────────────────────────────────
 
 export default function SecurityLogAdmin() {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const { mode } = useThemeMode();
   const isRtl = useIsRtl();
   const { formatDateTime } = useDateFormat();
@@ -492,13 +493,13 @@ export default function SecurityLogAdmin() {
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnDefs.map((c) => {
+          displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
             const id = c.colId ?? c.field ?? "";
             return { ...c, hide: id ? !visibleColumns.has(id) : false };
           }),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   const columnOrderItems = useMemo<ColumnOrderItem[]>(() => {

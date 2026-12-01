@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { DISPLAY_FILTER_MARK } from "./filterModelDisplay";
 import type { Bookmark, CardQuery } from "@/types";
 import {
   activeQueryFromBookmark,
@@ -339,6 +340,19 @@ describe("stripViaLayout", () => {
     expect(out.columnState).toBe(state);
     const plain = { attr_cost: model.attr_cost };
     expect(stripViaLayout(plain, [state[0]], []).filterModel).toBe(plain);
+  });
+
+  it("keeps a stored model's display-text marker, which names no column", () => {
+    // It runs on STORED models (a saved view, the query draft's PATCH), which
+    // may carry the marker (filterModelDisplay).
+    const marked = { ...model, [DISPLAY_FILTER_MARK]: 1 };
+    expect(stripViaLayout(marked, null, ["0:1"]).filterModel).toEqual({
+      attr_cost: model.attr_cost,
+      "via:0:1": model["via:0:1"],
+      [DISPLAY_FILTER_MARK]: 1,
+    });
+    const plainMarked = { attr_cost: model.attr_cost, [DISPLAY_FILTER_MARK]: 1 };
+    expect(stripViaLayout(plainMarked, null, []).filterModel).toBe(plainMarked);
   });
 
   it("leaves a missing model or state missing", () => {

@@ -350,6 +350,83 @@ colDefs reorder from moving it. Pair `syncFromGrid` with
 move a column *and* pin it, and `onDragStopped` also fires for resizes, so both
 syncs no-op when nothing changed.
 
+**Every AG Grid filters and sorts on the text its cells show.** Typing what a
+cell displays into its header filter must find the row, and sorting a column
+must follow what it displays. AG Grid does neither by itself: its text filter,
+its quick filter and its sort all read the column's *raw* value (`field` /
+`valueGetter`) and never the `valueFormatter` or the `cellRenderer`, so a column
+that holds a user id, a type key or an option key and shows a name or a label
+filters on text the user cannot see (#1470: "Created by contains Jane" matched
+nothing, on about 35 columns across six grids). One mapper fixes it for every
+column, `displayColumns` (`src/components/grid/displayColumns.ts`), and it sits
+innermost in the column pipeline:
+
+```tsx
+const cols = useMemo(
+  () => columnOrder.applyOrder(columnFreeze.applyFrozen(displayColumns(withHide))),
+  [...],
+);
+// Resources, whose rows the server pages and orders:
+displayColumns(cols, { serverSorted: true });   // no client comparator
+```
+
+A column's **`valueFormatter` is its display text**; the mapper points the
+header filter (`filterValueGetter`), the quick filter and the sort (a
+locale-aware `comparator`) at it. The **`cellRenderer` is presentation only** —
+chips, icons, bars, links around that same text. A label never lives only in a
+renderer: if the renderer turns a key into words, the formatter must say the
+same words, or the column filters on the key again. A column with a number or
+date filter (Data quality, percentages, dates) keeps its raw value for the
+filter — "equals 85" finds the cell reading 85% — and gets the formatted text
+for the quick filter only.
+
+A column may still declare three things itself, and what it declares always
+wins:
+
+- `filterValueGetter` — when the filter text is *more* than the cell text
+  (stakeholders: names and emails, so either finds the row);
+- `comparator` — when the order is a rank or a separate sort key rather than
+  the text: lifecycle phases, severities, a custom EOL product's status, an
+  extension column's `sortValue` (use the exported `compareSortKeys`);
+- `getQuickFilterText` — when the full-text search should see something other
+  than the cell text.
+
+**Never name an Enterprise filter.** Only the Community modules are registered
+(`lib/agGridSetup.ts`), so `filter: "agSetColumnFilter"` or
+`"agMultiColumnFilter"` does not degrade to a text filter — it errors when the
+filter is opened. Use `true` / `"agTextColumnFilter"`, or a number / date filter.
+
+**A sidebar facet holds keys; a column filter holds labels.** The cell menu's
+`CellMenuContext` carries both: `filterValue` (the text shown — what Show
+matching / Filter out write into the column filter) and `rawValue` (the stored
+key). Every facet binding derives its value from `rawValue`
+(`nonBlankFacetValue` in `facetColumnSync.ts` is the default), never from
+`filterValue`. A binding on a column whose label is translated is
+**facet-only** (`columnFilter: false`): Show matching selects the value in the
+panel and writes no column filter, because a mirrored label filter saved into a
+shared view would match nothing for a colleague using another language. That is
+the one honest limit of this rule: a column filter matches displayed text, so it
+is language-dependent; the sidebar filters hold keys and are not. Column filters
+stored before the rule existed (raw keys in preferences and saved views) are
+translated to labels when loaded, from an explicit key → label vocabulary
+(`features/inventory/filterModelDisplay.ts`) — never by running a formatter
+over stored text, and never over a filter the user has edited: a model the user
+has edited is stored with the reserved key `__displayText`, which is stripped
+when the model is loaded and switches the translation off for it.
+
+Three guards hold it: `displayColumns.sourceScan.test.ts` fails a file that
+renders `<AgGridReact>` without calling `displayColumns`, and any Enterprise
+filter name in the source; `expectDisplayTextContract(gridStub.colDefs(),
+gridStub.rows(), { skip, decorated, extraRows })`
+(`src/test/displayTextContract.tsx`), called once from each grid's page test,
+renders every cell and fails a column whose cell does not show exactly its
+filter text — the check that catches a label living only in a renderer. A cell
+that deliberately shows more (a status chip beside a name) is named in
+`decorated` with the reason, a column that cannot be held to the rule in
+`skip`, and an entry that no longer applies fails the test; and
+`displayColumns.integration.test.tsx` is the #1470 regression test against the
+real AG Grid.
+
 **Grid edit mode gets a drag-fill handle.** Setting the same value on twenty
 rows must not be twenty double-click-type-tab cycles. AG Grid ships the
 gesture as `enableFillHandle`, but that lives in the Enterprise Range Selection

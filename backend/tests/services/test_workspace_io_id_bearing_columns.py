@@ -83,7 +83,12 @@ ID_FREE_COLUMNS: dict[tuple[str, str], str] = {
     ("SavedReports", "thumbnail"): PICTURE,
     ("Bookmarks", "columns"): KEYS,
     ("Bookmarks", "column_state"): KEYS,
-    ("Bookmarks", "column_filter_model"): "grid filter values: names and option keys",
+    ("Bookmarks", "column_filter_model"): (
+        "grid filter values: from 2.227.0 the text the grid's cells show (names "
+        "and labels, in the saving user's language); views saved earlier may "
+        "hold option keys and user ids, read as labels when the view is applied "
+        "and not remapped on transfer"
+    ),
     ("Bookmarks", "sort"): KEYS,
     ("WebPortals", "description"): PROSE,
     ("WebPortals", "display_fields"): KEYS,
