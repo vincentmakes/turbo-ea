@@ -3,7 +3,7 @@ title: "The nginx images upgrade every package except nginx, because Alpine can 
 author: Claude
 date: 2026-12-01
 branch: claude/sleepy-hamilton-3kckk8
-cost: { minutes: 19, tokens: 274877 }
+cost: { minutes: 28, tokens: 360998 }
 id: l-1d1ce4d0
 scope: repo
 status: active
@@ -11,6 +11,11 @@ src: agent
 touches:
   - backend/tests/services/test_publish_image_matrix.py
   - Dockerfile
+  - ".github/SECURITY_PIPELINE.md"
+  - CHANGELOG.md
+  - VERSION
+  - frontend/nginx.conf
+  - ".github/workflows/ci.yml"
 ---
 
 ## Decided
@@ -19,10 +24,16 @@ On 2026-12-01, minutes after 2.227.0 was merged, the edge `nginx` image stopped 
 Both nginx-based stages now upgrade everything except nginx (`apk upgrade --no-cache --ignore nginx`) and fail their build if the binary is not the official one. nginx's version comes from the `FROM` tag alone; an nginx fix arrives by bumping that tag.
 
 Shipped as 2.227.1, which also repairs the release: 2.227.0 had no `nginx` image, no Helm chart, and a `frontend` image (also tagged `latest`) that exits at start.
+The Helm kind job used to build only the edge nginx from the checkout and pull the frontend, backend and MCP server from the registry as `latest`. Nothing on a pull request built or started the frontend image. Release 2.227.0's frontend was first built by the publish job, could not start, and went out under `latest`. From then on the kind job was red on every pull request, the fix's own included, until a new release replaced `latest`.
+
+The owner merged the fix (2.227.1) with that one non-required check red, since no pull request could turn it green, and asked for this as a separate follow-up. The job now builds `nginx` and `frontend` from the checkout, loads both into the cluster and installs them with `pullPolicy=Never`, on install and on upgrade.
 
 ## Tried and ruled out
 - Checking that `/etc/nginx/conf.d` exists and `nginx.conf` includes it: Alpine's `nginx.conf` also includes `conf.d`, only outside `http {}`, and the frontend stage's `COPY` recreates the directory. The check that tells the two builds apart is the configure prefix: `/etc/nginx` on nginx.org's, `/var/lib/nginx` on Alpine's.
 - Docker Hub from a cloud session to fetch the base image: it answers 429. `mirror.gcr.io` serves the same index digest.
+- Holding the fix until the kind job was green: it would have kept a broken `latest` published for another CI round, for a check the fix could not influence.
+- Running the kind job on every `frontend/**` change: it would boot a cluster for each UI change. Only `frontend/nginx.conf` joined the path filter; a frontend build failure is already the Frontend Build job's.
+- Building the backend and MCP server in the job too: not done. They still come from the registry as `latest`, so the same blind spot exists for them, at the cost of two more image builds per run.
 
 ## Watch out
 - The frontend stage has no line that fails when nginx is swapped, so it published a broken image with a green build. Only the edge stage's `chown` on `conf.d` made the problem visible.
@@ -35,3 +46,10 @@ In the code:
 - `backend/tests/services/test_publish_image_matrix.py::TestNginxStagesKeepTheOfficialBuild`.
 - `.claude/rules/deploy.md`, under the Dockerfile stage table.
 - To reproduce without Docker: download the base image's layers from `mirror.gcr.io/v2/library/nginx`, unpack them into a directory, add the session's proxy CA and `resolv.conf`, and run the stage's `apk` line with `chroot`. `nginx -t` in the same chroot shows whether a config loads.
+- The upgrade step needs the same image flags as the install step, or it swaps the published image back in.
+- A stage name must equal the chart's key for that component (`frontend.image.*`, `nginx.image.*`), or the flags are silently ignored.
+- On the merge commit of a release, the kind job on `main` can still be red once: it starts before the tag build has moved `latest` for the images it still pulls.
+
+- `.github/workflows/ci.yml`, job `helm-kind-test` (the build step and both `helm` calls) and the `helm` path filter.
+- `backend/tests/services/test_publish_image_matrix.py::TestKindJobBootsEveryNginxImage`.
+- `.claude/rules/deploy.md`, the CI bullet under the Helm conventions.
