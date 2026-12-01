@@ -71,6 +71,7 @@ vi.mock("./FindingDetailDrawer", () => ({
 
 import i18n from "@/i18n";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { CARD_TYPES } from "@/test/fixtures/metamodel";
 import ComplianceGrid from "./ComplianceGrid";
@@ -364,6 +365,228 @@ describe("ComplianceGrid — rows and columns", () => {
     expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).sortModel).toEqual([{ colId: "severity", sort: "desc" }]);
     expect(gridStub.lastProps().initialState).toEqual({ sort: { sortModel: [{ colId: "severity", sort: "desc" }] } });
     expect(() => gridStub.fire("dragStopped")).not.toThrow();
+  });
+});
+
+describe("ComplianceGrid — display text (#1470)", () => {
+  it("sorts text in the UI language, re-collating when the language changes", async () => {
+    renderGrid();
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      expect(gridStub.colDef("regulation_article").comparator("Åse", "Zed")).toBe(1);
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      expect(gridStub.colDef("regulation_article").comparator("Åse", "Zed")).toBe(-1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
+  const AI_SKIP =
+    "an icon-only boolean: AG Grid infers a true / false filter for it, there is no text to type";
+
+  it("filters every column on the text its cell shows", () => {
+    // The flat view: every row's Card cell names its card.
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ groupMode: "ungrouped" }));
+    renderGrid();
+    expect(rowIds()).toEqual(FINDINGS.map((f) => f.id));
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      skip: { ai_detected: AI_SKIP },
+    });
+  });
+
+  it("keeps filtering a grouped cluster's later rows on their card's name", () => {
+    renderGrid();
+    // By card, a cluster's later rows leave the Card cell blank on purpose —
+    // the name reads once per group — yet a filter on the card keeps them.
+    const [, erpMedium] = gridStub.rows() as TurboLensComplianceFinding[];
+    expect(gridStub.colDef("card_name").cellRenderer({ data: erpMedium })).toBeNull();
+    expect(gridStub.colDef("card_name").filterValueGetter({ data: erpMedium })).toBe("ERP");
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      skip: {
+        ai_detected: AI_SKIP,
+        card_name: "grouped by card, a cluster's later rows blank the repeated name by design",
+      },
+    });
+  });
+
+  it("filters the Card column on the card's name, or the Landscape label without a card", () => {
+    renderGrid();
+    const filterText = gridStub.colDef("card_name").filterValueGetter;
+    const landscape = tcards("compliance.grid.landscape");
+    expect(filterText({ data: FINDINGS[0] })).toBe("Zeta");
+    expect(filterText({ data: FINDINGS[2] })).toBe(landscape);
+    // A name with no card id is still a landscape finding, as its cell says.
+    expect(filterText({ data: { ...FINDINGS[0], card_id: null } })).toBe(landscape);
+    expect(filterText({ data: { ...FINDINGS[0], card_name: null } })).toBe(landscape);
+    expect(filterText({ data: undefined })).toBe(landscape);
+    expect(landscape).not.toBe("");
+  });
+
+  it("filters severity on its label and sorts it by rank", () => {
+    renderGrid();
+    const severity = gridStub.colDef("severity");
+    expect(severity.valueFormatter({ value: "critical" })).toBe(ta("compliance_severity_critical"));
+    expect(severity.valueFormatter({ value: "info" })).toBe(ta("compliance_severity_info"));
+    expect(severity.valueFormatter({ value: "" })).toBe("");
+    expect(severity.valueFormatter({ value: null })).toBe("");
+    expect(severity.filterValueGetter({ data: FINDINGS[0] })).toBe(ta("compliance_severity_low"));
+
+    const cmp = severity.comparator as (a: string, b: string) => number;
+    const ranked = ["critical", "high", "medium", "low", "info"];
+    for (let i = 0; i < ranked.length - 1; i++) {
+      expect(cmp(ranked[i], ranked[i + 1])).toBe(-1);
+      expect(cmp(ranked[i + 1], ranked[i])).toBe(1);
+    }
+    expect(cmp("critical", "info")).toBe(-4);
+    expect(cmp("high", "high")).toBe(0);
+    expect(cmp("critical", "critical")).toBe(0);
+    // An unknown key sorts after every known one.
+    expect(cmp("bogus", "info")).toBe(95);
+    expect(cmp("info", "bogus")).toBe(-95);
+    expect(cmp("bogus", "critical")).toBe(99);
+    expect(cmp("bogus", "other")).toBe(0);
+    expect(["info", "bogus", "critical", "medium"].sort(cmp)).toEqual([
+      "critical",
+      "medium",
+      "info",
+      "bogus",
+    ]);
+  });
+
+  it("filters status and decision on their labels, blank stays blank", () => {
+    renderGrid();
+    const status = gridStub.colDef("status");
+    expect(status.valueFormatter({ value: "non_compliant" })).toBe(
+      ta("compliance_status_non_compliant"),
+    );
+    expect(status.valueFormatter({ value: "review_needed" })).toBe(
+      ta("compliance_status_review_needed"),
+    );
+    expect(status.valueFormatter({ value: "" })).toBe("");
+    expect(status.valueFormatter({ value: null })).toBe("");
+    expect(status.filterValueGetter({ data: FINDINGS[0] })).toBe(
+      ta("compliance_status_non_compliant"),
+    );
+
+    const decision = gridStub.colDef("decision");
+    expect(decision.valueFormatter({ value: "in_review" })).toBe(ta("compliance_decision_in_review"));
+    expect(decision.valueFormatter({ value: "accepted" })).toBe(ta("compliance_decision_accepted"));
+    expect(decision.valueFormatter({ value: "" })).toBe("");
+    expect(decision.valueFormatter({ value: null })).toBe("");
+    expect(decision.filterValueGetter({ data: FINDINGS[3] })).toBe(
+      ta("compliance_decision_in_review"),
+    );
+    expect(decision.filterValueGetter({ data: { ...FINDINGS[3], decision: null } })).toBeNull();
+  });
+});
+
+describe("ComplianceGrid — Show matching", () => {
+  /** Right-click one cell, as AG Grid reports it, and pick Show matching. */
+  async function showMatching(
+    user: ReturnType<typeof renderGrid>["user"],
+    colId: string,
+    row: TurboLensComplianceFinding,
+  ) {
+    const props = gridStub.lastProps();
+    const def = { ...props.defaultColDef, ...gridStub.colDef(colId) };
+    const column = { getColId: () => colId, getColDef: () => def };
+    await act(async () => {
+      props.onCellContextMenu({ column, node: { data: row }, event: { clientX: 10, clientY: 10 } });
+    });
+    const menu = await screen.findByRole("menu");
+    await user.click(within(menu).getByText(tc("grid.showMatching")));
+  }
+
+  it.each([
+    ["severity", "severities", "critical"],
+    ["status", "statuses", "non_compliant"],
+    ["decision", "decisions", "in_review"],
+  ] as const)(
+    "sets the %s facet alone: its cell shows a translated label, so no column filter",
+    async (colId, facet, value) => {
+      const { user, props } = renderGrid();
+      await showMatching(user, colId, FINDINGS[3]);
+      expect(props.onFiltersChange).toHaveBeenCalledTimes(1);
+      const next = vi.mocked(props.onFiltersChange).mock.calls[0][0];
+      expect(next[facet]).toEqual(new Set([value]));
+      for (const other of ["severities", "statuses", "decisions"] as const) {
+        if (other !== facet) expect(next[other]).toEqual(ALL_FILTERS[other]);
+      }
+      expect(gridStub.api().getFilterModel()).toEqual({});
+    },
+  );
+});
+
+describe("ComplianceGrid — Clear filter in the cell menu", () => {
+  // Every value of each facet: what "no filter" means in this grid.
+  const EVERY_VALUE: ComplianceFilters = {
+    ...ALL_FILTERS,
+    decisions: new Set([
+      "new",
+      "in_review",
+      "mitigated",
+      "verified",
+      "risk_tracked",
+      "accepted",
+      "not_applicable",
+    ]),
+  };
+
+  /** Right-click one cell, as AG Grid reports it, and return the open menu. */
+  async function openMenu(colId: string, row: TurboLensComplianceFinding) {
+    const props = gridStub.lastProps();
+    const def = { ...props.defaultColDef, ...gridStub.colDef(colId) };
+    const column = { getColId: () => colId, getColDef: () => def };
+    await act(async () => {
+      props.onCellContextMenu({ column, node: { data: row }, event: { clientX: 10, clientY: 10 } });
+    });
+    return screen.findByRole("menu");
+  }
+
+  it.each([
+    ["severity", "severities", "critical"],
+    ["status", "statuses", "non_compliant"],
+    ["decision", "decisions", "in_review"],
+  ] as const)(
+    "offers Clear on %s only while it filters, and clears it to every value",
+    async (colId, facet, value) => {
+      const onFiltersChange = vi.fn();
+      const { user, rerender } = renderGrid({ filters: EVERY_VALUE, onFiltersChange });
+      let menu = await openMenu(colId, FINDINGS[3]);
+      // Every value selected: nothing to clear.
+      expect(within(menu).queryByText(tc("grid.clearFilter"))).toBeNull();
+      await user.click(within(menu).getByText(tc("grid.showMatching")));
+      const narrowed = onFiltersChange.mock.calls[0][0] as ComplianceFilters;
+      expect(narrowed[facet]).toEqual(new Set([value]));
+
+      rerender(<ComplianceGrid {...makeProps({ filters: narrowed, onFiltersChange })} />);
+      menu = await openMenu(colId, FINDINGS[3]);
+      await user.click(within(menu).getByText(tc("grid.clearFilter")));
+      expect(onFiltersChange).toHaveBeenCalledTimes(2);
+      const cleared = onFiltersChange.mock.calls[1][0] as ComplianceFilters;
+      // The full set, never an empty one (which would hide every finding)…
+      expect(cleared[facet]).toEqual(EVERY_VALUE[facet]);
+      // …and the other facets as they were.
+      for (const other of ["severities", "statuses", "decisions"] as const) {
+        if (other !== facet) expect(cleared[other]).toEqual(narrowed[other]);
+      }
+    },
+  );
+
+  it("offers Clear on a decision while the default hides Not applicable, and shows them all", async () => {
+    // The scanner's default leaves Not applicable out: a real decision filter.
+    const { user, props } = renderGrid();
+    const menu = await openMenu("decision", FINDINGS[3]);
+    await user.click(within(menu).getByText(tc("grid.clearFilter")));
+    const cleared = vi.mocked(props.onFiltersChange).mock.calls[0][0];
+    expect(cleared.decisions).toEqual(EVERY_VALUE.decisions);
   });
 });
 

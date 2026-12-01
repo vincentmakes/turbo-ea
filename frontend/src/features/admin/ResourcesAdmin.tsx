@@ -43,6 +43,7 @@ import { useLatestRequest } from "@/hooks/useLatestRequest";
 import BulkSelectionBar, { BulkSelectionAction } from "@/components/BulkSelectionBar";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
@@ -239,7 +240,7 @@ export function buildResourceFacetBindings(
 // ──────────────────────────────────────────────────────────────────────────
 
 export default function ResourcesAdmin() {
-  const { t } = useTranslation(["admin", "common"]);
+  const { t, i18n } = useTranslation(["admin", "common"]);
   const { user } = useAuthContext();
   const { mode } = useThemeMode();
   const isRtl = useIsRtl();
@@ -558,6 +559,8 @@ export default function ResourcesAdmin() {
         colId: "kind",
         headerName: t("resources.columns.kind"),
         width: 110,
+        // The chip's label, as the column's text (Copy in the cell menu).
+        valueFormatter: (p) => (p.value ? t(`resources.kinds.${p.value}`) : ""),
         cellRenderer: (p: ICellRendererParams<RepositoryResource, string>) => {
           const meta = RESOURCE_KIND_META[(p.value as ResourceKind) ?? "file"];
           return (
@@ -738,13 +741,13 @@ export default function ResourcesAdmin() {
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnDefs.map((c) => ({
+          displayColumns(columnDefs, { serverSorted: true, locale: i18n.language }).map((c) => ({
             ...c,
             hide: !visibleColumns.has((c.colId ?? c.field) as string),
           })),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section: only the columns actually

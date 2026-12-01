@@ -124,6 +124,7 @@ import { formatDateTimeWith } from "@/hooks/useDateFormat";
 import { formatBytes } from "@/lib/formatBytes";
 import { mockApi } from "@/test/apiMock";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { installConfirm, installObjectUrl, installWindowOpen } from "@/test/dom";
 import { CARD_TYPES } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
@@ -488,6 +489,36 @@ describe("ResourcesAdmin — columns", () => {
     expect(gridStub.cellValue("mime_type", FILE_ROW)).toBe("application/pdf");
     expect(gridStub.cellValue("creator_name", LINK_ROW)).toBe("Eve Adams");
     expect(gridStub.cellValue("url", LINK_ROW)).toBe(LINK_ROW.url);
+  });
+
+  it("gives every column the text its cell shows as its filter text", async () => {
+    await renderPage();
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      decorated: {
+        card_name: "an archived card's name carries an Archived status chip beside it",
+      },
+    });
+  });
+
+  it("filters the kind, card type and category on their labels, and leaves the order to the server", async () => {
+    await renderPage();
+    const kind = colDef("kind");
+    const format = kind.valueFormatter as (p: { value?: unknown }) => string;
+    expect(format({ value: "file" })).toBe(t("resources.kinds.file"));
+    expect(format({ value: "link" })).toBe(t("resources.kinds.link"));
+    expect(format({ value: undefined })).toBe("");
+    expect(format({ value: "" })).toBe("");
+    const filterText = (id: string, row: RepositoryResource) =>
+      (colDef(id).filterValueGetter as (p: { data: RepositoryResource }) => unknown)({ data: row });
+    expect(filterText("kind", FILE_ROW)).toBe(t("resources.kinds.file"));
+    expect(filterText("kind", LINK_ROW)).toBe(t("resources.kinds.link"));
+    expect(filterText("card_type", FILE_ROW)).toBe("Application");
+    expect(filterText("category", FILE_ROW)).toBe("Diagram");
+    expect(filterText("category", LINK_ROW)).toBe("Runbook link");
+    // The server pages and orders the rows: no client comparator on a label.
+    for (const id of ["kind", "card_type", "category", "size", "created_at"]) {
+      expect(colDef(id).comparator).toBeUndefined();
+    }
   });
 
   it("keys rows by kind and id so a file and a link may share an id", async () => {

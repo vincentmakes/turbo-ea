@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lifecycleOrderIssues } from "./lifecyclePhases";
+import { PHASES, compareLifecyclePhases, lifecycleOrderIssues } from "./lifecyclePhases";
 
 describe("lifecycleOrderIssues", () => {
   it("finds nothing for an empty or in-order lifecycle", () => {
@@ -47,5 +47,24 @@ describe("lifecycleOrderIssues", () => {
     expect(
       lifecycleOrderIssues({ phaseOut: "2031-06-01", endOfLife: "soon", other: "2000-01-01" }),
     ).toEqual({});
+  });
+});
+
+describe("compareLifecyclePhases", () => {
+  it("orders the phases as a lifecycle runs, not by name", () => {
+    const shuffled = ["endOfLife", "active", "plan", "phaseOut", "phaseIn"];
+    expect([...shuffled].sort(compareLifecyclePhases)).toEqual([...PHASES]);
+  });
+
+  it("is antisymmetric and zero for the same phase", () => {
+    expect(compareLifecyclePhases("plan", "active")).toBeLessThan(0);
+    expect(compareLifecyclePhases("active", "plan")).toBeGreaterThan(0);
+    expect(compareLifecyclePhases("phaseOut", "phaseOut")).toBe(0);
+  });
+
+  it("puts a card with no phase before every phase", () => {
+    expect(compareLifecyclePhases("", "plan")).toBeLessThan(0);
+    expect(compareLifecyclePhases("plan", undefined)).toBeGreaterThan(0);
+    expect(compareLifecyclePhases(null, "")).toBe(0);
   });
 });

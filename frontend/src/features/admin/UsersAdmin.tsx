@@ -38,6 +38,14 @@ import { useAuthContext } from "@/hooks/AuthContext";
 import type { User, SsoInvitation, AppRole } from "@/types";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { displayColumns } from "@/components/grid/displayColumns";
+import {
+  AUTH_METHOD_LABEL_KEYS,
+  USER_STATUS_LABEL_KEYS,
+  authMethodOf,
+  type AuthMethodToken,
+  type UserStatusToken,
+} from "./users/userColumnTokens";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import { useCellContextMenu } from "@/components/grid/useCellContextMenu";
@@ -131,7 +139,7 @@ function savePrefs(prefs: UsersAdminPrefs) {
 }
 
 export default function UsersAdmin() {
-  const { t } = useTranslation(["admin", "common"]);
+  const { t, i18n } = useTranslation(["admin", "common"]);
   const { formatDate, formatDateTime } = useDateFormat();
   const { mode } = useThemeMode();
   const isRtl = useIsRtl();
@@ -830,6 +838,11 @@ export default function UsersAdmin() {
         width: 180,
         hide: !selectedColumns.has("role"),
         sortable: true,
+        // The role's label is the column's text — what the header filter, the
+        // sort and Show matching read (`displayColumns`). The value stays the
+        // role key, which the sidebar's Role filter holds.
+        valueFormatter: (p: { value?: string }) =>
+          p.value ? (roleMap.get(p.value)?.label ?? p.value) : "",
         cellRenderer: (p: { data?: User; value: string }) => {
           const u = p.data;
           if (!u) return null;
@@ -934,6 +947,12 @@ export default function UsersAdmin() {
         width: 140,
         hide: !selectedColumns.has("auth"),
         sortable: true,
+        // The cell reads one of three things, and one of them (Pending setup)
+        // is not in `auth_provider`; the value is that three-way token and the
+        // formatter its label, so the filter sees what the chip says.
+        valueGetter: (p: { data?: User }) => (p.data ? authMethodOf(p.data) : ""),
+        valueFormatter: (p: { value?: string }) =>
+          p.value ? t(AUTH_METHOD_LABEL_KEYS[p.value as AuthMethodToken]) : "",
         cellRenderer: (p: { data?: User }) => {
           const u = p.data;
           if (!u) return null;
@@ -965,6 +984,8 @@ export default function UsersAdmin() {
         sortable: true,
         valueGetter: (p: { data?: User }) =>
           p.data ? userStatus(p.data) : "inactive",
+        valueFormatter: (p: { value?: string }) =>
+          p.value ? t(USER_STATUS_LABEL_KEYS[p.value as UserStatusToken]) : "",
         cellRenderer: (p: { data?: User }) => {
           const u = p.data;
           if (!u) return null;
@@ -1061,8 +1082,11 @@ export default function UsersAdmin() {
   );
 
   const columnDefs = useMemo<ColDef<User>[]>(
-    () => columnOrder.applyOrder(columnFreeze.applyFrozen(rawColumnDefs)),
-    [rawColumnDefs, columnFreeze, columnOrder],
+    () =>
+      columnOrder.applyOrder(
+        columnFreeze.applyFrozen(displayColumns(rawColumnDefs, { locale: i18n.language })),
+      ),
+    [rawColumnDefs, columnFreeze, columnOrder, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section. NOTE the two id spaces:
@@ -1087,6 +1111,13 @@ export default function UsersAdmin() {
   );
 
   // "Show matching" also selects the value in the filter sidebar.
+  //
+  // Status and auth are facet-only (`columnFilter: false`; auth's non-SSO
+  // chips are the exception, see below): their chips render
+  // the *translated* label, so an equals filter on that text would be stranded
+  // by a locale switch, while the facet keys on the raw token and filters the
+  // rows on its own. The role mirrors into both: its label is the role's own
+  // admin-entered name, the same in every language.
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
   const facetBindings = useMemo(
@@ -1100,13 +1131,20 @@ export default function UsersAdmin() {
         // ("active" / "invited" / "inactive").
         get: () => filtersRef.current.statuses,
         set: (v) => setFilters((p) => ({ ...p, statuses: v as UserFilters["statuses"] })),
+        columnFilter: false,
       }),
       auth_provider: arrayFacetBinding<User>({
-        // The facet is a two-way split; every non-SSO provider is "local".
-        toFacetValue: (ctx) =>
-          ctx.filterValue ? (String(ctx.filterValue) === "sso" ? "sso" : "local") : null,
+        // The facet is a two-way split (SSO / local, where local is every
+        // non-SSO account, a pending setup included) and the cell a
+        // three-way token. Only SSO maps onto the facet; a "Pending setup" or
+        // "Local" chip maps to no facet value, so Show matching falls back to
+        // a plain column filter on the label the chip shows — selecting the
+        // facet's "local" would list pending accounts as well. Read from the
+        // raw token: the filter value is that label.
+        toFacetValue: (ctx) => (ctx.rawValue === "sso" ? "sso" : null),
         get: () => filtersRef.current.authMethods,
         set: (v) => setFilters((p) => ({ ...p, authMethods: v as UserFilters["authMethods"] })),
+        columnFilter: false,
       }),
     }),
     [],

@@ -34,10 +34,17 @@ function harness(initial: Partial<ResourceFilters> = {}) {
   return { bindings, read: () => filters };
 }
 
-const ctx = (colId: string, filterValue: unknown, data: RepositoryResource = ROW) =>
-  ({ colId, filterValue, data, displayValue: "", filterKind: "text" }) as CellMenuContext<
-    RepositoryResource
-  >;
+// A facet holds raw keys, so the bindings read `rawValue`; `filterValue` is
+// the label the cell shows, set to something no facet could hold.
+const ctx = (colId: string, rawValue: unknown, data: RepositoryResource = ROW) =>
+  ({
+    colId,
+    rawValue,
+    filterValue: "Label the cell shows",
+    data,
+    displayValue: "Label the cell shows",
+    filterKind: "text",
+  }) as CellMenuContext<RepositoryResource>;
 
 describe("buildResourceFacetBindings", () => {
   it("binds only the columns that have a server-side facet", () => {

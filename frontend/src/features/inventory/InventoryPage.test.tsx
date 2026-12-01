@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import InventoryPage, {
   splitInventoryCellValues,
+  oneValueLabel,
   inventoryPreviewTargets,
   buildInventoryFacetBindings,
   normalizeAttrValue,
@@ -1490,23 +1491,68 @@ describe("splitInventoryCellValues", () => {
       data: {} as never,
       displayValue: "",
       filterValue: null,
+      rawValue: null,
       filterKind: "text" as const,
       ...over,
     });
 
-  it("zips multi-select attribute labels with their raw keys", () => {
+  it("labels each value of a multi-select attribute from its own key", () => {
+    const labels: Record<string, string> = { a: "Yes, partially", b: "No" };
+    const seen: unknown[] = [];
     expect(
       splitInventoryCellValues(
         ctx({
-          colId: "attr_hosting",
-          displayValue: "On premise, Cloud",
-          filterValue: ["onPrem", "cloud"],
+          colId: "attr_answer",
+          // The joined text: splitting it on ", " would give three values.
+          displayValue: "Yes, partially, No",
+          filterValue: "Yes, partially, No",
+          rawValue: ["a", "b"],
         }),
+        (colId, key) => {
+          seen.push([colId, key]);
+          return labels[String(key)] ?? null;
+        },
       ),
     ).toEqual([
-      { label: "On premise", filter: "onPrem" },
-      { label: "Cloud", filter: "cloud" },
+      { label: "Yes, partially", filter: "Yes, partially" },
+      { label: "No", filter: "No" },
     ]);
+    expect(seen).toEqual([
+      ["attr_answer", "a"],
+      ["attr_answer", "b"],
+    ]);
+  });
+
+  it("falls back to the key, as both label and filter, when the resolver has no label", () => {
+    expect(
+      splitInventoryCellValues(
+        ctx({ colId: "attr_hosting", displayValue: "On premise, 7", rawValue: ["onPrem", 7] }),
+        (_colId, key) => (key === "onPrem" ? "On premise" : null),
+      ),
+    ).toEqual([
+      { label: "On premise", filter: "On premise" },
+      { label: "7", filter: "7" },
+    ]);
+  });
+
+  it("uses the keys themselves when no resolver is given", () => {
+    expect(
+      splitInventoryCellValues(
+        ctx({ colId: "attr_hosting", displayValue: "On premise, Cloud", rawValue: ["onPrem", "cloud"] }),
+      ),
+    ).toEqual([
+      { label: "onPrem", filter: "onPrem" },
+      { label: "cloud", filter: "cloud" },
+    ]);
+  });
+
+  it("does not split an attribute whose raw value is a single value, whatever it shows", () => {
+    expect(
+      splitInventoryCellValues(
+        ctx({ colId: "attr_vendor", displayValue: "A, B", filterValue: ["A", "B"], rawValue: "A, B" }),
+        () => "label",
+      ),
+    ).toBeNull();
   });
 
   it("treats scalar attributes as single-valued", () => {
@@ -1551,6 +1597,21 @@ describe("splitInventoryCellValues", () => {
     expect(
       splitInventoryCellValues(ctx({ colId: "core_name", displayValue: "NexaCore ERP" })),
     ).toBeNull();
+  });
+});
+
+describe("oneValueLabel", () => {
+  it("runs the column's formatter on a one-value array", () => {
+    const formatter = vi.fn((p: { value: unknown }) => `label of ${String(p.value)}`);
+    expect(oneValueLabel(formatter, "a")).toBe("label of a");
+    expect(formatter).toHaveBeenCalledWith({ value: ["a"] });
+  });
+
+  it("is null without a formatter function, or when it gives no text", () => {
+    expect(oneValueLabel(undefined, "a")).toBeNull();
+    expect(oneValueLabel("someExpression", "a")).toBeNull();
+    expect(oneValueLabel(() => "", "a")).toBeNull();
+    expect(oneValueLabel(() => 42, "a")).toBeNull();
   });
 });
 
@@ -1741,8 +1802,18 @@ describe("buildInventoryFacetBindings", () => {
     return { bindings, read: () => filters };
   }
 
-  const ctx = (colId: string, filterValue: unknown) =>
-    ({ colId, filterValue, data: {}, displayValue: "", filterKind: "text" }) as never;
+  // A facet holds raw keys, so every binding reads `rawValue`. `filterValue`
+  // is the label the column filters on; it is set to something no facet could
+  // hold, so a binding that read it would fail these tests.
+  const ctx = (colId: string, rawValue: unknown) =>
+    ({
+      colId,
+      rawValue,
+      filterValue: "Label the cell shows",
+      data: {},
+      displayValue: "Label the cell shows",
+      filterKind: "text",
+    }) as never;
 
   it("binds only the facet-backed columns", () => {
     const { bindings } = harness();
@@ -1791,6 +1862,29 @@ describe("buildInventoryFacetBindings", () => {
     // grid to that single value while the facet claims the whole band.
     const { bindings } = harness();
     expect(bindings.core_data_quality.columnFilter).toBe(false);
+  });
+
+  it("is facet-only on every binding: a mirrored label filter would not survive a language switch", () => {
+    // A column filter now matches the translated label a cell shows, and it
+    // is saved into views other people open in their own language. The facet
+    // holds the key, so Show matching sets the facet alone.
+    const { bindings } = harness();
+    expect(
+      Object.entries(bindings)
+        .filter(([, binding]) => binding.columnFilter !== false)
+        .map(([colId]) => colId),
+    ).toEqual([]);
+  });
+
+  it("reads a boolean attribute's facet value from the raw boolean", () => {
+    const { bindings } = harness();
+    expect(bindings.attr_critical.toFacetValue(ctx("attr_critical", true))).toBe("true");
+    expect(bindings.attr_critical.toFacetValue(ctx("attr_critical", false))).toBe("false");
+    expect(bindings.attr_critical.toFacetValue(ctx("attr_critical", ""))).toBeNull();
+    expect(bindings.attr_hosting.toFacetValue(ctx("attr_hosting", "cloud"))).toBe("cloud");
+    expect(bindings.attr_hosting.toFacetValue(ctx("attr_hosting", undefined))).toBe(EMPTY_VALUE);
+    expect(bindings.core_type.toFacetValue(ctx("core_type", "Application"))).toBe("Application");
+    expect(bindings.core_type.toFacetValue(ctx("core_type", null))).toBeNull();
   });
 
   it("falls back to a plain filter when a quality cell is not a number", () => {
@@ -2092,6 +2186,8 @@ describe("InventoryPage multi-select attribute cells", () => {
     { key: "amer", label: "Americas" },
     { key: "latam", label: "LATAM" },
     { key: "anz", label: "ANZ" },
+    // A label holding the ", " a multi-select cell joins its labels with.
+    { key: "apj", label: "Asia, Pacific" },
   ];
   const CELL_TYPES = [
     {
@@ -2165,6 +2261,41 @@ describe("InventoryPage multi-select attribute cells", () => {
     expect(col("attr_regions")!.valueFormatter!({ value: ["emea", "apac", "amer", "latam"] })).toBe(
       "EMEA, APAC, Americas, LATAM",
     );
+  });
+
+  it("offers each value of a cell by its own option label in Show matching", async () => {
+    renderInventory();
+    await userEvent.click(screen.getByTestId("select-application"));
+    await waitFor(() => expect(col("attr_regions")).toBeDefined());
+    const { AgGridReact } = await import("ag-grid-react");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const props = vi.mocked(AgGridReact).mock.calls.at(-1)![0] as Record<string, any>;
+    const api_ = props.ref.current.api;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const stubColumn = api_.getAllGridColumns().find((c: any) => c.getColId() === "attr_regions");
+    // The stub does not merge the grid's `defaultColDef` (filter: true).
+    const column = {
+      ...stubColumn,
+      getColDef: () => ({ ...stubColumn.getColDef(), filter: true }),
+    };
+    await act(async () => {
+      (props.onCellContextMenu as (e: unknown) => void)({
+        column,
+        node: {
+          data: { id: "c9", name: "X", type: "Application", attributes: { regions: ["apj", "emea"] } },
+        },
+        event: { clientX: 20, clientY: 30 },
+      });
+    });
+    const menu = within(await screen.findByRole("menu"));
+    await userEvent.click(menu.getByText("Show matching"));
+    // "Asia, Pacific" holds ", ": splitting the joined cell text on it would
+    // offer "Asia" and "Pacific" and lose "EMEA".
+    const stage = within(await screen.findByRole("menu"));
+    expect(await stage.findByText("Asia, Pacific")).toBeInTheDocument();
+    expect(stage.getByText("EMEA")).toBeInTheDocument();
+    expect(stage.queryByText("Asia")).toBeNull();
+    expect(stage.queryByText("apj")).toBeNull();
   });
 });
 
@@ -2520,9 +2651,15 @@ describe("InventoryPage origin facet and columns", () => {
     const { container, unmount } = render(created.cellRenderer!({ value: "mcp" as never }) as ReactElement);
     expect(within(container).getByText("MCP")).toBeInTheDocument();
     unmount();
+    // The web UI is not a marked channel: no chip, but the cell still shows
+    // the text its filter and its export read.
     const web = render(updated.cellRenderer!({ value: "web" as never }) as ReactElement);
-    expect(web.container.firstChild).toBeNull();
+    expect(within(web.container).getByText("Web UI")).toBeInTheDocument();
+    expect(web.container.querySelector("[data-origin]")).toBeNull();
     web.unmount();
+    const untracked = render(updated.cellRenderer!({ value: null as never }) as ReactElement);
+    expect(untracked.container.firstChild).toBeNull();
+    untracked.unmount();
     const agent = render(updated.cellRenderer!({ value: "mcp" as never }) as ReactElement);
     expect(within(agent.container).getByText("MCP")).toBeInTheDocument();
   });
@@ -3685,6 +3822,52 @@ describe("InventoryPage query builder", () => {
       fireEvent.click(screen.getByTestId("query-path-cancel"));
       await waitFor(() => expect(prefs().columnFilterModel).toEqual(COLUMN_MODEL));
       expect(prefs().filters.types).toEqual(["Application"]);
+    });
+
+    it("restores a filter the user typed as typed, not translated, on Cancel", async () => {
+      // "business_app" is a subtype KEY of Application; typed on this version
+      // it is display text (the stored marker says so) and must stay as typed.
+      const typed = { core_subtype: { filterType: "text", type: "equals", filter: "business_app" } };
+      const marked = { ...typed, __displayText: 1 };
+      localStorage.setItem(
+        "turboea_inventory",
+        JSON.stringify({
+          filters: { ...EMPTY_FILTERS, types: ["Application"] },
+          columnFilterModel: marked,
+        }),
+      );
+      renderPage();
+      await waitFor(() => expect(cardUrls().length).toBeGreaterThan(0));
+      await waitFor(() => expect(prefs().columnFilterModel).toEqual(marked));
+      fireEvent.click(screen.getByTestId("start-query-draft"));
+      fireEvent.click(await screen.findByTestId("query-draft-confirm-start"));
+      expect(await screen.findByText("New query view")).toBeInTheDocument();
+      await waitFor(() => expect(prefs().columnFilterModel).toEqual({}));
+
+      fireEvent.click(screen.getByTestId("query-path-cancel"));
+      await waitFor(() => expect(prefs().filters.types).toEqual(["Application"]));
+      // With Application selected again its subtype labels are known; the
+      // typed text is still not rewritten to "Business Application".
+      await waitFor(() => expect(prefs().columnFilterModel).toEqual(marked));
+    });
+
+    it("restores a legacy stored filter unmarked on Cancel, so it is still translated", async () => {
+      localStorage.setItem(
+        "turboea_inventory",
+        JSON.stringify({
+          filters: { ...EMPTY_FILTERS, types: ["Application"] },
+          columnFilterModel: COLUMN_MODEL,
+        }),
+      );
+      renderPage();
+      await waitFor(() => expect(cardUrls().length).toBeGreaterThan(0));
+      fireEvent.click(screen.getByTestId("start-query-draft"));
+      fireEvent.click(await screen.findByTestId("query-draft-confirm-start"));
+      await waitFor(() => expect(prefs().columnFilterModel).toEqual({}));
+      fireEvent.click(screen.getByTestId("query-path-cancel"));
+      await waitFor(() => expect(prefs().filters.types).toEqual(["Application"]));
+      expect(prefs().columnFilterModel).toEqual(COLUMN_MODEL);
+      expect(prefs().columnFilterModel).not.toHaveProperty("__displayText");
     });
 
     it("does not restore the filters once the new view is saved", async () => {

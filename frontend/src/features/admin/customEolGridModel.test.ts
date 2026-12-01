@@ -6,6 +6,7 @@ import {
   PREFS_STORAGE_KEY,
   STATUS_RANK,
   buildRows,
+  compareEolStatuses,
   filterRows,
   latestCycleOf,
   loadPrefs,
@@ -131,6 +132,26 @@ describe("worstStatus", () => {
 
   it("ranks eol > approaching > unknown > supported", () => {
     expect(STATUS_RANK).toEqual({ eol: 3, approaching: 2, unknown: 1, supported: 0 });
+  });
+});
+
+describe("compareEolStatuses", () => {
+  it("orders statuses from healthy to end of life, not by name", () => {
+    const shuffled = ["eol", "supported", "approaching", "unknown"];
+    expect([...shuffled].sort(compareEolStatuses)).toEqual([
+      "supported",
+      "unknown",
+      "approaching",
+      "eol",
+    ]);
+  });
+
+  it("is antisymmetric, zero for the same status, and puts an unknown key first", () => {
+    expect(compareEolStatuses("eol", "supported")).toBeGreaterThan(0);
+    expect(compareEolStatuses("supported", "eol")).toBeLessThan(0);
+    expect(compareEolStatuses("approaching", "approaching")).toBe(0);
+    expect(compareEolStatuses("nonsense", "supported")).toBeLessThan(0);
+    expect(compareEolStatuses(undefined, null)).toBe(0);
   });
 });
 

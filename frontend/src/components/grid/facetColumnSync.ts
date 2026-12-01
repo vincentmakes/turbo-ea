@@ -47,12 +47,13 @@ export interface MirrorEntry {
 }
 
 /**
- * The common `toFacetValue`: the cell's raw filter value as a string, or null
- * for a blank cell (facets without an "(empty)" option can't express it, so
- * the menu falls back to a plain blank column filter).
+ * The common `toFacetValue`: the cell's RAW value as a string, or null for a
+ * blank cell (facets without an "(empty)" option can't express it, so the
+ * menu falls back to a plain blank column filter). Raw, not `filterValue`: a
+ * facet holds keys, while a column's filter reads the label it shows.
  */
 export function nonBlankFacetValue(ctx: CellMenuContext<unknown>): string | null {
-  const v = ctx.filterValue;
+  const v = ctx.rawValue;
   return v === null || v === undefined || v === "" ? null : String(v);
 }
 

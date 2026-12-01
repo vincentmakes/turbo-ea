@@ -11,7 +11,8 @@ import { AgGridReact } from "ag-grid-react";
 import type { GridApi } from "ag-grid-community";
 import { useCellContextMenu } from "./useCellContextMenu";
 import { useFacetColumnSync } from "./useFacetColumnSync";
-import type { FacetBinding } from "./facetColumnSync";
+import { arrayFacetBinding, type FacetBinding } from "./facetColumnSync";
+import { displayColumns } from "./displayColumns";
 
 interface Row {
   name: string;
@@ -30,7 +31,17 @@ let facets: { statuses: string[] } = { statuses: [] };
 let setFacets: (next: { statuses: string[] }) => void = () => {};
 let resetRegistry: () => void = () => {};
 
-function TestGrid({ columnFilter = true }: { columnFilter?: boolean }) {
+/** What a labelled status column shows: none of it is in the raw key. */
+const STATUS_LABELS: Record<string, string> = { BROKEN: "Needs repair", APPROVED: "Signed off" };
+
+function TestGrid({
+  columnFilter = true,
+  labelled = false,
+}: {
+  columnFilter?: boolean;
+  /** The status column shows a label, as a page's `displayColumns` grid does. */
+  labelled?: boolean;
+}) {
   const gridRef = useRef<AgGridReact<Row>>(null);
   const [filters, setFilters] = useState<{ statuses: string[] }>({ statuses: [] });
   facets = filters;
@@ -38,14 +49,34 @@ function TestGrid({ columnFilter = true }: { columnFilter?: boolean }) {
 
   const bindings = useMemo<Record<string, FacetBinding<Row>>>(
     () => ({
-      status: {
-        toFacetValue: (ctx) => (ctx.filterValue ? String(ctx.filterValue) : null),
-        getValues: () => filters.statuses,
-        setValues: (values) => setFilters({ statuses: values }),
-        columnFilter,
-      },
+      status: labelled
+        ? // The pages' shape: the default facet value, read from the raw cell.
+          arrayFacetBinding<Row>({
+            get: () => filters.statuses,
+            set: (values) => setFilters({ statuses: values }),
+            columnFilter,
+          })
+        : {
+            toFacetValue: (ctx) => (ctx.filterValue ? String(ctx.filterValue) : null),
+            getValues: () => filters.statuses,
+            setValues: (values) => setFilters({ statuses: values }),
+            columnFilter,
+          },
     }),
-    [filters, columnFilter],
+    [filters, columnFilter, labelled],
+  );
+  const columnDefs = useMemo(
+    () =>
+      labelled
+        ? displayColumns([
+            { field: "name" },
+            {
+              field: "status",
+              valueFormatter: (p: { value?: string }) => STATUS_LABELS[p.value ?? ""] ?? "",
+            },
+          ])
+        : [{ field: "name" }, { field: "status" }],
+    [labelled],
   );
 
   const facetSync = useFacetColumnSync<Row>(gridRef, { bindings, facetState: filters });
@@ -75,7 +106,7 @@ function TestGrid({ columnFilter = true }: { columnFilter?: boolean }) {
           onGridReady={(e) => {
             gridApi = e.api;
           }}
-          columnDefs={[{ field: "name" }, { field: "status" }]}
+          columnDefs={columnDefs}
           defaultColDef={{ sortable: true, filter: true, resizable: true }}
           {...cellMenu.gridProps}
         />
@@ -85,7 +116,7 @@ function TestGrid({ columnFilter = true }: { columnFilter?: boolean }) {
   );
 }
 
-async function renderGrid(props: { columnFilter?: boolean } = {}) {
+async function renderGrid(props: { columnFilter?: boolean; labelled?: boolean } = {}) {
   const utils = render(<TestGrid {...props} />);
   await waitFor(() =>
     expect(utils.container.querySelector('.ag-cell[col-id="status"]')).not.toBeNull(),
@@ -266,5 +297,43 @@ describe("facet mirroring — never applied to exclusions", () => {
       }),
     );
     expect(facets.statuses).toEqual([]);
+  });
+});
+
+describe("facet mirroring — a column that shows a label", () => {
+  it("gives the facet the raw key and the column filter the label shown", async () => {
+    const { container } = await renderGrid({ labelled: true });
+    await showMatching(container, "status");
+
+    await waitFor(() => expect(facets.statuses).toEqual(["BROKEN"]));
+    expect(gridApi!.getFilterModel()).toEqual({
+      status: { filterType: "text", type: "equals", filter: "Needs repair" },
+    });
+    // The label filter really matches the rows the facet kept.
+    expect(gridApi!.getDisplayedRowCount()).toBe(2);
+  });
+
+  it("still drops that column filter when the panel changes the facet", async () => {
+    const { container } = await renderGrid({ labelled: true });
+    await showMatching(container, "status");
+    await waitFor(() => expect(gridApi!.getFilterModel().status).toBeDefined());
+
+    act(() => setFacets({ statuses: ["BROKEN", "APPROVED"] }));
+
+    await waitFor(() => expect(gridApi!.getFilterModel()).toEqual({}));
+  });
+
+  it("filters out by the label and leaves the facet alone", async () => {
+    const { container } = await renderGrid({ labelled: true });
+    fireEvent.contextMenu(cellOf(container, "status"));
+    fireEvent.click(within(await screen.findByRole("menu")).getByText("Filter out"));
+
+    await waitFor(() =>
+      expect(gridApi!.getFilterModel()).toEqual({
+        status: { filterType: "text", type: "notEqual", filter: "Needs repair" },
+      }),
+    );
+    expect(facets.statuses).toEqual([]);
+    expect(gridApi!.getDisplayedRowCount()).toBe(1);
   });
 });

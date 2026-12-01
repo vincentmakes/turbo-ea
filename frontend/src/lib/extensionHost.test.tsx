@@ -22,6 +22,8 @@ import {
   getExtensionAdrExportSections,
   getExtensionAdrGridColumns,
   getExtensionAdrPanels,
+  extensionFieldHasText,
+  extensionFieldText,
   getExtensionFieldTypes,
   getExtensionFieldVisibilityProviders,
   getExtensionIntegrationPanels,
@@ -227,6 +229,15 @@ describe("extensionHost", () => {
     // SDK 1.30 — the drag-fill hook, so an extension grid with editable
     // cells offers the Inventory's fill-down instead of a lookalike.
     expect(typeof loaded.useDragFill).toBe("function");
+    // SDK 1.43 — the display-text mapper core grids pass their columns through.
+    const displayColumns = loaded.displayColumns as (cols: unknown[]) => Record<string, unknown>[];
+    expect(typeof displayColumns).toBe("function");
+    const [col] = displayColumns([
+      { field: "k", filter: "agTextColumnFilter", valueFormatter: () => "Label" },
+    ]);
+    expect((col.filterValueGetter as (p: unknown) => unknown)({ data: { k: "key" } })).toBe(
+      "Label",
+    );
   });
 
   it("loadSpreadsheet resolves core's current-view Excel export and workbook readers", async () => {
@@ -319,6 +330,83 @@ describe("extensionHost", () => {
     expect(Object.keys(types)).toEqual(["ext.plus.rating"]);
     expect(types["ext.plus.rating"].extKey).toBe("plus");
     expect(types["ext.plus.rating"].contribution.label).toBe("Rating");
+  });
+
+  describe("extensionFieldText (SDK 1.43)", () => {
+    const field = (type: string, config?: Record<string, unknown>) => ({
+      key: "score",
+      label: "Score",
+      type,
+      config,
+    });
+    const register = (text: unknown, defaultConfig?: Record<string, unknown>) =>
+      registerExtension("plus", {
+        key: "plus",
+        sdkVersion: UI_SDK_VERSION,
+        fieldTypes: [
+          { type: "ext.plus.rating", label: "Rating", display: () => null },
+          {
+            type: "ext.plus.stars",
+            label: "Stars",
+            display: () => null,
+            text: text as never,
+            defaultConfig,
+          },
+        ],
+      });
+
+    it("returns the field type's text, given the value, the field and its config", () => {
+      const text = vi.fn((value: unknown) => `${String(value)} stars`);
+      register(text, { max: 5 });
+      expect(extensionFieldText(field("ext.plus.stars", { max: 3 }), 2)).toBe("2 stars");
+      expect(text).toHaveBeenLastCalledWith(
+        2,
+        { key: "score", label: "Score", type: "ext.plus.stars", config: { max: 3 } },
+        { max: 3 },
+      );
+      // No per-field config: the type's default config is handed over.
+      extensionFieldText(field("ext.plus.stars"), 4);
+      expect(text).toHaveBeenLastCalledWith(
+        4,
+        { key: "score", label: "Score", type: "ext.plus.stars", config: undefined },
+        { max: 5 },
+      );
+      // An empty string is still the extension's answer.
+      text.mockReturnValueOnce("");
+      expect(extensionFieldText(field("ext.plus.stars"), 0)).toBe("");
+    });
+
+    it("is null when no registered type supplies text", () => {
+      register(() => "x");
+      expect(extensionFieldText(field("ext.plus.rating"), 2)).toBeNull();
+      expect(extensionFieldText(field("ext.gone.type"), 2)).toBeNull();
+    });
+
+    it("is null when the extension's text throws", () => {
+      register(() => {
+        throw new Error("boom");
+      });
+      expect(extensionFieldText(field("ext.plus.stars"), 2)).toBeNull();
+    });
+
+    it("is null when the extension's text returns something other than a string", () => {
+      register(() => 42);
+      expect(extensionFieldText(field("ext.plus.stars"), 2)).toBeNull();
+      resetExtensionHost();
+      register(() => null);
+      expect(extensionFieldText(field("ext.plus.stars"), 2)).toBeNull();
+    });
+
+    it("extensionFieldHasText says whether the registered type supplies text", () => {
+      expect(extensionFieldHasText(field("ext.plus.stars"))).toBe(false);
+      register(() => "x");
+      expect(extensionFieldHasText(field("ext.plus.stars"))).toBe(true);
+      expect(extensionFieldHasText(field("ext.plus.rating"))).toBe(false);
+      expect(extensionFieldHasText(field("ext.gone.type"))).toBe(false);
+      resetExtensionHost();
+      register("not a function");
+      expect(extensionFieldHasText(field("ext.plus.stars"))).toBe(false);
+    });
   });
 
   it("returns a stable field-type snapshot until the registry changes", () => {
@@ -536,7 +624,7 @@ describe("extensionHost", () => {
   });
 
   it("pins the current UI SDK version", () => {
-    expect(UI_SDK_VERSION).toBe("1.42");
+    expect(UI_SDK_VERSION).toBe("1.43");
   });
 
   it("whitelists the nav groups an extension route may request", () => {

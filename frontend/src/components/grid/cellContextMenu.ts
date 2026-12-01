@@ -30,8 +30,9 @@ export function filterKindOf(colDef: ColDef, colId: string): CellFilterKind {
   }
   if (colDef.filter === "agDateColumnFilter") return "date";
   if (colDef.filter === "agNumberColumnFilter") return "number";
-  // `true`, "agTextColumnFilter", and "agSetColumnFilter" (an Enterprise name
-  // that silently degrades to the text filter on Community) all land here.
+  // `true` and "agTextColumnFilter" land here. (No grid may name an Enterprise
+  // filter such as "agSetColumnFilter": it is not registered, so it errors
+  // rather than degrading to text — `displayColumns.sourceScan.test.ts`.)
   return "text";
 }
 

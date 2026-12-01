@@ -21,6 +21,7 @@ vi.mock("./ppmRiskSpreadsheet", () => ({ exportPpmRisks }));
 import { createTheme } from "@mui/material/styles";
 import i18n from "@/i18n";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { hookState } from "@/test/hooks";
 import { setViewportWidth } from "@/test/matchMedia";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
@@ -362,6 +363,30 @@ describe("cells", () => {
     expect(gridStub.cellValue("mitigation", LATE)).toBe("");
   });
 
+  it("filters every text column on what its cell shows", () => {
+    renderGrid();
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows());
+    // The Risk column's filter text is the title, a line break, the description:
+    // each line is a line of the cell.
+    for (const r of [VENDOR, BUDGET, LATE]) {
+      const lines = String(gridStub.cellValue("risk", r)).split("\n");
+      const shown = [...cell("risk", r).container.querySelectorAll("p")].map((p) => p.textContent);
+      expect(shown).toEqual(lines);
+    }
+  });
+
+  it("filters and sorts the owner on the name, never on the dash of an empty cell", () => {
+    renderGrid();
+    const owner = gridStub.colDef("owner_name");
+    expect(owner.filterValueGetter({ data: VENDOR })).toBe("Ada Lovelace");
+    expect(owner.filterValueGetter({ data: LATE })).toBe("");
+    expect(owner.cellDataType).toBe(false);
+    expect(owner.comparator("", "Ada Lovelace")).toBeLessThan(0);
+    expect(owner.comparator("Grace Hopper", "Ada Lovelace")).toBeGreaterThan(0);
+    // Status already reads its label through its valueGetter: nothing installed.
+    expect(gridStub.colDef("status").filterValueGetter).toBeUndefined();
+  });
+
   it("renders nothing for a row without data", () => {
     renderGrid();
     for (const id of ["risk", "risk_score", "status", "actions"]) {
@@ -546,6 +571,25 @@ describe("grid", () => {
     }
   });
 
+  it("sorts names in the UI language, re-collating when the language changes", async () => {
+    renderGrid();
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      expect(gridStub.colDef("owner_name").comparator("Åse", "Zed")).toBe(1);
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      expect(gridStub.colDef("owner_name").comparator("Åse", "Zed")).toBe(-1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
   it("draws group headers without a select-all box: the risk grid selects nothing", () => {
     localStorage.setItem(RISK_GRID_PREFS_KEY, JSON.stringify({ groupBy: "status" }));
     renderGrid();
@@ -570,26 +614,36 @@ describe("grid", () => {
 });
 
 describe("cell menu", () => {
-  it("mirrors Show matching on a status into the sidebar, and clears it from there too", async () => {
+  it("narrows Show matching on a status through the sidebar alone, and clears it from there too", async () => {
     const { user } = renderGrid();
     await rightClick("status", BUDGET);
     await user.click(within(await screen.findByRole("menu")).getByText("Show matching"));
     expect(rowIds()).toEqual(["r2"]);
     expect(sidebar().getByRole("button", { name: "Mitigating" })).toHaveAttribute("aria-pressed", "true");
+    // Facet-only: the status cell shows a translated label, so no column
+    // filter on that label is written.
+    expect(gridStub.api().getFilterModel()).toEqual({});
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
     await rightClick("status", BUDGET);
-    await user.click(within(await screen.findByRole("menu")).getByText("Clear column filter"));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByText("Clear column filter")).toBeNull();
+    await user.click(within(menu).getByText("Clear filter"));
     expect(rowIds()).toEqual(["r1", "r2", "r3"]);
     expect(sidebar().getByRole("button", { name: "Mitigating" })).toHaveAttribute("aria-pressed", "false");
+    expect(gridStub.api().getFilterModel()).toEqual({});
   });
 
-  it("mirrors Show matching on an owner into the sidebar's owner list", async () => {
+  it("mirrors Show matching on an owner into the sidebar's owner list and a name filter", async () => {
     const { user } = renderGrid();
     await rightClick("owner_name", VENDOR);
     await user.click(within(await screen.findByRole("menu")).getByText("Show matching"));
     expect(rowIds()).toEqual(["r1"]);
     expect(sidebar().getByRole("checkbox", { name: "Ada Lovelace" })).toBeChecked();
     expect(sidebar().getByRole("checkbox", { name: "Grace Hopper" })).not.toBeChecked();
+    // A name is not translated: the owner keeps its mirrored column filter.
+    expect(gridStub.api().getFilterModel()).toEqual({
+      owner_name: { filterType: "text", type: "equals", filter: "Ada Lovelace" },
+    });
   });
 
   it("opens on a data cell but never on the action buttons", async () => {

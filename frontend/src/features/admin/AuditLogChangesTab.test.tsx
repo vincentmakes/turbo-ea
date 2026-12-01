@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { adminUser, renderWithProviders } from "@/test/render";
 
 import type { AuditBatch } from "./AuditLogTypes";
@@ -303,6 +304,49 @@ describe("AuditLogChangesTab — load", () => {
     unmount();
     renderCell("actions", DRY_RUN);
     expect(screen.getByRole("button", { name: named(t("admin:auditLog.rowActions.view")) })).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Display text (#1470)
+// ---------------------------------------------------------------------------
+
+describe("AuditLogChangesTab — display text", () => {
+  it("filters every column on the text its cell shows", async () => {
+    renderPage();
+    await loaded();
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows());
+  });
+
+  it("sorts text in the UI language, re-collating when the language changes", async () => {
+    renderPage();
+    await loaded();
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      expect(gridStub.colDef("actor_display_name").comparator("Åse", "Zed")).toBe(1);
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      expect(gridStub.colDef("actor_display_name").comparator("Åse", "Zed")).toBe(-1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
+  it("filters origin and status as text, never through an Enterprise filter", async () => {
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("origin").filter).toBeUndefined();
+    expect(gridStub.colDef("status_derived").filter).toBeUndefined();
+    // The grid's default is the Community text filter.
+    expect(gridStub.lastProps().defaultColDef.filter).toBe(true);
+    expect(gridStub.cellValue("status_derived", DRY_RUN)).toBe(t("admin:auditLog.statuses.dryRun"));
+    expect(gridStub.cellValue("origin", DRY_RUN)).toBe("web");
   });
 });
 

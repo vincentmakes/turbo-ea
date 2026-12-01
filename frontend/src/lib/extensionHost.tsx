@@ -192,7 +192,14 @@ import type {
 // but is locked until it is reopened. `status` keeps its three values.
 // SDK 1.41 — `LifecycleSection` accepts `maintained` (see its import above).
 // SDK 1.42 — `LifecycleSection` accepts `onEditingChange` (see its import above).
-export const UI_SDK_VERSION = "1.42";
+// SDK 1.43 — one display text per grid cell (#1470): `loadAgGrid()` also
+// resolves `displayColumns`, the mapper that points a column's header filter,
+// quick filter and sort at its `valueFormatter`; a field type may declare
+// `fieldTypes[].text(value, field, config)`, the plain text its value shows as
+// (what the Inventory grid filters, sorts and exports); and cell-menu callbacks
+// from `useCellContextMenu` receive `CellMenuContext.rawValue` next to
+// `filterValue` (the stored value vs the text shown).
+export const UI_SDK_VERSION = "1.43";
 
 /**
  * Core nav groups an extension route may request placement into (instead of the
@@ -293,6 +300,17 @@ export interface ExtensionFieldTypeContribution {
   label: string;
   display?: React.ComponentType<ExtensionFieldDisplayProps>;
   editor?: React.ComponentType<ExtensionFieldEditorProps>;
+  /**
+   * The plain text this value shows as — what the Inventory grid filters,
+   * sorts and exports (SDK 1.43). Same arguments as `display`'s props. Runs
+   * guarded: a throw or a non-string result falls back to the raw value's text.
+   * Omitted, the grid filters and sorts on the stored value, as before.
+   */
+  text?: (
+    value: unknown,
+    field: ExtensionFieldDisplayProps["field"],
+    config?: Record<string, unknown>,
+  ) => string;
   defaultConfig?: Record<string, unknown>;
   // Optional admin-side editor for this type's `config` object (SDK 1.5). When
   // present, the metamodel field editor mounts it (inside ExtensionBoundary)
@@ -652,6 +670,41 @@ export function getExtensionFieldTypes(): Record<string, RegisteredFieldType> {
 
 export function useExtensionFieldTypes(): Record<string, RegisteredFieldType> {
   return useSyncExternalStore(subscribe, getExtensionFieldTypes, getExtensionFieldTypes);
+}
+
+/**
+ * Whether the registered field type of `field` supplies a `text` function
+ * (SDK 1.43). False for a type no extension registers (missing, disabled,
+ * unlicensed) and for one that registers no `text` — a grid then leaves the
+ * column exactly as it was before `text` existed.
+ */
+export function extensionFieldHasText(field: { type: string }): boolean {
+  return typeof getExtensionFieldTypes()[field.type]?.contribution.text === "function";
+}
+
+/**
+ * The text an `ext.*` field's value shows as, from its field type's `text`
+ * (SDK 1.43) — or `null` when no registered type supplies one, or the
+ * extension's code throws or returns something other than a string. Guarded
+ * like the ADR grid's extension columns: extension code never breaks a grid.
+ */
+export function extensionFieldText(
+  field: { key: string; label: string; type: string; config?: Record<string, unknown> },
+  value: unknown,
+): string | null {
+  const registered = getExtensionFieldTypes()[field.type];
+  const text = registered?.contribution.text;
+  if (typeof text !== "function") return null;
+  try {
+    const out = text(
+      value,
+      { key: field.key, label: field.label, type: field.type, config: field.config },
+      field.config ?? registered.contribution.defaultConfig,
+    );
+    return typeof out === "string" ? out : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1177,6 +1230,10 @@ export function initExtensionHost(): void {
       // `useColumnFreeze`, never a bulk endpoint). It rides the same chunk —
       // MUI plus `import type` from ag-grid — so nothing joins the eager
       // bundle.
+      // Since SDK 1.43 it also resolves `displayColumns`, the one display-text
+      // rule core grids apply: a column's `valueFormatter` becomes what its
+      // header filter, quick filter and sort read (#1470), so an extension
+      // grid filters on the text its cells show, not on keys or ids.
       loadAgGrid: () =>
         Promise.all([
           import("ag-grid-react"),
@@ -1185,7 +1242,8 @@ export function initExtensionHost(): void {
           import("@/components/grid/useColumnOrder"),
           import("@/components/grid/useCellContextMenu"),
           import("@/components/grid/useDragFill"),
-        ]).then(([agReact, setup, freeze, order, cellMenu, dragFill]) => ({
+          import("@/components/grid/displayColumns"),
+        ]).then(([agReact, setup, freeze, order, cellMenu, dragFill, display]) => ({
           AgGridReact: agReact.AgGridReact,
           gridThemeLight: setup.gridThemeLight,
           gridThemeDark: setup.gridThemeDark,
@@ -1193,6 +1251,7 @@ export function initExtensionHost(): void {
           useColumnOrder: order.useColumnOrder,
           useCellContextMenu: cellMenu.useCellContextMenu,
           useDragFill: dragFill.useDragFill,
+          displayColumns: display.displayColumns,
         })),
       CreateCardDialog: ExtensionCreateCardDialog,
       // SDK 1.21 — timeline + dependency-view + filter-sidebar reuse.
