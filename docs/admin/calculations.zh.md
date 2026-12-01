@@ -51,14 +51,15 @@
 | `relation_count.<关系类型键>` | 通过该关系类型连接的卡片数量 | `relation_count.relAppToITC` |
 | `children` | 直接子卡片数组（层级类型） | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | 直接子卡片数量 | `children_count` |
-| `parent` | 父卡片（包含 `id`、`name`、`type`、`subtype`、`attributes` 的对象），根卡片则为 `None` | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | 父卡片（包含 `id`、`name`、`type`、`subtype`、`attributes`、`lifecycle` 的对象），根卡片则为 `None` | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | 父卡片的某个生命周期日期，阶段与 `data.lifecycle` 相同 | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | 当前卡片在其父子层级中的深度（`1` = 根，无上限）。非层级卡片类型为 `1` | `hierarchy_level * 10` |
 
 关系类型键即**管理 > 元模型 > 关系**中显示的键，例如 `relAppToITC` 或
 `relInitiativeToApp`。方向无关紧要：无论卡片位于源端还是目标端，都能通过同一个键找到该关系
 类型。已归档的卡片不会出现在 `relations`、`relation_count` 和 `children` 中。
 
-### 读取关联卡片上的字段
+### 读取关联卡片上的字段 { #reading-fields-off-a-related-card }
 
 `relations.<关系类型键>` 和 `children` 中的每一项都是一个包装对象，而不是关联卡片字段本身：
 
@@ -68,13 +69,22 @@
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` 保存关联卡片自身的字段值。
+* `lifecycle` 保存关联卡片的生命周期日期，阶段键与 `data.lifecycle` 相同（`plan`、`phaseIn`、
+  `active`、`phaseOut`、`endOfLife`）。没有日期的卡片，其 `lifecycle` 为空。
 * `rel_attributes` 保存**存放在连接本身上**的值，前提是该关系类型定义了属性模式。例如
   `relAppToITC` 自带一个 `costTotalAnnual`，因此您可以记录某个应用在某个 IT 组件上的支出。
+* `rel_lifecycle` 保存**存放在连接本身上**的日期，前提是该关系有日期。`relations` 只列出今天
+  生效的关系，因此这些日期是当前关系的开始和结束：已经结束或尚未开始的关系不在列表中。
+
+`children` 中的条目以及 `parent` 也带有 `lifecycle`，但没有 `rel_attributes` 或
+`rel_lifecycle`：父子连接不是关系。
 
 这对 `PLUCK` 和 `FILTER` 很关键：它们接收的是键路径，因此需要 `attributes.` 前缀才能取到
 字段：
@@ -85,6 +95,9 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # 改为汇总记录在每条「应用—组件」连接上的成本
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# 这些 IT 组件中最早的生命终止日期
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 直接提取 `"costTotalAnnual"` 这样的裸键，会在包装对象上查找，结果什么都找不到，返回一个全
@@ -109,6 +122,7 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 * `TODAY()` 以相同格式返回今天的日期。
 * `DAYS_BETWEEN(start, end)` 返回从 `start` 到 `end` 的整天数。当 `end` 早于 `start` 时为负数；任一方为空或不是日期时为 `None`，因此空的日期字段不会导致公式报错。
 * `YEAR(date)`、`MONTH(date)` 和 `DAY(date)` 以数字形式返回日期的一部分：年份、月份（1 到 12）和当月的日（1 到 31）。对于空值或不是日期的值，它们都返回 `None`。
+* `EARLIEST(list)` 和 `LATEST(list)` 返回列表中最早和最晚的日期，例如 `PLUCK` 从关联卡片构建的列表。空条目会被跳过，列表中没有日期时结果为 `None`。`MIN` 和 `MAX` 只读取数字，因此无法做到这一点。
 
 **距某个日期字段还剩多少天：**
 ```
@@ -134,6 +148,18 @@ YEAR(data.endDate) == YEAR(TODAY())
 ```
 IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
+
+**距离某应用使用的第一个 IT 组件到达生命终止还有多少天：**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**距离其中第一个关系本身结束还有多少天：**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+生命周期日期在所有出现的地方用法相同：卡片自身用 `data.lifecycle.<phase>`，其父卡片用 `parent.lifecycle.<phase>`，在关联卡片或 `children` 上则用键路径 `"lifecycle.<phase>"`（参见[读取关联卡片上的字段](#reading-fields-off-a-related-card)）。公式编辑器在**可用字段**下列出五个 `data.lifecycle` 日期，并在输入 `data.lifecycle.` 之后给出建议。
 
 这种格式的日期可以直接用 `<`、`<=`、`>`、`>=` 和 `==` 正确比较，如最后一个示例所示。求差值请使用 `DAYS_BETWEEN`：把一个日期减去另一个日期会报错。
 
@@ -236,6 +262,8 @@ PPM 投资组合看板会为没有自己预算行或成本行的上级显示其�
 | `YEAR(date)` | 日期的年份。为空或不是日期时返回 `None` | `YEAR(data.endDate) == YEAR(TODAY())` |
 | `MONTH(date)` | 日期的月份，1 到 12。为空或不是日期时返回 `None` | `(MONTH(data.endDate) + 2) // 3` |
 | `DAY(date)` | 日期在当月的日，1 到 31。为空或不是日期时返回 `None` | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | 列表中最早的日期，格式为 `YYYY-MM-DD`。空条目会被跳过；没有日期时为 `None` | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | 列表中最晚的日期，格式为 `YYYY-MM-DD`。空条目会被跳过；没有日期时为 `None` | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 安全的 Python 内置函数 `len`、`str`、`int`、`float`、`bool`、`abs`、`round`、`min`、`max`
 和 `sum` 同样可用，常规运算符和比较运算符也可以使用。

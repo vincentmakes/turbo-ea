@@ -220,6 +220,10 @@ describe("CalculationsAdmin list", () => {
       within(license).getByLabelText("Recalculated every night on every active card of the type"),
     ).toBeInTheDocument();
     expect(within(cost).queryByText("Nightly")).not.toBeInTheDocument();
+    // The chip sits on the name's own line, centred on it, not underneath.
+    const nameLine = within(license).getByText("License total").parentElement;
+    expect(nameLine).toContainElement(within(license).getByText("Nightly"));
+    expect(nameLine).toHaveStyle({ display: "flex", alignItems: "center" });
     expect(within(license).getByText("Error")).toBeInTheDocument();
     expect(within(license).queryByText("OK")).not.toBeInTheDocument();
     expect(within(license).getByRole("checkbox")).not.toBeChecked();
@@ -808,6 +812,59 @@ describe("FormulaEditor suggestions", () => {
     // own, so the global 15 s is too tight on a loaded CI shard.
   }, 30_000);
 
+  it("lists the five lifecycle dates after data.lifecycle. and inserts the picked one", async () => {
+    const { user } = await renderPage();
+    await openEditorFor(user);
+    const textarea = editorTextarea();
+
+    await user.type(textarea, "DAYS_BETWEEN(TODAY(), data.lifecycle.");
+    let list = await suggestionList();
+    // Every phase, by its key, with the label a card shows for it.
+    for (const [key, label] of [
+      ["plan", "Plan (date)"],
+      ["phaseIn", "Phase In (date)"],
+      ["active", "Active (date)"],
+      ["phaseOut", "Phase Out (date)"],
+      ["endOfLife", "End of Life (date)"],
+    ]) {
+      expect(list.getByText(key)).toBeInTheDocument();
+      expect(list.getByText(label)).toBeInTheDocument();
+    }
+    // The card's own fields belong to data., not to data.lifecycle.
+    expect(list.queryByText("Total Annual Cost (cost)")).not.toBeInTheDocument();
+
+    await user.type(textarea, "end");
+    await waitFor(() => expect(screen.queryByText("Plan (date)")).not.toBeInTheDocument());
+    list = await suggestionList();
+    expect(list.getByText("End of Life (date)")).toBeInTheDocument();
+    await user.keyboard("{Tab}");
+    expect(textarea).toHaveValue("DAYS_BETWEEN(TODAY(), data.lifecycle.endOfLife");
+
+    // Nothing is offered one level deeper.
+    await user.type(textarea, ".");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+  }, 30_000);
+
+  it("offers EARLIEST and LATEST among the functions", async () => {
+    const { user } = await renderPage();
+    await openEditorFor(user);
+    const textarea = editorTextarea();
+
+    await user.type(textarea, "EARL");
+    const earliest = await screen.findByText(
+      "EARLIEST(list) — Earliest date in a list; empty when the list has no date",
+    );
+    fireEvent.mouseDown(earliest);
+    expect(textarea).toHaveValue("EARLIEST(");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+
+    await user.clear(textarea);
+    await user.type(textarea, "LATE");
+    expect(
+      await screen.findByText("LATEST(list) — Latest date in a list; empty when the list has no date"),
+    ).toBeInTheDocument();
+  });
+
   it("navigates with the arrow keys, clamping at both ends", async () => {
     const { user } = await renderPage();
     await openEditorFor(user);
@@ -991,6 +1048,18 @@ describe("FormulaReference", () => {
     expect(within(dialog).getByText("data.costTotalAnnual")).toBeInTheDocument();
     expect(within(dialog).getByTitle("Total Annual Cost (cost)")).toBeInTheDocument();
     expect(within(dialog).getByText("data.vendorScore")).toBeInTheDocument();
+    // The card's five lifecycle dates are fields too, titled as a card labels them.
+    for (const [phase, label] of [
+      ["plan", "Plan"],
+      ["phaseIn", "Phase In"],
+      ["active", "Active"],
+      ["phaseOut", "Phase Out"],
+      ["endOfLife", "End of Life"],
+    ]) {
+      expect(within(dialog).getByTitle(`${label} (date)`)).toHaveTextContent(
+        `data.lifecycle.${phase}`,
+      );
+    }
 
     expect(within(dialog).getByText("Relation Types")).toBeInTheDocument();
     expect(within(dialog).getByText("relations.relAppToITC")).toBeInTheDocument();
@@ -1002,6 +1071,24 @@ describe("FormulaReference", () => {
     expect(within(dialog).getByText("Context Variables")).toBeInTheDocument();
     expect(within(dialog).getByText("Depth in the hierarchy (1 = root)")).toBeInTheDocument();
     expect(within(dialog).getByText("The parent card, or None for a root card")).toBeInTheDocument();
+    // Lifecycle dates of the cards around this one, and of the relations themselves.
+    for (const [name, desc] of [
+      [
+        "parent.lifecycle.<phase>",
+        "A lifecycle date of the parent card: plan, phaseIn, active, phaseOut or endOfLife",
+      ],
+      [
+        'PLUCK(relations.<key>, "lifecycle.<phase>")',
+        "The same lifecycle date of every related card (also works on children)",
+      ],
+      [
+        'PLUCK(relations.<key>, "rel_lifecycle.<phase>")',
+        "A date of the relation itself, for the relations in effect today",
+      ],
+    ]) {
+      expect(within(dialog).getByText(name)).toBeInTheDocument();
+      expect(within(dialog).getByText(desc)).toBeInTheDocument();
+    }
 
     expect(within(dialog).getByText("Built-in Functions")).toBeInTheDocument();
     expect(within(dialog).getByText("COALESCE(v1, v2, ...)")).toBeInTheDocument();
@@ -1027,6 +1114,14 @@ describe("FormulaReference", () => {
     expect(example?.innerHTML).toContain('<span class="hl-function">TODAY</span>');
     expect(example?.textContent).toContain("YEAR(data.endDate) == YEAR(TODAY())");
     expect(example?.innerHTML).toContain('<span class="hl-function">YEAR</span>');
+    expect(within(dialog).getByText("EARLIEST(list) / LATEST(list)")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Earliest / latest date in a list; blanks are skipped"),
+    ).toBeInTheDocument();
+    expect(example?.textContent).toContain(
+      'EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))',
+    );
+    expect(example?.innerHTML).toContain('<span class="hl-function">EARLIEST</span>');
   });
 
   it("builds the TIME Model example on the built-in suitability fields, so it saves on a stock install", async () => {

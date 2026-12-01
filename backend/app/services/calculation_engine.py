@@ -12,7 +12,7 @@ import logging
 import math
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from simpleeval import (
@@ -47,7 +47,12 @@ from app.services.calculation_ppm import (
 from app.services.derived_writes import derived_maintenance
 from app.services.fiscal_year import current_fiscal_year
 from app.services.hierarchy import compute_hierarchy_level
-from app.services.lifecycle import _utc_today, lifecycle_in_effect_sql, parse_lifecycle_date
+from app.services.lifecycle import (
+    PHASE_CHRONOLOGICAL,
+    _utc_today,
+    lifecycle_in_effect_sql,
+    parse_lifecycle_date,
+)
 
 logger = logging.getLogger("turboea.calculations")
 
@@ -213,6 +218,29 @@ def _DAY(value: Any) -> int | None:  # noqa: N802
     return None if day is None else day.day
 
 
+def _dates_in(values: Any) -> list[date]:
+    """The dates among ``values``; a blank, a non-date and anything that is
+    not a list contribute nothing."""
+    if not isinstance(values, (list, tuple)):
+        return []
+    return [day for day in map(parse_lifecycle_date, values) if day is not None]
+
+
+def _EARLIEST(values: Any) -> str | None:  # noqa: N802
+    """The earliest date in a list, as ``YYYY-MM-DD``. Blanks and non-dates
+    are skipped; None when the list holds no date. ``MIN`` reads numbers
+    only, so it cannot do this."""
+    dates = _dates_in(values)
+    return min(dates).isoformat() if dates else None
+
+
+def _LATEST(values: Any) -> str | None:  # noqa: N802
+    """The latest date in a list, as ``YYYY-MM-DD``. Blanks and non-dates are
+    skipped; None when the list holds no date."""
+    dates = _dates_in(values)
+    return max(dates).isoformat() if dates else None
+
+
 SAFE_FUNCTIONS = {
     "IF": _IF,
     "SUM": _SUM,
@@ -236,6 +264,8 @@ SAFE_FUNCTIONS = {
     "YEAR": _YEAR,
     "MONTH": _MONTH,
     "DAY": _DAY,
+    "EARLIEST": _EARLIEST,
+    "LATEST": _LATEST,
     # Python builtins that are safe
     "len": len,
     "str": str,
@@ -362,7 +392,12 @@ async def build_shared_context(
                 "name": other_card.name,
                 "type": other_card.type,
                 "attributes": _DotDict(other_card.attributes or {}),
+                # The related card's own lifecycle dates, and the dates the
+                # relation itself carries (only relations in effect today are
+                # listed, so these are a current relation's start and end).
+                "lifecycle": _DotDict(other_card.lifecycle or {}),
                 "rel_attributes": _DotDict(rel.attributes or {}),
+                "rel_lifecycle": _DotDict(rel.lifecycle or {}),
             }
         )
         wrappers.append((entry, other_card))
@@ -383,6 +418,7 @@ async def build_shared_context(
                 "type": c.type,
                 "subtype": c.subtype,
                 "attributes": _DotDict(c.attributes or {}),
+                "lifecycle": _DotDict(c.lifecycle or {}),
             }
         )
         wrappers.append((entry, c))
@@ -404,6 +440,7 @@ async def build_shared_context(
                     "type": parent_card.type,
                     "subtype": parent_card.subtype,
                     "attributes": _DotDict(parent_card.attributes or {}),
+                    "lifecycle": _DotDict(parent_card.lifecycle or {}),
                 }
             )
             wrappers.append((parent, parent_card))
@@ -1007,6 +1044,12 @@ async def validate_formula(
         if unknown:
             return {"valid": False, "error": unknown, "warnings": warnings}
 
+        # Every lifecycle phase carries a real date, like a date field below,
+        # so a formula over lifecycle dates previews a result instead of the
+        # blank an empty lifecycle would give.
+        today = _utc_today().isoformat()
+        dummy_lifecycle = {phase: today for phase in PHASE_CHRONOLOGICAL}
+
         # Build dummy data from fields_schema
         dummy_data = _DotDict(
             {
@@ -1016,7 +1059,7 @@ async def validate_formula(
                 "approval_status": "DRAFT",
                 "subtype": None,
                 "reference": "TEST-1",
-                "lifecycle": _DotDict({}),
+                "lifecycle": _DotDict(dummy_lifecycle),
             }
         )
         for section in card_type.fields_schema or []:
@@ -1036,7 +1079,7 @@ async def validate_formula(
                     # A real date, as a date field stores one, so the preview
                     # of DAYS_BETWEEN(TODAY(), data.endDate) is a number (0)
                     # rather than the None a non-date seed would give.
-                    dummy_data[key] = _utc_today().isoformat()
+                    dummy_data[key] = today
                 else:
                     # Everything else — number/cost, text-ish, ext.* custom
                     # types, unknowns — is seeded as a NON-ZERO number. The old
@@ -1059,6 +1102,7 @@ async def validate_formula(
                 "type": target_type_key,
                 "subtype": None,
                 "attributes": _DotDict(dict(dummy_data)),
+                "lifecycle": _DotDict(dummy_lifecycle),
             }
         )
 

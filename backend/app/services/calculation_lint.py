@@ -65,6 +65,8 @@ RELATED_ENTRY_KEYS = frozenset(
         "subtype",
         "attributes",
         "rel_attributes",
+        "lifecycle",
+        "rel_lifecycle",
         "ppm",
     }
 )

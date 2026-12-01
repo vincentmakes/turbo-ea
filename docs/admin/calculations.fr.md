@@ -53,7 +53,8 @@ Les formules utilisent un langage d'expression sécurisé et isolé. Vous pouvez
 | `relation_count.<cléDuTypeDeRelation>` | Nombre de fiches liées par ce type de relation | `relation_count.relAppToITC` |
 | `children` | Tableau des fiches enfants directes (types hiérarchiques) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | Nombre d'enfants directs | `children_count` |
-| `parent` | La fiche parente (objet avec `id`, `name`, `type`, `subtype`, `attributes`), ou `None` pour une fiche racine | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | La fiche parente (objet avec `id`, `name`, `type`, `subtype`, `attributes`, `lifecycle`), ou `None` pour une fiche racine | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | Une date de cycle de vie de la fiche parente, avec les mêmes phases que `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | Profondeur de la fiche actuelle dans sa hiérarchie parent-enfant (`1` = racine, non plafonnée). `1` pour les types de fiches non hiérarchiques | `hierarchy_level * 10` |
 
 La clé du type de relation est celle affichée dans **Admin > Métamodèle > Relations**, par
@@ -61,7 +62,7 @@ exemple `relAppToITC` ou `relInitiativeToApp`. Le sens n'a pas d'importance : un
 retrouve un type de relation sous la même clé qu'elle se trouve à l'extrémité source ou
 cible. Les fiches archivées sont exclues de `relations`, `relation_count` et `children`.
 
-### Lire les champs d'une fiche liée
+### Lire les champs d'une fiche liée { #reading-fields-off-a-related-card }
 
 Chaque élément de `relations.<cléDuTypeDeRelation>` et de `children` est un objet
 enveloppe, et non directement les champs de la fiche liée :
@@ -72,15 +73,27 @@ enveloppe, et non directement les champs de la fiche liée :
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` contient les valeurs des champs propres à la fiche liée.
+* `lifecycle` contient les dates de cycle de vie de la fiche liée, sous les mêmes clés de
+  phase que `data.lifecycle` (`plan`, `phaseIn`, `active`, `phaseOut`, `endOfLife`). Une fiche
+  sans date a un `lifecycle` vide.
 * `rel_attributes` contient les valeurs stockées **sur le lien lui-même**, si le type de
   relation définit un schéma d'attributs. Par exemple, `relAppToITC` porte son propre
   `costTotalAnnual`, ce qui permet d'enregistrer ce qu'une application dépense pour un
   composant IT donné.
+* `rel_lifecycle` contient les dates stockées **sur le lien lui-même**, si la relation en a.
+  `relations` ne liste que les relations en vigueur aujourd'hui : ce sont donc le début et la
+  fin d'une relation en cours ; une relation terminée, ou pas encore commencée, n'est pas dans
+  la liste.
+
+Une entrée de `children`, ainsi que `parent`, portent aussi `lifecycle`, mais ni `rel_attributes`
+ni `rel_lifecycle` : un lien parent-enfant n'est pas une relation.
 
 C'est important pour `PLUCK` et `FILTER`, qui prennent un chemin de clé et ont donc besoin
 du préfixe `attributes.` pour atteindre un champ :
@@ -91,6 +104,9 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # Somme du coût enregistré sur chaque lien application-composant
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# La première date de fin de vie parmi ces composants IT
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 Extraire une clé nue comme `"costTotalAnnual"` la cherche sur l'objet enveloppe, ne trouve
@@ -117,6 +133,7 @@ Un champ date, et chaque date de cycle de vie, arrive dans une formule sous form
 * `TODAY()` renvoie la date du jour sous ce même format.
 * `DAYS_BETWEEN(start, end)` renvoie le nombre de jours entiers de `start` à `end`. Il est négatif lorsque `end` est la date la plus ancienne, et vaut `None` lorsque l'un des côtés est vide ou n'est pas une date, de sorte qu'un champ date vide ne fait pas échouer la formule.
 * `YEAR(date)`, `MONTH(date)` et `DAY(date)` renvoient une partie d'une date sous forme de nombre : l'année, le mois (1 à 12) et le jour du mois (1 à 31). Chacune renvoie `None` pour une valeur vide ou qui n'est pas une date.
+* `EARLIEST(list)` et `LATEST(list)` renvoient la date la plus ancienne et la plus récente d'une liste, comme celle que `PLUCK` construit à partir de fiches liées. Les entrées vides sont ignorées, et le résultat est `None` si la liste ne contient aucune date. `MIN` et `MAX` ne lisent que des nombres et ne peuvent donc pas le faire.
 
 **Jours restants jusqu'à un champ date :**
 ```
@@ -142,6 +159,18 @@ YEAR(data.endDate) == YEAR(TODAY())
 ```
 IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
+
+**Jours restants avant que le premier composant IT utilisé par une application atteigne sa fin de vie :**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**Jours restants avant que la première de ces relations prenne elle-même fin :**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+Les dates de cycle de vie fonctionnent de la même façon partout où elles apparaissent : `data.lifecycle.<phase>` sur la fiche elle-même, `parent.lifecycle.<phase>` sur sa fiche parente, et `"lifecycle.<phase>"` comme chemin de clé sur des fiches liées ou des `children` (voir [Lire les champs d'une fiche liée](#reading-fields-off-a-related-card)). L'éditeur de formules liste les cinq dates `data.lifecycle` sous **Champs disponibles** et les propose après `data.lifecycle.`.
 
 Les dates sous ce format se comparent correctement avec `<`, `<=`, `>`, `>=` et `==`, comme dans le dernier exemple. Utilisez `DAYS_BETWEEN` pour une différence : soustraire une date d'une autre est une erreur.
 
@@ -282,6 +311,8 @@ un autre montant — un champ par montant.
 | `YEAR(date)` | Année d'une date. Renvoie `None` si elle est vide ou n'est pas une date | `YEAR(data.endDate) == YEAR(TODAY())` |
 | `MONTH(date)` | Mois d'une date, de 1 à 12. Renvoie `None` s'il est vide ou n'est pas une date | `(MONTH(data.endDate) + 2) // 3` |
 | `DAY(date)` | Jour du mois d'une date, de 1 à 31. Renvoie `None` s'il est vide ou n'est pas une date | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | Date la plus ancienne d'une liste, au format `YYYY-MM-DD`. Les entrées vides sont ignorées ; `None` s'il n'y a aucune date | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | Date la plus récente d'une liste, au format `YYYY-MM-DD`. Les entrées vides sont ignorées ; `None` s'il n'y a aucune date | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 Les fonctions Python sûres `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` et `sum` sont également disponibles, tout comme les opérateurs et comparaisons usuels.

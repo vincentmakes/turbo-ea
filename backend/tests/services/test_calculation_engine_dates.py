@@ -1,5 +1,6 @@
 """The formula language's date functions: ``TODAY()``, ``DAYS_BETWEEN()`` and
-the parts of a date, ``YEAR()`` / ``MONTH()`` / ``DAY()``.
+the parts of a date, ``YEAR()`` / ``MONTH()`` / ``DAY()``, and the first and
+last date of a list, ``EARLIEST()`` / ``LATEST()``.
 
 Discussion 1468 asked for the days left until a date field. A date reaches a
 formula as the text a date field stores (``YYYY-MM-DD``), so before these two
@@ -19,6 +20,8 @@ from app.services import calculation_engine as engine
 from app.services.calculation_engine import (
     _DAY,
     _DAYS_BETWEEN,
+    _EARLIEST,
+    _LATEST,
     _MONTH,
     _TODAY,
     _YEAR,
@@ -186,3 +189,69 @@ class TestDateParts:
         ctx = _ctx(lifecycle=_DotDict({"endOfLife": "2029-06-30"}))
         assert _evaluate_formula("YEAR(data.lifecycle.endOfLife)", ctx) == 2029
         assert _evaluate_formula("DAY(data.lifecycle.active)", ctx) is None
+
+
+class TestEarliestAndLatest:
+    """``MIN`` / ``MAX`` read numbers only, so a list of dates needs its own
+    pair — the end-of-life dates of a card's components, say."""
+
+    DATES = ["2030-06-30", "2027-01-15", "2029-12-31"]
+
+    def test_the_first_and_the_last_date_of_a_list(self):
+        assert _EARLIEST(self.DATES) == "2027-01-15"
+        assert _LATEST(self.DATES) == "2030-06-30"
+
+    def test_the_order_of_the_list_does_not_matter(self):
+        assert _EARLIEST(list(reversed(self.DATES))) == "2027-01-15"
+        assert _LATEST(sorted(self.DATES)) == "2030-06-30"
+
+    def test_one_date_is_both(self):
+        assert _EARLIEST(["2027-01-15"]) == "2027-01-15"
+        assert _LATEST(["2027-01-15"]) == "2027-01-15"
+
+    def test_dates_compare_as_dates_not_as_text(self):
+        """As text "2027-01-15T…" sorts after "2027-01-15"; and a later day
+        of an earlier month must not win."""
+        mixed = ["2027-01-15T23:00:00+00:00", "2027-01-16", "2026-12-31"]
+        assert _EARLIEST(mixed) == "2026-12-31"
+        assert _LATEST(mixed) == "2027-01-16"
+
+    def test_the_result_is_a_plain_date_even_from_a_timestamp(self):
+        assert _EARLIEST(["2027-01-15T23:00:00+00:00"]) == "2027-01-15"
+        assert _LATEST(["2027-01-15T23:00:00+00:00"]) == "2027-01-15"
+
+    def test_blanks_and_non_dates_are_skipped(self):
+        """What PLUCK returns for cards without that date, or with junk in it."""
+        ragged = [None, "", "2029-12-31", "soon", 20270101, "2027-01-15", True, []]
+        assert _EARLIEST(ragged) == "2027-01-15"
+        assert _LATEST(ragged) == "2029-12-31"
+
+    @pytest.mark.parametrize("fn", [_EARLIEST, _LATEST])
+    @pytest.mark.parametrize("values", [[], [None, "", "soon"], None, "2027-01-15", 5, {"a": 1}])
+    def test_no_date_at_all_is_none(self, fn, values):
+        """An empty list, a list without a date, and anything that is not a
+        list — a single date passed by mistake included."""
+        assert fn(values) is None
+
+    def test_a_tuple_is_a_list(self):
+        assert _EARLIEST(("2029-12-31", "2027-01-15")) == "2027-01-15"
+        assert _LATEST(("2029-12-31", "2027-01-15")) == "2029-12-31"
+
+    def test_they_are_offered_to_formulas(self):
+        assert SAFE_FUNCTIONS["EARLIEST"] is _EARLIEST
+        assert SAFE_FUNCTIONS["LATEST"] is _LATEST
+
+    def test_the_first_end_of_life_among_related_cards(self, today):
+        """The manual's example, on the entries a formula sees."""
+        components = [
+            _DotDict({"name": "DB", "lifecycle": _DotDict({"endOfLife": "2027-03-01"})}),
+            _DotDict({"name": "OS", "lifecycle": _DotDict({"endOfLife": "2026-12-11"})}),
+            _DotDict({"name": "Cache", "lifecycle": _DotDict({})}),
+        ]
+        ctx = base_context_roots(relations=_DotDict({"relAppToITC": components}))
+        first = 'EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))'
+        assert _evaluate_formula(first, ctx) == "2026-12-11"
+        assert _evaluate_formula(f"DAYS_BETWEEN(TODAY(), {first})", ctx) == 10
+        # No component has the date: a blank, not an error.
+        none = base_context_roots(relations=_DotDict({"relAppToITC": components[2:]}))
+        assert _evaluate_formula(f"DAYS_BETWEEN(TODAY(), {first})", none) is None

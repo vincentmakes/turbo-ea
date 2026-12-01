@@ -51,7 +51,8 @@
 | `relation_count.<ключТипаСвязи>` | Количество карточек, связанных этим типом связи | `relation_count.relAppToITC` |
 | `children` | Массив прямых дочерних карточек (иерархические типы) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | Количество прямых потомков | `children_count` |
-| `parent` | Родительская карточка (объект с `id`, `name`, `type`, `subtype`, `attributes`) или `None` для корневой карточки | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | Родительская карточка (объект с `id`, `name`, `type`, `subtype`, `attributes`, `lifecycle`) или `None` для корневой карточки | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | Дата жизненного цикла родительской карточки с теми же фазами, что и у `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | Глубина текущей карточки в иерархии «родитель-потомок» (`1` = корень, без ограничения). `1` для неиерархических типов карточек | `hierarchy_level * 10` |
 
 Ключ типа связи — это ключ из раздела **Администрирование > Метамодель > Связи**, например
@@ -59,7 +60,7 @@
 связи по одному и тому же ключу независимо от того, стоит ли она на стороне источника или
 цели. Архивные карточки исключаются из `relations`, `relation_count` и `children`.
 
-### Чтение полей связанной карточки
+### Чтение полей связанной карточки { #reading-fields-off-a-related-card }
 
 Каждый элемент в `relations.<ключТипаСвязи>` и в `children` — это объект-обёртка, а не поля
 связанной карточки напрямую:
@@ -70,14 +71,25 @@
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` содержит значения собственных полей связанной карточки.
+* `lifecycle` содержит даты жизненного цикла связанной карточки под теми же ключами фаз, что
+  и `data.lifecycle` (`plan`, `phaseIn`, `active`, `phaseOut`, `endOfLife`). У карточки без дат
+  `lifecycle` пуст.
 * `rel_attributes` содержит значения, сохранённые **на самой связи**, если тип связи
   определяет схему атрибутов. Например, `relAppToITC` несёт собственный `costTotalAnnual`, что
   позволяет зафиксировать, сколько одно приложение тратит на один ИТ-компонент.
+* `rel_lifecycle` содержит даты, сохранённые **на самой связи**, если они у связи есть.
+  `relations` перечисляет только связи, действующие сегодня, поэтому это начало и конец текущей
+  связи: завершившаяся или ещё не начавшаяся связь в списке отсутствует.
+
+Элемент `children` и `parent` тоже содержат `lifecycle`, но не `rel_attributes` и не
+`rel_lifecycle`: связь «родитель — потомок» не является связью-отношением.
 
 Это важно для `PLUCK` и `FILTER`: они принимают путь к ключу, поэтому для доступа к полю нужен
 префикс `attributes.`:
@@ -88,6 +100,9 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # Сумма стоимости, записанной на каждой связи «приложение — компонент»
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# Первая дата окончания жизненного цикла среди этих IT-компонентов
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 Голый ключ вида `"costTotalAnnual"` ищется на объекте-обёртке, не находится и возвращает
@@ -112,6 +127,7 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 * `TODAY()` возвращает сегодняшнюю дату в том же виде.
 * `DAYS_BETWEEN(start, end)` возвращает целое число дней от `start` до `end`. Оно отрицательно, если `end` раньше, и равно `None`, если одна из сторон пуста или не является датой, поэтому пустое поле даты не приводит формулу к ошибке.
 * `YEAR(date)`, `MONTH(date)` и `DAY(date)` возвращают часть даты в виде числа: год, месяц (от 1 до 12) и день месяца (от 1 до 31). Каждая возвращает `None` для пустого значения или значения, не являющегося датой.
+* `EARLIEST(list)` и `LATEST(list)` возвращают самую раннюю и самую позднюю дату в списке, например в том, который `PLUCK` строит из связанных карточек. Пустые элементы пропускаются, а результат равен `None`, если в списке нет ни одной даты. `MIN` и `MAX` читают только числа, поэтому для этого не подходят.
 
 **Сколько дней осталось до поля даты:**
 ```
@@ -137,6 +153,18 @@ YEAR(data.endDate) == YEAR(TODAY())
 ```
 IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
+
+**Дней до того, как первый IT-компонент, используемый приложением, достигнет конца жизненного цикла:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**Дней до окончания первой из этих связей:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+Даты жизненного цикла работают одинаково везде, где они встречаются: `data.lifecycle.<phase>` на самой карточке, `parent.lifecycle.<phase>` на родительской карточке и `"lifecycle.<phase>"` как путь ключа по связанным карточкам или `children` (см. [Чтение полей связанной карточки](#reading-fields-off-a-related-card)). Редактор формул перечисляет пять дат `data.lifecycle` в разделе **Доступные поля** и подсказывает их после `data.lifecycle.`.
 
 Даты в таком виде корректно сравниваются через `<`, `<=`, `>`, `>=` и `==`, как в последнем примере. Для разности используйте `DAYS_BETWEEN`: вычитание одной даты из другой приводит к ошибке.
 
@@ -239,6 +267,8 @@ IF(ppm.tasksOverdue > 0, "At risk", COALESCE(ppm.scheduleHealth, "No report"))
 | `YEAR(date)` | Год даты. Возвращает `None`, если значение пусто или не является датой | `YEAR(data.endDate) == YEAR(TODAY())` |
 | `MONTH(date)` | Месяц даты, от 1 до 12. Возвращает `None`, если значение пусто или не является датой | `(MONTH(data.endDate) + 2) // 3` |
 | `DAY(date)` | День месяца даты, от 1 до 31. Возвращает `None`, если значение пусто или не является датой | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | Самая ранняя дата в списке в формате `YYYY-MM-DD`. Пустые элементы пропускаются; `None`, если дат нет | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | Самая поздняя дата в списке в формате `YYYY-MM-DD`. Пустые элементы пропускаются; `None`, если дат нет | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 Также доступны безопасные встроенные функции Python `len`, `str`, `int`, `float`, `bool`,
 `abs`, `round`, `min`, `max` и `sum`, а также обычные операторы и сравнения.

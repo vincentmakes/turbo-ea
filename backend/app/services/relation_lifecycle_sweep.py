@@ -137,7 +137,7 @@ async def write_marker(db: AsyncSession, day: date, key: str = MARKER_KEY) -> No
         .values(
             general_settings=func.coalesce(
                 AppSettings.general_settings, cast(literal({}, JSONB), JSONB)
-            ).op("||")(literal({key: day.isoformat()}, JSONB))
+            ).op("||")(literal({key: day.isoformat()}))  # typed JSONB by the left operand
         )
     )
 

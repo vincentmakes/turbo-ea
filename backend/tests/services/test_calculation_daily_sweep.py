@@ -235,6 +235,25 @@ class TestRun:
         assert await nightly.run_calculation_daily_sweep(factory, today=DAY) == 0
         assert (await _stored(db, card))["daysLeft"] == 42
 
+    async def test_a_run_that_is_not_owed_does_not_even_list_the_cards(self, land, monkeypatch):
+        db = land
+        await _contract(db, "c")
+        await relation_sweep.write_marker(db, DAY, nightly.MARKER_KEY)
+        listed: list[int] = []
+
+        async def counting(session):
+            listed.append(1)
+            return []
+
+        monkeypatch.setattr(nightly, "daily_card_ids", counting)
+        assert await nightly.run_calculation_daily_sweep(session_factory_for(db), today=DAY) == 0
+        assert listed == []
+        # … and a run that is owed lists them once.
+        await nightly.run_calculation_daily_sweep(
+            session_factory_for(db), today=DAY + timedelta(days=1)
+        )
+        assert listed == [1]
+
     async def test_the_default_day_is_today(self, land):
         """Without ``today`` the run records the UTC day — the real one: the
         sweep reads its own clock, not the formula's."""

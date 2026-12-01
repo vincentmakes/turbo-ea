@@ -93,7 +93,6 @@ class TestValidateFormulaDummyCard:
             ("data.approval_status", "DRAFT"),
             ("data.subtype", None),
             ("data.reference", "TEST-1"),
-            ("data.lifecycle.active", None),
             ("parent.name", "Parent"),
             ("parent.type", "Application"),
             ("parent.subtype", None),
@@ -113,8 +112,34 @@ class TestValidateFormulaDummyCard:
         card = await create_card(db, card_type="Application", name="CRM")
         data = await preview(db, "data")
         assert set(card_data(card)) <= set(data)
-        assert (data["subtype"], data["lifecycle"]) == (None, {})
-        assert set(await preview(db, "parent")) == {"id", "name", "type", "subtype", "attributes"}
+        assert data["subtype"] is None
+        assert set(await preview(db, "parent")) == {
+            "id",
+            "name",
+            "type",
+            "subtype",
+            "attributes",
+            "lifecycle",
+        }
+
+    async def test_every_lifecycle_phase_of_the_dummy_card_is_a_date(
+        self, db, app_type, monkeypatch
+    ):
+        """Empty (as it was), a formula over lifecycle dates previewed as a
+        blank, or failed validation on its arithmetic."""
+        from datetime import date
+
+        from app.services import calculation_engine as engine
+
+        monkeypatch.setattr(engine, "_utc_today", lambda: date(2026, 12, 1))
+        phases = {"plan", "phaseIn", "active", "phaseOut", "endOfLife"}
+        lifecycle = (await preview(db, "data"))["lifecycle"]
+        assert lifecycle == dict.fromkeys(phases, "2026-12-01")
+        assert await preview(db, "data.lifecycle.endOfLife") == "2026-12-01"
+        # The dummy parent carries the same dates, under its own key.
+        assert await preview(db, "parent.lifecycle") == dict.fromkeys(phases, "2026-12-01")
+        assert await preview(db, "DAYS_BETWEEN(TODAY(), data.lifecycle.endOfLife)") == 0
+        assert await preview(db, "DAYS_BETWEEN(parent.lifecycle.active, TODAY())") == 0
 
     async def test_lint_warnings_ride_along_with_a_valid_answer(self, db, app_type):
         result = await validate_formula(LINT_FORMULA, "Application", db)
@@ -559,7 +584,13 @@ class TestSharedContext:
             source_type_key="Interface",
             target_type_key="Provider",
         )
-        parent = await create_card(db, card_type="Application", name="Parent", attributes={"p": 1})
+        parent = await create_card(
+            db,
+            card_type="Application",
+            name="Parent",
+            attributes={"p": 1},
+            lifecycle={"plan": "2019-01-01"},
+        )
         card = await create_card(db, card_type="Application", name="Card", parent_id=parent.id)
         child = await create_card(
             db,
@@ -568,11 +599,18 @@ class TestSharedContext:
             parent_id=card.id,
             subtype="microservice",
             attributes={"c": 2},
+            lifecycle={"active": "2025-01-01"},
         )
         await create_card(
             db, card_type="Application", name="Gone", parent_id=card.id, status="ARCHIVED"
         )
-        iface = await create_card(db, card_type="Interface", name="API", attributes={"i": 3})
+        iface = await create_card(
+            db,
+            card_type="Interface",
+            name="API",
+            attributes={"i": 3},
+            lifecycle={"endOfLife": "2030-06-30"},
+        )
         archived = await create_card(db, card_type="Interface", name="Old", status="ARCHIVED")
         provider = await create_card(db, card_type="Provider", name="Vendor")
         await create_relation(
@@ -581,6 +619,7 @@ class TestSharedContext:
             source_id=card.id,
             target_id=iface.id,
             attributes={"flowDirection": "forward"},
+            lifecycle={"active": "2020-01-01", "endOfLife": "2099-12-31"},
         )
         await create_relation(
             db, type_key="relAppToInterface", source_id=card.id, target_id=archived.id
@@ -604,7 +643,10 @@ class TestSharedContext:
                     "name": "API",
                     "type": "Interface",
                     "attributes": {"i": 3},
+                    # The related card's own dates, then the relation's.
+                    "lifecycle": {"endOfLife": "2030-06-30"},
                     "rel_attributes": {"flowDirection": "forward"},
+                    "rel_lifecycle": {"active": "2020-01-01", "endOfLife": "2099-12-31"},
                 }
             ],
             "relProviderToApp": [
@@ -613,7 +655,10 @@ class TestSharedContext:
                     "name": "Vendor",
                     "type": "Provider",
                     "attributes": {},
+                    # No dates on either: an empty object, never a missing key.
+                    "lifecycle": {},
                     "rel_attributes": {},
+                    "rel_lifecycle": {},
                 }
             ],
         }
@@ -625,6 +670,7 @@ class TestSharedContext:
                 "type": "Application",
                 "subtype": "microservice",
                 "attributes": {"c": 2},
+                "lifecycle": {"active": "2025-01-01"},
             }
         ]
         assert shared["children_count"] == 1
@@ -634,6 +680,7 @@ class TestSharedContext:
             "type": "Application",
             "subtype": None,
             "attributes": {"p": 1},
+            "lifecycle": {"plan": "2019-01-01"},
         }
         assert shared["hierarchy_level"] == 2
         assert shared["ppm"] == empty_ppm()

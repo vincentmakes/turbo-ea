@@ -38,6 +38,7 @@ import Popper from "@mui/material/Popper";
 import Autocomplete from "@mui/material/Autocomplete";
 import CodeEditor from "react-simple-code-editor";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { PHASES } from "@/lib/lifecyclePhases";
 import { api } from "@/api/client";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
@@ -73,6 +74,7 @@ const FORMULA_FUNCTIONS = new Set([
   "IF", "SUM", "AVG", "MIN", "MAX", "COUNT", "ROUND", "ABS", "LN",
   "COALESCE", "LOWER", "UPPER", "CONCAT", "CONTAINS", "PLUCK",
   "FILTER", "MAP_SCORE", "TODAY", "DAYS_BETWEEN", "YEAR", "MONTH", "DAY",
+  "EARLIEST", "LATEST",
 ]);
 const FORMULA_BUILTINS = new Set([
   "len", "str", "int", "float", "bool", "abs", "round", "min", "max", "sum",
@@ -179,7 +181,7 @@ interface FormulaEditorProps {
 const TEXTAREA_ID = "formula-editor-textarea";
 
 function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEditorProps) {
-  const { t } = useTranslation(["admin"]);
+  const { t } = useTranslation(["admin", "common"]);
   const fieldLabel = useFieldLabel();
   const relLabel = useRelationLabel();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -235,6 +237,8 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
       ["YEAR", "YEAR(date)", t("calculations.fnYear")],
       ["MONTH", "MONTH(date)", t("calculations.fnMonth")],
       ["DAY", "DAY(date)", t("calculations.fnDay")],
+      ["EARLIEST", "EARLIEST(list)", t("calculations.fnEarliest")],
+      ["LATEST", "LATEST(list)", t("calculations.fnLatest")],
     ];
     for (const [name, sig, desc] of fns) {
       items.push({ insert: name + "(", label: name, detail: `${sig} — ${desc}`, category: "Functions" });
@@ -310,6 +314,18 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
     return items;
   }, [cardType]);
 
+  // The five lifecycle dates (used after "data.lifecycle.")
+  const lifecyclePhaseSuggestions = useMemo(
+    () =>
+      PHASES.map((phase) => ({
+        insert: phase,
+        label: phase,
+        detail: `${t(`common:lifecycle.${phase}`)} (date)`,
+        category: "Lifecycle",
+      })),
+    [t],
+  );
+
   // Relation type keys (used after "relations." and "relation_count.")
   const relationKeySuggestions = useMemo(() => {
     if (!cardType) return [];
@@ -347,6 +363,8 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
     let pool: Suggestion[];
     if (prefix === "data") {
       pool = dataFieldSuggestions;
+    } else if (prefix === "data.lifecycle") {
+      pool = lifecyclePhaseSuggestions;
     } else if (prefix === "relations" || prefix === "relation_count") {
       pool = relationKeySuggestions;
     } else if (prefix === "ppm") {
@@ -360,7 +378,14 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
 
     if (!lower) return prefix ? pool.slice(0, 20) : []; // Show all after dot, nothing without typing
     return pool.filter((s) => s.label.toLowerCase().includes(lower)).slice(0, 12);
-  }, [cursorToken, allSuggestions, dataFieldSuggestions, relationKeySuggestions, ppmFieldSuggestions]);
+  }, [
+    cursorToken,
+    allSuggestions,
+    dataFieldSuggestions,
+    lifecyclePhaseSuggestions,
+    relationKeySuggestions,
+    ppmFieldSuggestions,
+  ]);
 
   // Handle value change from the code editor
   const handleValueChange = useCallback(
@@ -619,6 +644,9 @@ DAYS_BETWEEN(TODAY(), data.endDate)
 # Does a date fall in the current year? (also needs the nightly switch)
 YEAR(data.endDate) == YEAR(TODAY())
 
+# First end of life among the related IT components
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
+
 # Weighted score
 scores = {"perfect": 4, "good": 3, "adequate": 2, "poor": 1}
 MAP_SCORE(data.stability, scores) * 0.5 + MAP_SCORE(data.security, scores) * 0.5
@@ -690,7 +718,7 @@ interface FormulaReferenceProps {
 }
 
 function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
-  const { t } = useTranslation(["admin"]);
+  const { t } = useTranslation(["admin", "common"]);
   const fieldLabel = useFieldLabel();
   const relLabel = useRelationLabel();
   const relTypes = relationTypes.filter(
@@ -719,11 +747,15 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
     { name: "TODAY()", desc: t("calculations.fnToday") },
     { name: "DAYS_BETWEEN(start, end)", desc: t("calculations.fnDaysBetween") },
     { name: "YEAR(date) / MONTH(date) / DAY(date)", desc: t("calculations.fnDateParts") },
+    { name: "EARLIEST(list) / LATEST(list)", desc: t("calculations.fnEarliestLatest") },
   ];
 
   const contextVars = [
     { name: "parent", desc: t("calculations.ctxParent") },
     { name: "parent.attributes.<key>", desc: t("calculations.ctxParentAttributes") },
+    { name: "parent.lifecycle.<phase>", desc: t("calculations.ctxParentLifecycle") },
+    { name: 'PLUCK(relations.<key>, "lifecycle.<phase>")', desc: t("calculations.ctxRelatedLifecycle") },
+    { name: 'PLUCK(relations.<key>, "rel_lifecycle.<phase>")', desc: t("calculations.ctxRelationLifecycle") },
     { name: "hierarchy_level", desc: t("calculations.ctxHierarchyLevel") },
     { name: "children", desc: t("calculations.ctxChildren") },
     { name: "children_count", desc: t("calculations.ctxChildrenCount") },
@@ -752,6 +784,15 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
                 <Chip size="small" label="data.description" variant="outlined" />
                 <Chip size="small" label="data.status" variant="outlined" />
                 <Chip size="small" label="data.subtype" variant="outlined" />
+                {PHASES.map((phase) => (
+                  <Chip
+                    key={phase}
+                    size="small"
+                    label={`data.lifecycle.${phase}`}
+                    variant="outlined"
+                    title={`${t(`common:lifecycle.${phase}`)} (date)`}
+                  />
+                ))}
                 {cardType.fields_schema?.flatMap((s) =>
                   s.fields.map((f) => (
                     <Chip

@@ -53,7 +53,8 @@ Fórmulas usam uma linguagem de expressão segura e isolada. Você pode referenc
 | `relation_count.<chaveDoTipoDeRelação>` | Número de cards ligados por esse tipo de relação | `relation_count.relAppToITC` |
 | `children` | Array dos cards filhos diretos (tipos hierárquicos) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | Número de filhos diretos | `children_count` |
-| `parent` | O card pai (objeto com `id`, `name`, `type`, `subtype`, `attributes`), ou `None` para um card raiz | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | O card pai (objeto com `id`, `name`, `type`, `subtype`, `attributes`, `lifecycle`), ou `None` para um card raiz | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | Uma data do ciclo de vida do card pai, com as mesmas fases de `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | Profundidade do card atual na sua hierarquia pai-filho (`1` = raiz, sem limite). `1` para tipos de card não hierárquicos | `hierarchy_level * 10` |
 
 A chave do tipo de relação é a que aparece em **Admin > Metamodelo > Relações**, por exemplo
@@ -61,7 +62,7 @@ A chave do tipo de relação é a que aparece em **Admin > Metamodelo > Relaçõ
 relação sob a mesma chave, esteja ele na ponta de origem ou de destino. Cards arquivados são
 excluídos de `relations`, `relation_count` e `children`.
 
-### Ler campos de um card relacionado
+### Ler campos de um card relacionado { #reading-fields-off-a-related-card }
 
 Cada item em `relations.<chaveDoTipoDeRelação>` e em `children` é um objeto invólucro, e não
 os campos do card relacionado diretamente:
@@ -72,15 +73,26 @@ os campos do card relacionado diretamente:
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` contém os valores dos campos do próprio card relacionado.
+* `lifecycle` contém as datas do ciclo de vida do card relacionado, sob as mesmas chaves de
+  fase de `data.lifecycle` (`plan`, `phaseIn`, `active`, `phaseOut`, `endOfLife`). Um card sem
+  datas tem um `lifecycle` vazio.
 * `rel_attributes` contém os valores armazenados **no próprio vínculo**, se o tipo de relação
   definir um esquema de atributos. Por exemplo, `relAppToITC` carrega o seu próprio
   `costTotalAnnual`, de modo que você pode registrar o quanto uma aplicação gasta com um
   componente de TI específico.
+* `rel_lifecycle` contém as datas armazenadas **no próprio vínculo**, se a relação tiver alguma.
+  `relations` lista apenas as relações em vigor hoje, portanto são o início e o fim de uma
+  relação atual: uma que já terminou, ou que ainda não começou, não está na lista.
+
+Uma entrada de `children`, e `parent`, também têm `lifecycle`, mas não `rel_attributes` nem
+`rel_lifecycle`: um vínculo pai-filho não é uma relação.
 
 Isso importa para `PLUCK` e `FILTER`, que recebem um caminho de chave e por isso precisam do
 prefixo `attributes.` para alcançar um campo:
@@ -91,6 +103,9 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # Somar, em vez disso, o custo registrado em cada vínculo aplicação-componente
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# A primeira data de fim de vida entre esses IT Components
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 Extrair uma chave simples como `"costTotalAnnual"` procura por ela no objeto invólucro, não
@@ -116,6 +131,7 @@ Um campo de data, e cada data do ciclo de vida, chega a uma fórmula como texto 
 * `TODAY()` retorna a data de hoje nessa mesma forma.
 * `DAYS_BETWEEN(start, end)` retorna os dias inteiros de `start` até `end`. É negativo quando `end` é a data anterior, e `None` quando um dos lados está vazio ou não é uma data, de modo que um campo de data vazio não faz a fórmula falhar.
 * `YEAR(date)`, `MONTH(date)` e `DAY(date)` retornam uma parte de uma data como número: o ano, o mês (1 a 12) e o dia do mês (1 a 31). Cada uma retorna `None` para um valor vazio ou que não é uma data.
+* `EARLIEST(list)` e `LATEST(list)` retornam a data mais antiga e a mais recente de uma lista, como a que `PLUCK` constrói a partir de cards relacionados. As entradas vazias são ignoradas, e o resultado é `None` quando a lista não contém nenhuma data. `MIN` e `MAX` leem apenas números, por isso não conseguem fazer isso.
 
 **Dias restantes até um campo de data:**
 ```
@@ -141,6 +157,18 @@ YEAR(data.endDate) == YEAR(TODAY())
 ```
 IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
+
+**Dias até o primeiro IT Component usado por uma aplicação chegar ao fim de vida:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**Dias até a primeira dessas relações terminar:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+As datas do ciclo de vida funcionam da mesma forma em todo lugar onde aparecem: `data.lifecycle.<phase>` no próprio card, `parent.lifecycle.<phase>` no seu card pai e `"lifecycle.<phase>"` como caminho de chave sobre cards relacionados ou `children` (veja [Ler campos de um card relacionado](#reading-fields-off-a-related-card)). O editor de fórmulas lista as cinco datas de `data.lifecycle` em **Campos disponíveis** e sugere-as depois de `data.lifecycle.`.
 
 Datas nessa forma são comparadas corretamente com `<`, `<=`, `>`, `>=` e `==`, como no último exemplo. Use `DAYS_BETWEEN` para uma diferença: subtrair uma data de outra é um erro.
 
@@ -243,6 +271,8 @@ A mesma fórmula serve para todos os níveis: um projeto soma o próprio orçame
 | `YEAR(date)` | Ano de uma data. Retorna `None` quando está vazia ou não é uma data | `YEAR(data.endDate) == YEAR(TODAY())` |
 | `MONTH(date)` | Mês de uma data, de 1 a 12. Retorna `None` quando está vazio ou não é uma data | `(MONTH(data.endDate) + 2) // 3` |
 | `DAY(date)` | Dia do mês de uma data, de 1 a 31. Retorna `None` quando está vazio ou não é uma data | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | Data mais antiga de uma lista, como `YYYY-MM-DD`. As entradas vazias são ignoradas; `None` quando não há nenhuma data | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | Data mais recente de uma lista, como `YYYY-MM-DD`. As entradas vazias são ignoradas; `None` quando não há nenhuma data | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 As funções embutidas seguras do Python `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` e `sum` também estão disponíveis, assim como os operadores e comparações usuais.

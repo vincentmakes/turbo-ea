@@ -124,3 +124,33 @@ class TestValidateDateFormulas:
         assert len(result["warnings"]) == 2
         assert result["warnings"][1] == TODAY_WITHOUT_NIGHTLY
         assert '"attributes.cost"' in result["warnings"][0]
+
+
+class TestValidateLifecycleFormulas:
+    async def test_a_formula_over_the_cards_lifecycle_previews_a_result(self, db):
+        await create_card_type(db, key="Contract", fields_schema=DATE_SCHEMA)
+        result = await validate_formula(
+            "DAYS_BETWEEN(TODAY(), data.lifecycle.endOfLife)", "Contract", db
+        )
+        assert result["valid"] is True, result
+        assert result["preview_result"] == 0
+
+    async def test_arithmetic_on_a_lifecycle_date_is_refused(self, db):
+        """It fails on every card that has the date, so it no longer validates."""
+        await create_card_type(db, key="Contract", fields_schema=DATE_SCHEMA)
+        result = await validate_formula("data.lifecycle.endOfLife + 1", "Contract", db)
+        assert result["valid"] is False
+
+    async def test_a_formula_over_related_cards_dates_validates(self, db):
+        """No related card in the sample: a blank preview, not an error."""
+        await create_card_type(db, key="Contract", fields_schema=DATE_SCHEMA)
+        result = await validate_formula(
+            'DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(children, "lifecycle.endOfLife")))',
+            "Contract",
+            db,
+        )
+        assert result["valid"] is True, result
+        assert result["preview_result"] is None
+        assert result["warnings"] == [
+            w for w in result["warnings"] if "TODAY()" in w
+        ]  # only the nightly hint, no key-path warning

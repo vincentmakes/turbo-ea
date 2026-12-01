@@ -52,7 +52,8 @@ Formulas use a safe, sandboxed expression language. You can reference the curren
 | `relation_count.<relationTypeKey>` | Number of cards linked by that relation type | `relation_count.relAppToITC` |
 | `children` | Array of direct child cards (hierarchical types) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | Number of direct children | `children_count` |
-| `parent` | The parent card (object with `id`, `name`, `type`, `subtype`, `attributes`), or `None` for a root card | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | The parent card (object with `id`, `name`, `type`, `subtype`, `attributes`, `lifecycle`), or `None` for a root card | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | A lifecycle date of the parent card, with the same phases as `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | Depth of the current card in its parent-child hierarchy (`1` = root, not capped). `1` for non-hierarchical card types | `hierarchy_level * 10` |
 
 The relation type key is the key from **Admin > Metamodel > Relations**, for example
@@ -71,14 +72,25 @@ related card's fields directly:
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` holds the related card's own field values.
+* `lifecycle` holds the related card's lifecycle dates, under the same phase keys as
+  `data.lifecycle` (`plan`, `phaseIn`, `active`, `phaseOut`, `endOfLife`). A card with no
+  dates has an empty `lifecycle`.
 * `rel_attributes` holds values stored **on the link itself**, if the relation type defines
   an attributes schema. For example, `relAppToITC` carries its own `costTotalAnnual`, so
   you can record what one application spends on one IT component.
+* `rel_lifecycle` holds the dates stored **on the link itself**, if the relation has any.
+  `relations` lists only the relations in effect today, so these are the start and end of
+  a current relation: one that has ended, or has not started yet, is not in the list.
+
+An entry in `children`, and `parent`, carry `lifecycle` too, but no `rel_attributes` or
+`rel_lifecycle`: a parent-child link is not a relation.
 
 This matters for `PLUCK` and `FILTER`, which take a key path and therefore need the
 `attributes.` prefix to reach a field:
@@ -89,6 +101,9 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # Sum the cost recorded on each application-to-component link instead
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# The first end-of-life date among those IT Components
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 Plucking a bare key such as `"costTotalAnnual"` looks for it on the wrapper object, finds
@@ -125,6 +140,10 @@ These functions work with them:
 * `YEAR(date)`, `MONTH(date)` and `DAY(date)` return one part of a date as a number: the
   year, the month (1 to 12) and the day of the month (1 to 31). Each returns `None` for an
   empty value or one that is not a date.
+* `EARLIEST(list)` and `LATEST(list)` return the earliest and the latest date in a list,
+  such as the one `PLUCK` builds from related cards. Empty entries are skipped, and the
+  result is `None` when the list holds no date. `MIN` and `MAX` read numbers only, so they
+  cannot do this.
 
 **Days left until a date field:**
 ```
@@ -150,6 +169,23 @@ YEAR(data.endDate) == YEAR(TODAY())
 ```
 IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
+
+**Days until the first IT Component an application uses reaches its end of life:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**Days until the first of those relations itself ends:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+Lifecycle dates work the same way everywhere they appear: `data.lifecycle.<phase>` on the
+card itself, `parent.lifecycle.<phase>` on its parent, and `"lifecycle.<phase>"` as a key
+path over related cards or children (see
+[Reading Fields off a Related Card](#reading-fields-off-a-related-card)). The formula editor
+lists the five `data.lifecycle` dates under **Available Fields** and suggests them after
+`data.lifecycle.`.
 
 Dates in this form compare correctly with `<`, `<=`, `>`, `>=` and `==`, as in the last
 example. Use `DAYS_BETWEEN` for a difference: subtracting one date from another is an error.
@@ -295,6 +331,8 @@ field per figure.
 | `YEAR(date)` | Year of a date. Returns `None` when it is empty or not a date | `YEAR(data.endDate) == YEAR(TODAY())` |
 | `MONTH(date)` | Month of a date, 1 to 12. Returns `None` when it is empty or not a date | `(MONTH(data.endDate) + 2) // 3` |
 | `DAY(date)` | Day of the month of a date, 1 to 31. Returns `None` when it is empty or not a date | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | Earliest date in a list, as `YYYY-MM-DD`. Empty entries are skipped; `None` when there is no date | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | Latest date in a list, as `YYYY-MM-DD`. Empty entries are skipped; `None` when there is no date | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 The safe Python builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`, `max`
 and `sum` are available too, as are the usual operators and comparisons.

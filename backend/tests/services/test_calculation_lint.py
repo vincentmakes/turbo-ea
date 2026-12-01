@@ -7,6 +7,8 @@ does not exist on the target type, and plucking a bare key off a related card
 
 from __future__ import annotations
 
+import pytest
+
 from app.services.calculation_lint import (
     data_refs,
     lint_formula,
@@ -228,3 +230,44 @@ class TestScheduleWarnings:
         assert self._warn("TODAY( +") == ()
         # … and the lines that do parse are still read.
         assert len(self._warn("x = ((\nTODAY()")) == 1
+
+
+class TestLifecycleKeyPaths:
+    """A related entry carries the card's ``lifecycle`` and, for a relation,
+    the relation's own ``rel_lifecycle``: key paths under them are real."""
+
+    @pytest.mark.parametrize(
+        "formula",
+        [
+            'EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))',
+            'LATEST(PLUCK(relations.relAppToITC, "rel_lifecycle.active"))',
+            'EARLIEST(PLUCK(children, "lifecycle.active"))',
+            'FILTER(relations.relAppToITC, "lifecycle.endOfLife", None)',
+            'PLUCK(relations.relAppToITC, "lifecycle")',
+        ],
+    )
+    def test_a_lifecycle_key_path_raises_no_warning(self, formula):
+        assert lint_formula(formula) == ()
+
+    def test_a_phase_without_its_object_still_warns(self):
+        """``endOfLife`` on its own is no key of an entry — the same silent
+        blank as a field without ``attributes.``."""
+        (warning,) = lint_formula('EARLIEST(PLUCK(relations.relAppToITC, "endOfLife"))')
+        assert '"endOfLife"' in warning
+        assert '"attributes.endOfLife"' in warning
+
+    def test_the_entry_keys(self):
+        from app.services.calculation_lint import RELATED_ENTRY_KEYS
+
+        assert {"lifecycle", "rel_lifecycle"} <= RELATED_ENTRY_KEYS
+        assert RELATED_ENTRY_KEYS == {
+            "id",
+            "name",
+            "type",
+            "subtype",
+            "attributes",
+            "rel_attributes",
+            "lifecycle",
+            "rel_lifecycle",
+            "ppm",
+        }

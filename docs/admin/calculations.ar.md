@@ -51,7 +51,8 @@
 | `relation_count.<مفتاح نوع العلاقة>` | عدد البطاقات المرتبطة بذلك النوع من العلاقات | `relation_count.relAppToITC` |
 | `children` | مصفوفة البطاقات الفرعية المباشرة (الأنواع الهرمية) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | عدد البطاقات الفرعية المباشرة | `children_count` |
-| `parent` | البطاقة الأصل (كائن يحتوي على `id` و`name` و`type` و`subtype` و`attributes`)، أو `None` للبطاقة الجذرية | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | البطاقة الأصل (كائن يحتوي على `id` و`name` و`type` و`subtype` و`attributes` و`lifecycle`)، أو `None` للبطاقة الجذرية | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | تاريخ من دورة حياة البطاقة الأصل، بالمراحل نفسها الخاصة بـ `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | عمق البطاقة الحالية في تسلسلها الهرمي أصل-فرع (`1` = الجذر، غير محدود). `1` لأنواع البطاقات غير الهرمية | `hierarchy_level * 10` |
 
 مفتاح نوع العلاقة هو المفتاح الظاهر في **Admin > Metamodel > Relations**، مثل `relAppToITC`
@@ -59,7 +60,7 @@
 في طرف المصدر أو في طرف الهدف. والبطاقات المؤرشفة مستبعدة من `relations` و`relation_count`
 و`children`.
 
-### قراءة حقول بطاقة ذات صلة
+### قراءة حقول بطاقة ذات صلة { #reading-fields-off-a-related-card }
 
 كل عنصر في `relations.<مفتاح نوع العلاقة>` وفي `children` هو كائن غلاف، وليس حقول البطاقة
 ذات الصلة مباشرةً:
@@ -70,14 +71,25 @@
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * يحتوي `attributes` على قيم حقول البطاقة ذات الصلة نفسها.
+* يحتوي `lifecycle` على تواريخ دورة حياة البطاقة ذات الصلة، تحت مفاتيح المراحل نفسها الخاصة بـ
+  `data.lifecycle` (`plan` و`phaseIn` و`active` و`phaseOut` و`endOfLife`). والبطاقة التي لا تحمل
+  تواريخ يكون `lifecycle` فيها فارغًا.
 * ويحتوي `rel_attributes` على القيم المخزَّنة **على الرابط نفسه**، إن كان نوع العلاقة يعرّف
   مخطط سمات. فمثلًا يحمل `relAppToITC` حقل `costTotalAnnual` خاصًا به، فيمكنك تسجيل ما ينفقه
   تطبيق واحد على مكوّن تقني واحد.
+* ويحتوي `rel_lifecycle` على التواريخ المخزَّنة **على الرابط نفسه**، إن كانت للعلاقة تواريخ.
+  وتسرد `relations` العلاقات السارية اليوم فقط، فهذه هي بداية العلاقة الحالية ونهايتها: أما العلاقة
+  التي انتهت أو لم تبدأ بعد فليست في القائمة.
+
+كما يحمل كل عنصر في `children`، وكذلك `parent`، الحقل `lifecycle`، لكن من دون `rel_attributes` أو
+`rel_lifecycle`: فالرابط بين الأصل والفرع ليس علاقة.
 
 وهذا مهم لـ `PLUCK` و`FILTER`، إذ تأخذان مسار مفتاح، ولذلك تحتاجان إلى البادئة `attributes.`
 للوصول إلى الحقل:
@@ -88,6 +100,9 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # أو بدلًا من ذلك جمع التكلفة المسجَّلة على كل رابط بين التطبيق والمكوّن
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# أول تاريخ نهاية عمر بين هذه المكوّنات التقنية
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 استخراج مفتاح مجرَّد مثل `"costTotalAnnual"` يبحث عنه في كائن الغلاف، فلا يجد شيئًا ويعيد
@@ -112,6 +127,7 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 * تُرجع `TODAY()` تاريخ اليوم بالشكل نفسه.
 * تُرجع `DAYS_BETWEEN(start, end)` عدد الأيام الكاملة من `start` إلى `end`. وتكون سالبة عندما يكون `end` هو التاريخ الأسبق، و`None` عندما يكون أحد الطرفين فارغًا أو ليس تاريخًا، فلا يتسبب حقل التاريخ الفارغ في إخفاق الصيغة.
 * تُرجع `YEAR(date)` و`MONTH(date)` و`DAY(date)` جزءًا من التاريخ على هيئة رقم: السنة، والشهر (من 1 إلى 12)، ويوم الشهر (من 1 إلى 31). وتُرجع كل منها `None` للقيمة الفارغة أو التي ليست تاريخًا.
+* تُرجع `EARLIEST(list)` و`LATEST(list)` أبكر تاريخ وأحدث تاريخ في قائمة، مثل القائمة التي تبنيها `PLUCK` من البطاقات ذات الصلة. تُتخطى العناصر الفارغة، وتكون النتيجة `None` إذا لم تحتوِ القائمة على أي تاريخ. أما `MIN` و`MAX` فتقرآن الأرقام فقط، فلا تستطيعان ذلك.
 
 **الأيام المتبقية حتى حقل تاريخ:**
 ```
@@ -137,6 +153,18 @@ YEAR(data.endDate) == YEAR(TODAY())
 ```
 IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
 ```
+
+**الأيام حتى يبلغ أول مكوّن تقني يستخدمه تطبيق نهاية عمره:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**الأيام حتى تنتهي أولى هذه العلاقات نفسها:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+تعمل تواريخ دورة الحياة بالطريقة نفسها أينما ظهرت: `data.lifecycle.<phase>` على البطاقة نفسها، و`parent.lifecycle.<phase>` على بطاقتها الأصل، و`"lifecycle.<phase>"` كمسار مفتاح على البطاقات ذات الصلة أو `children` (راجع [قراءة حقول بطاقة ذات صلة](#reading-fields-off-a-related-card)). يسرد محرر الصيغ تواريخ `data.lifecycle` الخمسة تحت **الحقول المتاحة** ويقترحها بعد `data.lifecycle.`.
 
 تُقارَن التواريخ بهذا الشكل مقارنة صحيحة باستخدام `<` و`<=` و`>` و`>=` و`==`، كما في المثال الأخير. استخدم `DAYS_BETWEEN` لحساب الفرق: طرح تاريخ من آخر يُسبِّب خطأً.
 
@@ -239,6 +267,8 @@ IF(ppm.tasksOverdue > 0, "At risk", COALESCE(ppm.scheduleHealth, "No report"))
 | `YEAR(date)` | سنة التاريخ. تُرجع `None` إذا كان فارغًا أو ليس تاريخًا | `YEAR(data.endDate) == YEAR(TODAY())` |
 | `MONTH(date)` | شهر التاريخ، من 1 إلى 12. تُرجع `None` إذا كان فارغًا أو ليس تاريخًا | `(MONTH(data.endDate) + 2) // 3` |
 | `DAY(date)` | يوم الشهر في التاريخ، من 1 إلى 31. تُرجع `None` إذا كان فارغًا أو ليس تاريخًا | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | أبكر تاريخ في قائمة، بصيغة `YYYY-MM-DD`. تُتخطى العناصر الفارغة؛ `None` عند عدم وجود تاريخ | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | أحدث تاريخ في قائمة، بصيغة `YYYY-MM-DD`. تُتخطى العناصر الفارغة؛ `None` عند عدم وجود تاريخ | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 كما تتوفر دوال بايثون المدمجة الآمنة `len` و`str` و`int` و`float` و`bool` و`abs` و`round`
 و`min` و`max` و`sum`، إضافة إلى المعاملات والمقارنات المعتادة.
