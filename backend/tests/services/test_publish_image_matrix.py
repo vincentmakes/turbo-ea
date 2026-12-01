@@ -219,6 +219,85 @@ class TestNginxStagesKeepTheOfficialBuild:
                 assert run.rindex("apk upgrade") < run.index(_OFFICIAL_BUILD_CHECK), stage
 
 
+_KIND_JOB_RE = re.compile(r"(?ms)^  helm-kind-test:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)")
+_HELM_RELEASE_RE = re.compile(r"(?m)^\s*helm (?:install|upgrade) turbo-ea\b(?:.*\\\n)*.*$")
+_PATH_FILTER_RE = re.compile(r"(?m)^            helm:\n((?:              .*\n)+)")
+
+
+class TestKindJobBootsEveryNginxImage:
+    """A pull request that changes the Dockerfile builds and starts both
+    nginx-based images before it can merge.
+
+    The Helm kind job used to build only the edge nginx and pull every other
+    image as ``latest``. So nothing on a pull request ever built the frontend
+    stage, let alone started it: 2.227.0's frontend image was built for the
+    first time by the publish job, with a server that rejected its config, and
+    went out under ``latest``. From then on the job was red on every pull
+    request, the one carrying the fix included, because the broken image it
+    installed was the published one.
+
+    The job now builds each nginx-based stage from the checkout, loads it into
+    the cluster and tells the chart to use it and never pull — on install and
+    on upgrade, since the upgrade step would otherwise swap the published image
+    back in."""
+
+    def _job(self) -> str:
+        text = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        match = _KIND_JOB_RE.search(text)
+        assert match, "ci.yml has no `helm-kind-test` job"
+        return match.group(1)
+
+    def _nginx_stages(self) -> list[str]:
+        text = (_ROOT / "Dockerfile").read_text(encoding="utf-8")
+        return sorted(
+            stage
+            for stage, (base, _body) in _stage_bodies(text).items()
+            if _NGINX_BASE_RE.match(base)
+        )
+
+    def test_both_published_nginx_images_are_covered(self):
+        assert {"frontend", "nginx"} <= set(self._nginx_stages())
+
+    def test_every_nginx_stage_is_built_from_the_checkout(self):
+        job = self._job()
+        for stage in self._nginx_stages():
+            assert f"docker build --target {stage} -t turbo-ea-ci/{stage}:ci ." in job, stage
+
+    def test_every_built_image_is_loaded_into_the_cluster(self):
+        loads = [line for line in self._job().splitlines() if "kind load docker-image" in line]
+        assert loads, "the kind job loads no image into the cluster"
+        loaded = set(" ".join(loads).split())
+        for stage in self._nginx_stages():
+            assert f"turbo-ea-ci/{stage}:ci" in loaded, stage
+
+    def test_install_and_upgrade_both_use_the_built_images(self):
+        releases = _HELM_RELEASE_RE.findall(self._job())
+        assert len(releases) == 2, "expected one `helm install` and one `helm upgrade`"
+        for release in releases:
+            for stage in self._nginx_stages():
+                for flag in (
+                    f"--set {stage}.image.registry=docker.io",
+                    f"--set {stage}.image.repository=turbo-ea-ci",
+                    f"--set {stage}.image.tag=ci",
+                    f"--set {stage}.image.pullPolicy=Never",
+                ):
+                    assert flag in release, f"{release.split()[1]}: missing `{flag}`"
+
+    def test_the_chart_has_an_image_block_for_every_stage(self):
+        """The flags above are silently ignored if a stage's name is not the
+        chart's key for that component."""
+        values = (_ROOT / "charts" / "turbo-ea" / "values.yaml").read_text(encoding="utf-8")
+        for stage in self._nginx_stages():
+            assert re.search(rf"(?m)^{stage}:\n  image:\n    name: {stage}$", values), stage
+
+    def test_the_job_runs_when_a_file_either_image_starts_from_changes(self):
+        text = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        match = _PATH_FILTER_RE.search(text)
+        assert match, "ci.yml has no `helm` path filter"
+        paths = set(re.findall(r"- '([^']+)'", match.group(1)))
+        assert {"Dockerfile", "nginx/**", "frontend/nginx.conf"} <= paths
+
+
 _NGINX_PINNED_RE = re.compile(r"^nginx:(\d+)\.(\d+)\.(\d+)-alpine$")
 # nginx2root (nginx.org, 2026-11-18): 1.30.6 and earlier, and 1.31.8 and
 # earlier, carry CVE-2026-123007 (HTTP/2 flow-control memory corruption,

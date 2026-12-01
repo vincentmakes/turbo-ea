@@ -139,6 +139,9 @@ jobs:
               # the chart depends on, so a Dockerfile change re-runs the kind test.
               - 'Dockerfile'
               - 'nginx/**'
+              # The kind test also builds and boots the frontend image; this is
+              # the one frontend file that decides whether its nginx starts.
+              - 'frontend/nginx.conf'
             deploy:
               - 'deploy/**'
               # The Terraform modules have their own job below.
@@ -1854,10 +1857,15 @@ jobs:
         with:
           cluster_name: turbo-ea
 
-      - name: Build the edge nginx from this checkout
+      # Both nginx-based images come from the Dockerfile under test. The chart
+      # depends on the edge's entrypoint; and until this job booted it, the
+      # frontend image was built at publish time only, which is how 2.227.0
+      # shipped one that could not start from a green pull request (#1473).
+      - name: Build the edge nginx and the frontend from this checkout
         run: |
           docker build --target nginx -t turbo-ea-ci/nginx:ci .
-          kind load docker-image --name turbo-ea turbo-ea-ci/nginx:ci
+          docker build --target frontend -t turbo-ea-ci/frontend:ci .
+          kind load docker-image --name turbo-ea turbo-ea-ci/nginx:ci turbo-ea-ci/frontend:ci
 
       - name: Start a throwaway PostgreSQL
         run: |
@@ -1874,6 +1882,10 @@ jobs:
             --set nginx.image.repository=turbo-ea-ci \
             --set nginx.image.tag=ci \
             --set nginx.image.pullPolicy=Never \
+            --set frontend.image.registry=docker.io \
+            --set frontend.image.repository=turbo-ea-ci \
+            --set frontend.image.tag=ci \
+            --set frontend.image.pullPolicy=Never \
             --wait --timeout 12m
 
       - name: helm test
@@ -1907,6 +1919,10 @@ jobs:
             --set nginx.image.repository=turbo-ea-ci \
             --set nginx.image.tag=ci \
             --set nginx.image.pullPolicy=Never \
+            --set frontend.image.registry=docker.io \
+            --set frontend.image.repository=turbo-ea-ci \
+            --set frontend.image.tag=ci \
+            --set frontend.image.pullPolicy=Never \
             --set backend.podAnnotations.ci-upgrade=\"1\" \
             --wait --timeout 12m
           helm test turbo-ea --namespace "$NS"
