@@ -135,9 +135,18 @@ ARG APP_GID
 # (the ECS health checks use busybox wget). Their dependency tree (libgd, tiff,
 # libx11, fontconfig/libexpat, libxml2/libxslt, geoip) is what produced the
 # libtiff, libexpat and libX11 image findings, so it goes before the upgrade.
+#
+# `--ignore nginx`: this nginx is nginx.org's package, pinned by version in
+# /etc/apk/world but installed from a repository the image does not keep. When
+# Alpine published its own nginx under the very same version (1.30.8-r1, on
+# 2026-12-01) an upgrade of everything replaced one with the other: no
+# /etc/nginx/conf.d, another nginx.conf. nginx comes from the FROM tag alone,
+# and the last line fails the build if any other build of it is in place
+# (nginx.org configures --prefix=/etc/nginx, Alpine --prefix=/var/lib/nginx).
 RUN apk del --no-cache nginx-module-image-filter nginx-module-xslt nginx-module-geoip \
         nginx-module-njs nginx-module-acme curl && \
-    apk upgrade --no-cache && rm -rf /var/cache/apk/*
+    apk upgrade --no-cache --ignore nginx && rm -rf /var/cache/apk/* && \
+    nginx -V 2>&1 | grep -q -- '--prefix=/etc/nginx '
 RUN addgroup -g ${APP_GID} -S appgroup && adduser -S -D -H -u ${APP_UID} -G appgroup appuser
 
 COPY --from=frontend-build /app/dist /usr/share/nginx/html
@@ -184,9 +193,18 @@ ARG APP_GID
 # (the ECS health checks use busybox wget). Their dependency tree (libgd, tiff,
 # libx11, fontconfig/libexpat, libxml2/libxslt, geoip) is what produced the
 # libtiff, libexpat and libX11 image findings, so it goes before the upgrade.
+#
+# `--ignore nginx`: this nginx is nginx.org's package, pinned by version in
+# /etc/apk/world but installed from a repository the image does not keep. When
+# Alpine published its own nginx under the very same version (1.30.8-r1, on
+# 2026-12-01) an upgrade of everything replaced one with the other: no
+# /etc/nginx/conf.d, another nginx.conf. nginx comes from the FROM tag alone,
+# and the last line fails the build if any other build of it is in place
+# (nginx.org configures --prefix=/etc/nginx, Alpine --prefix=/var/lib/nginx).
 RUN apk del --no-cache nginx-module-image-filter nginx-module-xslt nginx-module-geoip \
         nginx-module-njs nginx-module-acme curl && \
-    apk upgrade --no-cache && rm -rf /var/cache/apk/*
+    apk upgrade --no-cache --ignore nginx && rm -rf /var/cache/apk/* && \
+    nginx -V 2>&1 | grep -q -- '--prefix=/etc/nginx '
 RUN addgroup -g ${APP_GID} -S appgroup && adduser -S -D -H -u ${APP_UID} -G appgroup appuser
 
 COPY nginx/default.conf /etc/nginx/turboea-templates/default.conf.template

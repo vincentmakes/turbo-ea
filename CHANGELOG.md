@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.227.1] - 2026-12-01
+
+### Fixed
+- The `frontend` container of 2.227.0 did not start, and 2.227.0 was published without its `nginx` image and without its Helm chart: an Alpine package update on 1 December replaced the official nginx inside both images while they were built. Both images are built on the official nginx again, and their build now fails if any other nginx ends up in them. If you pulled `latest` or `2.227.0` on 1 December, pull again.
+
 ## [2.227.0] - 2026-12-01
 
 ### Added

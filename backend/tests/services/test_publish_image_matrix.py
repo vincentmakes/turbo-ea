@@ -158,6 +158,67 @@ class TestNginxStagesDropUnusedModules:
             assert body.index("apk del") < body.index("apk upgrade"), stage
 
 
+_APK_UPGRADE_RE = re.compile(r"apk upgrade\b[^&;\n]*")
+_OFFICIAL_BUILD_CHECK = "nginx -V 2>&1 | grep -q -- '--prefix=/etc/nginx '"
+
+
+class TestNginxStagesKeepTheOfficialBuild:
+    """The nginx in ``nginx:<version>-alpine`` is nginx.org's package. The
+    image pins it in ``/etc/apk/world`` (``nginx=1.30.8-r1``) but installs it
+    from a repository it does not keep, so to ``apk upgrade`` any Alpine
+    package named ``nginx`` with that exact version is the one to have.
+
+    On 2026-12-01 Alpine 3.24 published its own ``nginx 1.30.8-r1``. A plain
+    ``apk upgrade`` logged ``Replacing nginx (1.30.8-r1 -> 1.30.8-r1)`` and put
+    Alpine's build in both images: no ``/etc/nginx/conf.d``, a different
+    ``nginx.conf``. The edge stage stopped building at its ``chown``, which is
+    how release 2.227.0 went out without an nginx image; the frontend stage
+    has no such line and built an image whose nginx cannot read its config.
+
+    So the upgrade leaves nginx alone (its version is the ``FROM`` tag's,
+    which ``TestNginxBaseIsPatched`` holds to the advisories), and each stage
+    fails its build when the binary is not the official one. The check reads
+    the configure prefix: ``/etc/nginx`` on nginx.org's build,
+    ``/var/lib/nginx`` on Alpine's."""
+
+    def _upgrade_runs(self) -> dict[str, list[str]]:
+        """Per nginx-based stage, every instruction that upgrades packages.
+        Comment lines are left out: a note about the upgrade is not one."""
+        text = (_ROOT / "Dockerfile").read_text(encoding="utf-8")
+        return {
+            stage: [
+                line
+                for line in body.splitlines()
+                if "apk upgrade" in line and not line.lstrip().startswith("#")
+            ]
+            for stage, (base, body) in _stage_bodies(text).items()
+            if _NGINX_BASE_RE.match(base)
+        }
+
+    def test_both_published_nginx_images_are_covered(self):
+        runs = self._upgrade_runs()
+        assert {"frontend", "nginx"} <= set(runs)
+        for stage, lines in runs.items():
+            assert lines, f"stage {stage!r} runs no `apk upgrade`"
+
+    def test_no_upgrade_may_replace_nginx(self):
+        for stage, lines in self._upgrade_runs().items():
+            for upgrade in _APK_UPGRADE_RE.findall("\n".join(lines)):
+                assert "--ignore nginx" in upgrade, (
+                    f"stage {stage!r} runs `{upgrade.strip()}`, which swaps Alpine's "
+                    "nginx in for nginx.org's whenever the two share a version"
+                )
+
+    def test_the_build_fails_on_another_nginx_right_after_the_upgrade(self):
+        """Same ``RUN`` as the upgrade and after it: in a later instruction a
+        cached upgrade layer would never be re-checked, and ahead of the
+        upgrade the check would only read the untouched base image."""
+        for stage, lines in self._upgrade_runs().items():
+            for run in lines:
+                assert _OFFICIAL_BUILD_CHECK in run, stage
+                assert run.rindex("apk upgrade") < run.index(_OFFICIAL_BUILD_CHECK), stage
+
+
 _NGINX_PINNED_RE = re.compile(r"^nginx:(\d+)\.(\d+)\.(\d+)-alpine$")
 # nginx2root (nginx.org, 2026-11-18): 1.30.6 and earlier, and 1.31.8 and
 # earlier, carry CVE-2026-123007 (HTTP/2 flow-control memory corruption,
