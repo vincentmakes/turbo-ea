@@ -16,6 +16,7 @@ import InventoryPage, {
   isInventoryFillable,
   splitInventoryCellValues,
 } from "./InventoryPage";
+import { DISPLAY_FILTER_MARK } from "./filterModelDisplay";
 import { mockApi } from "@/test/apiMock";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { gridStub } from "@/test/agGridStub";
@@ -834,6 +835,29 @@ describe("matched-cards columns and their layout", () => {
       view({
         columns: ["core_name", "via:0:0"],
         column_filter_model: { "via:0:0": F_SAP },
+        column_state: [{ colId: "core_name", width: 210 }, { colId: "via:0:0", width: 333 }],
+      }),
+    );
+    await waitFor(() => expect(colIds()).toContain("via:0:0"));
+    await user.click(pill(/matched IT Component/));
+    await waitFor(() => expect(colIds()).not.toContain("via:0:0"));
+    await user.click(screen.getByTestId("query-path-edit"));
+    await user.click(screen.getByTestId("query-path-save"));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/bookmarks/bm-q")).toHaveLength(1));
+    expect(mockApi.callsOf("patch", "/bookmarks/bm-q")[0].body).toEqual({
+      query: QUERY,
+      columns: ["core_name"],
+      column_filter_model: null,
+      column_state: [{ colId: "core_name", width: 210 }],
+    });
+  });
+
+  it("a stored layout left with only the display-text marker saves as no filter", async () => {
+    mockApi.on("patch", "/bookmarks/bm-q", (_p, body: any) => view({ ...body }));
+    const { user } = await openView(
+      view({
+        columns: ["core_name", "via:0:0"],
+        column_filter_model: { "via:0:0": F_SAP, [DISPLAY_FILTER_MARK]: 1 },
         column_state: [{ colId: "core_name", width: 210 }, { colId: "via:0:0", width: 333 }],
       }),
     );

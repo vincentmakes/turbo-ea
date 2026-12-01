@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { adminUser, renderWithProviders } from "@/test/render";
 
 import type { SecurityLogEntry } from "./SecurityLogTypes";
@@ -416,6 +417,75 @@ describe("SecurityLogAdmin — load", () => {
     for (const id of ["category", "action", "outcome"]) {
       expect(gridStub.colDef(id).valueFormatter({ value: null })).toBe("");
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Display text (#1470)
+// ---------------------------------------------------------------------------
+
+describe("SecurityLogAdmin — display text", () => {
+  it("filters every column on the text its cell shows", async () => {
+    renderPage();
+    await loaded();
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows());
+  });
+
+  it("sorts text in the UI language, re-collating when the language changes", async () => {
+    renderPage();
+    await loaded();
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      expect(gridStub.colDef("actor_email").comparator("Åse", "Zed")).toBe(1);
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      expect(gridStub.colDef("actor_email").comparator("Åse", "Zed")).toBe(-1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
+  it("filters category, action and outcome on the label the cell shows", async () => {
+    renderPage();
+    await loaded();
+    const filterText = (id: string, row: SecurityLogEntry) =>
+      gridStub.colDef(id).filterValueGetter({ data: row });
+    expect(filterText("category", FAILED)).toBe(t("securityLog.categories.auth"));
+    expect(filterText("category", EXPORTED)).toBe(t("securityLog.categories.access"));
+    expect(filterText("action", FAILED)).toBe(t("securityLog.actionLabels.auth_login_failed"));
+    // An action this build has no label for filters on its raw key, as it shows.
+    expect(filterText("action", EXPORTED)).toBe("access.future.thing");
+    expect(filterText("outcome", FAILED)).toBe(t("securityLog.outcomes.failure"));
+    expect(filterText("outcome", SUCCEEDED)).toBe(t("securityLog.outcomes.success"));
+    // The labels are not the keys: the filter would not match "failure" otherwise.
+    expect(t("securityLog.outcomes.failure")).not.toBe("failure");
+  });
+
+  it("leaves a blank category, action or outcome blank", async () => {
+    renderPage();
+    await loaded();
+    const blank = { ...FAILED, category: "", action: "", outcome: "" } as SecurityLogEntry;
+    for (const id of ["category", "action", "outcome"]) {
+      expect(gridStub.colDef(id).filterValueGetter({ data: blank })).toBe("");
+      expect(gridStub.colDef(id).filterValueGetter({ data: { ...FAILED, [id]: null } })).toBeNull();
+    }
+  });
+
+  it("sorts category, action and outcome by their labels", async () => {
+    renderPage();
+    await loaded();
+    const cmp = gridStub.colDef("outcome").comparator;
+    const failure = t("securityLog.outcomes.failure");
+    const success = t("securityLog.outcomes.success");
+    const expected = failure.localeCompare(success) < 0 ? -1 : 1;
+    expect(Math.sign(cmp("failure", "success", { data: FAILED }, { data: SUCCEEDED }))).toBe(expected);
+    expect(cmp("failure", "failure", { data: FAILED }, { data: FAILED })).toBe(0);
   });
 });
 

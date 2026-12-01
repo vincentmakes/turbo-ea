@@ -15,6 +15,7 @@ import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { gridStub } from "@/test/agGridStub";
 import { installConfirm } from "@/test/dom";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { USERS, ADMIN_USER, MEMBER_USER, VIEWER_USER, INACTIVE_USER } from "@/test/fixtures/metamodel";
 import { setViewportWidth } from "@/test/matchMedia";
 import { adminUser, renderWithProviders } from "@/test/render";
@@ -70,6 +71,7 @@ vi.mock("./UsersFilterSidebar", async () => {
       <button type="button" data-testid="sb-freeze-email" onClick={() => p.onToggleFrozen("email")} />
       <span data-testid="sb-frozen">{Array.from(p.frozenColumns).join(",")}</span>
       <span data-testid="sb-order">{p.columnOrderItems.map((c) => c.colId).join(",")}</span>
+      <span data-testid="sb-auth-methods">{JSON.stringify(p.filters.authMethods)}</span>
     </div>
   );
   return { ...actual, default: Stub };
@@ -394,6 +396,192 @@ describe("UsersAdmin — load", () => {
     expect(gridStub.colDef("is_active").cellRenderer({ data: undefined })).toBeNull();
     expect(gridStub.colDef("role").cellRenderer({ data: undefined })).toBeNull();
     expect(gridStub.colDef("display_name").cellRenderer({ data: undefined })).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Display text: what the header filter, the sort and Show matching read (#1470)
+// ---------------------------------------------------------------------------
+
+describe("UsersAdmin — display text", () => {
+  it("filters every column on the text its cell shows", async () => {
+    renderPage();
+    await loaded();
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      skip: {
+        pending_setup:
+          "an icon-only boolean: AG Grid infers a true / false filter for it, there is no text to type",
+      },
+    });
+  });
+
+  it("shows, filters and sorts the role by its label, falling back to the key", async () => {
+    renderPage();
+    await loaded();
+    const role = gridStub.colDef("role");
+    expect(role.valueFormatter({ value: "member" })).toBe("Member");
+    expect(role.valueFormatter({ value: "ghost" })).toBe("ghost");
+    expect(role.valueFormatter({ value: undefined })).toBe("");
+    expect(role.valueFormatter({ value: "" })).toBe("");
+    expect(role.filterValueGetter({ data: MEMBER_USER })).toBe("Member");
+    expect(role.filterValueGetter({ data: VIEWER_USER })).toBe("Viewer");
+  });
+
+  it("reads the auth column as the three-way token and filters on its chip's label", async () => {
+    renderPage();
+    await loaded();
+    const auth = gridStub.colDef("auth_provider");
+    expect(auth.valueGetter({ data: INVITED_USER })).toBe("sso");
+    expect(auth.valueGetter({ data: LEGACY_USER })).toBe("pending");
+    expect(auth.valueGetter({ data: MEMBER_USER })).toBe("local");
+    expect(auth.valueGetter({ data: undefined })).toBe("");
+    expect(auth.valueFormatter({ value: "sso" })).toBe(t("admin:users.auth.sso"));
+    expect(auth.valueFormatter({ value: "pending" })).toBe(t("admin:users.auth.pendingSetup"));
+    expect(auth.valueFormatter({ value: "local" })).toBe(t("admin:users.auth.local"));
+    expect(auth.valueFormatter({ value: "" })).toBe("");
+    expect(auth.valueFormatter({ value: undefined })).toBe("");
+    expect(auth.filterValueGetter({ data: LEGACY_USER })).toBe(t("admin:users.auth.pendingSetup"));
+  });
+
+  it("filters the status column on its chip's label", async () => {
+    renderPage();
+    await loaded();
+    const status = gridStub.colDef("is_active");
+    expect(status.valueFormatter({ value: "active" })).toBe(t("admin:users.status.active"));
+    expect(status.valueFormatter({ value: "invited" })).toBe(t("admin:users.status.invited"));
+    expect(status.valueFormatter({ value: "inactive" })).toBe(t("admin:users.status.disabled"));
+    expect(status.valueFormatter({ value: "" })).toBe("");
+    expect(status.valueFormatter({ value: undefined })).toBe("");
+    expect(status.filterValueGetter({ data: INVITED_USER })).toBe(t("admin:users.status.invited"));
+    expect(status.filterValueGetter({ data: INACTIVE_USER })).toBe(
+      t("admin:users.status.disabled"),
+    );
+  });
+
+  /** Right-click a cell and pick `item`; `rawValue` overrides the cell's raw value. */
+  async function pickFromCellMenu(
+    user: ReturnType<typeof renderPage>["user"],
+    colId: string,
+    row: User,
+    item: string,
+    rawValue?: unknown,
+  ) {
+    const props = gridStub.lastProps();
+    const def = { ...props.defaultColDef, ...gridStub.colDef(colId) };
+    const column = { getColId: () => colId, getColDef: () => def };
+    await act(async () => {
+      // The page keeps the api `onGridReady` hands it.
+      const { api } = gridStub.fire("gridReady");
+      if (rawValue !== undefined) {
+        const real = api.getCellValue;
+        vi.spyOn(api, "getCellValue").mockImplementation((p: { useFormatter?: boolean }) =>
+          p.useFormatter ? real(p) : rawValue,
+        );
+      }
+      props.onCellContextMenu({ column, node: { data: row }, event: { clientX: 10, clientY: 10 } });
+    });
+    const menu = await screen.findByRole("menu");
+    await user.click(within(menu).getByText(item));
+  }
+
+  /** Right-click an auth cell and pick Show matching; `rawValue` overrides the cell's raw value. */
+  const showMatchingOnAuth = (
+    user: ReturnType<typeof renderPage>["user"],
+    row: User,
+    rawValue?: unknown,
+  ) => pickFromCellMenu(user, "auth_provider", row, t("common:grid.showMatching"), rawValue);
+
+  it("Show matching on an SSO auth cell sets the auth facet alone", async () => {
+    const { user } = renderPage();
+    await loaded();
+    expect(screen.getByTestId("sb-auth-methods")).toHaveTextContent("[]");
+    // The SSO chip's label is not the token "sso": only the raw value maps to the facet.
+    await showMatchingOnAuth(user, INVITED_USER);
+    await waitFor(() => expect(screen.getByTestId("sb-auth-methods")).toHaveTextContent('["sso"]'));
+    // Facet-only: the chip's label is translated, so no column filter is written.
+    expect(gridStub.api().getFilterModel()).toEqual({});
+  });
+
+  it.each([
+    // The facet's "local" is every non-SSO account, pending or not: selecting
+    // it would list both, so these chips filter the column on their own label.
+    ["a pending setup", LEGACY_USER, "admin:users.auth.pendingSetup"],
+    ["a local account", MEMBER_USER, "admin:users.auth.local"],
+  ])(
+    "Show matching on the auth cell of %s filters the column on its label, not the facet",
+    async (_label, row, labelKey) => {
+      const { user } = renderPage();
+      await loaded();
+      await showMatchingOnAuth(user, row);
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({
+          auth_provider: { filterType: "text", type: "equals", filter: t(labelKey) },
+        }),
+      );
+      expect(screen.getByTestId("sb-auth-methods")).toHaveTextContent("[]");
+    },
+  );
+
+  it("Show matching on a status cell narrows the rows through the facet alone, and Clear undoes it", async () => {
+    const { user } = renderPage();
+    await loaded();
+    await pickFromCellMenu(user, "is_active", INACTIVE_USER, t("common:grid.showMatching"));
+    await loaded(1);
+    expect(rowById(INACTIVE_USER.id)).toBeDefined();
+    expect(gridStub.api().getFilterModel()).toEqual({});
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    await pickFromCellMenu(user, "is_active", INACTIVE_USER, t("common:grid.clearFilter"));
+    await loaded();
+    expect(gridStub.api().getFilterModel()).toEqual({});
+  });
+
+  it("Show matching on a role mirrors the role's own name into a column filter", async () => {
+    const { user } = renderPage();
+    await loaded();
+    await pickFromCellMenu(user, "role", MEMBER_USER, t("common:grid.showMatching"));
+    await loaded(PAGE_USERS.filter((u) => u.role === "member").length);
+    expect((gridStub.rows() as User[]).every((u) => u.role === "member")).toBe(true);
+    expect(gridStub.api().getFilterModel()).toEqual({
+      role: { filterType: "text", type: "equals", filter: "Member" },
+    });
+  });
+
+  it("sorts labels in the UI language, re-collating when the language changes", async () => {
+    renderPage();
+    await loaded();
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      expect(gridStub.colDef("role").comparator("Åse", "Zed")).toBe(1);
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      expect(gridStub.colDef("role").comparator("Åse", "Zed")).toBe(-1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
+  it("reads the raw token, not the label the filter holds", async () => {
+    const { user } = renderPage();
+    await loaded();
+    // The local row's filter text is the Local label; its raw value says sso.
+    await showMatchingOnAuth(user, MEMBER_USER, "sso");
+    await waitFor(() =>
+      expect(screen.getByTestId("sb-auth-methods")).toHaveTextContent('["sso"]'),
+    );
+  });
+
+  it("a blank auth value sets no auth facet", async () => {
+    const { user } = renderPage();
+    await loaded();
+    await showMatchingOnAuth(user, MEMBER_USER, "");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(screen.getByTestId("sb-auth-methods")).toHaveTextContent("[]");
   });
 });
 

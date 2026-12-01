@@ -30,9 +30,10 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import OriginChip from "@/components/OriginChip";
+import OriginCell from "@/components/OriginCell";
 import StakeholderHoverCard from "@/components/StakeholderHoverCard";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
@@ -571,20 +572,29 @@ export default function RiskRegisterPage() {
   // column, so mirroring one into it would silently widen the result set and
   // make a saved view describe something the user never asked for. They keep
   // plain column filters.
+  //
+  // Category, status and source are facet-only (`columnFilter: false`): their
+  // cells render the *translated* label, so an equals filter on that text
+  // would be stranded by a locale switch, while the facet keys on the raw
+  // value and re-queries the server on its own. The owner mirrors into both:
+  // a person's name reads the same in every language.
   const facetBindings = useMemo(
     () => ({
       category: arrayFacetBinding<GroupedRow<Risk>>({
         get: () => filtersRef.current.categories,
         set: (v) =>
           setFilters((p) => ({ ...p, categories: v as RiskFilters["categories"] })),
+        columnFilter: false,
       }),
       status: arrayFacetBinding<GroupedRow<Risk>>({
         get: () => filtersRef.current.statuses,
         set: (v) => setFilters((p) => ({ ...p, statuses: v as RiskFilters["statuses"] })),
+        columnFilter: false,
       }),
       source_type: arrayFacetBinding<GroupedRow<Risk>>({
         get: () => filtersRef.current.sources,
         set: (v) => setFilters((p) => ({ ...p, sources: v as RiskFilters["sources"] })),
+        columnFilter: false,
       }),
       owner_name: arrayFacetBinding<GroupedRow<Risk>>({
         // The facet keys on the user id; the cell (and its column filter)
@@ -668,7 +678,6 @@ export default function RiskRegisterPage() {
         field: "category",
         headerName: t("risks.col.category"),
         width: 140,
-        filter: "agSetColumnFilter",
         valueFormatter: (p) => (p.value ? t(`risks.category.${p.value}`) : ""),
         cellRenderer: (p: ICellRendererParams<Risk, string>) =>
           p.value ? (
@@ -685,7 +694,6 @@ export default function RiskRegisterPage() {
         field: "source_type",
         headerName: t("risks.col.source"),
         width: 130,
-        filter: "agSetColumnFilter",
         valueFormatter: (p) => (p.value ? t(`risks.source.${p.value}`) : ""),
         cellRenderer: (p: ICellRendererParams<Risk, string>) =>
           p.value ? (
@@ -693,22 +701,21 @@ export default function RiskRegisterPage() {
           ) : null,
       },
       {
-        // The channel the risk was created through — an AI agent (MCP), the
-        // API, an extension; the chip shows nothing for the web UI.
+        // The channel the risk was created through — a chip for an AI agent
+        // (MCP), the API or an extension, plain text for the web UI. The cell
+        // always shows the text the column filters and sorts on.
         field: "created_via",
         headerName: t("risks.col.origin"),
         width: 110,
-        filter: "agSetColumnFilter",
         valueFormatter: (p) => (p.value ? t(`common:origin.${p.value}`) : ""),
         cellRenderer: (p: ICellRendererParams<Risk, string | null>) => (
-          <OriginChip origin={p.value} />
+          <OriginCell origin={p.value} label={p.value ? t(`common:origin.${p.value}`) : ""} />
         ),
       },
       {
         field: "initial_level",
         headerName: t("risks.col.initialLevel"),
         width: 130,
-        filter: "agSetColumnFilter",
         valueFormatter: (p) => (p.value ? t(`risks.level.${p.value}`) : ""),
         comparator: (a: string, b: string) =>
           (levelWeight[a as RiskLevel] ?? 9) - (levelWeight[b as RiskLevel] ?? 9),
@@ -725,7 +732,6 @@ export default function RiskRegisterPage() {
         field: "residual_level",
         headerName: t("risks.col.residualLevel"),
         width: 130,
-        filter: "agSetColumnFilter",
         valueFormatter: (p) => (p.value ? t(`risks.level.${p.value}`) : "—"),
         comparator: (a: string | null, b: string | null) =>
           (a ? (levelWeight[a as RiskLevel] ?? 9) : 99)
@@ -747,7 +753,6 @@ export default function RiskRegisterPage() {
         field: "status",
         headerName: t("risks.col.status"),
         width: 180,
-        filter: "agSetColumnFilter",
         valueFormatter: (p) => (p.value ? t(`risks.status.${p.value}`) : ""),
         cellRenderer: (p: ICellRendererParams<Risk, string>) =>
           p.value ? (
@@ -838,13 +843,13 @@ export default function RiskRegisterPage() {
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnDefs.map((c) => {
+          displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
             const id = c.field ?? c.colId ?? "";
             return { ...c, hide: id ? !visibleColumns.has(id) : false };
           }),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section: only the columns actually

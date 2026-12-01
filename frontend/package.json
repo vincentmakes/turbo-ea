@@ -48,7 +48,7 @@
     "@xyflow/react": "^12.10.1",
     "ag-grid-community": "^35.3.1",
     "ag-grid-react": "^35.3.1",
-    "bpmn-js": "^18.31.1",
+    "bpmn-js": "^18.33.1",
     "bpmn-js-color-picker": "^0.7.2",
     "bpmn-js-create-append-anything": "^2.1.0",
     "bpmn-js-properties-panel": "^5.65.0",
@@ -65,7 +65,7 @@
     "react-dom": "^19.2.8",
     "react-grid-layout": "^2.3.0",
     "react-i18next": "^16.5.4",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "react-simple-code-editor": "^0.14.1",
     "stylis-plugin-rtl": "^2.1.1",
     "xlsx": "file:xlsx-0.20.3.tgz"

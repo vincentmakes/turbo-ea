@@ -32,6 +32,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
@@ -143,7 +144,7 @@ function saveAuditPrefs(p: AuditPrefs) {
 // ──────────────────────────────────────────────────────────────────────────
 
 export default function AuditLogChangesTab() {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const { mode } = useThemeMode();
   const isRtl = useIsRtl();
   const { formatDateTime } = useDateFormat();
@@ -369,7 +370,6 @@ export default function AuditLogChangesTab() {
         colId: "origin",
         headerName: t("auditLog.columns.origin"),
         width: 130,
-        filter: "agSetColumnFilter",
         cellRenderer: (p: ICellRendererParams<AuditBatch, string>) =>
           p.value ? (
             <Chip
@@ -393,7 +393,6 @@ export default function AuditLogChangesTab() {
         colId: "status_derived",
         headerName: t("auditLog.columns.status"),
         width: 150,
-        filter: "agSetColumnFilter",
         valueGetter: (p) => (p.data ? t(statusOf(p.data).labelKey) : ""),
         cellRenderer: (p: ICellRendererParams<AuditBatch>) => {
           if (!p.data) return null;
@@ -487,13 +486,13 @@ export default function AuditLogChangesTab() {
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnDefs.map((c) => {
+          displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
             const id = c.colId ?? c.field ?? "";
             return { ...c, hide: id ? !visibleColumns.has(id) : false };
           }),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section: only the columns actually

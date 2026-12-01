@@ -101,21 +101,21 @@ interface Props {
   width?: number;
 }
 
-const STATUSES: ComplianceStatus[] = [
+export const STATUSES: ComplianceStatus[] = [
   "compliant",
   "partial",
   "non_compliant",
   "not_applicable",
   "review_needed",
 ];
-const SEVERITIES: TurboLensComplianceFinding["severity"][] = [
+export const SEVERITIES: TurboLensComplianceFinding["severity"][] = [
   "critical",
   "high",
   "medium",
   "low",
   "info",
 ];
-const LIFECYCLE_STATES: ComplianceDecision[] = [
+export const LIFECYCLE_STATES: ComplianceDecision[] = [
   "new",
   "in_review",
   "mitigated",

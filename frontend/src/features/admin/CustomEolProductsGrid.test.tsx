@@ -42,6 +42,7 @@ vi.mock("./CustomEolProductPanel", () => ({
 
 import { mockApi } from "@/test/apiMock";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import i18n from "@/i18n";
 import { adminUser, renderWithProviders, userWith } from "@/test/render";
 import type { EolCustomCycle, EolCustomProduct } from "@/types";
@@ -189,6 +190,33 @@ describe("rows", () => {
     expect(status.filterValueGetter({ data: row("fine") })).toBe("Supported");
     expect(status.filterValueGetter({})).toBe("");
     expect(gridStub.colDef("updated").filterValueGetter({ data: row("acme-erp") })).toBe("2024-06-03");
+  });
+
+  it("filters every column on the text its cell shows", async () => {
+    await renderGrid();
+    const acme = row("acme-erp");
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      decorated: {
+        product:
+          "a product endoflife.date now tracks carries a clickable 'On endoflife.date' hint chip beside its title",
+      },
+      // No fixture product carries a link; one that does shows it.
+      extraRows: [{ ...acme, product: { ...acme.product, link: "https://acme.example/erp" } }],
+    });
+  });
+
+  it("sorts the status column by severity, not by its label", async () => {
+    await renderGrid();
+    const status = gridStub.colDef("status");
+    // Alphabetically "End of Life" < "Supported" < "Unknown"; by severity the reverse.
+    expect(status.comparator("eol", "supported")).toBeGreaterThan(0);
+    expect(status.comparator("supported", "eol")).toBeLessThan(0);
+    expect(status.comparator("supported", "unknown")).toBeLessThan(0);
+    expect(status.comparator("unknown", "approaching")).toBeLessThan(0);
+    expect(status.comparator("approaching", "eol")).toBeLessThan(0);
+    expect(status.comparator("eol", "eol")).toBe(0);
+    expect(status.filterValueGetter({ data: row("acme-erp") })).toBe("End of Life");
+    expect(status.filterValueGetter({ data: row("bare") })).toBe("Unknown");
   });
 
   it("freezes only the product column by default", async () => {

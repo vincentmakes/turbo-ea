@@ -78,15 +78,25 @@ export interface CellMenuContext<TData> {
   data: TData;
   /** WYSIWYG cell text (formatter applied) — what Copy copies. */
   displayValue: string;
-  /** What the column's filter engine matches against. */
+  /**
+   * What the column's filter engine matches against — the text the cell
+   * shows, on every column that goes through `displayColumns`. This is what
+   * Show matching / Filter out write into the column filter.
+   */
   filterValue: unknown;
+  /**
+   * The cell's raw value (a key, an id, a boolean, an array) — what a sidebar
+   * facet holds. A facet binding derives its value from this, never from
+   * `filterValue`: the two differ wherever a column shows a label.
+   */
+  rawValue: unknown;
   filterKind: CellFilterKind;
 }
 
 /**
  * One value of a multi-valued cell. `label` is what the menu shows; `filter`
- * is the text matched with contains/notContains — they differ on columns that
- * display option labels but filter on raw keys (multi-select attributes).
+ * is the text matched with contains/notContains — the same text on a column
+ * that goes through `displayColumns`, since its filter reads what it shows.
  */
 export interface CellSplitValue {
   label: string;
@@ -257,6 +267,7 @@ export function useCellContextMenu<TData = unknown>(
         data,
         displayValue,
         filterValue: cellFilterValue(api, node, column),
+        rawValue: api.getCellValue({ rowNode: node, colKey: colId }),
         filterKind,
       };
       const values = opts.splitValues?.(ctx) ?? null;

@@ -158,6 +158,146 @@ class TestNginxStagesDropUnusedModules:
             assert body.index("apk del") < body.index("apk upgrade"), stage
 
 
+_APK_UPGRADE_RE = re.compile(r"apk upgrade\b[^&;\n]*")
+_OFFICIAL_BUILD_CHECK = "nginx -V 2>&1 | grep -q -- '--prefix=/etc/nginx '"
+
+
+class TestNginxStagesKeepTheOfficialBuild:
+    """The nginx in ``nginx:<version>-alpine`` is nginx.org's package. The
+    image pins it in ``/etc/apk/world`` (``nginx=1.30.8-r1``) but installs it
+    from a repository it does not keep, so to ``apk upgrade`` any Alpine
+    package named ``nginx`` with that exact version is the one to have.
+
+    On 2026-12-01 Alpine 3.24 published its own ``nginx 1.30.8-r1``. A plain
+    ``apk upgrade`` logged ``Replacing nginx (1.30.8-r1 -> 1.30.8-r1)`` and put
+    Alpine's build in both images: no ``/etc/nginx/conf.d``, a different
+    ``nginx.conf``. The edge stage stopped building at its ``chown``, which is
+    how release 2.227.0 went out without an nginx image; the frontend stage
+    has no such line and built an image whose nginx cannot read its config.
+
+    So the upgrade leaves nginx alone (its version is the ``FROM`` tag's,
+    which ``TestNginxBaseIsPatched`` holds to the advisories), and each stage
+    fails its build when the binary is not the official one. The check reads
+    the configure prefix: ``/etc/nginx`` on nginx.org's build,
+    ``/var/lib/nginx`` on Alpine's."""
+
+    def _upgrade_runs(self) -> dict[str, list[str]]:
+        """Per nginx-based stage, every instruction that upgrades packages.
+        Comment lines are left out: a note about the upgrade is not one."""
+        text = (_ROOT / "Dockerfile").read_text(encoding="utf-8")
+        return {
+            stage: [
+                line
+                for line in body.splitlines()
+                if "apk upgrade" in line and not line.lstrip().startswith("#")
+            ]
+            for stage, (base, body) in _stage_bodies(text).items()
+            if _NGINX_BASE_RE.match(base)
+        }
+
+    def test_both_published_nginx_images_are_covered(self):
+        runs = self._upgrade_runs()
+        assert {"frontend", "nginx"} <= set(runs)
+        for stage, lines in runs.items():
+            assert lines, f"stage {stage!r} runs no `apk upgrade`"
+
+    def test_no_upgrade_may_replace_nginx(self):
+        for stage, lines in self._upgrade_runs().items():
+            for upgrade in _APK_UPGRADE_RE.findall("\n".join(lines)):
+                assert "--ignore nginx" in upgrade, (
+                    f"stage {stage!r} runs `{upgrade.strip()}`, which swaps Alpine's "
+                    "nginx in for nginx.org's whenever the two share a version"
+                )
+
+    def test_the_build_fails_on_another_nginx_right_after_the_upgrade(self):
+        """Same ``RUN`` as the upgrade and after it: in a later instruction a
+        cached upgrade layer would never be re-checked, and ahead of the
+        upgrade the check would only read the untouched base image."""
+        for stage, lines in self._upgrade_runs().items():
+            for run in lines:
+                assert _OFFICIAL_BUILD_CHECK in run, stage
+                assert run.rindex("apk upgrade") < run.index(_OFFICIAL_BUILD_CHECK), stage
+
+
+_KIND_JOB_RE = re.compile(r"(?ms)^  helm-kind-test:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)")
+_HELM_RELEASE_RE = re.compile(r"(?m)^\s*helm (?:install|upgrade) turbo-ea\b(?:.*\\\n)*.*$")
+_PATH_FILTER_RE = re.compile(r"(?m)^            helm:\n((?:              .*\n)+)")
+
+
+class TestKindJobBootsEveryNginxImage:
+    """A pull request that changes the Dockerfile builds and starts both
+    nginx-based images before it can merge.
+
+    The Helm kind job used to build only the edge nginx and pull every other
+    image as ``latest``. So nothing on a pull request ever built the frontend
+    stage, let alone started it: 2.227.0's frontend image was built for the
+    first time by the publish job, with a server that rejected its config, and
+    went out under ``latest``. From then on the job was red on every pull
+    request, the one carrying the fix included, because the broken image it
+    installed was the published one.
+
+    The job now builds each nginx-based stage from the checkout, loads it into
+    the cluster and tells the chart to use it and never pull — on install and
+    on upgrade, since the upgrade step would otherwise swap the published image
+    back in."""
+
+    def _job(self) -> str:
+        text = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        match = _KIND_JOB_RE.search(text)
+        assert match, "ci.yml has no `helm-kind-test` job"
+        return match.group(1)
+
+    def _nginx_stages(self) -> list[str]:
+        text = (_ROOT / "Dockerfile").read_text(encoding="utf-8")
+        return sorted(
+            stage
+            for stage, (base, _body) in _stage_bodies(text).items()
+            if _NGINX_BASE_RE.match(base)
+        )
+
+    def test_both_published_nginx_images_are_covered(self):
+        assert {"frontend", "nginx"} <= set(self._nginx_stages())
+
+    def test_every_nginx_stage_is_built_from_the_checkout(self):
+        job = self._job()
+        for stage in self._nginx_stages():
+            assert f"docker build --target {stage} -t turbo-ea-ci/{stage}:ci ." in job, stage
+
+    def test_every_built_image_is_loaded_into_the_cluster(self):
+        loads = [line for line in self._job().splitlines() if "kind load docker-image" in line]
+        assert loads, "the kind job loads no image into the cluster"
+        loaded = set(" ".join(loads).split())
+        for stage in self._nginx_stages():
+            assert f"turbo-ea-ci/{stage}:ci" in loaded, stage
+
+    def test_install_and_upgrade_both_use_the_built_images(self):
+        releases = _HELM_RELEASE_RE.findall(self._job())
+        assert len(releases) == 2, "expected one `helm install` and one `helm upgrade`"
+        for release in releases:
+            for stage in self._nginx_stages():
+                for flag in (
+                    f"--set {stage}.image.registry=docker.io",
+                    f"--set {stage}.image.repository=turbo-ea-ci",
+                    f"--set {stage}.image.tag=ci",
+                    f"--set {stage}.image.pullPolicy=Never",
+                ):
+                    assert flag in release, f"{release.split()[1]}: missing `{flag}`"
+
+    def test_the_chart_has_an_image_block_for_every_stage(self):
+        """The flags above are silently ignored if a stage's name is not the
+        chart's key for that component."""
+        values = (_ROOT / "charts" / "turbo-ea" / "values.yaml").read_text(encoding="utf-8")
+        for stage in self._nginx_stages():
+            assert re.search(rf"(?m)^{stage}:\n  image:\n    name: {stage}$", values), stage
+
+    def test_the_job_runs_when_a_file_either_image_starts_from_changes(self):
+        text = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        match = _PATH_FILTER_RE.search(text)
+        assert match, "ci.yml has no `helm` path filter"
+        paths = set(re.findall(r"- '([^']+)'", match.group(1)))
+        assert {"Dockerfile", "nginx/**", "frontend/nginx.conf"} <= paths
+
+
 _NGINX_PINNED_RE = re.compile(r"^nginx:(\d+)\.(\d+)\.(\d+)-alpine$")
 # nginx2root (nginx.org, 2026-11-18): 1.30.6 and earlier, and 1.31.8 and
 # earlier, carry CVE-2026-123007 (HTTP/2 flow-control memory corruption,

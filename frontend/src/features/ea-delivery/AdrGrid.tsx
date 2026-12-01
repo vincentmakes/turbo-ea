@@ -20,6 +20,7 @@ import ListItemText from "@mui/material/ListItemText";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import OriginChip from "@/components/OriginChip";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { compareSortKeys, displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { useCellContextMenu } from "@/components/grid/useCellContextMenu";
 import { type GroupAxis, type GroupedRow } from "@/components/grid/rowGrouping";
@@ -162,7 +163,7 @@ export default function AdrGrid({
   onFrozenColumnsChange,
   autoHeight = false,
 }: Props) {
-  const { t } = useTranslation("delivery");
+  const { t, i18n } = useTranslation("delivery");
   const navigate = useNavigate();
   const { mode } = useThemeMode();
   const isRtl = useIsRtl();
@@ -580,6 +581,9 @@ export default function AdrGrid({
             extColumnText(col, params.data),
           getQuickFilterText: (params: { data: ArchitectureDecision | undefined }) =>
             extColumnText(col, params.data),
+          // …and sort on that sort value: the extension declared it, so the
+          // column must not fall back to ordering by its text.
+          comparator: compareSortKeys,
         }),
       ),
     ],
@@ -587,8 +591,11 @@ export default function AdrGrid({
   );
 
   const frozenColumnDefs = useMemo(
-    () => gridColumnOrder.applyOrder(columnFreeze.applyFrozen(columnDefs)),
-    [columnDefs, columnFreeze, gridColumnOrder],
+    () =>
+      gridColumnOrder.applyOrder(
+        columnFreeze.applyFrozen(displayColumns(columnDefs, { locale: i18n.language })),
+      ),
+    [columnDefs, columnFreeze, gridColumnOrder, i18n.language],
   );
 
   // Reflect the grid's column-filter model into `hasColumnFilters` (drives

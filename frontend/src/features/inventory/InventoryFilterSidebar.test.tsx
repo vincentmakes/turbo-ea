@@ -22,6 +22,7 @@ import InventoryFilterSidebar, {
   treeGroupingApplies,
   type Filters,
 } from "./InventoryFilterSidebar";
+import { DISPLAY_FILTER_MARK } from "./filterModelDisplay";
 import { mockApi } from "@/test/apiMock";
 import i18n from "@/i18n";
 import { invalidateCardTypeCategories } from "@/hooks/useCardTypeCategories";
@@ -2733,6 +2734,48 @@ describe("InventoryFilterSidebar — matched-cards columns", () => {
       column_filter_model: null,
       column_state: null,
     });
+  });
+
+  it("a filter model left with only the display-text marker is saved as none", async () => {
+    mockApi.on("get", "/bookmarks", [VIA_VIEW]);
+    mockApi.on("patch", "/bookmarks/bm-q", VIA_VIEW);
+    await renderSidebar({
+      relationTypes: QUERY_REL_TYPES,
+      externalActiveViewId: "bm-q",
+      viaColumnsFor: () => [],
+      selectedColumns: new Set(["core_name"]),
+      // The page hands over the STORED form: the marker beside the entries.
+      columnFilterModel: { "via:0:0": F_SAP, [DISPLAY_FILTER_MARK]: 1 },
+    });
+    openTab("Views");
+    const row = screen.getByRole("button", { name: /Apps on live tech/ });
+    fireEvent.click(within(row).getByRole("button", { name: "edit" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(mockApi.callsOf("patch")[0].body).toMatchObject({
+      columns: ["core_name"],
+      column_filter_model: null,
+    });
+  });
+
+  it("keeps the marker beside an entry that survives", async () => {
+    mockApi.on("get", "/bookmarks", [VIA_VIEW]);
+    mockApi.on("patch", "/bookmarks/bm-q", VIA_VIEW);
+    await renderSidebar({
+      relationTypes: QUERY_REL_TYPES,
+      externalActiveViewId: "bm-q",
+      viaColumnsFor: () => [],
+      selectedColumns: new Set(["core_name"]),
+      columnFilterModel: { core_name: F_ERP, "via:0:0": F_SAP, [DISPLAY_FILTER_MARK]: 1 },
+    });
+    openTab("Views");
+    const row = screen.getByRole("button", { name: /Apps on live tech/ });
+    fireEvent.click(within(row).getByRole("button", { name: "edit" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(
+      (mockApi.callsOf("patch")[0].body as { column_filter_model: unknown }).column_filter_model,
+    ).toEqual({ core_name: F_ERP, [DISPLAY_FILTER_MARK]: 1 });
   });
 
   it("updating the view in force re-anchors the page's columns on what was saved", async () => {

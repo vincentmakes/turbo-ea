@@ -12,6 +12,14 @@ export const PHASES = ["plan", "phaseIn", "active", "phaseOut", "endOfLife"] as 
 
 export type LifecyclePhase = (typeof PHASES)[number];
 
+/**
+ * Sort two phase keys in lifecycle order (Plan … End of Life). A value that is
+ * not a phase — a card with no lifecycle — sorts before every phase.
+ */
+export function compareLifecyclePhases(a: unknown, b: unknown): number {
+  return PHASES.indexOf(a as LifecyclePhase) - PHASES.indexOf(b as LifecyclePhase);
+}
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**

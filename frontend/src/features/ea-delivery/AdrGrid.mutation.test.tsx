@@ -495,6 +495,58 @@ describe("AdrGrid extension column helpers", () => {
   });
 });
 
+describe("AdrGrid extension column sort", () => {
+  beforeEach(() => {
+    registerExtension("vs", {
+      key: "vs",
+      sdkVersion: UI_SDK_VERSION,
+      adrGridColumns: [
+        {
+          id: "savings",
+          label: "Savings",
+          value: (a) => (a.id === "adr-1" ? "9 k€" : "10 k€"),
+          sortValue: (a) => (a.id === "adr-1" ? 9 : 10),
+        },
+        {
+          id: "tier",
+          label: "Tier",
+          // The text orders the other way round from the declared sort key.
+          value: (a) => (a.id === "adr-1" ? "Zeta" : "Alpha"),
+          sortValue: (a) => (a.id === "adr-1" ? "a" : "b"),
+        },
+      ],
+    });
+  });
+
+  it("sorts on the extension's sort value, numbers numerically and blanks first", () => {
+    renderGrid();
+    const def = gridStub.colDef("ext-vs-savings");
+    expect(def.valueGetter({ data: DRAFT })).toBe(9);
+    expect(def.filterValueGetter({ data: DRAFT })).toBe("9 k€");
+    const compare = def.comparator;
+    // As text "10 k€" sorts before "9 k€"; by the sort value 9 comes first.
+    expect(compare(9, 10)).toBeLessThan(0);
+    expect(compare(10, 9)).toBeGreaterThan(0);
+    expect(compare(10, 10)).toBe(0);
+    expect(compare(null, 9)).toBeLessThan(0);
+    expect(compare(9, null)).toBeGreaterThan(0);
+    expect(compare("", "a")).toBeLessThan(0);
+    expect(compare("b", "a")).toBeGreaterThan(0);
+  });
+
+  it("sorts on a string sort value, not on the text the cell shows", () => {
+    renderGrid();
+    const def = gridStub.colDef("ext-vs-tier");
+    const other = adr({ id: "adr-9" });
+    expect(def.valueGetter({ data: DRAFT })).toBe("a");
+    expect(def.valueFormatter({ data: DRAFT })).toBe("Zeta");
+    expect(def.valueFormatter({ data: other })).toBe("Alpha");
+    // "Zeta" > "Alpha" as text, but the sort keys say DRAFT first.
+    expect(def.comparator("a", "b", { data: DRAFT }, { data: other })).toBeLessThan(0);
+    expect(def.comparator("b", "a", { data: other }, { data: DRAFT })).toBeGreaterThan(0);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Group by
 // ---------------------------------------------------------------------------
