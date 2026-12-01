@@ -22,7 +22,10 @@ Click **+ New Calculation** and configure:
 | **Target Field** | The field where the result is stored |
 | **Formula** | The expression to evaluate (see syntax below) |
 | **Execution Order** | Order of execution when multiple calculations exist for the same type (lower runs first) |
-| **Active** | Enable or disable the calculation |
+| **Treat blank numbers as zero** | An empty numeric field evaluates as `0` instead of failing (see [Handling Empty Values](#handling-empty-values)) |
+| **Recalculate every night** | Re-runs the calculation once a day on every active card of the type, for a formula that reads the date (see [Working with Dates](#working-with-dates)) |
+
+A new calculation is saved inactive. Switch it on with the **Active** toggle in the list.
 
 ## Formula Syntax
 
@@ -49,7 +52,8 @@ Formulas use a safe, sandboxed expression language. You can reference the curren
 | `relation_count.<relationTypeKey>` | Number of cards linked by that relation type | `relation_count.relAppToITC` |
 | `children` | Array of direct child cards (hierarchical types) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | Number of direct children | `children_count` |
-| `parent` | The parent card (object with `id`, `name`, `type`, `subtype`, `attributes`), or `None` for a root card | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | The parent card (object with `id`, `name`, `type`, `subtype`, `attributes`, `lifecycle`), or `None` for a root card | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | A lifecycle date of the parent card, with the same phases as `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | Depth of the current card in its parent-child hierarchy (`1` = root, not capped). `1` for non-hierarchical card types | `hierarchy_level * 10` |
 
 The relation type key is the key from **Admin > Metamodel > Relations**, for example
@@ -68,14 +72,25 @@ related card's fields directly:
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` holds the related card's own field values.
+* `lifecycle` holds the related card's lifecycle dates, under the same phase keys as
+  `data.lifecycle` (`plan`, `phaseIn`, `active`, `phaseOut`, `endOfLife`). A card with no
+  dates has an empty `lifecycle`.
 * `rel_attributes` holds values stored **on the link itself**, if the relation type defines
   an attributes schema. For example, `relAppToITC` carries its own `costTotalAnnual`, so
   you can record what one application spends on one IT component.
+* `rel_lifecycle` holds the dates stored **on the link itself**, if the relation has any.
+  `relations` lists only the relations in effect today, so these are the start and end of
+  a current relation: one that has ended, or has not started yet, is not in the list.
+
+An entry in `children`, and `parent`, carry `lifecycle` too, but no `rel_attributes` or
+`rel_lifecycle`: a parent-child link is not a relation.
 
 This matters for `PLUCK` and `FILTER`, which take a key path and therefore need the
 `attributes.` prefix to reach a field:
@@ -86,6 +101,9 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # Sum the cost recorded on each application-to-component link instead
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# The first end-of-life date among those IT Components
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 Plucking a bare key such as `"costTotalAnnual"` looks for it on the wrapper object, finds
@@ -109,6 +127,78 @@ zero** on the calculation instead. Empty fields then evaluate as `0` in arithmet
 `COALESCE` and `IF(x is None, …)` still behave. It is off by default, and worth two thoughts
 before turning it on: the result is *stored*, so a field that used to stay empty now holds a
 `0` and counts towards the card's completeness score.
+
+### Working with Dates
+
+A date field, and each lifecycle date, reaches a formula as text in the form `YYYY-MM-DD`.
+These functions work with them:
+
+* `TODAY()` returns today's date in that same form.
+* `DAYS_BETWEEN(start, end)` returns the whole days from `start` to `end`. It is negative
+  when `end` is the earlier date, and `None` when either side is empty or is not a date, so
+  an empty date field does not fail the formula.
+* `YEAR(date)`, `MONTH(date)` and `DAY(date)` return one part of a date as a number: the
+  year, the month (1 to 12) and the day of the month (1 to 31). Each returns `None` for an
+  empty value or one that is not a date.
+* `EARLIEST(list)` and `LATEST(list)` return the earliest and the latest date in a list,
+  such as the one `PLUCK` builds from related cards. Empty entries are skipped, and the
+  result is `None` when the list holds no date. `MIN` and `MAX` read numbers only, so they
+  cannot do this.
+
+**Days left until a date field:**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Days since a card went active:**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**A flag instead of a number:**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Does a date fall in the current year?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**The quarter (1 to 4) a date falls in:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
+```
+
+**Days until the first IT Component an application uses reaches its end of life:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**Days until the first of those relations itself ends:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+Lifecycle dates work the same way everywhere they appear: `data.lifecycle.<phase>` on the
+card itself, `parent.lifecycle.<phase>` on its parent, and `"lifecycle.<phase>"` as a key
+path over related cards or children (see
+[Reading Fields off a Related Card](#reading-fields-off-a-related-card)). The formula editor
+lists the five `data.lifecycle` dates under **Available Fields** and suggests them after
+`data.lifecycle.`.
+
+Dates in this form compare correctly with `<`, `<=`, `>`, `>=` and `==`, as in the last
+example. Use `DAYS_BETWEEN` for a difference: subtracting one date from another is an error.
+
+!!! warning "A formula that uses TODAY() needs Recalculate every night"
+    A calculated value is stored, and by default it is only recomputed when the card is
+    saved (see [When Calculations Run](#when-calculations-run)). A countdown would therefore
+    stay at the number of the day each card was last saved. Switch on **Recalculate every
+    night** on the calculation to keep it current. The list shows a warning on a calculation
+    that uses `TODAY()` without it.
+
+"Today" is the server's day in UTC, the same for every user: around midnight it can differ
+from the date on your own clock.
 
 ### PPM Data on Initiative Cards
 
@@ -236,6 +326,13 @@ field per figure.
 | `PLUCK(array, key)` | Extract a key path from each item | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, key, value)` | Keep items whose key path equals a value | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Map categorical values to scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Today's date (UTC) as `YYYY-MM-DD`, the form a date field is stored in | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Whole days from `start` to `end`. Returns `None` when either is empty or not a date | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Year of a date. Returns `None` when it is empty or not a date | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Month of a date, 1 to 12. Returns `None` when it is empty or not a date | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Day of the month of a date, 1 to 31. Returns `None` when it is empty or not a date | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | Earliest date in a list, as `YYYY-MM-DD`. Empty entries are skipped; `None` when there is no date | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | Latest date in a list, as `YYYY-MM-DD`. Empty entries are skipped; `None` when there is no date | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 The safe Python builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`, `max`
 and `sum` are available too, as are the usual operators and comparisons.
@@ -355,28 +452,52 @@ Calculations for a card are re-evaluated when:
   recomputed);
 * the card is re-parented, which recomputes its whole subtree;
 * you run the calculation manually from the list, which evaluates it for every card of the
-  target type and saves the results.
-
+  target type and saves the results;
 * a PPM budget line, cost line, work package, task, risk or status report on the card
-  changes, for an Initiative.
+  changes, for an Initiative;
 * the change above happens on an Initiative lower in the hierarchy: every Initiative above
-  it is re-run as well, nearest parent first, so a [roll-up](#rolling-ppm-figures-up-the-initiative-hierarchy) follows the change.
+  it is re-run as well, nearest parent first, so a [roll-up](#rolling-ppm-figures-up-the-initiative-hierarchy) follows the change;
+* the night passes, for a calculation with **Recalculate every night** switched on (see
+  [Recalculating Every Night](#recalculating-every-night)).
 
 A manual run evaluates the cards of a hierarchical type deepest first, children before
 their parent, so a formula that reads its children's calculated values settles in one run.
+A nightly run does the same.
 
 They are **not** re-evaluated when a different card that this formula reads from is edited.
 If you change a cost on an IT Component, an application that aggregates it will not move
 until that application is saved, a relation on it changes, or you run the calculation for
 the type. The same applies to a card reading a *related* Initiative's `ppm` data. For
 aggregates over data other people maintain, run the calculation periodically or after a bulk
-import.
+import, or switch on **Recalculate every night** for it.
 
 !!! note
     The same applies to `parent`-derived and `hierarchy_level`-derived values: they refresh
     on re-parenting and on a manual run, not on every edit of the parent card. Always guard
     a `parent` reference with `IF(parent, …)` so root cards, where `parent` is `None`, do
     not error.
+
+### Recalculating Every Night
+
+**Recalculate every night** is a switch on each calculation, off by default. When it is on,
+the calculation is re-run once a day, shortly after midnight UTC, on every active card of
+its target type. It exists for formulas that read the date, such as a
+[countdown to an end date](#working-with-dates), whose result changes although nobody saves
+anything.
+
+* **Only the calculations with the switch on are re-run.** Every other calculation of the
+  same type keeps the value from its last run. A calculation that reads a nightly
+  calculation's result therefore needs the switch too, with a higher
+  [execution order](#execution-order).
+* **The run is not an edit.** A card's *Modified* date does not move and nothing is added to
+  its history. Its data quality score is refreshed, since a calculated field counts towards
+  it.
+* **Switching it on does not run it.** The values appear with the next nightly run. To have
+  them at once, use **Recalculate** in the list.
+* **Last Run** in the list shows when the calculation last ran, nightly runs included.
+
+The run covers every card of the type each night, so keep the switch for the calculations
+that need it.
 
 ## Execution Order
 

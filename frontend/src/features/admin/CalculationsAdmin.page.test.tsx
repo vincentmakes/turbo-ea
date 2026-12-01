@@ -54,6 +54,7 @@ const LICENSE_CALC: Calculation = {
   formula: "1",
   is_active: false,
   execution_order: 2,
+  recalculate_daily: true,
   last_run_at: "2026-09-29T08:00:00Z",
   last_error: "division by zero",
 };
@@ -213,6 +214,16 @@ describe("CalculationsAdmin list", () => {
     const license = rowOf("License total");
     expect(within(license).getByText("IT Component")).toBeInTheDocument();
     expect(within(license).getByText("License Cost")).toBeInTheDocument();
+    // A calculation recalculated every night says so beside its name; the others do not.
+    expect(within(license).getByText("Nightly")).toBeInTheDocument();
+    expect(
+      within(license).getByLabelText("Recalculated every night on every active card of the type"),
+    ).toBeInTheDocument();
+    expect(within(cost).queryByText("Nightly")).not.toBeInTheDocument();
+    // The chip sits on the name's own line, centred on it, not underneath.
+    const nameLine = within(license).getByText("License total").parentElement;
+    expect(nameLine).toContainElement(within(license).getByText("Nightly"));
+    expect(nameLine).toHaveStyle({ display: "flex", alignItems: "center" });
     expect(within(license).getByText("Error")).toBeInTheDocument();
     expect(within(license).queryByText("OK")).not.toBeInTheDocument();
     expect(within(license).getByRole("checkbox")).not.toBeChecked();
@@ -500,6 +511,14 @@ describe("CalculationsAdmin edit dialog", () => {
     await user.click(blanks);
     expect(blanks).toBeChecked();
 
+    const nightly = within(dialog).getByRole("checkbox", { name: "Recalculate every night" });
+    expect(nightly).not.toBeChecked();
+    expect(
+      within(dialog).getByText(/^Re-runs this calculation once a day on every active card/),
+    ).toBeInTheDocument();
+    await user.click(nightly);
+    expect(nightly).toBeChecked();
+
     await user.type(editorTextarea(), "data.costTotalAnnual * 2");
     expect(editorTextarea()).toHaveValue("data.costTotalAnnual * 2");
 
@@ -510,6 +529,7 @@ describe("CalculationsAdmin edit dialog", () => {
     expect(mockApi.callsOf("post", "/calculations/validate")[0].body).toEqual({
       formula: "data.costTotalAnnual * 2",
       target_type_key: "Application",
+      recalculate_daily: true,
     });
 
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
@@ -522,6 +542,7 @@ describe("CalculationsAdmin edit dialog", () => {
       formula: "data.costTotalAnnual * 2",
       execution_order: 5,
       blanks_as_zero: true,
+      recalculate_daily: true,
     });
     expect(invalidateCalculatedFields).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mockApi.callsOf("get", "/calculations")).toHaveLength(2));
@@ -544,6 +565,7 @@ describe("CalculationsAdmin edit dialog", () => {
     expect(fieldSelect).toHaveTextContent("Total Annual Cost (cost)");
     expect(within(dialog).getByRole("spinbutton", { name: "Execution Order" })).toHaveValue(1);
     expect(within(dialog).getByRole("checkbox", { name: "Treat blank numbers as zero" })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "Recalculate every night" })).not.toBeChecked();
     expect(editorTextarea()).toHaveValue("data.costTotalAnnual * 2");
 
     await user.clear(name);
@@ -560,6 +582,7 @@ describe("CalculationsAdmin edit dialog", () => {
       formula: "data.costTotalAnnual * 2",
       execution_order: 1,
       blanks_as_zero: true,
+      recalculate_daily: false,
     });
     expect(invalidateCalculatedFields).toHaveBeenCalledTimes(1);
     await expectNoDialog();
@@ -570,7 +593,60 @@ describe("CalculationsAdmin edit dialog", () => {
     expect(within(fresh).getByRole("textbox", { name: /^Name/ })).toHaveValue("");
     expect(within(fresh).getByRole("spinbutton", { name: "Execution Order" })).toHaveValue(0);
     expect(within(fresh).getByRole("checkbox", { name: "Treat blank numbers as zero" })).not.toBeChecked();
+    expect(within(fresh).getByRole("checkbox", { name: "Recalculate every night" })).not.toBeChecked();
     expect(editorTextarea()).toHaveValue("");
+  });
+
+  it("opens a nightly calculation with the switch on, and saves it switched off", async () => {
+    mockApi.on("patch", "/calculations/calc-2", LICENSE_CALC);
+    const { user } = await renderPage();
+    const dialog = await openEditDialog(user, "License total");
+
+    const nightly = within(dialog).getByRole("checkbox", { name: "Recalculate every night" });
+    expect(nightly).toBeChecked();
+    // The other switch is independent of it.
+    expect(within(dialog).getByRole("checkbox", { name: "Treat blank numbers as zero" })).not.toBeChecked();
+    await user.click(nightly);
+    expect(nightly).not.toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(mockApi.callsOf("patch", "/calculations/calc-2")).toHaveLength(1));
+    expect(mockApi.callsOf("patch", "/calculations/calc-2")[0].body).toEqual({
+      name: "License total",
+      description: null,
+      target_type_key: "ITComponent",
+      target_field_key: "licenseCost",
+      formula: "1",
+      execution_order: 2,
+      blanks_as_zero: false,
+      recalculate_daily: false,
+    });
+  });
+
+  it("validates with the nightly switch as the dialog has it, and a change of the switch discards the verdict", async () => {
+    mockApi.on("post", "/calculations/validate", { valid: true, preview_result: 3, warnings: [] });
+    const { user } = await renderPage();
+    const dialog = await openEditDialog(user, "Doubled cost");
+
+    await user.click(within(dialog).getByRole("button", { name: "Validate" }));
+    expect(await within(dialog).findByText("Valid")).toBeInTheDocument();
+    expect(mockApi.callsOf("post", "/calculations/validate")[0].body).toEqual({
+      formula: "data.costTotalAnnual * 2",
+      target_type_key: "Application",
+      recalculate_daily: false,
+    });
+
+    // The warnings depend on the switch, so the verdict shown is no longer the one for this form.
+    await user.click(within(dialog).getByRole("checkbox", { name: "Recalculate every night" }));
+    expect(within(dialog).queryByText("Valid")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Validate" }));
+    expect(await within(dialog).findByText("Valid")).toBeInTheDocument();
+    expect(mockApi.callsOf("post", "/calculations/validate")[1].body).toEqual({
+      formula: "data.costTotalAnnual * 2",
+      target_type_key: "Application",
+      recalculate_daily: true,
+    });
   });
 
   it("changing the target type clears the target field", async () => {
@@ -736,6 +812,61 @@ describe("FormulaEditor suggestions", () => {
     // own, so the global 15 s is too tight on a loaded CI shard.
   }, 30_000);
 
+  it("lists the five lifecycle dates after data.lifecycle. and inserts the picked one", async () => {
+    const { user } = await renderPage();
+    await openEditorFor(user);
+    const textarea = editorTextarea();
+
+    await user.type(textarea, "DAYS_BETWEEN(TODAY(), data.lifecycle.");
+    let list = await suggestionList();
+    // Every phase, by its key, with the label a card shows for it.
+    for (const [key, label] of [
+      ["plan", "Plan (date)"],
+      ["phaseIn", "Phase In (date)"],
+      ["active", "Active (date)"],
+      ["phaseOut", "Phase Out (date)"],
+      ["endOfLife", "End of Life (date)"],
+    ]) {
+      expect(list.getByText(key)).toBeInTheDocument();
+      expect(list.getByText(label)).toBeInTheDocument();
+    }
+    // Each is filed under its own heading, as the card's fields are under theirs.
+    expect(list.getAllByText("Lifecycle")).toHaveLength(5);
+    // The card's own fields belong to data., not to data.lifecycle.
+    expect(list.queryByText("Total Annual Cost (cost)")).not.toBeInTheDocument();
+
+    await user.type(textarea, "end");
+    await waitFor(() => expect(screen.queryByText("Plan (date)")).not.toBeInTheDocument());
+    list = await suggestionList();
+    expect(list.getByText("End of Life (date)")).toBeInTheDocument();
+    await user.keyboard("{Tab}");
+    expect(textarea).toHaveValue("DAYS_BETWEEN(TODAY(), data.lifecycle.endOfLife");
+
+    // Nothing is offered one level deeper.
+    await user.type(textarea, ".");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+  }, 30_000);
+
+  it("offers EARLIEST and LATEST among the functions", async () => {
+    const { user } = await renderPage();
+    await openEditorFor(user);
+    const textarea = editorTextarea();
+
+    await user.type(textarea, "EARL");
+    const earliest = await screen.findByText(
+      "EARLIEST(list) — Earliest date in a list; empty when the list has no date",
+    );
+    fireEvent.mouseDown(earliest);
+    expect(textarea).toHaveValue("EARLIEST(");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+
+    await user.clear(textarea);
+    await user.type(textarea, "LATE");
+    expect(
+      await screen.findByText("LATEST(list) — Latest date in a list; empty when the list has no date"),
+    ).toBeInTheDocument();
+  });
+
   it("navigates with the arrow keys, clamping at both ends", async () => {
     const { user } = await renderPage();
     await openEditorFor(user);
@@ -764,6 +895,46 @@ describe("FormulaEditor suggestions", () => {
     const item = await screen.findByText("COALESCE(v1, v2, ...) — First non-null");
     fireEvent.mouseDown(item);
     expect(textarea).toHaveValue("COALESCE(");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+
+    // The two date functions are offered like the others; TODAY takes no argument.
+    await user.type(textarea, "TOD");
+    const today = await screen.findByText("TODAY() — Today's date (UTC), as a date field stores it");
+    fireEvent.mouseDown(today);
+    expect(textarea).toHaveValue("COALESCE(TODAY(");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+    await user.type(textarea, "), DAYS_");
+    const between = await screen.findByText(
+      "DAYS_BETWEEN(start, end) — Whole days from start to end; empty when either is not a date",
+    );
+    fireEvent.mouseDown(between);
+    expect(textarea).toHaveValue("COALESCE(TODAY(), DAYS_BETWEEN(");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+
+    // … and the three parts of a date.
+    await user.type(textarea, "YEA");
+    const year = await screen.findByText("YEAR(date) — Year of a date; empty when it is not a date");
+    fireEvent.mouseDown(year);
+    expect(textarea).toHaveValue("COALESCE(TODAY(), DAYS_BETWEEN(YEAR(");
+    await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
+    await user.type(textarea, "MON");
+    expect(
+      await screen.findByText("MONTH(date) — Month of a date (1-12); empty when it is not a date"),
+    ).toBeInTheDocument();
+    await user.clear(textarea);
+    await user.type(textarea, "DAY");
+    expect(
+      await screen.findByText(
+        "DAY(date) — Day of the month of a date (1-31); empty when it is not a date",
+      ),
+    ).toBeInTheDocument();
+    // DAYS_BETWEEN starts with the same letters and is offered beside it.
+    expect(
+      screen.getByText(
+        "DAYS_BETWEEN(start, end) — Whole days from start to end; empty when either is not a date",
+      ),
+    ).toBeInTheDocument();
+    await user.clear(textarea);
     await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
 
     await user.type(textarea, "da");
@@ -879,6 +1050,18 @@ describe("FormulaReference", () => {
     expect(within(dialog).getByText("data.costTotalAnnual")).toBeInTheDocument();
     expect(within(dialog).getByTitle("Total Annual Cost (cost)")).toBeInTheDocument();
     expect(within(dialog).getByText("data.vendorScore")).toBeInTheDocument();
+    // The card's five lifecycle dates are fields too, titled as a card labels them.
+    for (const [phase, label] of [
+      ["plan", "Plan"],
+      ["phaseIn", "Phase In"],
+      ["active", "Active"],
+      ["phaseOut", "Phase Out"],
+      ["endOfLife", "End of Life"],
+    ]) {
+      expect(within(dialog).getByTitle(`${label} (date)`)).toHaveTextContent(
+        `data.lifecycle.${phase}`,
+      );
+    }
 
     expect(within(dialog).getByText("Relation Types")).toBeInTheDocument();
     expect(within(dialog).getByText("relations.relAppToITC")).toBeInTheDocument();
@@ -890,15 +1073,57 @@ describe("FormulaReference", () => {
     expect(within(dialog).getByText("Context Variables")).toBeInTheDocument();
     expect(within(dialog).getByText("Depth in the hierarchy (1 = root)")).toBeInTheDocument();
     expect(within(dialog).getByText("The parent card, or None for a root card")).toBeInTheDocument();
+    // Lifecycle dates of the cards around this one, and of the relations themselves.
+    for (const [name, desc] of [
+      [
+        "parent.lifecycle.<phase>",
+        "A lifecycle date of the parent card: plan, phaseIn, active, phaseOut or endOfLife",
+      ],
+      [
+        'PLUCK(relations.<key>, "lifecycle.<phase>")',
+        "The same lifecycle date of every related card (also works on children)",
+      ],
+      [
+        'PLUCK(relations.<key>, "rel_lifecycle.<phase>")',
+        "A date of the relation itself, for the relations in effect today",
+      ],
+    ]) {
+      expect(within(dialog).getByText(name)).toBeInTheDocument();
+      expect(within(dialog).getByText(desc)).toBeInTheDocument();
+    }
 
     expect(within(dialog).getByText("Built-in Functions")).toBeInTheDocument();
     expect(within(dialog).getByText("COALESCE(v1, v2, ...)")).toBeInTheDocument();
     expect(within(dialog).getByText("First non-null value")).toBeInTheDocument();
+    expect(within(dialog).getByText("TODAY()")).toBeInTheDocument();
+    expect(within(dialog).getByText("Today's date (UTC), as a date field stores it")).toBeInTheDocument();
+    expect(within(dialog).getByText("DAYS_BETWEEN(start, end)")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Whole days from start to end; empty when either is not a date"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("YEAR(date) / MONTH(date) / DAY(date)")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Year, month (1-12) or day of the month (1-31) of a date"),
+    ).toBeInTheDocument();
 
     expect(within(dialog).getByText("Example Formulas")).toBeInTheDocument();
     const example = within(dialog).getByText("Example Formulas").parentElement?.querySelector("pre");
     expect(example?.innerHTML).toContain('<span class="hl-comment"># Total Budget</span>');
     expect(example?.innerHTML).toContain('<span class="hl-function">MAP_SCORE</span>');
+    // The days-left example, with both date functions highlighted as functions.
+    expect(example?.textContent).toContain("DAYS_BETWEEN(TODAY(), data.endDate)");
+    expect(example?.innerHTML).toContain('<span class="hl-function">DAYS_BETWEEN</span>');
+    expect(example?.innerHTML).toContain('<span class="hl-function">TODAY</span>');
+    expect(example?.textContent).toContain("YEAR(data.endDate) == YEAR(TODAY())");
+    expect(example?.innerHTML).toContain('<span class="hl-function">YEAR</span>');
+    expect(within(dialog).getByText("EARLIEST(list) / LATEST(list)")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Earliest / latest date in a list; blanks are skipped"),
+    ).toBeInTheDocument();
+    expect(example?.textContent).toContain(
+      'EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))',
+    );
+    expect(example?.innerHTML).toContain('<span class="hl-function">EARLIEST</span>');
   });
 
   it("builds the TIME Model example on the built-in suitability fields, so it saves on a stock install", async () => {

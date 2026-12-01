@@ -2627,6 +2627,11 @@
             "title": "Name",
             "type": "string"
           },
+          "recalculate_daily": {
+            "default": false,
+            "title": "Recalculate Daily",
+            "type": "boolean"
+          },
           "target_field_key": {
             "maxLength": 200,
             "title": "Target Field Key",
@@ -2729,6 +2734,11 @@
             "title": "Name",
             "type": "string"
           },
+          "recalculate_daily": {
+            "default": false,
+            "title": "Recalculate Daily",
+            "type": "boolean"
+          },
           "target_field_key": {
             "title": "Target Field Key",
             "type": "string"
@@ -2826,6 +2836,17 @@
               }
             ],
             "title": "Name"
+          },
+          "recalculate_daily": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recalculate Daily"
           },
           "target_field_key": {
             "anyOf": [
@@ -19835,6 +19856,11 @@
             "maxLength": 5000,
             "title": "Formula",
             "type": "string"
+          },
+          "recalculate_daily": {
+            "default": false,
+            "title": "Recalculate Daily",
+            "type": "boolean"
           },
           "target_type_key": {
             "title": "Target Type Key",

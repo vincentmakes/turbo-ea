@@ -22,7 +22,10 @@ Clique em **+ Novo Cálculo** e configure:
 | **Campo Alvo** | O campo onde o resultado é armazenado |
 | **Fórmula** | A expressão a ser avaliada (veja a sintaxe abaixo) |
 | **Ordem de Execução** | Ordem de execução quando múltiplos cálculos existem para o mesmo tipo (menor executa primeiro) |
-| **Ativo** | Habilitar ou desabilitar o cálculo |
+| **Tratar números vazios como zero** | Um campo numérico vazio é avaliado como `0` em vez de falhar (veja [Lidando com valores vazios](#handling-empty-values)) |
+| **Recalcular todas as noites** | Executa o cálculo novamente uma vez por dia em cada card ativo do tipo, para uma fórmula que lê a data (veja [Trabalhando com datas](#working-with-dates)) |
+
+Um novo cálculo é salvo inativo. Ative-o com o interruptor **Ativo** na lista.
 
 ## Sintaxe de Fórmulas
 
@@ -50,7 +53,8 @@ Fórmulas usam uma linguagem de expressão segura e isolada. Você pode referenc
 | `relation_count.<chaveDoTipoDeRelação>` | Número de cards ligados por esse tipo de relação | `relation_count.relAppToITC` |
 | `children` | Array dos cards filhos diretos (tipos hierárquicos) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | Número de filhos diretos | `children_count` |
-| `parent` | O card pai (objeto com `id`, `name`, `type`, `subtype`, `attributes`), ou `None` para um card raiz | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | O card pai (objeto com `id`, `name`, `type`, `subtype`, `attributes`, `lifecycle`), ou `None` para um card raiz | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | Uma data do ciclo de vida do card pai, com as mesmas fases de `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | Profundidade do card atual na sua hierarquia pai-filho (`1` = raiz, sem limite). `1` para tipos de card não hierárquicos | `hierarchy_level * 10` |
 
 A chave do tipo de relação é a que aparece em **Admin > Metamodelo > Relações**, por exemplo
@@ -58,7 +62,7 @@ A chave do tipo de relação é a que aparece em **Admin > Metamodelo > Relaçõ
 relação sob a mesma chave, esteja ele na ponta de origem ou de destino. Cards arquivados são
 excluídos de `relations`, `relation_count` e `children`.
 
-### Ler campos de um card relacionado
+### Ler campos de um card relacionado { #reading-fields-off-a-related-card }
 
 Cada item em `relations.<chaveDoTipoDeRelação>` e em `children` é um objeto invólucro, e não
 os campos do card relacionado diretamente:
@@ -69,15 +73,26 @@ os campos do card relacionado diretamente:
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` contém os valores dos campos do próprio card relacionado.
+* `lifecycle` contém as datas do ciclo de vida do card relacionado, sob as mesmas chaves de
+  fase de `data.lifecycle` (`plan`, `phaseIn`, `active`, `phaseOut`, `endOfLife`). Um card sem
+  datas tem um `lifecycle` vazio.
 * `rel_attributes` contém os valores armazenados **no próprio vínculo**, se o tipo de relação
   definir um esquema de atributos. Por exemplo, `relAppToITC` carrega o seu próprio
   `costTotalAnnual`, de modo que você pode registrar o quanto uma aplicação gasta com um
   componente de TI específico.
+* `rel_lifecycle` contém as datas armazenadas **no próprio vínculo**, se a relação tiver alguma.
+  `relations` lista apenas as relações em vigor hoje, portanto são o início e o fim de uma
+  relação atual: uma que já terminou, ou que ainda não começou, não está na lista.
+
+Uma entrada de `children`, e `parent`, também têm `lifecycle`, mas não `rel_attributes` nem
+`rel_lifecycle`: um vínculo pai-filho não é uma relação.
 
 Isso importa para `PLUCK` e `FILTER`, que recebem um caminho de chave e por isso precisam do
 prefixo `attributes.` para alcançar um campo:
@@ -88,13 +103,16 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # Somar, em vez disso, o custo registrado em cada vínculo aplicação-componente
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# A primeira data de fim de vida entre esses IT Components
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 Extrair uma chave simples como `"costTotalAnnual"` procura por ela no objeto invólucro, não
 encontra nada e devolve uma lista de `None`, que `SUM` apresenta como `0`. Uma fórmula sobre
 relações que insiste em devolver `0` é quase sempre um prefixo `attributes.` faltando.
 
-### Lidando com valores vazios
+### Lidando com valores vazios { #handling-empty-values }
 
 Um campo sem valor é resolvido como `None`, e `None` em uma expressão aritmética gera erro.
 Envolva com `COALESCE` todo campo que possa estar vazio:
@@ -105,6 +123,59 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 `SUM`, `AVG`, `MIN` e `MAX` já ignoram entradas não numéricas, portanto não precisam de
 proteção.
+
+### Trabalhando com datas { #working-with-dates }
+
+Um campo de data, e cada data do ciclo de vida, chega a uma fórmula como texto na forma `YYYY-MM-DD`. Estas funções trabalham com elas:
+
+* `TODAY()` retorna a data de hoje nessa mesma forma.
+* `DAYS_BETWEEN(start, end)` retorna os dias inteiros de `start` até `end`. É negativo quando `end` é a data anterior, e `None` quando um dos lados está vazio ou não é uma data, de modo que um campo de data vazio não faz a fórmula falhar.
+* `YEAR(date)`, `MONTH(date)` e `DAY(date)` retornam uma parte de uma data como número: o ano, o mês (1 a 12) e o dia do mês (1 a 31). Cada uma retorna `None` para um valor vazio ou que não é uma data.
+* `EARLIEST(list)` e `LATEST(list)` retornam a data mais antiga e a mais recente de uma lista, como a que `PLUCK` constrói a partir de cards relacionados. As entradas vazias são ignoradas, e o resultado é `None` quando a lista não contém nenhuma data. `MIN` e `MAX` leem apenas números, por isso não conseguem fazer isso.
+
+**Dias restantes até um campo de data:**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Dias desde que um card ficou ativo:**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**Um indicador em vez de um número:**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Uma data cai no ano corrente?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**O trimestre (1 a 4) em que uma data cai:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
+```
+
+**Dias até o primeiro IT Component usado por uma aplicação chegar ao fim de vida:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**Dias até a primeira dessas relações terminar:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+As datas do ciclo de vida funcionam da mesma forma em todo lugar onde aparecem: `data.lifecycle.<phase>` no próprio card, `parent.lifecycle.<phase>` no seu card pai e `"lifecycle.<phase>"` como caminho de chave sobre cards relacionados ou `children` (veja [Ler campos de um card relacionado](#reading-fields-off-a-related-card)). O editor de fórmulas lista as cinco datas de `data.lifecycle` em **Campos disponíveis** e sugere-as depois de `data.lifecycle.`.
+
+Datas nessa forma são comparadas corretamente com `<`, `<=`, `>`, `>=` e `==`, como no último exemplo. Use `DAYS_BETWEEN` para uma diferença: subtrair uma data de outra é um erro.
+
+!!! warning "Uma fórmula que usa TODAY() precisa de «Recalcular todas as noites»"
+    Um valor calculado é armazenado e, por padrão, só é recalculado quando o card é salvo (veja [Quando os cálculos são executados](#when-calculations-run)). Uma contagem regressiva ficaria, portanto, no número do dia em que cada card foi salvo pela última vez. Ative **Recalcular todas as noites** no cálculo para mantê-la atualizada. A lista mostra um aviso em um cálculo que usa `TODAY()` sem essa opção.
+
+«Hoje» é o dia do servidor em UTC, o mesmo para todos os usuários: perto da meia-noite, pode diferir da data do seu próprio relógio.
 
 ### Dados de PPM em cards de Iniciativa { #ppm-data-on-initiative-cards }
 
@@ -195,6 +266,13 @@ A mesma fórmula serve para todos os níveis: um projeto soma o próprio orçame
 | `PLUCK(array, caminho)` | Extrair um caminho de chave de cada item | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, caminho, value)` | Manter os itens cujo caminho de chave é igual a um valor | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Mapear valores categóricos para pontuações | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Data de hoje (UTC) como `YYYY-MM-DD`, a forma em que um campo de data é armazenado | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Dias inteiros de `start` até `end`. Retorna `None` quando um dos dois está vazio ou não é uma data | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Ano de uma data. Retorna `None` quando está vazia ou não é uma data | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Mês de uma data, de 1 a 12. Retorna `None` quando está vazio ou não é uma data | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Dia do mês de uma data, de 1 a 31. Retorna `None` quando está vazio ou não é uma data | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | Data mais antiga de uma lista, como `YYYY-MM-DD`. As entradas vazias são ignoradas; `None` quando não há nenhuma data | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | Data mais recente de uma lista, como `YYYY-MM-DD`. As entradas vazias são ignoradas; `None` quando não há nenhuma data | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 As funções embutidas seguras do Python `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` e `sum` também estão disponíveis, assim como os operadores e comparações usuais.
@@ -306,20 +384,22 @@ Os cálculos de um card são reavaliados quando:
 * você executa o cálculo manualmente a partir da lista, o que o avalia para cada card do tipo
   alvo e salva os resultados;
 * uma linha de orçamento, uma linha de custo, um pacote de trabalho, uma tarefa, um risco ou um
-  relatório de status do PPM no card muda, para uma Iniciativa.
+  relatório de status do PPM no card muda, para uma Iniciativa;
 * a alteração acima acontece em uma Iniciativa mais abaixo na hierarquia: todas as
   Iniciativas acima dela também são recalculadas, começando pelo pai direto, de modo que uma
-  [consolidação](#rolling-ppm-figures-up-the-initiative-hierarchy) acompanha a alteração.
+  [consolidação](#rolling-ppm-figures-up-the-initiative-hierarchy) acompanha a alteração;
+* a noite passa, para um cálculo com **Recalcular todas as noites** ativado (veja
+  [Recalculando todas as noites](#recalculating-every-night)).
 
 Uma execução manual avalia os cards de um tipo hierárquico a partir do nível mais profundo, as
 filhas antes do pai, de modo que uma fórmula que lê os valores calculados das filhas chega ao
-resultado em uma única execução.
+resultado em uma única execução. Uma execução noturna faz o mesmo.
 
 Eles **não** são reavaliados quando outro card do qual a fórmula lê é editado. Se você mudar
 um custo em um componente de TI, a aplicação que o agrega não vai se mover até que essa
 aplicação seja salva, uma relação dela mude, ou você execute o cálculo para o tipo. Para
 agregações sobre dados mantidos por outras pessoas, execute o cálculo periodicamente ou após
-uma importação em massa.
+uma importação em massa, ou ative **Recalcular todas as noites** para ele.
 
 !!! note "Nota"
     O mesmo vale para os valores derivados de `parent` e `hierarchy_level`: eles são
@@ -327,7 +407,18 @@ uma importação em massa.
     pai. Proteja sempre uma referência a `parent` com `IF(parent, …)` para que cards raiz,
     onde `parent` é `None`, não gerem erro.
 
-## Ordem de Execução
+### Recalculando todas as noites { #recalculating-every-night }
+
+**Recalcular todas as noites** é um interruptor em cada cálculo, desativado por padrão. Quando está ativado, o cálculo é executado novamente uma vez por dia, logo após a meia-noite UTC, em cada card ativo do seu tipo alvo. Ele existe para fórmulas que leem a data, como uma [contagem regressiva até uma data final](#working-with-dates), cujo resultado muda mesmo que ninguém salve nada.
+
+* **Somente os cálculos com o interruptor ativado são executados novamente.** Qualquer outro cálculo do mesmo tipo mantém o valor da sua última execução. Um cálculo que lê o resultado de um cálculo noturno precisa, portanto, do interruptor também, com uma [ordem de execução](#execution-order) maior.
+* **A execução não é uma edição.** A data de *Modificação* de um card não muda e nada é adicionado ao seu histórico. A pontuação de qualidade dos dados é atualizada, pois um campo calculado conta para ela.
+* **Ativá-lo não o executa.** Os valores aparecem na próxima execução noturna. Para tê-los de imediato, use **Recalcular** na lista.
+* **Última execução** na lista mostra quando o cálculo foi executado pela última vez, incluindo as execuções noturnas.
+
+A execução cobre todos os cards do tipo a cada noite, então reserve o interruptor para os cálculos que precisam dele.
+
+## Ordem de Execução { #execution-order }
 
 Quando múltiplos cálculos direcionam o mesmo tipo de card, eles são executados na ordem especificada pelo valor da **ordem de execução**. Isso é importante quando um cálculo depende do resultado de outro: defina a dependência para executar primeiro (número menor).
 

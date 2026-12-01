@@ -109,8 +109,8 @@ async def test_recalculate_and_rescore_runs_the_calculations_first(db, monkeypat
     await create_budget_line(db, initiative_id=ini.id, amount=10)
     order = []
 
-    async def calc(db_, card, exclude_fields=None):
-        order.append(("calc", card.id, exclude_fields))
+    async def calc(db_, card, exclude_fields=None, daily_only=None):
+        order.append(("calc", card.id, exclude_fields, daily_only))
 
     async def score(db_, card):
         order.append(("score", card.id))
@@ -119,8 +119,15 @@ async def test_recalculate_and_rescore_runs_the_calculations_first(db, monkeypat
     monkeypatch.setattr(svc, "run_calculations_for_card", calc)
     monkeypatch.setattr(svc, "calc_data_quality", score)
     await svc.recalculate_and_rescore(db, ini)
-    assert order == [("calc", ini.id, {"costBudget"}), ("score", ini.id)]
+    # Every write path runs all of the card's calculations.
+    assert order == [("calc", ini.id, {"costBudget"}, False), ("score", ini.id)]
     assert ini.data_quality == 42.0
+
+    # The nightly run asks for the nightly calculations only; the PPM-owned
+    # fields are excluded and the score refreshed all the same.
+    order.clear()
+    await svc.recalculate_and_rescore(db, ini, daily_only=True)
+    assert order == [("calc", ini.id, {"costBudget"}, True), ("score", ini.id)]
 
 
 # ── references ──────────────────────────────────────────────────────────────

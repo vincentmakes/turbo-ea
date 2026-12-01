@@ -7,6 +7,8 @@ does not exist on the target type, and plucking a bare key off a related card
 
 from __future__ import annotations
 
+import pytest
+
 from app.services.calculation_lint import (
     data_refs,
     lint_formula,
@@ -184,3 +186,88 @@ class TestLintFormula:
 
     def test_clean_formula_has_no_warnings(self):
         assert lint_formula("COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0)") == ()
+
+
+class TestScheduleWarnings:
+    """A formula that reads the date on a calculation nothing re-runs at night."""
+
+    def _warn(self, formula: str, nightly: bool = False):
+        from app.services.calculation_lint import schedule_warnings
+
+        return schedule_warnings(formula, nightly)
+
+    def test_the_message(self):
+        from app.services.calculation_lint import TODAY_WITHOUT_NIGHTLY
+
+        assert self._warn("DAYS_BETWEEN(TODAY(), data.endDate)") == (TODAY_WITHOUT_NIGHTLY,)
+        assert TODAY_WITHOUT_NIGHTLY == (
+            "TODAY() changes every day, but this calculation is not recalculated every "
+            "night: each card keeps the value from the day it was last saved. Turn on "
+            '"Recalculate every night" to keep it current.'
+        )
+
+    def test_nothing_once_it_is_recalculated_every_night(self):
+        assert self._warn("DAYS_BETWEEN(TODAY(), data.endDate)", nightly=True) == ()
+
+    def test_nothing_for_a_formula_that_does_not_read_the_date(self):
+        assert self._warn("DAYS_BETWEEN(data.startDate, data.endDate)") == ()
+        assert self._warn("data.cost * 2") == ()
+
+    def test_today_on_an_assignment_line_counts(self):
+        assert len(self._warn("now = TODAY()\nDAYS_BETWEEN(now, data.endDate)")) == 1
+
+    def test_today_on_a_later_line_counts(self):
+        assert len(self._warn("x = data.cost\nIF(x, TODAY(), None)")) == 1
+
+    def test_only_a_call_by_that_name_counts(self):
+        assert self._warn('CONCAT("TODAY()", data.name)') == ()  # text, not a call
+        assert self._warn("data.TODAY") == ()  # a field of that name
+        assert self._warn("data.TODAY()") == ()  # a method, not the function
+        assert self._warn("TODAY") == ()  # a bare name
+        assert self._warn("LOWER(data.name)") == ()  # another function
+
+    def test_a_line_that_does_not_parse_is_skipped_not_raised(self):
+        assert self._warn("TODAY( +") == ()
+        # … and the lines that do parse are still read.
+        assert len(self._warn("x = ((\nTODAY()")) == 1
+
+
+class TestLifecycleKeyPaths:
+    """A related entry carries the card's ``lifecycle`` and, for a relation,
+    the relation's own ``rel_lifecycle``: key paths under them are real."""
+
+    @pytest.mark.parametrize(
+        "formula",
+        [
+            'EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))',
+            'LATEST(PLUCK(relations.relAppToITC, "rel_lifecycle.active"))',
+            'EARLIEST(PLUCK(children, "lifecycle.active"))',
+            'FILTER(relations.relAppToITC, "lifecycle.endOfLife", None)',
+            'PLUCK(relations.relAppToITC, "lifecycle")',
+        ],
+    )
+    def test_a_lifecycle_key_path_raises_no_warning(self, formula):
+        assert lint_formula(formula) == ()
+
+    def test_a_phase_without_its_object_still_warns(self):
+        """``endOfLife`` on its own is no key of an entry — the same silent
+        blank as a field without ``attributes.``."""
+        (warning,) = lint_formula('EARLIEST(PLUCK(relations.relAppToITC, "endOfLife"))')
+        assert '"endOfLife"' in warning
+        assert '"attributes.endOfLife"' in warning
+
+    def test_the_entry_keys(self):
+        from app.services.calculation_lint import RELATED_ENTRY_KEYS
+
+        assert {"lifecycle", "rel_lifecycle"} <= RELATED_ENTRY_KEYS
+        assert RELATED_ENTRY_KEYS == {
+            "id",
+            "name",
+            "type",
+            "subtype",
+            "attributes",
+            "rel_attributes",
+            "lifecycle",
+            "rel_lifecycle",
+            "ppm",
+        }

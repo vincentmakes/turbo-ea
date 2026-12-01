@@ -23,6 +23,7 @@ import copy
 from typing import Any
 
 from app.core.encryption import is_encrypted
+from app.services.calculation_daily_sweep import MARKER_KEY as CALCULATION_SWEEP_MARKER_KEY
 from app.services.relation_lifecycle_sweep import MARKER_KEY as RELATION_SWEEP_MARKER_KEY
 
 # Dotted paths (relative to the named settings blob) that are always dropped.
@@ -40,8 +41,11 @@ EMAIL_SECRET_PATHS: tuple[tuple[str, ...], ...] = (
 # configuration: never exported, and ignored in an incoming bundle so the
 # target keeps its own value. The relation lifecycle sweep's last swept day is
 # one — a bundle exported after the source swept would otherwise make the
-# target skip the days it has not swept yet.
-INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset({RELATION_SWEEP_MARKER_KEY})
+# target skip the days it has not swept yet — and the nightly calculation
+# run's last day is the other, for the same reason.
+INSTANCE_LOCAL_GENERAL_KEYS: frozenset[str] = frozenset(
+    {RELATION_SWEEP_MARKER_KEY, CALCULATION_SWEEP_MARKER_KEY}
+)
 
 # User-FK columns that are instance-local and meaningless on the target. They
 # are dropped on export and re-resolved on import via the email→user map.

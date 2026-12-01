@@ -12,7 +12,7 @@ import logging
 import math
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from simpleeval import (
@@ -32,6 +32,7 @@ from app.models.relation_type import RelationType
 from app.services.calculation_lint import (
     data_refs,
     lint_formula,
+    schedule_warnings,
     split_formula_lines,
     suggest_field,
     unknown_field_refs,
@@ -46,7 +47,12 @@ from app.services.calculation_ppm import (
 from app.services.derived_writes import derived_maintenance
 from app.services.fiscal_year import current_fiscal_year
 from app.services.hierarchy import compute_hierarchy_level
-from app.services.lifecycle import lifecycle_in_effect_sql
+from app.services.lifecycle import (
+    PHASE_CHRONOLOGICAL,
+    _utc_today,
+    lifecycle_in_effect_sql,
+    parse_lifecycle_date,
+)
 
 logger = logging.getLogger("turboea.calculations")
 
@@ -174,6 +180,67 @@ def _MAP_SCORE(value: str | None, mapping: dict) -> float | None:  # noqa: N802
     return mapping.get(value)
 
 
+def _TODAY() -> str:  # noqa: N802
+    """Today (the UTC day) as ``YYYY-MM-DD`` — the text a date field is stored
+    as, so it compares with one (``data.endDate < TODAY()``) and feeds
+    ``DAYS_BETWEEN``. The server's day, like every other "today" it computes."""
+    return _utc_today().isoformat()
+
+
+def _DAYS_BETWEEN(start: Any, end: Any) -> int | None:  # noqa: N802
+    """Whole days from ``start`` to ``end``; negative when ``end`` is earlier.
+
+    Each side is a date as a field stores it (``YYYY-MM-DD``, or an ISO
+    timestamp an import left behind). A blank or anything that is not a date
+    yields None (never raises), so an empty date field cannot fail a formula."""
+    first, last = parse_lifecycle_date(start), parse_lifecycle_date(end)
+    if first is None or last is None:
+        return None
+    return (last - first).days
+
+
+def _YEAR(value: Any) -> int | None:  # noqa: N802
+    """The year of a date (``2026``). None for a blank or a non-date."""
+    day = parse_lifecycle_date(value)
+    return None if day is None else day.year
+
+
+def _MONTH(value: Any) -> int | None:  # noqa: N802
+    """The month of a date, 1 to 12. None for a blank or a non-date."""
+    day = parse_lifecycle_date(value)
+    return None if day is None else day.month
+
+
+def _DAY(value: Any) -> int | None:  # noqa: N802
+    """The day of the month of a date, 1 to 31. None for a blank or a
+    non-date."""
+    day = parse_lifecycle_date(value)
+    return None if day is None else day.day
+
+
+def _dates_in(values: Any) -> list[date]:
+    """The dates among ``values``; a blank, a non-date and anything that is
+    not a list contribute nothing."""
+    if not isinstance(values, (list, tuple)):
+        return []
+    return [day for day in map(parse_lifecycle_date, values) if day is not None]
+
+
+def _EARLIEST(values: Any) -> str | None:  # noqa: N802
+    """The earliest date in a list, as ``YYYY-MM-DD``. Blanks and non-dates
+    are skipped; None when the list holds no date. ``MIN`` reads numbers
+    only, so it cannot do this."""
+    dates = _dates_in(values)
+    return min(dates).isoformat() if dates else None
+
+
+def _LATEST(values: Any) -> str | None:  # noqa: N802
+    """The latest date in a list, as ``YYYY-MM-DD``. Blanks and non-dates are
+    skipped; None when the list holds no date."""
+    dates = _dates_in(values)
+    return max(dates).isoformat() if dates else None
+
+
 SAFE_FUNCTIONS = {
     "IF": _IF,
     "SUM": _SUM,
@@ -192,6 +259,13 @@ SAFE_FUNCTIONS = {
     "PLUCK": _PLUCK,
     "FILTER": _FILTER,
     "MAP_SCORE": _MAP_SCORE,
+    "TODAY": _TODAY,
+    "DAYS_BETWEEN": _DAYS_BETWEEN,
+    "YEAR": _YEAR,
+    "MONTH": _MONTH,
+    "DAY": _DAY,
+    "EARLIEST": _EARLIEST,
+    "LATEST": _LATEST,
     # Python builtins that are safe
     "len": len,
     "str": str,
@@ -318,7 +392,12 @@ async def build_shared_context(
                 "name": other_card.name,
                 "type": other_card.type,
                 "attributes": _DotDict(other_card.attributes or {}),
+                # The related card's own lifecycle dates, and the dates the
+                # relation itself carries (only relations in effect today are
+                # listed, so these are a current relation's start and end).
+                "lifecycle": _DotDict(other_card.lifecycle or {}),
                 "rel_attributes": _DotDict(rel.attributes or {}),
+                "rel_lifecycle": _DotDict(rel.lifecycle or {}),
             }
         )
         wrappers.append((entry, other_card))
@@ -339,6 +418,7 @@ async def build_shared_context(
                 "type": c.type,
                 "subtype": c.subtype,
                 "attributes": _DotDict(c.attributes or {}),
+                "lifecycle": _DotDict(c.lifecycle or {}),
             }
         )
         wrappers.append((entry, c))
@@ -360,6 +440,7 @@ async def build_shared_context(
                     "type": parent_card.type,
                     "subtype": parent_card.subtype,
                     "attributes": _DotDict(parent_card.attributes or {}),
+                    "lifecycle": _DotDict(parent_card.lifecycle or {}),
                 }
             )
             wrappers.append((parent, parent_card))
@@ -545,7 +626,7 @@ def _evaluate_formula(
     (only the taken branch is computed).
 
     With ``blanks_as_zero`` the evaluator reads an empty field as ``0`` in
-    arithmetic and ordering comparisons — see ``_BlanksAsZeroEval``.
+    arithmetic and ordering comparisons — see ``NULL_SAFE_OPERATORS``.
     """
     # Line splitting lives in calculation_lint so the static checks analyse
     # exactly what this loop executes, rather than a second interpretation of
@@ -692,6 +773,7 @@ async def run_calculations_for_card(
     exclude_field: str | None = None,
     exclude_fields: set[str] | None = None,
     fiscal_year_start: int | None = None,
+    daily_only: bool = False,
 ) -> list[dict]:
     """Run all active calculations for a card's type, in execution_order.
 
@@ -703,17 +785,19 @@ async def run_calculations_for_card(
                         (e.g. PPM-managed cost fields)
         fiscal_year_start: pre-fetched setting, so a bulk caller looping over
                         thousands of cards reads it once rather than per card
+        daily_only: run only the calculations switched to recalculate every
+                        night (the nightly run); every other one keeps the
+                        value its last run stored
 
     Returns list of {calculation_id, name, success, error} dicts.
     """
-    result = await db.execute(
-        select(Calculation)
-        .where(
-            Calculation.target_type_key == card.type,
-            Calculation.is_active == True,  # noqa: E712
-        )
-        .order_by(Calculation.execution_order, Calculation.created_at)
+    query = select(Calculation).where(
+        Calculation.target_type_key == card.type,
+        Calculation.is_active == True,  # noqa: E712
     )
+    if daily_only:
+        query = query.where(Calculation.recalculate_daily == True)  # noqa: E712
+    result = await db.execute(query.order_by(Calculation.execution_order, Calculation.created_at))
     calcs = [
         calc
         for calc in result.scalars().all()
@@ -762,17 +846,21 @@ async def run_calculations_for_card(
 MAX_SAMPLE_CARDS = 10
 
 
-def _deepest_first(card: Card) -> int:
+def deepest_first_key(level: Any) -> int:
     """Sort key putting the deepest cards first: minus the hierarchy level.
 
-    ``attributes.hierarchyLevel`` (1 = root) is kept on every card of a
-    hierarchical type. A card without it — or with a value that is not a whole
-    number, as an import could leave behind — sorts as a root.
+    ``level`` is a card's ``attributes.hierarchyLevel`` (1 = root), kept on
+    every card of a hierarchical type. A card without it — or with a value
+    that is not a whole number, as an import could leave behind — sorts as a
+    root.
     """
-    level = (card.attributes or {}).get("hierarchyLevel")
     if isinstance(level, bool) or not isinstance(level, (int, float)):
         return -1
     return -int(level)
+
+
+def _deepest_first(card: Card) -> int:
+    return deepest_first_key((card.attributes or {}).get("hierarchyLevel"))
 
 
 async def run_calculations_for_type(
@@ -923,9 +1011,18 @@ async def unknown_fields_message(
     )
 
 
-async def validate_formula(formula: str, target_type_key: str, db: AsyncSession) -> dict:
-    """Validate a formula without executing it on real data."""
-    warnings = list(lint_formula(formula))
+async def validate_formula(
+    formula: str,
+    target_type_key: str,
+    db: AsyncSession,
+    *,
+    recalculate_daily: bool = False,
+) -> dict:
+    """Validate a formula without executing it on real data.
+
+    ``recalculate_daily`` is the calculation's nightly switch as the editor
+    has it, so the warnings match what saving would show."""
+    warnings = [*lint_formula(formula), *schedule_warnings(formula, recalculate_daily)]
     try:
         if len(formula) > MAX_FORMULA_LENGTH:
             return {
@@ -947,6 +1044,12 @@ async def validate_formula(formula: str, target_type_key: str, db: AsyncSession)
         if unknown:
             return {"valid": False, "error": unknown, "warnings": warnings}
 
+        # Every lifecycle phase carries a real date, like a date field below,
+        # so a formula over lifecycle dates previews a result instead of the
+        # blank an empty lifecycle would give.
+        today = _utc_today().isoformat()
+        dummy_lifecycle = {phase: today for phase in PHASE_CHRONOLOGICAL}
+
         # Build dummy data from fields_schema
         dummy_data = _DotDict(
             {
@@ -956,7 +1059,7 @@ async def validate_formula(formula: str, target_type_key: str, db: AsyncSession)
                 "approval_status": "DRAFT",
                 "subtype": None,
                 "reference": "TEST-1",
-                "lifecycle": _DotDict({}),
+                "lifecycle": _DotDict(dummy_lifecycle),
             }
         )
         for section in card_type.fields_schema or []:
@@ -972,6 +1075,11 @@ async def validate_formula(formula: str, target_type_key: str, db: AsyncSession)
                     # Mid-range so a formula that divides by (100 - x) or
                     # compares against a threshold sees a plausible value.
                     dummy_data[key] = 50
+                elif ftype == "date":
+                    # A real date, as a date field stores one, so the preview
+                    # of DAYS_BETWEEN(TODAY(), data.endDate) is a number (0)
+                    # rather than the None a non-date seed would give.
+                    dummy_data[key] = today
                 else:
                     # Everything else — number/cost, text-ish, ext.* custom
                     # types, unknowns — is seeded as a NON-ZERO number. The old
@@ -994,6 +1102,7 @@ async def validate_formula(formula: str, target_type_key: str, db: AsyncSession)
                 "type": target_type_key,
                 "subtype": None,
                 "attributes": _DotDict(dict(dummy_data)),
+                "lifecycle": _DotDict(dummy_lifecycle),
             }
         )
 

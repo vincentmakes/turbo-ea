@@ -65,6 +65,8 @@ RELATED_ENTRY_KEYS = frozenset(
         "subtype",
         "attributes",
         "rel_attributes",
+        "lifecycle",
+        "rel_lifecycle",
         "ppm",
     }
 )
@@ -275,3 +277,40 @@ def lint_formula(formula: str) -> tuple[str, ...]:
             aliases[target] = _wrapper_derived(tree.body, aliases)
 
     return tuple(sorted(warnings))
+
+
+#: Shown on a calculation that reads the date but is only re-run on a write.
+TODAY_WITHOUT_NIGHTLY = (
+    "TODAY() changes every day, but this calculation is not recalculated every "
+    "night: each card keeps the value from the day it was last saved. Turn on "
+    '"Recalculate every night" to keep it current.'
+)
+
+
+def _calls(formula: str, function: str) -> bool:
+    """Whether any line of the formula calls ``function`` by name."""
+    for _, expression in split_formula_lines(formula):
+        tree = _parse(expression)
+        if tree is None:
+            continue
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == function
+            ):
+                return True
+    return False
+
+
+def schedule_warnings(formula: str, recalculate_daily: bool) -> tuple[str, ...]:
+    """Warnings about WHEN a calculation runs, which depend on its settings as
+    well as its text — so they live beside ``lint_formula`` rather than in it.
+
+    One check: a formula that calls ``TODAY()`` on a calculation that is not
+    recalculated every night. Nothing fails at runtime — the value is simply
+    the one of the card's last save — so a warning is the only way to say it.
+    """
+    if recalculate_daily or not _calls(formula, "TODAY"):
+        return ()
+    return (TODAY_WITHOUT_NIGHTLY,)

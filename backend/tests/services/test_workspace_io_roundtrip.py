@@ -4116,3 +4116,154 @@ async def test_review_outcomes_roundtrip_with_their_user_by_email(db, tmp_path):
     assert again.total_failed == 0, again.as_dict()
     sections = {s.sheet: s for s in again.sections}
     assert (sections["Adrs"].created, sections["Soaws"].created) == (0, 0)
+
+
+# ── a calculation's switches ─────────────────────────────────────────────────
+
+
+def _calc_section():
+    return next(s for s in schema.CONFIG_SECTIONS if s.sheet == schema.SHEET_CALCULATIONS)
+
+
+def _calc_row(**overrides) -> dict:
+    return {
+        "name": "days left",
+        "description": None,
+        "target_type_key": "Widget",
+        "target_field_key": "daysLeft",
+        "formula": "DAYS_BETWEEN(TODAY(), data.endDate)",
+        "is_active": True,
+        "execution_order": 0,
+    } | overrides
+
+
+async def _calculation(db, name="days left"):
+    from app.models.calculation import Calculation
+
+    return (
+        await db.execute(
+            select(Calculation)
+            .where(Calculation.name == name)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+
+
+def _calc_bundle(rows: list[dict], columns: tuple[str, ...] | None = None) -> bytes:
+    section = _calc_section()
+    return _make_bundle(
+        {schema.SHEET_CALCULATIONS: (columns or section.columns, section.json_columns, rows)}
+    )
+
+
+async def test_a_calculations_switches_survive_a_round_trip(db):
+    """ "Treat blank numbers as zero" was never carried (the column list
+    predated it), so an imported roll-up failed on the target; the nightly
+    switch travels the same way."""
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-switches@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    for name, on in (("days left", True), ("plain", False)):
+        db.add(
+            Calculation(
+                name=name,
+                target_type_key="Widget",
+                target_field_key=name.replace(" ", ""),
+                formula="1",
+                is_active=True,
+                blanks_as_zero=on,
+                recalculate_daily=on,
+            )
+        )
+    await db.flush()
+
+    raw = await build_bundle(db)
+    await db.execute(delete(Calculation))
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    switches = {
+        c.name: (c.blanks_as_zero, c.recalculate_daily)
+        for c in (await db.execute(select(Calculation))).scalars()
+    }
+    assert switches == {"days left": (True, True), "plain": (False, False)}
+    # Re-importing the same bundle changes nothing.
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    calcs = next(s for s in again.sections if s.sheet == schema.SHEET_CALCULATIONS)
+    assert (calcs.created, calcs.updated, calcs.skipped) == (0, 0, 2)
+
+
+async def test_an_empty_switch_cell_creates_the_calculation_switched_off(db):
+    """A hand-written content pack lists the column and leaves the cell empty:
+    the calculation is created with the column's default, not refused."""
+    user = await create_user(db, email="calc-blank-create@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    raw = _calc_bundle([_calc_row(blanks_as_zero=None, recalculate_daily=True)])
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    calc = await _calculation(db)
+    assert (calc.blanks_as_zero, calc.recalculate_daily) == (False, True)
+
+
+async def test_an_empty_switch_cell_keeps_what_the_calculation_has(db):
+    """… and on an existing calculation an empty cell is no statement at all:
+    it cannot clear a NOT NULL column, so the switches stay as they are."""
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-blank-update@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(
+        Calculation(
+            **_calc_row(description="old"),
+            blanks_as_zero=True,
+            recalculate_daily=True,
+        )
+    )
+    await db.flush()
+
+    # The empty cell must not be the row's last: the workbook reader drops
+    # trailing empty cells, which would make this "a column the sheet does
+    # not carry" — a different rule, tested below.
+    raw = _calc_bundle([_calc_row(blanks_as_zero=None, recalculate_daily=True, description="old")])
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    calcs = next(s for s in result.sections if s.sheet == schema.SHEET_CALCULATIONS)
+    assert (calcs.updated, calcs.skipped) == (0, 1)
+    calc = await _calculation(db)
+    assert (calc.blanks_as_zero, calc.recalculate_daily) == (True, True)
+
+
+async def test_an_empty_cell_still_clears_a_column_that_may_be_empty(db):
+    """The rule is about NOT NULL columns only: an export keeps its ability
+    to blank a description."""
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-blank-clear@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(Calculation(**_calc_row(description="old"), recalculate_daily=True))
+    await db.flush()
+
+    raw = _calc_bundle([_calc_row(description=None, recalculate_daily=False)])
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    calc = await _calculation(db)
+    assert calc.description is None
+    assert calc.recalculate_daily is False  # a value in the cell is still written
+
+
+async def test_a_bundle_older_than_the_switches_leaves_them_alone(db):
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-old-bundle@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(Calculation(**_calc_row(), blanks_as_zero=True, recalculate_daily=True))
+    await db.flush()
+
+    old_columns = tuple(
+        c for c in _calc_section().columns if c not in ("blanks_as_zero", "recalculate_daily")
+    )
+    result = await apply_bundle(db, parse_bundle(_calc_bundle([_calc_row()], old_columns)), user)
+    assert result.total_failed == 0, result.as_dict()
+    calc = await _calculation(db)
+    assert (calc.blanks_as_zero, calc.recalculate_daily) == (True, True)

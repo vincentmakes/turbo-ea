@@ -111,21 +111,21 @@ def flip_condition(entity: Any, after: date, through: date) -> Any:
     return or_(*clauses)
 
 
-async def read_marker(db: AsyncSession) -> date | None:
-    """The last day swept, or ``None`` when no run has recorded one."""
+async def read_marker(db: AsyncSession, key: str = MARKER_KEY) -> date | None:
+    """The last day swept, or ``None`` when no run has recorded one. ``key``
+    is the ``general_settings`` key of the job asking (this sweep's own by
+    default; the nightly calculation run keeps its day under another)."""
     raw = (
         await db.execute(
-            select(AppSettings.general_settings[MARKER_KEY].astext).where(
-                AppSettings.id == "default"
-            )
+            select(AppSettings.general_settings[key].astext).where(AppSettings.id == "default")
         )
     ).scalar_one_or_none()
     return parse_lifecycle_date(raw)
 
 
-async def write_marker(db: AsyncSession, day: date) -> None:
-    """Record ``day`` as swept — one key, merged server-side (``||``), so no
-    other setting is read or rewritten. Does not commit."""
+async def write_marker(db: AsyncSession, day: date, key: str = MARKER_KEY) -> None:
+    """Record ``day`` as swept under ``key`` — one key, merged server-side
+    (``||``), so no other setting is read or rewritten. Does not commit."""
     await db.execute(
         pg_insert(AppSettings)
         .values(id="default", general_settings={}, email_settings={})
@@ -137,7 +137,7 @@ async def write_marker(db: AsyncSession, day: date) -> None:
         .values(
             general_settings=func.coalesce(
                 AppSettings.general_settings, cast(literal({}, JSONB), JSONB)
-            ).op("||")(literal({MARKER_KEY: day.isoformat()}, JSONB))
+            ).op("||")(literal({key: day.isoformat()}))  # typed JSONB by the left operand
         )
     )
 
@@ -155,7 +155,9 @@ async def affected_card_ids(db: AsyncSession, after: date, through: date) -> lis
     return list(rows.scalars().all())
 
 
-async def recalculate_card(db: AsyncSession, card_id: uuid.UUID) -> bool:
+async def recalculate_card(
+    db: AsyncSession, card_id: uuid.UUID, *, daily_only: bool = False
+) -> bool:
     """Re-run the calculations, then the data-quality score, of one card as
     derived maintenance — through ``recalculate_and_rescore``, the function
     every card write path uses, so the PPM-owned fields stay PPM's.
@@ -163,7 +165,8 @@ async def recalculate_card(db: AsyncSession, card_id: uuid.UUID) -> bool:
     Loads the card ``FOR UPDATE`` with its current values (an edit committed
     after the run listed the card is read, then held off until this commits)
     and re-checks it is still ACTIVE: a card archived since is skipped.
-    Returns whether it was recalculated. Does not commit."""
+    ``daily_only`` limits the run to the calculations switched to recalculate
+    every night. Returns whether it was recalculated. Does not commit."""
     # Local imports: the write service imports half the service layer.
     from app.services.card_write_service import recalculate_and_rescore
     from app.services.derived_writes import derived_maintenance
@@ -179,7 +182,7 @@ async def recalculate_card(db: AsyncSession, card_id: uuid.UUID) -> bool:
     if card is None:
         return False
     with derived_maintenance(db):
-        await recalculate_and_rescore(db, card)
+        await recalculate_and_rescore(db, card, daily_only=daily_only)
         await db.flush()
     return True
 
@@ -245,10 +248,12 @@ async def run_relation_lifecycle_sweep(
     return done
 
 
-def seconds_until_next_run(now: datetime) -> float:
+def seconds_until_next_run(now: datetime, *, minute: int = 5) -> float:
     """Seconds from ``now`` (aware, UTC) to the next run: five minutes past
-    the next midnight UTC, so the day has turned for every clock involved."""
-    next_run = now.replace(hour=0, minute=5, second=0, microsecond=0)
+    the next midnight UTC, so the day has turned for every clock involved.
+    ``minute`` moves the slot within that first hour, for a job that runs
+    after this one."""
+    next_run = now.replace(hour=0, minute=minute, second=0, microsecond=0)
     if next_run <= now:
         next_run += timedelta(days=1)
     return (next_run - now).total_seconds()

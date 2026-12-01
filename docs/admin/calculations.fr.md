@@ -22,7 +22,10 @@ Cliquez sur **+ Nouveau calcul** et configurez :
 | **Champ cible** | Le champ où le résultat est stocké |
 | **Formule** | L'expression à évaluer (voir la syntaxe ci-dessous) |
 | **Ordre d'exécution** | Ordre d'exécution lorsque plusieurs calculs existent pour le même type (le plus petit s'exécute en premier) |
-| **Actif** | Activer ou désactiver le calcul |
+| **Traiter les nombres vides comme zéro** | Un champ numérique vide est évalué à `0` au lieu d'échouer (voir [Gérer les valeurs vides](#handling-empty-values)) |
+| **Recalculer chaque nuit** | Relance le calcul une fois par jour sur chaque fiche active du type, pour une formule qui lit la date (voir [Travailler avec les dates](#working-with-dates)) |
+
+Un nouveau calcul est enregistré inactif. Activez-le avec l'interrupteur **Actif** de la liste.
 
 ## Syntaxe des formules
 
@@ -50,7 +53,8 @@ Les formules utilisent un langage d'expression sécurisé et isolé. Vous pouvez
 | `relation_count.<cléDuTypeDeRelation>` | Nombre de fiches liées par ce type de relation | `relation_count.relAppToITC` |
 | `children` | Tableau des fiches enfants directes (types hiérarchiques) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | Nombre d'enfants directs | `children_count` |
-| `parent` | La fiche parente (objet avec `id`, `name`, `type`, `subtype`, `attributes`), ou `None` pour une fiche racine | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | La fiche parente (objet avec `id`, `name`, `type`, `subtype`, `attributes`, `lifecycle`), ou `None` pour une fiche racine | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | Une date de cycle de vie de la fiche parente, avec les mêmes phases que `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | Profondeur de la fiche actuelle dans sa hiérarchie parent-enfant (`1` = racine, non plafonnée). `1` pour les types de fiches non hiérarchiques | `hierarchy_level * 10` |
 
 La clé du type de relation est celle affichée dans **Admin > Métamodèle > Relations**, par
@@ -58,7 +62,7 @@ exemple `relAppToITC` ou `relInitiativeToApp`. Le sens n'a pas d'importance : un
 retrouve un type de relation sous la même clé qu'elle se trouve à l'extrémité source ou
 cible. Les fiches archivées sont exclues de `relations`, `relation_count` et `children`.
 
-### Lire les champs d'une fiche liée
+### Lire les champs d'une fiche liée { #reading-fields-off-a-related-card }
 
 Chaque élément de `relations.<cléDuTypeDeRelation>` et de `children` est un objet
 enveloppe, et non directement les champs de la fiche liée :
@@ -69,15 +73,27 @@ enveloppe, et non directement les champs de la fiche liée :
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` contient les valeurs des champs propres à la fiche liée.
+* `lifecycle` contient les dates de cycle de vie de la fiche liée, sous les mêmes clés de
+  phase que `data.lifecycle` (`plan`, `phaseIn`, `active`, `phaseOut`, `endOfLife`). Une fiche
+  sans date a un `lifecycle` vide.
 * `rel_attributes` contient les valeurs stockées **sur le lien lui-même**, si le type de
   relation définit un schéma d'attributs. Par exemple, `relAppToITC` porte son propre
   `costTotalAnnual`, ce qui permet d'enregistrer ce qu'une application dépense pour un
   composant IT donné.
+* `rel_lifecycle` contient les dates stockées **sur le lien lui-même**, si la relation en a.
+  `relations` ne liste que les relations en vigueur aujourd'hui : ce sont donc le début et la
+  fin d'une relation en cours ; une relation terminée, ou pas encore commencée, n'est pas dans
+  la liste.
+
+Une entrée de `children`, ainsi que `parent`, portent aussi `lifecycle`, mais ni `rel_attributes`
+ni `rel_lifecycle` : un lien parent-enfant n'est pas une relation.
 
 C'est important pour `PLUCK` et `FILTER`, qui prennent un chemin de clé et ont donc besoin
 du préfixe `attributes.` pour atteindre un champ :
@@ -88,6 +104,9 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # Somme du coût enregistré sur chaque lien application-composant
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# La première date de fin de vie parmi ces composants IT
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 Extraire une clé nue comme `"costTotalAnnual"` la cherche sur l'objet enveloppe, ne trouve
@@ -95,7 +114,7 @@ rien et renvoie une liste de `None`, que `SUM` restitue sous la forme `0`. Une f
 les relations qui renvoie obstinément `0` est presque toujours un préfixe `attributes.`
 manquant.
 
-### Gérer les valeurs vides
+### Gérer les valeurs vides { #handling-empty-values }
 
 Un champ sans valeur est résolu en `None`, et `None` dans une expression arithmétique
 déclenche une erreur. Encadrez avec `COALESCE` chaque champ susceptible d'être vide :
@@ -106,6 +125,59 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 `SUM`, `AVG`, `MIN` et `MAX` ignorent déjà les entrées non numériques : elles n'ont pas
 besoin de protection.
+
+### Travailler avec les dates { #working-with-dates }
+
+Un champ date, et chaque date de cycle de vie, arrive dans une formule sous forme de texte au format `YYYY-MM-DD`. Ces fonctions les exploitent :
+
+* `TODAY()` renvoie la date du jour sous ce même format.
+* `DAYS_BETWEEN(start, end)` renvoie le nombre de jours entiers de `start` à `end`. Il est négatif lorsque `end` est la date la plus ancienne, et vaut `None` lorsque l'un des côtés est vide ou n'est pas une date, de sorte qu'un champ date vide ne fait pas échouer la formule.
+* `YEAR(date)`, `MONTH(date)` et `DAY(date)` renvoient une partie d'une date sous forme de nombre : l'année, le mois (1 à 12) et le jour du mois (1 à 31). Chacune renvoie `None` pour une valeur vide ou qui n'est pas une date.
+* `EARLIEST(list)` et `LATEST(list)` renvoient la date la plus ancienne et la plus récente d'une liste, comme celle que `PLUCK` construit à partir de fiches liées. Les entrées vides sont ignorées, et le résultat est `None` si la liste ne contient aucune date. `MIN` et `MAX` ne lisent que des nombres et ne peuvent donc pas le faire.
+
+**Jours restants jusqu'à un champ date :**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Jours écoulés depuis qu'une fiche est devenue active :**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**Un indicateur plutôt qu'un nombre :**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Une date tombe-t-elle dans l'année en cours ?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**Le trimestre (1 à 4) dans lequel tombe une date :**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
+```
+
+**Jours restants avant que le premier composant IT utilisé par une application atteigne sa fin de vie :**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**Jours restants avant que la première de ces relations prenne elle-même fin :**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+Les dates de cycle de vie fonctionnent de la même façon partout où elles apparaissent : `data.lifecycle.<phase>` sur la fiche elle-même, `parent.lifecycle.<phase>` sur sa fiche parente, et `"lifecycle.<phase>"` comme chemin de clé sur des fiches liées ou des `children` (voir [Lire les champs d'une fiche liée](#reading-fields-off-a-related-card)). L'éditeur de formules liste les cinq dates `data.lifecycle` sous **Champs disponibles** et les propose après `data.lifecycle.`.
+
+Les dates sous ce format se comparent correctement avec `<`, `<=`, `>`, `>=` et `==`, comme dans le dernier exemple. Utilisez `DAYS_BETWEEN` pour une différence : soustraire une date d'une autre est une erreur.
+
+!!! warning "Une formule qui utilise TODAY() a besoin de « Recalculer chaque nuit »"
+    Une valeur calculée est enregistrée et, par défaut, elle n'est recalculée que lorsque la fiche est sauvegardée (voir [Quand les calculs s'exécutent](#when-calculations-run)). Un compte à rebours resterait donc au nombre du jour de la dernière sauvegarde de chaque fiche. Activez **Recalculer chaque nuit** sur le calcul pour le garder à jour. La liste affiche un avertissement sur un calcul qui utilise `TODAY()` sans cette option.
+
+« Aujourd'hui » est le jour du serveur en UTC, le même pour tous les utilisateurs : autour de minuit, il peut différer de la date de votre propre horloge.
 
 ### Données PPM sur les fiches Initiative { #ppm-data-on-initiative-cards }
 
@@ -234,6 +306,13 @@ un autre montant — un champ par montant.
 | `PLUCK(tableau, chemin)` | Extraire un chemin de clé de chaque élément | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(tableau, chemin, valeur)` | Conserver les éléments dont le chemin de clé vaut une valeur donnée | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valeur, correspondance)` | Associer des valeurs catégorielles à des scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Date du jour (UTC) au format `YYYY-MM-DD`, la forme dans laquelle un champ date est stocké | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Nombre de jours entiers de `start` à `end`. Renvoie `None` si l'un des deux est vide ou n'est pas une date | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Année d'une date. Renvoie `None` si elle est vide ou n'est pas une date | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Mois d'une date, de 1 à 12. Renvoie `None` s'il est vide ou n'est pas une date | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Jour du mois d'une date, de 1 à 31. Renvoie `None` s'il est vide ou n'est pas une date | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | Date la plus ancienne d'une liste, au format `YYYY-MM-DD`. Les entrées vides sont ignorées ; `None` s'il n'y a aucune date | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | Date la plus récente d'une liste, au format `YYYY-MM-DD`. Les entrées vides sont ignorées ; `None` s'il n'y a aucune date | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 Les fonctions Python sûres `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` et `sum` sont également disponibles, tout comme les opérateurs et comparaisons usuels.
@@ -344,20 +423,22 @@ Les calculs d'une fiche sont réévalués lorsque :
 * vous exécutez le calcul manuellement depuis la liste, ce qui l'évalue pour toutes les
   fiches du type cible et sauvegarde les résultats ;
 * une ligne de budget, une ligne de coût, un lot de travaux, une tâche, un risque ou un
-  rapport de statut PPM de la fiche change, pour une Initiative.
+  rapport de statut PPM de la fiche change, pour une Initiative;
 * la modification ci-dessus porte sur une Initiative située plus bas dans la hiérarchie :
   toutes les Initiatives au-dessus d'elle sont recalculées aussi, en commençant par le parent
-  direct, de sorte qu'une [agrégation](#rolling-ppm-figures-up-the-initiative-hierarchy) suit la modification.
+  direct, de sorte qu'une [agrégation](#rolling-ppm-figures-up-the-initiative-hierarchy) suit la modification;
+* la nuit passe, pour un calcul dont **Recalculer chaque nuit** est activé (voir
+  [Recalculer chaque nuit](#recalculating-every-night)).
 
 Une exécution manuelle évalue les fiches d'un type hiérarchique en commençant par le niveau le
 plus profond, les enfants avant leur parent, de sorte qu'une formule qui lit les valeurs
-calculées de ses enfants aboutit en une seule exécution.
+calculées de ses enfants aboutit en une seule exécution. Une exécution nocturne procède de la même façon.
 
 Ils ne sont **pas** réévalués lorsqu'une autre fiche lue par la formule est modifiée. Si vous
 changez un coût sur un composant IT, une application qui l'agrège ne bougera pas tant que
 cette application n'est pas sauvegardée, qu'une de ses relations ne change pas, ou que le
 calcul n'est pas exécuté pour le type. Pour les agrégats portant sur des données maintenues
-par d'autres, exécutez le calcul périodiquement ou après un import en masse.
+par d'autres, exécutez le calcul périodiquement ou après un import en masse, ou activez **Recalculer chaque nuit** pour lui.
 
 !!! note "Remarque"
     Il en va de même pour les valeurs dérivées de `parent` et de `hierarchy_level` : elles
@@ -366,7 +447,18 @@ par d'autres, exécutez le calcul périodiquement ou après un import en masse.
     `IF(parent, …)` afin que les fiches racines, où `parent` vaut `None`, ne génèrent pas
     d'erreur.
 
-## Ordre d'exécution
+### Recalculer chaque nuit { #recalculating-every-night }
+
+**Recalculer chaque nuit** est un interrupteur propre à chaque calcul, désactivé par défaut. Lorsqu'il est activé, le calcul est relancé une fois par jour, peu après minuit UTC, sur chaque fiche active de son type cible. Il sert aux formules qui lisent la date, comme un [compte à rebours jusqu'à une date de fin](#working-with-dates), dont le résultat change alors que personne ne sauvegarde rien.
+
+* **Seuls les calculs dont l'interrupteur est activé sont relancés.** Tout autre calcul du même type conserve la valeur de sa dernière exécution. Un calcul qui lit le résultat d'un calcul nocturne a donc lui aussi besoin de l'interrupteur, avec un [ordre d'exécution](#execution-order) plus élevé.
+* **L'exécution n'est pas une modification.** La date de *Modification* d'une fiche ne bouge pas et rien n'est ajouté à son historique. Son score de qualité des données est actualisé, car un champ calculé y contribue.
+* **L'activer ne lance pas le calcul.** Les valeurs apparaissent à la prochaine exécution nocturne. Pour les obtenir tout de suite, utilisez **Recalculer** dans la liste.
+* **Dernière exécution** dans la liste indique quand le calcul s'est exécuté pour la dernière fois, exécutions nocturnes comprises.
+
+L'exécution couvre chaque nuit toutes les fiches du type : réservez donc l'interrupteur aux calculs qui en ont besoin.
+
+## Ordre d'exécution { #execution-order }
 
 Lorsque plusieurs calculs ciblent le même type de fiche, ils s'exécutent dans l'ordre spécifié par leur valeur d'**ordre d'exécution**. C'est important lorsqu'un calcul dépend du résultat d'un autre : définissez la dépendance pour qu'elle s'exécute en premier (numéro inférieur).
 

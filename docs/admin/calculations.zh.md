@@ -22,7 +22,10 @@
 | **目标字段** | 存储结果的字段 |
 | **公式** | 要执行的表达式（参见下方语法） |
 | **执行顺序** | 同一类型存在多个计算时的执行顺序（数字越小越先执行） |
-| **激活** | 启用或禁用计算 |
+| **将空数值视为零** | 空的数值字段按 `0` 求值，而不是报错（参见[处理空值](#handling-empty-values)） |
+| **每晚重新计算** | 每天对该类型的每张活动卡片重新运行一次计算，适用于读取日期的公式（参见[使用日期](#working-with-dates)） |
+
+新建的计算默认处于未激活状态。请在列表中使用**激活**开关将其打开。
 
 ## 公式语法
 
@@ -48,14 +51,15 @@
 | `relation_count.<关系类型键>` | 通过该关系类型连接的卡片数量 | `relation_count.relAppToITC` |
 | `children` | 直接子卡片数组（层级类型） | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | 直接子卡片数量 | `children_count` |
-| `parent` | 父卡片（包含 `id`、`name`、`type`、`subtype`、`attributes` 的对象），根卡片则为 `None` | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | 父卡片（包含 `id`、`name`、`type`、`subtype`、`attributes`、`lifecycle` 的对象），根卡片则为 `None` | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | 父卡片的某个生命周期日期，阶段与 `data.lifecycle` 相同 | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | 当前卡片在其父子层级中的深度（`1` = 根，无上限）。非层级卡片类型为 `1` | `hierarchy_level * 10` |
 
 关系类型键即**管理 > 元模型 > 关系**中显示的键，例如 `relAppToITC` 或
 `relInitiativeToApp`。方向无关紧要：无论卡片位于源端还是目标端，都能通过同一个键找到该关系
 类型。已归档的卡片不会出现在 `relations`、`relation_count` 和 `children` 中。
 
-### 读取关联卡片上的字段
+### 读取关联卡片上的字段 { #reading-fields-off-a-related-card }
 
 `relations.<关系类型键>` 和 `children` 中的每一项都是一个包装对象，而不是关联卡片字段本身：
 
@@ -65,13 +69,22 @@
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` 保存关联卡片自身的字段值。
+* `lifecycle` 保存关联卡片的生命周期日期，阶段键与 `data.lifecycle` 相同（`plan`、`phaseIn`、
+  `active`、`phaseOut`、`endOfLife`）。没有日期的卡片，其 `lifecycle` 为空。
 * `rel_attributes` 保存**存放在连接本身上**的值，前提是该关系类型定义了属性模式。例如
   `relAppToITC` 自带一个 `costTotalAnnual`，因此您可以记录某个应用在某个 IT 组件上的支出。
+* `rel_lifecycle` 保存**存放在连接本身上**的日期，前提是该关系有日期。`relations` 只列出今天
+  生效的关系，因此这些日期是当前关系的开始和结束：已经结束或尚未开始的关系不在列表中。
+
+`children` 中的条目以及 `parent` 也带有 `lifecycle`，但没有 `rel_attributes` 或
+`rel_lifecycle`：父子连接不是关系。
 
 这对 `PLUCK` 和 `FILTER` 很关键：它们接收的是键路径，因此需要 `attributes.` 前缀才能取到
 字段：
@@ -82,13 +95,16 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # 改为汇总记录在每条「应用—组件」连接上的成本
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# 这些 IT 组件中最早的生命终止日期
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 直接提取 `"costTotalAnnual"` 这样的裸键，会在包装对象上查找，结果什么都找不到，返回一个全
 是 `None` 的列表，而 `SUM` 会把它汇报为 `0`。一条关系公式若顽固地返回 `0`，几乎总是缺少
 `attributes.` 前缀。
 
-### 处理空值
+### 处理空值 { #handling-empty-values }
 
 没有值的字段会解析为 `None`，而算术表达式中的 `None` 会引发错误。请用 `COALESCE` 包裹每个
 可能为空的字段：
@@ -98,6 +114,59 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 ```
 
 `SUM`、`AVG`、`MIN` 和 `MAX` 本身就会跳过非数值项，因此无需额外保护。
+
+### 使用日期 { #working-with-dates }
+
+日期字段以及每个生命周期日期，都会以 `YYYY-MM-DD` 格式的文本传入公式。以下函数可处理它们：
+
+* `TODAY()` 以相同格式返回今天的日期。
+* `DAYS_BETWEEN(start, end)` 返回从 `start` 到 `end` 的整天数。当 `end` 早于 `start` 时为负数；任一方为空或不是日期时为 `None`，因此空的日期字段不会导致公式报错。
+* `YEAR(date)`、`MONTH(date)` 和 `DAY(date)` 以数字形式返回日期的一部分：年份、月份（1 到 12）和当月的日（1 到 31）。对于空值或不是日期的值，它们都返回 `None`。
+* `EARLIEST(list)` 和 `LATEST(list)` 返回列表中最早和最晚的日期，例如 `PLUCK` 从关联卡片构建的列表。空条目会被跳过，列表中没有日期时结果为 `None`。`MIN` 和 `MAX` 只读取数字，因此无法做到这一点。
+
+**距某个日期字段还剩多少天：**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**卡片进入活动状态以来的天数：**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**用标记代替数字：**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**某个日期是否落在当前年份？**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**日期所在的季度（1 到 4）：**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
+```
+
+**距离某应用使用的第一个 IT 组件到达生命终止还有多少天：**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**距离其中第一个关系本身结束还有多少天：**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+生命周期日期在所有出现的地方用法相同：卡片自身用 `data.lifecycle.<phase>`，其父卡片用 `parent.lifecycle.<phase>`，在关联卡片或 `children` 上则用键路径 `"lifecycle.<phase>"`（参见[读取关联卡片上的字段](#reading-fields-off-a-related-card)）。公式编辑器在**可用字段**下列出五个 `data.lifecycle` 日期，并在输入 `data.lifecycle.` 之后给出建议。
+
+这种格式的日期可以直接用 `<`、`<=`、`>`、`>=` 和 `==` 正确比较，如最后一个示例所示。求差值请使用 `DAYS_BETWEEN`：把一个日期减去另一个日期会报错。
+
+!!! warning "使用 TODAY() 的公式需要「每晚重新计算」"
+    计算值是被存储的，默认只在卡片保存时重新计算（参见[计算何时运行](#when-calculations-run)）。因此倒计时会停留在每张卡片上次保存当天的数字。请在该计算上开启**每晚重新计算**以保持其最新。如果某个计算使用了 `TODAY()` 却未开启该开关，列表会显示警告。
+
+「今天」是服务器所在的 UTC 日期，对所有用户相同：临近午夜时，它可能与您自己时钟上的日期不同。
 
 ### Initiative 卡片上的 PPM 数据 { #ppm-data-on-initiative-cards }
 
@@ -188,6 +257,13 @@ PPM 投资组合看板会为没有自己预算行或成本行的上级显示其�
 | `PLUCK(array, 键路径)` | 从每项中提取一个键路径 | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, 键路径, value)` | 保留键路径等于指定值的项目 | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | 将分类值映射为分数 | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | 今天的日期（UTC），格式为 `YYYY-MM-DD`，即日期字段的存储形式 | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | 从 `start` 到 `end` 的整天数。任一方为空或不是日期时返回 `None` | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | 日期的年份。为空或不是日期时返回 `None` | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | 日期的月份，1 到 12。为空或不是日期时返回 `None` | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | 日期在当月的日，1 到 31。为空或不是日期时返回 `None` | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | 列表中最早的日期，格式为 `YYYY-MM-DD`。空条目会被跳过；没有日期时为 `None` | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | 列表中最晚的日期，格式为 `YYYY-MM-DD`。空条目会被跳过；没有日期时为 `None` | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 安全的 Python 内置函数 `len`、`str`、`int`、`float`、`bool`、`abs`、`round`、`min`、`max`
 和 `sum` 同样可用，常规运算符和比较运算符也可以使用。
@@ -286,23 +362,34 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 * 卡片被创建或保存；
 * 涉及该卡片的关系被创建、修改或删除（关系两端都会重新计算）；
 * 卡片被重新指定父级，此时其整个子树都会重新计算；
-* 您从列表中手动运行该计算，此时它会对目标类型的每张卡片求值并保存结果。
+* 您从列表中手动运行该计算，此时它会对目标类型的每张卡片求值并保存结果；
+* 对于举措，卡片上的 PPM 预算行、成本行、工作包、任务、风险或状态报告发生变化；
+* 上述变更发生在层级中位置更低的举措上：其上方的每个举措也会从直接上级开始依次重新计算，因此[汇总值](#rolling-ppm-figures-up-the-initiative-hierarchy)会随变更更新；
+* 夜间到来时，针对开启了**每晚重新计算**的计算（参见[每晚重新计算](#recalculating-every-night)）。
 
-* 对于举措，卡片上的 PPM 预算行、成本行、工作包、任务、风险或状态报告发生变化。
-* 上述变更发生在层级中位置更低的举措上：其上方的每个举措也会从直接上级开始依次重新计算，因此[汇总值](#rolling-ppm-figures-up-the-initiative-hierarchy)会随变更更新。
-
-手动运行会从最深的层级开始对层级类型的卡片求值，先下级后上级，因此读取下级计算值的公式只需运行一次即可得出最终结果。
+手动运行会从最深的层级开始对层级类型的卡片求值，先下级后上级，因此读取下级计算值的公式只需运行一次即可得出最终结果。 每晚运行的做法相同。
 
 当公式所读取的**另一张**卡片被编辑时，计算**不会**重新求值。如果您修改了某个 IT 组件上的成
 本，聚合该成本的应用不会随之变化，直到该应用被保存、它的某个关系发生变化，或您为该类型运行
-了这项计算。对于聚合他人维护数据的场景，请定期运行计算，或在批量导入之后运行。
+了这项计算。对于聚合他人维护数据的场景，请定期运行计算，或在批量导入之后运行，或为其开启**每晚重新计算**。
 
 !!! note "注意"
     `parent` 和 `hierarchy_level` 派生的值同理：它们在重新指定父级时以及手动运行时刷新，而
     非在每次编辑父卡片时刷新。请始终用 `IF(parent, …)` 保护 `parent` 引用，以免根卡片
     （此时 `parent` 为 `None`）报错。
 
-## 执行顺序
+### 每晚重新计算 { #recalculating-every-night }
+
+**每晚重新计算**是每个计算上的一个开关，默认关闭。开启后，该计算会每天运行一次（UTC 午夜过后不久），针对其目标类型的每张活动卡片。它适用于读取日期的公式，例如[距结束日期的倒计时](#working-with-dates)，即使无人保存任何内容，其结果也会变化。
+
+* **只有开启了开关的计算才会重新运行。** 同一类型的其他计算保留其上次运行的值。因此，读取夜间计算结果的计算也需要开启开关，并且[执行顺序](#execution-order)要更靠后。
+* **该运行不算编辑。** 卡片的*修改*日期不会变化，其历史记录中也不会新增内容。其数据质量评分会刷新，因为计算字段会计入评分。
+* **开启开关不会立即运行。** 数值会在下一次夜间运行时出现。若要立即得到，请使用列表中的**重新计算**。
+* 列表中的**上次运行**显示计算最近一次运行的时间，包括夜间运行。
+
+该运行每晚覆盖该类型的每张卡片，因此请只对需要的计算开启该开关。
+
+## 执行顺序 { #execution-order }
 
 当多个计算针对同一卡片类型时，它们按**执行顺序**值指定的顺序运行。当一个计算依赖于另一个计算的结果时，这很重要：将依赖项设置为先运行（较小的数字）。
 

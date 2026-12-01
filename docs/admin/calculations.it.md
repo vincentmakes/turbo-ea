@@ -22,7 +22,10 @@ Cliccate su **+ Nuovo calcolo** e configurate:
 | **Campo target** | Il campo dove il risultato viene memorizzato |
 | **Formula** | L'espressione da valutare (vedi la sintassi di seguito) |
 | **Ordine di esecuzione** | Ordine di esecuzione quando esistono più calcoli per lo stesso tipo (il numero più basso viene eseguito per primo) |
-| **Attivo** | Abilitare o disabilitare il calcolo |
+| **Trattare i numeri vuoti come zero** | Un campo numerico vuoto viene valutato come `0` anziché fallire (vedi [Gestire i valori vuoti](#handling-empty-values)) |
+| **Ricalcola ogni notte** | Riesegue il calcolo una volta al giorno su ogni card attiva del tipo, per una formula che legge la data (vedi [Lavorare con le date](#working-with-dates)) |
+
+Un nuovo calcolo viene salvato come inattivo. Attivatelo con l'interruttore **Attivo** nell'elenco.
 
 ## Sintassi delle formule
 
@@ -50,7 +53,8 @@ Le formule utilizzano un linguaggio di espressioni sicuro e sandboxed. Potete fa
 | `relation_count.<chiaveTipoRelazione>` | Numero di card collegate da quel tipo di relazione | `relation_count.relAppToITC` |
 | `children` | Array delle card figlie dirette (tipi gerarchici) | `SUM(PLUCK(children, "attributes.costTotalAnnual"))` |
 | `children_count` | Numero di figli diretti | `children_count` |
-| `parent` | La card padre (oggetto con `id`, `name`, `type`, `subtype`, `attributes`), oppure `None` per una card radice | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent` | La card padre (oggetto con `id`, `name`, `type`, `subtype`, `attributes`, `lifecycle`), oppure `None` per una card radice | `IF(parent, parent.attributes.businessCriticality, data.businessCriticality)` |
+| `parent.lifecycle.<phase>` | Una data del ciclo di vita della card padre, con le stesse fasi di `data.lifecycle` | `IF(parent, parent.lifecycle.endOfLife, None)` |
 | `hierarchy_level` | Profondità della card corrente nella sua gerarchia padre-figlio (`1` = radice, senza limite). `1` per i tipi di card non gerarchici | `hierarchy_level * 10` |
 
 La chiave del tipo di relazione è quella riportata in **Admin > Metamodello > Relazioni**, ad
@@ -58,7 +62,7 @@ esempio `relAppToITC` o `relInitiativeToApp`. La direzione non conta: una card t
 di relazione sotto la stessa chiave sia che si trovi all'estremità sorgente sia a quella di
 destinazione. Le card archiviate sono escluse da `relations`, `relation_count` e `children`.
 
-### Leggere i campi di una card correlata
+### Leggere i campi di una card correlata { #reading-fields-off-a-related-card }
 
 Ogni elemento di `relations.<chiaveTipoRelazione>` e di `children` è un oggetto
 contenitore, non direttamente i campi della card correlata:
@@ -69,15 +73,26 @@ contenitore, non direttamente i campi della card correlata:
   "name": "NexaCore ERP",
   "type": "Application",
   "attributes":     { "costTotalAnnual": 45000, "businessCriticality": "missionCritical" },
-  "rel_attributes": { "costTotalAnnual": 12000 }
+  "lifecycle":      { "active": "2021-03-01", "endOfLife": "2029-12-31" },
+  "rel_attributes": { "costTotalAnnual": 12000 },
+  "rel_lifecycle":  { "active": "2024-01-01" }
 }
 ```
 
 * `attributes` contiene i valori dei campi propri della card correlata.
+* `lifecycle` contiene le date del ciclo di vita della card correlata, con le stesse chiavi di
+  fase di `data.lifecycle` (`plan`, `phaseIn`, `active`, `phaseOut`, `endOfLife`). Una card senza
+  date ha un `lifecycle` vuoto.
 * `rel_attributes` contiene i valori memorizzati **sul collegamento stesso**, se il tipo di
   relazione definisce uno schema di attributi. Ad esempio, `relAppToITC` porta con sé un
   proprio `costTotalAnnual`, così potete registrare quanto una singola applicazione spende per
   un singolo componente IT.
+* `rel_lifecycle` contiene le date memorizzate **sul collegamento stesso**, se la relazione ne ha.
+  `relations` elenca solo le relazioni in vigore oggi, quindi sono l'inizio e la fine di una
+  relazione corrente: una già terminata, o non ancora iniziata, non è nell'elenco.
+
+Anche una voce di `children` e `parent` portano `lifecycle`, ma non `rel_attributes` né
+`rel_lifecycle`: un collegamento padre-figlio non è una relazione.
 
 Questo conta per `PLUCK` e `FILTER`, che accettano un percorso di chiave e quindi richiedono
 il prefisso `attributes.` per raggiungere un campo:
@@ -88,13 +103,16 @@ SUM(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))
 
 # Somma invece il costo registrato su ogni collegamento applicazione-componente
 SUM(PLUCK(relations.relAppToITC, "rel_attributes.costTotalAnnual"))
+
+# La prima data di fine vita tra questi IT Component
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 ```
 
 Estrarre una chiave semplice come `"costTotalAnnual"` la cerca sull'oggetto contenitore, non
 trova nulla e restituisce un elenco di `None`, che `SUM` riporta come `0`. Una formula sulle
 relazioni che restituisce ostinatamente `0` è quasi sempre un prefisso `attributes.` mancante.
 
-### Gestire i valori vuoti
+### Gestire i valori vuoti { #handling-empty-values }
 
 Un campo senza valore viene risolto in `None`, e `None` in un'espressione aritmetica genera un
 errore. Racchiudete in `COALESCE` ogni campo che potrebbe essere vuoto:
@@ -105,6 +123,59 @@ COALESCE(data.licenseCost, 0) + COALESCE(data.supportCost, 0) + COALESCE(data.in
 
 `SUM`, `AVG`, `MIN` e `MAX` ignorano già le voci non numeriche, quindi non richiedono
 protezione.
+
+### Lavorare con le date { #working-with-dates }
+
+Un campo data, e ogni data del ciclo di vita, arriva a una formula come testo nella forma `YYYY-MM-DD`. Queste funzioni lavorano con esse:
+
+* `TODAY()` restituisce la data di oggi nella stessa forma.
+* `DAYS_BETWEEN(start, end)` restituisce i giorni interi da `start` a `end`. È negativo quando `end` è la data precedente, e `None` quando uno dei due lati è vuoto o non è una data, così un campo data vuoto non fa fallire la formula.
+* `YEAR(date)`, `MONTH(date)` e `DAY(date)` restituiscono una parte di una data come numero: l'anno, il mese (da 1 a 12) e il giorno del mese (da 1 a 31). Ciascuna restituisce `None` per un valore vuoto o che non è una data.
+* `EARLIEST(list)` e `LATEST(list)` restituiscono la data più remota e quella più recente di un elenco, come quello che `PLUCK` costruisce dalle card correlate. Le voci vuote vengono ignorate e il risultato è `None` quando l'elenco non contiene date. `MIN` e `MAX` leggono solo numeri, quindi non possono farlo.
+
+**Giorni mancanti a un campo data:**
+```
+DAYS_BETWEEN(TODAY(), data.endDate)
+```
+
+**Giorni da quando una card è diventata attiva:**
+```
+DAYS_BETWEEN(data.lifecycle.active, TODAY())
+```
+
+**Un flag invece di un numero:**
+```
+IF(data.endDate is None, None, IF(data.endDate < TODAY(), "expired", "current"))
+```
+
+**Una data cade nell'anno in corso?**
+```
+YEAR(data.endDate) == YEAR(TODAY())
+```
+
+**Il trimestre (da 1 a 4) in cui cade una data:**
+```
+IF(data.endDate is None, None, (MONTH(data.endDate) + 2) // 3)
+```
+
+**Giorni fino a quando il primo IT Component usato da un'applicazione raggiunge la fine vita:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife")))
+```
+
+**Giorni fino a quando termina la prima di quelle relazioni:**
+```
+DAYS_BETWEEN(TODAY(), EARLIEST(PLUCK(relations.relAppToITC, "rel_lifecycle.endOfLife")))
+```
+
+Le date del ciclo di vita funzionano allo stesso modo ovunque compaiano: `data.lifecycle.<phase>` sulla card stessa, `parent.lifecycle.<phase>` sulla sua card padre e `"lifecycle.<phase>"` come percorso di chiave su card correlate o `children` (vedi [Leggere i campi di una card correlata](#reading-fields-off-a-related-card)). L'editor di formule elenca le cinque date di `data.lifecycle` sotto **Campi disponibili** e le suggerisce dopo `data.lifecycle.`.
+
+Le date in questa forma si confrontano correttamente con `<`, `<=`, `>`, `>=` e `==`, come nell'ultimo esempio. Usate `DAYS_BETWEEN` per una differenza: sottrarre una data da un'altra è un errore.
+
+!!! warning "Una formula che usa TODAY() richiede «Ricalcola ogni notte»"
+    Un valore calcolato viene memorizzato e, per impostazione predefinita, viene ricalcolato solo quando la card viene salvata (vedi [Quando vengono eseguiti i calcoli](#when-calculations-run)). Un conto alla rovescia resterebbe quindi al numero del giorno in cui ogni card è stata salvata l'ultima volta. Attivate **Ricalcola ogni notte** sul calcolo per tenerlo aggiornato. L'elenco mostra un avviso su un calcolo che usa `TODAY()` senza di esso.
+
+«Oggi» è il giorno del server in UTC, lo stesso per ogni utente: intorno alla mezzanotte può differire dalla data del vostro orologio.
 
 ### Dati PPM sulle card Initiative { #ppm-data-on-initiative-cards }
 
@@ -195,6 +266,13 @@ La stessa formula vale per ogni livello: un progetto somma il proprio budget a n
 | `PLUCK(array, percorso)` | Estrae un percorso di chiave da ogni elemento | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, percorso, valore)` | Mantiene gli elementi il cui percorso di chiave è uguale a un valore | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valore, mappatura)` | Mappa valori categorici a punteggi | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Data di oggi (UTC) come `YYYY-MM-DD`, la forma in cui è memorizzato un campo data | `data.endDate < TODAY()` |
+| `DAYS_BETWEEN(start, end)` | Giorni interi da `start` a `end`. Restituisce `None` se uno dei due è vuoto o non è una data | `DAYS_BETWEEN(TODAY(), data.endDate)` |
+| `YEAR(date)` | Anno di una data. Restituisce `None` se è vuota o non è una data | `YEAR(data.endDate) == YEAR(TODAY())` |
+| `MONTH(date)` | Mese di una data, da 1 a 12. Restituisce `None` se è vuoto o non è una data | `(MONTH(data.endDate) + 2) // 3` |
+| `DAY(date)` | Giorno del mese di una data, da 1 a 31. Restituisce `None` se è vuoto o non è una data | `DAY(data.lifecycle.active)` |
+| `EARLIEST(array)` | Data più remota di un elenco, come `YYYY-MM-DD`. Le voci vuote vengono ignorate; `None` se non c'è alcuna data | `EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))` |
+| `LATEST(array)` | Data più recente di un elenco, come `YYYY-MM-DD`. Le voci vuote vengono ignorate; `None` se non c'è alcuna data | `LATEST(PLUCK(children, "lifecycle.active"))` |
 
 Sono disponibili anche le funzioni Python sicure `len`, `str`, `int`, `float`, `bool`, `abs`,
 `round`, `min`, `max` e `sum`, oltre ai consueti operatori e confronti.
@@ -305,20 +383,22 @@ I calcoli di una card vengono rivalutati quando:
 * eseguite il calcolo manualmente dall'elenco, il che lo valuta per ogni card del tipo target
   e ne salva i risultati;
 * cambia una riga di budget, una riga di costo, un pacchetto di lavoro, un'attività, un rischio
-  o un report di stato PPM sulla card, per un'Iniziativa.
+  o un report di stato PPM sulla card, per un'Iniziativa;
 * la modifica precedente avviene su un'Iniziativa più in basso nella gerarchia: anche tutte
   le Iniziative sopra di essa vengono ricalcolate, a partire dal padre diretto, così
-  un'[aggregazione](#rolling-ppm-figures-up-the-initiative-hierarchy) segue la modifica.
+  un'[aggregazione](#rolling-ppm-figures-up-the-initiative-hierarchy) segue la modifica;
+* passa la notte, per un calcolo con **Ricalcola ogni notte** attivato (vedi
+  [Ricalcolare ogni notte](#recalculating-every-night)).
 
 Un'esecuzione manuale valuta le card di un tipo gerarchico partendo dal livello più profondo,
 le figlie prima del padre, così una formula che legge i valori calcolati delle figlie arriva al
-risultato in un'unica esecuzione.
+risultato in un'unica esecuzione. Un'esecuzione notturna fa lo stesso.
 
 **Non** vengono rivalutati quando viene modificata un'altra card da cui la formula legge. Se
 cambiate un costo su un componente IT, l'applicazione che lo aggrega non si muoverà finché
 quell'applicazione non viene salvata, non cambia una sua relazione o non eseguite il calcolo
 per il tipo. Per le aggregazioni su dati mantenuti da altri, eseguite il calcolo
-periodicamente o dopo un'importazione massiva.
+periodicamente o dopo un'importazione massiva, oppure attivate per esso **Ricalcola ogni notte**.
 
 !!! note "Nota"
     Lo stesso vale per i valori derivati da `parent` e `hierarchy_level`: si aggiornano alla
@@ -326,7 +406,18 @@ periodicamente o dopo un'importazione massiva.
     Proteggete sempre un riferimento a `parent` con `IF(parent, …)` in modo che le card
     radice, dove `parent` è `None`, non generino errori.
 
-## Ordine di esecuzione
+### Ricalcolare ogni notte { #recalculating-every-night }
+
+**Ricalcola ogni notte** è un interruttore di ogni calcolo, disattivato per impostazione predefinita. Quando è attivo, il calcolo viene rieseguito una volta al giorno, poco dopo la mezzanotte UTC, su ogni card attiva del suo tipo target. Serve per le formule che leggono la data, come un [conto alla rovescia verso una data di fine](#working-with-dates), il cui risultato cambia anche se nessuno salva nulla.
+
+* **Vengono rieseguiti solo i calcoli con l'interruttore attivo.** Ogni altro calcolo dello stesso tipo conserva il valore dell'ultima esecuzione. Un calcolo che legge il risultato di un calcolo notturno ha quindi bisogno a sua volta dell'interruttore, con un [ordine di esecuzione](#execution-order) più alto.
+* **L'esecuzione non è una modifica.** La data di *Modifica* di una card non cambia e nulla viene aggiunto alla sua cronologia. Il suo punteggio di qualità dei dati viene aggiornato, perché un campo calcolato vi contribuisce.
+* **Attivarlo non lo esegue.** I valori compaiono con la prossima esecuzione notturna. Per averli subito, usate **Ricalcola** nell'elenco.
+* **Ultima esecuzione** nell'elenco mostra quando il calcolo è stato eseguito l'ultima volta, comprese le esecuzioni notturne.
+
+L'esecuzione copre ogni notte tutte le card del tipo, quindi riservate l'interruttore ai calcoli che ne hanno bisogno.
+
+## Ordine di esecuzione { #execution-order }
 
 Quando più calcoli mirano allo stesso tipo di card, vengono eseguiti nell'ordine specificato dal loro valore di **ordine di esecuzione**. Questo è importante quando un calcolo dipende dal risultato di un altro: impostate la dipendenza per essere eseguita per prima (numero inferiore).
 
