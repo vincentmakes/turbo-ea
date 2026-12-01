@@ -162,7 +162,7 @@ Um diagrama pode ser desenhado na notação **padrão** do Turbo EA — os cards
 **O que desenha um diagrama em notação ArchiMate:**
 
 - **Cards como elementos ArchiMate.** Cada card é desenhado como o elemento para o qual o seu tipo de card — ou subtipo — está mapeado no [metamodelo](../admin/metamodel.md#archimate-mapping): uma Aplicação como Componente de aplicação, uma Organização como Ator de negócio, um componente de TI Hardware como Dispositivo, e assim por diante. O nome do card, a sua ligação ao inventário e as suas linhas de **Mostrar no cartão** funcionam como em qualquer outro card.
-- **Cores das camadas.** Cada forma é preenchida com a cor ArchiMate clássica e viva da sua camada — negócio amarelo, aplicação azul-claro, tecnologia verde —, seja qual for a cor do tipo de card noutros locais do Turbo EA.
+- **Cores das camadas.** Cada forma é preenchida com a cor da sua camada ArchiMate — as cores que a biblioteca ArchiMate 4 do DrawIO usa, para que um card corresponda a uma forma arrastada dessa biblioteca —, seja qual for a cor do tipo de card noutros locais do Turbo EA.
 - **Relações como relações ArchiMate.** Uma relação cujo tipo está mapeado é desenhada como essa relação, com a sua própria linha e ponta de seta (Serviço, Realização, Atribuição, Acesso, Fluxo, Acionamento, …), a apontar no sentido em que a relação ArchiMate vai. Uma relação cujo tipo está mapeado para Fluxo — Aplicação para Interface, por predefinição — aponta no sentido da sua direção de fluxo (fornecedor ou consumidor), como na notação padrão.
 - **Sem verbo nas linhas ArchiMate.** Uma linha desenhada como relação ArchiMate não mostra verbo: a própria linha diz o que é a relação. Uma linha que não é desenhada como relação ArchiMate — normalmente porque o seu tipo de relação não tem mapeamento ArchiMate — mantém a seta padrão e o seu verbo, e **Ocultar etiquetas de relação** continua a ocultá-los.
 - **Meia opacidade para o que ainda não está sincronizado.** Várias formas e linhas ArchiMate são tracejadas por definição; um card ou uma relação que ainda não foi enviado para o inventário é por isso desenhado com meia opacidade em vez de tracejado.
@@ -182,7 +182,6 @@ O redesenho é **um único passo de anulação**: um só Ctrl+Z (Cmd+Z num Mac) 
 
 - Os logótipos dos cards e os ícones de tipo de card não são mostrados nas formas ArchiMate — a forma diz que tipo de coisa é — pelo que **Aplicar ícones de tipo de cartão** não está disponível num diagrama ArchiMate (o menu explica o motivo sob a entrada).
 - Um tipo de card (ou de relação) sem mapeamento ArchiMate mantém a forma (ou seta) padrão num diagrama ArchiMate. Um administrador pode mapeá-lo no metamodelo.
-- Uma forma arrastada para o diagrama a partir da biblioteca ArchiMate 4 do próprio DrawIO mantém a cor, mais discreta, dessa biblioteca, pelo que não coincide com os cards desenhados em notação ArchiMate.
 - Alterar mais tarde um mapeamento ou a cor de um tipo de card não repinta os diagramas já desenhados. Execute **Atualizar formas e linhas ArchiMate** para pôr um diagrama ArchiMate em dia com o mapeamento.
 - A [Vista de Dependências em Camadas](reports.md#dependencies-report) e os relatórios permanecem na notação própria do Turbo EA. Um diagrama criado a partir da vista com o seu botão **Criar diagrama** pode ser criado em qualquer das duas notações.
 

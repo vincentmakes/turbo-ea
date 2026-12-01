@@ -162,7 +162,7 @@ Et diagram kan tegnes i Turbo EA's **standard**notation — de farvede kort med 
 **Hvad et diagram i ArchiMate-notation tegner:**
 
 - **Kort som ArchiMate-elementer.** Hvert kort tegnes som det element, dets korttype — eller undertype — er tilknyttet i [metamodellen](../admin/metamodel.md#archimate-mapping): en Applikation som en Applikationskomponent, en Organisation som en Forretningsaktør, en Hardware-IT-komponent som en Enhed og så videre. Kortets navn, dets link til inventaret og dets linjer under **Vis på kortet** fungerer som på ethvert andet kort.
-- **Lagfarver.** Hver form udfyldes med den klare, klassiske ArchiMate-farve for sit lag — forretning gul, applikation lyseblå, teknologi grøn — uanset hvilken farve korttypen har andre steder i Turbo EA.
+- **Lagfarver.** Hver form udfyldes med farven for sit ArchiMate-lag — de farver, DrawIO's ArchiMate 4-bibliotek bruger, så et kort matcher en form, der er trukket ind fra det bibliotek — uanset hvilken farve korttypen har andre steder i Turbo EA.
 - **Relationer som ArchiMate-relationer.** En relation, hvis type er tilknyttet, tegnes som den relation med sin egen linje og pilespids (Betjening, Realisering, Tildeling, Adgang, Flow, Udløsning, …) og peger i den retning, ArchiMate-relationen går. En relation, hvis type er tilknyttet Flow — som standard Applikation til Grænseflade — peger i den retning, dens flowretning angiver (udbyder eller forbruger), som i standardnotationen.
 - **Intet verbum på ArchiMate-linjer.** En linje tegnet som ArchiMate-relation viser intet verbum: Linjen selv fortæller, hvad relationen er. En linje, der ikke er tegnet som ArchiMate-relation — som regel fordi dens relationstype ikke har nogen ArchiMate-tilknytning — beholder standardpilen og sit verbum, og **Skjul relationsetiketter** skjuler stadig dem.
 - **Halv gennemsigtighed for det, der endnu ikke er synkroniseret.** Flere ArchiMate-former og -linjer er stiplede per definition; et kort eller en relation, der endnu ikke er sendt til inventaret, tegnes derfor med halv uigennemsigtighed i stedet for stiplet.
@@ -182,7 +182,6 @@ Omtegningen er **ét fortryd-trin**: Et enkelt Ctrl+Z (Cmd+Z på Mac) sætter hv
 
 - Kortlogoer og korttype-ikoner vises ikke på ArchiMate-former — formen fortæller, hvilken slags ting det er — så **Anvend korttype-ikoner** er ikke tilgængelig i et ArchiMate-diagram (menuen angiver årsagen under punktet).
 - En korttype (eller relationstype) uden ArchiMate-tilknytning beholder standardformen (eller standardpilen) i et ArchiMate-diagram. En administrator kan tilknytte den i metamodellen.
-- En form, der trækkes ind på diagrammet fra DrawIO's eget ArchiMate 4-bibliotek, beholder dette biblioteks egen, mere dæmpede farve og matcher derfor ikke de kort, der er tegnet i ArchiMate-notation.
 - At ændre en tilknytning eller en korttypes farve senere gentegner ikke diagrammer, der allerede er tegnet. Kør **Opdater ArchiMate-former og -linjer** for at bringe et ArchiMate-diagram i overensstemmelse med tilknytningen.
 - [Layered Dependency View](reports.md#dependencies-report) og rapporterne bliver i Turbo EA's egen notation. Et diagram, der oprettes fra visningen med dens knap **Opret diagram**, kan oprettes i begge notationer.
 
