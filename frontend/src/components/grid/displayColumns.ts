@@ -49,26 +49,28 @@ type AnyFn = (params: any) => any;
 /** Filters that compare a typed value: their input must stay the raw value. */
 const TEXT_FILTER = "agTextColumnFilter";
 
-/** A raw value that already orders correctly without its label. */
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
-
-const COLLATION: Intl.CollatorOptions = { numeric: true, sensitivity: "base" };
 const collators = new Map<string, Intl.Collator>();
 
-/** The language the app is shown in: App.tsx keeps `<html lang>` on it. */
+/**
+ * The language the app is shown in: App.tsx keeps `<html lang>` on it. Empty
+ * when it is unset, which `collatorFor` reads as the runtime's own locale.
+ */
 function pageLocale(): string {
-  return typeof document === "undefined" ? "" : document.documentElement.lang;
+  return document.documentElement.lang;
 }
 
 function collatorFor(locale: string): Intl.Collator {
   let collator = collators.get(locale);
   if (!collator) {
+    // Built here rather than at module level, so it is evaluated when a
+    // comparator is made (and a test can see it), not when the module loads.
+    const collation: Intl.CollatorOptions = { numeric: true, sensitivity: "base" };
     try {
-      collator = new Intl.Collator(locale || undefined, COLLATION);
+      collator = new Intl.Collator(locale || undefined, collation);
     } catch {
       // An admin-added language code the runtime cannot parse: the runtime's
       // own collation is still a sound order.
-      collator = new Intl.Collator(undefined, COLLATION);
+      collator = new Intl.Collator(undefined, collation);
     }
     collators.set(locale, collator);
   }
@@ -132,10 +134,14 @@ export function columnDisplayText(col: ColDef, params: RowParams): string {
   return formatted(col, raw, params);
 }
 
+/**
+ * A raw value that already orders correctly without its label: a number, a
+ * boolean, or a string that starts with an ISO date (`YYYY-MM-DD`).
+ */
 function isOrdered(value: unknown): boolean {
   const kind = typeof value;
-  if (kind === "number" || kind === "bigint" || kind === "boolean") return true;
-  return kind === "string" && ISO_DATE.test(value as string);
+  if (kind === "number" || kind === "boolean") return true;
+  return kind === "string" && /^\d{4}-\d{2}-\d{2}/.test(value as string);
 }
 
 function displayComparator(col: ColDef, collator: Intl.Collator) {

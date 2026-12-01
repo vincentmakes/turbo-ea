@@ -298,6 +298,50 @@ class TestKindJobBootsEveryNginxImage:
         assert {"Dockerfile", "nginx/**", "frontend/nginx.conf"} <= paths
 
 
+class TestFrontendImageLoadsItsConfigAtBuildTime:
+    """The 2.227.0 frontend image built without an error and could not start:
+    nginx refused the server block the stage had copied in. ``nginx -t`` in
+    the stage loads that config during the build, so an image that cannot
+    start is never published, whatever the reason.
+
+    Only the frontend stage can do this. The edge stage renders its config
+    from a template when the container starts and names upstream hosts a
+    build cannot resolve."""
+
+    _CONFIG_COPY = "COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf"
+
+    def _frontend(self) -> str:
+        text = (_ROOT / "Dockerfile").read_text(encoding="utf-8")
+        return _stage_bodies(text)["frontend"][1]
+
+    def _config_test_runs(self) -> list[str]:
+        return [
+            line
+            for line in self._frontend().splitlines()
+            if line.startswith("RUN ") and re.search(r"\bnginx -t\b", line)
+        ]
+
+    def test_the_stage_tests_its_config(self):
+        assert len(self._config_test_runs()) == 1
+
+    def test_the_config_is_in_place_before_it_is_tested(self):
+        body = self._frontend()
+        assert self._CONFIG_COPY in body
+        assert body.index(self._CONFIG_COPY) < body.index(self._config_test_runs()[0])
+
+    def test_the_test_runs_as_root_and_before_the_chown(self):
+        """As root ``nginx -t`` creates its temp directories for uid 101 and an
+        empty pid file. The ``chown`` after it, in the same ``RUN``, gives them
+        to the app user; the other way round, the non-root nginx could not
+        write a request body to disk."""
+        body = self._frontend()
+        run = self._config_test_runs()[0]
+        assert run.index("nginx -t") < run.index("chown -R")
+        assert "/var/cache/nginx" in run[run.index("chown -R") :]
+        assert "/run" in run[run.index("chown -R") :].split()
+        assert body.index(run) < body.index("\nUSER ")
+
+
 _NGINX_PINNED_RE = re.compile(r"^nginx:(\d+)\.(\d+)\.(\d+)-alpine$")
 # nginx2root (nginx.org, 2026-11-18): 1.30.6 and earlier, and 1.31.8 and
 # earlier, carry CVE-2026-123007 (HTTP/2 flow-control memory corruption,

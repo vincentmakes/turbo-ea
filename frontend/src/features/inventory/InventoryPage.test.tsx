@@ -11,6 +11,7 @@ import InventoryPage, {
   buildInventoryFacetBindings,
   normalizeAttrValue,
   optionChipItems,
+  percentageColumn,
   queryStripCollapsedFromPrefs,
 } from "./InventoryPage";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
@@ -1887,6 +1888,17 @@ describe("buildInventoryFacetBindings", () => {
     expect(bindings.core_type.toFacetValue(ctx("core_type", null))).toBeNull();
   });
 
+  it("reads an undefined raw value as blank on both kinds of binding", () => {
+    const { bindings } = harness();
+    // `nonBlank` bindings: no facet value at all.
+    expect(bindings.core_type.toFacetValue(ctx("core_type", undefined))).toBeNull();
+    expect(bindings.core_approval_status.toFacetValue(ctx("core_approval_status", undefined))).toBeNull();
+    expect(bindings.attr_critical.toFacetValue(ctx("attr_critical", undefined))).toBeNull();
+    // `orEmpty` bindings: the sidebar's "(empty)" option.
+    expect(bindings.core_subtype.toFacetValue(ctx("core_subtype", undefined))).toBe(EMPTY_VALUE);
+    expect(bindings.core_lifecycle.toFacetValue(ctx("core_lifecycle", undefined))).toBe(EMPTY_VALUE);
+  });
+
   it("falls back to a plain filter when a quality cell is not a number", () => {
     const { bindings } = harness();
     expect(bindings.core_data_quality.toFacetValue(ctx("core_data_quality", "n/a"))).toBeNull();
@@ -1949,6 +1961,29 @@ describe("buildInventoryFacetBindings", () => {
 // ---------------------------------------------------------------------------
 // Mass edit — attribute fields (#940)
 // ---------------------------------------------------------------------------
+
+describe("percentageColumn", () => {
+  const col = percentageColumn("coverage");
+
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["the empty string", ""],
+  ])("shows %s as an empty cell", (_what, value) => {
+    expect(col.valueFormatter({ value })).toBe("");
+    expect(col.cellRenderer({ value })).toBeNull();
+  });
+
+  it("shows a number as its rounded percentage, as text and as a bar", () => {
+    expect(col.valueFormatter({ value: 33.4 })).toBe("33%");
+    expect(col.valueFormatter({ value: "0" })).toBe("0%");
+    const bar = col.cellRenderer({ value: 33.4 });
+    expect(bar).not.toBeNull();
+    render(bar as ReactElement);
+    expect(screen.getByText("33%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+});
 
 describe("normalizeAttrValue", () => {
   it("treats every empty shape as a clear", () => {

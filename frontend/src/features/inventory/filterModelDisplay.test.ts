@@ -164,7 +164,14 @@ describe("translateStoredFilterModel", () => {
       expect(run({ attr_hosting: text("equals", "hybrid") })).toEqual({
         attr_hosting: text("equals", "Hybrid Setup"),
       });
-      // Already the labels, with or without the space after the comma.
+      // The legacy joined form with a space after the comma.
+    expect(run({ attr_hosting: text("equals", "onPrem, cloud") })).toEqual({
+      attr_hosting: text("equals", "On-Premise, Cloud"),
+    });
+    expect(run({ attr_hosting: text("notEqual", "hybrid ,  onPrem") })).toEqual({
+      attr_hosting: text("notEqual", "Hybrid Setup, On-Premise"),
+    });
+    // Already the labels, with or without the space after the comma.
       const settled = { attr_hosting: text("equals", "On-Premise, Cloud") };
       expect(run(settled)).toBe(settled);
       expect(run({ attr_hosting: text("equals", "On-Premise,Cloud") })).toEqual(settled);
@@ -215,6 +222,34 @@ describe("translateStoredFilterModel", () => {
     expect(run(model)).toBe(model);
   });
 
+  it("leaves a null or an array entry untouched on a column with a vocabulary", () => {
+    // Stored models are unvalidated JSON.
+    const model = {
+      core_subtype: null,
+      attr_hosting: [text("equals", "onPrem")],
+      core_data_quality: null,
+    };
+    expect(run(model)).toBe(model);
+    const arrays = { core_subtype: ["saas"], core_data_quality: [text("equals", "5")] };
+    expect(run(arrays)).toBe(arrays);
+  });
+
+  it("leaves a condition inside a two-condition filter that is null", () => {
+    const model = {
+      core_subtype: { filterType: "text", operator: "OR", conditions: [null, text("contains", "x")] },
+    };
+    expect(run(model)).toBe(model);
+  });
+
+  it("does not translate a non-text entry whose filter names a key", () => {
+    const model = {
+      core_subtype: { filterType: "number", type: "equals", filter: "saas" },
+      meta_created_by: { filterType: "date", type: "equals", filter: "u-1" },
+      attr_hosting: { filterType: "set", type: "contains", filter: "onPrem" },
+    };
+    expect(run(model)).toBe(model);
+  });
+
   describe("a column that is now a number filter", () => {
     it("turns a text equality on a number into the rounded number", () => {
       expect(run({ core_data_quality: text("equals", "84.6") })).toEqual({
@@ -226,13 +261,33 @@ describe("translateStoredFilterModel", () => {
     });
 
     it("drops a text entry it cannot express as a number", () => {
-      expect(run({ core_data_quality: text("contains", "8"), core_name: text("contains", "a") })).toEqual({
+      // toStrictEqual: a dropped entry is absent, not a key holding undefined.
+      expect(
+        run({ core_data_quality: text("contains", "8"), core_name: text("contains", "a") }),
+      ).toStrictEqual({
         core_name: text("contains", "a"),
       });
-      expect(run({ core_data_quality: text("equals", "high") })).toEqual({});
-      expect(run({ core_data_quality: text("equals", "") })).toEqual({});
-      expect(run({ core_data_quality: text("equals", "Infinity") })).toEqual({});
-      expect(run({ core_data_quality: { filterType: "text", type: 1, filter: "5" } })).toEqual({});
+      expect(run({ core_data_quality: text("equals", "high") })).toStrictEqual({});
+      expect(run({ core_data_quality: text("equals", "") })).toStrictEqual({});
+      expect(run({ core_data_quality: text("equals", "Infinity") })).toStrictEqual({});
+      expect(run({ core_data_quality: { filterType: "text", type: 1, filter: "5" } })).toStrictEqual({});
+    });
+
+    it("drops an equality whose text is only whitespace, rather than reading it as 0", () => {
+      const out = run({ core_data_quality: text("equals", "   "), core_name: text("contains", "a") });
+      expect(out).toStrictEqual({ core_name: text("contains", "a") });
+      expect(Object.keys(out)).toEqual(["core_name"]);
+    });
+
+    it("drops an equality whose filter is a number rather than text", () => {
+      const out = run({ core_data_quality: { filterType: "text", type: "equals", filter: 5 } });
+      expect(out).toStrictEqual({});
+      expect(Object.keys(out)).toEqual([]);
+    });
+
+    it("drops an entry whose operator is not a string", () => {
+      const out = run({ core_data_quality: { filterType: "text", type: null, filter: "5" } });
+      expect(Object.keys(out)).toEqual([]);
     });
 
     it("turns a blank or not-blank text entry into the number filter's own", () => {
@@ -283,49 +338,102 @@ describe("buildInventoryFilterVocabulary", () => {
     { field: "attr_notes", valueFormatter: upper },
     { field: "attr_cover", valueFormatter: upper },
   ];
-  const vocab = buildInventoryFilterVocabulary(COLUMNS, INPUT);
+  // Built inside each test, never while the file is collected, so every line
+  // of the builder runs under a test.
+  const build = () => buildInventoryFilterVocabulary(COLUMNS, INPUT);
+  const labels = (labels: Record<string, string>) => ({ kind: "labels", labels, multi: undefined });
 
   it("reads each known key through the column's own formatter", () => {
-    expect(vocab.core_type).toEqual({ kind: "labels", labels: { App: "<App>" }, multi: undefined });
-    expect(vocab.core_subtype).toEqual({ kind: "labels", labels: { saas: "<saas>" }, multi: undefined });
-    expect(vocab.meta_created_by).toEqual({ kind: "labels", labels: { "u-1": "<u-1>" }, multi: undefined });
-    expect(vocab.meta_updated_by).toEqual(vocab.meta_created_by);
-    expect(vocab.attr_crit).toEqual({
-      kind: "labels",
-      labels: { high: "<high>", low: "<low>" },
-      multi: undefined,
-    });
+    const vocab = build();
+    expect(vocab.core_type).toStrictEqual(labels({ App: "<App>" }));
+    expect(vocab.core_subtype).toStrictEqual(labels({ saas: "<saas>" }));
+    expect(vocab.meta_created_by).toStrictEqual(labels({ "u-1": "<u-1>" }));
+    expect(vocab.meta_updated_by).toStrictEqual(vocab.meta_created_by);
+    expect(vocab.attr_crit).toStrictEqual(labels({ high: "<high>", low: "<low>" }));
   });
 
-  it("knows the fixed vocabularies: phases, approval, status and origins", () => {
-    const keys = (colId: string) => Object.keys((vocab[colId] as { labels: object }).labels);
-    expect(keys("core_lifecycle")).toEqual(["plan", "phaseIn", "active", "phaseOut", "endOfLife"]);
-    expect(keys("core_approval_status")).toEqual(["DRAFT", "APPROVED", "BROKEN", "REJECTED"]);
-    expect(keys("core_status")).toEqual(["ACTIVE", "ARCHIVED"]);
-    expect(keys("meta_created_via")).toEqual(["web", "mcp", "api", "ext", "system"]);
-    expect(keys("meta_updated_via")).toEqual(keys("meta_created_via"));
+  it("knows the fixed vocabularies, each under its exact column id and with its labels", () => {
+    const vocab = build();
+    const wrap = (keys: string[]) => labels(Object.fromEntries(keys.map((k) => [k, `<${k}>`])));
+    expect(vocab.core_lifecycle).toStrictEqual(wrap(["plan", "phaseIn", "active", "phaseOut", "endOfLife"]));
+    expect(vocab.core_approval_status).toStrictEqual(wrap(["DRAFT", "APPROVED", "BROKEN", "REJECTED"]));
+    expect(vocab.core_status).toStrictEqual(wrap(["ACTIVE", "ARCHIVED"]));
+    const origins = wrap(["web", "mcp", "api", "ext", "system"]);
+    expect(vocab.meta_created_via).toStrictEqual(origins);
+    expect(vocab.meta_updated_via).toStrictEqual(origins);
   });
 
-  it("formats a multi-select key as a one-value list, and marks the column multi", () => {
-    expect(vocab.attr_host).toEqual({ kind: "labels", labels: { cloud: "[cloud]" }, multi: true });
+  it("builds exactly the columns it has a vocabulary for, and nothing else", () => {
+    expect(Object.keys(build()).sort()).toEqual([
+      "attr_bare",
+      "attr_cover",
+      "attr_crit",
+      "attr_flag",
+      "attr_host",
+      "core_approval_status",
+      "core_data_quality",
+      "core_lifecycle",
+      "core_status",
+      "core_subtype",
+      "core_type",
+      "meta_created_by",
+      "meta_created_via",
+      "meta_updated_by",
+      "meta_updated_via",
+    ]);
   });
 
-  it("keys a boolean by its stored text", () => {
-    expect(vocab.attr_flag).toEqual({
-      kind: "labels",
-      labels: { true: "Yes", false: "No" },
-      multi: undefined,
-    });
+  it("formats a multi-select key as a one-value list, and marks only that column multi", () => {
+    const vocab = build();
+    expect(vocab.attr_host).toStrictEqual({ kind: "labels", labels: { cloud: "[cloud]" }, multi: true });
+    const multi = Object.entries(vocab)
+      .filter(([, v]) => v.kind === "labels" && v.multi === true)
+      .map(([colId]) => colId);
+    expect(multi).toEqual(["attr_host"]);
+  });
+
+  it("keys a boolean by its stored text, true and false", () => {
+    const vocab = build();
+    expect(vocab.attr_flag).toStrictEqual(labels({ true: "Yes", false: "No" }));
+    expect(Object.keys((vocab.attr_flag as { labels: object }).labels)).toEqual(["true", "false"]);
   });
 
   it("gives a select field without options an empty vocabulary, and other fields none", () => {
-    expect(vocab.attr_bare).toEqual({ kind: "labels", labels: {}, multi: undefined });
+    const vocab = build();
+    expect(vocab.attr_bare).toStrictEqual(labels({}));
     expect(vocab.attr_notes).toBeUndefined();
+    expect(Object.keys(vocab)).not.toContain("attr_notes");
+  });
+
+  it("contributes nothing for a field of another type, even next to a column without an id", () => {
+    // A column with neither colId nor field (a checkbox column) must not pick
+    // up a vocabulary meant for no column.
+    const vocab = buildInventoryFilterVocabulary(
+      [{ valueFormatter: upper }, { field: "attr_notes", valueFormatter: upper }],
+      { typeKeys: [], subtypeKeys: [], userIds: [], fields: [{ key: "notes", type: "text" }] },
+    );
+    expect(vocab).toStrictEqual({ core_data_quality: { kind: "number" } });
   });
 
   it("marks data quality and percentage columns as number filters", () => {
-    expect(vocab.core_data_quality).toEqual({ kind: "number" });
-    expect(vocab.attr_cover).toEqual({ kind: "number" });
+    const vocab = build();
+    expect(vocab.core_data_quality).toStrictEqual({ kind: "number" });
+    expect(vocab.attr_cover).toStrictEqual({ kind: "number" });
+    const numbers = Object.entries(vocab)
+      .filter(([, v]) => v.kind === "number")
+      .map(([colId]) => colId)
+      .sort();
+    expect(numbers).toEqual(["attr_cover", "core_data_quality"]);
+  });
+
+  it("marks a percentage field as a number filter even without a column for it", () => {
+    const vocab = buildInventoryFilterVocabulary([], {
+      typeKeys: [],
+      subtypeKeys: [],
+      userIds: [],
+      fields: [{ key: "share", type: "percentage" }],
+    });
+    expect(vocab).toStrictEqual({ core_data_quality: { kind: "number" }, attr_share: { kind: "number" } });
   });
 
   it("skips a column that is absent or has no formatter, and a key it shows as nothing", () => {
@@ -339,8 +447,10 @@ describe("buildInventoryFilterVocabulary", () => {
     );
     expect(sparse.core_type).toBeUndefined();
     expect(sparse.core_lifecycle).toBeUndefined();
-    expect(sparse.core_subtype).toEqual({ kind: "labels", labels: {}, multi: undefined });
-    expect(sparse.core_status).toEqual({ kind: "labels", labels: {}, multi: undefined });
+    // toStrictEqual: a key holding `undefined` is a failure, not an empty slot.
+    expect(sparse.core_subtype).toStrictEqual(labels({}));
+    expect(sparse.core_status).toStrictEqual(labels({}));
+    expect(Object.keys((sparse.core_status as { labels: object }).labels)).toEqual([]);
     expect(Object.keys(sparse).sort()).toEqual(["core_data_quality", "core_status", "core_subtype"]);
   });
 
@@ -350,7 +460,7 @@ describe("buildInventoryFilterVocabulary", () => {
       attr_host: { filterType: "text", type: "contains", filter: "cloud" },
       attr_flag: { filterType: "text", type: "equals", filter: "true" },
     };
-    expect(translateStoredFilterModel(stored, vocab)).toEqual({
+    expect(translateStoredFilterModel(stored, build())).toEqual({
       attr_crit: { filterType: "text", type: "equals", filter: "<high>" },
       attr_host: { filterType: "text", type: "contains", filter: "[cloud]" },
       attr_flag: { filterType: "text", type: "equals", filter: "Yes" },

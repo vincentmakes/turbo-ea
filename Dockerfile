@@ -173,7 +173,13 @@ RUN sed -i \
     ! grep -qi 'serviceWorker' /usr/share/nginx/drawio/index.html && \
     grep -q '<!--email_off-->' /usr/share/nginx/drawio/index.html
 
-RUN mkdir -p /var/cache/nginx /var/run && \
+# `nginx -t` loads the config this image starts with, so an image that cannot
+# start fails here instead of being published (the 2.227.0 frontend image built
+# cleanly and refused its own server block). It runs before the chown, which
+# then also hands the app user the temp directories and pid file the test
+# creates as root.
+RUN nginx -t && \
+    mkdir -p /var/cache/nginx /var/run && \
     touch /var/run/nginx.pid && \
     chown -R ${APP_UID}:${APP_GID} /usr/share/nginx/html /usr/share/nginx/drawio /var/cache/nginx /var/log/nginx /run
 

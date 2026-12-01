@@ -56,6 +56,8 @@ import { exportCurrentViewToExcel, exportToExcel } from "./excelExport";
 import { ExportCellTooLongError } from "./excelCellLimit";
 import type { Card } from "@/types";
 import { createTheme } from "@mui/material/styles";
+import i18n from "@/i18n";
+import * as dateFormatModule from "@/hooks/useDateFormat";
 import { APPROVAL_STATUS_COLORS, STATUS_CHIP_COLORS, STATUS_COLORS } from "@/theme/tokens";
 
 // ---------------------------------------------------------------------------
@@ -2530,6 +2532,31 @@ describe("InventoryPage column definitions", () => {
     });
   });
 
+  it("sorts a label column in the UI language, re-collating when the language changes", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    // A user missing from the directory shows, and sorts by, the raw text.
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      await waitFor(() =>
+        expect(gridStub.colDef("meta_created_by").comparator("Åse", "Zed")).toBeGreaterThan(0),
+      );
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      await waitFor(() =>
+        expect(gridStub.colDef("meta_created_by").comparator("Åse", "Zed")).toBeLessThan(0),
+      );
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
   it("sorts lifecycle in phase order", async () => {
     renderInventory("/inventory?type=Application");
     await waitForRows(3);
@@ -2730,6 +2757,52 @@ describe("InventoryPage column definitions", () => {
       await waitFor(() =>
         expect(gridStub.api().getFilterModel()).toEqual({ meta_created_by: equals("Test Member") }),
       );
+    });
+
+    it("translates a stored subtype key and a stored type key to their labels", async () => {
+      stored({
+        core_subtype: equals("businessApplication"),
+        core_type: equals("BusinessCapability"),
+      });
+      renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({
+          core_subtype: equals("Business Application"),
+          core_type: equals("Business Capability"),
+        }),
+      );
+    });
+
+    it("applies a second view's filters after a first one, on an unchanged column set", async () => {
+      // The shared date-format stub hands out new formatter functions on every
+      // render, which rebuilds the column defs (and so re-runs the restore)
+      // on any render at all. Pinned here, as the real hook memoises them, so
+      // only the apply itself can push the second model onto the grid.
+      const pinned = dateFormatModule.useDateFormat();
+      const spy = vi.spyOn(dateFormatModule, "useDateFormat").mockReturnValue(pinned);
+      try {
+        const { user } = renderInventory("/inventory?type=Application");
+        await waitForRows(3);
+        act(() => {
+          gridStub.fire("gridReady");
+        });
+        holder.columnFilters = { core_name: equals("first"), __displayText: 1 };
+        await user.click(screen.getByTestId("apply-column-filters"));
+        await waitFor(() =>
+          expect(gridStub.api().getFilterModel()).toEqual({ core_name: equals("first") }),
+        );
+        holder.columnFilters = { core_name: equals("second"), __displayText: 1 };
+        await user.click(screen.getByTestId("apply-column-filters"));
+        await waitFor(() =>
+          expect(gridStub.api().getFilterModel()).toEqual({ core_name: equals("second") }),
+        );
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("translates a saved view's filters when the view is applied", async () => {
