@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.226.1] - 2026-12-01
+
+### Changed
+- Upgraded the bundled DrawIO editor from v32.6.9 to v32.7.10.
+- Upgraded `bpmn-js` from 18.31.1 to 18.33.1.
+
 ## [2.226.0] - 2026-11-29
 
 ### Changed
