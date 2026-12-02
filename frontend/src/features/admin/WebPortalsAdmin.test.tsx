@@ -55,6 +55,7 @@ const cardFilters = (picks: Record<string, unknown> = {}) => ({
   subtypeFilters: [],
   tagFilterIds: [],
   includeDescendants: false,
+  stakeholderFilters: {},
   ...picks,
 });
 
@@ -1055,3 +1056,96 @@ describe("WebPortalsAdmin — PPM portfolio board", () => {
   });
 });
 
+
+describe("WebPortalsAdmin — stakeholder filters (#1481)", () => {
+  /** What filter-options adds for an admin with stakeholders.view. */
+  const WITH_STAKEHOLDERS = {
+    ...FILTER_OPTIONS,
+    stakeholder_roles: [
+      { key: "responsible", label: "Responsible" },
+      { key: "observer", label: "Observer" },
+    ],
+    stakeholder_people: [
+      { id: "u-anna", display_name: "Anna" },
+      { id: "u-ben", display_name: "Ben" },
+    ],
+    stakeholder_holders: { responsible: ["u-ben"], observer: ["u-anna"] },
+  };
+  const portalWith = (stakeholderFilters: Record<string, string[]>): WebPortal => ({
+    ...CARDS_PORTAL,
+    access_mode: "public",
+    allowed_email_domains: null,
+    filters: { card_filters: cardFilters({ stakeholderFilters }) },
+  });
+  /** The list with `portal`, filter-options answering `options`, its edit dialog open. */
+  async function editWith(portal: WebPortal, options: unknown) {
+    scriptLoad([portal]);
+    mockApi.on("get", /^\/web-portals\/filter-options/, options);
+    const result = renderWithProviders(<WebPortalsAdmin />);
+    await result.user.click(await screen.findByRole("button", { name: t("webPortals.editPortal") }));
+    return result;
+  }
+
+  it("offers one row per role with the people who hold it, and saves the picks", async () => {
+    const { user } = await editWith(portalWith({ responsible: ["u-ben"] }), WITH_STAKEHOLDERS);
+    const d = dialog();
+    expect(await d.findByText(tr("portfolio.stakeholders"))).toBeInTheDocument();
+    expect(d.getByRole("combobox", { name: "Responsible" })).toBeInTheDocument();
+    expect(d.getByRole("combobox", { name: "Observer" })).toBeInTheDocument();
+    expect(d.getByText("Ben")).toBeInTheDocument();
+    // No Observer pick: no caution.
+    expect(d.queryByText(t("webPortals.observerPresetHint"))).toBeNull();
+
+    await user.click(d.getByRole("combobox", { name: "Observer" }));
+    await user.click(await screen.findByRole("option", { name: "Anna" }));
+    await user.keyboard("{Escape}");
+    expect(await d.findByText(t("webPortals.observerPresetHint"))).toBeInTheDocument();
+
+    await user.click(d.getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    expect((lastBody("patch").filters as { card_filters: unknown }).card_filters).toEqual(
+      cardFilters({ stakeholderFilters: { responsible: ["u-ben"], observer: ["u-anna"] } }),
+    );
+  });
+
+  it("shows the Observer caution for a stored Observer pick", async () => {
+    await editWith(portalWith({ observer: ["__empty__"] }), WITH_STAKEHOLDERS);
+    expect(await dialog().findByText(t("webPortals.observerPresetHint"))).toBeInTheDocument();
+  });
+
+  it("keeps a stakeholder-only preset on save when the options carry no stakeholders", async () => {
+    // FILTER_OPTIONS has no stakeholder keys: an admin without stakeholders.view.
+    const { user } = await editWith(portalWith({ responsible: ["u-ben"] }), FILTER_OPTIONS);
+    const d = dialog();
+    // The options have arrived (the loading notice is gone), and carry no row.
+    await waitFor(() => expect(d.queryByText(t("webPortals.cardFiltersLoading"))).toBeNull());
+    expect(d.queryByText(tr("portfolio.stakeholders"))).toBeNull();
+    await user.click(d.getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    expect(lastBody("patch").filters).toEqual({
+      card_filters: cardFilters({ stakeholderFilters: { responsible: ["u-ben"] } }),
+    });
+  });
+
+  it("gives the Stakeholders row a visitor-filter box, off by default, that saves the list", async () => {
+    const { user } = await openNewPortalForm();
+    await user.type(screen.getByRole("textbox", { name: /^portal name/i }), "Apps");
+    await selectOption(user, tc("labels.type"), "Application");
+    const box = dialog().getByRole("checkbox", {
+      name: t("webPortals.visitorFilterFor", { item: t("webPortals.builtInProps.subscribers") }),
+    });
+    expect(box).toBeEnabled();
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    expect(box).toBeChecked();
+    await user.click(dialog().getByRole("button", { name: /^create$/i }));
+    await waitFor(() => expect(mockApi.callsOf("post", "/web-portals")).toHaveLength(1));
+    expect((lastBody("post").card_config as { visitor_filters: string[] }).visitor_filters).toEqual([
+      "subtype",
+      "tags",
+      "field:businessCriticality",
+      "field:regions",
+      "subscribers",
+    ]);
+  });
+});

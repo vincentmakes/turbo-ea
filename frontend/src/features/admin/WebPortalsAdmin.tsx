@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -44,6 +44,13 @@ import {
 } from "@/features/reports/cardFilters";
 import type { RelTypeDef, TagGroupDef } from "@/features/reports/portfolioHelpers";
 import { useCardFilterOptions } from "@/features/reports/useCardFilterOptions";
+import { useStakeholderFilterFacets } from "@/features/reports/useStakeholderFilterFacets";
+import type {
+  StakeholderHolders,
+  StakeholderPerson,
+  StakeholderRoleDef,
+} from "@/lib/stakeholderFilters";
+import { picksSelfAssignableRole } from "@/lib/stakeholderRoles";
 import type { WebPortal, TagGroup, PortalView, PpmGroupOption } from "@/types";
 import {
   canBeVisitorFilter,
@@ -99,6 +106,14 @@ interface FilterOptionsResponse {
   relation_types: RelTypeDef[];
   groupable_types: Record<string, FilterMember[]>;
   tag_groups: TagGroupDef[];
+  /**
+   * The Stakeholders row, only for an admin with `stakeholders.view` on the
+   * type: the type's roles, the people named, and who holds which role on
+   * the cards the admin may read. Absent otherwise: no Stakeholders row.
+   */
+  stakeholder_roles?: StakeholderRoleDef[];
+  stakeholder_people?: StakeholderPerson[];
+  stakeholder_holders?: StakeholderHolders;
 }
 
 function slugify(text: string): string {
@@ -111,6 +126,7 @@ function slugify(text: string): string {
 const EMPTY_REL_TYPES: RelTypeDef[] = [];
 const EMPTY_GROUPABLE: Record<string, FilterMember[]> = {};
 const EMPTY_TAG_GROUPS: TagGroupDef[] = [];
+const NO_HOLDER_ITEMS: { stakeholders?: StakeholderHolders }[] = [];
 
 export default function WebPortalsAdmin() {
   const theme = useTheme();
@@ -324,6 +340,21 @@ export default function WebPortalsAdmin() {
     // A portal never filters on costs, whoever sets it up.
     canViewCosts: false,
   });
+  // The Stakeholders row: the holders of every role as one item, which is
+  // all the facets need to offer "people who hold role R on cards of this type".
+  const holderItems = useMemo(
+    () =>
+      filterOptions?.stakeholder_holders
+        ? [{ stakeholders: filterOptions.stakeholder_holders }]
+        : NO_HOLDER_ITEMS,
+    [filterOptions],
+  );
+  const { facets: stakeholderFacets } = useStakeholderFilterFacets({
+    roles: filterOptions?.stakeholder_roles,
+    people: filterOptions?.stakeholder_people,
+    items: holderItems,
+    picks: cardFilters.stakeholderFilters,
+  });
 
   // Relation types applicable to the selected card type
   // Since the API excludes hidden types, check that the other-end type exists in visible types
@@ -372,7 +403,8 @@ export default function WebPortalsAdmin() {
       label: prop.label,
       defaultCard: DEFAULT_CARD[prop.key],
       defaultDetail: DEFAULT_DETAIL[prop.key],
-      filterKey: prop.key === "tags" ? "tags" : undefined,
+      // Tags and stakeholders are the built-ins a visitor may filter on.
+      filterKey: prop.key === "tags" || prop.key === "subscribers" ? prop.key : undefined,
     })),
   };
   const sectionGroups = fieldGroups(selectedType?.fields_schema ?? [], {
@@ -929,12 +961,18 @@ export default function WebPortalsAdmin() {
                 subtypeOptions={subtypeOptions}
                 catalog={fieldCatalog}
                 relSubtypes={relSubtypes}
+                stakeholderFacets={stakeholderFacets}
                 onClearAll={() => setCardFilters(clearCardFilterValues)}
                 disabledReason={filterOptionsLoading ? t("webPortals.cardFiltersLoading") : undefined}
               />
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
                 {t("webPortals.cardFiltersHelper")}
               </Typography>
+              {picksSelfAssignableRole(cardFilters.stakeholderFilters) && (
+                <Alert severity="info" sx={{ mt: 1 }}>
+                  {t("webPortals.observerPresetHint")}
+                </Alert>
+              )}
               {editingPortal?.card_type === cardType &&
                 legacyTagsSpanGroups(
                   editingPortal.filters as Record<string, unknown> | undefined,

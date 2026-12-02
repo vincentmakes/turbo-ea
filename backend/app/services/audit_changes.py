@@ -655,6 +655,7 @@ def _portal_filter_view(filters: Any) -> dict[str, Any]:
             card_conditions={},
             relation_subtypes={},
             include_sub_cards=False,
+            stakeholders={},
         )
         return view
     view.update(
@@ -666,6 +667,7 @@ def _portal_filter_view(filters: Any) -> dict[str, Any]:
         card_conditions=_as_dict(cf.get("attrConditions")),
         relation_subtypes=_as_dict(cf.get("relSubtypeFilters")),
         include_sub_cards=cf.get("includeDescendants") is True,
+        stakeholders=_as_dict(cf.get("stakeholderFilters")),
     )
     return view
 
@@ -710,6 +712,8 @@ def portal_filter_items(
     facet_labels: Mapping[str, str] | None = None,
     option_labels: Mapping[str, str] | None = None,
     tag_groups: Mapping[str, str] | None = None,
+    stakeholder_role_labels: Mapping[str, str] | None = None,
+    user_labels: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """``portal_filter.changed`` {filter, old, new} for a portal's ``filters``,
     each side a list of labels; order alone is not a change.
@@ -720,7 +724,13 @@ def portal_filter_items(
     field, the value a card name or an option label), ``card_conditions``
     (``Field: condition``, the condition in symbols — ``_condition_text``),
     ``include_sub_cards``
-    (``old`` / ``new`` booleans) and ``approval_statuses`` (status codes).
+    (``old`` / ``new`` booleans), ``approval_statuses`` (status codes) and
+    ``stakeholders`` (``Role: Display name``, "(empty)" as a dash).
+
+    ``stakeholder_role_labels`` maps a stakeholder role key to its label and
+    ``user_labels`` a user id to the person's display name — maps of their
+    own, since a role key can equal a field key. A user who no longer exists
+    falls back to the stored value, as a deleted related card does.
 
     ``facet_labels`` maps a facet key (a relation-filter key, an attribute
     key, a ``<relation type>::<field>`` composite) to its label;
@@ -809,6 +819,23 @@ def portal_filter_items(
                 filter="include_sub_cards",
                 old=before["include_sub_cards"],
                 new=after["include_sub_cards"],
+            )
+        )
+
+    roles, users = _as_dict(stakeholder_role_labels), _as_dict(user_labels)
+
+    def holder_label(role: str, value: str) -> str:
+        shown = _EMPTY_LABEL if value == _EMPTY_PICK else users.get(value) or value
+        return f"{roles.get(role) or role}: {shown}"
+
+    a, b = _picks(before["stakeholders"]), _picks(after["stakeholders"])
+    if a != b:
+        out.append(
+            item(
+                "portal_filter.changed",
+                filter="stakeholders",
+                old=[holder_label(k, v) for k, v in a],
+                new=[holder_label(k, v) for k, v in b],
             )
         )
 

@@ -517,3 +517,67 @@ describe("PortalViewer relation filter options", () => {
     }
   });
 });
+
+describe("PortalViewer stakeholder filter (#1481)", () => {
+  const ROLES = [
+    { key: "owner", label: "Business Owner", translations: {} },
+    { key: "lead", label: "Lead", translations: {} },
+  ];
+  const ticked = (extra: Partial<PublicPortal> = {}) =>
+    portal({
+      visitor_filters: { shown: ["subscribers"], allowed: ["subscribers"], can_add: false },
+      stakeholder_roles: ROLES,
+      stakeholder_options: { owner: ["Anna", "Ben"] },
+      ...extra,
+    });
+
+  it("offers one filter per role with names and sends the picks by name", async () => {
+    serve(SLUG, { portal: ticked() });
+    const user = userEvent.setup();
+    renderPortal();
+    await screen.findByText("Customer Management");
+    await user.click(screen.getByRole("button", { name: "tune" }));
+    // A role nobody holds on the published cards has no filter.
+    expect(screen.queryByRole("combobox", { name: "Lead" })).toBeNull();
+    await user.click(await screen.findByRole("combobox", { name: "Business Owner" }));
+    await user.click(await screen.findByRole("option", { name: "Anna" }));
+    await waitFor(() => {
+      const last = paths().filter((p) => p.includes("/cards?")).at(-1)!;
+      const filters = new URLSearchParams(last.split("?")[1]).get("filters");
+      expect(JSON.parse(filters!)).toEqual({ stakeholderNames: { owner: ["Anna"] } });
+    });
+  });
+
+  it("offers no stakeholder filter unless the admin ticked it", async () => {
+    serve(SLUG, {
+      portal: ticked({ visitor_filters: { shown: ["tags"], allowed: ["tags", "subscribers"], can_add: true } }),
+    });
+    const user = userEvent.setup();
+    renderPortal();
+    await screen.findByText("Customer Management");
+    await user.click(screen.getByRole("button", { name: "tune" }));
+    expect(screen.queryByRole("combobox", { name: "Business Owner" })).toBeNull();
+  });
+
+  it("names a role by the label the portal published, the built-in name otherwise", async () => {
+    serve(SLUG, {
+      portal: ticked(),
+      cards: {
+        items: [
+          card({
+            stakeholders: [
+              { role: "owner", display_name: "Anna" },
+              { role: "observer", display_name: "Ben" },
+              { role: "custom", display_name: "Cleo" },
+            ],
+          } as Partial<PortalCard>),
+        ],
+        total: 1,
+      },
+    });
+    renderPortal();
+    expect(
+      await screen.findByLabelText("Anna (Business Owner), Ben (Observer), Cleo (custom)"),
+    ).toBeInTheDocument();
+  });
+});

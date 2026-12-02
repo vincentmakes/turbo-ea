@@ -84,6 +84,8 @@ import {
   relationFilterLabel,
   savePortalPrefs,
   showsFilter,
+  stakeholderFilterRoles,
+  stakeholderRoleLabel,
   tileRelations,
   visitorFilterLists,
   type VisitorFilterState,
@@ -442,6 +444,13 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
   const filterRelTypes = visibleRelTypes.filter((rt) =>
     showsFilter(visitorLists, relationFilterKey(rt.key)),
   );
+  // One Stakeholders filter per role the admin let visitors pick people for.
+  const filterRoles = stakeholderFilterRoles(portal, visitorLists);
+  // A role's label: the one the portal published, else a built-in name, else its key.
+  const roleLabel = (roleKey: string) =>
+    stakeholderRoleLabel(roleKey, portal?.stakeholder_roles, typeLabel, (k) =>
+      ROLE_LABEL_KEYS[k] ? t(ROLE_LABEL_KEYS[k]) : k,
+    );
 
   // Stable key for effect dependency
   const filterRelKeysStr = filterRelTypes.map((r) => r.key).join(",");
@@ -499,7 +508,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
   // Typed conditions (contains, ranges) are sent once typing settles; a pick
   // is sent at once.
   const [debouncedConditions, conditionsPending] = useDebouncedValue(filters.attrConditions, 300);
-  const { subtypeFilters, attrFilters, relationFilters, tagFilterIds } = filters;
+  const { subtypeFilters, attrFilters, relationFilters, tagFilterIds, stakeholderNames } = filters;
 
   // Keyed on every filter, so it runs as the newest request: a reply for the
   // previous query can neither overwrite this one's cards nor put its error
@@ -521,6 +530,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
               attrConditions: debouncedConditions,
               relationFilters,
               tagFilterIds,
+              stakeholderNames,
             },
             page,
             pageSize,
@@ -553,6 +563,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
       debouncedConditions,
       relationFilters,
       tagFilterIds,
+      stakeholderNames,
       page,
       pageSize,
       sortBy,
@@ -908,6 +919,18 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
                       );
                     })}
 
+                    {filterRoles.map(({ role, names }) => (
+                      <FilterSelect
+                        key={`stakeholder:${role.key}`}
+                        label={roleLabel(role.key)}
+                        options={names.map((n) => ({ key: n, label: n }))}
+                        value={stakeholderNames[role.key] || []}
+                        onChange={(v) =>
+                          updateFilters({ stakeholderNames: { ...stakeholderNames, [role.key]: v } })
+                        }
+                      />
+                    ))}
+
                     {showsFilter(visitorLists, "tags") &&
                       (portal.tag_groups || []).some((g) => (g.tags || []).length > 0) && (
                       <TagPicker
@@ -1248,7 +1271,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
                           title={card.stakeholders
                             .map(
                               (s) =>
-                                `${s.display_name} (${ROLE_LABEL_KEYS[s.role] ? t(ROLE_LABEL_KEYS[s.role]) : s.role})`
+                                `${s.display_name} (${roleLabel(s.role)})`
                             )
                             .join(", ")}
                         >
@@ -1636,7 +1659,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
                                 variant="caption"
                                 sx={{ display: "block", fontSize: "0.73rem", color: "text.secondary", mb: 0.25 }}
                               >
-                                {ROLE_LABEL_KEYS[sub.role] ? t(ROLE_LABEL_KEYS[sub.role]) : sub.role}
+                                {roleLabel(sub.role)}
                               </Typography>
                             </Box>
                           </Box>

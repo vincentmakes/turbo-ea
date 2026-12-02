@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **Stakeholders filter** in the Portfolio, Flexible Portfolio and Lifecycle reports and on the PPM portfolio board: keep the cards where a stakeholder role is held by one of the people you pick, or by nobody ([#1481](https://github.com/vincentmakes/turbo-ea/discussions/1481)).
+- **Stakeholders filter on card-list web portals**: an administrator who may see stakeholders can narrow a portal to the cards where a role is held by the people they pick, and can offer visitors a Stakeholders filter that lists people by name while the portal shows stakeholders ([#1481](https://github.com/vincentmakes/turbo-ea/discussions/1481)).
+
+### Changed
+- Web portals name custom stakeholder roles by their label instead of their key.
 
 ## [2.229.0] - 2026-12-02
 

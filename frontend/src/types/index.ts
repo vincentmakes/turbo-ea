@@ -2298,6 +2298,23 @@ export interface PublicPortal {
   tag_groups: PortalTagGroup[];
   /** Absent from an older backend (a cached response): the viewer falls back to its old bar. */
   visitor_filters?: PortalVisitorFilters;
+  /**
+   * The card type's stakeholder roles, present only while the portal shows
+   * stakeholders: the labels its tiles and detail panel name a role by.
+   */
+  stakeholder_roles?: PortalStakeholderRole[];
+  /**
+   * Display names a visitor may pick, per role key — only when the admin
+   * ticked the Stakeholders visitor filter. Names only, never an id.
+   */
+  stakeholder_options?: Record<string, string[]>;
+}
+
+/** A stakeholder role as a public portal publishes it. */
+export interface PortalStakeholderRole {
+  key: string;
+  label: string;
+  translations?: MetamodelTranslations;
 }
 
 /**
