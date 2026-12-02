@@ -46,7 +46,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.card import Card
 from app.models.process_element import ProcessElement
 from app.models.process_message_flow import ProcessMessageFlow
-from app.services.bpmn_parser import ARTEFACT_TYPES, ParsedBpmn, is_lane_type
+from app.services.bpmn_parser import (
+    ARTEFACT_TYPES,
+    ExtractedElement,
+    ExtractedLane,
+    ParsedBpmn,
+    is_lane_type,
+)
 
 DraftLinkApplier = Callable[[ProcessElement, dict], None]
 
@@ -208,7 +214,7 @@ async def sync_process_elements(
     old_by_bpmn_id = {e.bpmn_element_id: e for e in existing.scalars().all()}
     called = await resolve_process_references(db, process_id, parsed)
 
-    extracted = [*parsed.elements, *parsed.lanes]
+    extracted: list[ExtractedElement | ExtractedLane] = [*parsed.elements, *parsed.lanes]
     new_bpmn_ids = {e.bpmn_element_id for e in extracted}
     for old_id, old_elem in old_by_bpmn_id.items():
         if old_id not in new_bpmn_ids:
