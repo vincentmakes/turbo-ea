@@ -65,8 +65,18 @@ describe("portalFiltersBody", () => {
   const stored = (v: CardFilterValue) => {
     const out: Partial<CardFilterValue> = { ...v };
     delete out.filterFields;
+    // A portal takes no stakeholder filter yet: never part of the preset.
+    delete out.stakeholderFilters;
     return out;
   };
+
+  it("never sends stakeholder picks, and a stakeholder pick alone narrows nothing", () => {
+    const cardFilters = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { sponsor: ["u1"] } };
+    expect(portalFiltersBody({ ...base, view: "cards", cardFilters })).toBeNull();
+    const withTag = { ...cardFilters, tagFilterIds: ["t1"] };
+    const body = portalFiltersBody({ ...base, view: "cards", cardFilters: withTag });
+    expect(body?.card_filters).not.toHaveProperty("stakeholderFilters");
+  });
 
   it("is null when nothing narrows the portal", () => {
     expect(portalFiltersBody({ ...base, view: "cards" })).toBeNull();

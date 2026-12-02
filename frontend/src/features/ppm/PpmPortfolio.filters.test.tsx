@@ -660,6 +660,64 @@ const ganttCalls = () =>
     .filter((p) => p.startsWith("/reports/ppm/gantt"));
 const resetButton = () => screen.getByRole("button", { name: "Reset to defaults" });
 
+describe("PpmPortfolio stakeholder filter (#1481)", () => {
+  const WITH_STAKEHOLDERS = {
+    ...FILTER_DATA,
+    items: FILTER_DATA.items.map((it) => ({
+      ...it,
+      stakeholders: it.id === "i2" ? { sponsor: ["anna"] } : it.id === "i1" ? { sponsor: ["ben"] } : {},
+    })),
+    stakeholder_roles: [{ key: "sponsor", label: "Executive Sponsor", translations: {} }],
+    stakeholder_people: [
+      { id: "anna", display_name: "Anna" },
+      { id: "ben", display_name: "Ben" },
+    ],
+  };
+  const ANNA = encodeURIComponent('{"stakeholderFilters":{"sponsor":["anna"]}}');
+
+  it("fetches the payload for a link carrying only a stakeholder filter, and narrows the board", async () => {
+    let release: (v: unknown) => void = () => {};
+    filterAnswer = () => new Promise((resolve) => (release = resolve));
+    renderBoard(`/?filters=${ANNA}`);
+    await waitFor(() => expect(filterCalls()).toBe(1));
+    await waitFor(() =>
+      expect(vi.mocked(api.get).mock.calls.some(([p]) => p.startsWith("/reports/ppm/gantt"))).toBe(true),
+    );
+    // The board data has landed, the stakeholder payload has not: no unfiltered rows.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(names()).toEqual([]);
+    release(WITH_STAKEHOLDERS);
+    await screen.findByText("Beta Upgrade");
+    expect(names()).toEqual(["Beta Upgrade"]);
+    expect(total()).toBe("1");
+    expect(within(header()).getByText("1")).toBeInTheDocument();
+    expect(location().get("filters")).toBe('{"stakeholderFilters":{"sponsor":["anna"]}}');
+  });
+
+  it("picks a person in the Stakeholders row and writes the pick last in ?filters=", async () => {
+    filterAnswer = () => Promise.resolve(WITH_STAKEHOLDERS);
+    renderBoard(`/?filters=${SALES}`);
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout"]));
+    fireEvent.click(header());
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Executive Sponsor" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Anna" }));
+    // Sales (Alpha) AND Anna (Beta): nothing is left.
+    await waitFor(() => expect(names()).toEqual([]));
+    expect(location().get("filters")).toBe(
+      '{"relationFilters":{"Organization":["sales"]},"stakeholderFilters":{"sponsor":["anna"]}}',
+    );
+  });
+
+  it("narrows nothing when the payload carries no stakeholder roles", async () => {
+    renderBoard(`/?filters=${ANNA}`);
+    await waitFor(() => expect(filterCalls()).toBe(1));
+    await screen.findByText("Gamma Study");
+    expect(names()).toEqual(["Alpha Rollout", "Beta Upgrade", "Gamma Study"]);
+    expect(total()).toBe("3");
+  });
+});
+
 describe("PpmPortfolio remembers its state", () => {
   it("restores the remembered search, grouping, subtype and filters onto a bare link", async () => {
     groupOptionRows = [

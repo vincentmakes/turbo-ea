@@ -120,6 +120,55 @@ describe("CardFilterSection", () => {
     expect(facet("D")).not.toBeInTheDocument();
   });
 
+  describe("Stakeholders row", () => {
+    const role = (roleKey: string) => ({
+      roleKey,
+      label: `${roleKey} role`,
+      options: [{ key: `${roleKey}-u1`, label: `${roleKey} Anna` }],
+    });
+
+    it("is not rendered without facets", () => {
+      renderSection({ stakeholderFacets: [] });
+      expect(screen.queryByText("Stakeholders")).not.toBeInTheDocument();
+    });
+
+    it("renders one select per role and reports a pick under the role key", () => {
+      const props = renderSection({ stakeholderFacets: [role("sponsor"), role("owner")] });
+      expect(screen.getByText("Stakeholders")).toBeInTheDocument();
+      expect(facet("owner role")).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: "sponsor role" }));
+      fireEvent.click(within(screen.getByRole("listbox")).getByText("sponsor Anna"));
+      expect(props.onChange).toHaveBeenLastCalledWith({
+        ...EMPTY_CARD_FILTERS,
+        stakeholderFilters: { sponsor: ["sponsor-u1"] },
+      });
+    });
+
+    it("folds roles past two behind a More chip", () => {
+      renderSection({ stakeholderFacets: ["a", "b", "c", "d"].map(role) });
+      expect(facet("c role")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText("2 more"));
+      expect(facet("d role")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Less"));
+      expect(facet("d role")).not.toBeInTheDocument();
+    });
+
+    it("unfolds when a folded role holds a pick, and counts only the roles offered", () => {
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { d: ["d-u1"], gone: ["x"] } };
+      renderSection({ value, stakeholderFacets: ["a", "b", "c", "d"].map(role) });
+      expect(facet("d role")).toBeInTheDocument();
+      expect(screen.queryByText("2 more")).not.toBeInTheDocument();
+      const header = screen.getByRole("button", { name: /Application Filters/ });
+      expect(within(header).getByText("1")).toBeInTheDocument();
+    });
+
+    it("does not count a stakeholder pick without facets", () => {
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { sponsor: ["u1"] } };
+      renderSection({ value });
+      expect(screen.queryByText("Clear all")).not.toBeInTheDocument();
+    });
+  });
+
   it("counts the picks and clears them, a search alone included", () => {
     const value = { ...EMPTY_CARD_FILTERS, subtypeFilters: ["saas"], tagFilterIds: ["t1", "t2"] };
     const props = renderSection({ value, subtypeOptions: [{ key: "saas", label: "SaaS" }] });

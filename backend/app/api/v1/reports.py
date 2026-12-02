@@ -90,6 +90,7 @@ from app.services.portfolio_payload import (
     roadmap_rows,
 )
 from app.services.ppm_fiscal_costs import load_fiscal_costs
+from app.services.stakeholder_filter_data import with_stakeholder_filter_data
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -1065,7 +1066,10 @@ async def app_portfolio(
     payload = await build_portfolio_payload(db, read_scope, target_type, all_types)
     # Every attribute of every card, for client-side grouping: the cost
     # fields go only to a reader who may see them on the card itself.
-    return await redact_portfolio_costs(db, user, payload, target_type)
+    payload = await redact_portfolio_costs(db, user, payload, target_type)
+    # Who holds which stakeholder role, for the Stakeholders filter — only for
+    # a reader who may see who is assigned to these cards.
+    return await with_stakeholder_filter_data(db, user, payload, target_type.key)
 
 
 #: Hard ceiling on the number of relation edges the matrix will serialise. A
@@ -1386,7 +1390,9 @@ async def roadmap(
             payload = await build_portfolio_payload(db, read_scope, target_type, all_types)
             payload = await redact_portfolio_costs(db, user, payload, target_type)
             dated = await dated_relations_by_card(db, read_scope, type_key=type)
-            return roadmap_from_portfolio(payload, type, dated)
+            return await with_stakeholder_filter_data(
+                db, user, roadmap_from_portfolio(payload, type, dated), type
+            )
     q = select(Card).where(Card.status == "ACTIVE", *read_scope.where(Card, mode="module"))
     if type:
         q = q.where(Card.type == type)

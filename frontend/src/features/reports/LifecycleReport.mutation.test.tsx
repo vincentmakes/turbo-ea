@@ -363,6 +363,7 @@ const DEFAULT_CONFIG = {
   includeDescendants: false,
   filterFields: [],
   attrConditions: {},
+  stakeholderFilters: {},
   search: "",
   filtersCollapsed: false,
   relExpandAll: false,

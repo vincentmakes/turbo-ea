@@ -48,6 +48,8 @@ export function portalFiltersBody(input: {
       );
       const preset: Partial<CardFilterValue> = { ...cardFilters, attrConditions };
       delete preset.filterFields;
+      // Portals take no stakeholder filter yet: the preset stays as it was.
+      delete preset.stakeholderFilters;
       out.card_filters = preset;
     }
   } else {

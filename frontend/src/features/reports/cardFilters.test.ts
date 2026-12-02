@@ -268,6 +268,7 @@ describe("restoreCardFilters", () => {
         includeDescendants: "yes",
         filterFields: ["risk", 4, "risk", null, "tier"],
         attrConditions: { code: { contains: " ORG " }, bad: { contains: "x", min: 1 }, n: "x" },
+        stakeholderFilters: { sponsor: ["u1", 7, EMPTY_FILTER_KEY], owner: [], bad: "u2" },
       }),
     ).toEqual({
       attrFilters: { fit: ["good"] },
@@ -279,7 +280,9 @@ describe("restoreCardFilters", () => {
       includeDescendants: false,
       // The stored rows first, then every field holding a value: picks, then conditions.
       filterFields: ["risk", "tier", "fit", "code"],
+      stakeholderFilters: { sponsor: ["u1", EMPTY_FILTER_KEY] },
     });
+    expect(restoreCardFilters({ stakeholderFilters: ["u1"] }).stakeholderFilters).toEqual({});
     expect(restoreCardFilters({ filterFields: "risk" }).filterFields).toEqual([]);
     expect(restoreCardFilters({ includeDescendants: true }).includeDescendants).toBe(true);
     expect(restoreCardFilters({})).toEqual(EMPTY_CARD_FILTERS);
@@ -531,5 +534,48 @@ describe("counting and describing", () => {
       { label: "Fit", value: "Good, (empty)" },
       { label: "used by · Usage Type", value: "Owner" },
     ]);
+  });
+});
+
+describe("stakeholder filters", () => {
+  const value = {
+    ...EMPTY_CARD_FILTERS,
+    tagFilterIds: ["t1"],
+    stakeholderFilters: { sponsor: ["u1", EMPTY_FILTER_KEY], gone: ["u2"], owner: [] },
+  };
+  const roles = new Set(["sponsor", "owner"]);
+  const base = {
+    relationOptions: [],
+    tagGroups: [{ id: "g", name: "Origin", mode: "multi", tags: [{ id: "t1", name: "In-house" }] }],
+    subtypeOptions: [],
+    fields: [],
+    relSubtypes: [],
+    labels: { subtype: "Subtype", tags: "Tags", empty: "(empty)", subCards: "(incl. sub-cards)" },
+  };
+
+  it("are empty by default and emptied by Clear all", () => {
+    expect(EMPTY_CARD_FILTERS.stakeholderFilters).toEqual({});
+    expect(clearCardFilterValues(value).stakeholderFilters).toEqual({});
+  });
+
+  it("count only for a role the payload carried", () => {
+    expect(countActiveFilters(value)).toBe(1);
+    expect(countActiveFilters(value, undefined, roles)).toBe(3);
+    expect(countActiveFilters(value, undefined, new Set(["gone"]))).toBe(2);
+    const only = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { sponsor: ["u1"] } };
+    expect(hasActiveFilters(only, "")).toBe(false);
+    expect(hasActiveFilters(only, "", undefined, roles)).toBe(true);
+  });
+
+  it("are described by role label and names, only for a role with a facet", () => {
+    const stakeholderFacets = [
+      { roleKey: "sponsor", label: "Executive Sponsor", options: [{ key: "u1", label: "Anna" }] },
+      { roleKey: "owner", label: "Owner", options: [] },
+    ];
+    expect(describeActiveFilters({ ...base, value, stakeholderFacets })).toEqual([
+      { label: "Tags", value: "In-house" },
+      { label: "Executive Sponsor", value: "Anna, (empty)" },
+    ]);
+    expect(describeActiveFilters({ ...base, value })).toEqual([{ label: "Tags", value: "In-house" }]);
   });
 });

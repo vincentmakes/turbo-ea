@@ -52,6 +52,13 @@ import {
 } from "@/components/cardColumns";
 import ReportCardListPanel, { type ReportCardListItem } from "./ReportCardListPanel";
 import CardFilterSection from "./CardFilterSection";
+import { useStakeholderFilterFacets } from "./useStakeholderFilterFacets";
+import { appliedStakeholderFilters, sanitizeStakeholderFilters } from "@/lib/stakeholderFilters";
+import type {
+  StakeholderFilters,
+  StakeholderPerson,
+  StakeholderRoleDef,
+} from "@/lib/stakeholderFilters";
 import {
   buildRelationFilterOptions,
   buildRelSubtypes,
@@ -173,7 +180,12 @@ interface ApiResponse {
   groupable_types: Record<string, GroupMember[]>;
   organizations: OrgRef[];
   tag_groups?: TagGroupDef[];
+  /** Absent for a reader who may not see who is assigned: no Stakeholders filter. */
+  stakeholder_roles?: StakeholderRoleDef[];
+  stakeholder_people?: StakeholderPerson[];
 }
+
+const NO_ITEMS: AppData[] = [];
 
 interface GroupData {
   key: string;
@@ -727,6 +739,9 @@ export default function PortfolioReport({
   // Text / number / date conditions (#1425), applied only on a field in this
   // reader's catalog. Values: cleared by Clear all, Reset and a type change.
   const [attrConditions, setAttrConditions] = useState<Record<string, AttrCondition>>({});
+  // "Role X is held by one of these people" (#1481), applied only for a role
+  // the payload carried. Values: cleared by Clear all, Reset and a type change.
+  const [stakeholderFilters, setStakeholderFilters] = useState<StakeholderFilters>({});
   // Fold the (tall) filter block away. Expanded by default; persisted with
   // the rest of the report config, so a missing key means expanded.
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
@@ -763,6 +778,7 @@ export default function PortfolioReport({
       });
       setFilterFields(restoredFields.filterFields);
       setAttrConditions(restoredFields.attrConditions);
+      setStakeholderFilters(sanitizeStakeholderFilters(cfg.stakeholderFilters));
       if (cfg.filtersCollapsed != null) setFiltersCollapsed(!!cfg.filtersCollapsed);
       if (cfg.nestedGroups != null) setNestedGroups(!!cfg.nestedGroups);
       if (cfg.groupDepth != null) setGroupDepth(cfg.groupDepth as number);
@@ -785,7 +801,7 @@ export default function PortfolioReport({
     }
   }, [saved.loadedConfig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const getConfig = () => ({ cardType, view, groupByRaw, colorBy, search, attrFilters, relationFilters, relSubtypeFilters, subtypeFilters, tagFilterIds, includeDescendants, filterFields, attrConditions, timelineDate: tl.persistValue, sortK, sortD, nestedGroups, groupDepth, columns, filtersCollapsed });
+  const getConfig = () => ({ cardType, view, groupByRaw, colorBy, search, attrFilters, relationFilters, relSubtypeFilters, subtypeFilters, tagFilterIds, includeDescendants, filterFields, attrConditions, stakeholderFilters, timelineDate: tl.persistValue, sortK, sortD, nestedGroups, groupDepth, columns, filtersCollapsed });
 
   // Auto-persist config to localStorage. Skip the very first run so that on
   // mount we don't overwrite a previously-saved config with the initial
@@ -802,7 +818,7 @@ export default function PortfolioReport({
     }
     if (dataCardType !== cardType) return;
     saved.persistConfig(getConfig());
-  }, [cardType, dataCardType, view, groupByRaw, colorBy, search, attrFilters, relationFilters, relSubtypeFilters, subtypeFilters, tagFilterIds, includeDescendants, filterFields, attrConditions, tl.timelineDate, sortK, sortD, nestedGroups, groupDepth, columns, filtersCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cardType, dataCardType, view, groupByRaw, colorBy, search, attrFilters, relationFilters, relSubtypeFilters, subtypeFilters, tagFilterIds, includeDescendants, filterFields, attrConditions, stakeholderFilters, tl.timelineDate, sortK, sortD, nestedGroups, groupDepth, columns, filtersCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset all parameters to defaults
   const handleReset = useCallback(() => {
@@ -820,6 +836,7 @@ export default function PortfolioReport({
     setIncludeDescendants(false);
     setFilterFields([]);
     setAttrConditions({});
+    setStakeholderFilters({});
     setFiltersCollapsed(false);
     tl.reset();
     setSortK("name");
@@ -874,6 +891,7 @@ export default function PortfolioReport({
     setTagFilterIds([]);
     setFilterFields([]);
     setAttrConditions({});
+    setStakeholderFilters({});
     setNestedGroups(false);
     setGroupDepth(2);
     setDefaultsApplied(false);
@@ -1110,6 +1128,15 @@ export default function PortfolioReport({
   // matcher tells a relation-type facet from a card-type one by this set.
   const allRelTypeKeys = useMemo(() => relationTypeKeys(data?.relation_types || []), [data]);
 
+  // The Stakeholders row: only for roles the payload carried. Stakeholders are
+  // today's assignments, also when the report is time-travelled.
+  const { facets: stakeholderFacets, roleKeys: stakeholderRoles } = useStakeholderFilterFacets({
+    roles: data?.stakeholder_roles,
+    people: data?.stakeholder_people,
+    items: data?.items ?? NO_ITEMS,
+    picks: stakeholderFilters,
+  });
+
   // With sub-cards included, a pick is widened to itself plus everything
   // beneath it before matching, so the matcher's own rules are unchanged.
   const matchedRelationFilters = useMemo(
@@ -1133,9 +1160,11 @@ export default function PortfolioReport({
       subtypeFilters,
       tagFilterIds,
       tagGroups: data?.tag_groups || [],
+      stakeholderFilters,
+      stakeholderRoles,
       search,
     }),
-    [attrFilters, selectFields, attrConditions, conditionKinds, matchedRelationFilters, allRelTypeKeys, relSubtypeFilters, relSubtypes, subtypeFilters, tagFilterIds, data, search],
+    [attrFilters, selectFields, attrConditions, conditionKinds, matchedRelationFilters, allRelTypeKeys, relSubtypeFilters, relSubtypes, subtypeFilters, tagFilterIds, stakeholderFilters, stakeholderRoles, data, search],
   );
 
   // Resolve the active Color By into a descriptor + shared bucket labels.
@@ -1291,8 +1320,8 @@ export default function PortfolioReport({
 
   // The shared filter section edits these as one value.
   const cardFilters = useMemo<CardFilterValue>(
-    () => ({ attrFilters, attrConditions, relationFilters, relSubtypeFilters, subtypeFilters, tagFilterIds, includeDescendants, filterFields }),
-    [attrFilters, attrConditions, relationFilters, relSubtypeFilters, subtypeFilters, tagFilterIds, includeDescendants, filterFields],
+    () => ({ attrFilters, attrConditions, relationFilters, relSubtypeFilters, subtypeFilters, tagFilterIds, includeDescendants, filterFields, stakeholderFilters }),
+    [attrFilters, attrConditions, relationFilters, relSubtypeFilters, subtypeFilters, tagFilterIds, includeDescendants, filterFields, stakeholderFilters],
   );
   const setCardFilters = useCallback((next: CardFilterValue) => {
     setAttrFilters(next.attrFilters);
@@ -1303,6 +1332,7 @@ export default function PortfolioReport({
     setTagFilterIds(next.tagFilterIds);
     setIncludeDescendants(next.includeDescendants);
     setFilterFields(next.filterFields);
+    setStakeholderFilters(next.stakeholderFilters);
   }, []);
 
   const clearFilters = useCallback(() => {
@@ -1312,6 +1342,7 @@ export default function PortfolioReport({
     setRelSubtypeFilters({});
     setSubtypeFilters([]);
     setTagFilterIds([]);
+    setStakeholderFilters({});
     setSearch("");
     tl.reset();
   }, [tl]);
@@ -1388,6 +1419,14 @@ export default function PortfolioReport({
         const field = catalogFields(fieldCatalog).find((e) => e.field.key === key)?.field;
         activeFilterDescs.push(`${field?.label || key}: ${conditionText(describeCondition(condition), conditionWords)}`);
       }
+      // Stakeholders, by role and names, for the roles that apply.
+      for (const [role, ids] of appliedStakeholderFilters(stakeholderFilters, stakeholderRoles)) {
+        const facet = stakeholderFacets.find((f) => f.roleKey === role);
+        const names = ids.map((id) =>
+          id === EMPTY_FILTER_KEY ? t("common:labels.empty") : (facet?.options.find((o) => o.key === id)?.label ?? ""),
+        );
+        activeFilterDescs.push(`${facet?.label ?? ""}: ${names.join(", ")}`);
+      }
       if (tl.isTimeTraveling)
         activeFilterDescs.push(`Timeline date: ${toIsoDate(new Date(tl.timelineDate))}`);
 
@@ -1406,7 +1445,7 @@ export default function PortfolioReport({
     } finally {
       setAiLoading(false);
     }
-  }, [data, filteredApps, groups, selectFields, colorBy, colorRes, colorLabels, groupByRaw, attrFilters, attrConditions, conditionKinds, fieldCatalog, search, tl.timelineDate, tl.isTimeTraveling, t]);
+  }, [data, filteredApps, groups, selectFields, colorBy, colorRes, colorLabels, groupByRaw, attrFilters, attrConditions, conditionKinds, fieldCatalog, stakeholderFilters, stakeholderRoles, stakeholderFacets, search, tl.timelineDate, tl.isTimeTraveling, t]);
 
   const handleGroupClick = useCallback((g: GroupData) => {
     // g.key is the related card id for relation groups — keep it so the drawer
@@ -1510,8 +1549,8 @@ export default function PortfolioReport({
     groupByOptions.find((o) => o.key === groupByKey)?.label || t("common.group");
 
   const colorByLabel = colorByOptions.find((o) => o.key === colorBy)?.label || "";
-  const activeFilterCount = countActiveFilters(cardFilters, conditionKinds);
-  const anyFilterActive = hasActiveFilters(cardFilters, search, conditionKinds);
+  const activeFilterCount = countActiveFilters(cardFilters, conditionKinds, stakeholderRoles);
+  const anyFilterActive = hasActiveFilters(cardFilters, search, conditionKinds, stakeholderRoles);
   // A sub-card pick is a subtree the inventory's relation filter cannot
   // express; "(empty)" is never widened, so it keeps the link.
   const relationPicksWidened =
@@ -1900,6 +1939,7 @@ export default function PortfolioReport({
             subtypeOptions={subtypeOptions}
             catalog={fieldCatalog}
             relSubtypes={relSubtypes}
+            stakeholderFacets={stakeholderFacets}
             search={search}
             onClearAll={clearFilters}
           />

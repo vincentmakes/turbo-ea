@@ -33,6 +33,10 @@ Clicking a group opens a drawer listing that group's cards. Its **View in invent
 
 The **Filters** row folds away: click its header to hide the filter controls and give the chart the vertical space back. The setting is remembered with the rest of the report's configuration, so a report reopens the way you left it. While collapsed the header still shows how many filters are active, and **Clear all** stays reachable — a folded section never hides the fact that the data is filtered.
 
+### Filtering by stakeholders {: #stakeholder-filter }
+
+The **Stakeholders** row filters cards by who holds a stakeholder role on them, for example "Executive Sponsor is Anna, Ben or Carla". It has one select per role of the card type (the first two are shown, the rest behind a **+N more** chip); each lists the people who hold that role on at least one card in the report. Pick several people to keep the cards where any of them holds the role, or **(empty)** to keep the cards where nobody holds it. Picks in different roles must all match. The row is only shown to people allowed to see who is assigned to a card, and it always reads today's assignments, also when the Portfolio report is moved back or forward in time with the timeline. A person picked in a saved report who no longer holds the role stays in the select, so the pick can be seen and removed.
+
 ### Adding fields to filter on {: #add-filter }
 
 The **Fields** row shows the card type's select and yes/no fields. An administrator can switch a section of fields off with **Hidden from filters** in the [Card Layout editor](../admin/metamodel.md#card-layout-editor), which is useful when a type has many fields that are rarely filtered on. Those fields are not shown, but they are not gone: the dashed **Add filter** chip at the end of the row opens a list of every field the row does not show yet, grouped by section. Type in its search box to find a field by its own name or by its section's name; the best matches come first. Use the arrow keys and Enter, or click a field, to add it to the row.
