@@ -103,6 +103,8 @@ jobs:
               - 'scripts/dump_openapi.py'
               # Tested by backend/tests/core/test_guard_ratchet.py.
               - 'scripts/guard_ratchet.py'
+              # Tested by backend/tests/services/test_docs_hreflang_hook.py.
+              - 'scripts/docs/**'
               # The English UI strings: custom languages diff, validate and
               # export against them, and backend tests read them.
               - 'frontend/src/i18n/locales/en/**'
@@ -131,6 +133,8 @@ jobs:
               - 'docs/**'
               - 'mkdocs.yml'
               - 'requirements-docs.txt'
+              # The MkDocs hooks the build loads.
+              - 'scripts/docs/**'
             devcontainer:
               - '.devcontainer/**'
             helm:
