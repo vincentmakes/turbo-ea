@@ -205,7 +205,9 @@ mcp = _StrictFastMCP(
         read the versions. To link a draft's steps to cards (applications,
         data objects, IT components, organizations, called processes), read
         the step ids with get_process_flow_elements and set the links with
-        link_process_flow_elements; import_bpmn takes no links.
+        link_process_flow_elements; import_bpmn takes no links. Pools and
+        lanes are listed there too and take Organization links only; a step
+        inherits the organizations of its nearest linked lane or pool.
 
         Every tool refuses an argument it does not declare: pass only the
         parameters a tool lists.
@@ -7148,11 +7150,18 @@ async def get_process_flow_version(business_process_id: str, version_id: str) ->
 # keyed by the BPMN element id, and are applied to the published steps when
 # the revision is approved. Saving new XML over a draft keeps them, so the
 # links of every element whose id survives the edit carry over.
+#
+# A pool (``participant``) or lane is an element too, and takes the
+# Organization link alone; its steps inherit the organisations of their
+# nearest linked container (lane, then parent lane, then pool). The backend
+# answers 400 to any other link on one, and this tool refuses it first.
 
 #: The four single-card links, as the backend's draft-element route names them.
 _STEP_CARD_LINKS = ("application_id", "data_object_id", "it_component_id", "business_process_id")
 #: Every link a step entry may set, in the order the docs list them.
 _STEP_LINKS = (*_STEP_CARD_LINKS, "organization_ids")
+#: The element types of a pool and a lane: they take ``organization_ids`` only.
+_LANE_TYPES = frozenset({"participant", "lane"})
 #: The statuses whose step links the backend lets anyone edit.
 _LINKABLE_STATUSES = ("draft", "pending")
 
@@ -7172,6 +7181,8 @@ _FLOW_ELEMENT_KEYS = (
     "business_process_id",
     "business_process_name",
     "organizations",
+    "lane_element_id",
+    "inherited_organizations",
 )
 
 _NOT_LINKABLE_MESSAGE = (
@@ -7261,6 +7272,46 @@ def _step_link_entries(links: object) -> tuple[list[dict], list[dict]]:
     return entries, problems
 
 
+def _lane_entry_problems(entries: list[dict], steps: dict) -> list[dict]:
+    """Narrow each entry aimed at a pool or lane to what one takes, and list
+    the entries that ask for more.
+
+    A pool or lane takes ``organization_ids`` alone. A single-card link set
+    on one is a problem; an EMPTY one (a clear) is what the element already
+    holds, so — like a clear of a Business Process on a data object, which
+    is no refusal — it is not refused, but it is dropped from the body and
+    named under ``ignored`` rather than sent as a change. An entry left with
+    nothing to send is a problem too, so no empty PUT is ever made."""
+    problems: list[dict] = []
+    for index, entry in enumerate(entries):
+        element_id = entry["bpmn_element_id"]
+        element_type = steps[element_id].get("element_type")
+        if element_type not in _LANE_TYPES:
+            continue
+        kind = "pool" if element_type == "participant" else "lane"
+        body = entry["body"]
+        set_links = [key for key in _STEP_CARD_LINKS if body.get(key)]
+        ignored = [key for key in _STEP_CARD_LINKS if key in body and not body[key]]
+        if set_links:
+            problem = (
+                f"{element_id} is a {kind}: a pool or lane takes organization_ids only, "
+                f"not {', '.join(set_links)}"
+            )
+        elif "organization_ids" not in body:
+            problem = (
+                f"{element_id} is a {kind}: a pool or lane takes organization_ids only, "
+                "and this entry sets none"
+            )
+        else:
+            for key in ignored:
+                del body[key]
+            if ignored:
+                entry["ignored"] = ignored
+            continue
+        problems.append({"index": index, "bpmn_element_id": element_id, "problem": problem})
+    return problems
+
+
 async def _read_flow_elements(
     client: TurboEAClient, process_id: str, version_id: str
 ) -> tuple[list[dict], dict | None]:
@@ -7306,6 +7357,20 @@ async def get_process_flow_elements(business_process_id: str, version_id: str) -
     current links: ``application_id`` / ``data_object_id`` /
     ``it_component_id`` / ``business_process_id`` with their card names, and
     ``organizations``. A linked card the user may not see reads as no link.
+
+    After the steps come the diagram's pools (``element_type``
+    ``participant``) and lanes (``lane``). They take Organization links only:
+    their four single-card links are always null and their own
+    organisations are in ``organizations``. ``lane_element_id`` is the BPMN
+    id of an element's direct container — a step's lane or pool, a lane's
+    parent lane or pool — and null on a pool or a data artefact.
+    ``inherited_organizations`` lists, for a step, the organisations of its
+    nearest container that has any (lane, then parent lane, then pool), each
+    as ``{id, name, from_element_id, from_type, from_name}`` with
+    ``from_type`` ``lane`` or ``participant``; it is ``[]`` on pools, lanes,
+    data artefacts and steps with no linked container. Inherited
+    organisations are informative and not stored on the step: link the
+    lane or pool to change them, or the step itself to add its own.
     ``links_editable`` says whether the version is a draft or pending
     revision, the only ones whose step links can be set here; a published
     version's links are shown in its Elements table in the web UI.
@@ -7352,7 +7417,8 @@ async def link_process_flow_elements(
 ) -> str:
     """Link the steps of a draft (or pending) process flow to cards: the
     Application, Data Object, IT Component and Organizations involved, and
-    the Business Process a step hands over to.
+    the Business Process a step hands over to; and link its pools and lanes
+    to Organizations.
 
     ``links`` has one entry per step::
 
@@ -7369,8 +7435,19 @@ async def link_process_flow_elements(
     the step's organisations as a whole. Card ids only: find them with ``search_cards`` or
     ``resolve_card_refs`` first; this tool never guesses a card from a name.
     The step ids come from ``get_process_flow_elements``; an id that is not a
-    step of the saved diagram is refused before anything is written. A data
-    object or data store step cannot link a Business Process.
+    step, pool or lane of the saved diagram is refused before anything is
+    written. A data object or data store step cannot link a Business Process.
+
+    Pools and lanes (``element_type`` ``participant`` / ``lane`` in
+    ``get_process_flow_elements``) take ``organization_ids`` only: an entry
+    for one that sets ``application_id``, ``data_object_id``,
+    ``it_component_id`` or ``business_process_id`` refuses the whole call
+    before anything is written; an empty value for those keys is ignored
+    (reported under ``ignored``), never sent. A step inherits the
+    organisations of its nearest linked lane or pool (lane, then parent
+    lane, then pool) when it is read; nothing is copied onto the step and
+    no relation is created, so linking a lane is how to give all its steps
+    an organisation at once.
 
     The links are saved on the version and take effect on the published
     steps when it is approved. Saving new XML over the draft with
@@ -7389,7 +7466,7 @@ async def link_process_flow_elements(
     Args:
         business_process_id: The BusinessProcess card UUID.
         version_id: The draft or pending version's UUID.
-        links: One entry per step, as above.
+        links: One entry per step, pool or lane, as above.
         dry_run: When True (default), read the version and its steps and
             report, per step, each link's current and new value without
             saving (the route has no dry run; ``verified: false``). Call
@@ -7444,10 +7521,27 @@ async def link_process_flow_elements(
                 "business_process_id": process_id,
                 "version_id": version_id,
                 "message": (
-                    "Nothing was saved: these ids are not steps of the version's "
-                    "saved diagram. get_process_flow_elements lists the steps; a "
-                    "step added since must first be saved with import_bpmn "
-                    "(draft_version_id)."
+                    "Nothing was saved: these ids are not steps, pools or lanes of "
+                    "the version's saved diagram. get_process_flow_elements lists "
+                    "them; an element added since must first be saved with "
+                    "import_bpmn (draft_version_id)."
+                ),
+            }
+        )
+    lane_problems = _lane_entry_problems(entries, steps)
+    if lane_problems:
+        return _fmt(
+            {
+                "error": "pool_or_lane_links",
+                "bpmn_element_ids": [p["bpmn_element_id"] for p in lane_problems],
+                "problems": lane_problems,
+                "business_process_id": process_id,
+                "version_id": version_id,
+                "message": (
+                    "Nothing was saved: a pool or lane can only be linked to "
+                    "Organizations (organization_ids). Link an application, data "
+                    "object, IT component or business process on the steps instead; "
+                    "a step inherits its lane's or pool's organizations."
                 ),
             }
         )
@@ -7459,6 +7553,7 @@ async def link_process_flow_elements(
                 key: {"old": _current_link(steps[entry["bpmn_element_id"]], key), "new": new}
                 for key, new in entry["body"].items()
             },
+            **({"ignored": entry["ignored"]} if entry.get("ignored") else {}),
         }
         for entry in entries
     ]
