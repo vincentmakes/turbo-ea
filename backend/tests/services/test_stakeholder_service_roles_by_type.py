@@ -71,8 +71,39 @@ async def test_hidden_types_are_absent(db):
     assert "Hidden" not in await roles_by_type(db)
 
 
+async def _type_with_order(db, key: str, sort_order: int):
+    # ``create_card_type`` does not take a sort order; set it on the row.
+    ct = await create_card_type(db, key=key, label=key)
+    ct.sort_order = sort_order
+    await db.flush()
+
+
 async def test_follows_the_metamodel_type_order(db):
-    await create_card_type(db, key="Second", label="Second", sort_order=2)
-    await create_card_type(db, key="First", label="First", sort_order=1)
-    keys = [k for k in await roles_by_type(db) if k in ("First", "Second")]
-    assert keys == ["First", "Second"]
+    # Sort order first, against key order.
+    await _type_with_order(db, "AlphaLast", 902)
+    await _type_with_order(db, "ZuluFirst", 901)
+    keys = [k for k in await roles_by_type(db) if k in ("AlphaLast", "ZuluFirst")]
+    assert keys == ["ZuluFirst", "AlphaLast"]
+
+
+async def test_equal_role_sort_orders_break_ties_by_key_in_both_readers(db):
+    # Two sort orders shared by many roles, created in reverse key order: only
+    # the ``key`` tie-break gives a stable order, the same in both readers.
+    # (Enough rows that the database's sort is not a stable insertion sort.)
+    await create_card_type(db, key="Tied", label="Tied")
+    keys = [f"role{i:02d}" for i in range(16)]
+    for i, key in reversed(list(enumerate(keys))):
+        await create_stakeholder_role_def(
+            db, card_type_key="Tied", key=key, label=key, sort_order=i % 2
+        )
+    expected = sorted(keys, key=lambda k: (int(k[-2:]) % 2, k))
+    assert [r["key"] for r in await roles_for_type(db, "Tied")] == expected
+    assert [r["key"] for r in (await roles_by_type(db))["Tied"]] == expected
+
+
+async def test_equal_type_sort_orders_break_ties_by_key(db):
+    keys = [f"Tied{i:02d}" for i in range(16)]
+    for i, key in reversed(list(enumerate(keys))):
+        await _type_with_order(db, key, 900 + i % 2)
+    got = [k for k in await roles_by_type(db) if k in keys]
+    assert got == sorted(keys, key=lambda k: (int(k[-2:]) % 2, k))

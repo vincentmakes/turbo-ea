@@ -61,8 +61,10 @@ async def world(db):
         "reader": await create_user(
             db, email="reader@test.com", role="reader", display_name="Reader"
         ),
-        "anna": await create_user(db, email="anna@test.com", role="reader", display_name="Anna"),
-        "ben": await create_user(db, email="ben@test.com", role="reader", display_name="ben"),
+        # A lower-case name before an upper-case one: only a case-insensitive
+        # sort puts "anna" first.
+        "anna": await create_user(db, email="anna@test.com", role="reader", display_name="anna"),
+        "ben": await create_user(db, email="ben@test.com", role="reader", display_name="Ben"),
         "carla": await create_user(db, email="carla@test.com", role="reader", display_name="Carla"),
         "dan": await create_user(db, email="dan@test.com", role="reader", display_name="Dan"),
     }
@@ -133,8 +135,8 @@ def _expected(world):
         "stakeholder_roles": ROLES,
         # sorted by display name ignoring case, each person once
         "stakeholder_people": [
-            {"id": anna, "display_name": "Anna"},
-            {"id": ben, "display_name": "ben"},
+            {"id": anna, "display_name": "anna"},
+            {"id": ben, "display_name": "Ben"},
         ],
     }
 
@@ -195,10 +197,10 @@ async def test_load_reads_active_cards_of_the_type_only(db, world):
     names = {str(v.id): v.display_name for v in u.values()}
     assert sorted((card, role, names[user], name) for card, role, user, name in got) == sorted(
         [
-            (str(world["billing"].id), "sponsor", "Anna", "Anna"),
-            (str(world["billing"].id), "sponsor", "ben", "ben"),
-            (str(world["billing"].id), "owner", "Anna", "Anna"),
-            (str(world["ledger"].id), "sponsor", "Anna", "Anna"),
+            (str(world["billing"].id), "sponsor", "anna", "anna"),
+            (str(world["billing"].id), "sponsor", "Ben", "Ben"),
+            (str(world["billing"].id), "owner", "anna", "anna"),
+            (str(world["ledger"].id), "sponsor", "anna", "anna"),
             (str(world["ledger"].id), "retired", "Dan", "Dan"),
             (str(world["ledger"].id), "ghost", "Dan", "Dan"),
             (str(world["hidden"].id), "sponsor", "Carla", "Carla"),
@@ -239,3 +241,34 @@ def test_attach_is_pure_and_dedups():
     }
     # the input is not changed
     assert payload == {"items": [{"id": "c1"}, {"id": "c2"}]}
+
+
+def test_a_malformed_legacy_role_list_is_skipped_not_a_crash():
+    """``roles_for_type`` hands a type's legacy JSONB list through as stored;
+    an entry that is not an object, or has no key, is left out."""
+    payload = {"items": [{"id": "c1"}]}
+    roles = [{"key": "a"}, "responsible", {"label": "No key"}]
+    got = sfd.attach_stakeholder_filter_data(
+        payload, roles, [("c1", "a", "u1", "Amy"), ("c1", "responsible", "u2", "Bo")]
+    )
+    assert got["stakeholder_roles"] == [{"key": "a", "label": "a", "translations": {}}]
+    assert got["items"] == [{"id": "c1", "stakeholders": {"a": ["u1"]}}]
+    assert got["stakeholder_people"] == [{"id": "u1", "display_name": "Amy"}]
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    [
+        # A known role on a card the payload does not carry.
+        ("c9", "owner", "u9", "Outsider"),
+        # An item of the payload, a role the type does not have.
+        ("c1", "ghost", "u9", "Outsider"),
+    ],
+)
+def test_either_mismatch_alone_leaves_an_assignment_out(assignment):
+    """Card AND role must both be known: one of the two is not enough."""
+    got = sfd.attach_stakeholder_filter_data(
+        {"items": [{"id": "c1"}]}, [{"key": "owner"}], [assignment]
+    )
+    assert got["items"] == [{"id": "c1", "stakeholders": {}}]
+    assert got["stakeholder_people"] == []

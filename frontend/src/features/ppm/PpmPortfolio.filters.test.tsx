@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useEffect } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from "react-router";
 import { api } from "@/api/client";
 import PpmPortfolio from "./PpmPortfolio";
@@ -678,16 +678,19 @@ describe("PpmPortfolio stakeholder filter (#1481)", () => {
   it("fetches the payload for a link carrying only a stakeholder filter, and narrows the board", async () => {
     let release: (v: unknown) => void = () => {};
     filterAnswer = () => new Promise((resolve) => (release = resolve));
+    // A parent row, so the gantt answer renders the hierarchy switch in the
+    // toolbar: outside the area the pending filter holds back.
+    ganttRows = [GANTT[0], { ...GANTT[1], parent_id: "i1" }, GANTT[2]];
     renderBoard(`/?filters=${ANNA}`);
     await waitFor(() => expect(filterCalls()).toBe(1));
-    await waitFor(() =>
-      expect(vi.mocked(api.get).mock.calls.some(([p]) => p.startsWith("/reports/ppm/gantt"))).toBe(true),
-    );
-    // The board data has landed, the stakeholder payload has not: no unfiltered rows.
-    await new Promise((r) => setTimeout(r, 0));
+    // The board data has rendered, the stakeholder payload is still held
+    // back by hand: the board shows the spinner, never the unfiltered rows.
+    expect(await screen.findByLabelText("Show hierarchy")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
     expect(names()).toEqual([]);
-    release(WITH_STAKEHOLDERS);
+    await act(async () => {
+      release(WITH_STAKEHOLDERS);
+    });
     await screen.findByText("Beta Upgrade");
     expect(names()).toEqual(["Beta Upgrade"]);
     expect(total()).toBe("1");

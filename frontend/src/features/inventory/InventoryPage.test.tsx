@@ -1919,12 +1919,15 @@ describe("buildInventoryFacetBindings", () => {
       subtypes: ["software"],
       attributes: { hosting: ["cloud"] },
       relations: { relOrgToApp: ["Acme"] },
+      // Stakeholder roles are per type too.
+      stakeholders: { responsible: ["u1"] },
     });
     bindings.core_type.setValues(["Application"]);
     expect(read().types).toEqual(["Application"]);
     expect(read().subtypes).toEqual([]);
     expect(read().attributes).toEqual({});
     expect(read().relations).toEqual({});
+    expect(read().stakeholders).toEqual({});
   });
 
   it("leaves state untouched when the type facet is set to what it already holds", () => {

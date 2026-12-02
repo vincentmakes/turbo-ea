@@ -714,6 +714,7 @@ def portal_filter_items(
     tag_groups: Mapping[str, str] | None = None,
     stakeholder_role_labels: Mapping[str, str] | None = None,
     user_labels: Mapping[str, str] | None = None,
+    new_stakeholder_role_labels: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """``portal_filter.changed`` {filter, old, new} for a portal's ``filters``,
     each side a list of labels; order alone is not a change.
@@ -729,8 +730,11 @@ def portal_filter_items(
 
     ``stakeholder_role_labels`` maps a stakeholder role key to its label and
     ``user_labels`` a user id to the person's display name — maps of their
-    own, since a role key can equal a field key. A user who no longer exists
-    falls back to the stored value, as a deleted related card does.
+    own, since a role key can equal a field key. Role keys belong to a card
+    type, so ``new_stakeholder_role_labels``, when given, labels the new
+    side's roles (a card type change); otherwise both sides share the map.
+    A user who no longer exists falls back to the stored value, as a deleted
+    related card does.
 
     ``facet_labels`` maps a facet key (a relation-filter key, an attribute
     key, a ``<relation type>::<field>`` composite) to its label;
@@ -823,10 +827,13 @@ def portal_filter_items(
         )
 
     roles, users = _as_dict(stakeholder_role_labels), _as_dict(user_labels)
+    new_roles = (
+        roles if new_stakeholder_role_labels is None else _as_dict(new_stakeholder_role_labels)
+    )
 
-    def holder_label(role: str, value: str) -> str:
+    def holder_label(role: str, value: str, labels: Mapping[str, str] = roles) -> str:
         shown = _EMPTY_LABEL if value == _EMPTY_PICK else users.get(value) or value
-        return f"{roles.get(role) or role}: {shown}"
+        return f"{labels.get(role) or role}: {shown}"
 
     a, b = _picks(before["stakeholders"]), _picks(after["stakeholders"])
     if a != b:
@@ -835,7 +842,7 @@ def portal_filter_items(
                 "portal_filter.changed",
                 filter="stakeholders",
                 old=[holder_label(k, v) for k, v in a],
-                new=[holder_label(k, v) for k, v in b],
+                new=[holder_label(k, v, new_roles) for k, v in b],
             )
         )
 

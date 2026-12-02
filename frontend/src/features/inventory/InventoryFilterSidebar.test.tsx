@@ -1213,7 +1213,7 @@ describe("InventoryFilterSidebar — stakeholders facet", () => {
     closeSelect();
   });
 
-  it("counts the applicable picks, shows the picked names and clears the section", async () => {
+  it("counts every pick, shows the picked names and clears the section", async () => {
     const { last } = await renderSidebar({
       stakeholderFacets: STAKEHOLDER_FACETS,
       initialFilters: {
@@ -1221,14 +1221,95 @@ describe("InventoryFilterSidebar — stakeholders facet", () => {
         stakeholders: { responsible: ["u-anna", "__empty__"], ghost: ["u-x"] },
       },
     });
-    // The pick on a role nobody offers is not counted.
-    expect(screen.getByText("Stakeholders").closest("[role=button]")).toHaveTextContent("2");
+    // The pick on a role nobody offers is counted too: it is listed below.
+    expect(screen.getByText("Stakeholders").closest("[role=button]")).toHaveTextContent("3");
     expandSection("Stakeholders");
     const combobox = comboboxFor("Responsible");
     expect(within(combobox).getByText("Anna Berg")).toBeInTheDocument();
     expect(within(combobox).getByText("(empty)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear Stakeholders filters" }));
     expect(last()).toEqual({ ...EMPTY_FILTERS, search: "erp" });
+  });
+
+  it("lists a pick on a role not offered as not applied, labelled and removable", async () => {
+    const { last } = await renderSidebar({
+      stakeholderFacets: STAKEHOLDER_FACETS,
+      knownStakeholderRoles: [{ key: "techOwner", label: "Technical Owner" }],
+      initialFilters: {
+        stakeholders: { responsible: ["u-anna"], techOwner: ["u-x"], constructor: ["u-y"] },
+      },
+    });
+    expandSection("Stakeholders");
+    const notApplied = screen.getByTestId("stakeholder-picks-not-applied");
+    // Known role: its label. Unknown role: a translated text naming the key.
+    expect(within(notApplied).getByText("Technical Owner: not applied")).toBeInTheDocument();
+    expect(within(notApplied).getByText("Unknown role (constructor): not applied")).toBeInTheDocument();
+    // No warning: the roles loaded, the role is just not defined here.
+    expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument();
+    const chip = within(notApplied).getByText("Technical Owner: not applied").closest(".MuiChip-root")!;
+    fireEvent.click(chip.querySelector(".MuiChip-deleteIcon")!);
+    expect(last().stakeholders).toEqual({ responsible: ["u-anna"], constructor: ["u-y"] });
+  });
+
+  it("renders the section for a stored pick when no role is offered, with a warning when the roles failed", async () => {
+    const { last } = await renderSidebar({
+      stakeholderRolesState: "failed",
+      initialFilters: { stakeholders: { responsible: ["u-anna"] } },
+    });
+    // Visible without expanding, counted, and cleared by the section's clear.
+    expect(
+      screen.getByText("The stakeholder filter could not be loaded and is not applied."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Stakeholders").closest("[role=button]")).toHaveTextContent("1");
+    expandSection("Stakeholders");
+    expect(screen.getByText("Unknown role (responsible): not applied")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Stakeholders filters" }));
+    expect(last().stakeholders).toEqual({});
+  });
+
+  it("does not call a pick not applied while the roles are still loading", async () => {
+    await renderSidebar({
+      stakeholderRolesState: "loading",
+      initialFilters: { stakeholders: { responsible: ["u-anna"] } },
+    });
+    expect(screen.getByText("Stakeholders").closest("[role=button]")).toHaveTextContent("1");
+    expandSection("Stakeholders");
+    expect(screen.queryByTestId("stakeholder-picks-not-applied")).not.toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument();
+  });
+
+  it("saves a pick the selection does not offer with the view", async () => {
+    mockApi.on("post", "/bookmarks", { id: "bm-new" });
+    await renderSidebar({
+      stakeholderRolesState: "failed",
+      initialFilters: { stakeholders: { responsible: ["u-anna"] } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save view/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("This will save your current 1 active filter.")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("View name"), { target: { value: "Mine" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("post", "/bookmarks")).toHaveLength(1));
+    const [call] = mockApi.callsOf("post", "/bookmarks");
+    expect((call.body as { filters: Filters }).filters.stakeholders).toEqual({
+      responsible: ["u-anna"],
+    });
+  });
+
+  it("searches a facet whose role key is an Object.prototype member", async () => {
+    await renderSidebar({
+      stakeholderFacets: [
+        {
+          roleKey: "constructor",
+          role: { key: "constructor", label: "Builder" },
+          options: [{ key: "u-anna", label: "Anna Berg" }],
+        },
+      ],
+    });
+    expandSection("Stakeholders");
+    const listbox = openSelect("Builder");
+    expect(within(listbox).getByRole("option", { name: "Anna Berg" })).toBeInTheDocument();
+    closeSelect();
   });
 
   it("a change of card type clears the facet", async () => {

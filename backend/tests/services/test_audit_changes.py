@@ -1417,3 +1417,27 @@ def test_portal_filter_items_log_the_stakeholder_preset():
     # A legacy preset has no stakeholders: moving to card filters without
     # any is not a change.
     assert portal_filter_items({"subtypes": []}, {"card_filters": {}}) == []
+
+
+def test_portal_filter_items_label_each_side_with_its_own_roles():
+    """A card type change: the old side's role reads the old type's label,
+    the new side's the new type's, even when both types use the same key."""
+    old = {"card_filters": {"stakeholderFilters": {"owner": ["u1"]}}}
+    new = {"card_filters": {"stakeholderFilters": {"owner": ["u1"], "lead": ["u1"]}}}
+    items = portal_filter_items(
+        old,
+        new,
+        stakeholder_role_labels={"owner": "Business Owner"},
+        new_stakeholder_role_labels={"owner": "Server Owner", "lead": "Tech Lead"},
+        user_labels={"u1": "Anna"},
+    )
+    assert items[0]["old"] == ["Business Owner: Anna"]
+    assert items[0]["new"] == ["Tech Lead: Anna", "Server Owner: Anna"]
+    # An empty new-side map is used as given, not replaced by the old one.
+    [item] = portal_filter_items(
+        old,
+        new,
+        stakeholder_role_labels={"owner": "Business Owner"},
+        new_stakeholder_role_labels={},
+    )
+    assert item["new"] == ["lead: u1", "owner: u1"]

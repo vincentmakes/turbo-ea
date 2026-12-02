@@ -50,6 +50,7 @@ import type {
   StakeholderPerson,
   StakeholderRoleDef,
 } from "@/lib/stakeholderFilters";
+import { unshownStakeholderPicks as unshownPicks } from "@/lib/stakeholderFilters";
 import { picksSelfAssignableRole } from "@/lib/stakeholderRoles";
 import type { WebPortal, TagGroup, PortalView, PpmGroupOption } from "@/types";
 import {
@@ -127,6 +128,7 @@ const EMPTY_REL_TYPES: RelTypeDef[] = [];
 const EMPTY_GROUPABLE: Record<string, FilterMember[]> = {};
 const EMPTY_TAG_GROUPS: TagGroupDef[] = [];
 const NO_HOLDER_ITEMS: { stakeholders?: StakeholderHolders }[] = [];
+const NO_LOCKED_FILTERS: ReadonlyMap<string, string> = new Map();
 
 export default function WebPortalsAdmin() {
   const theme = useTheme();
@@ -355,6 +357,40 @@ export default function WebPortalsAdmin() {
     items: holderItems,
     picks: cardFilters.stakeholderFilters,
   });
+  // `stakeholder_roles` in the options is the server's word that this admin
+  // may see who is assigned to the type, and so set the stakeholder preset.
+  const maySetStakeholders = !!filterOptions?.stakeholder_roles;
+  // Stored picks for roles the Stakeholders row has no facet for — a role
+  // archived since, or every role for an admin who may not see stakeholders.
+  // The published page still applies them, so they are never dropped quietly.
+  const unshownStakeholderPicks = useMemo(
+    () => unshownPicks(cardFilters.stakeholderFilters, stakeholderFacets),
+    [cardFilters.stakeholderFilters, stakeholderFacets],
+  );
+  const unshownRoleCount = Object.keys(unshownStakeholderPicks).length;
+  const unshownPickCount = Object.values(unshownStakeholderPicks).reduce(
+    (n, ids) => n + ids.length,
+    0,
+  );
+  const removeUnshownStakeholderPicks = () =>
+    setCardFilters((prev) => ({
+      ...prev,
+      stakeholderFilters: Object.fromEntries(
+        Object.entries(prev.stakeholderFilters).filter(([role]) => !(role in unshownStakeholderPicks)),
+      ),
+    }));
+  // The visitor stakeholder filter publishes who holds each role: an admin
+  // who may not see that can untick it, never tick it where it was not.
+  const storedVisitorStakeholders = (
+    storedVisitorFilters(editingPortal?.card_config) ?? []
+  ).includes("subscribers");
+  const lockedVisitorFilters = useMemo(
+    () =>
+      maySetStakeholders || storedVisitorStakeholders
+        ? NO_LOCKED_FILTERS
+        : new Map([["subscribers", t("webPortals.visitorStakeholderFilterNeedsPermission")]]),
+    [maySetStakeholders, storedVisitorStakeholders, t],
+  );
 
   // Relation types applicable to the selected card type
   // Since the API excludes hidden types, check that the other-end type exists in visible types
@@ -962,8 +998,34 @@ export default function WebPortalsAdmin() {
                 catalog={fieldCatalog}
                 relSubtypes={relSubtypes}
                 stakeholderFacets={stakeholderFacets}
-                onClearAll={() => setCardFilters(clearCardFilterValues)}
+                // Clear all clears what the rows show; picks the dialog cannot
+                // show stay (see the notice).
+                onClearAll={() =>
+                  setCardFilters((prev) => ({
+                    ...clearCardFilterValues(prev),
+                    stakeholderFilters: unshownPicks(prev.stakeholderFilters, stakeholderFacets),
+                  }))
+                }
                 disabledReason={filterOptionsLoading ? t("webPortals.cardFiltersLoading") : undefined}
+                unshownCount={unshownPickCount}
+                notice={
+                  unshownRoleCount > 0 && filterOptions && !filterOptionsLoading ? (
+                    <Alert
+                      severity="info"
+                      action={
+                        maySetStakeholders ? (
+                          <Button color="inherit" size="small" onClick={removeUnshownStakeholderPicks}>
+                            {t("webPortals.unshownStakeholdersRemove")}
+                          </Button>
+                        ) : undefined
+                      }
+                    >
+                      {maySetStakeholders
+                        ? t("webPortals.unshownStakeholdersInactive", { count: unshownRoleCount })
+                        : t("webPortals.unshownStakeholdersNoPermission", { count: unshownRoleCount })}
+                    </Alert>
+                  ) : undefined
+                }
               />
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
                 {t("webPortals.cardFiltersHelper")}
@@ -1282,6 +1344,7 @@ export default function WebPortalsAdmin() {
                 filters={{
                   eligible: eligibleFilters,
                   checked: checkedFilters,
+                  locked: lockedVisitorFilters,
                   onChange: (keys, checked) =>
                     setVisitorFilters(toggleVisitorFilters(visitorFilters, visitorInput, keys, checked)),
                 }}

@@ -34,12 +34,11 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
 import {
-  countStakeholderPicks,
   sanitizeStakeholderFilters,
   type StakeholderFacet,
   type StakeholderFilters,
 } from "@/lib/stakeholderFilters";
-import InventoryStakeholderFacet from "./InventoryStakeholderFacet";
+import InventoryStakeholderFacet, { type StakeholderRolesState } from "./InventoryStakeholderFacet";
 import { expandSides, sideKey } from "@/lib/relationSort";
 import { groupCardTypesByCategory } from "@/lib/cardTypeOrder";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
@@ -182,10 +181,21 @@ interface Props {
   /**
    * The Stakeholders facet, one entry per role offered in the current type
    * selection (that type's roles, else the union over the types in play),
-   * with the people holding it on the loaded cards. Its role keys are the
-   * applicable set the count uses.
+   * with the people holding it on the loaded cards of the selected types. A
+   * pick on a role not listed here is shown as not applied (and still counted).
    */
   stakeholderFacets?: StakeholderFacet[];
+  /**
+   * Whether the roles behind the Stakeholders facet are known: `"loading"`
+   * while fetched, `"failed"` when the request failed — a stored pick then
+   * stays listed (and counted) but is not applied.
+   */
+  stakeholderRolesState?: StakeholderRolesState;
+  /**
+   * Every stakeholder role the page knows of, on any card type: the label of a
+   * picked role the current selection does not offer.
+   */
+  knownStakeholderRoles?: StakeholderRoleOption[];
   relationsMap?: Map<string, Map<string, RelatedCardRef[]>>;
   tagGroups?: TagGroup[];
   canArchive?: boolean;
@@ -521,6 +531,8 @@ export default function InventoryFilterSidebar({
   allRelevantRelTypes = [],
   stakeholderRoles = [],
   stakeholderFacets = [],
+  stakeholderRolesState = "ready",
+  knownStakeholderRoles = [],
   relationsMap,
   tagGroups = [],
   canArchive = false,
@@ -812,10 +824,11 @@ export default function InventoryFilterSidebar({
     onFiltersChange(resetFilterKeys(filters, emptyFilters(), keys));
 
   const stakeholderPicks = sanitizeStakeholderFilters(filters.stakeholders);
-  const stakeholderCount = countStakeholderPicks(
-    stakeholderPicks,
-    new Set(stakeholderFacets.map((f) => f.roleKey)),
-  );
+  // Every stored pick counts — one the current selection does not offer
+  // (roles failed to load, a role its types lack) included: it is listed as
+  // "not applied" below, saved with a view and cleared by the section's
+  // clear, so the count must never say 0 while it is there.
+  const stakeholderCount = Object.values(stakeholderPicks).reduce((n, ids) => n + ids.length, 0);
   const activeCount =
     filters.types.length +
     (filters.search ? 1 : 0) +
@@ -2087,6 +2100,8 @@ export default function InventoryFilterSidebar({
               {/* Stakeholders: role → people holding it (discussion #1481) */}
               <InventoryStakeholderFacet
                 facets={stakeholderFacets}
+                rolesState={stakeholderRolesState}
+                knownRoles={knownStakeholderRoles}
                 value={stakeholderPicks}
                 onChange={(next: StakeholderFilters) => onFiltersChange({ ...filters, stakeholders: next })}
                 onClear={() => clearKeys("stakeholders")}

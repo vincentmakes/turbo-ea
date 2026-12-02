@@ -8,9 +8,11 @@ the reader does not get is never named.
 
 Three keys are added:
 
-- per item ``stakeholders``: ``{role_key: [user_id, ...]}`` (only roles in the
-  type's active role list; an item with nobody gets ``{}``);
-- ``stakeholder_roles``: the type's active roles, in their order, trimmed to
+- per item ``stakeholders``: ``{role_key: [user_id, ...]}`` (only the roles
+  ``stakeholder_service.roles_for_type`` returns for the type: its active
+  definitions, or — for a type with none — its legacy role list, else the two
+  default roles; an item with nobody gets ``{}``);
+- ``stakeholder_roles``: those same roles, in their order, trimmed to
   ``{key, label, translations}``;
 - ``stakeholder_people``: everyone named in the items, ``{id, display_name}``
   only, sorted by display name then id.
@@ -58,12 +60,13 @@ def attach_stakeholder_filter_data(
 ) -> dict:
     """``payload`` with the three stakeholder keys added. Pure.
 
-    ``roles`` are the type's active roles (``roles_for_type``); an assignment
-    whose role is not among them, or whose card is not an item of the payload,
-    is left out of the items and of the people list.
+    ``roles`` are what ``roles_for_type`` returns for the type (an entry that
+    is not an object, or has no key, is skipped — a malformed legacy list);
+    an assignment whose role is not among them, or whose card is not an item
+    of the payload, is left out of the items and of the people list.
     """
-    role_keys = [r["key"] for r in roles if isinstance(r, dict) and r.get("key")]
-    known_roles = set(role_keys)
+    usable_roles = [r for r in roles if isinstance(r, dict) and r.get("key")]
+    known_roles = {r["key"] for r in usable_roles}
     item_ids = {item["id"] for item in payload["items"]}
     holders: dict[str, dict[str, list[str]]] = {}
     people: dict[str, str] = {}
@@ -92,8 +95,7 @@ def attach_stakeholder_filter_data(
                 "label": r.get("label") or r["key"],
                 "translations": r.get("translations") or {},
             }
-            for r in roles
-            if r.get("key") in known_roles
+            for r in usable_roles
         ],
         "stakeholder_people": [
             {"id": user_id, "display_name": name}

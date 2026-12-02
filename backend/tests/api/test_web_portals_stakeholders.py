@@ -162,30 +162,49 @@ class TestKeepStoredRule:
         ).scalar_one()
         return row.filters
 
-    async def test_create_strips_the_preset(self, client, env):
+    async def _create_refused(self, client, user, **body):
+        resp = await client.post(
+            PORTALS,
+            json={"name": "Apps", "slug": "apps", "card_type": "Application", **body},
+            headers=auth_headers(user),
+        )
+        assert resp.status_code == 403, resp.text
+        assert "stakeholder" in resp.json()["detail"]
+        return resp
+
+    async def test_create_with_a_preset_is_refused(self, client, db, env):
         anna = str(env["anna"].id)
-        portal = await _create(
+        resp = await self._create_refused(
             client,
             env["publisher"],
             filters={
                 "card_filters": {"subtypeFilters": ["x"], "stakeholderFilters": {"owner": [anna]}}
             },
         )
-        cf = portal["filters"]["card_filters"]
-        assert cf["stakeholderFilters"] == {}
-        assert cf["subtypeFilters"] == ["x"]
+        assert anna not in resp.text
+        await db.flush()
+        assert (
+            await db.execute(select(WebPortal).where(WebPortal.slug == "apps"))
+        ).scalar_one_or_none() is None
 
-    async def test_a_stakeholder_only_create_stores_nothing(self, client, env):
-        portal = await _create(
+    async def test_a_stakeholder_only_create_is_refused(self, client, env):
+        await self._create_refused(
             client, env["publisher"], filters=_preset(owner=[str(env["anna"].id)])
         )
-        assert portal["filters"] in (None, {})
-        assert await _public_names(client) == ["CRM", "ERP", "HR"]
+
+    async def test_create_with_an_empty_preset_is_allowed(self, client, env):
+        portal = await _create(
+            client,
+            env["publisher"],
+            filters={"card_filters": {"subtypeFilters": ["x"], "stakeholderFilters": {}}},
+        )
+        assert portal["filters"]["card_filters"]["subtypeFilters"] == ["x"]
+        assert portal["filters"]["card_filters"]["stakeholderFilters"] == {}
 
     @pytest.mark.parametrize(
         "body",
         [
-            # Other card filters changed, a different stakeholder pick sent.
+            # Other card filters changed, no stakeholder pick sent.
             {
                 "filters": {
                     "card_filters": {"subtypeFilters": ["__empty__"], "stakeholderFilters": {}}
@@ -195,8 +214,6 @@ class TestKeepStoredRule:
             {"filters": {"approval_statuses": ["DRAFT"]}},
             # Cleared.
             {"filters": None},
-            # Another pick, which would probe who holds the role.
-            {"filters": _preset(owner=["__empty__"])},
         ],
     )
     async def test_update_keeps_the_stored_preset(self, client, db, env, body):
@@ -210,6 +227,39 @@ class TestKeepStoredRule:
         assert stored["card_filters"]["stakeholderFilters"] == {"owner": [anna]}
         assert "CRM" in await _public_names(client)
         assert "HR" not in await _public_names(client)
+
+    async def test_the_stored_preset_sent_back_is_kept(self, client, db, env):
+        """The dialog round-trips the stored preset: a normal re-save."""
+        anna = str(env["anna"].id)
+        portal = await _create(client, env["admin"], filters=_preset(owner=[anna]))
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"name": "Renamed", "filters": portal["filters"]},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 200, resp.text
+        assert (await self._stored(db))["card_filters"]["stakeholderFilters"] == {"owner": [anna]}
+
+    async def test_a_different_preset_is_refused(self, client, db, env):
+        anna = str(env["anna"].id)
+        portal = await _create(client, env["admin"], filters=_preset(owner=[anna]))
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"filters": _preset(owner=["__empty__"])},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 403
+        assert (await self._stored(db))["card_filters"]["stakeholderFilters"] == {"owner": [anna]}
+
+    async def test_a_preset_on_a_portal_with_none_is_refused(self, client, db, env):
+        portal = await _create(client, env["admin"])
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"filters": _preset(owner=[str(env["ben"].id)])},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 403
+        assert await _public_names(client) == ["CRM", "ERP", "HR"]
 
     async def test_update_without_filters_leaves_them(self, client, db, env):
         anna = str(env["anna"].id)
@@ -234,15 +284,150 @@ class TestKeepStoredRule:
         assert (await self._stored(db))["card_filters"]["stakeholderFilters"] == {"owner": [ben]}
         assert await _public_names(client) == ["ERP"]
 
-    async def test_a_card_type_change_drops_it(self, client, db, env):
+    async def test_an_id_is_stored_canonical(self, client, db, env):
+        anna = str(env["anna"].id)
+        await _create(client, env["admin"], filters=_preset(owner=[anna.upper(), anna]))
+        assert (await self._stored(db))["card_filters"]["stakeholderFilters"] == {"owner": [anna]}
+
+
+class TestScopeChangeKeepsThePreset:
+    """An under-privileged caller cannot drop the preset by changing the view
+    (a board drops every card filter) or the card type."""
+
+    async def _stored(self, db):
+        return await TestKeepStoredRule._stored(None, db)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"view": "ppm_portfolio"},
+            {"card_type": "ITComponent"},
+            {"card_type": "ITComponent", "filters": {"card_filters": {"subtypeFilters": []}}},
+            {"card_type": "ITComponent", "filters": None},
+        ],
+    )
+    async def test_refused(self, client, db, env, body):
+        from app.models.app_settings import AppSettings
+
+        db.add(AppSettings(id="default", general_settings={"ppmEnabled": True}))
+        await db.flush()
+        anna = str(env["anna"].id)
+        portal = await _create(client, env["admin"], filters=_preset(owner=[anna]))
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}", json=body, headers=auth_headers(env["publisher"])
+        )
+        assert resp.status_code == 403, resp.text
+        assert "stakeholder filter" in resp.json()["detail"]
+        assert anna not in resp.text
+        await db.flush()
+        row = (
+            await db.execute(
+                select(WebPortal)
+                .where(WebPortal.slug == "apps")
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        assert (row.view, row.card_type) == ("cards", "Application")
+        assert row.filters["card_filters"]["stakeholderFilters"] == {"owner": [anna]}
+        assert await _public_names(client) == ["CRM"]
+
+    async def test_the_same_view_and_type_sent_back_is_allowed(self, client, env):
         portal = await _create(client, env["admin"], filters=_preset(owner=[str(env["anna"].id)]))
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"view": "cards", "card_type": "Application", "name": "Renamed"},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 200, resp.text
+
+    async def test_without_a_preset_the_type_may_change(self, client, db, env):
+        portal = await _create(
+            client, env["admin"], filters={"card_filters": {"subtypeFilters": ["x"]}}
+        )
         resp = await client.patch(
             f"{PORTALS}/{portal['id']}",
             json={"card_type": "ITComponent"},
             headers=auth_headers(env["publisher"]),
         )
         assert resp.status_code == 200
-        assert "card_filters" not in (await self._stored(db) or {})
+        assert resp.json()["card_type"] == "ITComponent"
+
+    async def test_a_privileged_caller_may_change_the_type(self, client, db, env):
+        portal = await _create(client, env["admin"], filters=_preset(owner=[str(env["anna"].id)]))
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"card_type": "ITComponent"},
+            headers=auth_headers(env["admin"]),
+        )
+        assert resp.status_code == 200
+        assert "card_filters" not in (resp.json()["filters"] or {})
+
+    async def test_unpublishing_and_deleting_stay_allowed(self, client, env):
+        portal = await _create(client, env["admin"], filters=_preset(owner=[str(env["anna"].id)]))
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"is_published": False},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 200
+        resp = await client.delete(
+            f"{PORTALS}/{portal['id']}", headers=auth_headers(env["publisher"])
+        )
+        assert resp.status_code == 204
+
+
+class TestVisitorStakeholderFilter:
+    TICKED = {"visitor_filters": ["subscribers"]}
+
+    async def test_create_with_it_is_refused(self, client, env):
+        resp = await client.post(
+            PORTALS,
+            json={
+                "name": "Apps",
+                "slug": "apps",
+                "card_type": "Application",
+                "card_config": self.TICKED,
+            },
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 403
+        assert "stakeholder filter" in resp.json()["detail"]
+
+    async def test_adding_it_is_refused(self, client, env):
+        portal = await _create(client, env["admin"])
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"card_config": self.TICKED},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 403
+
+    async def test_keeping_and_removing_it_are_allowed(self, client, env):
+        portal = await _create(client, env["admin"], card_config=self.TICKED)
+        url = f"{PORTALS}/{portal['id']}"
+        resp = await client.patch(
+            url,
+            json={"card_config": {**self.TICKED, "visitor_can_add_filters": False}},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["card_config"]["visitor_filters"] == ["subscribers"]
+        resp = await client.patch(
+            url,
+            json={"card_config": {"visitor_filters": []}},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 200
+        assert resp.json()["card_config"]["visitor_filters"] == []
+
+    async def test_a_privileged_caller_may_add_it(self, client, env):
+        portal = await _create(client, env["admin"])
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"card_config": self.TICKED},
+            headers=auth_headers(env["admin"]),
+        )
+        assert resp.status_code == 200
 
 
 class TestAudit:

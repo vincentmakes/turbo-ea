@@ -74,6 +74,14 @@ export interface CardFilterSectionProps {
   disabledReason?: string;
   /** Extra content after the rows (a match count, …). */
   children?: ReactNode;
+  /**
+   * Active picks no row shows (a portal preset's picks for a role without a
+   * facet): added to the header count so it never reads zero while they
+   * apply. The reports pass none.
+   */
+  unshownCount?: number;
+  /** A notice above the rows, shown even while they are disabled. */
+  notice?: ReactNode;
 }
 
 /** The grey sub-section every filter row sits in. */
@@ -126,6 +134,8 @@ export default function CardFilterSection({
   onClearAll,
   disabledReason,
   children,
+  unshownCount = 0,
+  notice,
 }: CardFilterSectionProps) {
   const { t } = useTranslation(["reports", "common"]);
   const [showAllRelations, setShowAllRelations] = useState(false);
@@ -151,10 +161,11 @@ export default function CardFilterSection({
       label={label}
       collapsed={collapsed}
       onToggle={onToggle}
-      count={countActiveFilters(value, kindByKey, roleKeys)}
+      count={countActiveFilters(value, kindByKey, roleKeys) + unshownCount}
       clearAllLabel={active ? t("portfolio.clearAll") : undefined}
       onClearAll={active ? onClearAll : undefined}
     >
+      {notice}
       {disabledReason ? (
         <Typography variant="body2" color="text.secondary">
           {disabledReason}

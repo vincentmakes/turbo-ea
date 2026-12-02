@@ -359,6 +359,50 @@ describe("handleGridFill", () => {
     expect(api.post).toHaveBeenCalledWith("/cards/c2/tags", ["t1"]);
   });
 
+  it("counts a stakeholder write the server refused as a failure, and still reloads", async () => {
+    const onFill = await mountAndGetFill();
+    const ref = {
+      user_id: "u9",
+      role: "responsible",
+      user_display_name: "Nine",
+      user_email: "n@x",
+    };
+    vi.mocked(api.post).mockImplementation((_path: string, body: unknown) => {
+      const ops = (body as { operations: { card_id: string }[] }).operations;
+      return Promise.resolve(
+        ops[0].card_id === "c2"
+          ? { failed: 1, results: [{ status: "error", error: "Not allowed on this card" }] }
+          : { failed: 0, results: [{ status: "added" }] },
+      );
+    });
+    vi.mocked(api.get).mockClear();
+
+    const outcome = await onFill(
+      requestFor("stakeholder_responsible", [ref], [CARD_A, CARD_B]),
+      () => {},
+    );
+
+    expect(outcome.succeeded).toBe(1);
+    expect(outcome.failures).toEqual([
+      { rowId: "c2", label: "Salesforce", href: "/cards/c2", message: "Not allowed on this card" },
+    ]);
+    const reloads = vi.mocked(api.get).mock.calls.filter(([path]) =>
+      String(path).startsWith("/cards?"),
+    );
+    expect(reloads).toHaveLength(1);
+  });
+
+  it("falls back to the generic message when a refusal carries no reason", async () => {
+    const onFill = await mountAndGetFill();
+    vi.mocked(api.post).mockResolvedValue({ failed: 1 });
+    const ref = { user_id: "u9", role: "responsible", user_display_name: "Nine" };
+
+    const outcome = await onFill(requestFor("stakeholder_responsible", [ref], [CARD_A]), () => {});
+
+    expect(outcome.succeeded).toBe(0);
+    expect(outcome.failures.map((f) => f.message)).toEqual(["Could not save the change."]);
+  });
+
   it("fills a hierarchy link label per card, never through /cards/bulk", async () => {
     // `PATCH /cards/bulk` would be wrong for the same family of reasons as an
     // attribute fill: one payload applied to every id, with no per-card merge.

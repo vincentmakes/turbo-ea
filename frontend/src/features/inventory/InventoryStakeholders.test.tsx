@@ -30,6 +30,8 @@ const sidebar = vi.hoisted(() => ({
   filters: null as Filters | null,
   roles: [] as { key: string }[],
   facets: [] as StakeholderFacet[],
+  rolesState: undefined as string | undefined,
+  knownRoles: [] as { key: string; label: string }[],
 }));
 
 // The sidebar is stubbed; the type change goes through the real
@@ -44,14 +46,25 @@ vi.mock("./InventoryFilterSidebar", async () => {
       onFiltersChange: (f: Filters) => void;
       stakeholderRoles?: { key: string }[];
       stakeholderFacets?: StakeholderFacet[];
+      stakeholderRolesState?: string;
+      knownStakeholderRoles?: { key: string; label: string }[];
       onResetColumns?: () => void;
     }) => {
       sidebar.filters = props.filters;
       sidebar.roles = props.stakeholderRoles ?? [];
       sidebar.facets = props.stakeholderFacets ?? [];
+      sidebar.rolesState = props.stakeholderRolesState;
+      sidebar.knownRoles = props.knownStakeholderRoles ?? [];
       return (
         <div data-testid="filter-sidebar">
           <span data-testid="offered-roles">{sidebar.roles.map((r) => r.key).join(",")}</span>
+          <span data-testid="roles-state">{sidebar.rolesState}</span>
+          <button
+            data-testid="select-app-objective"
+            onClick={() =>
+              props.onFiltersChange(actual.filtersWithTypes(props.filters, ["Application", "Objective"]))
+            }
+          />
           <button
             data-testid="select-objective"
             onClick={() => props.onFiltersChange(actual.filtersWithTypes(props.filters, ["Objective"]))}
@@ -91,6 +104,17 @@ const TYPES = [
     fields_schema: [],
     is_hidden: false,
   },
+  {
+    key: "Platform",
+    label: "Platform",
+    icon: "dns",
+    color: "#d29270",
+    category: "Technical Architecture",
+    has_hierarchy: false,
+    subtypes: [],
+    fields_schema: [],
+    is_hidden: false,
+  },
 ];
 
 const ROLES_BY_TYPE = {
@@ -99,6 +123,10 @@ const ROLES_BY_TYPE = {
     { key: "sponsor", label: "Executive Sponsor" },
   ],
   Objective: [{ key: "responsible", label: "Objective Owner" }],
+  Platform: [
+    { key: "responsible", label: "Platform Owner" },
+    { key: "techOwner", label: "Technical Owner" },
+  ],
 };
 
 const ref = (userId: string, name: string, role: string) => ({
@@ -124,8 +152,11 @@ const card = (id: string, name: string, type: string, stakeholders: unknown[] = 
 const CARDS = [
   card("c1", "SAP ERP", "Application", [ref("u-anna", "Anna Berg", "responsible")]),
   card("c2", "CRM", "Application", [ref("u-sam", "Sam Lee", "sponsor")]),
-  card("c3", "Grow", "Objective"),
+  // A leftover assignment: Objectives define no sponsor role (an archived
+  // role's row). Invisible to the column, the facet and the filter.
+  card("c3", "Grow", "Objective", [ref("u-old", "Olga Ward", "sponsor")]),
   card("c4", "Cut costs", "Objective", [ref("u-ben", "Ben Olsen", "responsible")]),
+  card("c5", "Kubernetes", "Platform", [ref("u-pia", "Pia Holm", "responsible")]),
 ];
 
 let bookmarks: unknown[] = [];
@@ -184,6 +215,7 @@ type Col = {
   headerName?: string;
   headerTooltip?: string;
   valueGetter?: (p: { data?: unknown }) => unknown;
+  filterValueGetter?: (p: { data?: unknown }) => unknown;
 };
 const col = (id: string) => gridStub.colDef(id) as Col | undefined;
 const rowNames = () => gridStub.rows().map((r: { name: string }) => r.name);
@@ -193,13 +225,13 @@ describe("stakeholder columns across card types", () => {
   it("builds one column per role key with no type, none switched on by default or by Reset", async () => {
     renderInventory();
     await waitFor(() =>
-      expect(screen.getByTestId("offered-roles")).toHaveTextContent("responsible,sponsor"),
+      expect(screen.getByTestId("offered-roles")).toHaveTextContent("responsible,sponsor,techOwner"),
     );
     await waitFor(() => expect(col("stakeholder_sponsor")).toBeDefined());
     expect(col("stakeholder_responsible")!.headerName).toBe("Stakeholders: Responsible");
     // The tooltip lists the types that have the role when there are several.
     expect(col("stakeholder_responsible")!.headerTooltip).toBe(
-      "Owns it\nCard types with this role: Application, Objective",
+      "Owns it\nCard types with this role: Application, Objective, Platform",
     );
     expect(col("stakeholder_sponsor")!.headerTooltip).toBeUndefined();
     expect(col("stakeholder_responsible")!.hide).toBe(true);
@@ -218,7 +250,15 @@ describe("stakeholder columns across card types", () => {
     const editable = col("stakeholder_sponsor")!.editable as (p: { data?: unknown }) => boolean;
     expect(editable({ data: byId("c2") })).toBe(true);
     expect(editable({ data: byId("c3") })).toBe(false);
+    // c3 still carries a leftover sponsor ref: only the type gate blanks it,
+    // for the cell and for the column filter alike.
+    expect(byId("c3")!.stakeholders).toHaveLength(1);
     expect(col("stakeholder_sponsor")!.valueGetter!({ data: byId("c3") })).toEqual([]);
+    expect(col("stakeholder_sponsor")!.filterValueGetter!({ data: byId("c3") })).toBe("");
+    // The gate passes a row of a type with the role.
+    expect(col("stakeholder_sponsor")!.filterValueGetter!({ data: byId("c2") })).toBe(
+      "Sam Lee; u-sam@example.com",
+    );
     const responsible = col("stakeholder_responsible")!.editable as (p: { data?: unknown }) => boolean;
     expect(responsible({ data: byId("c4") })).toBe(true);
   });
@@ -231,27 +271,139 @@ describe("stakeholder columns across card types", () => {
     expect(api.get).not.toHaveBeenCalledWith("/metamodel/stakeholder-roles", expect.anything());
   });
 
-  it("degrades a malformed by-type answer to no union columns", async () => {
+  it("drops a role the by-type answer gives without a string label", async () => {
     const base = vi.mocked(api.get).getMockImplementation()!;
     vi.mocked(api.get).mockImplementation((path: string, opts?: unknown) =>
       path.startsWith("/metamodel/stakeholder-roles")
-        ? Promise.resolve(["junk"])
+        ? Promise.resolve({
+            Application: [{ key: "responsible", label: 7 }, { key: "sponsor", label: "Sponsor" }],
+            Objective: [{ key: "responsible", label: null }],
+          })
         : (base(path, opts as never) as Promise<unknown>),
     );
     renderInventory();
-    await waitFor(() => expect(gridStub.rows()).toHaveLength(4));
+    // Wait for the settled roles answer: the well-formed role's column.
+    await waitFor(() => expect(screen.getByTestId("roles-state")).toHaveTextContent("ready"));
+    await waitFor(() => expect(col("stakeholder_sponsor")).toBeDefined());
     expect(col("stakeholder_responsible")).toBeUndefined();
+    expect(screen.getByTestId("offered-roles")).toHaveTextContent(/^sponsor$/);
+  });
+
+  it("shows the holders of a card whose type the user cannot browse but defines the role", async () => {
+    // Objectives are not browsable: the union is Application's (and
+    // Platform's) roles; a Cut costs row still reaches the grid (read through
+    // a stakeholder role) and shows its Responsible.
+    vi.mocked(useAuth).mockReturnValue({
+      user: {
+        id: "u1",
+        email: "reader@test.com",
+        display_name: "Reader",
+        role: "member",
+        permissions: { "inventory.view": true },
+        type_permissions: { Objective: { "inventory.view": false } },
+      },
+      loading: false,
+    } as never);
+    const { unmount } = renderInventory();
+    await waitFor(() =>
+      expect(screen.getByTestId("offered-roles")).toHaveTextContent("responsible,sponsor,techOwner"),
+    );
+    await waitFor(() => expect(col("stakeholder_responsible")).toBeDefined());
+    expect(col("stakeholder_responsible")!.headerTooltip).toBe(
+      "Owns it\nCard types with this role: Application, Platform",
+    );
+    const value = col("stakeholder_responsible")!.valueGetter!({ data: byId("c4") });
+    expect((value as { user_id: string }[]).map((r) => r.user_id)).toEqual(["u-ben"]);
+    expect(col("stakeholder_responsible")!.filterValueGetter!({ data: byId("c4") })).toBe(
+      "Ben Olsen; u-ben@example.com",
+    );
+    // And the filter keeps it: its type defines the role.
+    unmount();
+    renderInventory("/inventory?stakeholder_responsible=u-ben");
+    await waitFor(() => expect(rowNames()).toEqual(["Cut costs"]));
   });
 });
 
 describe("the Stakeholders facet", () => {
   it("offers the people holding each role on the loaded cards", async () => {
     renderInventory();
-    await waitFor(() => expect(sidebar.facets.map((f) => f.roleKey)).toEqual(["responsible", "sponsor"]));
     await waitFor(() =>
-      expect(sidebar.facets[0].options.map((o) => o.label)).toEqual(["Anna Berg", "Ben Olsen"]),
+      expect(sidebar.facets.map((f) => f.roleKey)).toEqual(["responsible", "sponsor", "techOwner"]),
     );
+    await waitFor(() =>
+      expect(sidebar.facets[0].options.map((o) => o.label)).toEqual([
+        "Anna Berg",
+        "Ben Olsen",
+        "Pia Holm",
+      ]),
+    );
+    // Olga's sponsor ref sits on an Objective, a type without the role.
     expect(sidebar.facets[1].options.map((o) => o.label)).toEqual(["Sam Lee"]);
+  });
+
+  it("with several types selected, offers only holders on cards of those types", async () => {
+    renderInventory();
+    await waitFor(() => expect(sidebar.facets[0]?.options).toHaveLength(3));
+    fireEvent.click(screen.getByTestId("select-app-objective"));
+    // Platform is not selected: Pia (and its techOwner role) drop out.
+    await waitFor(() =>
+      expect(sidebar.facets.map((f) => f.roleKey)).toEqual(["responsible", "sponsor"]),
+    );
+    expect(sidebar.facets[0].options.map((o) => o.label)).toEqual(["Anna Berg", "Ben Olsen"]);
+    expect(rowNames()).toEqual(["SAP ERP", "CRM", "Grow", "Cut costs"]);
+  });
+
+  it("a person pick never keeps a card whose type lacks the role, leftover or not", async () => {
+    renderInventory("/inventory?stakeholder_sponsor=u-old");
+    await waitFor(() => expect(screen.getByTestId("roles-state")).toHaveTextContent("ready"));
+    await waitFor(() => expect(gridStub.rows()).toHaveLength(0));
+    // The pick stays visible (as a stale option), never silently dropped.
+    expect(sidebar.facets[1].options).toEqual([
+      { key: "u-sam", label: "Sam Lee" },
+      { key: "u-old", label: "Olga Ward" },
+    ]);
+  });
+
+  it("de-duplicates a repeated URL value and ignores an empty role or value", async () => {
+    renderInventory(
+      "/inventory?stakeholder_responsible=u-anna&stakeholder_responsible=u-anna&stakeholder_=u-ben&stakeholder_sponsor=",
+    );
+    await waitFor(() => expect(rowNames()).toEqual(["SAP ERP"]));
+    expect(sidebar.filters?.stakeholders).toEqual({ responsible: ["u-anna"] });
+  });
+
+  it("keeps and shows a URL pick when the roles request fails, without applying it", async () => {
+    const base = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string, opts?: unknown) =>
+      path.startsWith("/metamodel/stakeholder-roles")
+        ? Promise.reject(new Error("boom"))
+        : (base(path, opts as never) as Promise<unknown>),
+    );
+    renderInventory("/inventory?stakeholder_responsible=u-anna");
+    await waitFor(() => expect(screen.getByTestId("roles-state")).toHaveTextContent("failed"));
+    await waitFor(() => expect(gridStub.rows()).toHaveLength(5));
+    expect(sidebar.facets).toEqual([]);
+    // Still stored (and so shown, counted and saved by the sidebar).
+    expect(sidebar.filters?.stakeholders).toEqual({ responsible: ["u-anna"] });
+  });
+
+  it("reports a failed single-type roles request too", async () => {
+    const base = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string, opts?: unknown) =>
+      path.startsWith("/stakeholder-roles")
+        ? Promise.reject(new Error("boom"))
+        : (base(path, opts as never) as Promise<unknown>),
+    );
+    renderInventory("/inventory?type=Application&stakeholder_responsible=u-anna");
+    await waitFor(() => expect(screen.getByTestId("roles-state")).toHaveTextContent("failed"));
+    await waitFor(() => expect(rowNames()).toEqual(["SAP ERP", "CRM"]));
+    expect(sidebar.filters?.stakeholders).toEqual({ responsible: ["u-anna"] });
+  });
+
+  it("hands the sidebar every known role, for the label of a pick not offered", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitFor(() => expect(screen.getByTestId("roles-state")).toHaveTextContent("ready"));
+    expect(sidebar.knownRoles.map((r) => r.key)).toEqual(["responsible", "sponsor"]);
   });
 
   it("a stakeholder_<role>=<id> URL param narrows the rows, across types", async () => {

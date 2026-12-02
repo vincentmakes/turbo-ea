@@ -6,9 +6,14 @@ Two audiences, two vocabularies:
   ``{role key: [user id | "__empty__"]}``) is applied as SQL by
   ``portal_card_filters.stakeholder_role_conditions``. Only a caller who may
   see who is assigned to the portal's card type (``stakeholders.view`` for
-  that type) may set or change it: ``guard_stakeholder_preset`` keeps the
-  stored value for anyone else. The dialog's options come from
-  ``filter_option_stakeholders``.
+  that type) may set, change or remove it. Anyone else is refused (403)
+  when they send a different preset (``guard_stakeholder_preset``) or change
+  the view or card type of a portal that holds one (``guard_scope_change``),
+  and the stored value is carried over otherwise. Nor may they switch on the
+  visitor stakeholder filter (``guard_visitor_stakeholder_filter``). The
+  Stakeholders display toggle is not guarded here: any portal manager may
+  show role and display name on the published tiles. The dialog's options
+  come from ``filter_option_stakeholders``.
 - **The anonymous visitor** never sees a user id. The public portal payload
   carries the type's roles (``stakeholder_roles``) whenever the page shows
   stakeholders, and the display names a visitor may pick
@@ -25,11 +30,13 @@ import copy
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
 from app.models.stakeholder import Stakeholder
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.user import User
 from app.services import portal_card_filters
 from app.services.portal_visibility import PortalVisibility
@@ -55,25 +62,56 @@ def stored_stakeholder_preset(filters: object) -> dict[str, list[str]]:
     return normalised[PRESET_KEY] if normalised else {}
 
 
+#: What an under-privileged caller is told when a change would touch the
+#: stakeholder preset. Says nothing about who is assigned.
+PRESET_LOCKED_MESSAGE = (
+    "This portal has a stakeholder filter that you may not change: changing it, "
+    "or the portal's view or card type, needs the permission to view who is "
+    "assigned to cards of this type."
+)
+#: The same for the visitor stakeholder filter (``subscribers``).
+VISITOR_FILTER_LOCKED_MESSAGE = (
+    "You may not offer visitors the stakeholder filter: it needs the permission "
+    "to view who is assigned to cards of this type."
+)
+
+
+def _same_picks(a: Mapping[str, list[str]], b: Mapping[str, list[str]]) -> bool:
+    """Do two normalised presets pick the same people per role? Order alone
+    is not a difference."""
+    return {k: set(v) for k, v in a.items()} == {k: set(v) for k, v in b.items()}
+
+
 def guard_stakeholder_preset(
     new_filters: object, stored_filters: object, *, may_set: bool, keep_stored: bool
 ) -> object:
     """``new_filters`` as a caller may write them.
 
     A caller who may see stakeholders on the portal's type (``may_set``)
-    writes what they send. Anyone else cannot touch the stakeholder preset:
-    its stored value is carried over whatever ``new_filters`` say — a body
-    whose other card filters changed, one with no ``card_filters`` at all, or
-    ``null`` — when ``keep_stored`` (an update on the same card type), and is
-    stripped otherwise (a create, or a card type change, which drops the
-    preset as it drops every other card filter). Without this, such an admin
-    re-saving the portal would silently drop the preset and publish every
-    card, or could probe who holds which role through the public count.
+    writes what they send. Anyone else cannot set, change or remove the
+    stakeholder preset:
+
+    - a NON-EMPTY preset in ``new_filters`` that differs from the stored one
+      (after normalisation, order ignored) is refused with 403 — on a create,
+      or when ``keep_stored`` is false, nothing is stored, so any non-empty
+      preset differs. Without the refusal the preset would be dropped
+      silently and the page would publish more than the body asked for;
+    - otherwise (no preset sent, an empty one, or exactly the stored one —
+      the dialog round-trips it) the stored value is carried over when
+      ``keep_stored`` (an update on the same card type), whatever else the
+      body says: other card filters changed, no ``card_filters`` at all, or
+      ``null``. So re-saving the portal never drops the preset.
+
+    Changing the view or card type of a portal that holds a preset is refused
+    before this runs (``guard_scope_change``).
 
     Pure: ``new_filters`` is not modified."""
     if may_set:
         return new_filters
     stored = stored_stakeholder_preset(stored_filters) if keep_stored else {}
+    sent = stored_stakeholder_preset(new_filters)
+    if sent and not _same_picks(sent, stored):
+        raise HTTPException(403, PRESET_LOCKED_MESSAGE)
     out = copy.deepcopy(new_filters) if isinstance(new_filters, dict) else {}
     cf = out.get("card_filters")
     if isinstance(cf, dict):
@@ -85,6 +123,41 @@ def guard_stakeholder_preset(
     if not isinstance(new_filters, dict) and not out:
         return new_filters
     return out
+
+
+def guard_scope_change(
+    stored_filters: object, *, may_set: bool, changes_view: bool, changes_type: bool
+) -> None:
+    """Refuse (403) a caller who may not see stakeholders on the portal's
+    STORED card type (``may_set``) a change of view or card type while the
+    portal holds a stakeholder preset: either drops every card filter, the
+    preset with them, so switching back would publish every card."""
+    if may_set or not (changes_view or changes_type):
+        return
+    if stored_stakeholder_preset(stored_filters):
+        raise HTTPException(403, PRESET_LOCKED_MESSAGE)
+
+
+def _visitor_filter_keys(card_config: object) -> list[object]:
+    listed = card_config.get("visitor_filters") if isinstance(card_config, dict) else None
+    return listed if isinstance(listed, list) else []
+
+
+def guard_visitor_stakeholder_filter(
+    new_card_config: object, stored_card_config: object, *, may_set: bool
+) -> None:
+    """Refuse (403) a caller who may not see stakeholders on the portal's type
+    (``may_set``) who INTRODUCES the stakeholder visitor filter
+    (``subscribers`` in ``card_config.visitor_filters``): it publishes the
+    names holding each role (``stakeholder_options``) and lets a visitor
+    filter by them. Keeping it as stored, or removing it, is allowed; on a
+    create ``stored_card_config`` is ``None``."""
+    if may_set:
+        return
+    if VISITOR_FILTER_KEY in _visitor_filter_keys(
+        new_card_config
+    ) and VISITOR_FILTER_KEY not in _visitor_filter_keys(stored_card_config):
+        raise HTTPException(403, VISITOR_FILTER_LOCKED_MESSAGE)
 
 
 # ---------------------------------------------------------------------------
@@ -130,25 +203,71 @@ async def filter_option_stakeholders(
 # ---------------------------------------------------------------------------
 
 
+async def _audit_role_labels(db: AsyncSession, type_key: str) -> dict[str, str]:
+    """``{role key: label}`` for ``type_key``: what ``roles_for_type`` gives
+    (its fallback roles included), then every definition row of the type,
+    archived ones too — a preset keeps naming a role after it is archived."""
+    labels = {
+        r["key"]: r.get("label") or r["key"]
+        for r in await roles_for_type(db, type_key)
+        if isinstance(r, dict) and isinstance(r.get("key"), str)
+    }
+    rows = await db.execute(
+        select(StakeholderRoleDefinition.key, StakeholderRoleDefinition.label).where(
+            StakeholderRoleDefinition.card_type_key == type_key
+        )
+    )
+    for key, label in rows.all():
+        labels[key] = label or key
+    return labels
+
+
+def _raw_preset_values(filters: object) -> list[str]:
+    """Every string a snapshot's stored preset names, as stored (not
+    canonicalised): the audit builder looks labels up by the stored value."""
+    cf = filters.get("card_filters") if isinstance(filters, dict) else None
+    picks = cf.get(PRESET_KEY) if isinstance(cf, dict) else None
+    if not isinstance(picks, dict):
+        return []
+    return [
+        v for vals in picks.values() if isinstance(vals, list) for v in vals if isinstance(v, str)
+    ]
+
+
 async def preset_audit_labels(
-    db: AsyncSession, type_keys: Iterable[str], filters: Iterable[object]
-) -> tuple[dict[str, str], dict[str, str]]:
-    """``(role label by role key, display name by user id)`` for every pick
-    the snapshots' stakeholder presets name. A user who no longer exists is
-    left out, so the audit builder falls back to the stored value."""
-    presets = [stored_stakeholder_preset(f) for f in filters]
-    if not any(presets):
-        return {}, {}
-    roles: dict[str, str] = {}
-    for type_key in sorted(set(type_keys)):
-        for role in await roles_for_type(db, type_key):
-            if isinstance(role.get("key"), str):
-                roles.setdefault(role["key"], role.get("label") or role["key"])
-    ids = portal_card_filters.uuids(v for p in presets for vals in p.values() for v in vals)
+    db: AsyncSession, snapshots: Iterable[tuple[object, object]]
+) -> tuple[list[dict[str, str]], dict[str, str]]:
+    """``(role labels per snapshot, display name by user id)`` for the
+    stakeholder presets of ``snapshots`` (``(card type key, filters)`` each).
+
+    Each snapshot's roles are labelled from ITS OWN card type
+    (``_audit_role_labels``, archived definitions included); ``{}`` for a
+    snapshot without a preset. A user is keyed by every spelling the
+    snapshots store (an id in upper case too) and by the canonical id; a
+    user who no longer exists is left out, so the audit builder falls back to
+    the stored value."""
+    pairs = list(snapshots)
+    by_type: dict[str, dict[str, str]] = {}
+    roles: list[dict[str, str]] = []
+    raw: list[str] = []
+    for type_key, filters in pairs:
+        if not stored_stakeholder_preset(filters) or not isinstance(type_key, str):
+            roles.append({})
+            continue
+        if type_key not in by_type:
+            by_type[type_key] = await _audit_role_labels(db, type_key)
+        roles.append(by_type[type_key])
+        raw.extend(_raw_preset_values(filters))
+    ids = portal_card_filters.uuids(raw)
     users: dict[str, str] = {}
     if ids:
         rows = await db.execute(select(User.id, User.display_name).where(User.id.in_(ids)))
-        users = {str(uid): name or str(uid) for uid, name in rows.all()}
+        names = {uid: name or str(uid) for uid, name in rows.all()}
+        for value in raw:
+            for uid in portal_card_filters.uuids([value]):
+                if uid in names:
+                    users[value] = names[uid]
+                    users[str(uid)] = names[uid]
     return roles, users
 
 
@@ -190,7 +309,8 @@ async def public_stakeholder_options(
     )
     out: dict[str, set[str]] = {}
     for role, name in rows.all():
-        if name:
+        # A name that reads as the "(empty)" sentinel would be taken for it.
+        if name and name != portal_card_filters.EMPTY_KEY:
             out.setdefault(role, set()).add(name)
     return {
         role: sorted(names, key=lambda n: (n.casefold(), n)) for role, names in sorted(out.items())
@@ -206,7 +326,11 @@ async def public_stakeholder_payload(
     filter (``subscribers`` in ``visitor_filters.shown``)."""
     if not visibility.shows_built_in("stakeholders"):
         return {}
-    roles = [public_role(r) for r in await roles_for_type(db, card_type) if r.get("key")]
+    roles = [
+        public_role(r)
+        for r in await roles_for_type(db, card_type)
+        if isinstance(r, dict) and r.get("key")
+    ]
     out: dict[str, Any] = {"stakeholder_roles": roles}
     if VISITOR_FILTER_KEY in visibility.visitor_filters.shown:
         out["stakeholder_options"] = await public_stakeholder_options(

@@ -537,9 +537,11 @@ describe("PortalViewer stakeholder filter (#1481)", () => {
     renderPortal();
     await screen.findByText("Customer Management");
     await user.click(screen.getByRole("button", { name: "tune" }));
-    // A role nobody holds on the published cards has no filter.
+    const owner = await screen.findByRole("combobox", { name: "Business Owner" });
+    // A role nobody holds on the published cards has no filter (read once the
+    // open panel has rendered its other role).
     expect(screen.queryByRole("combobox", { name: "Lead" })).toBeNull();
-    await user.click(await screen.findByRole("combobox", { name: "Business Owner" }));
+    await user.click(owner);
     await user.click(await screen.findByRole("option", { name: "Anna" }));
     await waitFor(() => {
       const last = paths().filter((p) => p.includes("/cards?")).at(-1)!;
@@ -550,12 +552,24 @@ describe("PortalViewer stakeholder filter (#1481)", () => {
 
   it("offers no stakeholder filter unless the admin ticked it", async () => {
     serve(SLUG, {
-      portal: ticked({ visitor_filters: { shown: ["tags"], allowed: ["tags", "subscribers"], can_add: true } }),
+      portal: ticked({
+        visitor_filters: { shown: ["subtype"], allowed: ["subtype", "subscribers"], can_add: true },
+        type_info: {
+          key: "BusinessCapability",
+          label: "Business Capability",
+          icon: "account_tree",
+          color: "#003399",
+          subtypes: [{ key: "core", label: "Core" }],
+          fields_schema: [],
+        },
+      } as Partial<PublicPortal>),
     });
     const user = userEvent.setup();
     renderPortal();
     await screen.findByText("Customer Management");
     await user.click(screen.getByRole("button", { name: "tune" }));
+    // The open panel has rendered the filter the admin did tick.
+    expect(await screen.findByRole("combobox", { name: "Subtype" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Business Owner" })).toBeNull();
   });
 

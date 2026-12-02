@@ -287,9 +287,10 @@ class _PortalAuditLabels:
     options: dict[str, str] = field(default_factory=dict)
     #: A picked tag's group id, by tag id.
     tag_groups: dict[str, str] = field(default_factory=dict)
-    #: The stakeholder preset: a role's label by role key, a person's display
-    #: name by user id — maps of their own (a role key can equal a field key).
-    stakeholder_roles: dict[str, str] = field(default_factory=dict)
+    #: The stakeholder preset: a role's label by role key, one map per
+    #: snapshot (each from its own card type), and a person's display name by
+    #: user id — maps of their own (a role key can equal a field key).
+    stakeholder_roles: list[dict[str, str]] = field(default_factory=list)
     users: dict[str, str] = field(default_factory=dict)
 
     def type_label(self, key: object) -> object:
@@ -460,7 +461,7 @@ async def _portal_audit_labels(db: AsyncSession, *snapshots: dict) -> _PortalAud
     if filter_values:
         await _card_filter_labels(db, labels, type_keys, filter_values)
     labels.stakeholder_roles, labels.users = await portal_stakeholders.preset_audit_labels(
-        db, type_keys, [s.get("filters") for s in snapshots]
+        db, [(s.get("card_type"), s.get("filters")) for s in snapshots]
     )
     tag_ids = _filter_tag_ids(*(s.get("filters") for s in snapshots))
     if tag_ids:
@@ -543,8 +544,9 @@ def _portal_audit_changes(
             facet_labels=labels.facets,
             option_labels=labels.options,
             tag_groups=labels.tag_groups,
-            stakeholder_role_labels=labels.stakeholder_roles,
+            stakeholder_role_labels=labels.stakeholder_roles[0],
             user_labels=labels.users,
+            new_stakeholder_role_labels=labels.stakeholder_roles[-1],
         ),
         *audit_changes.portal_card_config_items(
             before.get("card_config"),
@@ -583,13 +585,13 @@ async def create_portal(
     )
 
     # Only a caller who may see who is assigned to the type sets a
-    # stakeholder preset; anyone else's is stripped.
+    # stakeholder preset or offers visitors the stakeholder filter; anyone
+    # else sending one is refused (403).
+    may_set = await _may_set_stakeholder_preset(db, user, card_type)
     filters = portal_stakeholders.guard_stakeholder_preset(
-        body.filters,
-        None,
-        may_set=await _may_set_stakeholder_preset(db, user, card_type),
-        keep_stored=False,
+        body.filters, None, may_set=may_set, keep_stored=False
     )
+    portal_stakeholders.guard_visitor_stakeholder_filter(body.card_config, None, may_set=may_set)
     portal = WebPortal(
         name=body.name,
         slug=body.slug,
@@ -721,6 +723,16 @@ async def update_portal(
         if card_type is not None:
             updates["card_type"] = card_type
 
+    # A caller who may not see who is assigned to the stored type cannot
+    # change the view or card type of a portal holding a stakeholder preset:
+    # either drops the preset (``guard_scope_change``).
+    portal_stakeholders.guard_scope_change(
+        portal.filters,
+        may_set=await _may_set_stakeholder_preset(db, user, portal.card_type),
+        changes_view="view" in updates and updates["view"] != (portal.view or "cards"),
+        changes_type="card_type" in updates and updates["card_type"] != portal.card_type,
+    )
+
     if "filters" in updates or "view" in updates or "card_type" in updates:
         eff_view = updates.get("view", portal.view) or "cards"
         filters = updates.get("filters", portal.filters)
@@ -729,7 +741,8 @@ async def update_portal(
             # Card filters name the old type's fields, relations and options.
             filters = {k: v for k, v in filters.items() if k != "card_filters"}
         # The stakeholder preset is kept as stored for a caller who may not
-        # see who is assigned to the type (``guard_stakeholder_preset``).
+        # see who is assigned to the type, and a different one they send is
+        # refused (``guard_stakeholder_preset``).
         filters = portal_stakeholders.guard_stakeholder_preset(
             filters,
             portal.filters,
@@ -739,6 +752,15 @@ async def update_portal(
         updates["filters"] = _normalise_filters(filters, eff_view)
         if "filters" not in body.model_fields_set and updates["filters"] == portal.filters:
             del updates["filters"]
+
+    if "card_config" in updates:
+        portal_stakeholders.guard_visitor_stakeholder_filter(
+            updates["card_config"],
+            portal.card_config,
+            may_set=await _may_set_stakeholder_preset(
+                db, user, updates.get("card_type", portal.card_type)
+            ),
+        )
 
     if "card_config" in updates or "view" in updates:
         eff_view = updates.get("view", portal.view) or "cards"

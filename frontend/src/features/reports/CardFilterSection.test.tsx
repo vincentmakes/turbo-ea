@@ -158,8 +158,44 @@ describe("CardFilterSection", () => {
       renderSection({ value, stakeholderFacets: ["a", "b", "c", "d"].map(role) });
       expect(facet("d role")).toBeInTheDocument();
       expect(screen.queryByText("2 more")).not.toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
       const header = screen.getByRole("button", { name: /Application Filters/ });
       expect(within(header).getByText("1")).toBeInTheDocument();
+    });
+
+    it("keeps the rest folded when the pick is on a visible role", () => {
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { a: ["a-u1"] } };
+      renderSection({ value, stakeholderFacets: ["a", "b", "c", "d"].map(role) });
+      expect(facet("a role")).toBeInTheDocument();
+      expect(facet("c role")).not.toBeInTheDocument();
+      expect(screen.getByText("2 more")).toBeInTheDocument();
+    });
+
+    it("offers no Less chip while a folded role holds a pick", () => {
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { c: ["c-u1"] } };
+      renderSection({ value, stakeholderFacets: ["a", "b", "c"].map(role) });
+      expect(facet("c role")).toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+      expect(screen.queryByText("1 more")).not.toBeInTheDocument();
+    });
+
+    it("folds a third role behind a More chip, and shows Less once unfolded", () => {
+      renderSection({ stakeholderFacets: ["a", "b", "c"].map(role) });
+      expect(facet("b role")).toBeInTheDocument();
+      expect(facet("c role")).not.toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText("1 more"));
+      expect(facet("c role")).toBeInTheDocument();
+      expect(screen.queryByText("1 more")).not.toBeInTheDocument();
+      expect(screen.getByText("Less")).toBeInTheDocument();
+    });
+
+    it("renders no More or Less chip with exactly two roles", () => {
+      renderSection({ stakeholderFacets: ["a", "b"].map(role) });
+      expect(facet("a role")).toBeInTheDocument();
+      expect(facet("b role")).toBeInTheDocument();
+      expect(screen.queryByText(/^\d+ more$/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
     });
 
     it("does not count a stakeholder pick without facets", () => {
@@ -187,6 +223,19 @@ describe("CardFilterSection", () => {
   it("hides Clear all when nothing narrows the cards", () => {
     renderSection({ value: { ...EMPTY_CARD_FILTERS, includeDescendants: true } });
     expect(screen.queryByText("Clear all")).not.toBeInTheDocument();
+  });
+
+  it("adds picks no row shows to the count, and Clear all stays with what the rows show", () => {
+    renderSection({ unshownCount: 2 });
+    const header = screen.getByRole("button", { name: /Application Filters/ });
+    expect(within(header).getByText("2")).toBeInTheDocument();
+    expect(screen.queryByText("Clear all")).not.toBeInTheDocument();
+  });
+
+  it("renders a notice above the rows, even while they cannot apply", () => {
+    renderSection({ notice: <p>A notice</p>, disabledReason: "Loading" });
+    expect(screen.getByText("A notice")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 
   it("explains instead of offering rows when the filters cannot apply", () => {

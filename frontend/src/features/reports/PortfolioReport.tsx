@@ -1470,11 +1470,14 @@ export default function PortfolioReport({
     });
   }, []);
 
-  // Report filters the "View in inventory" deep-link carries over. Relation
-  // filters are translated member-id → name (the inventory's relation filter
-  // is name-based); relation-subtype filters, text / number / date conditions
-  // (`attrConditions`) and the timeline date have no inventory equivalent and
-  // are deliberately dropped.
+  // Report filters the "View in inventory" deep-link carries over: the search,
+  // subtypes, select-field picks, related cards, tags and the stakeholder
+  // picks on the roles the payload carried. Relation filters are translated
+  // member-id → name (the inventory's relation filter is name-based).
+  // Relation-subtype filters, text / number / date conditions
+  // (`attrConditions`), a stakeholder pick on a role the payload did not
+  // carry and the timeline date have no inventory equivalent here and are
+  // deliberately dropped.
   const carriedLinkFilters = useMemo<InventorySliceFilters>(() => {
     const relations: Record<string, string[]> = {};
     if (data) {

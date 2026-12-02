@@ -55,14 +55,29 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 /**
+ * The list a role-keyed record holds for `role`, or `[]` — read as an OWN
+ * property only. A role key is admin data and may be an `Object.prototype`
+ * member (`constructor`, `toString`, `valueOf` all fit the key pattern), so a
+ * plain `record[role]` would hand back a function for a role nobody picked.
+ */
+export function roleList(
+  record: Readonly<Record<string, readonly string[]>> | null | undefined,
+  role: string,
+): readonly string[] {
+  return record && Object.prototype.hasOwnProperty.call(record, role) ? record[role] : [];
+}
+
+/**
  * Stored or linked input as a filter: non-object input is `{}`, non-string
- * values are dropped, and a role left with no pick is dropped.
+ * values are dropped, and a role left with no pick is dropped. A `__proto__`
+ * entry (an own key after `JSON.parse`) is no role — no role key can start
+ * with `_` — and assigning it would re-parent the result, so it is dropped.
  */
 export function sanitizeStakeholderFilters(input: unknown): StakeholderFilters {
   if (!isRecord(input)) return {};
   const out: StakeholderFilters = {};
   for (const [role, vals] of Object.entries(input)) {
-    if (!Array.isArray(vals)) continue;
+    if (role === "__proto__" || !Array.isArray(vals)) continue;
     const ids = vals.filter((x): x is string => typeof x === "string");
     if (ids.length > 0) out[role] = ids;
   }
@@ -98,7 +113,7 @@ export function matchesStakeholderFilters(
   applicable: ReadonlySet<string> | null | undefined,
 ): boolean {
   for (const [role, ids] of appliedStakeholderFilters(picks, applicable)) {
-    const held = holders?.[role] ?? [];
+    const held = roleList(holders, role);
     if (held.length === 0 && ids.includes(STAKEHOLDER_EMPTY_KEY)) continue;
     if (held.some((id) => ids.includes(id))) continue;
     return false;
@@ -144,16 +159,32 @@ export function buildStakeholderFacets(input: {
   return roles.map((role) => {
     const holders = new Set<string>();
     for (const item of items) {
-      for (const id of item.stakeholders?.[role.key] ?? []) holders.add(id);
+      for (const id of roleList(item.stakeholders, role.key)) holders.add(id);
     }
     const options = [...holders]
       .filter((id) => names.has(id))
       .map((id) => ({ key: id, label: names.get(id) as string }))
       .sort(byLabel);
     const offered = new Set(options.map((o) => o.key));
-    const stale = (picks?.[role.key] ?? [])
+    const stale = roleList(picks, role.key)
       .filter((id) => id !== STAKEHOLDER_EMPTY_KEY && !offered.has(id))
       .map((id) => ({ key: id, label: names.get(id) ?? noLongerAssigned }));
     return { roleKey: role.key, role, options: [...options, ...stale] };
   });
+}
+
+/**
+ * The picks of `picks` for roles no facet offers (a role archived since, or
+ * every role for a reader the payload carried no roles for): picks a filter
+ * block cannot show, though they may still apply elsewhere (a portal preset
+ * is applied by the server literally).
+ */
+export function unshownStakeholderPicks(
+  picks: StakeholderFilters,
+  facets: readonly { roleKey: string }[],
+): StakeholderFilters {
+  const shown = new Set(facets.map((f) => f.roleKey));
+  return Object.fromEntries(
+    Object.entries(picks).filter(([role, ids]) => ids.length > 0 && !shown.has(role)),
+  );
 }

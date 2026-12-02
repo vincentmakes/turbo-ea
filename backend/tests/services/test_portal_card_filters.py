@@ -655,6 +655,19 @@ class TestNormalise:
         assert normalise_card_filters(raw)["stakeholderFilters"] == {"owner": ["u1", EMPTY_KEY]}
         assert normalise_card_filters({"stakeholderFilters": "x"})["stakeholderFilters"] == {}
 
+    def test_canonicalises_stakeholder_user_ids(self):
+        """A UUID in any case or format is stored canonical, each once; the
+        sentinel and a value that is not a UUID are kept as they are."""
+        uid = uuid.uuid4()
+        raw = {
+            "stakeholderFilters": {
+                "owner": [str(uid).upper(), uid.hex, str(uid), EMPTY_KEY, "Not-A-Uuid"],
+            }
+        }
+        assert normalise_card_filters(raw)["stakeholderFilters"] == {
+            "owner": [str(uid), EMPTY_KEY, "Not-A-Uuid"]
+        }
+
     def test_include_descendants_must_be_true_itself(self):
         assert normalise_card_filters({"includeDescendants": True})["includeDescendants"] is True
 
@@ -1232,8 +1245,21 @@ class TestStakeholderPreset:
 
     async def test_a_malformed_id_is_ignored(self, db, holders):
         assert await _names(db, _sh({"owner": ["nope", holders.anna]})) == {"Alpha"}
-        # Nothing usable left: the role narrows nothing, as a relation pick.
-        assert await _names(db, _sh({"owner": ["nope"]})) == ALL
+
+    async def test_a_role_with_only_unusable_picks_keeps_no_card(self, db, holders):
+        """Fail closed, as ``matchesStakeholderFilters``: picks that name
+        nobody match no card — never every card."""
+        assert await _names(db, _sh({"owner": ["nope"]})) == set()
+        assert await _names(db, _sh({"owner": ["nope"], "sponsor": [EMPTY_KEY]})) == set()
+
+    async def test_unusable_picks_never_fall_back_to_the_legacy_keys(self, db, holders):
+        """The card filters are active, so the legacy ``subtypes`` are not
+        read — and the unusable pick must not publish every card instead."""
+        filters = {"subtypes": ["micro"], "card_filters": {"stakeholderFilters": {"owner": ["x"]}}}
+        assert await _names(db, filters) == set()
+
+    async def test_an_id_in_another_spelling_matches(self, db, holders):
+        assert await _names(db, _sh({"owner": [holders.anna.upper()]})) == {"Alpha"}
 
     async def test_a_role_with_no_active_definition_still_narrows(self, db, holders):
         """Applied literally: archiving a role must never widen a published
@@ -1255,7 +1281,9 @@ class TestStakeholderPreset:
 
     def test_conditions_per_role(self):
         assert pcf.stakeholder_role_conditions({}) == []
-        assert pcf.stakeholder_role_conditions({"owner": [], "x": ["nope"]}) == []
+        assert pcf.stakeholder_role_conditions({"owner": []}) == []
+        [only] = pcf.stakeholder_role_conditions({"owner": [], "x": ["nope"]})
+        assert str(only) == "false"
         assert len(pcf.stakeholder_role_conditions({"a": [EMPTY_KEY], "b": [EMPTY_KEY]})) == 2
 
 

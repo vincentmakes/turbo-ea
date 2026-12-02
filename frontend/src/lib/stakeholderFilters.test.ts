@@ -9,6 +9,7 @@ import {
   matchesStakeholderFilters,
   sanitizeStakeholderFilters,
   stakeholderRoleKeys,
+  unshownStakeholderPicks,
 } from "./stakeholderFilters";
 
 const E = STAKEHOLDER_EMPTY_KEY;
@@ -90,6 +91,10 @@ describe("sanitizeStakeholderFilters", () => {
     for (const bad of [undefined, null, "x", 3, ["a"], true]) {
       expect(sanitizeStakeholderFilters(bad)).toEqual({});
     }
+  });
+
+  it("is empty for an array of lists, which would otherwise read as roles 0, 1, …", () => {
+    expect(sanitizeStakeholderFilters([["u1"], ["u2"]])).toEqual({});
   });
 });
 
@@ -180,6 +185,16 @@ describe("buildStakeholderFacets", () => {
     expect(facets[0].options.map((o) => o.key)).toEqual(["u2", "u1"]);
   });
 
+  it("does not offer a holder the people list does not name", () => {
+    const facets = buildStakeholderFacets({
+      roles: [roles[0]],
+      people,
+      items: [{ stakeholders: { sponsor: ["u2", "u-unknown"] } }],
+      noLongerAssigned: "gone",
+    });
+    expect(facets[0].options).toEqual([{ key: "u2", label: "Anna" }]);
+  });
+
   it("offers a role nobody holds with no people", () => {
     expect(
       buildStakeholderFacets({
@@ -189,5 +204,14 @@ describe("buildStakeholderFacets", () => {
         noLongerAssigned: "gone",
       }),
     ).toEqual([{ roleKey: "x", role: { key: "x", label: "X" }, options: [] }]);
+  });
+});
+
+describe("unshownStakeholderPicks", () => {
+  it("keeps the picks of roles no facet offers, empty lists left out", () => {
+    const picks = { sponsor: ["a"], gone: ["b", E], none: [] };
+    expect(unshownStakeholderPicks(picks, [{ roleKey: "sponsor" }])).toEqual({ gone: ["b", E] });
+    expect(unshownStakeholderPicks(picks, [])).toEqual({ sponsor: ["a"], gone: ["b", E] });
+    expect(unshownStakeholderPicks({}, [])).toEqual({});
   });
 });

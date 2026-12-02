@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import { useRef } from "react";
 import { AgGridReact } from "ag-grid-react";
-import type { GridApi } from "ag-grid-community";
+import type { ColDef, GridApi } from "ag-grid-community";
 import { useDragFill } from "./useDragFill";
 import type { FillOutcome, FillRequest, UseDragFillOptions } from "./useDragFill";
 import { FILL_HANDLE_CLASS, FILL_PREVIEW_CLASS } from "./dragFill";
@@ -36,7 +36,21 @@ const wrapperPointerDown = vi.fn();
 
 type Options = Omit<UseDragFillOptions<Row>, "containerRef">;
 
-function TestGrid({ options, rows = ROWS }: { options: Options; rows?: Row[] }) {
+const COLUMNS: ColDef<Row>[] = [
+  { field: "name", editable: true },
+  { field: "value", editable: true },
+  { field: "locked", editable: false },
+];
+
+function TestGrid({
+  options,
+  rows = ROWS,
+  columnDefs = COLUMNS,
+}: {
+  options: Options;
+  rows?: Row[];
+  columnDefs?: ColDef<Row>[];
+}) {
   const gridRef = useRef<AgGridReact<Row>>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const dragFill = useDragFill<Row>(gridRef, { ...options, containerRef });
@@ -58,11 +72,7 @@ function TestGrid({ options, rows = ROWS }: { options: Options; rows?: Row[] }) 
           onGridReady={(e) => {
             gridApi = e.api;
           }}
-          columnDefs={[
-            { field: "name", editable: true },
-            { field: "value", editable: true },
-            { field: "locked", editable: false },
-          ]}
+          columnDefs={columnDefs}
           defaultColDef={{ sortable: true, resizable: true }}
           {...dragFill.gridProps}
         />
@@ -73,9 +83,15 @@ function TestGrid({ options, rows = ROWS }: { options: Options; rows?: Row[] }) 
   );
 }
 
-async function renderGrid(options: Partial<Options> = {}, rows?: Row[]) {
+async function renderGrid(
+  options: Partial<Options> = {},
+  rows?: Row[],
+  columnDefs?: ColDef<Row>[],
+) {
   const onFill = options.onFill ?? vi.fn(async () => ({ succeeded: 0, failures: [] }));
-  const utils = render(<TestGrid options={{ onFill, ...options }} rows={rows} />);
+  const utils = render(
+    <TestGrid options={{ onFill, ...options }} rows={rows} columnDefs={columnDefs} />,
+  );
   await waitFor(() => {
     expect(utils.container.querySelector('.ag-cell[col-id="value"]')).not.toBeNull();
   });
@@ -310,6 +326,57 @@ describe("drag", () => {
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 10, clientY: 100 });
     });
     expect(screen.getByText(/Copy this value into 2 rows/)).toBeTruthy();
+  });
+
+  it("leaves out a row whose cell a callable `editable` refuses", async () => {
+    // A per-row predicate (the inventory's union stakeholder column: a card
+    // whose type lacks the role) — the refused row is never tinted, counted
+    // or handed to onFill.
+    const columnDefs: ColDef<Row>[] = [
+      { field: "name", editable: true },
+      { field: "value", editable: (p) => p.data?.id !== "c" },
+    ];
+    let seen: FillRequest<Row> | null = null;
+    const onFill = vi.fn(async (request: FillRequest<Row>): Promise<FillOutcome> => {
+      seen = request;
+      return { succeeded: request.targets.length, failures: [] };
+    });
+    const { container } = await renderGrid({ onFill }, undefined, columnDefs);
+    await focusCell(0, "value");
+    const handle = handleOf();
+    await act(async () => {
+      fireEvent.pointerDown(handle, { pointerId: 1, clientX: 10, clientY: 10 });
+    });
+    pointAtRow(container, 3);
+    await act(async () => {
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 100 });
+    });
+    expect(previewedCells(container).sort()).toEqual(["1:value", "3:value"]);
+    await act(async () => {
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 10, clientY: 100 });
+    });
+    expect(screen.getByText(/Copy this value into 2 rows/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(fillButton(2));
+    });
+    const request = seen as unknown as FillRequest<Row>;
+    expect(request.targets.map((target) => target.rowId)).toEqual(["b", "d"]);
+  });
+
+  it("keeps every row on a column with a boolean `editable`", async () => {
+    let seen: FillRequest<Row> | null = null;
+    const onFill = vi.fn(async (request: FillRequest<Row>): Promise<FillOutcome> => {
+      seen = request;
+      return { succeeded: request.targets.length, failures: [] };
+    });
+    const { container } = await renderGrid({ onFill });
+    await focusCell(0, "name");
+    await dragTo(container, 4);
+    await act(async () => {
+      fireEvent.click(fillButton(4));
+    });
+    const request = seen as unknown as FillRequest<Row>;
+    expect(request.targets.map((target) => target.rowId)).toEqual(["b", "c", "d", "e"]);
   });
 
   it("holds the last row when the pointer leaves the grid", async () => {

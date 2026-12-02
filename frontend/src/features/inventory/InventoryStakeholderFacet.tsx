@@ -1,14 +1,20 @@
 /**
  * The Inventory sidebar's Stakeholders facet (discussion #1481): one
  * multi-select per stakeholder role, offering the people who hold that role on
- * the cards currently loaded, plus "(empty)" (nobody holds the role).
+ * the loaded cards of the selected types, plus "(empty)" (nobody holds it).
  *
  * Controlled: the sidebar owns the filter state and passes the facets the page
  * built (`buildStakeholderFacets`) — one per role offered in the current type
  * selection. Modelled on the Tags facet.
+ *
+ * Every stored pick has a visible, removable control. A pick on a role the
+ * selection does not offer (the roles failed to load, or none of the types in
+ * play defines the role) filters nothing, so it is listed as "not applied"
+ * with a delete; when the roles request failed the section also says so.
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
@@ -28,9 +34,14 @@ import { searchRank } from "@/lib/searchRank";
 import { rankFacetOptions } from "./stakeholderColumns";
 import {
   STAKEHOLDER_EMPTY_KEY,
+  roleList,
   type StakeholderFacet,
   type StakeholderFilters,
 } from "@/lib/stakeholderFilters";
+import type { StakeholderRoleOption } from "@/types";
+
+/** Where the roles behind the facet stand. */
+export type StakeholderRolesState = "loading" | "failed" | "ready";
 
 export default function InventoryStakeholderFacet({
   facets,
@@ -40,6 +51,8 @@ export default function InventoryStakeholderFacet({
   count,
   expanded,
   onToggle,
+  rolesState = "ready",
+  knownRoles = [],
 }: {
   facets: StakeholderFacet[];
   value: StakeholderFilters;
@@ -48,17 +61,29 @@ export default function InventoryStakeholderFacet({
   count: number;
   expanded: boolean;
   onToggle: () => void;
+  rolesState?: StakeholderRolesState;
+  /** Roles known on any card type: labels for a picked role not offered. */
+  knownRoles?: StakeholderRoleOption[];
 }) {
   const { t, i18n } = useTranslation(["inventory", "common"]);
   const typeLabel = useTypeLabel();
   const [search, setSearch] = useState<Record<string, string>>({});
-  if (facets.length === 0) return null;
+  const offered = new Set(facets.map((f) => f.roleKey));
+  // Picked roles no facet offers: kept, listed as not applied, removable.
+  const unoffered = Object.entries(value)
+    .filter(([roleKey, ids]) => ids.length > 0 && !offered.has(roleKey))
+    .map(([roleKey]) => roleKey);
+  if (facets.length === 0 && unoffered.length === 0) return null;
 
   const setRole = (roleKey: string, picks: string[]) => {
     const next = { ...value };
     if (picks.length === 0) delete next[roleKey];
     else next[roleKey] = picks;
     onChange(next);
+  };
+  const unofferedLabel = (roleKey: string) => {
+    const known = knownRoles.find((r) => r.key === roleKey);
+    return known ? typeLabel(known) : t("filter.stakeholderUnknownRole", { key: roleKey });
   };
 
   const emptyLabel = t("filter.emptyValue");
@@ -72,13 +97,41 @@ export default function InventoryStakeholderFacet({
         onClear={onClear}
         count={count}
       />
+      {rolesState === "failed" && unoffered.length > 0 && (
+        <Alert severity="warning" sx={{ mb: 1, mx: 0.5, py: 0, fontSize: 13 }}>
+          {t("filter.stakeholderRolesFailed")}
+        </Alert>
+      )}
       <Collapse in={expanded}>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, mb: 2, px: 0.5 }}>
+          {rolesState !== "loading" && unoffered.length > 0 && (
+            <Box
+              data-testid="stakeholder-picks-not-applied"
+              sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
+            >
+              {unoffered.map((roleKey) => (
+                <Chip
+                  key={roleKey}
+                  size="small"
+                  variant="outlined"
+                  color="warning"
+                  icon={<MaterialSymbol icon="filter_alt_off" size={14} />}
+                  label={t("filter.stakeholderPickNotApplied", { role: unofferedLabel(roleKey) })}
+                  title={t("filter.stakeholderPickNotAppliedHint")}
+                  onDelete={() => setRole(roleKey, [])}
+                />
+              ))}
+            </Box>
+          )}
           {facets.map((facet) => {
             const roleLabel = typeLabel(facet.role);
-            const picked = value[facet.roleKey] ?? [];
+            const picked = [...roleList(value, facet.roleKey)];
             const labelOf = new Map(facet.options.map((o) => [o.key, o.label]));
-            const term = search[facet.roleKey] ?? "";
+            // Own entries only: a role keyed `constructor` must not read
+            // `Object.prototype.constructor` as its search text.
+            const term = Object.prototype.hasOwnProperty.call(search, facet.roleKey)
+              ? search[facet.roleKey]
+              : "";
             const shown = rankFacetOptions(facet.options, term, i18n.language);
             const showEmpty = !term.trim() || searchRank(emptyLabel, term) >= 0;
             return (

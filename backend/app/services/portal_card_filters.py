@@ -307,7 +307,26 @@ def normalise_card_filters(raw: object) -> dict[str, Any] | None:
         "relSubtypeFilters": _string_lists(raw.get("relSubtypeFilters")),
         "tagFilterIds": _strings(raw.get("tagFilterIds")),
         "includeDescendants": raw.get("includeDescendants") is True,
-        "stakeholderFilters": _string_lists(raw.get("stakeholderFilters")),
+        "stakeholderFilters": _stakeholder_picks(raw.get("stakeholderFilters")),
+    }
+
+
+def _canonical_user_id(value: str) -> str:
+    """A user id in its canonical form (``str(uuid.UUID(value))``, so an id
+    in upper case or without hyphens reads as the same id); a value that is
+    not a UUID — the ``"__empty__"`` sentinel included — as it is."""
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return value
+
+
+def _stakeholder_picks(value: object) -> dict[str, list[str]]:
+    """``_string_lists`` with every user id canonical and each pick once, in
+    the order given."""
+    return {
+        role: list(dict.fromkeys(_canonical_user_id(v) for v in vals))
+        for role, vals in _string_lists(value).items()
     }
 
 
@@ -558,21 +577,25 @@ def stakeholder_role_conditions(
     """The admin preset's Stakeholders row (``matchesStakeholderFilters`` in
     ``lib/stakeholderFilters.ts``): per role, a card where one of the picked
     users holds it, or — for ``"__empty__"`` — where nobody does (OR within a
-    role); one condition per role (AND across roles). Malformed user ids are
-    ignored; a role left with no usable pick narrows nothing.
+    role); one condition per role (AND across roles). Malformed user ids
+    match nobody: a role whose every pick is unusable matches no card
+    (``false()``, as ``matchesStakeholderFilters`` does), never every card —
+    the preset fails closed. A role with no pick at all adds nothing.
 
     Not ``card_flags.stakeholder_condition``, which is a health flag."""
     out: list[ColumnElement[bool]] = []
     for role, values in sorted(picks.items()):
-        real, want_empty = _split(values)
+        vals = list(values)
+        if not vals:
+            continue
+        real, want_empty = _split(vals)
         users = uuids(real)
         clauses: list[ColumnElement[bool]] = []
         if users:
             clauses.append(_holds_role(role, Stakeholder.user_id.in_(users)))
         if want_empty:
             clauses.append(_nobody_holds_role(role))
-        if clauses:
-            out.append(or_(*clauses))
+        out.append(or_(*clauses) if clauses else false())
     return out
 
 

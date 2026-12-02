@@ -298,10 +298,11 @@ export function useDragFill<TData = unknown>(
       const suppress = optionsRef.current.suppressForRow;
       const api = apiRef.current;
       for (const index of indices) {
-        // A group header inside the span is skipped visually as well as in the
-        // write, so the outline and the confirmed count tell the same story.
-        const data = api?.getDisplayedRowAtIndex?.(index)?.data;
-        if (data && suppress?.(data)) continue;
+        // A group header inside the span — or a row whose cell in this column
+        // is not editable — is skipped visually as well as in the write, so
+        // the outline and the confirmed count tell the same story.
+        const node = api?.getDisplayedRowAtIndex?.(index);
+        if (api && node && isSkippedTarget(api, node, colId, suppress)) continue;
         findCellElement(container, index, colId)?.classList.add(FILL_PREVIEW_CLASS);
       }
 
@@ -367,7 +368,7 @@ export function useDragFill<TData = unknown>(
       const rowCount = api.getDisplayedRowCount?.() ?? 0;
       const indices = fillRowIndices(drag.anchorIndex, drag.toIndex, rowCount);
       paintPreview(drag.anchorIndex, indices, drag.colId);
-      setDragCount(countTargets(api, indices, optionsRef.current.suppressForRow));
+      setDragCount(countTargets(api, indices, drag.colId, optionsRef.current.suppressForRow));
     },
     [paintPreview],
   );
@@ -431,7 +432,10 @@ export function useDragFill<TData = unknown>(
       for (const index of indices) {
         const node = api.getDisplayedRowAtIndex?.(index);
         if (!node?.data) continue;
-        if (suppress?.(node.data)) continue;
+        // A row whose cell the column refuses (a callable `editable` that is
+        // false for it — say a stakeholder role its card type lacks) is never
+        // a target: writing it would be refused, or worse, land.
+        if (isSkippedTarget(api, node, drag.colId, suppress)) continue;
         targets.push({ rowId: rowIdOf(node, index), data: node.data });
       }
       if (targets.length === 0) return;
@@ -559,7 +563,7 @@ export function useDragFill<TData = unknown>(
         dragRef.current = current;
         const indices = fillRowIndices(anchorIndex, current.toIndex, rowCount);
         paintPreview(anchorIndex, indices, current.colId);
-        setDragCount(countTargets(api, indices, optionsRef.current.suppressForRow));
+        setDragCount(countTargets(api, indices, current.colId, optionsRef.current.suppressForRow));
         return;
       }
       if (event.key === "Enter" || event.key === " ") {
@@ -811,17 +815,33 @@ export function useDragFill<TData = unknown>(
   return { gridProps, sx: dragFillSx, overlay, dialog };
 }
 
-/** Rows in the range that will actually be written (group headers excluded). */
+/**
+ * Whether a row in the span is left out of the fill: a suppressed row (a group
+ * header), or one whose cell in `colId` is not editable. A column with a
+ * boolean `editable: true` keeps every row; only a per-row predicate can skip.
+ */
+function isSkippedTarget<TData>(
+  api: GridApi<TData>,
+  node: IRowNode<TData>,
+  colId: string,
+  suppressForRow?: (data: TData) => boolean,
+): boolean {
+  if (node.data && suppressForRow?.(node.data)) return true;
+  return !!node.data && !isCellEditableAt(api, colId, node);
+}
+
+/** Rows in the range that will actually be written (group headers and
+ *  non-editable cells excluded). */
 function countTargets<TData>(
   api: GridApi<TData>,
   indices: number[],
+  colId: string,
   suppressForRow?: (data: TData) => boolean,
 ): number {
-  if (!suppressForRow) return indices.length;
   let count = 0;
   for (const index of indices) {
-    const data = api.getDisplayedRowAtIndex?.(index)?.data;
-    if (data && suppressForRow(data)) continue;
+    const node = api.getDisplayedRowAtIndex?.(index);
+    if (node && isSkippedTarget(api, node, colId, suppressForRow)) continue;
     count++;
   }
   return count;
