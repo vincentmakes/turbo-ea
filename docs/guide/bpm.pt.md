@@ -70,6 +70,7 @@ Elementos BPMN podem ser **vinculados a cards de EA**. Por exemplo, vincule uma 
 - O vínculo é guardado no passo e cria uma relação entre o processo e o card, visível tanto no fluxo de processo quanto na aba Relações do card
 - A coluna **Processo de negócio** vincula um passo ao processo para o qual ele transita — veja abaixo
 - Os mesmos cinco vínculos estão disponíveis **no editor** enquanto um rascunho está aberto: um grupo **Cards associados** no painel de propriedades e uma entrada **Associar cards** no menu de contexto que abre a lista
+- Pools e raias podem ser vinculados a cards de Organização, que as etapas dentro deles herdam — veja [Pools e raias](#pools-and-lanes) abaixo
 - No próprio diagrama, um passo associado exibe **um pequeno ponto por tipo de ficha associada** sob o seu nome, na cor desse tipo de ficha, tanto no editor como no visualizador só de leitura. Os nomes ficam fora da tela: clique no passo para os ver, ou passe o rato sobre um ponto
 
 ### Vincular um passo a um processo
@@ -100,7 +101,27 @@ Os fluxos de mensagens do diagrama publicado são listados abaixo da tabela de e
 
 ### Vincular Organizações
 
-A coluna *Organização* da tabela de etapas vincula as etapas a cards de Organização, ao lado de Aplicação / Objeto de Dados / Componente de TI. Diferentemente desses vínculos de valor único, uma etapa pode ser vinculada a **várias** organizações — escolha-as uma a uma e remova-as individualmente. Os vínculos de etapas são apenas informativos — documentam quais organizações participam de uma etapa sem criar nenhuma relação entre os cards; as relações Processo de Negócio ↔ Organização são gerenciadas separadamente na aba Relações do card. Os nomes das raias continuam sendo texto livre do diagrama e não estão conectados a cards de Organização. A **Matriz Processo × Organização** nos Relatórios de BPM agrega esses vínculos em todos os processos.
+A coluna *Organização* da tabela de etapas vincula as etapas a cards de Organização, ao lado de Aplicação / Objeto de Dados / Componente de TI. Diferentemente desses vínculos de valor único, uma etapa pode ser vinculada a **várias** organizações — escolha-as uma a uma e remova-as individualmente. Os vínculos de etapas são apenas informativos — documentam quais organizações participam de uma etapa sem criar nenhuma relação entre os cards; as relações Processo de Negócio ↔ Organização são gerenciadas separadamente na aba Relações do card. A **Matriz Processo × Organização** nos Relatórios de BPM agrega esses vínculos em todos os processos.
+
+#### Pools e raias { #pools-and-lanes }
+
+Um **pool** ou uma **raia** normalmente representa uma parte, um departamento ou uma equipe, por isso também pode ser vinculado a cards de Organização — e cada etapa desenhada dentro dele passa a contar como executada por elas, sem vincular cada etapa uma a uma:
+
+- **No editor**, enquanto um rascunho está aberto: selecione o pool ou a raia e use o grupo **Cards associados** no painel de propriedades ou a entrada **Associar cards** no menu de contexto. Um pool ou uma raia oferece apenas o vínculo com Organizações.
+- **Na tabela Pools e raias**, exibida acima da tabela de etapas — tanto no fluxo publicado quanto na vista **Pré-vincular Elementos** de um rascunho. Cada pool e cada raia é uma linha com o seu nome, o seu tipo e uma célula *Organização* que funciona como a das etapas.
+
+Cada etapa **herda** as organizações do contentor vinculado mais próximo — primeiro a sua própria raia, depois a raia que a envolve e depois o pool — além das organizações vinculadas à própria etapa. As organizações herdadas aparecem na célula *Organização* da etapa, nos detalhes da etapa do visualizador e no navegador de processos como **chips tracejados**; passe o cursor sobre um para ver de que pool ou raia vem. Ali são somente leitura: altere-as no pool ou na raia. Uma organização vinculada à própria etapa é mostrada uma só vez, como da etapa — nunca uma segunda vez como herdada.
+
+A herança segue o diagrama. Mova uma etapa para outra raia e, depois de salvar o rascunho, ela herda em vez disso as organizações dessa raia; o fluxo publicado acompanha quando o rascunho é aprovado. Uma etapa dentro de um subprocesso herda da raia em que o subprocesso se encontra, e o mesmo vale para uma raia desenhada dentro do subprocesso quando não tem organizações próprias.
+
+Bom saber:
+
+- O vínculo pertence ao próprio pool ou à própria raia, não ao seu nome: renomear uma raia mantém as suas organizações, mas excluir uma raia e desenhar uma nova começa sem nenhuma. O nome exibido é sempre o do diagrama.
+- Como os vínculos de etapas, o vínculo de um pool ou de uma raia é apenas informativo — nenhuma relação é criada entre os cards.
+- No diagrama, um pool ou uma raia vinculado mostra o seu ponto de vínculo no canto da faixa de cabeçalho, a tira que leva o seu nome.
+- A **Matriz Processo × Organização** conta uma etapa com nome sob as suas próprias organizações e sob as herdadas; as entradas herdadas são marcadas no detalhamento de etapas por processo.
+- O vínculo é mantido no Turbo EA, não no arquivo BPMN: um diagrama `.bpmn` exportado não o contém.
+- A coluna *Raia* mostra sempre o nome da raia em que uma etapa está desenhada. Uma raia salva sem id por outra ferramenta continua a dar nome às suas etapas ali, mas não pode ser vinculada: as suas etapas herdam da raia ou do pool que a envolve.
 
 ### Fluxo de Aprovação
 
@@ -118,7 +139,7 @@ Submeter um rascunho cria um instantâneo de versão. Os aprovadores podem aprov
 
 #### Diagramas importados por um assistente de IA
 
-Um diagrama BPMN que um assistente de IA importa através da [integração MCP](../admin/mcp.md) chega como **rascunho**, nunca como o fluxo publicado. Quando o processo já tem um fluxo publicado, o rascunho baseia-se nele, para que as ligações a cards já feitas nos seus passos se mantenham; o próprio fluxo publicado não é alterado. Reveja o rascunho no editor (o assistente dá-lhe um link para ele) e peça alterações ao assistente: ele atualiza o mesmo rascunho em vez de criar outro. Submeter e aprovar são passos separados que o assistente só dá quando o pede, com as mesmas permissões que na interface web — ou submeta e aprove o rascunho você mesmo na subaba **Rascunhos**. O assistente também pode vincular os passos do rascunho a cards — a Aplicação, o Objeto de dados, o Componente de TI, as Organizações e o Processo de negócio chamado de cada passo — com a mesma permissão do editor de rascunhos; trabalha a partir de ids de card, por isso procura primeiro os cards. Os vínculos aparecem no editor de rascunhos como os que você define, e quando o assistente revê o diagrama, cada passo que mantém o seu id de elemento mantém os seus vínculos.
+Um diagrama BPMN que um assistente de IA importa através da [integração MCP](../admin/mcp.md) chega como **rascunho**, nunca como o fluxo publicado. Quando o processo já tem um fluxo publicado, o rascunho baseia-se nele, para que as ligações a cards já feitas nos seus passos se mantenham; o próprio fluxo publicado não é alterado. Reveja o rascunho no editor (o assistente dá-lhe um link para ele) e peça alterações ao assistente: ele atualiza o mesmo rascunho em vez de criar outro. Submeter e aprovar são passos separados que o assistente só dá quando o pede, com as mesmas permissões que na interface web — ou submeta e aprove o rascunho você mesmo na subaba **Rascunhos**. O assistente também pode vincular os passos do rascunho a cards — a Aplicação, o Objeto de dados, o Componente de TI, as Organizações e o Processo de negócio chamado de cada passo, e as Organizações de cada pool e raia — com a mesma permissão do editor de rascunhos; trabalha a partir de ids de card, por isso procura primeiro os cards. Os vínculos aparecem no editor de rascunhos como os que você define, e quando o assistente revê o diagrama, cada passo que mantém o seu id de elemento mantém os seus vínculos.
 
 #### Quem pode aprovar
 
@@ -161,4 +182,4 @@ Três relatórios especializados estão disponíveis a partir do Painel BPM:
 - **Relatório de Maturidade** — Distribuição de processos por nível de maturidade, tendências ao longo do tempo
 - **Relatório de Risco** — Visão geral da avaliação de risco, destacando processos que precisam de atenção
 - **Relatório de Automação** — Análise dos níveis de automação em todo o cenário de processos
-- **Matriz Processo × Organização** — Quais organizações executam etapas em quais processos, com filtragem por organização e detalhamento de etapas por processo (com base nos vínculos informativos de etapas; as relações entre cards não são incluídas)
+- **Matriz Processo × Organização** — Quais organizações executam etapas em quais processos, com filtragem por organização e detalhamento de etapas por processo (com base nos vínculos informativos de organizações nas etapas e nos pools e raias dos quais as etapas herdam; as relações entre cards não são incluídas)

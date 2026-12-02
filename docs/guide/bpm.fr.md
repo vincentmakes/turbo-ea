@@ -74,6 +74,7 @@ Les éléments BPMN peuvent être **liés à des fiches EA**. Par exemple, lier 
 - Le lien est enregistré sur l'étape et crée une relation entre le processus et la fiche, visible à la fois dans le flux de processus et dans l'onglet Relations de la fiche
 - La colonne **Processus métier** lie une étape au processus auquel elle passe la main -- voir ci-dessous
 - Les cinq mêmes liens sont proposés **dans l'éditeur** tant qu'un brouillon est ouvert : un groupe **Fiches liées** dans le panneau des propriétés, et une entrée **Lier des fiches** dans le menu contextuel qui en ouvre la liste
+- Les pools et les couloirs peuvent être liés à des fiches Organisation, que les étapes qu'ils contiennent héritent — voir [Pools et couloirs](#pools-and-lanes) ci-dessous
 - Sur le diagramme lui-même, une étape liée porte **un petit point par type de fiche liée** sous son nom, dans la couleur de ce type de fiche — dans l'éditeur comme dans la visionneuse en lecture seule. Les noms restent hors du canevas : cliquez sur l'étape pour les voir, ou survolez un point
 
 ### Lier une étape à un processus
@@ -100,7 +101,27 @@ L'éditeur et les tableaux affichent les mêmes liens : une étape se lit donc d
 
 ### Lier des organisations
 
-La colonne *Organisation* du tableau des étapes lie les étapes à des fiches Organisation, juste à côté d'Application / Objet de Données / Composant IT. Contrairement à ces liens à valeur unique, une étape peut être liée à **plusieurs** organisations — choisissez-les une à une et supprimez-les individuellement. Les liens d'étapes sont purement informatifs — ils documentent quelles organisations sont impliquées dans une étape sans créer de relation entre les fiches ; les relations Processus Métier ↔ Organisation se gèrent séparément dans l'onglet Relations de la fiche. Les noms de couloirs restent du simple texte libre issu du diagramme et ne sont pas connectés aux fiches Organisation. La **matrice Processus × Organisation** des rapports BPM agrège ces liens sur l'ensemble des processus.
+La colonne *Organisation* du tableau des étapes lie les étapes à des fiches Organisation, juste à côté d'Application / Objet de Données / Composant IT. Contrairement à ces liens à valeur unique, une étape peut être liée à **plusieurs** organisations — choisissez-les une à une et supprimez-les individuellement. Les liens d'étapes sont purement informatifs — ils documentent quelles organisations sont impliquées dans une étape sans créer de relation entre les fiches ; les relations Processus Métier ↔ Organisation se gèrent séparément dans l'onglet Relations de la fiche. La **matrice Processus × Organisation** des rapports BPM agrège ces liens sur l'ensemble des processus.
+
+#### Pools et couloirs { #pools-and-lanes }
+
+Un **pool** ou un **couloir** représente généralement une partie, un service ou une équipe ; il peut donc lui aussi être lié à des fiches Organisation — et chaque étape dessinée à l'intérieur est alors considérée comme réalisée par elles, sans lier chaque étape une à une :
+
+- **Dans l'éditeur**, tant qu'un brouillon est ouvert : sélectionnez le pool ou le couloir, puis utilisez le groupe **Fiches liées** du panneau des propriétés ou l'entrée **Lier des fiches** du menu contextuel. Un pool ou un couloir ne propose que le lien vers des Organisations.
+- **Dans le tableau Pools et couloirs**, affiché au-dessus du tableau des étapes — dans le flux publié comme dans la vue **Pré-lier les éléments** d'un brouillon. Chaque pool et chaque couloir est une ligne avec son nom, son type et une cellule *Organisation* qui fonctionne comme celle des étapes.
+
+Chaque étape **hérite** des organisations du conteneur lié le plus proche — d'abord son propre couloir, puis le couloir qui l'entoure, puis le pool — en plus des organisations liées à l'étape elle-même. Les organisations héritées apparaissent dans la cellule *Organisation* de l'étape, dans les détails de l'étape du visualiseur et dans le navigateur de processus sous forme de **pastilles en pointillés** ; survolez-en une pour voir de quel pool ou couloir elle provient. Elles y sont en lecture seule : modifiez-les sur le pool ou le couloir. Une organisation liée à l'étape elle-même n'apparaît qu'une fois, comme celle de l'étape — jamais une seconde fois comme héritée.
+
+L'héritage suit le diagramme. Déplacez une étape dans un autre couloir et, une fois le brouillon enregistré, elle hérite à la place des organisations de ce couloir ; le flux publié suit à l'approbation du brouillon. Une étape située dans un sous-processus hérite du couloir dans lequel se trouve le sous-processus, et il en va de même pour un couloir dessiné dans le sous-processus lorsqu'il n'a pas d'organisations propres.
+
+Bon à savoir :
+
+- Le lien appartient au pool ou au couloir lui-même, pas à son nom : renommer un couloir conserve ses organisations, mais supprimer un couloir et en dessiner un nouveau repart sans aucune. Le nom affiché est toujours celui du diagramme.
+- Comme les liens d'étapes, le lien d'un pool ou d'un couloir est purement informatif — aucune relation n'est créée entre les fiches.
+- Sur le diagramme, un pool ou un couloir lié affiche son point de lien dans le coin de son bandeau d'en-tête, la bande qui porte son nom.
+- La **matrice Processus × Organisation** compte une étape nommée sous ses propres organisations et sous celles dont elle hérite ; les entrées héritées sont signalées dans l'exploration des étapes par processus.
+- Le lien est conservé dans Turbo EA, pas dans le fichier BPMN : un diagramme `.bpmn` exporté ne le contient pas.
+- La colonne *Couloir* affiche toujours le nom du couloir dans lequel une étape est dessinée. Un couloir enregistré sans identifiant par un autre outil nomme tout de même ses étapes à cet endroit, mais il ne peut pas être lié : ses étapes héritent du couloir ou du pool qui l'entoure.
 
 ### Workflow d'approbation
 
@@ -118,7 +139,7 @@ Soumettre un brouillon crée un instantané de version. Les approbateurs peuvent
 
 #### Diagrammes importés par un assistant IA
 
-Un diagramme BPMN qu'un assistant IA importe via l'[intégration MCP](../admin/mcp.md) arrive comme **brouillon**, jamais comme flux publié. Lorsque le processus a déjà un flux publié, le brouillon en est issu, de sorte que les liens vers des fiches déjà établis sur ses étapes sont conservés ; le flux publié lui-même reste inchangé. Relisez le brouillon dans l'éditeur (l'assistant vous en donne le lien) et demandez des modifications à l'assistant : il met à jour le même brouillon au lieu d'en créer un autre. La soumission et l'approbation sont des étapes distinctes que l'assistant n'effectue que si vous le demandez, avec les mêmes permissions que dans l'interface web — ou vous soumettez et approuvez vous-même le brouillon depuis le sous-onglet **Brouillons**. L'assistant peut aussi lier les étapes du brouillon à des fiches — l'Application, l'Objet de données, le Composant IT, les Organisations et le Processus métier appelé de chaque étape — avec la même permission que l'éditeur de brouillon ; il travaille à partir d'identifiants de fiches, il recherche donc d'abord les fiches. Les liens apparaissent dans l'éditeur de brouillon comme ceux que vous définissez vous-même, et lorsque l'assistant révise le diagramme, chaque étape qui conserve son identifiant d'élément conserve ses liens.
+Un diagramme BPMN qu'un assistant IA importe via l'[intégration MCP](../admin/mcp.md) arrive comme **brouillon**, jamais comme flux publié. Lorsque le processus a déjà un flux publié, le brouillon en est issu, de sorte que les liens vers des fiches déjà établis sur ses étapes sont conservés ; le flux publié lui-même reste inchangé. Relisez le brouillon dans l'éditeur (l'assistant vous en donne le lien) et demandez des modifications à l'assistant : il met à jour le même brouillon au lieu d'en créer un autre. La soumission et l'approbation sont des étapes distinctes que l'assistant n'effectue que si vous le demandez, avec les mêmes permissions que dans l'interface web — ou vous soumettez et approuvez vous-même le brouillon depuis le sous-onglet **Brouillons**. L'assistant peut aussi lier les étapes du brouillon à des fiches — l'Application, l'Objet de données, le Composant IT, les Organisations et le Processus métier appelé de chaque étape, et les Organisations de chaque pool et de chaque couloir — avec la même permission que l'éditeur de brouillon ; il travaille à partir d'identifiants de fiches, il recherche donc d'abord les fiches. Les liens apparaissent dans l'éditeur de brouillon comme ceux que vous définissez vous-même, et lorsque l'assistant révise le diagramme, chaque étape qui conserve son identifiant d'élément conserve ses liens.
 
 #### Qui peut approuver
 
@@ -161,4 +182,4 @@ Trois rapports spécialisés sont disponibles depuis le tableau de bord BPM :
 - **Rapport de maturité** -- Répartition des processus par niveau de maturité, tendances dans le temps
 - **Rapport de risque** -- Vue d'ensemble de l'évaluation des risques, mettant en évidence les processus qui nécessitent une attention
 - **Rapport d'automatisation** -- Analyse des niveaux d'automatisation dans le paysage des processus
-- **Matrice Processus × Organisation** -- Quelles organisations exécutent des étapes dans quels processus, avec filtrage par organisation et exploration des étapes par processus (à partir des liens d'étapes informatifs ; les relations entre fiches ne sont pas incluses)
+- **Matrice Processus × Organisation** -- Quelles organisations exécutent des étapes dans quels processus, avec filtrage par organisation et exploration des étapes par processus (à partir des liens d'organisations informatifs sur les étapes et sur les pools et couloirs dont les étapes héritent ; les relations entre fiches ne sont pas incluses)

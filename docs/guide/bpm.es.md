@@ -70,6 +70,7 @@ Los elementos BPMN pueden ser **vinculados a fichas de EA**. Por ejemplo, vincul
 - El vínculo se guarda en el paso y crea una relación entre el proceso y la ficha, visible tanto en el flujo de proceso como en la pestaña Relaciones de la ficha
 - La columna **Proceso de negocio** vincula una etapa con el proceso al que da paso — véase más abajo
 - Los mismos cinco vínculos se ofrecen **en el editor** mientras hay un borrador abierto: un grupo **Fichas vinculadas** en el panel de propiedades y una entrada **Vincular fichas** en el menú contextual que abre la lista
+- Los pools y carriles pueden vincularse a fichas de Organización, que heredan los pasos que contienen — consulte [Pools y carriles](#pools-and-lanes) más abajo
 - En el propio diagrama, un paso vinculado lleva **un pequeño punto por cada tipo de ficha vinculada** bajo su nombre, en el color de ese tipo de ficha, tanto en el editor como en el visor de solo lectura. Los nombres no se dibujan en el lienzo: haga clic en el paso para verlos, o pase el cursor sobre un punto
 
 ### Vincular una etapa con un proceso
@@ -100,7 +101,27 @@ Los flujos de mensajes del diagrama publicado se listan bajo la tabla de element
 
 ### Vincular Organizaciones
 
-La columna *Organización* de la tabla de pasos vincula los pasos a fichas de Organización, justo al lado de Aplicación / Objeto de Datos / Componente TI. A diferencia de esos vínculos de valor único, un paso puede vincularse a **varias** organizaciones — elíjalas una a una y elimínelas individualmente. Los vínculos de pasos son solo informativos — documentan qué organizaciones participan en un paso sin crear ninguna relación entre las fichas; las relaciones Proceso de Negocio ↔ Organización se gestionan por separado en la pestaña Relaciones de la ficha. Los nombres de los carriles siguen siendo texto libre del diagrama y no están conectados a fichas de Organización. La **Matriz Proceso × Organización** de los Informes BPM agrega estos vínculos en todos los procesos.
+La columna *Organización* de la tabla de pasos vincula los pasos a fichas de Organización, justo al lado de Aplicación / Objeto de Datos / Componente TI. A diferencia de esos vínculos de valor único, un paso puede vincularse a **varias** organizaciones — elíjalas una a una y elimínelas individualmente. Los vínculos de pasos son solo informativos — documentan qué organizaciones participan en un paso sin crear ninguna relación entre las fichas; las relaciones Proceso de Negocio ↔ Organización se gestionan por separado en la pestaña Relaciones de la ficha. La **Matriz Proceso × Organización** de los Informes BPM agrega estos vínculos en todos los procesos.
+
+#### Pools y carriles { #pools-and-lanes }
+
+Un **pool** o un **carril** suele representar a una parte, un departamento o un equipo, por lo que también puede vincularse a fichas de Organización — y cada paso dibujado en su interior se considera entonces realizado por ellas, sin vincular cada paso uno a uno:
+
+- **En el editor**, mientras hay un borrador abierto: seleccione el pool o el carril y use el grupo **Fichas vinculadas** del panel de propiedades o la entrada **Vincular fichas** del menú contextual. Un pool o un carril ofrece solo el vínculo con Organizaciones.
+- **En la tabla Pools y carriles**, que aparece sobre la tabla de pasos — tanto en el flujo publicado como en la vista **Pre-vincular Elementos** de un borrador. Cada pool y cada carril es una fila con su nombre, su tipo y una celda *Organización* que funciona como la de los pasos.
+
+Cada paso **hereda** las organizaciones del contenedor vinculado más cercano — primero su propio carril, luego el carril que lo rodea y después el pool — además de las organizaciones vinculadas al propio paso. Las organizaciones heredadas se muestran en la celda *Organización* del paso, en los detalles del paso del visor y en el navegador de procesos como **chips con borde discontinuo**; pase el cursor sobre uno para ver de qué pool o carril procede. Ahí son de solo lectura: cámbielas en el pool o el carril. Una organización vinculada al propio paso se muestra una sola vez, como propia del paso — nunca una segunda vez como heredada.
+
+La herencia sigue al diagrama. Si mueve un paso a otro carril y guarda el borrador, hereda en su lugar las organizaciones de ese carril; el flujo publicado lo sigue cuando se aprueba el borrador. Un paso dentro de un subproceso hereda del carril en el que está el subproceso, y lo mismo vale para un carril dibujado dentro del subproceso cuando no tiene organizaciones propias.
+
+Conviene saber:
+
+- El vínculo pertenece al propio pool o carril, no a su nombre: renombrar un carril conserva sus organizaciones, pero eliminar un carril y dibujar uno nuevo lo deja sin ninguna. El nombre mostrado es siempre el del diagrama.
+- Como los vínculos de pasos, el vínculo de un pool o carril es solo informativo: no se crea ninguna relación entre las fichas.
+- En el diagrama, un pool o carril vinculado muestra su punto de vínculo en la esquina de su banda de encabezado, la franja que lleva su nombre.
+- La **Matriz Proceso × Organización** cuenta un paso con nombre bajo sus propias organizaciones y bajo las que hereda; las entradas heredadas se marcan en el desglose de pasos por proceso.
+- El vínculo se guarda en Turbo EA, no en el archivo BPMN: un diagrama `.bpmn` exportado no lo incluye.
+- La columna *Carril* muestra siempre el nombre del carril en el que está dibujado un paso. Un carril guardado sin id por otra herramienta sigue dando nombre a sus pasos ahí, pero no puede vincularse: sus pasos heredan del carril o pool que lo rodea.
 
 ### Flujo de Aprobación
 
@@ -118,7 +139,7 @@ Enviar un borrador crea una instantánea de versión. Los aprobadores pueden apr
 
 #### Diagramas importados por un asistente de IA
 
-Un diagrama BPMN que un asistente de IA importa a través de la [integración MCP](../admin/mcp.md) llega como **borrador**, nunca como el flujo publicado. Cuando el proceso ya tiene un flujo publicado, el borrador se basa en él, de modo que se conservan los vínculos a fichas ya establecidos en sus pasos; el flujo publicado en sí no se modifica. Revise el borrador en el editor (el asistente le da un enlace) y pida cambios al asistente: actualiza el mismo borrador en lugar de crear otro. Enviar y aprobar son pasos separados que el asistente solo da cuando usted lo pide, con los mismos permisos que en la interfaz web — o puede enviar y aprobar el borrador usted mismo desde la subpestaña **Borradores**. El asistente también puede vincular los pasos del borrador con fichas —la Aplicación, el Objeto de datos, el Componente IT, las Organizaciones y el Proceso de negocio llamado de cada paso— con el mismo permiso que el editor de borradores; trabaja con ids de ficha, así que primero busca las fichas. Los vínculos aparecen en el editor de borradores como los que usted establece, y cuando el asistente revisa el diagrama, cada paso que conserva su id de elemento conserva sus vínculos.
+Un diagrama BPMN que un asistente de IA importa a través de la [integración MCP](../admin/mcp.md) llega como **borrador**, nunca como el flujo publicado. Cuando el proceso ya tiene un flujo publicado, el borrador se basa en él, de modo que se conservan los vínculos a fichas ya establecidos en sus pasos; el flujo publicado en sí no se modifica. Revise el borrador en el editor (el asistente le da un enlace) y pida cambios al asistente: actualiza el mismo borrador en lugar de crear otro. Enviar y aprobar son pasos separados que el asistente solo da cuando usted lo pide, con los mismos permisos que en la interfaz web — o puede enviar y aprobar el borrador usted mismo desde la subpestaña **Borradores**. El asistente también puede vincular los pasos del borrador con fichas —la Aplicación, el Objeto de datos, el Componente IT, las Organizaciones y el Proceso de negocio llamado de cada paso, y las Organizaciones de cada pool y carril— con el mismo permiso que el editor de borradores; trabaja con ids de ficha, así que primero busca las fichas. Los vínculos aparecen en el editor de borradores como los que usted establece, y cuando el asistente revisa el diagrama, cada paso que conserva su id de elemento conserva sus vínculos.
 
 #### Quién puede aprobar
 
@@ -161,4 +182,4 @@ Tres informes especializados están disponibles desde el Panel de Control BPM:
 - **Informe de Madurez** — Distribución de procesos por nivel de madurez, tendencias a lo largo del tiempo
 - **Informe de Riesgos** — Vista general de la evaluación de riesgos, destacando los procesos que necesitan atención
 - **Informe de Automatización** — Análisis de los niveles de automatización en todo el panorama de procesos
-- **Matriz Proceso × Organización** — Qué organizaciones ejecutan pasos en qué procesos, con filtrado por organización y desglose de pasos por proceso (a partir de los vínculos informativos de pasos; las relaciones entre fichas no se incluyen)
+- **Matriz Proceso × Organización** — Qué organizaciones ejecutan pasos en qué procesos, con filtrado por organización y desglose de pasos por proceso (a partir de los vínculos informativos de organizaciones en los pasos y en los pools y carriles de los que los pasos heredan; las relaciones entre fichas no se incluyen)

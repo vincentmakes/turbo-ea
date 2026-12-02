@@ -74,6 +74,7 @@ Gli elementi BPMN possono essere **collegati alle card EA**. Ad esempio, collega
 - Il collegamento è memorizzato sul passo e crea una relazione tra il processo e la card, visibile sia nel flusso di processo sia nella scheda Relazioni della card
 - La colonna **Processo aziendale** collega un passo al processo a cui passa il testimone — vedi sotto
 - Gli stessi cinque collegamenti sono disponibili **nell'editor** finché una bozza è aperta: un gruppo **Card collegate** nel pannello delle proprietà e una voce **Collega card** nel menu contestuale che ne apre l'elenco
+- Pool e corsie possono essere collegati a card Organizzazione, che i passaggi al loro interno ereditano — vedere [Pool e corsie](#pools-and-lanes) più sotto
 - Nel diagramma stesso, un passo collegato porta **un piccolo punto per ogni tipo di scheda collegata** sotto il suo nome, nel colore di quel tipo di scheda, sia nell'editor sia nel visualizzatore in sola lettura. I nomi non compaiono sulla tela: fate clic sul passo per vederli, oppure passate il mouse su un punto
 
 ### Collegare un passo a un processo
@@ -100,7 +101,27 @@ L'editor e le tabelle mostrano gli stessi collegamenti, quindi un passo si legge
 
 ### Collegare le organizzazioni
 
-La colonna *Organizzazione* della tabella dei passaggi collega i passaggi alle card Organization, accanto ad Application / Data Object / IT Component. A differenza di quei collegamenti a valore singolo, un passaggio può essere collegato a **più** organizzazioni — sceglietele una alla volta e rimuovetele singolarmente. I collegamenti dei passaggi sono puramente informativi — documentano quali organizzazioni sono coinvolte in un passaggio senza creare alcuna relazione tra le card; le relazioni Business Process ↔ Organization si gestiscono separatamente nella scheda Relazioni della card. I nomi delle corsie restano semplice testo libero del diagramma e non sono collegati alle card Organization. La **Matrice Processo × Organizzazione** nei Report BPM aggrega questi collegamenti su tutti i processi.
+La colonna *Organizzazione* della tabella dei passaggi collega i passaggi alle card Organization, accanto ad Application / Data Object / IT Component. A differenza di quei collegamenti a valore singolo, un passaggio può essere collegato a **più** organizzazioni — sceglietele una alla volta e rimuovetele singolarmente. I collegamenti dei passaggi sono puramente informativi — documentano quali organizzazioni sono coinvolte in un passaggio senza creare alcuna relazione tra le card; le relazioni Business Process ↔ Organization si gestiscono separatamente nella scheda Relazioni della card. La **Matrice Processo × Organizzazione** nei Report BPM aggrega questi collegamenti su tutti i processi.
+
+#### Pool e corsie { #pools-and-lanes }
+
+Un **pool** o una **corsia** rappresenta di solito una parte, un reparto o un team, quindi può essere collegato anch'esso a card Organizzazione — e ogni passaggio disegnato al suo interno conta allora come svolto da esse, senza collegare ogni passaggio uno per uno:
+
+- **Nell'editor**, mentre una bozza è aperta: selezionate il pool o la corsia, poi usate il gruppo **Card collegate** nel pannello delle proprietà o la voce **Collega card** nel menu contestuale. Un pool o una corsia offre solo il collegamento alle Organizzazioni.
+- **Nella tabella Pool e corsie**, mostrata sopra la tabella dei passaggi — nel flusso pubblicato come nella vista **Pre-collega elementi** di una bozza. Ogni pool e ogni corsia è una riga con il suo nome, il suo tipo e una cella *Organizzazione* che funziona come quella dei passaggi.
+
+Ogni passaggio **eredita** le organizzazioni del contenitore collegato più vicino — prima la propria corsia, poi la corsia che la circonda, poi il pool — oltre alle organizzazioni collegate al passaggio stesso. Le organizzazioni ereditate compaiono nella cella *Organizzazione* del passaggio, nei dettagli del passaggio del visualizzatore e nel navigatore dei processi come **chip tratteggiati**; passate il mouse su uno per vedere da quale pool o corsia proviene. Lì sono di sola lettura: modificatele sul pool o sulla corsia. Un'organizzazione collegata al passaggio stesso viene mostrata una sola volta, come propria del passaggio — mai una seconda volta come ereditata.
+
+L'ereditarietà segue il diagramma. Spostate un passaggio in un'altra corsia e, una volta salvata la bozza, eredita invece le organizzazioni di quella corsia; il flusso pubblicato segue quando la bozza viene approvata. Un passaggio dentro un sottoprocesso eredita dalla corsia in cui si trova il sottoprocesso, e lo stesso vale per una corsia disegnata dentro il sottoprocesso quando non ha organizzazioni proprie.
+
+Da sapere:
+
+- Il collegamento appartiene al pool o alla corsia stessa, non al suo nome: rinominare una corsia ne mantiene le organizzazioni, ma eliminare una corsia e disegnarne una nuova riparte senza nessuna. Il nome mostrato è sempre quello del diagramma.
+- Come i collegamenti dei passaggi, il collegamento di un pool o di una corsia è puramente informativo — non viene creata alcuna relazione tra le card.
+- Sul diagramma, un pool o una corsia collegato mostra il suo punto di collegamento nell'angolo della fascia di intestazione, la striscia che ne riporta il nome.
+- La **Matrice Processo × Organizzazione** conta un passaggio con nome sotto le proprie organizzazioni e sotto quelle ereditate; le voci ereditate sono contrassegnate nel drill-down dei passaggi per processo.
+- Il collegamento è conservato in Turbo EA, non nel file BPMN: un diagramma `.bpmn` esportato non lo contiene.
+- La colonna *Corsia* mostra sempre il nome della corsia in cui è disegnato un passaggio. Una corsia salvata senza id da un altro strumento dà comunque un nome ai suoi passaggi lì, ma non può essere collegata: i suoi passaggi ereditano dalla corsia o dal pool che la circonda.
 
 ### Workflow di approvazione
 
@@ -118,7 +139,7 @@ L'invio di una bozza crea uno snapshot di versione. Gli approvatori possono appr
 
 #### Diagrammi importati da un assistente IA
 
-Un diagramma BPMN che un assistente IA importa tramite l'[integrazione MCP](../admin/mcp.md) arriva come **bozza**, mai come flusso pubblicato. Quando il processo ha già un flusso pubblicato, la bozza si basa su di esso, così i collegamenti alle card già creati sui suoi passi vengono mantenuti; il flusso pubblicato resta invariato. Rivedete la bozza nell'editor (l'assistente vi fornisce un link) e chiedete modifiche all'assistente: aggiorna la stessa bozza invece di crearne un'altra. Invio e approvazione sono passaggi separati che l'assistente compie solo su vostra richiesta, con gli stessi permessi dell'interfaccia web — oppure inviate e approvate voi stessi la bozza dalla sotto-scheda **Bozze**. L'assistente può anche collegare i passi della bozza alle card — l'Applicazione, l'Oggetto dati, il Componente IT, le Organizzazioni e il Processo aziendale richiamato di ogni passo — con la stessa autorizzazione dell'editor della bozza; lavora con gli id delle card, quindi prima cerca le card. I collegamenti compaiono nell'editor della bozza come quelli impostati da voi, e quando l'assistente rivede il diagramma, ogni passo che mantiene il proprio id dell'elemento mantiene i suoi collegamenti.
+Un diagramma BPMN che un assistente IA importa tramite l'[integrazione MCP](../admin/mcp.md) arriva come **bozza**, mai come flusso pubblicato. Quando il processo ha già un flusso pubblicato, la bozza si basa su di esso, così i collegamenti alle card già creati sui suoi passi vengono mantenuti; il flusso pubblicato resta invariato. Rivedete la bozza nell'editor (l'assistente vi fornisce un link) e chiedete modifiche all'assistente: aggiorna la stessa bozza invece di crearne un'altra. Invio e approvazione sono passaggi separati che l'assistente compie solo su vostra richiesta, con gli stessi permessi dell'interfaccia web — oppure inviate e approvate voi stessi la bozza dalla sotto-scheda **Bozze**. L'assistente può anche collegare i passi della bozza alle card — l'Applicazione, l'Oggetto dati, il Componente IT, le Organizzazioni e il Processo aziendale richiamato di ogni passo, e le Organizzazioni di ogni pool e corsia — con la stessa autorizzazione dell'editor della bozza; lavora con gli id delle card, quindi prima cerca le card. I collegamenti compaiono nell'editor della bozza come quelli impostati da voi, e quando l'assistente rivede il diagramma, ogni passo che mantiene il proprio id dell'elemento mantiene i suoi collegamenti.
 
 #### Chi può approvare
 
@@ -161,4 +182,4 @@ Tre report specializzati sono disponibili dalla Dashboard BPM:
 - **Report Maturità** — Distribuzione dei processi per livello di maturità, tendenze nel tempo
 - **Report Rischio** — Panoramica della valutazione del rischio, evidenziando i processi che necessitano attenzione
 - **Report Automazione** — Analisi dei livelli di automazione nel panorama dei processi
-- **Matrice Processo × Organizzazione** — Quali organizzazioni eseguono passaggi in quali processi, con filtro per organizzazione e drill-down dei passaggi per processo (in base ai collegamenti informativi dei passaggi; le relazioni tra card non sono incluse)
+- **Matrice Processo × Organizzazione** — Quali organizzazioni eseguono passaggi in quali processi, con filtro per organizzazione e drill-down dei passaggi per processo (in base ai collegamenti informativi delle organizzazioni su passaggi, pool e corsie da cui i passaggi ereditano; le relazioni tra card non sono incluse)

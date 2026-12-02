@@ -70,6 +70,7 @@ BPMN-elementer kan **linkes til EA-kort**. For eksempel kan du linke en opgave i
 - Linket gemmes på trinnet og opretter en relation mellem processen og kortet, så det er synligt i både procesflowet og kortets fane Relationer
 - Kolonnen **Forretningsproces** forbinder et trin med den proces, det giver videre til — se nedenfor
 - De samme fem tilknytninger tilbydes **i editoren**, så længe et udkast er åbent: en gruppe **Tilknyttede kort** i egenskabspanelet og et punkt **Tilknyt kort** i kontekstmenuen, der åbner listen over dem
+- Pools og baner kan knyttes til Organisationskort, som trinnene indeni arver — se [Pools og baner](#pools-and-lanes) nedenfor
 - På selve diagrammet bærer et tilknyttet trin **én lille prik pr. tilknyttet korttype** under sit navn, i korttypens farve — både i editoren og i den skrivebeskyttede fremviser. Navne holdes væk fra lærredet: klik på trinnet for at se dem, eller hold musen over en prik
 
 ### Tilknyt et trin til en proces
@@ -100,7 +101,27 @@ Det udgivne diagrams beskedflows vises under elementtabellen; hvert viser, hvad 
 
 ### Link organisationer
 
-Kolonnen *Organisation* i trintabellen linker trin til organisationskort, lige ved siden af Application / Data Object / IT Component. I modsætning til disse enkeltværdi-links kan et trin linkes til **flere** organisationer — vælg dem én ad gangen, og fjern dem enkeltvis. Trinlinks er kun informative — de dokumenterer, hvilke organisationer der er involveret i et trin, uden at oprette nogen relation mellem kortene; relationer mellem Forretningsproces og Organisation håndteres separat på kortets Relationer-fane. Banenavne forbliver ren fri tekst fra diagrammet og er ikke forbundet med organisationskort. **Proces × Organisation-matrixen** i BPM-rapporterne aggregerer disse links på tværs af alle processer.
+Kolonnen *Organisation* i trintabellen linker trin til organisationskort, lige ved siden af Application / Data Object / IT Component. I modsætning til disse enkeltværdi-links kan et trin linkes til **flere** organisationer — vælg dem én ad gangen, og fjern dem enkeltvis. Trinlinks er kun informative — de dokumenterer, hvilke organisationer der er involveret i et trin, uden at oprette nogen relation mellem kortene; relationer mellem Forretningsproces og Organisation håndteres separat på kortets Relationer-fane. **Proces × Organisation-matrixen** i BPM-rapporterne aggregerer disse links på tværs af alle processer.
+
+#### Pools og baner { #pools-and-lanes }
+
+En **pool** eller en **bane** står som regel for en part, en afdeling eller et team, så den kan også knyttes til Organisationskort — og hvert trin, der er tegnet indeni, regnes så som udført af dem, uden at du skal knytte hvert trin for sig:
+
+- **I editoren**, mens et udkast er åbent: vælg poolen eller banen, og brug derefter gruppen **Tilknyttede kort** i egenskabspanelet eller punktet **Tilknyt kort** i kontekstmenuen. En pool eller bane tilbyder kun Organisationslinket.
+- **I tabellen Pools og baner**, som vises over trintabellen — både i det publicerede flow og i et udkasts visning **Forhåndstilknyt elementer**. Hver pool og bane er en række med sit navn, sin type og en *Organisation*-celle, der virker som den på trin.
+
+Hvert trin **arver** organisationerne fra den nærmeste linkede beholder — først sin egen bane, så banen omkring den, så poolen — oven i de organisationer, der er knyttet til selve trinnet. Arvede organisationer vises i trinnets *Organisation*-celle, i viserens trindetaljer og i procesnavigatoren som **stiplede chips**; hold musen over en for at se, hvilken pool eller bane den stammer fra. De er skrivebeskyttede dér: ret dem på poolen eller banen. En organisation, der er knyttet til selve trinnet, vises én gang som trinnets egen — aldrig en gang til som arvet.
+
+Arven følger diagrammet. Flyt et trin til en anden bane, og når udkastet er gemt, arver det i stedet den banes organisationer; det publicerede flow følger, når udkastet godkendes. Et trin inde i en underproces arver fra den bane, underprocessen ligger i, og det samme gør en bane tegnet inde i underprocessen, når den ikke har egne organisationer.
+
+Godt at vide:
+
+- Linket hører til selve poolen eller banen, ikke til dens navn: Omdøbes en bane, beholder den sine organisationer, men sletter du en bane og tegner en ny, starter den uden nogen. Det viste navn er altid det fra diagrammet.
+- Ligesom trinlinks er et pool- eller banelink kun informativt — der oprettes ingen relation mellem kortene.
+- På diagrammet viser en linket pool eller bane sin linkprik i hjørnet af sit overskriftsbånd, den strimmel, der bærer dens navn.
+- **Proces × Organisation-matrixen** tæller et navngivet trin under dets egne organisationer og under dem, det arver; arvede poster er markeret i trin-drill-down pr. proces.
+- Linket gemmes i Turbo EA, ikke i BPMN-filen: Et eksporteret `.bpmn`-diagram indeholder det ikke.
+- Kolonnen *Bane* viser altid navnet på den bane, et trin er tegnet i. En bane, der er gemt uden id af et andet værktøj, navngiver stadig sine trin dér, men kan ikke linkes: Dens trin arver fra banen eller poolen omkring den.
 
 ### Godkendelses­arbejdsproces
 
@@ -118,7 +139,7 @@ Når en kladde indsendes, oprettes et versionsøjebliksbillede. Godkendere kan g
 
 #### Diagrammer importeret af en AI-assistent
 
-Et BPMN-diagram, som en AI-assistent importerer via [MCP-integrationen](../admin/mcp.md), lander som en **kladde**, aldrig som det publicerede flow. Når processen allerede har et publiceret flow, bygger kladden på det, så de kortlinks, der allerede er lavet på dets trin, følger med; selve det publicerede flow forbliver uændret. Gennemgå kladden i editoren (assistenten giver dig et link til den), og bed assistenten om ændringer: den opdaterer den samme kladde i stedet for at oprette en ny. Indsendelse og godkendelse er separate trin, som assistenten kun tager, når du beder om det, med de samme tilladelser som i web-UI'et — eller du indsender og godkender selv kladden fra underfanen **Kladder**. Assistenten kan også knytte udkastets trin til kort — hvert trins Applikation, Dataobjekt, IT-komponent, Organisationer og kaldte Forretningsproces — med samme tilladelse som udkast-editoren; den arbejder ud fra kort-id'er, så den slår kortene op først. Tilknytningerne vises i udkast-editoren som dem, du selv sætter, og når assistenten reviderer diagrammet, beholder hvert trin, der bevarer sit element-id, sine tilknytninger.
+Et BPMN-diagram, som en AI-assistent importerer via [MCP-integrationen](../admin/mcp.md), lander som en **kladde**, aldrig som det publicerede flow. Når processen allerede har et publiceret flow, bygger kladden på det, så de kortlinks, der allerede er lavet på dets trin, følger med; selve det publicerede flow forbliver uændret. Gennemgå kladden i editoren (assistenten giver dig et link til den), og bed assistenten om ændringer: den opdaterer den samme kladde i stedet for at oprette en ny. Indsendelse og godkendelse er separate trin, som assistenten kun tager, når du beder om det, med de samme tilladelser som i web-UI'et — eller du indsender og godkender selv kladden fra underfanen **Kladder**. Assistenten kan også knytte udkastets trin til kort — hvert trins Applikation, Dataobjekt, IT-komponent, Organisationer og kaldte Forretningsproces, samt hver pools og banes Organisationer — med samme tilladelse som udkast-editoren; den arbejder ud fra kort-id'er, så den slår kortene op først. Tilknytningerne vises i udkast-editoren som dem, du selv sætter, og når assistenten reviderer diagrammet, beholder hvert trin, der bevarer sit element-id, sine tilknytninger.
 
 #### Hvem kan godkende
 
@@ -161,4 +182,4 @@ Tre specialiserede rapporter er tilgængelige fra BPM-dashboardet:
 - **Modenhedsrapport** — Fordeling af processer efter modenhedsniveau, tendenser over tid
 - **Risikorapport** — Risikovurderings­overblik, der fremhæver processer, der kræver opmærksomhed
 - **Automatiseringsrapport** — Analyse af automatiseringsniveauer på tværs af proceslandskabet
-- **Proces × Organisation-matrix** — Hvilke organisationer udfører trin i hvilke processer, med filtrering pr. organisation og trin-drill-down pr. proces (baseret på de informative trinlinks; kortrelationer indgår ikke)
+- **Proces × Organisation-matrix** — Hvilke organisationer udfører trin i hvilke processer, med filtrering pr. organisation og trin-drill-down pr. proces (baseret på de informative organisationslinks på trin og på de pools og baner, trinene arver fra; kortrelationer indgår ikke)
