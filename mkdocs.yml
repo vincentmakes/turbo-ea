@@ -858,10 +858,13 @@ extra:
   # version:
   #   provider: mike
 
-  # Optional: social links in footer
-  # social:
-  #   - icon: fontawesome/brands/github
-  #     link: https://github.com/youruser/turbo-ea
+  # Footer icon linking back to the product website
+  social:
+    - icon: material/web
+      link: https://www.turbo-ea.org/
+      name: Turbo EA website
 
-# Optional: copyright line in footer
-copyright: Turbo EA — Enterprise Architecture Management Platform
+# Footer line on every page. The link back to the product website is deliberate:
+# the manual is a separate site and otherwise never points at www.turbo-ea.org.
+copyright: >-
+  <a href="https://www.turbo-ea.org/">Turbo EA</a> — Enterprise Architecture Management Platform
