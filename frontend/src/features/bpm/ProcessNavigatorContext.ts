@@ -25,7 +25,7 @@
 import { createContext, useContext } from "react";
 import type { LinkKind } from "./calledProcess";
 import type { ProcessTypeOptionsResult } from "./useProcessTypeOptions";
-import type { SubtypeDef } from "@/types";
+import type { InheritedOrgLike, SubtypeDef } from "@/types";
 
 /** A BPMN step, in the shape both the authenticated and public payloads share. */
 export interface NavigatorStep {
@@ -53,6 +53,9 @@ export interface NavigatorStep {
   business_process_id?: string;
   business_process_name?: string;
   organizations?: { id: string; name: string }[];
+  /** Organizations inherited from the nearest linked pool or lane. A portal
+   *  publishes names and the container's name only, never ids. */
+  inherited_organizations?: InheritedOrgLike[];
 }
 
 /** A process's published flow, resolved in one call by either source. */
@@ -60,6 +63,12 @@ export interface ProcessFlowPayload {
   bpmnXml: string | null;
   svgThumbnail: string | null;
   steps: NavigatorStep[];
+  /**
+   * The flow's pools and lanes — never in `steps`, so no step list or count
+   * includes them — handed to the viewer alongside the steps so it can draw
+   * their link dots. Optional: an older payload simply has none.
+   */
+  lanes?: NavigatorStep[];
   /** Whether unpublished drafts exist. Always false in a portal, which never sees them. */
   hasDrafts: boolean;
 }

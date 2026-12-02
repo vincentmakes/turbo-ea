@@ -28,6 +28,7 @@ import LinearProgress from "@mui/material/LinearProgress";
 import { useTheme } from "@mui/material/styles";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import ElementTypeChip from "./ElementTypeChip";
+import { inheritedFromText } from "./inheritedOrgs";
 import { api } from "@/api/client";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import ProcessMapReport from "@/features/reports/ProcessMapReport";
@@ -413,19 +414,39 @@ function ProcessOrgMatrix({ onOpenCard }: { onOpenCard: (id: string) => void }) 
                                   {org.name}
                                 </Typography>
                                 <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap", mt: 0.25 }}>
-                                  {steps.map((s: any) => (
-                                    <Chip
-                                      key={s.element_id}
-                                      size="small"
-                                      variant="outlined"
-                                      label={
-                                        s.lane_name
-                                          ? `${s.element_name || t("viewer.unnamed")} (${s.lane_name})`
-                                          : s.element_name || t("viewer.unnamed")
-                                      }
-                                      sx={{ height: 22 }}
-                                    />
-                                  ))}
+                                  {steps.map((s: any) => {
+                                    const label = s.lane_name
+                                      ? `${s.element_name || t("viewer.unnamed")} (${s.lane_name})`
+                                      : s.element_name || t("viewer.unnamed");
+                                    // A step linked through its pool or lane, not
+                                    // directly: dashed, marked, and the tooltip
+                                    // names the container it came from.
+                                    return s.inherited ? (
+                                      <Tooltip
+                                        key={s.element_id}
+                                        title={inheritedFromText(t, s.from_type, s.from_name)}
+                                      >
+                                        <Chip
+                                          size="small"
+                                          variant="outlined"
+                                          color="info"
+                                          icon={<MaterialSymbol icon="subdirectory_arrow_right" size={14} />}
+                                          label={label}
+                                          data-inherited="true"
+                                          sx={{ height: 22, borderStyle: "dashed" }}
+                                        />
+                                      </Tooltip>
+                                    ) : (
+                                      <Chip
+                                        key={s.element_id}
+                                        size="small"
+                                        variant="outlined"
+                                        label={label}
+                                        // Stryker disable next-line ObjectLiteral: the chip's height is presentation
+                                        sx={{ height: 22 }}
+                                      />
+                                    );
+                                  })}
                                 </Box>
                               </Box>
                             ))}

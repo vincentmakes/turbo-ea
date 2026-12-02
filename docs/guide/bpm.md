@@ -70,6 +70,7 @@ BPMN elements can be **linked to EA cards**. For example, link a task in your pr
 - The link is stored on the step and creates a relation between the process and the card, so it is visible in both the process flow and the card's Relations tab
 - The **Business Process** column links a step to the process it hands over to — see below
 - The same five links are offered **in the editor** while a draft is open: a **Linked cards** group in the properties panel, and a **Link cards** entry on the context pad that opens a menu of them
+- Pools and lanes can be linked to Organization cards, which the steps inside them inherit — see [Pools and lanes](#pools-and-lanes) below
 - On the diagram itself a linked step wears **one small dot per linked card type** under its name, in that card type's colour, in the editor and the read-only viewer alike — names are kept off the canvas; click the step to see them, or hover a dot
 
 ### Linking a step to a process
@@ -100,7 +101,27 @@ The message flows of the published diagram are listed under the elements table, 
 
 ### Linking Organizations
 
-The *Organization* column in the step table links steps to Organization cards, right next to Application / Data Object / IT Component. Unlike those single-value links, a step can be linked to **several** organizations — pick them one at a time and remove them individually. Step links are informative only — they document which organizations are involved in a step without creating any relation between the cards; Business Process ↔ Organization relations are managed separately on the card's Relations tab. Lane names remain plain free text from the diagram and are not connected to Organization cards. The **Process × Organization Matrix** in BPM Reports aggregates these links across all processes.
+The *Organization* column in the step table links steps to Organization cards, right next to Application / Data Object / IT Component. Unlike those single-value links, a step can be linked to **several** organizations — pick them one at a time and remove them individually. Step links are informative only — they document which organizations are involved in a step without creating any relation between the cards; Business Process ↔ Organization relations are managed separately on the card's Relations tab. The **Process × Organization Matrix** in BPM Reports aggregates these links across all processes.
+
+#### Pools and lanes
+
+A **pool** or a **lane** usually stands for a party, a department or a team, so it can be linked to Organization cards too — and every step drawn inside it then counts as performed by them, without linking each step one by one:
+
+- **In the editor**, while a draft is open: select the pool or lane, then use the **Linked cards** group in the properties panel or the **Link cards** entry on the context pad. A pool or lane offers the Organizations link only.
+- **In the Pools and lanes table**, shown above the steps table — in the published flow and in a draft's **Pre-link Elements** view alike. Each pool and lane is a row with its name, its type and an *Organization* cell that works like the one on steps.
+
+Every step **inherits** the organizations of the nearest linked container — its own lane first, then the lane around it, then the pool — on top of the organizations linked to the step itself. Inherited organizations show in the step's *Organization* cell, in the viewer's step details and in the process navigator as **dashed chips**; hover one to see which pool or lane it comes from. They are read-only there: change them on the pool or lane. An organization linked to the step itself is shown once, as the step's own — never a second time as inherited.
+
+Inheritance follows the diagram. Move a step to another lane and, once the draft is saved, it inherits that lane's organizations instead; the published flow follows when the draft is approved. A step inside a sub-process inherits from the lane the sub-process sits in, and so does a lane drawn inside the sub-process when it has no organizations of its own.
+
+Good to know:
+
+- The link belongs to the pool or lane itself, not to its name: renaming a lane keeps its organizations, but deleting a lane and drawing a new one starts it with none. The name shown is always the one in the diagram.
+- Like step links, a pool or lane link is informative only — no relation is created between the cards.
+- On the diagram a linked pool or lane shows its link dot in the corner of its header band, the strip that carries its name.
+- The **Process × Organization Matrix** counts a named step under its own organizations and under the ones it inherits; inherited entries are marked in the per-process step drill-down.
+- The link is kept in Turbo EA, not in the BPMN file: an exported `.bpmn` diagram does not carry it.
+- The *Lane* column always shows the name of the lane a step is drawn in. A lane saved without an id by another tool still names its steps there, but it cannot be linked: its steps inherit from the lane or pool around it.
 
 ### Approval Workflow
 
@@ -118,7 +139,7 @@ Submitting a draft creates a version snapshot. Approvers can approve (publish) o
 
 #### Diagrams imported by an AI assistant
 
-A BPMN diagram an AI assistant imports through the [MCP integration](../admin/mcp.md) lands as a **draft**, never as the published flow. When the process already has a published flow, the draft is based on it, so the card links already made on its steps carry over; the published flow itself is left as it is. Review the draft in the editor (the assistant hands you a link to it), and ask the assistant for changes: it updates the same draft rather than starting another one. Submitting and approving are separate steps the assistant takes only when you ask, under the same permissions as in the web UI — or you submit and approve the draft yourself from the **Drafts** sub-tab. The assistant can also link the draft's steps to cards — the Application, Data Object, IT Component, Organizations and called Business Process of each step — under the same permission as the draft editor; it works from card ids, so it looks the cards up first. The links show in the draft editor like ones you set yourself, and when the assistant revises the diagram, every step that keeps its element id keeps its links.
+A BPMN diagram an AI assistant imports through the [MCP integration](../admin/mcp.md) lands as a **draft**, never as the published flow. When the process already has a published flow, the draft is based on it, so the card links already made on its steps carry over; the published flow itself is left as it is. Review the draft in the editor (the assistant hands you a link to it), and ask the assistant for changes: it updates the same draft rather than starting another one. Submitting and approving are separate steps the assistant takes only when you ask, under the same permissions as in the web UI — or you submit and approve the draft yourself from the **Drafts** sub-tab. The assistant can also link the draft's steps to cards — the Application, Data Object, IT Component, Organizations and called Business Process of each step, and the Organizations of each pool and lane — under the same permission as the draft editor; it works from card ids, so it looks the cards up first. The links show in the draft editor like ones you set yourself, and when the assistant revises the diagram, every step that keeps its element id keeps its links.
 
 #### Who can approve
 
@@ -161,4 +182,4 @@ Three specialized reports are available from the BPM Dashboard:
 - **Maturity Report** — Distribution of processes by maturity level, trends over time
 - **Risk Report** — Risk assessment overview, highlighting processes that need attention
 - **Automation Report** — Analysis of automation levels across the process landscape
-- **Process × Organization Matrix** — Which organizations execute steps in which processes, with per-organization filtering and a per-process step drill-down (built from the informative step links; card relations are not included)
+- **Process × Organization Matrix** — Which organizations execute steps in which processes, with per-organization filtering and a per-process step drill-down (built from the informative organization links on steps and on the pools and lanes the steps inherit from; card relations are not included)

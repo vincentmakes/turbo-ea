@@ -64,9 +64,49 @@ _TASK = {
     "business_process_name": None,
     "organizations": [{"id": _ORG_OLD, "name": "Sales"}],
     "custom_fields": {"x": 1},
+    "lane_element_id": "Lane_Sales",
+    "inherited_organizations": [
+        {
+            "id": _ORG,
+            "name": "Sales EMEA",
+            "from_element_id": "Lane_Sales",
+            "from_type": "lane",
+            "from_name": "Sales",
+        }
+    ],
 }
+_INHERITED = _TASK["inherited_organizations"][0]
 _GATEWAY = {"bpmn_element_id": "Gateway.2", "element_type": "exclusiveGateway", "name": "OK?"}
 _ODD = {"bpmn_element_id": "Lane 3/x", "name": "Odd id", "organizations": None}
+#: A pool and a lane in it, as the route lists them after the steps.
+_POOL = {
+    "bpmn_element_id": "Participant_1",
+    "element_type": "participant",
+    "name": "Order desk",
+    "lane_name": None,
+    "sequence_order": 3,
+    "application_id": None,
+    "application_name": None,
+    "data_object_id": None,
+    "data_object_name": None,
+    "it_component_id": None,
+    "it_component_name": None,
+    "business_process_id": None,
+    "business_process_name": None,
+    "called_element": None,
+    "organizations": [{"id": _ORG, "name": "Sales EMEA"}],
+    "lane_element_id": None,
+    "inherited_organizations": [],
+}
+_LANE = {
+    **_POOL,
+    "bpmn_element_id": "Lane_Sales",
+    "element_type": "lane",
+    "name": "Sales",
+    "sequence_order": 4,
+    "organizations": [{"id": _ORG_OLD, "name": "Sales"}],
+    "lane_element_id": "Participant_1",
+}
 
 _NOT_LINKABLE = (
     "Step links can be set only on a draft or pending revision. A published "
@@ -179,6 +219,8 @@ class TestGetProcessFlowElements:
                     "business_process_id": None,
                     "business_process_name": None,
                     "organizations": [{"id": _ORG_OLD, "name": "Sales"}],
+                    "lane_element_id": "Lane_Sales",
+                    "inherited_organizations": [_INHERITED],
                 },
                 _summary(_GATEWAY),
             ],
@@ -533,10 +575,10 @@ class TestLinkRefusalsBeforeTheBatch:
             "business_process_id": _PROCESS,
             "version_id": _DRAFT,
             "message": (
-                "Nothing was saved: these ids are not steps of the version's "
-                "saved diagram. get_process_flow_elements lists the steps; a "
-                "step added since must first be saved with import_bpmn "
-                "(draft_version_id)."
+                "Nothing was saved: these ids are not steps, pools or lanes of "
+                "the version's saved diagram. get_process_flow_elements lists "
+                "them; an element added since must first be saved with "
+                "import_bpmn (draft_version_id)."
             ),
         }
 
@@ -859,4 +901,271 @@ class TestTheAssistantIsToldWhereStepLinksGo:
             "steps to cards, call ``get_process_flow_elements`` for their ids, then "
             "``link_process_flow_elements``. Replacing a draft's XML keeps the links "
             "of every step whose ``id`` the new XML still has"
+        ) in text
+
+
+# ── pools and lanes ────────────────────────────────────────────────────────
+
+_POOL_OR_LANE_MESSAGE = (
+    "Nothing was saved: a pool or lane can only be linked to "
+    "Organizations (organization_ids). Link an application, data "
+    "object, IT component or business process on the steps instead; "
+    "a step inherits its lane's or pool's organizations."
+)
+
+
+def _pool_or_lane_refusal(problems):
+    return {
+        "error": "pool_or_lane_links",
+        "bpmn_element_ids": [p["bpmn_element_id"] for p in problems],
+        "problems": problems,
+        "business_process_id": _PROCESS,
+        "version_id": _DRAFT,
+        "message": _POOL_OR_LANE_MESSAGE,
+    }
+
+
+class TestPoolsAndLanes:
+    @pytest.mark.asyncio
+    async def test_the_elements_tool_lists_pools_and_lanes_with_their_containers(
+        self, fake_token, public_url
+    ):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        data = await backend.run(_read())
+        pool, lane = data["elements"][1:]
+        assert pool == {
+            "bpmn_element_id": "Participant_1",
+            "element_type": "participant",
+            "name": "Order desk",
+            "lane_name": None,
+            "sequence_order": 3,
+            "application_id": None,
+            "application_name": None,
+            "data_object_id": None,
+            "data_object_name": None,
+            "it_component_id": None,
+            "it_component_name": None,
+            "business_process_id": None,
+            "business_process_name": None,
+            "organizations": [{"id": _ORG, "name": "Sales EMEA"}],
+            "lane_element_id": None,
+            "inherited_organizations": [],
+        }
+        assert lane["element_type"] == "lane"
+        assert lane["lane_element_id"] == "Participant_1"
+        assert lane["organizations"] == [{"id": _ORG_OLD, "name": "Sales"}]
+        assert data["elements"][0]["lane_element_id"] == "Lane_Sales"
+        assert data["elements"][0]["inherited_organizations"] == [_INHERITED]
+
+    def test_the_elements_docstring_explains_pools_lanes_and_inheritance(self):
+        text = " ".join(
+            server.mcp._tool_manager._tools["get_process_flow_elements"].description.split()
+        )
+        assert "pools (``element_type`` ``participant``) and lanes (``lane``)" in text
+        assert "They take Organization links only" in text
+        assert "``lane_element_id`` is the BPMN id of an element's direct container" in text
+        assert "``inherited_organizations`` lists, for a step, the organisations of its" in text
+
+    @pytest.mark.asyncio
+    async def test_a_lane_is_previewed_then_linked_to_organizations(self, fake_token, public_url):
+        links = [{"bpmn_element_id": "Lane_Sales", "organization_ids": [_ORG]}]
+        plan = [
+            {
+                "bpmn_element_id": "Lane_Sales",
+                "name": "Sales",
+                "links": {"organization_ids": {"old": [_ORG_OLD], "new": [_ORG]}},
+            }
+        ]
+        preview = _backend(elements=[_TASK, _POOL, _LANE])
+        data = await preview.run(_link(links))
+        assert preview.paths("put") == []
+        assert data["would_link"] == plan
+
+        commit = _backend(elements=[_TASK, _POOL, _LANE])
+        data = await commit.run(_link(links, dry_run=False))
+        assert commit.paths("put") == [("put", _put("Lane_Sales"))]
+        assert commit.body("put", _put("Lane_Sales")) == {"organization_ids": [_ORG]}
+        assert data["linked"] == plan
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    @pytest.mark.parametrize(
+        ("target", "key", "problem"),
+        [
+            (
+                "Lane_Sales",
+                "application_id",
+                "Lane_Sales is a lane: a pool or lane takes organization_ids only, "
+                "not application_id",
+            ),
+            (
+                "Lane_Sales",
+                "business_process_id",
+                "Lane_Sales is a lane: a pool or lane takes organization_ids only, "
+                "not business_process_id",
+            ),
+            (
+                "Participant_1",
+                "it_component_id",
+                "Participant_1 is a pool: a pool or lane takes organization_ids only, "
+                "not it_component_id",
+            ),
+            (
+                "Participant_1",
+                "data_object_id",
+                "Participant_1 is a pool: a pool or lane takes organization_ids only, "
+                "not data_object_id",
+            ),
+        ],
+    )
+    async def test_a_card_link_on_a_pool_or_lane_refuses_the_whole_call(
+        self, fake_token, public_url, dry_run, target, key, problem
+    ):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        links = [
+            {"bpmn_element_id": "Activity_1", "application_id": _APP},
+            {"bpmn_element_id": target, key: _CALLED, "organization_ids": [_ORG]},
+        ]
+        data = await backend.run(_link(links, dry_run))
+        # Read only: no batch opened, no PUT, not even for the valid step entry.
+        assert backend.paths() == [("get", _VERSION), ("get", _ELEMENTS)]
+        assert data == _pool_or_lane_refusal(
+            [{"index": 1, "bpmn_element_id": target, "problem": problem}]
+        )
+
+    @pytest.mark.asyncio
+    async def test_every_offending_entry_is_named_with_each_link_it_sets(
+        self, fake_token, public_url
+    ):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        links = [
+            {"bpmn_element_id": "Participant_1", "application_id": _APP, "data_object_id": _DATA},
+            {"bpmn_element_id": "Activity_1", "application_id": _APP},
+            {"bpmn_element_id": "Lane_Sales", "business_process_id": _CALLED},
+        ]
+        data = await backend.run(_link(links, dry_run=False))
+        assert backend.paths("put") == []
+        assert data["problems"] == [
+            {
+                "index": 0,
+                "bpmn_element_id": "Participant_1",
+                "problem": "Participant_1 is a pool: a pool or lane takes organization_ids "
+                "only, not application_id, data_object_id",
+            },
+            {
+                "index": 2,
+                "bpmn_element_id": "Lane_Sales",
+                "problem": "Lane_Sales is a lane: a pool or lane takes organization_ids "
+                "only, not business_process_id",
+            },
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_an_empty_card_link_on_a_lane_is_ignored_and_never_sent(
+        self, fake_token, public_url, dry_run
+    ):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        links = [
+            {
+                "bpmn_element_id": "Lane_Sales",
+                "application_id": "",
+                "business_process_id": None,
+                "organization_ids": [_ORG],
+            }
+        ]
+        data = await backend.run(_link(links, dry_run))
+        plan = [
+            {
+                "bpmn_element_id": "Lane_Sales",
+                "name": "Sales",
+                "links": {"organization_ids": {"old": [_ORG_OLD], "new": [_ORG]}},
+                "ignored": ["application_id", "business_process_id"],
+            }
+        ]
+        assert data["would_link" if dry_run else "linked"] == plan
+        if dry_run:
+            assert backend.paths("put") == []
+        else:
+            assert backend.paths("put") == [("put", _put("Lane_Sales"))]
+            assert backend.body("put", _put("Lane_Sales")) == {"organization_ids": [_ORG]}
+
+    @pytest.mark.asyncio
+    async def test_an_empty_card_link_on_a_step_is_still_a_clear(self, fake_token, public_url):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        data = await backend.run(
+            _link([{"bpmn_element_id": "Activity_1", "application_id": ""}], dry_run=False)
+        )
+        assert backend.body("put", _put("Activity_1")) == {"application_id": None}
+        assert "ignored" not in data["linked"][0]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_a_lane_entry_with_only_clears_sets_nothing_and_is_refused(
+        self, fake_token, public_url, dry_run
+    ):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        links = [
+            {"bpmn_element_id": "Activity_1", "application_id": _APP},
+            {"bpmn_element_id": "Lane_Sales", "it_component_id": ""},
+        ]
+        data = await backend.run(_link(links, dry_run))
+        assert backend.paths() == [("get", _VERSION), ("get", _ELEMENTS)]
+        assert data == _pool_or_lane_refusal(
+            [
+                {
+                    "index": 1,
+                    "bpmn_element_id": "Lane_Sales",
+                    "problem": "Lane_Sales is a lane: a pool or lane takes organization_ids "
+                    "only, and this entry sets none",
+                }
+            ]
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_a_valid_pool_entry_does_not_hide_an_offending_lane_entry_after_it(
+        self, fake_token, public_url, dry_run
+    ):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        links = [
+            {"bpmn_element_id": "Participant_1", "organization_ids": [_ORG], "application_id": ""},
+            {"bpmn_element_id": "Lane_Sales", "application_id": _APP},
+        ]
+        data = await backend.run(_link(links, dry_run))
+        assert backend.paths() == [("get", _VERSION), ("get", _ELEMENTS)]
+        assert data == _pool_or_lane_refusal(
+            [
+                {
+                    "index": 1,
+                    "bpmn_element_id": "Lane_Sales",
+                    "problem": "Lane_Sales is a lane: a pool or lane takes organization_ids "
+                    "only, not application_id",
+                }
+            ]
+        )
+
+    @pytest.mark.asyncio
+    async def test_clearing_a_pools_organizations_is_sent(self, fake_token, public_url):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        await backend.run(
+            _link([{"bpmn_element_id": "Participant_1", "organization_ids": []}], dry_run=False)
+        )
+        assert backend.body("put", _put("Participant_1")) == {"organization_ids": []}
+
+    def test_the_link_docstring_says_pools_and_lanes_take_organizations_and_steps_inherit(self):
+        text = " ".join(
+            server.mcp._tool_manager._tools["link_process_flow_elements"].description.split()
+        )
+        assert (
+            "Pools and lanes (``element_type`` ``participant`` / ``lane`` in "
+            "``get_process_flow_elements``) take ``organization_ids`` only"
+        ) in text
+        assert "A step inherits the organisations of its nearest linked lane or pool" in text
+
+    def test_the_server_instructions_mention_pools_and_lanes(self):
+        text = " ".join(server.mcp.instructions.split())
+        assert (
+            "Pools and lanes are listed there too and take Organization links only; a "
+            "step inherits the organizations of its nearest linked lane or pool."
         ) in text

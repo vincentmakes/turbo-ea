@@ -82,6 +82,7 @@ async def _add_element(db, process, *, bpmn_id="Task_1", name="Approve order", *
         name=name,
         documentation=kwargs.get("documentation", "How the step works"),
         lane_name=kwargs.get("lane_name", "Finance"),
+        lane_element_id=kwargs.get("lane_element_id"),
         is_automated=kwargs.get("is_automated", False),
         sequence_order=kwargs.get("sequence_order", 0),
         event_definition_type=kwargs.get("event_definition_type"),
@@ -486,6 +487,88 @@ class TestPublicFlow:
         assert str(approver.id) not in raw
         for banned in ("approved_by", "created_by", "withdrawal_reason", "draft_element_links"):
             assert banned not in raw, banned
+
+
+class TestPublicFlowLanes:
+    """Pools and lanes are published apart from the steps; their organisations
+    and what each step inherits from them only under ``show_element_links``,
+    as names behind opaque tokens."""
+
+    @pytest.fixture
+    async def lanes(self, db, bpm_portal_env):
+        proc = await create_card(db, card_type="BusinessProcess", name="Laned")
+        sales = await create_card(db, card_type="Organization", name="Sales Dept")
+        await _add_flow_version(db, proc, status="published", revision=1)
+        await _add_element(
+            db,
+            proc,
+            bpmn_id="Pool",
+            name="Company",
+            element_type="participant",
+            lane_name=None,
+            sequence_order=5,
+        )
+        await _add_element(
+            db,
+            proc,
+            bpmn_id="Lane_S",
+            name="Sales",
+            element_type="lane",
+            lane_name=None,
+            lane_element_id="Pool",
+            sequence_order=6,
+            organizations=[sales],
+        )
+        await _add_element(
+            db,
+            proc,
+            bpmn_id="Task_Q",
+            name="Quote",
+            lane_name="Sales",
+            lane_element_id="Lane_S",
+            organizations=[bpm_portal_env["org"]],
+        )
+        return {**bpm_portal_env, "proc": proc, "sales": sales}
+
+    async def test_lanes_are_split_out_and_steps_counted_without_them(self, client, lanes):
+        body = (await client.get(FLOW.format(pid=lanes["proc"].id))).json()
+        assert [s["bpmn_element_id"] for s in body["steps"]] == ["Task_Q"]
+        assert body["lanes"] == [
+            {
+                "bpmn_element_id": "Pool",
+                "element_type": "participant",
+                "name": "Company",
+                "organizations": [],
+            },
+            {
+                "bpmn_element_id": "Lane_S",
+                "element_type": "lane",
+                "name": "Sales",
+                "organizations": [],
+            },
+        ]
+        # Withheld by default: no lane organisations, nothing inherited.
+        assert body["steps"][0]["inherited_organizations"] == []
+        assert "Sales Dept" not in json.dumps(body)
+
+        mapped = (await client.get(MAP)).json()
+        item = next(i for i in mapped["items"] if i["name"] == "Laned")
+        assert item["step_count"] == 1
+
+    async def test_lane_organizations_published_when_enabled(self, client, lanes):
+        await _set_bpm_config(client, lanes["admin"], lanes["portal_id"], show_element_links=True)
+        body = (await client.get(FLOW.format(pid=lanes["proc"].id))).json()
+        lane = next(x for x in body["lanes"] if x["bpmn_element_id"] == "Lane_S")
+        assert lane["organizations"] == [{"token": "lo0", "name": "Sales Dept"}]
+        step = body["steps"][0]
+        assert step["organizations"] == [{"token": "eo0", "name": "Finance Dept"}]
+        assert step["inherited_organizations"] == [
+            {"token": "ei0", "name": "Sales Dept", "from_name": "Sales"}
+        ]
+        raw = json.dumps(body)
+        assert str(lanes["sales"].id) not in raw
+        assert str(lanes["org"].id) not in raw
+        assert "lane_element_id" not in raw
 
 
 class TestFlowScope:

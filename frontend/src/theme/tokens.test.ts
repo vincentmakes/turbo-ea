@@ -331,6 +331,7 @@ describe("BPM tokens", () => {
       start: "#2e7d32",
       end: "#c62828",
       data: "#774fcc",
+      container: "#546e7a",
       unknown: "#999999",
     });
     expect(t.BPM_UNSET_COLOR).toBe("#bdbdbd");

@@ -9,7 +9,10 @@ import {
   LINK_DOTS_OVERLAY_TYPE,
   LINK_TYPE_COLORS,
   escapeHtml,
+  LANE_DOT_TOP_PX,
+  LANE_HEADER_PX,
   hasBottomMarker,
+  isPoolOrLaneShape,
   linkDotPlacement,
   linkDotsFor,
   linkDotsHtml,
@@ -140,6 +143,41 @@ describe("linkDotPlacement", () => {
     expect(plain.position.bottom).toBe(14);
     expect(expanded.position.bottom).toBe(14);
     expect(hasBottomMarker({ id: "x" })).toBe(false);
+  });
+
+  it("puts a pool's or lane's dots in the top-left corner of its header band", () => {
+    for (const type of ["bpmn:Participant", "bpmn:Lane"]) {
+      const p = linkDotPlacement({ id: "pool", width: 900, businessObject: bo(type) });
+      // Measured down from the top edge, as wide as the 30px header strip —
+      // never the pool's full width, which would centre the dot mid-diagram.
+      expect(p).toEqual({ elementId: "pool", position: { top: 11, left: 0 }, width: 30 });
+      expect(p.position.bottom).toBeUndefined();
+    }
+    expect(LANE_HEADER_PX).toBe(30);
+    expect(LANE_DOT_TOP_PX).toBe(11);
+  });
+
+  it("ignores a label on a pool or lane — the header is where its name is", () => {
+    const p = linkDotPlacement({
+      id: "lane",
+      width: 600,
+      label: { id: "lane_label", width: 80 },
+      businessObject: bo("bpmn:Lane"),
+    });
+    expect(p.elementId).toBe("lane");
+    expect(p.position.top).toBe(11);
+  });
+});
+
+describe("isPoolOrLaneShape", () => {
+  it("is true for a participant and a lane only", () => {
+    const shape = (type: string) => ({ id: "x", businessObject: { $instanceOf: (t: string) => t === type } });
+    expect(isPoolOrLaneShape(shape("bpmn:Participant"))).toBe(true);
+    expect(isPoolOrLaneShape(shape("bpmn:Lane"))).toBe(true);
+    expect(isPoolOrLaneShape(shape("bpmn:Task"))).toBe(false);
+    expect(isPoolOrLaneShape(shape("bpmn:Collaboration"))).toBe(false);
+    expect(isPoolOrLaneShape({ id: "x" })).toBe(false);
+    expect(isPoolOrLaneShape({ id: "x", businessObject: null })).toBe(false);
   });
 });
 

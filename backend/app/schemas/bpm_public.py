@@ -74,6 +74,28 @@ class BpmPublicRef(BaseModel):
     name: str
 
 
+class BpmPublicInheritedRef(BpmPublicRef):
+    """An Organization a step inherits from the pool or lane it sits in.
+
+    ``from_name`` is that pool's or lane's name — a label, never an id.
+    """
+
+    from_name: str | None = None
+
+
+class BpmPublicLane(BaseModel):
+    """A pool (``participant``) or lane (``lane``) of a published flow.
+
+    Split out of ``steps`` because it is not a step. ``organizations`` is filled
+    only under ``show_element_links``, as names behind opaque tokens.
+    """
+
+    bpmn_element_id: str
+    element_type: str
+    name: str | None = None
+    organizations: list[BpmPublicRef] = []
+
+
 class BpmPublicProcess(BaseModel):
     """One node of the published Process House.
 
@@ -146,6 +168,9 @@ class BpmPublicStep(BaseModel):
     called_process_name: str | None = None
     it_component_name: str | None = None
     organizations: list[BpmPublicRef] = []
+    # Organizations of the nearest linked pool or lane (``show_element_links``
+    # only), each with that container's name.
+    inherited_organizations: list[BpmPublicInheritedRef] = []
 
 
 class BpmPublicFlow(BaseModel):
@@ -163,3 +188,5 @@ class BpmPublicFlow(BaseModel):
     bpmn_xml: str | None = None
     svg_thumbnail: str | None = None
     steps: list[BpmPublicStep] = []
+    # Pools and lanes, never in ``steps``.
+    lanes: list[BpmPublicLane] = []

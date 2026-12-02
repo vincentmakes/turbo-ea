@@ -11,10 +11,13 @@ Covers:
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 
 from app.models.process_element import ProcessElement, ProcessElementOrganization
+from app.models.process_flow_version import ProcessFlowVersion
 from app.models.relation import Relation
 from tests.conftest import (
     auth_headers,
@@ -364,3 +367,485 @@ class TestDraftOrganizationPreLinking:
         ).json()
         quote = next(e for e in draft_elems if e["bpmn_element_id"] == "task_quote")
         assert {o["name"] for o in quote["organizations"]} == {"Sales"}
+
+
+# ---------------------------------------------------------------------------
+# Pools and lanes: Organization links and inheritance
+# ---------------------------------------------------------------------------
+
+LANES_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d">
+  <collaboration id="c">
+    <participant id="Pool" name="Company" processRef="Process_1" />
+  </collaboration>
+  <process id="Process_1" isExecutable="false">
+    <laneSet id="ls">
+      <lane id="Lane_A" name="Sales">
+        <flowNodeRef>t_a</flowNodeRef>
+        <childLaneSet id="cls">
+          <lane id="Lane_A1" name="Inside sales"><flowNodeRef>t_a1</flowNodeRef></lane>
+        </childLaneSet>
+      </lane>
+      <lane id="Lane_B" name="Finance"><flowNodeRef>t_b</flowNodeRef></lane>
+    </laneSet>
+    <task id="t_a" name="Quote" />
+    <task id="t_a1" name="Call" />
+    <task id="t_b" name="Invoice" />
+    <task id="t_pool" name="Somewhere" />
+    <dataObjectReference id="d_1" name="Order" />
+  </process>
+</definitions>
+"""
+
+
+@pytest.fixture
+async def lane_env(client, db, org_env):
+    """The org env plus a saved diagram with a pool, three lanes and steps."""
+    # Plain values only: the tests expire the shared session between requests.
+    headers = auth_headers(org_env["admin"])
+    process_id = org_env["process"].id
+    ids = {
+        "process_id": process_id,
+        "sales_id": org_env["org_sales"].id,
+        "finance_id": org_env["org_finance"].id,
+        "app_id": org_env["app"].id,
+        "viewer_headers": auth_headers(org_env["viewer"]),
+    }
+    # Start from the lane diagram alone (the org env's hand-made row is not in it).
+    resp = await client.put(
+        f"/api/v1/bpm/processes/{process_id}/diagram",
+        json={"bpmn_xml": LANES_BPMN},
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    db.expire_all()
+    rows = (
+        await client.get(f"/api/v1/bpm/processes/{process_id}/elements", headers=headers)
+    ).json()
+    return {**ids, "rows": {r["bpmn_element_id"]: r for r in rows}, "headers": headers}
+
+
+async def _link(client, env, bpmn_id, payload, headers=None):
+    row = env["rows"][bpmn_id]
+    return await client.put(
+        f"/api/v1/bpm/processes/{env['process_id']}/elements/{row['id']}",
+        json=payload,
+        headers=headers or env["headers"],
+    )
+
+
+async def _list(client, db, env, headers=None):
+    db.expire_all()
+    resp = await client.get(
+        f"/api/v1/bpm/processes/{env['process_id']}/elements",
+        headers=headers or env["headers"],
+    )
+    assert resp.status_code == 200, resp.text
+    return {r["bpmn_element_id"]: r for r in resp.json()}
+
+
+def _inherited(row):
+    return [
+        (o["name"], o["from_element_id"], o["from_type"], o["from_name"])
+        for o in row["inherited_organizations"]
+    ]
+
+
+class TestLaneOrganizationLinks:
+    async def test_pool_and_lane_rows_are_listed(self, lane_env):
+        rows = lane_env["rows"]
+        assert rows["Pool"]["element_type"] == "participant"
+        assert rows["Pool"]["lane_element_id"] is None
+        assert rows["Lane_A"]["element_type"] == "lane"
+        assert rows["Lane_A"]["lane_element_id"] == "Pool"
+        assert rows["Lane_A1"]["lane_element_id"] == "Lane_A"
+        assert rows["t_a1"]["lane_element_id"] == "Lane_A1"
+        assert rows["t_pool"]["lane_element_id"] == "Pool"
+        assert rows["d_1"]["lane_element_id"] is None
+        for bid in ("Pool", "Lane_A", "t_a", "d_1"):
+            assert rows[bid]["inherited_organizations"] == []
+
+    async def test_link_an_organization_to_a_lane(self, client, db, lane_env):
+        sales_id = lane_env["sales_id"]
+        resp = await _link(client, lane_env, "Lane_A", {"organization_ids": [str(sales_id)]})
+        assert resp.status_code == 200, resp.text
+        assert await _junction_org_ids(db, uuid.UUID(lane_env["rows"]["Lane_A"]["id"])) == {
+            sales_id
+        }
+        rows = await _list(client, db, lane_env)
+        assert [o["name"] for o in rows["Lane_A"]["organizations"]] == ["Sales"]
+        assert rows["Lane_A"]["inherited_organizations"] == []
+
+    async def test_viewer_cannot_link_a_lane(self, client, db, lane_env):
+        resp = await _link(
+            client,
+            lane_env,
+            "Lane_A",
+            {"organization_ids": [str(lane_env["sales_id"])]},
+            headers=lane_env["viewer_headers"],
+        )
+        assert resp.status_code == 403
+
+    @pytest.mark.parametrize(
+        "key", ["application_id", "data_object_id", "it_component_id", "business_process_id"]
+    )
+    async def test_a_single_link_on_a_lane_is_a_400(self, client, db, lane_env, key):
+        resp = await _link(client, lane_env, "Lane_A", {key: str(lane_env["app_id"])})
+        assert resp.status_code == 400
+        assert "Organizations" in resp.json()["detail"]
+
+    async def test_custom_fields_on_a_pool_is_a_400(self, client, db, lane_env):
+        resp = await _link(client, lane_env, "Pool", {"custom_fields": {"x": 1}})
+        assert resp.status_code == 400
+
+    async def test_an_empty_single_link_on_a_lane_is_accepted(self, client, db, lane_env):
+        resp = await _link(client, lane_env, "Lane_A", {"application_id": "", "custom_fields": {}})
+        assert resp.status_code == 200
+
+    async def test_a_step_still_takes_an_application(self, client, db, lane_env):
+        resp = await _link(client, lane_env, "t_a", {"application_id": str(lane_env["app_id"])})
+        assert resp.status_code == 200
+
+    async def test_steps_inherit_from_the_nearest_linked_container(self, client, db, lane_env):
+        sales_id, finance_id = lane_env["sales_id"], lane_env["finance_id"]
+        await _link(client, lane_env, "Lane_A", {"organization_ids": [str(sales_id)]})
+        await _link(client, lane_env, "Pool", {"organization_ids": [str(finance_id)]})
+        rows = await _list(client, db, lane_env)
+        assert _inherited(rows["t_a"]) == [("Sales", "Lane_A", "lane", "Sales")]
+        # The nested lane holds nothing: its parent lane answers.
+        assert _inherited(rows["t_a1"]) == [("Sales", "Lane_A", "lane", "Sales")]
+        # Lane B holds nothing either: the pool answers.
+        assert _inherited(rows["t_b"]) == [("Finance", "Pool", "participant", "Company")]
+        assert _inherited(rows["t_pool"]) == [("Finance", "Pool", "participant", "Company")]
+        # Artefacts, pools and lanes inherit nothing.
+        for bid in ("d_1", "Pool", "Lane_A", "Lane_A1", "Lane_B"):
+            assert rows[bid]["inherited_organizations"] == [], bid
+        assert rows["t_a"]["inherited_organizations"][0]["id"] == str(sales_id)
+
+    async def test_own_and_inherited_are_both_listed(self, client, db, lane_env):
+        sales_id, finance_id = lane_env["sales_id"], lane_env["finance_id"]
+        await _link(client, lane_env, "Lane_B", {"organization_ids": [str(sales_id)]})
+        await _link(client, lane_env, "t_b", {"organization_ids": [str(finance_id)]})
+        rows = await _list(client, db, lane_env)
+        assert [o["name"] for o in rows["t_b"]["organizations"]] == ["Finance"]
+        assert _inherited(rows["t_b"]) == [("Sales", "Lane_B", "lane", "Finance")]
+
+    async def test_an_organization_the_step_holds_is_not_also_inherited(self, client, db, lane_env):
+        sales_id, finance_id = lane_env["sales_id"], lane_env["finance_id"]
+        await _link(
+            client, lane_env, "Lane_B", {"organization_ids": [str(sales_id), str(finance_id)]}
+        )
+        await _link(client, lane_env, "t_b", {"organization_ids": [str(finance_id)]})
+        rows = await _list(client, db, lane_env)
+        assert [o["name"] for o in rows["t_b"]["organizations"]] == ["Finance"]
+        assert _inherited(rows["t_b"]) == [("Sales", "Lane_B", "lane", "Finance")]
+
+    async def test_a_step_holding_every_lane_organization_inherits_nothing(
+        self, client, db, lane_env
+    ):
+        sales_id, finance_id = lane_env["sales_id"], lane_env["finance_id"]
+        await _link(client, lane_env, "Lane_B", {"organization_ids": [str(sales_id)]})
+        await _link(client, lane_env, "Pool", {"organization_ids": [str(finance_id)]})
+        await _link(client, lane_env, "t_b", {"organization_ids": [str(sales_id)]})
+        rows = await _list(client, db, lane_env)
+        # Not the pool's Finance: the lane is still the nearest linked container.
+        assert rows["t_b"]["inherited_organizations"] == []
+
+    async def test_a_cleared_lane_falls_back_to_the_pool(self, client, db, lane_env):
+        sales_id, finance_id = lane_env["sales_id"], lane_env["finance_id"]
+        await _link(client, lane_env, "Lane_A", {"organization_ids": [str(sales_id)]})
+        await _link(client, lane_env, "Pool", {"organization_ids": [str(finance_id)]})
+        await _link(client, lane_env, "Lane_A", {"organization_ids": []})
+        rows = await _list(client, db, lane_env)
+        assert _inherited(rows["t_a"]) == [("Finance", "Pool", "participant", "Company")]
+
+    async def test_lane_links_survive_a_resave(self, client, db, lane_env):
+        sales_id = lane_env["sales_id"]
+        await _link(client, lane_env, "Lane_A", {"organization_ids": [str(sales_id)]})
+        resp = await client.put(
+            f"/api/v1/bpm/processes/{lane_env['process_id']}/diagram",
+            json={"bpmn_xml": LANES_BPMN},
+            headers=lane_env["headers"],
+        )
+        assert resp.status_code == 200
+        # Lanes are not counted as flow nodes.
+        assert resp.json()["element_count"] == 5
+        rows = await _list(client, db, lane_env)
+        assert [o["name"] for o in rows["Lane_A"]["organizations"]] == ["Sales"]
+
+
+class TestLaneInheritanceReadScope:
+    @pytest.fixture
+    async def scoped(self, client, db, lane_env):
+        """A restricted reader whose role denies View on the ``Team`` type; the
+        lane holds a Team card only, the pool a readable Organization."""
+        await create_role(
+            db,
+            key="restricted",
+            label="Restricted",
+            permissions={"bpm.view": True, "inventory.view": True},
+        )
+        await create_card_type(
+            db, key="Team", label="Team", role_permissions={"restricted": {"inventory.view": False}}
+        )
+        reader = await create_user(db, email="restricted@test.com", role="restricted")
+        team = await create_card(db, card_type="Team", name="Secret Team")
+        team_id, reader_headers = team.id, auth_headers(reader)
+        lane_id = uuid.UUID(lane_env["rows"]["Lane_A"]["id"])
+        db.add(ProcessElementOrganization(element_id=lane_id, organization_id=team_id))
+        await db.flush()
+        await _link(client, lane_env, "Pool", {"organization_ids": [str(lane_env["finance_id"])]})
+        return {**lane_env, "reader_headers": reader_headers, "team_id": team_id}
+
+    async def test_admin_sees_the_lane_card(self, client, db, scoped):
+        rows = await _list(client, db, scoped)
+        assert _inherited(rows["t_a"]) == [("Secret Team", "Lane_A", "lane", "Sales")]
+
+    async def test_hidden_card_is_absent_and_the_pool_is_not_shown_instead(
+        self, client, db, scoped
+    ):
+        rows = await _list(client, db, scoped, headers=scoped["reader_headers"])
+        assert rows["t_a"]["inherited_organizations"] == []
+        assert rows["t_a1"]["inherited_organizations"] == []
+        assert rows["Lane_A"]["organizations"] == []
+        # Lane B is unlinked, so the pool still answers there.
+        assert _inherited(rows["t_b"]) == [("Finance", "Pool", "participant", "Company")]
+        body = str(rows)
+        assert "Secret Team" not in body
+        assert str(scoped["team_id"]) not in body
+
+
+class TestDraftLaneLinks:
+    @pytest.fixture
+    async def dl(self, client, db, org_env):
+        headers = auth_headers(org_env["admin"])
+        process_id = org_env["process"].id
+        env = {
+            "process_id": process_id,
+            "sales_id": str(org_env["org_sales"].id),
+            "finance_id": str(org_env["org_finance"].id),
+            "app_id": str(org_env["app"].id),
+            "headers": headers,
+            "viewer_headers": auth_headers(org_env["viewer"]),
+        }
+        resp = await client.post(
+            f"/api/v1/bpm/processes/{process_id}/flow/drafts",
+            json={"bpmn_xml": LANES_BPMN},
+            headers=headers,
+        )
+        assert resp.status_code in (200, 201), resp.text
+        env["draft_id"] = resp.json()["id"]
+        env["base"] = f"/api/v1/bpm/processes/{process_id}/flow/versions/{env['draft_id']}"
+        return env
+
+    async def _put(self, client, dl, bpmn_id, body, headers=None):
+        return await client.put(
+            f"{dl['base']}/draft-elements/{bpmn_id}", json=body, headers=headers or dl["headers"]
+        )
+
+    async def _draft_rows(self, client, db, dl, base=None, headers=None):
+        db.expire_all()
+        resp = await client.get(
+            f"{base or dl['base']}/draft-elements", headers=headers or dl["headers"]
+        )
+        assert resp.status_code == 200, resp.text
+        return {r["bpmn_element_id"]: r for r in resp.json()}
+
+    async def _publish(self, client, base, headers):
+        assert (await client.post(f"{base}/submit", headers=headers)).status_code == 200
+        assert (await client.post(f"{base}/approve", headers=headers)).status_code == 200
+
+    async def test_draft_elements_list_pools_and_lanes_after_the_steps(self, client, db, dl):
+        resp = await client.get(f"{dl['base']}/draft-elements", headers=dl["headers"])
+        rows = resp.json()
+        ids = [r["bpmn_element_id"] for r in rows]
+        assert ids[-4:] == ["Pool", "Lane_A", "Lane_A1", "Lane_B"]
+        by_id = {r["bpmn_element_id"]: r for r in rows}
+        assert by_id["Lane_A1"]["element_type"] == "lane"
+        assert by_id["Lane_A1"]["lane_element_id"] == "Lane_A"
+        assert by_id["t_a1"]["lane_element_id"] == "Lane_A1"
+        assert by_id["Pool"]["organizations"] == []
+        assert by_id["Pool"]["inherited_organizations"] == []
+
+    async def test_link_a_lane_in_a_draft_and_steps_inherit(self, client, db, dl):
+        resp = await self._put(client, dl, "Lane_A", {"organization_ids": [dl["sales_id"]]})
+        assert resp.status_code == 200, resp.text
+        resp = await self._put(client, dl, "Pool", {"organization_ids": [dl["finance_id"]]})
+        assert resp.status_code == 200, resp.text
+        rows = await self._draft_rows(client, db, dl)
+        assert [o["name"] for o in rows["Lane_A"]["organizations"]] == ["Sales"]
+        assert _inherited(rows["t_a1"]) == [("Sales", "Lane_A", "lane", "Sales")]
+        assert rows["t_a1"]["inherited_organizations"][0]["id"] == dl["sales_id"]
+        assert _inherited(rows["t_b"]) == [("Finance", "Pool", "participant", "Company")]
+        assert rows["d_1"]["inherited_organizations"] == []
+        assert rows["Lane_A"]["inherited_organizations"] == []
+
+    async def test_an_organization_the_draft_step_holds_is_not_also_inherited(self, client, db, dl):
+        both = [dl["sales_id"], dl["finance_id"]]
+        assert (
+            await self._put(client, dl, "Lane_B", {"organization_ids": both})
+        ).status_code == 200
+        resp = await self._put(client, dl, "t_b", {"organization_ids": [dl["finance_id"]]})
+        assert resp.status_code == 200, resp.text
+        rows = await self._draft_rows(client, db, dl)
+        assert [o["name"] for o in rows["t_b"]["organizations"]] == ["Finance"]
+        assert _inherited(rows["t_b"]) == [("Sales", "Lane_B", "lane", "Finance")]
+
+    async def test_viewer_cannot_link_a_lane_in_a_draft(self, client, db, dl):
+        resp = await self._put(
+            client,
+            dl,
+            "Lane_A",
+            {"organization_ids": [dl["sales_id"]]},
+            headers=dl["viewer_headers"],
+        )
+        assert resp.status_code == 403
+
+    @pytest.mark.parametrize(
+        "key", ["application_id", "data_object_id", "it_component_id", "business_process_id"]
+    )
+    async def test_a_single_link_on_a_draft_lane_is_a_400(self, client, db, dl, key):
+        resp = await self._put(client, dl, "Pool", {key: dl["app_id"]})
+        assert resp.status_code == 400
+        assert "Organizations" in resp.json()["detail"]
+
+    async def test_custom_fields_on_a_draft_lane_is_a_400(self, client, db, dl):
+        resp = await self._put(client, dl, "Lane_B", {"custom_fields": {"x": 1}})
+        assert resp.status_code == 400
+
+    async def test_a_shape_not_yet_saved_still_takes_a_link(self, client, db, dl):
+        resp = await self._put(client, dl, "Task_Placed_Since", {"application_id": dl["app_id"]})
+        assert resp.status_code == 200
+
+    async def test_approval_applies_lane_links_to_the_rows(self, client, db, dl):
+        await self._put(client, dl, "Lane_A", {"organization_ids": [dl["sales_id"]]})
+        await self._publish(client, dl["base"], dl["headers"])
+        db.expire_all()
+        rows = {
+            r["bpmn_element_id"]: r
+            for r in (
+                await client.get(
+                    f"/api/v1/bpm/processes/{dl['process_id']}/elements", headers=dl["headers"]
+                )
+            ).json()
+        }
+        assert [o["name"] for o in rows["Lane_A"]["organizations"]] == ["Sales"]
+        assert _inherited(rows["t_a"]) == [("Sales", "Lane_A", "lane", "Sales")]
+        lane_id = uuid.UUID(rows["Lane_A"]["id"])
+        assert await _junction_org_ids(db, lane_id) == {uuid.UUID(dl["sales_id"])}
+
+    async def test_a_draft_from_the_published_flow_is_seeded_with_lane_links(self, client, db, dl):
+        await self._put(client, dl, "Lane_A", {"organization_ids": [dl["sales_id"]]})
+        await self._publish(client, dl["base"], dl["headers"])
+        db.expire_all()
+        second = (
+            await client.post(
+                f"/api/v1/bpm/processes/{dl['process_id']}/flow/drafts",
+                json={"bpmn_xml": "", "based_on_id": dl["draft_id"]},
+                headers=dl["headers"],
+            )
+        ).json()["id"]
+        base = f"/api/v1/bpm/processes/{dl['process_id']}/flow/versions/{second}"
+        rows = await self._draft_rows(client, db, dl, base=base)
+        assert [o["name"] for o in rows["Lane_A"]["organizations"]] == ["Sales"]
+        assert _inherited(rows["t_a"]) == [("Sales", "Lane_A", "lane", "Sales")]
+
+    async def test_a_cleared_lane_sticks_at_publish(self, client, db, dl):
+        await self._put(client, dl, "Lane_A", {"organization_ids": [dl["sales_id"]]})
+        await self._publish(client, dl["base"], dl["headers"])
+        db.expire_all()
+        second = (
+            await client.post(
+                f"/api/v1/bpm/processes/{dl['process_id']}/flow/drafts",
+                json={"bpmn_xml": "", "based_on_id": dl["draft_id"]},
+                headers=dl["headers"],
+            )
+        ).json()["id"]
+        base = f"/api/v1/bpm/processes/{dl['process_id']}/flow/versions/{second}"
+        resp = await client.put(
+            f"{base}/draft-elements/Lane_A", json={"organization_ids": []}, headers=dl["headers"]
+        )
+        assert resp.status_code == 200
+        rows = await self._draft_rows(client, db, dl, base=base)
+        assert rows["t_a"]["inherited_organizations"] == []
+        await self._publish(client, base, dl["headers"])
+        db.expire_all()
+        rows = {
+            r["bpmn_element_id"]: r
+            for r in (
+                await client.get(
+                    f"/api/v1/bpm/processes/{dl['process_id']}/elements", headers=dl["headers"]
+                )
+            ).json()
+        }
+        assert rows["Lane_A"]["organizations"] == []
+        assert rows["t_a"]["inherited_organizations"] == []
+
+    async def test_a_hidden_card_on_a_draft_lane_is_not_replaced_by_the_pool(self, client, db, dl):
+        await create_role(
+            db,
+            key="restricted",
+            label="Restricted",
+            permissions={"bpm.view": True, "inventory.view": True},
+        )
+        await create_card_type(
+            db, key="Team", label="Team", role_permissions={"restricted": {"inventory.view": False}}
+        )
+        reader_headers = auth_headers(
+            await create_user(db, email="restricted@test.com", role="restricted")
+        )
+        team_id = str((await create_card(db, card_type="Team", name="Secret Team")).id)
+        version = (
+            await db.execute(
+                select(ProcessFlowVersion).where(ProcessFlowVersion.id == uuid.UUID(dl["draft_id"]))
+            )
+        ).scalar_one()
+        version.draft_element_links = {
+            "Lane_A": {"organization_ids": [team_id]},
+            "Pool": {"organization_ids": [dl["finance_id"]]},
+            # A deleted card is no link: Lane B falls through to the pool.
+            "Lane_B": {"organization_ids": [str(uuid.uuid4())]},
+        }
+        await db.flush()
+
+        admin_rows = await self._draft_rows(client, db, dl)
+        assert _inherited(admin_rows["t_a"]) == [("Secret Team", "Lane_A", "lane", "Sales")]
+        assert _inherited(admin_rows["t_b"]) == [("Finance", "Pool", "participant", "Company")]
+
+        rows = await self._draft_rows(client, db, dl, headers=reader_headers)
+        assert rows["t_a"]["inherited_organizations"] == []
+        assert rows["t_a1"]["inherited_organizations"] == []
+        assert rows["Lane_A"]["organizations"] == []
+        assert _inherited(rows["t_b"]) == [("Finance", "Pool", "participant", "Company")]
+        assert team_id not in str(rows) and "Secret Team" not in str(rows)
+
+    async def test_publishing_applies_only_the_organization_link_to_a_lane(self, client, db, dl):
+        """A forged draft link (written past the route) still cannot give a lane
+        a single link or custom fields at publish."""
+        version = (
+            await db.execute(
+                select(ProcessFlowVersion).where(ProcessFlowVersion.id == uuid.UUID(dl["draft_id"]))
+            )
+        ).scalar_one()
+        version.draft_element_links = {
+            "Lane_A": {
+                "application_id": dl["app_id"],
+                "custom_fields": {"x": 1},
+                "organization_ids": [dl["sales_id"]],
+            }
+        }
+        await db.flush()
+        await self._publish(client, dl["base"], dl["headers"])
+        db.expire_all()
+        lane = (
+            await db.execute(
+                select(ProcessElement).where(
+                    ProcessElement.process_id == dl["process_id"],
+                    ProcessElement.bpmn_element_id == "Lane_A",
+                )
+            )
+        ).scalar_one()
+        assert lane.application_id is None
+        assert not lane.custom_fields
+        assert await _junction_org_ids(db, lane.id) == {uuid.UUID(dl["sales_id"])}

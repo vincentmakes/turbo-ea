@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { hasExplicitFill } from "./BpmnViewer";
+import { hasExplicitFill, opensElementPopover } from "./BpmnViewer";
 
 /**
  * Builds a stub standing in for a bpmn-js element's DI, which exposes its
@@ -47,5 +47,29 @@ describe("escapeHtml", () => {
   it("leaves a plain name untouched", async () => {
     const { escapeHtml } = await import("./BpmnViewer");
     expect(escapeHtml("Order to Cash")).toBe("Order to Cash");
+  });
+});
+
+describe("opensElementPopover", () => {
+  const row = (element_type: string) => ({
+    bpmn_element_id: "x",
+    element_type,
+    is_automated: false,
+  });
+
+  it("opens the popover for a step, an event, a gateway and an artefact", () => {
+    for (const type of ["task", "userTask", "startEvent", "exclusiveGateway", "dataObjectReference"]) {
+      expect(opensElementPopover(row(type)), type).toBe(true);
+    }
+  });
+
+  it("never opens it for a pool or lane — a lane fills its pool's background", () => {
+    expect(opensElementPopover(row("participant"))).toBe(false);
+    expect(opensElementPopover(row("lane"))).toBe(false);
+  });
+
+  it("opens nothing for an element the payload does not list", () => {
+    expect(opensElementPopover(undefined)).toBe(false);
+    expect(opensElementPopover(null)).toBe(false);
   });
 });

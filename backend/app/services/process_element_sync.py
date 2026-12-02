@@ -22,6 +22,15 @@ The rules the helper encodes:
   that tool's own process id, or nothing at all — a link the user made in the
   element table is **kept**, like every other link. A data artefact is not a
   step and never carries the link.
+* **Pools and lanes are rows too.** ``parsed.lanes`` is upserted with the
+  steps (``element_type`` ``participant`` / ``lane``) so an Organization card
+  can be linked to a swimlane through the same junction. A pool or lane takes
+  the Organization link only: its four single links and ``called_element``
+  are always nulled. ``is_lane_type`` is the one predicate every guard asks.
+* ``lane_element_id`` (the BPMN id of a row's direct container) is
+  parser-derived like the other columns; steps inherit the organisations of
+  the nearest linked container through it, at read time
+  (``process_lane_orgs``).
 * Flush, never commit: the caller owns the transaction.
 """
 
@@ -37,7 +46,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.card import Card
 from app.models.process_element import ProcessElement
 from app.models.process_message_flow import ProcessMessageFlow
-from app.services.bpmn_parser import ARTEFACT_TYPES, ParsedBpmn
+from app.services.bpmn_parser import (
+    ARTEFACT_TYPES,
+    ExtractedElement,
+    ExtractedLane,
+    ParsedBpmn,
+    is_lane_type,
+)
 
 DraftLinkApplier = Callable[[ProcessElement, dict], None]
 
@@ -199,13 +214,14 @@ async def sync_process_elements(
     old_by_bpmn_id = {e.bpmn_element_id: e for e in existing.scalars().all()}
     called = await resolve_process_references(db, process_id, parsed)
 
-    new_bpmn_ids = {e.bpmn_element_id for e in parsed.elements}
+    extracted: list[ExtractedElement | ExtractedLane] = [*parsed.elements, *parsed.lanes]
+    new_bpmn_ids = {e.bpmn_element_id for e in extracted}
     for old_id, old_elem in old_by_bpmn_id.items():
         if old_id not in new_bpmn_ids:
             await db.delete(old_elem)
 
     rows: list[ProcessElement] = []
-    for ext in parsed.elements:
+    for ext in extracted:
         elem = old_by_bpmn_id.get(ext.bpmn_element_id)
         if elem is None:
             elem = ProcessElement(process_id=process_id, bpmn_element_id=ext.bpmn_element_id)
@@ -219,8 +235,16 @@ async def sync_process_elements(
         elem.sequence_order = ext.sequence_order
         elem.event_definition_type = ext.event_definition_type
         elem.definition_name = ext.definition_name
+        elem.lane_element_id = ext.lane_element_id
 
-        if ext.element_type in ARTEFACT_TYPES:
+        if is_lane_type(ext.element_type):
+            # A pool or lane takes the Organization link alone.
+            elem.called_element = None
+            elem.application_id = None
+            elem.data_object_id = None
+            elem.it_component_id = None
+            elem.business_process_id = None
+        elif ext.element_type in ARTEFACT_TYPES:
             elem.called_element = None
             elem.business_process_id = None
         else:

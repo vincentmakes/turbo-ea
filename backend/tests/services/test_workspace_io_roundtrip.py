@@ -450,6 +450,73 @@ async def test_process_element_organizations_roundtrip(db):
     assert restored_elem.called_element == str(callee.id)
 
 
+async def test_a_lane_row_its_organizations_and_lane_element_id_roundtrip(db):
+    """A pool/lane row (element_type ``lane``), its Organization junction row and
+    a step's ``lane_element_id`` — a plain column, transferred by introspection —
+    survive an export and re-import."""
+    from app.models.process_element import ProcessElement, ProcessElementOrganization
+
+    user = await create_user(db, email="lane-owner@test.com", role="admin")
+    await create_card_type(db, key="BusinessProcess", label="Business Process")
+    await create_card_type(db, key="Organization", label="Organization")
+    process = await create_card(db, card_type="BusinessProcess", name="O2C", user_id=user.id)
+    org = await create_card(db, card_type="Organization", name="Sales", user_id=user.id)
+
+    lane = ProcessElement(
+        process_id=process.id,
+        bpmn_element_id="Lane_Sales",
+        element_type="lane",
+        name="Sales",
+        lane_element_id="Pool_1",
+        sequence_order=5,
+    )
+    step = ProcessElement(
+        process_id=process.id,
+        bpmn_element_id="task_1",
+        element_type="task",
+        name="Quote",
+        lane_name="Sales",
+        lane_element_id="Lane_Sales",
+        sequence_order=0,
+    )
+    db.add_all([lane, step])
+    await db.flush()
+    lane_id, step_id = lane.id, step.id
+    db.add(ProcessElementOrganization(element_id=lane_id, organization_id=org.id))
+    await db.flush()
+
+    raw = await build_bundle(db)
+
+    await db.execute(
+        delete(ProcessElementOrganization).where(ProcessElementOrganization.element_id == lane_id)
+    )
+    await db.execute(delete(ProcessElement).where(ProcessElement.id.in_([lane_id, step_id])))
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    rows = {
+        row.id: row
+        for row in (
+            await db.execute(
+                select(ProcessElement).where(ProcessElement.id.in_([lane_id, step_id]))
+            )
+        ).scalars()
+    }
+    assert rows[lane_id].element_type == "lane"
+    assert rows[lane_id].lane_element_id == "Pool_1"
+    assert rows[step_id].lane_element_id == "Lane_Sales"
+    junction = (
+        await db.execute(
+            select(ProcessElementOrganization.organization_id).where(
+                ProcessElementOrganization.element_id == lane_id
+            )
+        )
+    ).all()
+    assert [row[0] for row in junction] == [org.id]
+
+
 async def test_large_json_blob_survives_export_import(db):
     """A card whose attributes exceed Excel's 32k cell limit round-trips intact
     (regression for the 'Unterminated string' import error)."""

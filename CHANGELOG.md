@@ -5,6 +5,17 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.229.0] - 2026-12-02
+
+### Added
+- **Pools and lanes of a process flow can be linked to Organization cards**, in the editor while a draft is open (**Linked cards** / **Link cards** on the selected pool or lane) and in the new **Pools and lanes** table above the steps table ([#1478](https://github.com/vincentmakes/turbo-ea/discussions/1478)).
+- **Steps inherit the Organizations of the lane or pool they sit in**, shown as dashed chips in the step tables, the viewer, the process navigator and web portals, and counted in the Process × Organization report, where inherited entries are marked ([#1478](https://github.com/vincentmakes/turbo-ea/discussions/1478)).
+- The MCP tools `get_process_flow_elements` and `link_process_flow_elements` now cover pools and lanes, so an AI assistant can link a draft's pools and lanes to Organizations.
+
+### Changed
+- `GET /bpm/processes/{id}/elements` and the draft-elements endpoint now also return pool and lane rows (`element_type` `participant` / `lane`), and every row carries two new fields, `lane_element_id` and `inherited_organizations`.
+- A step inside a sub-process now reports the lane its sub-process sits in, instead of no lane.
+
 ## [2.228.0] - 2026-12-01
 
 ### Added

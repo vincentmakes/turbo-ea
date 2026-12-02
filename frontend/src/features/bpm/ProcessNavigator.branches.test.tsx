@@ -19,8 +19,20 @@ vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMe
 vi.mock("@/hooks/useAuth", () => import("@/test/hooks").then((m) => m.useAuthModule()));
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
 vi.mock("./BpmnViewer", () => ({
-  default: ({ bpmnXml, typeColors }: { bpmnXml: string; typeColors?: unknown }) => (
-    <div data-testid="bpmn-viewer" data-has-colors={String(Boolean(typeColors))}>
+  default: ({
+    bpmnXml,
+    typeColors,
+    elements,
+  }: {
+    bpmnXml: string;
+    typeColors?: unknown;
+    elements?: { bpmn_element_id: string }[];
+  }) => (
+    <div
+      data-testid="bpmn-viewer"
+      data-has-colors={String(Boolean(typeColors))}
+      data-element-ids={(elements ?? []).map((e) => e.bpmn_element_id).join(",")}
+    >
       {bpmnXml ? "BPMN loaded" : ""}
     </div>
   ),
@@ -636,6 +648,54 @@ describe("ProcessNavigator drawer", () => {
     expect(mockNavigate).toHaveBeenLastCalledWith("/cards/org-1");
   });
 
+  it("Steps: pools and lanes are not steps, and a step shows what it inherits", async () => {
+    script({
+      steps: [
+        {
+          ...STEPS[0],
+          organizations: [],
+          inherited_organizations: [
+            {
+              id: "org-2",
+              name: "People",
+              from_element_id: "lane_sales",
+              from_type: "lane",
+              from_name: "Sales",
+            },
+          ],
+        },
+        {
+          id: "pool",
+          bpmn_element_id: "pool_1",
+          element_type: "participant",
+          name: "Acme Pool",
+          is_automated: false,
+          sequence_order: 5,
+          organizations: [{ id: "org-1", name: "Finance" }],
+        },
+        {
+          id: "lane",
+          bpmn_element_id: "lane_sales",
+          element_type: "lane",
+          name: "Sales Lane Row",
+          is_automated: false,
+          sequence_order: 6,
+          organizations: [],
+        },
+      ],
+    });
+    const { user, d } = await openDrawer();
+    await user.click(d.getByRole("tab", { name: /Steps/ }));
+    expect(await d.findByText("Receive Order")).toBeInTheDocument();
+    // Neither container shows as a step (nor as a "(Default)" lane group).
+    expect(d.queryByText("Acme Pool")).toBeNull();
+    expect(d.queryByText("Sales Lane Row")).toBeNull();
+    expect(d.queryByText("(Default)")).toBeNull();
+    const inherited = d.getByTestId("inherited-org-chip");
+    expect(inherited).toHaveTextContent("People");
+    expect(inherited.querySelector(".MuiChip-deleteIcon")).toBeNull();
+  });
+
   it("Steps: empty state, and a single lane carries no header", async () => {
     script({ steps: [] });
     const { user, d } = await openDrawer("Procure to Pay");
@@ -952,6 +1012,34 @@ describe("ProcessNavigator fullscreen preview", () => {
     await user.click(flow);
     await user.click(await screen.findByText("Go to Process Flow"));
     expect(mockNavigate).toHaveBeenCalledWith("/cards/o2c?tab=1");
+  });
+
+  it("hands the viewer the pools and lanes too, for their link dots", async () => {
+    script({
+      steps: [
+        STEPS[0],
+        {
+          id: "lane",
+          bpmn_element_id: "lane_sales",
+          element_type: "lane",
+          name: "Sales",
+          is_automated: false,
+          sequence_order: 6,
+          organizations: [{ id: "org-1", name: "Finance" }],
+        },
+      ],
+    });
+    const user = await renderLoaded();
+    const [flow] = within(cardOf("Order to Cash")).getAllByRole("button", { name: "View Flow" });
+    await act(async () => {
+      await user.click(flow);
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("bpmn-viewer")).toHaveAttribute(
+        "data-element-ids",
+        "task_1,lane_sales",
+      ),
+    );
   });
 
   it("hands the viewer the metamodel's link colours", async () => {

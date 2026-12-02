@@ -8,9 +8,18 @@ sums those costs, and one such value used to turn ``GET
 
 from __future__ import annotations
 
+import uuid
+from types import SimpleNamespace
+
 import pytest
 
-from app.services.process_map_service import total_app_cost
+from app.models.process_element import ProcessElement
+from app.services.process_map_service import (
+    BpmPortalConfig,
+    load_flow_coverage,
+    to_public_flow,
+    total_app_cost,
+)
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -143,3 +152,138 @@ class TestProcessMapEndpoint:
         (item,) = resp.json()["items"]
         assert item["app_count"] == 4
         assert item["total_cost"] == 400
+
+
+# ---------------------------------------------------------------------------
+# Pools and lanes: the flow coverage count and the public flow projection
+# ---------------------------------------------------------------------------
+
+
+def _org(name: str) -> SimpleNamespace:
+    return SimpleNamespace(id=uuid.uuid4(), name=name, type="Organization")
+
+
+def _row(bid: str, etype: str = "task", container: str | None = None, *, orgs=(), name=None):
+    return SimpleNamespace(
+        bpmn_element_id=bid,
+        element_type=etype,
+        name=name if name is not None else bid,
+        documentation=None,
+        lane_name=None,
+        is_automated=False,
+        sequence_order=0,
+        event_definition_type=None,
+        definition_name=None,
+        lane_element_id=container,
+        application=None,
+        data_object=None,
+        it_component=None,
+        business_process=None,
+        organizations=list(orgs),
+    )
+
+
+_VERSION = SimpleNamespace(revision=3, approved_at=None, bpmn_xml="<x/>", svg_thumbnail=None)
+
+
+class TestPublicFlowLanes:
+    def _rows(self):
+        sales, company, own = _org("Sales"), _org("Company"), _org("Own team")
+        return [
+            _row("t1", container="L1", orgs=[own]),
+            _row("t2", container="P1"),
+            _row("d1", "dataObjectReference", container=None),
+            _row("P1", "participant", None, orgs=[company], name="Company pool"),
+            _row("L1", "lane", "P1", orgs=[sales], name="Sales lane"),
+        ]
+
+    def test_lanes_are_split_out_of_the_steps(self):
+        flow = to_public_flow(_VERSION, self._rows(), cfg=BpmPortalConfig(show_element_links=True))
+        assert [s.bpmn_element_id for s in flow.steps] == ["t1", "t2", "d1"]
+        assert [(lane.bpmn_element_id, lane.element_type, lane.name) for lane in flow.lanes] == [
+            ("P1", "participant", "Company pool"),
+            ("L1", "lane", "Sales lane"),
+        ]
+
+    def test_lane_organizations_and_inherited_ones_under_show_element_links(self):
+        flow = to_public_flow(_VERSION, self._rows(), cfg=BpmPortalConfig(show_element_links=True))
+        lanes = {lane.bpmn_element_id: lane for lane in flow.lanes}
+        assert [(o.token, o.name) for o in lanes["L1"].organizations] == [("lo0", "Sales")]
+        steps = {s.bpmn_element_id: s for s in flow.steps}
+        assert [(o.token, o.name) for o in steps["t1"].organizations] == [("eo0", "Own team")]
+        assert [(o.token, o.name, o.from_name) for o in steps["t1"].inherited_organizations] == [
+            ("ei0", "Sales", "Sales lane")
+        ]
+        assert [(o.name, o.from_name) for o in steps["t2"].inherited_organizations] == [
+            ("Company", "Company pool")
+        ]
+        assert steps["d1"].inherited_organizations == []
+
+    def test_an_organization_the_step_holds_is_not_also_inherited(self):
+        sales, finance = _org("Sales"), _org("Finance")
+        rows = [
+            _row("t1", container="L1", orgs=[finance]),
+            _row("L1", "lane", None, orgs=[sales, finance], name="Lane"),
+        ]
+        flow = to_public_flow(_VERSION, rows, cfg=BpmPortalConfig(show_element_links=True))
+        (step,) = flow.steps
+        assert [o.name for o in step.organizations] == ["Finance"]
+        assert [o.name for o in step.inherited_organizations] == ["Sales"]
+
+    def test_no_links_without_show_element_links(self):
+        flow = to_public_flow(_VERSION, self._rows(), cfg=BpmPortalConfig(show_element_links=False))
+        assert [lane.bpmn_element_id for lane in flow.lanes] == ["P1", "L1"]
+        assert all(lane.organizations == [] for lane in flow.lanes)
+        assert all(s.inherited_organizations == [] for s in flow.steps)
+        assert all(s.organizations == [] for s in flow.steps)
+
+    def test_no_card_id_is_published(self):
+        rows = self._rows()
+        flow = to_public_flow(_VERSION, rows, cfg=BpmPortalConfig(show_element_links=True))
+        dumped = flow.model_dump_json()
+        for row in rows:
+            for org in row.organizations:
+                assert str(org.id) not in dumped
+
+    def test_no_version_no_lanes(self):
+        flow = to_public_flow(None, self._rows(), cfg=BpmPortalConfig(show_element_links=True))
+        assert flow.steps == [] and flow.lanes == []
+
+
+class TestFlowCoverageCount:
+    async def test_pools_and_lanes_are_not_counted(self, db):
+        await create_card_type(db, key="BusinessProcess", label="Business Process")
+        process = await create_card(db, card_type="BusinessProcess", name="P")
+        for bid, etype in [
+            ("t1", "task"),
+            ("d1", "dataObjectReference"),
+            ("P1", "participant"),
+            ("L1", "lane"),
+            ("L2", "lane"),
+        ]:
+            db.add(ProcessElement(process_id=process.id, bpmn_element_id=bid, element_type=etype))
+        await db.flush()
+        _published, counts = await load_flow_coverage(db)
+        assert counts[str(process.id)] == 2
+
+    async def test_each_process_counts_its_own_steps(self, db):
+        await create_card_type(db, key="BusinessProcess", label="Business Process")
+        first = await create_card(db, card_type="BusinessProcess", name="First")
+        second = await create_card(db, card_type="BusinessProcess", name="Second")
+        lanes_only = await create_card(db, card_type="BusinessProcess", name="Lanes only")
+        rows = {
+            first: [("a", "task"), ("P", "participant"), ("L", "lane")],
+            second: [("a", "task"), ("b", "userTask"), ("g", "exclusiveGateway"), ("L", "lane")],
+            lanes_only: [("P", "participant"), ("L", "lane")],
+        }
+        for process, elements in rows.items():
+            for bid, etype in elements:
+                db.add(
+                    ProcessElement(process_id=process.id, bpmn_element_id=bid, element_type=etype)
+                )
+        await db.flush()
+        _published, counts = await load_flow_coverage(db)
+        assert counts[str(first.id)] == 1
+        assert counts[str(second.id)] == 3
+        # A process holding only pool/lane rows has no steps to count.
+        assert str(lanes_only.id) not in counts

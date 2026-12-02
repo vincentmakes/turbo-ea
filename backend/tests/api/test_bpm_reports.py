@@ -10,6 +10,7 @@ Integration tests requiring a PostgreSQL test database.
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 
 from tests.conftest import (
     auth_headers,
@@ -522,6 +523,150 @@ class TestProcessOrganizationMatrix:
             headers=auth_headers(bpm_env["viewer"]),
         )
         assert resp.status_code == 403
+
+
+class TestProcessOrganizationMatrixInheritance:
+    """Steps inherit the organisations of the pool or lane they sit in."""
+
+    @pytest.fixture
+    async def lanes(self, db, bpm_env):
+        from app.models.process_element import ProcessElement, ProcessElementOrganization
+
+        admin = bpm_env["admin"]
+        proc = await create_card(db, card_type="BusinessProcess", name="O2C", user_id=admin.id)
+        sales = await create_card(db, card_type="Organization", name="Sales", user_id=admin.id)
+        finance = await create_card(db, card_type="Organization", name="Finance", user_id=admin.id)
+
+        def row(bid, etype, name, container, seq):
+            return ProcessElement(
+                process_id=proc.id,
+                bpmn_element_id=bid,
+                element_type=etype,
+                name=name,
+                lane_element_id=container,
+                sequence_order=seq,
+            )
+
+        rows = {
+            "pool": row("Pool", "participant", "Company", None, 10),
+            "lane": row("Lane_S", "lane", "Sales lane", "Pool", 11),
+            "lane_f": row("Lane_F", "lane", "Finance lane", "Pool", 12),
+            "quote": row("t_quote", "task", "Create Quote", "Lane_S", 1),
+            "gateway": row("gw", "exclusiveGateway", None, "Lane_S", 2),
+            "blank": row("ev", "endEvent", "  ", "Lane_S", 3),
+            "invoice": row("t_invoice", "task", "Send Invoice", "Lane_F", 0),
+            "data": row("d", "dataObjectReference", "Order", "Lane_S", 4),
+        }
+        db.add_all(rows.values())
+        await db.flush()
+        links = [
+            (rows["lane"], sales),
+            (rows["pool"], finance),
+            # Own link equal to an inherited one: listed once, as own.
+            (rows["quote"], sales),
+            # The gateway's own link is listed even unnamed.
+            (rows["gateway"], finance),
+        ]
+        db.add_all(
+            [ProcessElementOrganization(element_id=e.id, organization_id=o.id) for e, o in links]
+        )
+        await db.flush()
+        return {"admin": admin, "proc": proc, "sales": sales, "finance": finance}
+
+    async def _matrix(self, client, user):
+        resp = await client.get(
+            "/api/v1/reports/bpm/process-organization-matrix", headers=auth_headers(user)
+        )
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    async def test_inherited_entries_are_flagged_and_deduplicated(self, client, lanes):
+        data = await self._matrix(client, lanes["admin"])
+        by_org = {c["organization_id"]: c for c in data["cells"]}
+        sales_steps = [
+            (s["element_name"], s["inherited"], s["from_name"], s["from_type"])
+            for s in by_org[str(lanes["sales"].id)]["steps"]
+        ]
+        # Own wins over inherited for the same step; the unnamed gateway and
+        # the blank-named event inherit nothing; the data object never does.
+        assert sales_steps == [("Create Quote", False, None, None)]
+        finance_steps = [
+            (s["element_name"], s["inherited"], s["from_name"], s["from_type"])
+            for s in by_org[str(lanes["finance"].id)]["steps"]
+        ]
+        assert finance_steps == [
+            ("Send Invoice", True, "Company", "participant"),
+            (None, False, None, None),
+        ]
+
+    async def test_a_lane_is_never_a_step(self, client, lanes):
+        data = await self._matrix(client, lanes["admin"])
+        names = {s["element_name"] for c in data["cells"] for s in c["steps"]}
+        types = {s["element_type"] for c in data["cells"] for s in c["steps"]}
+        assert not names & {"Company", "Sales lane", "Finance lane", "Order"}
+        assert not types & {"lane", "participant", "dataObjectReference"}
+
+    async def test_a_lane_link_alone_makes_a_cell_for_its_named_steps(self, client, db, lanes):
+        from sqlalchemy import delete
+
+        from app.models.process_element import ProcessElement, ProcessElementOrganization
+
+        # Drop the quote's own link: it now only inherits Sales from its lane.
+        quote_id = (
+            await db.execute(
+                select(ProcessElement.id).where(ProcessElement.bpmn_element_id == "t_quote")
+            )
+        ).scalar_one()
+        await db.execute(
+            delete(ProcessElementOrganization).where(
+                ProcessElementOrganization.element_id == quote_id
+            )
+        )
+        await db.flush()
+        data = await self._matrix(client, lanes["admin"])
+        by_org = {c["organization_id"]: c for c in data["cells"]}
+        assert [
+            (s["element_name"], s["inherited"], s["from_name"], s["from_type"])
+            for s in by_org[str(lanes["sales"].id)]["steps"]
+        ] == [("Create Quote", True, "Sales lane", "lane")]
+        assert [c["name"] for c in data["columns"]] == ["Finance", "Sales"]
+
+    async def test_a_hidden_organization_is_absent(self, client, db, lanes):
+        from app.services.permission_service import PermissionService
+
+        await create_role(
+            db,
+            key="restricted",
+            label="Restricted",
+            permissions={"reports.bpm_dashboard": True, "inventory.view": True},
+        )
+        await create_card_type(
+            db, key="Team", label="Team", role_permissions={"restricted": {"inventory.view": False}}
+        )
+        PermissionService.invalidate_type_permission_cache()
+        from app.models.process_element import ProcessElement, ProcessElementOrganization
+
+        team = await create_card(db, card_type="Team", name="Secret Team")
+        lane_f = (
+            await db.execute(
+                select(ProcessElement).where(ProcessElement.bpmn_element_id == "Lane_F")
+            )
+        ).scalar_one()
+        db.add(ProcessElementOrganization(element_id=lane_f.id, organization_id=team.id))
+        await db.flush()
+        reader = await create_user(db, email="restricted@test.com", role="restricted")
+
+        admin_data = await self._matrix(client, lanes["admin"])
+        assert str(team.id) in {c["organization_id"] for c in admin_data["cells"]}
+
+        data = await self._matrix(client, reader)
+        assert str(team.id) not in str(data) and "Secret Team" not in str(data)
+        # The invoice's nearest linked container is its lane, whose card is
+        # hidden: the reader is not shown the pool's Finance in its place.
+        finance_cell = next(
+            c for c in data["cells"] if c["organization_id"] == str(lanes["finance"].id)
+        )
+        assert "Send Invoice" not in {s["element_name"] for s in finance_cell["steps"]}
 
 
 class TestElementApplicationMap:

@@ -179,11 +179,34 @@ describe("createCalledProcessModule", () => {
     expect(provider.getGroups(element("bpmn:DataObjectReference"))(stock)).toBe(stock);
   });
 
-  it("leaves the stock groups alone for a pool, a flow and a label", () => {
-    const { registered } = boot(bridge());
+  it("gives a pool or lane a group with the Organizations row alone", () => {
+    const b = bridge();
+    const { registered } = boot(b);
+    const provider = registered[0].provider;
+    const stock = [{ id: "general" }];
+    for (const type of ["bpmn:Participant", "bpmn:Lane"]) {
+      const groups = provider.getGroups(element(type))(stock);
+      expect(groups).toHaveLength(2);
+      expect(groups[1].id).toBe(CALLED_PROCESS_GROUP_ID);
+      expect(entryIds(groups[1])).toEqual([`${CALLED_PROCESS_GROUP_ID}-organization`]);
+      expect(groups[1].entries[0].component).toBe(CardLinkEntry);
+      expect(groups[1].entries[0].kind).toBe("organization");
+    }
+  });
+
+  it("gives a pool or lane no group without a draft", () => {
+    const { registered } = boot(bridge(false));
     const provider = registered[0].provider;
     const stock = [{ id: "general" }];
     expect(provider.getGroups(element("bpmn:Participant"))(stock)).toBe(stock);
+    expect(provider.getGroups(element("bpmn:Lane"))(stock)).toBe(stock);
+  });
+
+  it("leaves the stock groups alone for the root, a flow and a label", () => {
+    const { registered } = boot(bridge());
+    const provider = registered[0].provider;
+    const stock = [{ id: "general" }];
+    expect(provider.getGroups(element("bpmn:Collaboration"))(stock)).toBe(stock);
     expect(provider.getGroups(element("bpmn:SequenceFlow"))(stock)).toBe(stock);
     const label = element("bpmn:StartEvent", {}, { labelTarget: { id: "event" } });
     expect(provider.getGroups(label)(stock)).toBe(stock);
@@ -195,7 +218,8 @@ describe("createCalledProcessModule", () => {
     expect(padProviders).toHaveLength(1);
     const provider = padProviders[0];
 
-    expect(provider.getContextPadEntries(element("bpmn:Participant"))).toEqual({});
+    expect(provider.getContextPadEntries(element("bpmn:Collaboration"))).toEqual({});
+    expect(provider.getContextPadEntries(element("bpmn:SequenceFlow"))).toEqual({});
 
     const el = element("bpmn:UserTask");
     const entry = provider.getContextPadEntries(el)[LINK_PAD_ENTRY];
@@ -211,6 +235,15 @@ describe("createCalledProcessModule", () => {
       { x: 10, y: 45, cursor: { x: 1, y: 2 } },
       { title: "Link cards", width: "240px" },
     );
+  });
+
+  it("offers the pad entry on a pool or lane with a draft, and not without one", () => {
+    const withDraft = boot(bridge()).padProviders[0];
+    expect(withDraft.getContextPadEntries(element("bpmn:Participant"))).toHaveProperty(LINK_PAD_ENTRY);
+    expect(withDraft.getContextPadEntries(element("bpmn:Lane"))).toHaveProperty(LINK_PAD_ENTRY);
+    const noDraft = boot(bridge(false)).padProviders[0];
+    expect(noDraft.getContextPadEntries(element("bpmn:Participant"))).toEqual({});
+    expect(noDraft.getContextPadEntries(element("bpmn:Lane"))).toEqual({});
   });
 
   it("offers the pad entry on an artefact too — it has one link to make", () => {
@@ -244,15 +277,27 @@ describe("createCalledProcessModule", () => {
   });
 
   it("lists only what the shape offers", () => {
-    const { menuProviders } = boot(bridge());
+    const b = bridge();
+    const { menuProviders, popupMenu } = boot(b);
     const provider = menuProviders[LINK_MENU_ID];
     expect(Object.keys(provider.getPopupMenuEntries(element("bpmn:DataObjectReference")))).toEqual([
       "link-data_object",
     ]);
-    expect(provider.getPopupMenuEntries(element("bpmn:Participant"))).toEqual({});
+    expect(provider.getPopupMenuEntries(element("bpmn:SequenceFlow"))).toEqual({});
+    // A pool or lane links the organisations its steps inherit — nothing else.
+    const lane = element("bpmn:Lane");
+    const laneEntries = provider.getPopupMenuEntries(lane);
+    expect(Object.keys(laneEntries)).toEqual(["link-organization"]);
+    (laneEntries["link-organization"] as { action: () => void }).action();
+    expect(popupMenu.close).toHaveBeenCalled();
+    expect(b.openPicker).toHaveBeenCalledWith(lane, "organization");
+    expect(Object.keys(provider.getPopupMenuEntries(element("bpmn:Participant")))).toEqual([
+      "link-organization",
+    ]);
 
     const noDraft = boot(bridge(false)).menuProviders[LINK_MENU_ID];
     expect(Object.keys(noDraft.getPopupMenuEntries(element("bpmn:Task")))).toEqual(["link-process"]);
+    expect(noDraft.getPopupMenuEntries(element("bpmn:Lane"))).toEqual({});
   });
 
   it("asks which process a freshly placed call activity calls — unless it already knows", () => {
@@ -272,6 +317,9 @@ describe("createCalledProcessModule", () => {
     // …and dropping a plain step never prompts, however linkable it is.
     onCreate({ context: { shape: element("bpmn:Task") } });
     onCreate({ context: { shape: element("bpmn:StartEvent") } });
+    // …nor does placing a pool or lane, now that it can link organisations.
+    onCreate({ context: { shape: element("bpmn:Participant") } });
+    onCreate({ context: { shape: element("bpmn:Lane") } });
     onCreate({ context: {} });
     expect(b.openPicker).not.toHaveBeenCalled();
   });

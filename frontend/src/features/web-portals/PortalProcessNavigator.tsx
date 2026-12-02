@@ -116,6 +116,22 @@ export default function PortalProcessNavigator({ slug, portal }: Props) {
             it_component_name: s.it_component_name ?? undefined,
             business_process_name: s.called_process_name ?? undefined,
             organizations: (s.organizations ?? []).map((o) => ({ id: o.token, name: o.name })),
+            // Names (and the pool's or lane's name) only: the token stands in
+            // for an id, as on the step's own organisations.
+            inherited_organizations: (s.inherited_organizations ?? []).map((o) => ({
+              id: o.token,
+              name: o.name,
+              from_name: o.from_name ?? null,
+            })),
+          })),
+          // Pools and lanes: never steps, but the viewer draws their link dots.
+          lanes: (flow.lanes ?? []).map<NavigatorStep>((l) => ({
+            bpmn_element_id: l.bpmn_element_id,
+            element_type: l.element_type,
+            name: l.name ?? undefined,
+            is_automated: false,
+            sequence_order: 0,
+            organizations: (l.organizations ?? []).map((o) => ({ id: o.token, name: o.name })),
           })),
           // Drafts are never published, so there is nothing to point a visitor at.
           hasDrafts: false,

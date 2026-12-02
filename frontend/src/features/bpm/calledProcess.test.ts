@@ -11,8 +11,10 @@ import {
   isCallActivity,
   isCardUuid,
   isDataArtefact,
+  isPoolOrLane,
   isProcessStep,
   linkKindsFor,
+  orgPickerKeysFor,
   linksFromDraftElements,
   linkKindsPresent,
   linkDotTitles,
@@ -21,6 +23,7 @@ import {
   singleLinkOf,
   withLink,
 } from "./calledProcess";
+import en from "@/i18n/locales/en/bpm.json";
 
 const UUID = "3f2c9a1e-7b4d-4c6e-9a1f-0d2e5b7c8a90";
 
@@ -232,10 +235,68 @@ describe("linkKindsFor", () => {
     expect(linkKindsFor(element("bpmn:DataStoreReference"), false)).toEqual([]);
   });
 
-  it("offers nothing on a pool, a flow or a label", () => {
-    expect(linkKindsFor(element("bpmn:Participant"), true)).toEqual([]);
+  it("offers a pool or lane the Organization link alone, and only with a draft", () => {
+    expect(linkKindsFor(element("bpmn:Participant"), true)).toEqual(["organization"]);
+    expect(linkKindsFor(element("bpmn:Lane"), true)).toEqual(["organization"]);
+    // Without a draft the link has nowhere to be stored.
+    expect(linkKindsFor(element("bpmn:Participant"), false)).toEqual([]);
+    expect(linkKindsFor(element("bpmn:Lane"), false)).toEqual([]);
+  });
+
+  it("offers nothing on the root, a flow or a label", () => {
+    expect(linkKindsFor(element("bpmn:Collaboration"), true)).toEqual([]);
+    expect(linkKindsFor(element("bpmn:Process"), true)).toEqual([]);
     expect(linkKindsFor(element("bpmn:SequenceFlow"), true)).toEqual([]);
+    expect(linkKindsFor(element("bpmn:MessageFlow"), true)).toEqual([]);
     expect(linkKindsFor(element("bpmn:Task", {}, { labelTarget: { id: "t" } }), true)).toEqual([]);
+    expect(linkKindsFor(element("bpmn:Lane", {}, { labelTarget: { id: "l" } }), true)).toEqual([]);
+    expect(linkKindsFor(null, true)).toEqual([]);
+  });
+});
+
+describe("isPoolOrLane", () => {
+  it("is true for a participant and a lane, by moddle type", () => {
+    expect(isPoolOrLane(element("bpmn:Participant"))).toBe(true);
+    expect(isPoolOrLane(element("bpmn:Lane"))).toBe(true);
+  });
+
+  it("is false for a step, the root, a flow, a label and a bare object", () => {
+    for (const type of ["bpmn:Task", "bpmn:Collaboration", "bpmn:Process", "bpmn:SequenceFlow"]) {
+      expect(isPoolOrLane(element(type)), type).toBe(false);
+    }
+    expect(isPoolOrLane(element("bpmn:Participant", {}, { labelTarget: { id: "p" } }))).toBe(false);
+    expect(isPoolOrLane({ id: "x", businessObject: { $type: "bpmn:Lane" } })).toBe(false);
+    expect(isPoolOrLane({ id: "x" })).toBe(false);
+    expect(isPoolOrLane(null)).toBe(false);
+  });
+});
+
+describe("orgPickerKeysFor", () => {
+  it("words the picker for the organisations a pool's or lane's steps inherit", () => {
+    const lane = {
+      title: "modeler.chooseLaneOrganizationsTitle",
+      hint: "modeler.chooseLaneOrganizationsHint",
+    };
+    expect(orgPickerKeysFor(element("bpmn:Lane"))).toEqual(lane);
+    expect(orgPickerKeysFor(element("bpmn:Participant"))).toEqual(lane);
+  });
+
+  it("keeps the step wording for a step, and when there is no shape", () => {
+    const step = {
+      title: "modeler.chooseOrganizationsTitle",
+      hint: "modeler.chooseOrganizationsHint",
+    };
+    expect(orgPickerKeysFor(element("bpmn:UserTask"))).toEqual(step);
+    expect(orgPickerKeysFor(undefined)).toEqual(step);
+  });
+
+  it("names keys that exist in the English bundle", () => {
+    const keys = en as Record<string, string>;
+    for (const el of [element("bpmn:Lane"), element("bpmn:Task")]) {
+      const { title, hint } = orgPickerKeysFor(el);
+      expect(keys[title], title).toBeTruthy();
+      expect(keys[hint], hint).toBeTruthy();
+    }
   });
 });
 

@@ -20,7 +20,8 @@ import { alpha, useTheme, type Theme } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
 import LinkifiedText from "@/components/LinkifiedText";
 import ElementTypeChip from "./ElementTypeChip";
-import { elementTypeInfo } from "./elementTypes";
+import { elementTypeInfo, splitLaneRows } from "./elementTypes";
+import InheritedOrgChips from "./InheritedOrgChips";
 import { calledProcessPath } from "./calledProcess";
 import { useLinkTypeColors } from "./useLinkTypeColors";
 import TextField from "@mui/material/TextField";
@@ -1143,6 +1144,13 @@ function DrawerSteps({
                             }}
                           />
                         ))}
+                        {/* Inherited from the step's pool or lane: read-only,
+                            outlined, with "from lane X" on hover. */}
+                        <InheritedOrgChips
+                          organizations={el.inherited_organizations}
+                          // Stryker disable next-line ObjectLiteral,StringLiteral: the denser chip size is presentation
+                          chipSx={{ height: 20, fontSize: "0.65rem" }}
+                        />
                       </Box>
                     </Box>
                   </Box>
@@ -1353,7 +1361,8 @@ function FlowPreviewDialog({
       .then((flow) => {
         if (cancelled) return;
         setBpmnXml(flow.bpmnXml);
-        setElements(flow.steps);
+        // The viewer draws the pools' and lanes' link dots too.
+        setElements([...flow.steps, ...(flow.lanes ?? [])]);
       })
       .catch((err) => {
         if (!cancelled) setError(failureMessage(err, "common:errors.generic"));
@@ -2729,10 +2738,14 @@ export default function ProcessNavigator() {
             .get<{ id: string }[]>(`/bpm/processes/${processId}/flow/drafts`)
             .catch(() => [] as { id: string }[]),
         ]);
+        // Pools and lanes come in the same payload; they are not steps, so
+        // they are split off here, once, and only the viewer gets them.
+        const { steps, lanes } = splitLaneRows((els ?? []) as NavigatorStep[]);
         return {
           bpmnXml: pub?.bpmn_xml ?? null,
           svgThumbnail: pub?.svg_thumbnail ?? null,
-          steps: (els ?? []) as NavigatorStep[],
+          steps,
+          lanes,
           hasDrafts: (drafts?.length ?? 0) > 0,
         };
       },

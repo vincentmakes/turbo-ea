@@ -70,6 +70,7 @@ BPMN-Elemente können mit **EA-Karten verknüpft** werden. Verknüpfen Sie beisp
 - Die Verknüpfung wird am Schritt gespeichert und erzeugt eine Beziehung zwischen Prozess und Karte, sichtbar sowohl im Prozessfluss als auch auf der Registerkarte Beziehungen der Karte
 - Die Spalte **Geschäftsprozess** verknüpft einen Schritt mit dem Prozess, an den er übergibt — siehe unten
 - Dieselben fünf Verknüpfungen stehen **im Editor** zur Verfügung, solange ein Entwurf geöffnet ist: eine Gruppe **Verknüpfte Karten** im Eigenschaftenpanel und ein Eintrag **Karten verknüpfen** im Kontextmenü, der ein Menü davon öffnet
+- Pools und Bahnen lassen sich mit Organisationskarten verknüpfen, die die darin liegenden Schritte erben — siehe [Pools und Bahnen](#pools-and-lanes) unten
 - Im Diagramm selbst trägt ein verknüpfter Schritt **je einen kleinen Punkt pro verknüpftem Kartentyp** unter seinem Namen, in der Farbe des Kartentyps — im Editor wie im schreibgeschützten Viewer. Namen bleiben vom Zeichenblatt fern; klicken Sie auf den Schritt, um sie zu sehen, oder fahren Sie mit der Maus über einen Punkt
 
 ### Einen Schritt mit einem Prozess verknüpfen
@@ -100,7 +101,27 @@ Die Nachrichtenflüsse des veröffentlichten Diagramms werden unter der Elementt
 
 ### Organisationen verknüpfen
 
-Die Spalte *Organisation* in der Schritttabelle verknüpft Schritte mit Organisationskarten, direkt neben Anwendung / Datenobjekt / IT-Komponente. Anders als diese Einzelverknüpfungen kann ein Schritt mit **mehreren** Organisationen verknüpft werden — wählen Sie sie einzeln aus und entfernen Sie sie einzeln. Schrittverknüpfungen sind rein informativ — sie dokumentieren, welche Organisationen an einem Schritt beteiligt sind, ohne eine Beziehung zwischen den Karten zu erzeugen; Beziehungen zwischen Geschäftsprozess und Organisation werden separat im Reiter „Beziehungen“ der Karte gepflegt. Lane-Namen bleiben reiner Freitext aus dem Diagramm und sind nicht mit Organisationskarten verbunden. Die **Prozess-×-Organisation-Matrix** in den BPM-Berichten aggregiert diese Verknüpfungen über alle Prozesse hinweg.
+Die Spalte *Organisation* in der Schritttabelle verknüpft Schritte mit Organisationskarten, direkt neben Anwendung / Datenobjekt / IT-Komponente. Anders als diese Einzelverknüpfungen kann ein Schritt mit **mehreren** Organisationen verknüpft werden — wählen Sie sie einzeln aus und entfernen Sie sie einzeln. Schrittverknüpfungen sind rein informativ — sie dokumentieren, welche Organisationen an einem Schritt beteiligt sind, ohne eine Beziehung zwischen den Karten zu erzeugen; Beziehungen zwischen Geschäftsprozess und Organisation werden separat im Reiter „Beziehungen“ der Karte gepflegt. Die **Prozess-×-Organisation-Matrix** in den BPM-Berichten aggregiert diese Verknüpfungen über alle Prozesse hinweg.
+
+#### Pools und Bahnen { #pools-and-lanes }
+
+Ein **Pool** oder eine **Bahn** steht meist für eine Partei, eine Abteilung oder ein Team und lässt sich daher ebenfalls mit Organisationskarten verknüpfen — jeder darin gezeichnete Schritt gilt dann als von ihnen ausgeführt, ohne dass Sie jeden Schritt einzeln verknüpfen müssen:
+
+- **Im Editor**, solange ein Entwurf geöffnet ist: Wählen Sie den Pool oder die Bahn aus und verwenden Sie dann die Gruppe **Verknüpfte Karten** im Eigenschaftenpanel oder den Eintrag **Karten verknüpfen** im Kontextmenü. Ein Pool oder eine Bahn bietet nur die Organisationsverknüpfung an.
+- **In der Tabelle Pools und Bahnen**, die über der Schritttabelle angezeigt wird — im veröffentlichten Ablauf wie in der Ansicht **Elemente vorab verknüpfen** eines Entwurfs. Jeder Pool und jede Bahn ist eine Zeile mit Name, Typ und einer Zelle *Organisation*, die wie die bei Schritten funktioniert.
+
+Jeder Schritt **erbt** die Organisationen des nächstgelegenen verknüpften Containers — zuerst seine eigene Bahn, dann die umgebende Bahn, dann den Pool — zusätzlich zu den Organisationen, die mit dem Schritt selbst verknüpft sind. Geerbte Organisationen erscheinen in der Zelle *Organisation* des Schritts, in den Schrittdetails des Viewers und im Prozess-Navigator als **gestrichelte Chips**; fahren Sie mit der Maus über einen Chip, um zu sehen, von welchem Pool oder welcher Bahn er stammt. Dort sind sie schreibgeschützt: Ändern Sie sie am Pool oder an der Bahn. Eine mit dem Schritt selbst verknüpfte Organisation wird einmal als eigene des Schritts angezeigt — nie ein zweites Mal als geerbte.
+
+Die Vererbung folgt dem Diagramm. Verschieben Sie einen Schritt in eine andere Bahn, erbt er nach dem Speichern des Entwurfs stattdessen deren Organisationen; der veröffentlichte Ablauf folgt, wenn der Entwurf genehmigt wird. Ein Schritt in einem Teilprozess erbt von der Bahn, in der der Teilprozess liegt, und ebenso eine im Teilprozess gezeichnete Bahn, wenn sie keine eigenen Organisationen hat.
+
+Gut zu wissen:
+
+- Die Verknüpfung gehört zum Pool oder zur Bahn selbst, nicht zu ihrem Namen: Das Umbenennen einer Bahn behält ihre Organisationen, doch wer eine Bahn löscht und eine neue zeichnet, beginnt ohne welche. Der angezeigte Name ist immer der im Diagramm.
+- Wie Schrittverknüpfungen sind auch Pool- und Bahnverknüpfungen rein informativ — zwischen den Karten wird keine Beziehung angelegt.
+- Im Diagramm zeigt ein verknüpfter Pool oder eine verknüpfte Bahn ihren Verknüpfungspunkt in der Ecke ihres Kopfbands, des Streifens mit ihrem Namen.
+- Die **Prozess-×-Organisation-Matrix** zählt einen benannten Schritt unter seinen eigenen Organisationen und unter den geerbten; geerbte Einträge sind im Schritt-Drill-down pro Prozess markiert.
+- Die Verknüpfung wird in Turbo EA gespeichert, nicht in der BPMN-Datei: Ein exportiertes `.bpmn`-Diagramm enthält sie nicht.
+- Die Spalte *Bahn* zeigt immer den Namen der Bahn, in der ein Schritt gezeichnet ist. Eine von einem anderen Werkzeug ohne ID gespeicherte Bahn benennt ihre Schritte dort weiterhin, lässt sich aber nicht verknüpfen: Ihre Schritte erben von der umgebenden Bahn oder dem Pool.
 
 ### Genehmigungsworkflow
 
@@ -118,7 +139,7 @@ Beim Einreichen eines Entwurfs wird ein Versionsstand erzeugt. Genehmigende kön
 
 #### Von einem KI-Assistenten importierte Diagramme
 
-Ein BPMN-Diagramm, das ein KI-Assistent über die [MCP-Integration](../admin/mcp.md) importiert, landet als **Entwurf**, nie als veröffentlichter Ablauf. Hat der Prozess bereits einen veröffentlichten Ablauf, basiert der Entwurf darauf, sodass die an seinen Schritten bereits gesetzten Kartenverknüpfungen erhalten bleiben; der veröffentlichte Ablauf selbst bleibt unverändert. Prüfen Sie den Entwurf im Editor (der Assistent gibt Ihnen einen Link darauf) und bitten Sie den Assistenten um Änderungen: Er aktualisiert denselben Entwurf, statt einen weiteren anzulegen. Einreichen und Genehmigen sind getrennte Schritte, die der Assistent nur auf Ihre Bitte hin ausführt, mit denselben Berechtigungen wie in der Weboberfläche — oder Sie reichen den Entwurf selbst im Unterreiter **Entwürfe** ein und genehmigen ihn dort. Der Assistent kann die Schritte des Entwurfs auch mit Karten verknüpfen — Anwendung, Datenobjekt, IT-Komponente, Organisationen und aufgerufener Geschäftsprozess jedes Schritts —, mit derselben Berechtigung wie im Entwurfseditor; er arbeitet mit Karten-IDs und sucht die Karten daher zuerst. Die Verknüpfungen erscheinen im Entwurfseditor wie selbst gesetzte, und wenn der Assistent das Diagramm überarbeitet, behält jeder Schritt, der seine Element-ID behält, seine Verknüpfungen.
+Ein BPMN-Diagramm, das ein KI-Assistent über die [MCP-Integration](../admin/mcp.md) importiert, landet als **Entwurf**, nie als veröffentlichter Ablauf. Hat der Prozess bereits einen veröffentlichten Ablauf, basiert der Entwurf darauf, sodass die an seinen Schritten bereits gesetzten Kartenverknüpfungen erhalten bleiben; der veröffentlichte Ablauf selbst bleibt unverändert. Prüfen Sie den Entwurf im Editor (der Assistent gibt Ihnen einen Link darauf) und bitten Sie den Assistenten um Änderungen: Er aktualisiert denselben Entwurf, statt einen weiteren anzulegen. Einreichen und Genehmigen sind getrennte Schritte, die der Assistent nur auf Ihre Bitte hin ausführt, mit denselben Berechtigungen wie in der Weboberfläche — oder Sie reichen den Entwurf selbst im Unterreiter **Entwürfe** ein und genehmigen ihn dort. Der Assistent kann die Schritte des Entwurfs auch mit Karten verknüpfen — Anwendung, Datenobjekt, IT-Komponente, Organisationen und aufgerufener Geschäftsprozess jedes Schritts sowie die Organisationen jedes Pools und jeder Bahn —, mit derselben Berechtigung wie im Entwurfseditor; er arbeitet mit Karten-IDs und sucht die Karten daher zuerst. Die Verknüpfungen erscheinen im Entwurfseditor wie selbst gesetzte, und wenn der Assistent das Diagramm überarbeitet, behält jeder Schritt, der seine Element-ID behält, seine Verknüpfungen.
 
 #### Wer freigeben darf
 
@@ -161,4 +182,4 @@ Drei spezialisierte Berichte sind über das BPM-Dashboard verfügbar:
 - **Reifegradbericht** — Verteilung der Prozesse nach Reifegrad, Trends über die Zeit
 - **Risikobericht** — Risikobewertungsübersicht, Hervorhebung von Prozessen, die Aufmerksamkeit erfordern
 - **Automatisierungsbericht** — Analyse der Automatisierungsgrade in der Prozesslandschaft
-- **Prozess-×-Organisation-Matrix** — Welche Organisationen Schritte in welchen Prozessen ausführen, mit Filterung pro Organisation und Schritt-Drill-down pro Prozess (auf Basis der informativen Schrittverknüpfungen; Kartenbeziehungen sind nicht enthalten)
+- **Prozess-×-Organisation-Matrix** — Welche Organisationen Schritte in welchen Prozessen ausführen, mit Filterung pro Organisation und Schritt-Drill-down pro Prozess (auf Basis der informativen Organisationsverknüpfungen an Schritten sowie an den Pools und Bahnen, von denen die Schritte erben; Kartenbeziehungen sind nicht enthalten)
