@@ -35,8 +35,21 @@ vi.mock("@/hooks/useAuth", () => ({
 }));
 
 vi.mock("@/features/bpm/BpmnViewer", () => ({
-  default: ({ bpmnXml }: { bpmnXml: string }) => (
-    <div data-testid="bpmn-viewer">{bpmnXml ? "BPMN loaded" : ""}</div>
+  default: ({
+    bpmnXml,
+    elements,
+  }: {
+    bpmnXml: string;
+    elements?: { bpmn_element_id: string; organizations?: { name: string }[] }[];
+  }) => (
+    <div
+      data-testid="bpmn-viewer"
+      data-elements={(elements ?? [])
+        .map((e) => `${e.bpmn_element_id}:${(e.organizations ?? []).map((o) => o.name).join("|")}`)
+        .join(",")}
+    >
+      {bpmnXml ? "BPMN loaded" : ""}
+    </div>
   ),
 }));
 
@@ -275,5 +288,78 @@ describe("PortalProcessNavigator", () => {
     await user.click(tabs[1]);
 
     expect(await screen.findByText("NexaCore ERP")).toBeInTheDocument();
+  });
+
+  it("shows a step's inherited organisation by name, and lists no pool or lane as a step", async () => {
+    const user = userEvent.setup();
+    publicGet.mockImplementation((path: string) =>
+      path.includes("/flow")
+        ? Promise.resolve({
+            ...FLOW,
+            steps: [
+              {
+                ...FLOW.steps[0],
+                inherited_organizations: [{ token: "t1", name: "Finance Dept", from_name: "Finance" }],
+              },
+            ],
+            lanes: [
+              {
+                bpmn_element_id: "Lane_1",
+                element_type: "lane",
+                name: "Finance Lane",
+                organizations: [{ token: "t1", name: "Finance Dept" }],
+              },
+            ],
+          })
+        : Promise.resolve(MAP),
+    );
+    renderPortal();
+    await user.click(await screen.findByText("Order to Cash"));
+    const tabs = await screen.findAllByRole("tab");
+    await user.click(tabs[1]);
+
+    expect(await screen.findByText("Approve order")).toBeInTheDocument();
+    expect(screen.getByTestId("inherited-org-chip")).toHaveTextContent("Finance Dept");
+    expect(screen.queryByText("Finance Lane")).not.toBeInTheDocument();
+    expect(apiCalled).not.toHaveBeenCalled();
+  });
+
+  it("hands the shared viewer the published lanes so it can draw their dots", async () => {
+    const user = userEvent.setup();
+    publicGet.mockImplementation((path: string) =>
+      path.includes("/flow")
+        ? Promise.resolve({
+            ...FLOW,
+            lanes: [
+              {
+                bpmn_element_id: "Lane_1",
+                element_type: "lane",
+                name: "Finance Lane",
+                organizations: [{ token: "t1", name: "Finance Dept" }],
+              },
+            ],
+          })
+        : Promise.resolve(MAP),
+    );
+    renderPortal();
+    // The house card's fullscreen preview renders the viewer.
+    const [flow] = await screen.findAllByRole("button", { name: "View Flow" });
+    await user.click(flow);
+    await waitFor(() =>
+      expect(screen.getByTestId("bpmn-viewer")).toHaveAttribute(
+        "data-elements",
+        "Task_1:,Lane_1:Finance Dept",
+      ),
+    );
+  });
+
+  it("copes with a flow payload from before lanes existed", async () => {
+    const user = userEvent.setup();
+    renderPortal();
+    const [flow] = await screen.findAllByRole("button", { name: "View Flow" });
+    await user.click(flow);
+    await waitFor(() =>
+      expect(screen.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "Task_1:"),
+    );
   });
 });

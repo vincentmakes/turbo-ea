@@ -2,6 +2,8 @@
  * BpmnViewer — Read-only BPMN viewer embedded in ProcessFlowTab.
  * Uses bpmn-js NavigatedViewer for smaller bundle.
  * Click element to see details in popover. Color overlay for automation.
+ * Pools and lanes get link dots in their header band but no popover
+ * (`opensElementPopover`).
  *
  * A step's linked cards show on the canvas as one coloured dot per card type
  * under the step's name (`linkDots.ts`, shared with the editor) — never as
@@ -15,6 +17,9 @@ import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import LinkifiedText from "@/components/LinkifiedText";
 import ElementTypeChip from "./ElementTypeChip";
+import InheritedOrgChips from "./InheritedOrgChips";
+import type { InheritedOrgLike } from "./inheritedOrgs";
+import { isLaneType } from "./elementTypes";
 import Popover from "@mui/material/Popover";
 import Chip from "@mui/material/Chip";
 import MaterialSymbol from "@/components/MaterialSymbol";
@@ -63,6 +68,20 @@ export interface BpmnViewerElement {
   business_process_id?: string | null;
   business_process_name?: string | null;
   organizations?: { id: string; name: string }[];
+  /** Organizations inherited from the nearest linked pool or lane. A portal
+   *  carries names (and the container's name) only, no ids. */
+  inherited_organizations?: InheritedOrgLike[];
+}
+
+/**
+ * Whether clicking `element` opens the details popover. A pool or lane is
+ * drawn for its link dots but opens nothing: a lane fills its pool, so nearly
+ * every click on the diagram's background lands on one, and a popover there
+ * would fire on every stray click. An element the payload does not list
+ * (a sequence flow, the root) opens nothing either.
+ */
+export function opensElementPopover(element: BpmnViewerElement | null | undefined): boolean {
+  return Boolean(element) && !isLaneType(element!.element_type);
 }
 
 /**
@@ -182,7 +201,7 @@ export default function BpmnViewer({
           const id = e.element?.id;
           if (!id || !elements) return;
           const el = elements.find((x) => x.bpmn_element_id === id);
-          if (el) {
+          if (el && opensElementPopover(el)) {
             onElementClick?.(id);
             const gfx = elementRegistry.getGraphics(id);
             if (gfx) {
@@ -270,6 +289,7 @@ export default function BpmnViewer({
               {(popover.element.organizations || []).map((org) => (
                 <Chip key={org.id} label={org.name} size="small" color="info" />
               ))}
+              <InheritedOrgChips organizations={popover.element.inherited_organizations} />
             </Box>
           </Box>
         )}

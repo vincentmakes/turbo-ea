@@ -194,6 +194,41 @@ describe("BpmReportsContent", () => {
       });
     });
 
+    it("marks a step linked through its pool or lane as inherited, naming the container", async () => {
+      vi.mocked(api.get).mockResolvedValue({
+        ...mockOrgMatrix,
+        cells: [
+          {
+            process_id: "p1",
+            organization_id: "o1",
+            steps: [
+              { element_id: "e1", element_name: "Create Quote", element_type: "task", lane_name: "Sales", inherited: false, from_name: null, from_type: null },
+              { element_id: "e4", element_name: "Check Credit", element_type: "task", lane_name: "Sales", inherited: true, from_name: "Sales", from_type: "lane" },
+              { element_id: "e5", element_name: "Ship", element_type: "task", lane_name: null, inherited: true, from_name: "Acme", from_type: "participant" },
+            ],
+          },
+        ],
+      });
+      renderPage();
+      await userEvent.click(screen.getByRole("tab", { name: "Process × Organization" }));
+      await userEvent.click(await screen.findByTestId("expand-p1"));
+
+      const own = (await screen.findByText("Create Quote (Sales)")).closest(".MuiChip-root") as HTMLElement;
+      const viaLane = screen.getByText("Check Credit (Sales)").closest(".MuiChip-root") as HTMLElement;
+      const viaPool = screen.getByText("Ship").closest(".MuiChip-root") as HTMLElement;
+      expect(own).not.toHaveAttribute("data-inherited");
+      expect(viaLane).toHaveAttribute("data-inherited", "true");
+      expect(viaPool).toHaveAttribute("data-inherited", "true");
+
+      await userEvent.hover(viaLane);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Inherited from lane Sales");
+      await userEvent.unhover(viaLane);
+      await userEvent.hover(viaPool);
+      await waitFor(() =>
+        expect(screen.getByRole("tooltip")).toHaveTextContent("Inherited from pool Acme"),
+      );
+    });
+
     it("filters via the organization multi-select dropdown", async () => {
       vi.mocked(api.get).mockResolvedValue(mockOrgMatrix);
       renderPage();

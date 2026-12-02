@@ -161,7 +161,8 @@ export function isCallActivity(element: FlowNodeLike | null | undefined): boolea
 /**
  * True for the shapes that can link a process: every `bpmn:FlowNode` (tasks,
  * sub-processes, events, gateways, call activities) — never a participant, a
- * lane, a sequence flow, a data artefact, and never an external label (its
+ * lane (those link organisations only, `isPoolOrLane`), a sequence flow, a
+ * data artefact, and never an external label (its
  * business object is the labelled node's, so it would otherwise pass).
  */
 export function isProcessStep(element: FlowNodeLike | null | undefined): boolean {
@@ -184,20 +185,55 @@ export function isDataArtefact(element: FlowNodeLike | null | undefined): boolea
 }
 
 /**
+ * True for a pool (`bpmn:Participant`) or a lane (`bpmn:Lane`) — the
+ * containers that can be linked to Organization cards, whose organisations
+ * the steps inside them inherit. Asked of the moddle type, never of a label:
+ * the Collaboration / Process root is neither, and an external label is never
+ * a pool or lane (bpmn-js draws their names inside the header band). Mirrors
+ * `LANE_TYPES` in `backend/app/services/bpmn_parser.py`.
+ */
+export function isPoolOrLane(element: FlowNodeLike | null | undefined): boolean {
+  if (!element || element.labelTarget) return false;
+  const bo = element.businessObject;
+  if (typeof bo?.$instanceOf !== "function") return false;
+  return bo.$instanceOf("bpmn:Participant") || bo.$instanceOf("bpmn:Lane");
+}
+
+/**
  * The link kinds a shape offers, in panel order.
  *
  * `canLinkCards` is "this modeler is editing a draft": the four card links are
  * stored as draft links through the API, so without a draft there is nowhere
  * to put them and only the process link — which lives in the diagram itself —
- * is offered.
+ * is offered. A **pool or lane** offers the Organization link alone (the
+ * steps inside it inherit it), and only with a draft, since that link too is
+ * stored through the API; a data artefact offers Data Object alone. The root,
+ * a flow and a label offer nothing.
  */
 export function linkKindsFor(
   element: FlowNodeLike | null | undefined,
   canLinkCards: boolean,
 ): LinkKind[] {
   if (isDataArtefact(element)) return canLinkCards ? ["data_object"] : [];
+  if (isPoolOrLane(element)) return canLinkCards ? ["organization"] : [];
   if (!isProcessStep(element)) return [];
   return canLinkCards ? [...LINK_KIND_ORDER] : ["process"];
+}
+
+/** The `bpm` i18n keys titling the Organization picker dialog. */
+export interface OrgPickerKeys {
+  title: string;
+  hint: string;
+}
+
+/**
+ * Which title and hint the modeler's Organization picker shows: a pool or
+ * lane links the organisations its steps inherit, a step links its own.
+ */
+export function orgPickerKeysFor(element: FlowNodeLike | null | undefined): OrgPickerKeys {
+  return isPoolOrLane(element)
+    ? { title: "modeler.chooseLaneOrganizationsTitle", hint: "modeler.chooseLaneOrganizationsHint" }
+    : { title: "modeler.chooseOrganizationsTitle", hint: "modeler.chooseOrganizationsHint" };
 }
 
 /**

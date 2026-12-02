@@ -15,7 +15,8 @@
  *    BPMN shape whose meaning *is* another process, and a prompt on every
  *    task drop would be noise.
  * 2. **A "Linked cards" group in the properties panel**, one labelled row per
- *    kind the shape offers (`linkKindsFor`). The plain BPMN provider owns no
+ *    kind the shape offers (`linkKindsFor`) — a pool or lane offers the
+ *    Organizations row alone, which its steps inherit. The plain BPMN provider owns no
  *    such group (only the Camunda / Zeebe providers own a called-element UI,
  *    and those are never loaded), so it cannot collide. Registered at
  *    priority 500: the built-in provider sits at 1000 and providers run in

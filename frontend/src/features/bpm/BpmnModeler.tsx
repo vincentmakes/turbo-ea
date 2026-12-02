@@ -63,6 +63,7 @@ import {
   isProcessStep,
   linkDotTitles,
   linksFromDraftElements,
+  orgPickerKeysFor,
   processRefOf,
   processRefProperties,
   withLink,
@@ -410,6 +411,7 @@ export default function BpmnModeler({ processId, versionId, initialXml, onSaved,
           : pickerKind === "it_component"
             ? t("modeler.chooseItComponentHint")
             : "";
+  const orgPickerKeys = orgPickerKeysFor(pickerTarget?.element as never);
   const pickedOrganizations =
     pickerTarget != null
       ? (bridgeRef.current.links[elementIdOf(pickerTarget.element as never)]?.organizations ?? [])
@@ -862,8 +864,10 @@ export default function BpmnModeler({ processId, versionId, initialXml, onSaved,
           initialOptions={pickedOrganizations.map(
             (o) => ({ id: o.id, name: o.name, type: "Organization" }) as PickedCard,
           )}
-          title={t("modeler.chooseOrganizationsTitle")}
-          helperText={t("modeler.chooseOrganizationsHint")}
+          // A pool or lane links the organisations its steps inherit; a step
+          // links its own — the dialog says which.
+          title={t(orgPickerKeys.title)}
+          helperText={t(orgPickerKeys.hint)}
           onChange={(_ids, picked) => {
             const target = pickerTarget;
             setPickerTarget(null);

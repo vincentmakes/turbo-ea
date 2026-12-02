@@ -109,8 +109,30 @@ export interface ShapeLike {
 export interface LinkDotPlacement {
   /** The element the overlay attaches to — the label when there is one. */
   elementId: string;
-  position: { bottom: number; left: number };
+  /**
+   * diagram-js overlay position: `bottom` measured up from the element's
+   * bottom edge (steps, labels), or `top` down from its top edge (the header
+   * band of a pool or lane).
+   */
+  position: { bottom?: number; top?: number; left: number };
   width: number;
+}
+
+/**
+ * The width of a pool's or lane's header band — bpmn-js's
+ * `LANE_INDENTATION`, the strip the name is drawn in. It is the left strip of
+ * a horizontal pool and the top strip of a vertical one, so the top-left
+ * 30 × 30 corner is inside the band either way.
+ */
+export const LANE_HEADER_PX = 30;
+/** Top of the dot row inside that corner: an 8px dot centred in the 30px square. */
+export const LANE_DOT_TOP_PX = (LANE_HEADER_PX - DOT_PX) / 2;
+
+/** True for a pool (`bpmn:Participant`) or lane (`bpmn:Lane`) shape. */
+export function isPoolOrLaneShape(shape: ShapeLike): boolean {
+  const bo = shape.businessObject;
+  if (!bo?.$instanceOf) return false;
+  return bo.$instanceOf("bpmn:Participant") || bo.$instanceOf("bpmn:Lane");
 }
 
 /**
@@ -139,9 +161,21 @@ export function hasBottomMarker(shape: ShapeLike): boolean {
  * `bottom: -2` to hang 2px under a label. A shape with a bottom-centre marker
  * (`hasBottomMarker`) has no free row inside: the marker owns the bottom and a
  * two-line name owns the middle, so its dots hang just under the box instead,
- * `bottom: -3` — still centred under the name, clear of both.
+ * `bottom: -3` — still centred under the name, clear of both. A pool or lane
+ * is the exception: its dots sit in the top-left corner of its header band.
  */
 export function linkDotPlacement(shape: ShapeLike): LinkDotPlacement {
+  // A pool or lane fills a whole band of the diagram and draws its name in
+  // its header strip: the dots go in the strip's top-left corner, the one
+  // spot that is header for a horizontal and a vertical pool alike, and that
+  // a nested lane's own header never overlaps (it starts after the pool's).
+  if (isPoolOrLaneShape(shape)) {
+    return {
+      elementId: shape.id,
+      position: { top: LANE_DOT_TOP_PX, left: 0 },
+      width: LANE_HEADER_PX,
+    };
+  }
   const label = shape.label;
   if (label && label.width) {
     return { elementId: label.id, position: { bottom: -2, left: 0 }, width: label.width };

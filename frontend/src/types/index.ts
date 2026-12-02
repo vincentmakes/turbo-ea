@@ -2352,6 +2352,18 @@ export interface PortalProcessStep {
   /** The process a call activity invokes — a name only, like the others. */
   called_process_name?: string | null;
   organizations?: PortalRef[];
+  /** Organizations inherited from the nearest linked pool or lane, with that
+   *  container's name. `show_element_links` only; names behind tokens. */
+  inherited_organizations?: (PortalRef & { from_name?: string | null })[];
+}
+
+/** A pool (`participant`) or lane of a published flow — never in `steps`. */
+export interface PortalProcessLane {
+  bpmn_element_id: string;
+  element_type: string;
+  name?: string | null;
+  /** `show_element_links` only. Names, never ids. */
+  organizations?: PortalRef[];
 }
 
 export interface PortalProcessFlow {
@@ -2360,6 +2372,8 @@ export interface PortalProcessFlow {
   bpmn_xml?: string | null;
   svg_thumbnail?: string | null;
   steps: PortalProcessStep[];
+  /** Pools and lanes (added in 2.229.0; absent from an older backend). */
+  lanes?: PortalProcessLane[];
 }
 
 export interface PortalCard {
@@ -2430,9 +2444,25 @@ export interface ProcessElement {
   /** The Business Process the step links to — every step but a data artefact. */
   business_process_id?: string | null;
   business_process_name?: string | null;
-  /** M:N — a step can be linked to several Organization cards. */
+  /** M:N — a step can be linked to several Organization cards. On a pool or
+   *  lane row these are the organisations its steps inherit. */
   organizations?: { id: string; name: string }[];
+  /** BPMN id of the lane (or pool) that directly contains the element. */
+  lane_element_id?: string | null;
+  /** Organizations of the nearest linked lane → parent lane → pool; `[]` on
+   *  pools, lanes, artefacts and a step with no linked container. */
+  inherited_organizations?: InheritedOrganization[];
   custom_fields?: Record<string, unknown>;
+}
+
+/** An Organization a step inherits from the pool or lane it sits in. */
+export interface InheritedOrganization {
+  id: string;
+  name: string;
+  /** BPMN id of the pool or lane the organisation was inherited from. */
+  from_element_id: string;
+  from_type: "lane" | "participant";
+  from_name: string | null;
 }
 
 /** A message flow between two pools of a process's BPMN diagram. */

@@ -643,6 +643,7 @@ export const BPMN_ELEMENT_COLORS = {
   start: "#2e7d32", // start event — green 800
   end: "#c62828", // end event — red 800
   data: CARD_TYPE_COLORS.DataObject, // data object / data store references — #774fcc
+  container: "#546e7a", // pool (participant) and lane — blue grey 600
   unknown: "#999999", // an element type the app does not know yet
 } as const;
 

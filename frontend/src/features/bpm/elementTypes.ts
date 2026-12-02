@@ -41,6 +41,8 @@ export const ELEMENT_TYPE_ICONS: Record<string, ElementTypeInfo> = {
   boundaryEvent: { icon: "adjust", color: BPMN_ELEMENT_COLORS.rule },
   dataObjectReference: { icon: "description", color: BPMN_ELEMENT_COLORS.data },
   dataStoreReference: { icon: "database", color: BPMN_ELEMENT_COLORS.data },
+  participant: { icon: "view_agenda", color: BPMN_ELEMENT_COLORS.container },
+  lane: { icon: "table_rows", color: BPMN_ELEMENT_COLORS.container },
 };
 
 export const UNKNOWN_ELEMENT_TYPE: ElementTypeInfo = { icon: "radio_button_unchecked", color: BPMN_ELEMENT_COLORS.unknown };
@@ -69,6 +71,34 @@ export const ARTEFACT_TYPES = new Set(["dataObjectReference", "dataStoreReferenc
 
 export function isArtefactType(elementType: string): boolean {
   return ARTEFACT_TYPES.has(elementType);
+}
+
+/**
+ * Pools (`participant`) and lanes are listed among the element rows so they
+ * can be linked to Organization cards, which the steps inside them inherit —
+ * but they are containers, not steps: no lane of their own, no step count, no
+ * Application / Data Object / IT Component / process link. Mirrors
+ * `LANE_TYPES` on the backend.
+ */
+export const LANE_TYPES: ReadonlySet<string> = new Set(["participant", "lane"]);
+
+export function isLaneType(elementType: string | null | undefined): boolean {
+  return typeof elementType === "string" && LANE_TYPES.has(elementType);
+}
+
+/**
+ * Split element rows into the steps (and artefacts) and the pools/lanes, each
+ * keeping its order. Done once where a payload is loaded, so the steps table,
+ * step lists and step counts never see a container row while the viewer can
+ * still be handed every row to draw the containers' link dots.
+ */
+export function splitLaneRows<T extends { element_type: string }>(
+  rows: readonly T[],
+): { steps: T[]; lanes: T[] } {
+  const steps: T[] = [];
+  const lanes: T[] = [];
+  for (const row of rows) (isLaneType(row.element_type) ? lanes : steps).push(row);
+  return { steps, lanes };
 }
 
 export function elementTypeInfo(elementType: string): ElementTypeInfo {
