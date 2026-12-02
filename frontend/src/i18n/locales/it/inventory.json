@@ -74,7 +74,7 @@
   "filter.emptyValue": "(vuoto)",
   "filter.stakeholderNoLongerAssigned": "Non più assegnato",
   "filter.stakeholderPickNotApplied": "{{role}}: non applicato",
-  "filter.stakeholderPickNotAppliedHint": "Questo filtro per stakeholder non è applicato: il ruolo non è disponibile per i tipi di scheda mostrati. Rimuovilo oppure seleziona tipi di scheda che hanno il ruolo.",
+  "filter.stakeholderPickNotAppliedHint": "Questo filtro per stakeholder non è applicato: il ruolo non è disponibile per i tipi di scheda mostrati. Rimuovilo; anche modificare la selezione dei tipi di scheda lo rimuove.",
   "filter.stakeholderUnknownRole": "Ruolo sconosciuto ({{key}})",
   "filter.stakeholderRolesFailed": "Non è stato possibile caricare il filtro per stakeholder, che quindi non è applicato.",
   "filter.showArchivedOnly": "Mostra solo archiviate",

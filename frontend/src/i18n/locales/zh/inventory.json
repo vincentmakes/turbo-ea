@@ -74,7 +74,7 @@
   "filter.emptyValue": "（空）",
   "filter.stakeholderNoLongerAssigned": "已不再分配",
   "filter.stakeholderPickNotApplied": "{{role}}：未应用",
-  "filter.stakeholderPickNotAppliedHint": "此干系人筛选未应用：所显示的卡片类型没有该角色。请将其移除，或选择具有该角色的卡片类型。",
+  "filter.stakeholderPickNotAppliedHint": "此干系人筛选未应用：所显示的卡片类型没有该角色。请将其移除；更改卡片类型选择也会将其清除。",
   "filter.stakeholderUnknownRole": "未知角色（{{key}}）",
   "filter.stakeholderRolesFailed": "无法加载干系人筛选，因此未应用。",
   "filter.showArchivedOnly": "仅显示已归档",

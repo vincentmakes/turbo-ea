@@ -74,7 +74,7 @@
   "filter.emptyValue": "(vazio)",
   "filter.stakeholderNoLongerAssigned": "Já não atribuído",
   "filter.stakeholderPickNotApplied": "{{role}}: não aplicado",
-  "filter.stakeholderPickNotAppliedHint": "Este filtro de partes interessadas não está aplicado: o papel não está disponível para os tipos de ficha mostrados. Remova-o ou selecione tipos de ficha que tenham o papel.",
+  "filter.stakeholderPickNotAppliedHint": "Este filtro de partes interessadas não está aplicado: o papel não está disponível para os tipos de ficha mostrados. Remova-o; alterar a seleção de tipos de ficha também o remove.",
   "filter.stakeholderUnknownRole": "Papel desconhecido ({{key}})",
   "filter.stakeholderRolesFailed": "Não foi possível carregar o filtro de partes interessadas, pelo que não está aplicado.",
   "filter.showArchivedOnly": "Mostrar apenas arquivados",

@@ -74,7 +74,7 @@
   "filter.emptyValue": "(leer)",
   "filter.stakeholderNoLongerAssigned": "Nicht mehr zugewiesen",
   "filter.stakeholderPickNotApplied": "{{role}}: nicht angewendet",
-  "filter.stakeholderPickNotAppliedHint": "Dieser Stakeholder-Filter wird nicht angewendet: Die Rolle ist für die angezeigten Kartentypen nicht verfügbar. Entfernen Sie ihn oder wählen Sie Kartentypen aus, die diese Rolle haben.",
+  "filter.stakeholderPickNotAppliedHint": "Dieser Stakeholder-Filter wird nicht angewendet: Die Rolle ist für die angezeigten Kartentypen nicht verfügbar. Entfernen Sie ihn; eine Änderung der Kartentyp-Auswahl entfernt ihn ebenfalls.",
   "filter.stakeholderUnknownRole": "Unbekannte Rolle ({{key}})",
   "filter.stakeholderRolesFailed": "Der Stakeholder-Filter konnte nicht geladen werden und wird nicht angewendet.",
   "filter.showArchivedOnly": "Nur archivierte anzeigen",

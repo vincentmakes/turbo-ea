@@ -74,7 +74,7 @@
   "filter.emptyValue": "(vide)",
   "filter.stakeholderNoLongerAssigned": "Plus affecté",
   "filter.stakeholderPickNotApplied": "{{role}} : non appliqué",
-  "filter.stakeholderPickNotAppliedHint": "Ce filtre par parties prenantes n'est pas appliqué : le rôle n'est pas disponible pour les types de fiche affichés. Retirez-le ou sélectionnez des types de fiche qui ont ce rôle.",
+  "filter.stakeholderPickNotAppliedHint": "Ce filtre par parties prenantes n'est pas appliqué : le rôle n'est pas disponible pour les types de fiche affichés. Retirez-le ; modifier la sélection de types de fiche le retire aussi.",
   "filter.stakeholderUnknownRole": "Rôle inconnu ({{key}})",
   "filter.stakeholderRolesFailed": "Le filtre par parties prenantes n'a pas pu être chargé et n'est pas appliqué.",
   "filter.showArchivedOnly": "Afficher uniquement les archivés",

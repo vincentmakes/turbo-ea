@@ -82,7 +82,7 @@
   "filter.emptyValue": "(فارغ)",
   "filter.stakeholderNoLongerAssigned": "لم يعد معيَّنًا",
   "filter.stakeholderPickNotApplied": "{{role}}: غير مطبَّق",
-  "filter.stakeholderPickNotAppliedHint": "عامل تصفية أصحاب المصلحة هذا غير مطبَّق: الدور غير متاح لأنواع البطاقات المعروضة. أزِله أو اختر أنواع بطاقات تحمل هذا الدور.",
+  "filter.stakeholderPickNotAppliedHint": "عامل تصفية أصحاب المصلحة هذا غير مطبَّق: الدور غير متاح لأنواع البطاقات المعروضة. أزِله؛ كما أن تغيير اختيار أنواع البطاقات يزيله أيضًا.",
   "filter.stakeholderUnknownRole": "دور غير معروف ({{key}})",
   "filter.stakeholderRolesFailed": "تعذّر تحميل عامل تصفية أصحاب المصلحة، لذا فهو غير مطبَّق.",
   "filter.showArchivedOnly": "عرض المؤرشف فقط",

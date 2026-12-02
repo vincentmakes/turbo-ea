@@ -78,7 +78,7 @@
   "filter.emptyValue": "(пусто)",
   "filter.stakeholderNoLongerAssigned": "Больше не назначен",
   "filter.stakeholderPickNotApplied": "{{role}}: не применён",
-  "filter.stakeholderPickNotAppliedHint": "Этот фильтр по заинтересованным сторонам не применён: роль недоступна для показанных типов карточек. Удалите его или выберите типы карточек, у которых есть эта роль.",
+  "filter.stakeholderPickNotAppliedHint": "Этот фильтр по заинтересованным сторонам не применён: роль недоступна для показанных типов карточек. Удалите его; изменение выбора типов карточек также сбрасывает его.",
   "filter.stakeholderUnknownRole": "Неизвестная роль ({{key}})",
   "filter.stakeholderRolesFailed": "Не удалось загрузить фильтр по заинтересованным сторонам, поэтому он не применён.",
   "filter.showArchivedOnly": "Показать только архивные",

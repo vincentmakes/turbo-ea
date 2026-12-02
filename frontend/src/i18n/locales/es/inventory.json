@@ -74,7 +74,7 @@
   "filter.emptyValue": "(vacío)",
   "filter.stakeholderNoLongerAssigned": "Ya no asignado",
   "filter.stakeholderPickNotApplied": "{{role}}: no aplicado",
-  "filter.stakeholderPickNotAppliedHint": "Este filtro de partes interesadas no se aplica: el rol no está disponible para los tipos de ficha mostrados. Quítelo o seleccione tipos de ficha que tengan el rol.",
+  "filter.stakeholderPickNotAppliedHint": "Este filtro de partes interesadas no se aplica: el rol no está disponible para los tipos de ficha mostrados. Quítelo; cambiar la selección de tipos de ficha también lo elimina.",
   "filter.stakeholderUnknownRole": "Rol desconocido ({{key}})",
   "filter.stakeholderRolesFailed": "No se pudo cargar el filtro de partes interesadas y no se aplica.",
   "filter.showArchivedOnly": "Mostrar solo archivados",

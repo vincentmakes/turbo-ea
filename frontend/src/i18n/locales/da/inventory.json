@@ -74,7 +74,7 @@
   "filter.emptyValue": "(tom)",
   "filter.stakeholderNoLongerAssigned": "Ikke længere tildelt",
   "filter.stakeholderPickNotApplied": "{{role}}: ikke anvendt",
-  "filter.stakeholderPickNotAppliedHint": "Dette interessentfilter anvendes ikke: rollen er ikke tilgængelig for de viste korttyper. Fjern det, eller vælg korttyper, der har rollen.",
+  "filter.stakeholderPickNotAppliedHint": "Dette interessentfilter anvendes ikke: rollen er ikke tilgængelig for de viste korttyper. Fjern det; en ændring af valget af korttyper rydder det også.",
   "filter.stakeholderUnknownRole": "Ukendt rolle ({{key}})",
   "filter.stakeholderRolesFailed": "Interessentfilteret kunne ikke indlæses og anvendes ikke.",
   "filter.showArchivedOnly": "Vis kun arkiverede",
