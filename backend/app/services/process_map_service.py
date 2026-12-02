@@ -37,14 +37,18 @@ from app.models.process_element import ProcessElement
 from app.models.process_flow_version import ProcessFlowVersion
 from app.models.relation import Relation
 from app.models.tag import CardTag
+from app.services.bpmn_parser import LANE_TYPES, is_lane_type
 from app.services.cost_value import cost_value
 from app.services.lifecycle import lifecycle_in_effect_sql
+from app.services.process_lane_orgs import inherited_organizations
 
 if TYPE_CHECKING:
     from app.services.card_read_scope import CardReadScope
 from app.schemas.bpm_public import (
     PUBLIC_PROCESS_ATTRIBUTES,
     BpmPublicFlow,
+    BpmPublicInheritedRef,
+    BpmPublicLane,
     BpmPublicProcess,
     BpmPublicProcessMap,
     BpmPublicRef,
@@ -340,9 +344,10 @@ async def load_flow_coverage(db: AsyncSession) -> tuple[set[str], dict[str, int]
     published_ids = {str(row[0]) for row in diag_result}
 
     elem_result = await db.execute(
-        select(ProcessElement.process_id, func.count(ProcessElement.id).label("cnt")).group_by(
-            ProcessElement.process_id
-        )
+        select(ProcessElement.process_id, func.count(ProcessElement.id).label("cnt"))
+        # Pools and lanes are rows too, but not steps.
+        .where(ProcessElement.element_type.notin_(LANE_TYPES))
+        .group_by(ProcessElement.process_id)
     )
     element_counts = {str(row.process_id): row.cnt for row in elem_result}
     return published_ids, element_counts
@@ -518,8 +523,26 @@ def to_public_flow(
     if version is None:
         return BpmPublicFlow()
 
+    inherited = inherited_organizations(
+        ((e.bpmn_element_id, e.element_type, e.lane_element_id) for e in elements),
+        {e.bpmn_element_id: list(e.organizations or []) for e in elements},
+    )
+    by_bpmn_id = {e.bpmn_element_id: e for e in elements}
+
     steps: list[BpmPublicStep] = []
+    lanes: list[BpmPublicLane] = []
     for e in elements:
+        if is_lane_type(e.element_type):
+            lane = BpmPublicLane(
+                bpmn_element_id=e.bpmn_element_id, element_type=e.element_type, name=e.name
+            )
+            if cfg.show_element_links:
+                lane.organizations = [
+                    BpmPublicRef(token=f"lo{i}", name=o.name)
+                    for i, o in enumerate(e.organizations or [])
+                ]
+            lanes.append(lane)
+            continue
         step = BpmPublicStep(
             bpmn_element_id=e.bpmn_element_id,
             element_type=e.element_type,
@@ -540,6 +563,13 @@ def to_public_flow(
                 BpmPublicRef(token=f"eo{i}", name=o.name)
                 for i, o in enumerate(e.organizations or [])
             ]
+            found = inherited.get(e.bpmn_element_id)
+            if found is not None:
+                source = by_bpmn_id[found.from_element_id]
+                step.inherited_organizations = [
+                    BpmPublicInheritedRef(token=f"ei{i}", name=o.name, from_name=source.name)
+                    for i, o in enumerate(found.organizations)
+                ]
         steps.append(step)
 
     return BpmPublicFlow(
@@ -548,4 +578,5 @@ def to_public_flow(
         bpmn_xml=version.bpmn_xml,
         svg_thumbnail=version.svg_thumbnail,
         steps=steps,
+        lanes=lanes,
     )

@@ -17,7 +17,7 @@ from app.models.process_element import ProcessElement, ProcessElementOrganizatio
 from app.models.process_message_flow import ProcessMessageFlow
 from app.models.user import User
 from app.schemas.bpm import DiagramSave, ElementUpdate, MessageFlowUpdate
-from app.services.bpmn_parser import ARTEFACT_TYPES, parse_bpmn, parse_bpmn_xml
+from app.services.bpmn_parser import ARTEFACT_TYPES, is_lane_type, parse_bpmn, parse_bpmn_xml
 from app.services.card_read_scope import CardReadScope, is_card_readable
 from app.services.element_relation_sync import element_link_ids, sync_element_relations
 from app.services.event_bus import event_bus
@@ -28,6 +28,7 @@ from app.services.process_element_sync import (
     sync_process_message_flows,
     validate_process_link,
 )
+from app.services.process_lane_orgs import inherited_organizations
 
 router = APIRouter(prefix="/bpm", tags=["bpm"])
 
@@ -381,6 +382,32 @@ async def list_elements(
     elements = result.scalars().all()
     # A link to a card the reader may not see is shown as no link at all.
     read_scope = await CardReadScope.load(db, user)
+    # A step inherits the organisations of its nearest linked pool or lane.
+    # The container is chosen on the STORED links, then read-scope filtered:
+    # filtering first would show a restricted reader the pool's organisations
+    # for a lane that holds only one hidden from them.
+    by_bpmn_id = {e.bpmn_element_id: e for e in elements}
+    inherited = inherited_organizations(
+        ((e.bpmn_element_id, e.element_type, e.lane_element_id) for e in elements),
+        {e.bpmn_element_id: list(e.organizations) for e in elements},
+    )
+
+    def _inherited(e: ProcessElement) -> list[dict]:
+        found = inherited.get(e.bpmn_element_id)
+        if found is None:
+            return []
+        source = by_bpmn_id[found.from_element_id]
+        return [
+            {
+                "id": str(o.id),
+                "name": o.name,
+                "from_element_id": source.bpmn_element_id,
+                "from_type": source.element_type,
+                "from_name": source.name,
+            }
+            for o in found.organizations
+            if read_scope.readable(o.id, o.type, mode="module")
+        ]
 
     def _ref(card: Card | None) -> tuple[str | None, str | None]:
         if card is None or not read_scope.readable(card.id, card.type, mode="module"):
@@ -400,6 +427,7 @@ async def list_elements(
             "name": e.name,
             "documentation": e.documentation,
             "lane_name": e.lane_name,
+            "lane_element_id": e.lane_element_id,
             "is_automated": e.is_automated,
             "sequence_order": e.sequence_order,
             "event_definition_type": e.event_definition_type,
@@ -418,6 +446,7 @@ async def list_elements(
                 for o in e.organizations
                 if read_scope.readable(o.id, o.type, mode="module")
             ],
+            "inherited_organizations": _inherited(e),
             "custom_fields": e.custom_fields,
         }
 
@@ -444,6 +473,21 @@ async def update_element(
     elem = result.scalar_one_or_none()
     if not elem:
         raise HTTPException(404, "Element not found")
+
+    if is_lane_type(elem.element_type):
+        # A pool or lane takes the Organization link alone.
+        if any(
+            getattr(body, key)
+            for key in (
+                "application_id",
+                "data_object_id",
+                "it_component_id",
+                "business_process_id",
+            )
+        ):
+            raise HTTPException(400, "A pool or lane can only be linked to Organizations")
+        if body.custom_fields:
+            raise HTTPException(400, "A pool or lane takes no custom fields")
 
     read_scope = await CardReadScope.load(db, current_user)
 

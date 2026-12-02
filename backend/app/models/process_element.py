@@ -13,6 +13,9 @@ class ProcessElement(Base, UUIDMixin, TimestampMixin):
     """An extracted BPMN element (task, subprocess, gateway, event) that can be linked
     to EA cards (applications, data objects, etc.).
 
+    Pools and lanes are rows too (``element_type`` ``participant`` / ``lane``):
+    they take the Organization link only, never one of the four single links.
+
     Auto-populated from BPMN XML on each diagram save. The bpmn_element_id is the
     id attribute from the BPMN XML, used to correlate back to the diagram.
     """
@@ -45,6 +48,13 @@ class ProcessElement(Base, UUIDMixin, TimestampMixin):
     # imported diagram's own process id — so the user can pick the process it
     # means. Never set on a data artefact.
     called_element: Mapped[str | None] = mapped_column(String(200))
+    # BPMN id of the row's direct container (parser-derived, never edited by
+    # hand): a step's lane — its sub-process's lane for a sub-process child —
+    # else the pool of its process; a lane's parent lane, else its pool. NULL
+    # on a pool, on a data artefact and outside any pool or lane. Steps inherit
+    # the Organization links of the nearest linked container through it
+    # (`services/process_lane_orgs.py`).
+    lane_element_id: Mapped[str | None] = mapped_column(String(200))
 
     # EA cross-references (optional, set by user via UI)
     application_id: Mapped[uuid.UUID | None] = mapped_column(

@@ -2265,6 +2265,14 @@
             ],
             "title": "Bpmn Xml"
           },
+          "lanes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BpmPublicLane"
+            },
+            "title": "Lanes",
+            "type": "array"
+          },
           "published_at": {
             "anyOf": [
               {
@@ -2308,6 +2316,74 @@
           }
         },
         "title": "BpmPublicFlow",
+        "type": "object"
+      },
+      "BpmPublicInheritedRef": {
+        "description": "An Organization a step inherits from the pool or lane it sits in.\n\n``from_name`` is that pool's or lane's name \u2014 a label, never an id.",
+        "properties": {
+          "from_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Name"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "name"
+        ],
+        "title": "BpmPublicInheritedRef",
+        "type": "object"
+      },
+      "BpmPublicLane": {
+        "description": "A pool (``participant``) or lane (``lane``) of a published flow.\n\nSplit out of ``steps`` because it is not a step. ``organizations`` is filled\nonly under ``show_element_links``, as names behind opaque tokens.",
+        "properties": {
+          "bpmn_element_id": {
+            "title": "Bpmn Element Id",
+            "type": "string"
+          },
+          "element_type": {
+            "title": "Element Type",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "organizations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BpmPublicRef"
+            },
+            "title": "Organizations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bpmn_element_id",
+          "element_type"
+        ],
+        "title": "BpmPublicLane",
         "type": "object"
       },
       "BpmPublicProcess": {
@@ -2518,6 +2594,14 @@
               }
             ],
             "title": "Event Definition Type"
+          },
+          "inherited_organizations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BpmPublicInheritedRef"
+            },
+            "title": "Inherited Organizations",
+            "type": "array"
           },
           "is_automated": {
             "default": false,

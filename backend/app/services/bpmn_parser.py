@@ -54,6 +54,21 @@ CONTAINER_TYPES = frozenset({"subProcess", "transaction", "adHocSubProcess"})
 # float to the top of every element table).
 ARTEFACT_TYPES = frozenset({"dataObjectReference", "dataStoreReference"})
 
+# Pools (`bpmn:Participant`) and lanes (`bpmn:Lane`). They are not steps: they
+# are extracted into ``ParsedBpmn.lanes`` — never into ``elements``, which the
+# shipped backfill migrations and ``save_diagram``'s element count read — so an
+# Organization card can be linked to the swimlane itself, and every step inside
+# it inherits that link (``process_lane_orgs``). They take the Organization
+# link only, never one of the four single card links.
+LANE_TYPES = frozenset({"participant", "lane"})
+
+
+def is_lane_type(element_type: str | None) -> bool:
+    """Whether a ``process_elements`` row is a pool or a lane rather than a
+    step. The one predicate every guard on the four single links asks."""
+    return element_type in LANE_TYPES
+
+
 EVENT_TYPES = frozenset(
     {
         "startEvent",
@@ -110,6 +125,10 @@ class ExtractedElement:
     # every flow node but never on a data artefact. BPMN has no native slot for
     # "this task belongs to that process", so it is a Turbo EA attribute.
     process_ref: str | None = None
+    # BPMN id of the step's direct container: the lane it sits in (the lane of
+    # its enclosing sub-process for a sub-process child), else the pool of its
+    # process, else ``None``. ``None`` on every data artefact.
+    lane_element_id: str | None = None
 
     @property
     def process_reference(self) -> str | None:
@@ -117,6 +136,35 @@ class ExtractedElement:
         ``calledElement`` when set (BPMN's own construct, what other tools
         read), else ``turboea:processRef``. The one place the rule lives."""
         return self.called_element or self.process_ref
+
+
+@dataclass
+class ExtractedLane:
+    """A pool (``participant``) or a lane (``lane``).
+
+    Carries the same attribute names as :class:`ExtractedElement` so the one
+    upsert writes both; the step-only ones are fixed. ``lane_element_id`` is the
+    BPMN id of the direct container: a lane's enclosing lane, else the pool of
+    its process, else ``None`` (a pool, or a lane of a process drawn without a
+    pool).
+    """
+
+    bpmn_element_id: str
+    element_type: str
+    name: str | None
+    lane_element_id: str | None
+    sequence_order: int = 0
+    documentation: str | None = None
+    lane_name: str | None = None
+    is_automated: bool = False
+    event_definition_type: str | None = None
+    definition_name: str | None = None
+    called_element: str | None = None
+    process_ref: str | None = None
+
+    @property
+    def process_reference(self) -> str | None:
+        return None
 
 
 @dataclass
@@ -138,17 +186,23 @@ class ExtractedMessageFlow:
 class ParsedBpmn:
     elements: list[ExtractedElement] = field(default_factory=list)
     message_flows: list[ExtractedMessageFlow] = field(default_factory=list)
+    # Pools and lanes, each pool followed by its lanes in document pre-order,
+    # then the lanes of processes drawn without a pool. Never in ``elements``.
+    lanes: list[ExtractedLane] = field(default_factory=list)
 
 
 def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def _walk_flow_nodes(root: Any) -> tuple[list[tuple[str, str, Any]], dict[str, str | None]]:
+def _walk_flow_nodes(
+    root: Any,
+) -> tuple[list[tuple[str, str, Any]], dict[str, str | None], dict[str, str | None]]:
     """Depth-first pre-order walk returning extractable nodes in document order.
 
     Also returns, per node, the id of the enclosing sub-process (``None`` at the
-    top level) — ElementTree has no parent pointer, so the containment has to be
+    top level) and the id of the enclosing ``bpmn:process`` (``None`` outside
+    one) — ElementTree has no parent pointer, so the containment has to be
     tracked during the walk rather than recovered afterwards.
 
     An id seen twice wins on first occurrence. Duplicate ids are invalid BPMN
@@ -157,15 +211,19 @@ def _walk_flow_nodes(root: Any) -> tuple[list[tuple[str, str, Any]], dict[str, s
     """
     nodes: list[tuple[str, str, Any]] = []
     parent_of: dict[str, str | None] = {}
+    process_of: dict[str, str | None] = {}
     seen: set[str] = set()
+    process_tag = f"{{{BPMN_NS}}}process"
 
-    # (element, enclosing sub-process id). Children are pushed reversed so they
-    # pop in document order. Iterative so deep nesting can't hit the recursion
-    # limit.
-    stack: list[tuple[Any, str | None]] = [(root, None)]
+    # (element, enclosing sub-process id, enclosing process id). Children are
+    # pushed reversed so they pop in document order. Iterative so deep nesting
+    # can't hit the recursion limit.
+    stack: list[tuple[Any, str | None, str | None]] = [(root, None, None)]
     while stack:
-        elem, container = stack.pop()
+        elem, container, process = stack.pop()
         child_container = container
+        if elem.tag == process_tag:
+            process = elem.get("id") or None
 
         element_type = EXTRACTABLE_TYPES.get(elem.tag)
         if element_type is not None:
@@ -174,13 +232,115 @@ def _walk_flow_nodes(root: Any) -> tuple[list[tuple[str, str, Any]], dict[str, s
                 seen.add(elem_id)
                 nodes.append((elem_id, element_type, elem))
                 parent_of[elem_id] = container
+                process_of[elem_id] = process
                 if element_type in CONTAINER_TYPES:
                     child_container = elem_id
 
         for child in reversed(list(elem)):
-            stack.append((child, child_container))
+            stack.append((child, child_container, process))
 
-    return nodes, parent_of
+    return nodes, parent_of, process_of
+
+
+@dataclass
+class _LaneWalk:
+    """What :func:`_walk_lanes` found, before containers are resolved."""
+
+    # Pool ids in document order → (name, processRef).
+    participants: dict[str, tuple[str | None, str | None]] = field(default_factory=dict)
+    # Lane ids in document pre-order → (name, enclosing lane id, process id).
+    lanes: dict[str, tuple[str | None, str | None, str | None]] = field(default_factory=dict)
+    # Flow node id → the lane that lists it (last wins in pre-order: the
+    # innermost lane, since a child lane set follows its parent's refs).
+    node_lane: dict[str, str] = field(default_factory=dict)
+
+
+def _walk_lanes(root: Any, taken: set[str]) -> _LaneWalk:
+    """One iterative pre-order walk collecting pools, lanes and lane membership.
+
+    ``taken`` holds the ids already extracted as flow nodes or artefacts; a pool
+    or lane whose id collides with one of them — or with an earlier pool or lane
+    — is skipped, as is one without an id. A skipped lane is *transparent*: its
+    child lanes and its ``flowNodeRef``s resolve to its own container.
+    """
+    found = _LaneWalk()
+    seen = set(taken)
+    participant_tag = f"{{{BPMN_NS}}}participant"
+    lane_tag = f"{{{BPMN_NS}}}lane"
+    process_tag = f"{{{BPMN_NS}}}process"
+    ref_tag = f"{{{BPMN_NS}}}flowNodeRef"
+
+    # (element, enclosing lane id, enclosing process id)
+    stack: list[tuple[Any, str | None, str | None]] = [(root, None, None)]
+    while stack:
+        elem, lane, process = stack.pop()
+        child_lane = lane
+        if elem.tag == process_tag:
+            process = elem.get("id") or None
+        elif elem.tag == participant_tag:
+            pid = elem.get("id", "")
+            if pid and pid not in seen:
+                seen.add(pid)
+                found.participants[pid] = (
+                    elem.get("name"),
+                    (elem.get("processRef") or "").strip() or None,
+                )
+        elif elem.tag == lane_tag:
+            lid = elem.get("id", "")
+            if lid and lid not in seen:
+                seen.add(lid)
+                found.lanes[lid] = (elem.get("name"), lane, process)
+                child_lane = lid
+            # The lane's own refs: direct children only, the nested lane set's
+            # refs are reached when the walk gets there (and win, being later).
+            if child_lane is not None:
+                for ref in elem.findall(ref_tag):
+                    if ref.text and ref.text.strip():
+                        found.node_lane[ref.text.strip()] = child_lane
+
+        for child in reversed(list(elem)):
+            stack.append((child, child_lane, process))
+
+    return found
+
+
+def _resolve_lanes(
+    found: _LaneWalk, first_order: int
+) -> tuple[list[ExtractedLane], dict[str, str]]:
+    """The pool/lane rows in output order, plus ``process id → pool id``.
+
+    Each pool is followed by its lanes in pre-order, then the lanes of a process
+    no pool refers to. Two pools naming the same process: the first one wins.
+    """
+    participant_of_process: dict[str, str] = {}
+    for pid, (_name, process_ref) in found.participants.items():
+        if process_ref is not None:
+            participant_of_process.setdefault(process_ref, pid)
+
+    def container_of(parent_lane: str | None, process: str | None) -> str | None:
+        if parent_lane is not None:
+            return parent_lane
+        return participant_of_process.get(process) if process is not None else None
+
+    rows: list[ExtractedLane] = []
+    placed: set[str] = set()
+    for pid, (name, process_ref) in found.participants.items():
+        rows.append(ExtractedLane(pid, "participant", name, None))
+        if process_ref is None or participant_of_process.get(process_ref) != pid:
+            continue
+        for lid, (lane_name, parent_lane, process) in found.lanes.items():
+            if process == process_ref:
+                placed.add(lid)
+                rows.append(
+                    ExtractedLane(lid, "lane", lane_name, container_of(parent_lane, process))
+                )
+    for lid, (lane_name, parent_lane, process) in found.lanes.items():
+        if lid not in placed:
+            rows.append(ExtractedLane(lid, "lane", lane_name, container_of(parent_lane, process)))
+
+    for offset, row in enumerate(rows):
+        row.sequence_order = first_order + offset
+    return rows, participant_of_process
 
 
 def _collect_edges(root: Any, known: set[str]) -> set[tuple[str, str]]:
@@ -283,18 +443,10 @@ def parse_bpmn(bpmn_xml: str) -> ParsedBpmn:
     """
     root = ET.fromstring(bpmn_xml)
 
-    # Build lane → element mapping
-    lane_map: dict[str, str] = {}  # element_id → lane_name
-    for lane in root.iter(f"{{{BPMN_NS}}}lane"):
-        lane_name = lane.get("name", "")
-        # Use findall for direct children only (iter would recurse into nested laneSets)
-        for flow_node_ref in lane.findall(f"{{{BPMN_NS}}}flowNodeRef"):
-            if flow_node_ref.text:
-                lane_map[flow_node_ref.text.strip()] = lane_name
-
     definition_names = _root_definition_names(root)
 
-    nodes, parent_of = _walk_flow_nodes(root)
+    nodes, parent_of, process_of = _walk_flow_nodes(root)
+    found = _walk_lanes(root, {elem_id for elem_id, _, _ in nodes})
     flow_node_ids = [
         elem_id for elem_id, element_type, _ in nodes if element_type not in ARTEFACT_TYPES
     ]
@@ -328,7 +480,7 @@ def parse_bpmn(bpmn_xml: str) -> ParsedBpmn:
             element_type=element_type,
             name=name,
             documentation=documentation,
-            lane_name=lane_map.get(elem_id),
+            lane_name=None,
             is_automated=is_automated,
             sequence_order=0,
             event_definition_type=event_definition_type,
@@ -345,7 +497,49 @@ def parse_bpmn(bpmn_xml: str) -> ParsedBpmn:
         element.sequence_order = order
         elements.append(element)
 
-    return ParsedBpmn(elements=elements, message_flows=_collect_message_flows(root, by_id))
+    lanes, participant_of_process = _resolve_lanes(found, len(elements))
+    for element in elements:
+        if element.element_type in ARTEFACT_TYPES:
+            continue
+        container = _node_container(
+            element.bpmn_element_id, found.node_lane, parent_of, process_of, participant_of_process
+        )
+        element.lane_element_id = container
+        if container in found.lanes:
+            # The lane named by the container, so the Lane column and
+            # "inherited from lane X" always agree. An unnamed lane reads "".
+            element.lane_name = found.lanes[container][0] or ""
+
+    return ParsedBpmn(
+        elements=elements,
+        message_flows=_collect_message_flows(root, by_id),
+        lanes=lanes,
+    )
+
+
+def _node_container(
+    node_id: str,
+    node_lane: dict[str, str],
+    parent_of: dict[str, str | None],
+    process_of: dict[str, str | None],
+    participant_of_process: dict[str, str],
+) -> str | None:
+    """The BPMN id of a flow node's direct container.
+
+    Climbs the sub-process chain from the node itself and takes the first lane
+    that lists one of them (a sub-process child sits in its sub-process's lane),
+    else the pool of the node's process, else ``None``.
+    """
+    current: str | None = node_id
+    visited: set[str] = set()
+    while current is not None and current not in visited:
+        visited.add(current)
+        lane = node_lane.get(current)
+        if lane is not None:
+            return lane
+        current = parent_of.get(current)
+    process = process_of.get(node_id)
+    return participant_of_process.get(process) if process is not None else None
 
 
 def _collect_message_flows(

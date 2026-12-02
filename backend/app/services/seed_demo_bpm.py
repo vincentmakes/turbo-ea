@@ -21,9 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.card import Card
 from app.models.process_assessment import ProcessAssessment
 from app.models.process_diagram import ProcessDiagram
-from app.models.process_element import ProcessElement
+from app.models.process_element import ProcessElement, ProcessElementOrganization
 from app.models.process_flow_version import ProcessFlowVersion
 from app.models.relation import Relation
+from app.services.bpmn_parser import parse_bpmn
 from app.services.seed import RELATIONS as _META_RELATIONS
 from app.services.seed import TYPES as _META_TYPES
 from app.services.seed_markers import demo_seed_completed, mark_demo_seed_completed
@@ -1612,6 +1613,14 @@ _OTC_ELEMENTS = [
 ]
 
 
+# The demo Organization (by name) each order-to-cash lane is linked to.
+_OTC_LANE_ORGANIZATIONS = {
+    "Lane_Sales": "Sales & Marketing",
+    "Lane_Finance": "Finance & Controlling",
+    "Lane_Warehouse": "Supply Chain & Logistics",
+}
+
+
 # ===================================================================
 # COMPLETION SCORING  (reused from seed_demo.py)
 # ===================================================================
@@ -1751,6 +1760,11 @@ async def seed_bpm_demo_data(db: AsyncSession) -> dict:
         db.add(published_version)
         await db.flush()
 
+        # The pool and its lanes, and each step's container, come from the
+        # XML itself, so the demo rows match what a save would extract.
+        parsed_otc = parse_bpmn(otc_xml)
+        container_of = {e.bpmn_element_id: e.lane_element_id for e in parsed_otc.elements}
+
         # Insert extracted process elements with EA links
         for bpmn_id, elem_type, name, lane, is_auto, seq in _OTC_ELEMENTS:
             elem = ProcessElement(
@@ -1759,6 +1773,7 @@ async def seed_bpm_demo_data(db: AsyncSession) -> dict:
                 element_type=elem_type,
                 name=name,
                 lane_name=lane,
+                lane_element_id=container_of.get(bpmn_id),
                 is_automated=is_auto,
                 sequence_order=seq,
             )
@@ -1785,6 +1800,28 @@ async def seed_bpm_demo_data(db: AsyncSession) -> dict:
                 elem.application_id = name_to_id.get("SAP S/4HANA")
             db.add(elem)
             element_count += 1
+
+        # Pool and lane rows; three lanes are linked to the Organization that
+        # performs them, which every step in the lane then inherits. A demo
+        # organisation that is missing is skipped.
+        lane_rows: list[tuple[ProcessElement, str | None]] = []
+        for lane in parsed_otc.lanes:
+            row = ProcessElement(
+                process_id=otc_id,
+                bpmn_element_id=lane.bpmn_element_id,
+                element_type=lane.element_type,
+                name=lane.name,
+                lane_element_id=lane.lane_element_id,
+                is_automated=False,
+                sequence_order=lane.sequence_order,
+            )
+            db.add(row)
+            lane_rows.append((row, _OTC_LANE_ORGANIZATIONS.get(lane.bpmn_element_id)))
+        await db.flush()
+        for row, org_name in lane_rows:
+            org_id = name_type_to_id.get((org_name, "Organization")) if org_name else None
+            if org_id is not None:
+                db.add(ProcessElementOrganization(element_id=row.id, organization_id=org_id))
         await db.flush()
 
     # Insert process assessments (no user FK needed – use a placeholder)

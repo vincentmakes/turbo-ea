@@ -533,10 +533,15 @@ class TestMessageFlows:
         assert start["definition_name"] == "Request"
         assert by_id["Task_SendRequest"]["definition_name"] == "Request"
         assert by_id["Task_HandleRequest"]["event_definition_type"] is None
-        # The data object is an element too, listed after every flow node.
+        # The data object is an element too, listed after every flow node —
+        # and the two pools come after it, being no steps at all.
         artefact = by_id["DataObjectReference_Request"]
         assert artefact["element_type"] == "dataObjectReference"
-        assert artefact["sequence_order"] == max(e["sequence_order"] for e in by_id.values())
+        steps = [e for e in by_id.values() if e["element_type"] not in ("lane", "participant")]
+        pools = [e for e in by_id.values() if e["element_type"] == "participant"]
+        assert artefact["sequence_order"] == max(e["sequence_order"] for e in steps)
+        assert len(pools) == 2
+        assert min(p["sequence_order"] for p in pools) > artefact["sequence_order"]
 
     async def test_list_message_flows(self, client, db, bpm_env):
         admin = bpm_env["admin"]
