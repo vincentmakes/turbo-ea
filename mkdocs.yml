@@ -46,6 +46,14 @@ theme:
     logo: material/book-open-page-variant
 
 # ---------------------------------------------------------------------------
+# Hooks
+# ---------------------------------------------------------------------------
+# Makes the per-language <link rel="alternate" hreflang> tags absolute and adds
+# x-default, so search engines show each reader the manual in their language.
+hooks:
+  - scripts/docs/hreflang_hook.py
+
+# ---------------------------------------------------------------------------
 # Plugins
 # ---------------------------------------------------------------------------
 plugins:
@@ -60,6 +68,8 @@ plugins:
         - locale: es
           name: Español
           build: true
+          site_name: "Turbo EA — Manual de usuario"
+          site_description: "Manual de usuario de Turbo EA, la plataforma de Gestión de Arquitectura Empresarial"
           nav_translations:
             Home: Inicio
             Getting Started: Primeros pasos
@@ -131,6 +141,8 @@ plugins:
         - locale: de
           name: Deutsch
           build: true
+          site_name: "Turbo EA — Benutzerhandbuch"
+          site_description: "Benutzerhandbuch für Turbo EA, die Plattform für Enterprise Architecture Management"
           nav_translations:
             Home: Startseite
             Getting Started: Erste Schritte
@@ -202,6 +214,8 @@ plugins:
         - locale: fr
           name: Français
           build: true
+          site_name: "Turbo EA — Manuel utilisateur"
+          site_description: "Manuel utilisateur de Turbo EA, la plateforme de gestion de l'architecture d'entreprise"
           nav_translations:
             Home: Accueil
             Getting Started: Premiers pas
@@ -273,6 +287,8 @@ plugins:
         - locale: it
           name: Italiano
           build: true
+          site_name: "Turbo EA — Manuale utente"
+          site_description: "Manuale utente di Turbo EA, la piattaforma per la gestione dell'Enterprise Architecture"
           nav_translations:
             Home: Home
             Getting Started: Per iniziare
@@ -344,6 +360,8 @@ plugins:
         - locale: pt
           name: Português
           build: true
+          site_name: "Turbo EA — Manual do usuário"
+          site_description: "Manual do usuário do Turbo EA, a plataforma de Gestão de Arquitetura Empresarial"
           nav_translations:
             Home: Início
             Getting Started: Primeiros passos
@@ -415,6 +433,8 @@ plugins:
         - locale: zh
           name: 中文
           build: true
+          site_name: "Turbo EA — 用户手册"
+          site_description: "Turbo EA 企业架构管理平台用户手册"
           nav_translations:
             Home: 首页
             Getting Started: 快速开始
@@ -486,6 +506,8 @@ plugins:
         - locale: ru
           name: Русский
           build: true
+          site_name: "Turbo EA — Руководство пользователя"
+          site_description: "Руководство пользователя Turbo EA, платформы для управления корпоративной архитектурой"
           nav_translations:
             Home: Главная
             Getting Started: Начало работы
@@ -557,6 +579,8 @@ plugins:
         - locale: da
           name: Dansk
           build: true
+          site_name: "Turbo EA — Brugermanual"
+          site_description: "Brugermanual til Turbo EA, platformen til Enterprise Architecture Management"
           nav_translations:
             Home: Hjem
             Getting Started: Kom godt i gang
@@ -628,6 +652,8 @@ plugins:
         - locale: ar
           name: العربية
           build: true
+          site_name: "Turbo EA — دليل المستخدم"
+          site_description: "دليل المستخدم لمنصة Turbo EA لإدارة هندسة المؤسسة"
           nav_translations:
             Home: الرئيسية
             Getting Started: البدء

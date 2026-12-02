@@ -1,0 +1,9 @@
+# Cloudflare Pages response headers for the user manual.
+
+# Keep the pages.dev hostnames out of search results. They serve the same pages
+# as docs.turbo-ea.org and otherwise appear next to it as duplicates.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
