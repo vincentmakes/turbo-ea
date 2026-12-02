@@ -261,6 +261,21 @@ import RelationAttributesEditor, {
 } from "@/features/cards/sections/RelationAttributesEditor";
 import { useAbortableEffect, useLatestRequest } from "@/hooks/useLatestRequest";
 import { useApiQuery } from "@/hooks/useApiQuery";
+import {
+  buildStakeholderFacets,
+  hasStakeholderPicks,
+  sanitizeStakeholderFilters,
+  type StakeholderHolders,
+} from "@/lib/stakeholderFilters";
+import {
+  matchesInventoryStakeholders,
+  parseRolesByType,
+  stakeholderHolders,
+  stakeholderTypesInPlay,
+  unionStakeholderRoles,
+  type RolesByType,
+  type UnionStakeholderRole,
+} from "@/features/inventory/stakeholderColumns";
 import { EOL_STATUS_COLORS, EOL_STATUS_LABEL_KEYS } from "@/lib/eol";
 import { eolProductLabel } from "@/lib/eolCustom";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -556,6 +571,22 @@ function queryRefusalCode(err: unknown): string | null {
   return status === 403 && detail === "eol_view_required" ? detail : null;
 }
 
+/** URL params of the Stakeholders facet: `stakeholder_<roleKey>=<userId>`,
+ * repeatable, `__empty__` for "nobody holds the role". Input-only, like
+ * `attr_` / `rel_`. */
+const STAKEHOLDER_PARAM_PREFIX = "stakeholder_";
+
+/** The Stakeholders facet a deep link carries. */
+function stakeholderFiltersFromParams(searchParams: URLSearchParams) {
+  const raw: Record<string, string[]> = {};
+  for (const key of new Set(searchParams.keys())) {
+    if (!key.startsWith(STAKEHOLDER_PARAM_PREFIX)) continue;
+    const role = key.slice(STAKEHOLDER_PARAM_PREFIX.length);
+    if (role) raw[role] = searchParams.getAll(key).filter(Boolean);
+  }
+  return sanitizeStakeholderFilters(raw);
+}
+
 /** True when the URL carries filter state (a deep-link) — it then wins over
  * the persisted prefs for both the sidebar filters and the group-by axis. A
  * `view=<saved view id>` link counts: the view replaces the persisted state. */
@@ -575,7 +606,9 @@ function urlHasFilterParams(searchParams: URLSearchParams): boolean {
     searchParams.has("eol") ||
     searchParams.has("link") ||
     searchParams.has("created_via") ||
-    Array.from(searchParams.keys()).some((k) => k.startsWith("attr_") || k.startsWith("rel_"))
+    Array.from(searchParams.keys()).some(
+      (k) => k.startsWith("attr_") || k.startsWith("rel_") || k.startsWith(STAKEHOLDER_PARAM_PREFIX),
+    )
   );
 }
 
@@ -968,7 +1001,15 @@ export function buildInventoryFacetBindings(
           // the previous one — leaving them set would keep filtering by an
           // invisible criterion (issue #686), so reset them exactly as
           // `filtersAfterTypeToggle` does.
-          return { ...prev, types: next ? [next] : [], subtypes: [], attributes: {}, relations: {} };
+          // Stakeholder roles are per type too.
+          return {
+            ...prev,
+            types: next ? [next] : [],
+            subtypes: [],
+            attributes: {},
+            relations: {},
+            stakeholders: {},
+          };
         }),
     },
     core_subtype: {
@@ -1111,6 +1152,7 @@ function filtersFromPrefs(saved: InventoryPrefs | null): Filters {
     eolStatuses: f?.eolStatuses || [],
     linkTypes: f?.linkTypes || [],
     origins: f?.origins || [],
+    stakeholders: sanitizeStakeholderFilters(f?.stakeholders),
   };
 }
 
@@ -1230,6 +1272,7 @@ export default function InventoryPage() {
         linkTypes: searchParams.getAll("link"),
         // Repeatable, like the sidebar's Origin facet (`created_via=mcp`).
         origins: searchParams.getAll("created_via"),
+        stakeholders: stakeholderFiltersFromParams(searchParams),
       };
     }
 
@@ -2001,6 +2044,51 @@ export default function InventoryPage() {
       cancelled = true;
     };
   }, [selectedType]);
+
+  // Stakeholder roles ACROSS card types (discussion #1481): with no single
+  // type selected, the grid offers one column — and one facet row — per role
+  // key over the types in play (the selected types when several are, else
+  // every type the user may browse). Fetched only in that mode; a failed or
+  // malformed answer degrades to no union columns.
+  const rolesByTypeQuery = useApiQuery<unknown, RolesByType>(
+    selectedType ? null : "/metamodel/stakeholder-roles",
+    { select: parseRolesByType },
+  );
+  const rolesByType = rolesByTypeQuery.error ? undefined : rolesByTypeQuery.data;
+  const unionRoles = useMemo<UnionStakeholderRole[]>(() => {
+    if (selectedType || !rolesByType) return [];
+    return unionStakeholderRoles(
+      rolesByType,
+      stakeholderTypesInPlay(filters.types, types, readableTypes),
+    );
+  }, [selectedType, rolesByType, filters.types, types, readableTypes]);
+  // The roles offered in the current mode, each with the card types that
+  // define it: the single type's own list, else the union. Feeds the columns,
+  // the Columns tab and the Stakeholders facet alike.
+  const offeredStakeholderRoles = useMemo<UnionStakeholderRole[]>(
+    () =>
+      selectedType
+        ? stakeholderRoles.map((role) => ({ key: role.key, role, typeKeys: [selectedType] }))
+        : unionRoles,
+    [selectedType, stakeholderRoles, unionRoles],
+  );
+  const offeredStakeholderRoleOptions = useMemo(
+    () => offeredStakeholderRoles.map((r) => r.role),
+    [offeredStakeholderRoles],
+  );
+  // card type → the offered role keys it defines (an "(empty)" pick matches
+  // only cards whose type has the role).
+  const stakeholderRolesOfType = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const r of offeredStakeholderRoles) {
+      for (const typeKey of r.typeKeys) {
+        let set = map.get(typeKey);
+        if (!set) map.set(typeKey, (set = new Set()));
+        set.add(r.key);
+      }
+    }
+    return map;
+  }, [offeredStakeholderRoles]);
 
   // Common fields across multiple selected types (for dynamic columns)
   const commonFields = useMemo<FieldDef[]>(() => {
@@ -2843,6 +2931,14 @@ export default function InventoryPage() {
   );
 
   // Client-side filtering
+  // Who holds which role, per loaded card — built once per row set, not per
+  // filter pass.
+  const holdersByCard = useMemo(() => {
+    const map = new Map<string, StakeholderHolders>();
+    for (const card of data) map.set(card.id, stakeholderHolders(card.stakeholders));
+    return map;
+  }, [data]);
+
   const filteredData = useMemo(() => {
     let result = data;
 
@@ -3007,8 +3103,42 @@ export default function InventoryPage() {
       });
     }
 
+    // Stakeholders facet — OR within a role, AND across roles, over the roles
+    // offered in this mode; "(empty)" only for cards whose type has the role.
+    const stakeholderPicks = sanitizeStakeholderFilters(filters.stakeholders);
+    if (hasStakeholderPicks(stakeholderPicks)) {
+      const applicable = new Set(offeredStakeholderRoles.map((r) => r.key));
+      const none = new Set<string>();
+      result = result.filter((card) =>
+        matchesInventoryStakeholders(
+          holdersByCard.get(card.id),
+          stakeholderPicks,
+          applicable,
+          stakeholderRolesOfType.get(card.type) ?? none,
+        ),
+      );
+    }
+
     return result;
-  }, [data, filters.types, filters.subtypes, filters.lifecyclePhases, filters.origins, filters.eolStatuses, eolOf, filters.linkTypes, filters.dataQualityBands, filters.attributes, filters.relations, filters.tagIds, relationsMap, relTypeGroupMap, relatedRefsOf, tagGroups]);
+  }, [data, filters.types, filters.subtypes, filters.lifecyclePhases, filters.origins, filters.eolStatuses, eolOf, filters.linkTypes, filters.dataQualityBands, filters.attributes, filters.relations, filters.tagIds, filters.stakeholders, relationsMap, relTypeGroupMap, relatedRefsOf, tagGroups, holdersByCard, offeredStakeholderRoles, stakeholderRolesOfType]);
+
+  // The Stakeholders facet: per offered role, the people holding it on the
+  // loaded cards; a picked person no longer among them stays listed.
+  const stakeholderFacets = useMemo(() => {
+    const people = new Map<string, string>(Object.entries(userNameMap));
+    for (const card of data) {
+      for (const s of card.stakeholders ?? []) {
+        if (s.user_display_name) people.set(s.user_id, s.user_display_name);
+      }
+    }
+    return buildStakeholderFacets({
+      roles: offeredStakeholderRoleOptions,
+      people: [...people].map(([id, display_name]) => ({ id, display_name })),
+      items: data.map((card) => ({ stakeholders: holdersByCard.get(card.id) })),
+      picks: sanitizeStakeholderFilters(filters.stakeholders),
+      noLongerAssigned: t("filter.stakeholderNoLongerAssigned"),
+    });
+  }, [data, holdersByCard, offeredStakeholderRoleOptions, userNameMap, filters.stakeholders, t]);
 
   // --- Grouped row data (shared hook — see components/grid/useRowGrouping) ---
   // "Parent" (the tree layer) is only offered while a type in view has
@@ -4879,27 +5009,47 @@ export default function InventoryPage() {
       });
     }
 
-    // Stakeholder columns — one per stakeholder role of the selected type.
-    // The cell value is the card's StakeholderRef[] filtered to that role
-    // (already part of the /cards list payload — no extra fetch), rendered as
-    // person chips and edited via StakeholdersCellEditor in grid-edit mode.
-    for (const role of stakeholderRoles) {
+    // Stakeholder columns — one per stakeholder role of the selected type, or,
+    // with no single type selected, one per role key over the types in play
+    // (discussion #1481). The cell value is the card's StakeholderRef[]
+    // filtered to that role (already part of the /cards list payload — no
+    // extra fetch), rendered as person chips and edited via
+    // StakeholdersCellEditor in grid-edit mode.
+    const stakeholderUnion = !selectedType;
+    for (const { role, typeKeys } of offeredStakeholderRoles) {
       const roleKey = role.key;
       const roleLabel = typeLabel(role);
       const colKey = `stakeholder_${roleKey}`;
+      // Union mode: a row whose card type does not define the role shows a
+      // blank, read-only cell (the bulk endpoint would refuse the role).
+      const roleTypes = new Set(typeKeys);
+      const rowHasRole = (card?: Card) => !stakeholderUnion || (!!card && roleTypes.has(card.type));
+      const typeNames = typeKeys
+        .map((k) => types.find((ct) => ct.key === k))
+        .filter((ct): ct is CardType => !!ct)
+        .map((ct) => typeLabel(ct));
+      const tooltipParts = [
+        roleDescription(role) || "",
+        stakeholderUnion && typeNames.length > 1
+          ? t("columns.stakeholderRoleTypes", { types: typeNames.join(", ") })
+          : "",
+      ].filter(Boolean);
+      const canEdit = gridEditMode && canManageStakeholders;
       cols.push({
         colId: colKey,
         field: colKey,
         headerName: t("columns.stakeholderRole", { role: roleLabel }),
-        headerTooltip: roleDescription(role) || undefined,
+        headerTooltip: tooltipParts.join("\n") || undefined,
         width: 180,
         hide: !selectedColumns.has(colKey),
-        editable: gridEditMode && canManageStakeholders,
+        editable: stakeholderUnion
+          ? (p: { data?: Card }) => canEdit && rowHasRole(p.data)
+          : canEdit,
         cellEditor: StakeholdersCellEditor,
         cellEditorPopup: true,
         cellEditorParams: { roleKey, roleLabel },
         valueGetter: (p: { data?: Card }) =>
-          (p.data?.stakeholders || []).filter((s) => s.role === roleKey),
+          rowHasRole(p.data) ? (p.data?.stakeholders || []).filter((s) => s.role === roleKey) : [],
         valueSetter: (p: { data: Card; newValue: StakeholderRef[] }) => {
           const others = (p.data.stakeholders || []).filter((s) => s.role !== roleKey);
           p.data.stakeholders = [...others, ...(p.newValue || [])];
@@ -4909,6 +5059,7 @@ export default function InventoryPage() {
         // (either should match what the user types); sort on the visible
         // names; export/copy (valueFormatter) carries emails only.
         filterValueGetter: (p: { data?: Card }) => {
+          if (!rowHasRole(p.data)) return "";
           const refs = (p.data?.stakeholders || []).filter((s) => s.role === roleKey);
           // No stakeholder is blank, not "; ": the filter's Blank option
           // must find the row, and "contains ;" must not.
@@ -5068,7 +5219,7 @@ export default function InventoryPage() {
     const out = ordered.slice();
     out.splice(at + 1, 0, ...columnFreeze.applyFrozen(displayColumns(viaCols)));
     return out;
-  }, [viaColumnInfo, viaMatches, viaLoading, viaFailed, columnFreeze, gridColumnOrder, types, typeConfig, commonFields, gridEditMode, relationSides, relatedRefsOnSide, relationsLoading, selectedType, parentPaths, cardsById, parentNameOf, descendantIndex, filters.showArchived, selectedColumns, userNameMap, t, i18n.language, formatDate, formatDateTime, originLabel, canViewCostsGlobally, canManageStakeholders, canEditLogos, logoColumnAvailable, openLogoMenu, tagGroups, stakeholderRoles, typeLabel, fieldHelp, roleDescription, eolColumnAvailable, eolColumnForced, eolOf, eolLoading, tReports, calculatedKeys, treeActive, extFieldTypes]);
+  }, [viaColumnInfo, viaMatches, viaLoading, viaFailed, columnFreeze, gridColumnOrder, types, typeConfig, commonFields, gridEditMode, relationSides, relatedRefsOnSide, relationsLoading, selectedType, parentPaths, cardsById, parentNameOf, descendantIndex, filters.showArchived, selectedColumns, userNameMap, t, i18n.language, formatDate, formatDateTime, originLabel, canViewCostsGlobally, canManageStakeholders, canEditLogos, logoColumnAvailable, openLogoMenu, tagGroups, offeredStakeholderRoles, typeLabel, fieldHelp, roleDescription, eolColumnAvailable, eolColumnForced, eolOf, eolLoading, tReports, calculatedKeys, treeActive, extFieldTypes]);
 
   // Feeds the Columns tab's "Column order" section: only the columns actually
   // on screen, built from the grid's own defs. On this page that matters twice
@@ -5432,7 +5583,8 @@ export default function InventoryPage() {
             onWidthChange={() => {}}
             relationSides={relationSides}
             allRelevantRelTypes={allRelevantRelTypes}
-            stakeholderRoles={stakeholderRoles}
+            stakeholderRoles={offeredStakeholderRoleOptions}
+            stakeholderFacets={stakeholderFacets}
             relationsMap={relationsMap}
             tagGroups={tagGroups}
             canArchive={canArchive}
@@ -5488,7 +5640,8 @@ export default function InventoryPage() {
           onWidthChange={setSidebarWidth}
           relationSides={relationSides}
           allRelevantRelTypes={allRelevantRelTypes}
-          stakeholderRoles={stakeholderRoles}
+          stakeholderRoles={offeredStakeholderRoleOptions}
+          stakeholderFacets={stakeholderFacets}
           relationsMap={relationsMap}
           tagGroups={tagGroups}
           canArchive={canArchive}

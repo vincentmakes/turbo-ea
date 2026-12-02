@@ -1498,8 +1498,14 @@ export default function PortfolioReport({
       attributes: attrFilters,
       relations,
       tagIds: tagFilterIds,
+      // Only the roles the payload carried (a reader without the right to see
+      // who is assigned carries none), read by the inventory as
+      // `stakeholder_<roleKey>=<userId>`.
+      stakeholders: Object.fromEntries(
+        appliedStakeholderFilters(stakeholderFilters, stakeholderRoles),
+      ),
     };
-  }, [data, search, subtypeFilters, attrFilters, relationFilters, tagFilterIds]);
+  }, [data, search, subtypeFilters, attrFilters, relationFilters, tagFilterIds, stakeholderFilters, stakeholderRoles]);
 
   // "Related by" facets, from the related cards in the payload
   const relationFilterOptions = useMemo(() => {

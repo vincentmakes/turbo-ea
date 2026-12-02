@@ -1,0 +1,78 @@
+"""``roles_by_type``: every visible card type's stakeholder roles in one read,
+each list exactly what ``roles_for_type`` gives for that type (discussion 1481,
+the inventory's stakeholder columns and filter across card types)."""
+
+from __future__ import annotations
+
+from app.services.stakeholder_service import roles_by_type, roles_for_type
+from tests.conftest import create_card_type, create_stakeholder_role_def
+
+
+async def _seed(db):
+    # Definition rows (one archived, out of key order to pin sort_order).
+    await create_card_type(db, key="WithDefs", label="With defs")
+    await create_stakeholder_role_def(
+        db, card_type_key="WithDefs", key="steward", label="Steward", sort_order=1
+    )
+    await create_stakeholder_role_def(
+        db,
+        card_type_key="WithDefs",
+        key="architect",
+        label="Architect",
+        sort_order=0,
+        counts_for_quality=False,
+        translations={"de": {"label": "Architekt"}},
+    )
+    await create_stakeholder_role_def(
+        db, card_type_key="WithDefs", key="gone", label="Gone", sort_order=2, is_archived=True
+    )
+    # Legacy JSONB only.
+    await create_card_type(
+        db,
+        key="Legacy",
+        label="Legacy",
+        stakeholder_roles=[{"key": "owner", "label": "Owner"}, {"key": "observer", "label": "Obs"}],
+    )
+    # Neither: the two defaults.
+    await create_card_type(db, key="Bare", label="Bare")
+    # Only archived definitions: falls back like a type with none.
+    await create_card_type(db, key="AllArchived", label="All archived")
+    await create_stakeholder_role_def(
+        db, card_type_key="AllArchived", key="old", label="Old", is_archived=True
+    )
+    # Hidden types are absent.
+    await create_card_type(db, key="Hidden", label="Hidden", is_hidden=True)
+    await create_stakeholder_role_def(db, card_type_key="Hidden", key="secret", label="Secret")
+
+
+async def test_each_type_matches_roles_for_type(db):
+    await _seed(db)
+    by_type = await roles_by_type(db)
+    for key in ("WithDefs", "Legacy", "Bare", "AllArchived"):
+        assert by_type[key] == await roles_for_type(db, key), key
+
+
+async def test_the_three_sources_and_archived_rows(db):
+    await _seed(db)
+    by_type = await roles_by_type(db)
+    assert [r["key"] for r in by_type["WithDefs"]] == ["architect", "steward"]
+    assert by_type["WithDefs"][0]["counts_for_quality"] is False
+    assert by_type["WithDefs"][0]["translations"] == {"de": {"label": "Architekt"}}
+    assert by_type["Legacy"] == [
+        {"key": "owner", "label": "Owner", "counts_for_quality": True},
+        {"key": "observer", "label": "Obs", "counts_for_quality": False},
+    ]
+    assert [r["key"] for r in by_type["Bare"]] == ["responsible", "observer"]
+    assert [r["key"] for r in by_type["AllArchived"]] == ["responsible", "observer"]
+
+
+async def test_hidden_types_are_absent(db):
+    await _seed(db)
+    assert "Hidden" not in await roles_by_type(db)
+
+
+async def test_follows_the_metamodel_type_order(db):
+    await create_card_type(db, key="Second", label="Second", sort_order=2)
+    await create_card_type(db, key="First", label="First", sort_order=1)
+    keys = [k for k in await roles_by_type(db) if k in ("First", "Second")]
+    assert keys == ["First", "Second"]

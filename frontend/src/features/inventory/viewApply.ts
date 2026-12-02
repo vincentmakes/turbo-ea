@@ -5,6 +5,7 @@
  */
 import { normalizeTreeLevel } from "@/components/grid/rowGrouping";
 import { normalizeDataQualityFilter } from "@/lib/dataQualityBands";
+import { hasStakeholderPicks, sanitizeStakeholderFilters } from "@/lib/stakeholderFilters";
 import type { ActiveQuery, Bookmark } from "@/types";
 import type { Filters } from "./InventoryFilterSidebar";
 import { pruneViaKeys, startTypes } from "./querySet";
@@ -53,6 +54,9 @@ export function bookmarkFilters(bm: Bookmark): Filters | null {
     relations: src.relations || {},
     tagIds: src.tagIds || [],
     mineScope: src.mineScope ?? null,
+    // `{roleKey: [userId | "__empty__"]}` — the shape workspace transfer
+    // remaps; junk from an older or hand-edited view is dropped.
+    stakeholders: sanitizeStakeholderFilters(src.stakeholders),
   };
 }
 
@@ -195,6 +199,7 @@ export function emptyFilters(): Filters {
     eolStatuses: [],
     linkTypes: [],
     origins: [],
+    stakeholders: {},
   };
 }
 
@@ -220,6 +225,7 @@ export function hasActiveFacets(filters: Filters): boolean {
     filters.staleOnly ||
     filters.eolStatuses.length > 0 ||
     (filters.linkTypes?.length ?? 0) > 0 ||
-    (filters.origins?.length ?? 0) > 0
+    (filters.origins?.length ?? 0) > 0 ||
+    hasStakeholderPicks(sanitizeStakeholderFilters(filters.stakeholders))
   );
 }

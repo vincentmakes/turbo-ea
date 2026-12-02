@@ -39,6 +39,7 @@ const EMPTY_FILTERS: Filters = {
   relations: {},
   tagIds: [],
   mineScope: null,
+  stakeholders: {},
 };
 
 // ---------------------------------------------------------------------------
@@ -3783,6 +3784,8 @@ describe("InventoryPage query builder", () => {
       lifecyclePhases: ["active"],
       approvalStatuses: ["APPROVED"],
       origins: [],
+      // A stakeholder pick is a facet too: Start clears it, Cancel restores it.
+      stakeholders: { responsible: ["u1"] },
     };
     const COLUMN_MODEL = { name: { filterType: "text", type: "contains", filter: "pay" } };
 

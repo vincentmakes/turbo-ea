@@ -595,6 +595,24 @@ describe("stakeholder filter", () => {
     expect(body.active_filters).toEqual(["Executive Sponsor: Anna, (empty)"]);
   });
 
+  it("carries the applicable stakeholder picks into the View in inventory link", async () => {
+    mockApi.on("get", "/reports/app-portfolio*", WITH_STAKEHOLDERS);
+    state.config = {
+      groupByRaw: "rel:Organization",
+      stakeholderFilters: { sponsor: ["anna", "__empty__"], ghost: ["ben"] },
+    };
+    render(ui());
+    await loaded("SAP ERP");
+    fireEvent.click(within(chart()).getAllByText("Finance HQ")[0]);
+    await waitFor(() => {
+      const href = screen.getByRole("link", { name: /inventory/i }).getAttribute("href") ?? "";
+      const params = new URLSearchParams(href.split("?")[1]);
+      expect(params.getAll("stakeholder_sponsor")).toEqual(["anna", "__empty__"]);
+      // A role the payload does not carry is not applicable and stays behind.
+      expect(params.has("stakeholder_ghost")).toBe(false);
+    });
+  });
+
   it("neither narrows nor counts a saved stakeholder filter without the payload's roles", async () => {
     state.config = { stakeholderFilters: { sponsor: ["anna"] } };
     render(ui());

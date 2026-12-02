@@ -33,6 +33,13 @@ import Autocomplete from "@mui/material/Autocomplete";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
+import {
+  countStakeholderPicks,
+  sanitizeStakeholderFilters,
+  type StakeholderFacet,
+  type StakeholderFilters,
+} from "@/lib/stakeholderFilters";
+import InventoryStakeholderFacet from "./InventoryStakeholderFacet";
 import { expandSides, sideKey } from "@/lib/relationSort";
 import { groupCardTypesByCategory } from "@/lib/cardTypeOrder";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
@@ -139,6 +146,15 @@ export interface Filters {
    * loaded page. Optional: views and prefs saved before the facet carry none.
    */
   origins?: string[];
+  /**
+   * The Stakeholders facet (discussion #1481): role key → user ids holding it,
+   * `"__empty__"` for "nobody holds this role". OR within a role, AND across
+   * roles. Stored in a view as `filters.stakeholders` in exactly this shape
+   * (workspace transfer remaps the ids). Optional like `origins`; always read
+   * through `sanitizeStakeholderFilters`. Cleared on every type change: roles
+   * are per card type.
+   */
+  stakeholders?: StakeholderFilters;
 }
 
 interface Props {
@@ -163,6 +179,13 @@ interface Props {
   // Stakeholder roles of the single selected type — one togglable
   // "Stakeholders: <role>" column each.
   stakeholderRoles?: StakeholderRoleOption[];
+  /**
+   * The Stakeholders facet, one entry per role offered in the current type
+   * selection (that type's roles, else the union over the types in play),
+   * with the people holding it on the loaded cards. Its role keys are the
+   * applicable set the count uses.
+   */
+  stakeholderFacets?: StakeholderFacet[];
   relationsMap?: Map<string, Map<string, RelatedCardRef[]>>;
   tagGroups?: TagGroup[];
   canArchive?: boolean;
@@ -444,6 +467,9 @@ export function filtersWithTypes(filters: Filters, types: string[]): Filters {
     relations: {},
     eolStatuses: [],
     linkTypes: [],
+    // Roles are per card type: a role filter must not survive a switch to a
+    // type without the role, where it would empty the grid with no control.
+    stakeholders: {},
   };
 }
 
@@ -494,6 +520,7 @@ export default function InventoryFilterSidebar({
   relationSides = [],
   allRelevantRelTypes = [],
   stakeholderRoles = [],
+  stakeholderFacets = [],
   relationsMap,
   tagGroups = [],
   canArchive = false,
@@ -584,6 +611,7 @@ export default function InventoryFilterSidebar({
     attributes: false,
     relationships: false,
     tags: false,
+    stakeholderFacet: false,
   });
 
   // Search-within-dropdown state: keyed by field key or relation type key
@@ -783,6 +811,11 @@ export default function InventoryFilterSidebar({
   const clearKeys = (...keys: (keyof Filters)[]) =>
     onFiltersChange(resetFilterKeys(filters, emptyFilters(), keys));
 
+  const stakeholderPicks = sanitizeStakeholderFilters(filters.stakeholders);
+  const stakeholderCount = countStakeholderPicks(
+    stakeholderPicks,
+    new Set(stakeholderFacets.map((f) => f.roleKey)),
+  );
   const activeCount =
     filters.types.length +
     (filters.search ? 1 : 0) +
@@ -799,7 +832,8 @@ export default function InventoryFilterSidebar({
     (filters.staleOnly ? 1 : 0) +
     filters.eolStatuses.length +
     (filters.linkTypes?.length ?? 0) +
-    (filters.origins?.length ?? 0);
+    (filters.origins?.length ?? 0) +
+    stakeholderCount;
 
   // Check if columns differ from default
   const columnsChanged = useMemo(() => {
@@ -947,6 +981,9 @@ export default function InventoryFilterSidebar({
         eolStatuses: filters.eolStatuses,
         linkTypes: filters.linkTypes,
         origins: filters.origins ?? [],
+        // `{roleKey: [userId | "__empty__"]}`, the shape workspace transfer
+        // remaps; left out when no pick is set.
+        ...(Object.keys(stakeholderPicks).length > 0 ? { stakeholders: stakeholderPicks } : {}),
         attributes: filters.attributes,
         relations: filters.relations,
         tagIds: filters.tagIds,
@@ -2047,6 +2084,17 @@ export default function InventoryFilterSidebar({
                 );
               })()}
 
+              {/* Stakeholders: role → people holding it (discussion #1481) */}
+              <InventoryStakeholderFacet
+                facets={stakeholderFacets}
+                value={stakeholderPicks}
+                onChange={(next: StakeholderFilters) => onFiltersChange({ ...filters, stakeholders: next })}
+                onClear={() => clearKeys("stakeholders")}
+                count={stakeholderCount}
+                expanded={!!expandedSections.stakeholderFacet}
+                onToggle={() => toggleSection("stakeholderFacet")}
+              />
+
               {/* Health scopes — the inventory side of the Data Quality
                   report's Orphaned and Stale tiles. Server-evaluated, and
                   grouped with the other whole-list scopes rather than with
@@ -3000,7 +3048,9 @@ function ColumnsTab({
 
       {filters.types.length === 0 && (
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", py: 2, fontSize: 13 }}>
-          {t("columns.selectTypeHint")}
+          {/* With no type, the stakeholder role columns are still offered
+              (the union over every type), so the hint names what is missing. */}
+          {stakeholderRoles.length > 0 ? t("columns.selectTypeHintFields") : t("columns.selectTypeHint")}
         </Typography>
       )}
 
@@ -3297,7 +3347,9 @@ function ColumnsTab({
         </>
       )}
 
-      {/* Stakeholder columns section — one per role of the selected type */}
+      {/* Stakeholder columns section — one per role of the selected type, or
+          the union of the roles over the types in play when no single type is
+          selected */}
       {filteredStakeholderRoles.length > 0 && (
         <>
           <FilterSectionHeader

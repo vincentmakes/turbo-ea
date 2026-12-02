@@ -1202,3 +1202,85 @@ class TestReorderStakeholderRoles:
             headers=auth_headers(viewer),
         )
         assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# GET /metamodel/stakeholder-roles — every visible type's roles in one call
+# ---------------------------------------------------------------------------
+
+
+class TestStakeholderRolesByType:
+    async def test_shape_for_a_plain_member(self, client, db):
+        await create_role(db, key="member", label="Member", permissions={"inventory.view": True})
+        member = await create_user(db, email="member@test.com", role="member")
+        await create_card_type(db, key="Application", label="Application")
+        await create_stakeholder_role_def(
+            db,
+            card_type_key="Application",
+            key="responsible",
+            label="Responsible",
+            description="Owns it",
+            translations={"de": {"label": "Verantwortlich"}},
+        )
+        await create_card_type(
+            db, key="Legacy", label="Legacy", stakeholder_roles=[{"key": "owner", "label": "Own"}]
+        )
+
+        response = await client.get(
+            "/api/v1/metamodel/stakeholder-roles", headers=auth_headers(member)
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["Application"] == [
+            {
+                "key": "responsible",
+                "label": "Responsible",
+                "color": "#757575",
+                "description": "Owns it",
+                "translations": {"de": {"label": "Verantwortlich"}},
+                "counts_for_quality": True,
+            }
+        ]
+        # A legacy entry is completed to the same shape.
+        assert body["Legacy"] == [
+            {
+                "key": "owner",
+                "label": "Own",
+                "color": None,
+                "description": None,
+                "translations": {},
+                "counts_for_quality": True,
+            }
+        ]
+
+    async def test_hidden_type_is_absent(self, client, db):
+        await create_role(db, key="admin", label="Admin", permissions={"*": True})
+        admin = await create_user(db, email="admin@test.com", role="admin")
+        await create_card_type(db, key="Shown", label="Shown")
+        await create_card_type(db, key="Gone", label="Gone", is_hidden=True)
+
+        response = await client.get(
+            "/api/v1/metamodel/stakeholder-roles", headers=auth_headers(admin)
+        )
+        assert response.status_code == 200
+        assert "Shown" in response.json()
+        assert "Gone" not in response.json()
+
+    async def test_requires_authentication(self, client, db):
+        response = await client.get("/api/v1/metamodel/stakeholder-roles")
+        assert response.status_code == 401
+
+    async def test_not_captured_by_the_per_type_route(self, client, db):
+        """A card type keyed ``stakeholder-roles`` cannot exist, but the
+        per-type list route must not swallow the path either: the answer is the
+        by-type mapping, not a 404 for a type named ``stakeholder-roles``."""
+        await create_role(db, key="admin", label="Admin", permissions={"*": True})
+        admin = await create_user(db, email="admin@test.com", role="admin")
+        await create_card_type(db, key="Application", label="Application")
+
+        response = await client.get(
+            "/api/v1/metamodel/stakeholder-roles", headers=auth_headers(admin)
+        )
+        assert response.status_code == 200
+        assert isinstance(response.json(), dict)
+        assert [r["key"] for r in response.json()["Application"]] == ["responsible", "observer"]

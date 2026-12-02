@@ -54,6 +54,7 @@ const EMPTY = {
   relations: {},
   tagIds: [],
   mineScope: null,
+  stakeholders: {},
 };
 
 describe("isQueryView", () => {
@@ -91,10 +92,21 @@ describe("bookmarkFilters", () => {
       relations: { relAppToITC: ["PostgreSQL"] },
       tagIds: ["t1"],
       mineScope: "stakeholder",
+      stakeholders: { responsible: ["u1", "__empty__"] },
     };
     expect(bookmarkFilters(bookmark({ filters: { ...facets, groupBy: "subtype" } }))).toEqual(
       facets,
     );
+  });
+
+  it("sanitises a stored stakeholder filter (#1481)", () => {
+    const f = bookmarkFilters(
+      bookmark({
+        filters: { stakeholders: { responsible: ["u1", 7, null], observer: [], junk: "x" } },
+      }),
+    );
+    expect(f?.stakeholders).toEqual({ responsible: ["u1"] });
+    expect(bookmarkFilters(bookmark({ filters: { stakeholders: ["u1"] } }))?.stakeholders).toEqual({});
   });
 
   it("maps a legacy dataQualityMin threshold to bands", () => {
@@ -231,6 +243,7 @@ describe("hasActiveFacets", () => {
     delete legacy.origins;
     delete legacy.linkTypes;
     delete legacy.tagIds;
+    delete legacy.stakeholders;
     expect(hasActiveFacets(legacy as ReturnType<typeof emptyFilters>)).toBe(false);
   });
 
@@ -252,10 +265,18 @@ describe("hasActiveFacets", () => {
     ["an end-of-life status", { eolStatuses: ["eol"] }],
     ["a link type", { linkTypes: ["parent"] }],
     ["an origin", { origins: ["mcp"] }],
+    ["a stakeholder pick", { stakeholders: { responsible: ["u1"] } }],
+    ["a stakeholder (empty) pick", { stakeholders: { sponsor: ["__empty__"] } }],
   ])("is true for %s", (_label, facet) => {
     expect(hasActiveFacets({ ...emptyFilters(), ...facet } as ReturnType<typeof emptyFilters>)).toBe(
       true,
     );
+  });
+});
+
+describe("hasActiveFacets and the stakeholder facet", () => {
+  it("is false for a stakeholder filter holding no pick", () => {
+    expect(hasActiveFacets({ ...emptyFilters(), stakeholders: { responsible: [] } })).toBe(false);
   });
 });
 

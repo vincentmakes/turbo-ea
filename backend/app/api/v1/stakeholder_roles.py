@@ -775,3 +775,32 @@ async def reorder_stakeholder_roles(
 async def card_permissions_schema(user: User = Depends(get_current_user)):
     """Return the full card-level permission key catalog."""
     return CARD_PERMISSIONS
+
+
+def _role_summary(role: dict) -> dict:
+    """One role in a fixed shape: a legacy JSONB entry may lack every field
+    but ``key`` and ``label``."""
+    return {
+        "key": role.get("key"),
+        "label": role.get("label"),
+        "color": role.get("color"),
+        "description": role.get("description"),
+        "translations": role.get("translations") or {},
+        "counts_for_quality": bool(role.get("counts_for_quality", True)),
+    }
+
+
+@router.get("/metamodel/stakeholder-roles")
+async def stakeholder_roles_by_type(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The active stakeholder roles of every visible card type,
+    ``{type_key: [role, ...]}`` — what ``GET /stakeholder-roles?type_key=``
+    gives per type, in one call, for the inventory's columns and filter across
+    card types. Metamodel data only: it names no card."""
+    by_type = await stakeholder_service.roles_by_type(db)
+    return {
+        type_key: [_role_summary(r) for r in roles if isinstance(r, dict) and r.get("key")]
+        for type_key, roles in by_type.items()
+    }

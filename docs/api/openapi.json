@@ -35740,6 +35740,26 @@
         ]
       }
     },
+    "/api/v1/metamodel/stakeholder-roles": {
+      "get": {
+        "description": "The active stakeholder roles of every visible card type,\n``{type_key: [role, ...]}`` \u2014 what ``GET /stakeholder-roles?type_key=``\ngives per type, in one call, for the inventory's columns and filter across\ncard types. Metamodel data only: it names no card.",
+        "operationId": "stakeholder_roles_by_type_api_v1_metamodel_stakeholder_roles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stakeholder Roles By Type",
+        "tags": [
+          "stakeholder-roles"
+        ]
+      }
+    },
     "/api/v1/metamodel/types": {
       "get": {
         "operationId": "list_types_api_v1_metamodel_types_get",
