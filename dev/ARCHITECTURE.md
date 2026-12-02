@@ -96,7 +96,7 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 | Table | Model | Purpose |
 |-------|-------|---------|
 | `process_diagrams` | `ProcessDiagram` | BPMN 2.0 XML storage linked to BusinessProcess cards |
-| `process_elements` | `ProcessElement` | Extracted BPMN elements (tasks, events, gateways, lanes, data objects/stores), incl. `event_definition_type` + `definition_name` |
+| `process_elements` | `ProcessElement` | Extracted BPMN elements (tasks, events, gateways, data objects/stores) plus one row per pool (`element_type` `participant`) and lane (`lane`), which take Organization links only, incl. `event_definition_type` + `definition_name` and `lane_element_id` (BPMN id of the row's direct lane or pool; steps inherit its Organizations) |
 | `process_message_flows` | `ProcessMessageFlow` | Messages exchanged between pools, with an optional `interface_id` link to an Interface card |
 | `process_flow_versions` | `ProcessFlowVersion` | Version history with approval workflow (draft/pending/published/archived) |
 | `process_assessments` | `ProcessAssessment` | Process scores: efficiency, effectiveness, compliance |
