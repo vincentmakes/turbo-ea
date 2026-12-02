@@ -407,11 +407,21 @@ class TestStakeholderFilter:
         publishable = ["tags", "subscribers"]
         lists = pv.visitor_filter_lists(None, publishable=publishable, default=["tags"])
         assert lists.shown == ("tags",)
-        assert lists.allowed == ("tags", "subscribers")
+        # Never addable: allowed only once ticked, even with adding on.
+        assert lists.allowed == ("tags",)
+        assert lists.can_add is True
         lists = pv.visitor_filter_lists(
             {"visitor_filters": ["subscribers"]}, publishable=publishable, default=["tags"]
         )
         assert lists.shown == ("subscribers",)
+        assert lists.allowed == ("tags", "subscribers")
+
+    def test_other_filters_stay_addable(self):
+        publishable = ["tags", "field:a", "subscribers", "rel:r"]
+        lists = pv.visitor_filter_lists(
+            {"visitor_filters": ["field:a"]}, publishable=publishable, default=[]
+        )
+        assert lists.allowed == ("tags", "field:a", "rel:r")
 
 
 class TestDefaultShownFilters:

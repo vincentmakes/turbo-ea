@@ -79,6 +79,8 @@ const sidebarStub = vi.hoisted(() => ({
   bookmarks: [] as unknown[],
   /** What the stubbed sidebar's `apply-query` button puts in force. */
   query: null as unknown,
+  /** Every `stakeholderRolesState` the stubbed sidebar rendered with, in order. */
+  rolesStates: [] as string[],
 }));
 
 vi.mock("./InventoryFilterSidebar", async () => {
@@ -102,6 +104,7 @@ vi.mock("./InventoryFilterSidebar", async () => {
       typesLocked,
       draftQuery,
       onApplyQuery,
+      stakeholderRolesState,
     }: {
       filters: Record<string, unknown>;
       onFiltersChange: (f: Record<string, unknown>) => void;
@@ -116,7 +119,10 @@ vi.mock("./InventoryFilterSidebar", async () => {
       typesLocked?: boolean;
       draftQuery?: unknown;
       onApplyQuery?: (query: unknown) => void;
-    }) => (
+      stakeholderRolesState?: string;
+    }) => {
+      sidebarStub.rolesStates.push(String(stakeholderRolesState));
+      return (
       <div
         data-testid="filter-sidebar"
         data-external-view-id={externalActiveViewId ?? ""}
@@ -159,7 +165,8 @@ vi.mock("./InventoryFilterSidebar", async () => {
           onClick={() => onFiltersChange({ ...filters, eolStatuses: ["__empty__"] })}
         />
       </div>
-    ),
+      );
+    },
   };
 });
 
@@ -2763,6 +2770,24 @@ describe("InventoryPage header help", () => {
 
   const tooltip = (id: string) =>
     (col(id) as (ColDefLike & { headerTooltip?: string }) | undefined)?.headerTooltip;
+
+  it("never renders a deep-linked single type's roles as loaded before they were asked for", async () => {
+    // A stakeholder pick in the link: until the roles arrive it must read as
+    // loading, or the sidebar would paint one frame of "not applied".
+    let answer: (roles: unknown) => void = () => {};
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/stakeholder-roles")) return new Promise((r) => (answer = r));
+      if (path.startsWith("/cards")) return Promise.resolve(MOCK_CARDS);
+      return Promise.resolve([]);
+    });
+    sidebarStub.rolesStates = [];
+    renderInventory("/inventory?type=Application&stakeholder_owner=u1");
+    expect(sidebarStub.rolesStates.length).toBeGreaterThan(0);
+    expect(sidebarStub.rolesStates[0]).toBe("loading");
+    expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
+    answer(ROLES);
+    await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+  });
 
   it("puts a field's help and a role's description in the column header tooltip", async () => {
     renderInventory();

@@ -113,7 +113,13 @@ def _fallback_roles(legacy: list | None) -> list[dict]:
     # Rows with no definition carry no flag: treat them as the seed treats the
     # same keys, so a card still shows Observer apart from the owners.
     return [
-        {**r, "counts_for_quality": r.get("key") not in _NON_COUNTING_ROLES}
+        # (A malformed entry's key may be unhashable: test it as a string.)
+        {
+            **r,
+            "counts_for_quality": not (
+                isinstance(r.get("key"), str) and r["key"] in _NON_COUNTING_ROLES
+            ),
+        }
         if isinstance(r, dict) and "counts_for_quality" not in r
         else r
         for r in fallback

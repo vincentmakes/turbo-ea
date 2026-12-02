@@ -20,6 +20,7 @@ import {
   type FilterCatalogOptions,
 } from "@/lib/fieldFilters";
 import type { FacetFieldLike } from "@/lib/fieldFacets";
+import { roleList } from "@/lib/stakeholderFilters";
 import type {
   FieldDef,
   PortalCard,
@@ -295,7 +296,7 @@ export function stakeholderFilterRoles(
   if (!showsFilter(lists, STAKEHOLDER_FILTER_KEY)) return [];
   const options = portal?.stakeholder_options ?? {};
   return (portal?.stakeholder_roles ?? [])
-    .map((role) => ({ role, names: options[role.key] ?? [] }))
+    .map((role) => ({ role, names: [...roleList(options, role.key)] }))
     .filter((r) => r.names.length > 0);
 }
 

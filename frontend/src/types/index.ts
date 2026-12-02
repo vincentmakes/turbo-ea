@@ -2234,6 +2234,12 @@ export interface WebPortal {
   view?: PortalView;
   access_mode: PortalAccessMode;
   allowed_email_domains?: string[] | null;
+  /**
+   * How many roles the stored stakeholder preset names (0 without one). The
+   * preset itself (`filters.card_filters.stakeholderFilters`) is returned only
+   * to an admin who may see who is assigned to the portal's card type.
+   */
+  stakeholder_preset_roles?: number;
   created_by?: string;
   created_at?: string;
   updated_at?: string;

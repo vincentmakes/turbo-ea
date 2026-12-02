@@ -573,6 +573,33 @@ describe("PortalViewer stakeholder filter (#1481)", () => {
     expect(screen.queryByRole("combobox", { name: "Business Owner" })).toBeNull();
   });
 
+  it("reads a role keyed like an Object.prototype member as an own key only", async () => {
+    serve(SLUG, {
+      portal: ticked({
+        stakeholder_roles: [{ key: "constructor", label: "Builder", translations: {} }],
+        stakeholder_options: { constructor: ["Anna"] },
+      }),
+      cards: {
+        items: [card({ stakeholders: [{ role: "toString", display_name: "Ben" }] } as Partial<PortalCard>)],
+        total: 1,
+      },
+    });
+    const user = userEvent.setup();
+    renderPortal();
+    // An unpublished role keyed `toString` is named by its key, not by a
+    // translation of `Object.prototype.toString`.
+    expect(await screen.findByLabelText("Ben (toString)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "tune" }));
+    const builder = await screen.findByRole("combobox", { name: "Builder" });
+    await user.click(builder);
+    await user.click(await screen.findByRole("option", { name: "Anna" }));
+    await waitFor(() => {
+      const last = paths().filter((p) => p.includes("/cards?")).at(-1)!;
+      const filters = new URLSearchParams(last.split("?")[1]).get("filters");
+      expect(JSON.parse(filters!)).toEqual({ stakeholderNames: { constructor: ["Anna"] } });
+    });
+  });
+
   it("names a role by the label the portal published, the built-in name otherwise", async () => {
     serve(SLUG, {
       portal: ticked(),

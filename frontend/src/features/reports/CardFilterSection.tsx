@@ -12,6 +12,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import TagPicker from "@/components/TagPicker";
 import FieldFilters from "@/components/filters/FieldFilters";
 import { catalogKinds } from "@/lib/fieldFilters";
+import { roleList } from "@/lib/stakeholderFilters";
 import type { FilterCatalog } from "@/lib/fieldFilters";
 import type { TagGroup } from "@/types";
 import ReportFilterSection from "./ReportFilterSection";
@@ -148,7 +149,7 @@ export default function CardFilterSection({
   // A folded role that holds a pick unfolds the row, so no pick sits out of sight.
   const foldedRolePicked = roleFacets
     .slice(VISIBLE_STAKEHOLDER_FACETS)
-    .some((f) => (value.stakeholderFilters[f.roleKey] ?? []).length > 0);
+    .some((f) => roleList(value.stakeholderFilters, f.roleKey).length > 0);
   const rolesUnfolded = showAllRoles || foldedRolePicked;
   const hiddenRoles = roleFacets.length - VISIBLE_STAKEHOLDER_FACETS;
   const active = hasActiveFilters(value, search, kindByKey, roleKeys);
@@ -237,7 +238,7 @@ export default function CardFilterSection({
                     key={f.roleKey}
                     label={f.label}
                     options={f.options}
-                    value={value.stakeholderFilters[f.roleKey] || []}
+                    value={[...roleList(value.stakeholderFilters, f.roleKey)]}
                     onChange={(v) =>
                       set({ stakeholderFilters: { ...value.stakeholderFilters, [f.roleKey]: v } })
                     }

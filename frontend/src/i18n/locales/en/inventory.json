@@ -74,7 +74,7 @@
   "filter.emptyValue": "(empty)",
   "filter.stakeholderNoLongerAssigned": "No longer assigned",
   "filter.stakeholderPickNotApplied": "{{role}}: not applied",
-  "filter.stakeholderPickNotAppliedHint": "This stakeholder filter is not applied: the role is not available for the card types shown. Remove it, or select card types that have the role.",
+  "filter.stakeholderPickNotAppliedHint": "This stakeholder filter is not applied: the role is not available for the card types shown. Remove it; changing the card type selection also clears it.",
   "filter.stakeholderUnknownRole": "Unknown role ({{key}})",
   "filter.stakeholderRolesFailed": "The stakeholder filter could not be loaded and is not applied.",
   "filter.showArchivedOnly": "Show archived only",

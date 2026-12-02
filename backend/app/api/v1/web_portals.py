@@ -227,6 +227,12 @@ def _portal_to_dict(p: WebPortal) -> dict:
     }
 
 
+async def _portal_response(db: AsyncSession, user: User, p: WebPortal) -> dict:
+    """One portal as ``user`` may see it (``shape_admin_portals``)."""
+    [shaped] = await portal_stakeholders.shape_admin_portals(db, user, [_portal_to_dict(p)])
+    return shaped
+
+
 # ── Admin CRUD (auth required) ──────────────────────────────────────────
 
 
@@ -237,7 +243,11 @@ async def list_portals(
 ):
     await PermissionService.require_permission(db, user, "web_portals.manage")
     result = await db.execute(select(WebPortal).order_by(WebPortal.created_at.desc()))
-    return [_portal_to_dict(p) for p in result.scalars().all()]
+    # The stakeholder preset (user ids) only for a caller who may see who is
+    # assigned to each portal's card type; a role count for everyone.
+    return await portal_stakeholders.shape_admin_portals(
+        db, user, [_portal_to_dict(p) for p in result.scalars().all()]
+    )
 
 
 # A portal is public exposure of inventory data, so every create / edit /
@@ -587,6 +597,7 @@ async def create_portal(
     # Only a caller who may see who is assigned to the type sets a
     # stakeholder preset or offers visitors the stakeholder filter; anyone
     # else sending one is refused (403).
+    portal_stakeholders.check_preset_shape(body.filters)
     may_set = await _may_set_stakeholder_preset(db, user, card_type)
     filters = portal_stakeholders.guard_stakeholder_preset(
         body.filters, None, may_set=may_set, keep_stored=False
@@ -626,7 +637,7 @@ async def create_portal(
     )
     await db.commit()
     await db.refresh(portal)
-    return _portal_to_dict(portal)
+    return await _portal_response(db, user, portal)
 
 
 @router.get("/filter-options")
@@ -677,7 +688,7 @@ async def get_portal(
     portal = result.scalar_one_or_none()
     if not portal:
         raise HTTPException(404, "Portal not found")
-    return _portal_to_dict(portal)
+    return await _portal_response(db, user, portal)
 
 
 @router.patch("/{portal_id}")
@@ -694,6 +705,8 @@ async def update_portal(
         raise HTTPException(404, "Portal not found")
 
     updates = body.model_dump(exclude_unset=True)
+    if "filters" in updates:
+        portal_stakeholders.check_preset_shape(updates["filters"])
 
     if "slug" in updates:
         if not _SLUG_RE.match(updates["slug"]):
@@ -729,7 +742,8 @@ async def update_portal(
     portal_stakeholders.guard_scope_change(
         portal.filters,
         may_set=await _may_set_stakeholder_preset(db, user, portal.card_type),
-        changes_view="view" in updates and updates["view"] != (portal.view or "cards"),
+        # ``view`` is NOT NULL (default "cards"), so the stored value is compared as is.
+        changes_view="view" in updates and updates["view"] != portal.view,
         changes_type="card_type" in updates and updates["card_type"] != portal.card_type,
     )
 
@@ -753,19 +767,20 @@ async def update_portal(
         if "filters" not in body.model_fields_set and updates["filters"] == portal.filters:
             del updates["filters"]
 
-    if "card_config" in updates:
-        portal_stakeholders.guard_visitor_stakeholder_filter(
-            updates["card_config"],
-            portal.card_config,
-            may_set=await _may_set_stakeholder_preset(
-                db, user, updates.get("card_type", portal.card_type)
-            ),
-        )
-
-    if "card_config" in updates or "view" in updates:
+    # The visitor stakeholder filter, judged on the EFFECTIVE card type: on a
+    # type change it is introduced there, whether or not ``card_config`` was
+    # sent, so nothing counts as stored (``guard_visitor_stakeholder_filter``).
+    eff_type = updates.get("card_type", portal.card_type)
+    type_changes = eff_type != portal.card_type
+    if "card_config" in updates or "view" in updates or type_changes:
         eff_view = updates.get("view", portal.view) or "cards"
         card_config = _normalise_card_config(
             updates.get("card_config", portal.card_config), eff_view
+        )
+        portal_stakeholders.guard_visitor_stakeholder_filter(
+            card_config,
+            None if type_changes else portal.card_config,
+            may_set=await _may_set_stakeholder_preset(db, user, eff_type),
         )
         if "card_config" in updates or card_config != portal.card_config:
             updates["card_config"] = card_config
@@ -801,7 +816,7 @@ async def update_portal(
         )
     await db.commit()
     await db.refresh(portal)
-    return _portal_to_dict(portal)
+    return await _portal_response(db, user, portal)
 
 
 @router.delete("/{portal_id}", status_code=204)

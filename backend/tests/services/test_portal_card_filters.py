@@ -643,17 +643,52 @@ class TestNormalise:
             "stakeholderFilters": {},
         }
 
-    def test_keeps_stakeholder_picks_and_drops_malformed_ones(self):
+    def test_keeps_stakeholder_picks_and_fails_closed_on_malformed_ones(self):
+        """A role whose value it cannot read is kept as an unusable pick
+        (matching nobody), never dropped: dropping it would publish more."""
+        unusable = pcf.UNUSABLE_PICK
         raw = {
             "stakeholderFilters": {
                 "owner": ["u1", EMPTY_KEY, 3],
                 "sponsor": [],
                 "bad": "u2",
+                "ints": [123],
+                "nulls": [None],
+                "none": None,
                 5: ["u3"],
             }
         }
-        assert normalise_card_filters(raw)["stakeholderFilters"] == {"owner": ["u1", EMPTY_KEY]}
-        assert normalise_card_filters({"stakeholderFilters": "x"})["stakeholderFilters"] == {}
+        assert normalise_card_filters(raw)["stakeholderFilters"] == {
+            "owner": ["u1", EMPTY_KEY],
+            "bad": [unusable],
+            "ints": [unusable],
+            "nulls": [unusable],
+            "none": [unusable],
+        }
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("x", {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (["owner"], {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (5, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            ("", {}),
+            ([], {}),
+            (None, {}),
+            ({}, {}),
+            ({"owner": []}, {}),
+        ],
+    )
+    def test_a_stakeholder_preset_that_is_not_an_object(self, raw, expected):
+        assert normalise_card_filters({"stakeholderFilters": raw})["stakeholderFilters"] == expected
+
+    def test_the_other_rows_still_drop_what_is_malformed(self):
+        """Only the stakeholder row fails closed; ``attrFilters`` and the
+        relation rows normalise as before."""
+        raw = {"attrFilters": {"k": [1], "j": "v"}, "relationFilters": {"T": [None]}}
+        out = normalise_card_filters(raw)
+        assert out["attrFilters"] == {}
+        assert out["relationFilters"] == {}
 
     def test_canonicalises_stakeholder_user_ids(self):
         """A UUID in any case or format is stored canonical, each once; the
@@ -1257,6 +1292,32 @@ class TestStakeholderPreset:
         read — and the unusable pick must not publish every card instead."""
         filters = {"subtypes": ["micro"], "card_filters": {"stakeholderFilters": {"owner": ["x"]}}}
         assert await _names(db, filters) == set()
+
+    @pytest.mark.parametrize(
+        "picks",
+        [
+            {"owner": [123]},
+            {"owner": "5f0c6f8e-6a43-4c4f-9e7a-0b6c2a1d9e11"},
+            {"owner": [None]},
+            "owner",
+        ],
+    )
+    async def test_a_malformed_stored_preset_keeps_no_card(self, db, holders, picks):
+        """A shape the dialog never writes fails closed: no card, never every
+        card — alone, beside a usable role, and beside the legacy keys."""
+        assert await _names(db, {"card_filters": {"stakeholderFilters": picks}}) == set()
+        assert (
+            await _names(db, {"subtypes": ["micro"], "card_filters": {"stakeholderFilters": picks}})
+            == set()
+        )
+        if isinstance(picks, dict):
+            both = {**picks, "sponsor": [EMPTY_KEY]}
+            assert await _names(db, _sh(both)) == set()
+
+    async def test_a_holders_id_stored_bare_keeps_no_card(self, db, holders):
+        """The real id of a holder, stored bare rather than in a list, still
+        matches nobody: an unreadable value is not guessed at."""
+        assert await _names(db, _sh({"owner": holders.anna})) == set()
 
     async def test_an_id_in_another_spelling_matches(self, db, holders):
         assert await _names(db, _sh({"owner": [holders.anna.upper()]})) == {"Alpha"}

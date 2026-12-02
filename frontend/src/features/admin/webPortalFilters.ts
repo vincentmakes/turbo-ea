@@ -32,8 +32,9 @@ export function portalCardFilters(filters: Record<string, unknown> | null | unde
  * (`kindByKey`, built without cost fields): a portal never filters on costs.
  * A stakeholder pick counts RAW (`hasStakeholderPicks`), whatever roles the
  * dialog could load, so a stakeholder-only preset survives a save even when
- * the options failed to load; the server keeps it as stored for a caller who
- * may not see stakeholders.
+ * the options failed to load. With `withholdStakeholders` (the server did not
+ * show this caller the stored preset: `hiddenStakeholderPresetRoles`) no
+ * stakeholder preset is sent at all, and the server keeps the stored one.
  */
 export function portalFiltersBody(input: {
   view: PortalView;
@@ -43,8 +44,11 @@ export function portalFiltersBody(input: {
   approvalStatuses: string[];
   /** The dialog's catalog kinds (`catalogKinds`); absent, no condition is sent. */
   kindByKey?: ReadonlyMap<string, FilterKind>;
+  /** Send no stakeholder preset: the server withheld it from this caller. */
+  withholdStakeholders?: boolean;
 }): Record<string, unknown> | null {
-  const { view, cardFilters, subtypes, tagIds, approvalStatuses, kindByKey } = input;
+  const { view, cardFilters, subtypes, tagIds, approvalStatuses, kindByKey, withholdStakeholders } =
+    input;
   const out: Record<string, unknown> = {};
   if (view === "cards") {
     const stakeholderFilters = sanitizeStakeholderFilters(cardFilters.stakeholderFilters);
@@ -58,6 +62,7 @@ export function portalFiltersBody(input: {
       );
       const preset: Partial<CardFilterValue> = { ...cardFilters, attrConditions, stakeholderFilters };
       delete preset.filterFields;
+      if (withholdStakeholders) delete preset.stakeholderFilters;
       out.card_filters = preset;
     }
   } else {
@@ -66,6 +71,24 @@ export function portalFiltersBody(input: {
   }
   if (approvalStatuses.length > 0) out.approval_statuses = approvalStatuses;
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * How many roles a stored stakeholder preset names that the server did NOT
+ * return to this caller (who may not see who is assigned to the portal's
+ * card type): the portal counts them (`stakeholder_preset_roles`) but its
+ * `card_filters` carry no `stakeholderFilters`. 0 when there is no preset, or
+ * when the caller was shown it.
+ */
+export function hiddenStakeholderPresetRoles(
+  portal: { filters?: Record<string, unknown> | null; stakeholder_preset_roles?: number } | null | undefined,
+): number {
+  const count = portal?.stakeholder_preset_roles ?? 0;
+  if (count <= 0) return 0;
+  const cf = portal?.filters?.card_filters;
+  const shown =
+    !!cf && typeof cf === "object" && Object.prototype.hasOwnProperty.call(cf, "stakeholderFilters");
+  return shown ? 0 : count;
 }
 
 /**

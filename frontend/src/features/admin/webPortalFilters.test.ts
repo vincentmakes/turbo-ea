@@ -5,6 +5,7 @@ import {
   canBeVisitorFilter,
   defaultVisitorFilters,
   effectiveVisitorFilters,
+  hiddenStakeholderPresetRoles,
   eligibleVisitorFilters,
   legacyTagsSpanGroups,
   portalCardFilters,
@@ -59,8 +60,35 @@ describe("portalCardFilters", () => {
   );
 });
 
+describe("hiddenStakeholderPresetRoles", () => {
+  it("counts the roles of a preset the server did not return", () => {
+    expect(hiddenStakeholderPresetRoles({ filters: { card_filters: {} }, stakeholder_preset_roles: 2 })).toBe(2);
+    expect(hiddenStakeholderPresetRoles({ filters: { subtypes: ["a"] }, stakeholder_preset_roles: 1 })).toBe(1);
+    expect(hiddenStakeholderPresetRoles({ filters: null, stakeholder_preset_roles: 3 })).toBe(3);
+  });
+
+  it("is 0 for a preset the caller was shown, or none", () => {
+    const shown = { card_filters: { stakeholderFilters: { owner: ["u1"] } } };
+    expect(hiddenStakeholderPresetRoles({ filters: shown, stakeholder_preset_roles: 1 })).toBe(0);
+    expect(hiddenStakeholderPresetRoles({ filters: { card_filters: {} }, stakeholder_preset_roles: 0 })).toBe(0);
+    expect(hiddenStakeholderPresetRoles({ filters: { card_filters: {} } })).toBe(0);
+    expect(hiddenStakeholderPresetRoles(null)).toBe(0);
+  });
+});
+
 describe("portalFiltersBody", () => {
   const base = { cardFilters: EMPTY_CARD_FILTERS, subtypes: [], tagIds: [], approvalStatuses: [] };
+
+  it("sends no stakeholder preset when the server withheld it", () => {
+    const cardFilters = { ...EMPTY_CARD_FILTERS, subtypeFilters: ["a"] };
+    const body = portalFiltersBody({ ...base, view: "cards", cardFilters, withholdStakeholders: true });
+    const sent = (body as { card_filters: Record<string, unknown> }).card_filters;
+    expect(sent.subtypeFilters).toEqual(["a"]);
+    expect(Object.prototype.hasOwnProperty.call(sent, "stakeholderFilters")).toBe(false);
+    expect(portalFiltersBody({ ...base, view: "cards", withholdStakeholders: true })).toBeNull();
+    const own = portalFiltersBody({ ...base, view: "cards", cardFilters });
+    expect((own as { card_filters: Record<string, unknown> }).card_filters.stakeholderFilters).toEqual({});
+  });
   /** The preset as stored: the dialog's added rows are editing state, never sent. */
   const stored = (v: CardFilterValue) => {
     const out: Partial<CardFilterValue> = { ...v };

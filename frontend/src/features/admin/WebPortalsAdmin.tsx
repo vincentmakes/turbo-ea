@@ -57,6 +57,7 @@ import {
   canBeVisitorFilter,
   eligibleVisitorFilters,
   effectiveVisitorFilters,
+  hiddenStakeholderPresetRoles,
   legacyTagsSpanGroups,
   portalCardFilters,
   portalFiltersBody,
@@ -324,7 +325,11 @@ export default function WebPortalsAdmin() {
     dialogOpen && view === "cards" && cardType
       ? `/web-portals/filter-options?type=${encodeURIComponent(cardType)}`
       : null;
-  const { data: filterOptions, loading: filterOptionsLoading } = useApiQuery<FilterOptionsResponse>(
+  const {
+    data: filterOptions,
+    loading: filterOptionsLoading,
+    error: filterOptionsError,
+  } = useApiQuery<FilterOptionsResponse>(
     filterOptionsPath,
     { keepPreviousData: false },
   );
@@ -359,7 +364,13 @@ export default function WebPortalsAdmin() {
   });
   // `stakeholder_roles` in the options is the server's word that this admin
   // may see who is assigned to the type, and so set the stakeholder preset.
+  // Unknown while the options load or after they failed: then nothing is
+  // said about the permission (`lockedVisitorFilters`).
   const maySetStakeholders = !!filterOptions?.stakeholder_roles;
+  // The roles of a stored stakeholder preset the server did not show this
+  // admin (no permission to view who is assigned to the portal's type): the
+  // preset applies, cannot be changed here, and locks the view and card type.
+  const hiddenPresetRoles = hiddenStakeholderPresetRoles(editingPortal);
   // Stored picks for roles the Stakeholders row has no facet for — a role
   // archived since, or every role for an admin who may not see stakeholders.
   // The published page still applies them, so they are never dropped quietly.
@@ -376,20 +387,35 @@ export default function WebPortalsAdmin() {
     setCardFilters((prev) => ({
       ...prev,
       stakeholderFilters: Object.fromEntries(
-        Object.entries(prev.stakeholderFilters).filter(([role]) => !(role in unshownStakeholderPicks)),
+        Object.entries(prev.stakeholderFilters).filter(
+          ([role]) => !Object.prototype.hasOwnProperty.call(unshownStakeholderPicks, role),
+        ),
       ),
     }));
   // The visitor stakeholder filter publishes who holds each role: an admin
-  // who may not see that can untick it, never tick it where it was not.
-  const storedVisitorStakeholders = (
-    storedVisitorFilters(editingPortal?.card_config) ?? []
-  ).includes("subscribers");
+  // who may not see that can untick it, never tick it where it was not. It
+  // counts as stored only on the portal's stored card type: on another type
+  // it would publish that type's people, so the server judges it new there.
+  const storedVisitorStakeholders =
+    !!editingPortal &&
+    editingPortal.card_type === cardType &&
+    (storedVisitorFilters(editingPortal.card_config) ?? []).includes("subscribers");
+  // Why the box cannot be ticked now: the options are still loading (say
+  // nothing about the permission yet), they failed to load, or the admin
+  // may not see stakeholders on this type.
+  const visitorStakeholderLock = maySetStakeholders || storedVisitorStakeholders
+    ? null
+    : filterOptionsLoading
+      ? t("webPortals.cardFiltersLoading")
+      : filterOptionsError || !filterOptions
+        ? t("webPortals.visitorStakeholderFilterUnavailable")
+        : t("webPortals.visitorStakeholderFilterNeedsPermission");
   const lockedVisitorFilters = useMemo(
     () =>
-      maySetStakeholders || storedVisitorStakeholders
+      visitorStakeholderLock === null
         ? NO_LOCKED_FILTERS
-        : new Map([["subscribers", t("webPortals.visitorStakeholderFilterNeedsPermission")]]),
-    [maySetStakeholders, storedVisitorStakeholders, t],
+        : new Map([["subscribers", visitorStakeholderLock]]),
+    [visitorStakeholderLock],
   );
 
   // Relation types applicable to the selected card type
@@ -538,6 +564,8 @@ export default function WebPortalsAdmin() {
         tagIds: filterTagIds,
         approvalStatuses,
         kindByKey: conditionKinds,
+        // The server keeps a preset it did not show this admin.
+        withholdStakeholders: hiddenPresetRoles > 0,
       }),
       card_config: hasCardConfig
         ? {
@@ -894,6 +922,7 @@ export default function WebPortalsAdmin() {
             select
             label={t("webPortals.portalType")}
             value={view}
+            disabled={hiddenPresetRoles > 0}
             onChange={(e) => {
               const next = e.target.value as PortalView;
               setView(next);
@@ -910,7 +939,9 @@ export default function WebPortalsAdmin() {
             }}
             sx={{ mb: 2 }}
             helperText={
-              view === "ppm_portfolio"
+              hiddenPresetRoles > 0
+                ? t("webPortals.stakeholderPresetLocksScope")
+                : view === "ppm_portfolio"
                 ? t("webPortals.portalTypePpmHelper")
                 : view === "process_navigator"
                   ? t("webPortals.portalTypeBpmHelper")
@@ -953,7 +984,7 @@ export default function WebPortalsAdmin() {
             value={cardType}
             // Pinned for a board portal — kept visible but locked, because the
             // subtype and tag pickers below still resolve against it.
-            disabled={view !== "cards"}
+            disabled={view !== "cards" || hiddenPresetRoles > 0}
             onChange={(e) => {
               setCardType(e.target.value);
               setToggles({});
@@ -963,7 +994,9 @@ export default function WebPortalsAdmin() {
               setCardFilters(EMPTY_CARD_FILTERS);
             }}
             helperText={
-              view === "ppm_portfolio"
+              hiddenPresetRoles > 0
+                ? t("webPortals.stakeholderPresetLocksScope")
+                : view === "ppm_portfolio"
                 ? t("webPortals.cardTypePinnedHelper")
                 : view === "process_navigator"
                   ? t("webPortals.cardTypePinnedBpmHelper")
@@ -1007,9 +1040,15 @@ export default function WebPortalsAdmin() {
                   }))
                 }
                 disabledReason={filterOptionsLoading ? t("webPortals.cardFiltersLoading") : undefined}
-                unshownCount={unshownPickCount}
+                // A preset this admin may not see still narrows the page: its
+                // roles count, so the chip never reads zero while it applies.
+                unshownCount={unshownPickCount + hiddenPresetRoles}
                 notice={
-                  unshownRoleCount > 0 && filterOptions && !filterOptionsLoading ? (
+                  hiddenPresetRoles > 0 && filterOptions && !filterOptionsLoading ? (
+                    <Alert severity="info">
+                      {t("webPortals.unshownStakeholdersNoPermission", { count: hiddenPresetRoles })}
+                    </Alert>
+                  ) : unshownRoleCount > 0 && filterOptions && !filterOptionsLoading ? (
                     <Alert
                       severity="info"
                       action={

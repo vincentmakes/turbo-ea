@@ -651,6 +651,15 @@ describe("stakeholder filters", () => {
     expect(STAKEHOLDER_FILTER_KEY).toBe("subscribers");
   });
 
+  it("reads a role keyed like an Object.prototype member as an own key only", () => {
+    const roles = [
+      { key: "constructor", label: "Constructor", translations: {} },
+      { key: "hasOwnProperty", label: "Has", translations: {} },
+    ];
+    const p = portal({ stakeholder_roles: roles, stakeholder_options: { hasOwnProperty: ["Anna"] } });
+    expect(stakeholderFilterRoles(p, lists(["subscribers"]))).toEqual([{ role: roles[1], names: ["Anna"] }]);
+  });
+
   it("offers nothing without roles or options", () => {
     expect(stakeholderFilterRoles(portal({ stakeholder_roles: ROLES }), lists(["subscribers"]))).toEqual([]);
     expect(stakeholderFilterRoles(portal({ stakeholder_options: { owner: ["A"] } }), lists(["subscribers"]))).toEqual(

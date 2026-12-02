@@ -320,8 +320,11 @@ describe("drag", () => {
     await act(async () => {
       fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 100 });
     });
-    // Row 1 is a group header: never tinted, never counted.
+    // Row 1 is a group header: never tinted, never counted — the live count
+    // shown during the drag reads 2, not 3.
     expect(previewedCells(container).sort()).toEqual(["2:value", "3:value"]);
+    expect(screen.getByText("2 rows")).toBeTruthy();
+    expect(screen.queryByText("3 rows")).toBeNull();
     await act(async () => {
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 10, clientY: 100 });
     });
@@ -352,6 +355,9 @@ describe("drag", () => {
       fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 100 });
     });
     expect(previewedCells(container).sort()).toEqual(["1:value", "3:value"]);
+    // The live count during the drag leaves the refused row out too.
+    expect(screen.getByText("2 rows")).toBeTruthy();
+    expect(screen.queryByText("3 rows")).toBeNull();
     await act(async () => {
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 10, clientY: 100 });
     });
@@ -517,6 +523,24 @@ describe("confirmation", () => {
 // ---------------------------------------------------------------------------
 
 describe("keyboard", () => {
+  it("counts only the rows a fill writes while extending with the keys", async () => {
+    const columnDefs: ColDef<Row>[] = [
+      { field: "name", editable: true },
+      { field: "value", editable: (p) => p.data?.id !== "c" },
+    ];
+    const { container } = await renderGrid({}, undefined, columnDefs);
+    await focusCell(0, "value");
+    const handle = handleOf();
+    await act(async () => {
+      fireEvent.keyDown(handle, { key: "ArrowDown" });
+      fireEvent.keyDown(handle, { key: "ArrowDown" });
+      fireEvent.keyDown(handle, { key: "ArrowDown" });
+    });
+    expect(previewedCells(container).sort()).toEqual(["1:value", "3:value"]);
+    expect(screen.getByText("2 rows")).toBeTruthy();
+    expect(screen.queryByText("3 rows")).toBeNull();
+  });
+
   it("extends with the arrow keys and confirms with Enter", async () => {
     const { container, onFill } = await renderGrid();
     await focusCell(0, "value");

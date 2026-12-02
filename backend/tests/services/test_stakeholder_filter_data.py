@@ -256,6 +256,16 @@ def test_a_malformed_legacy_role_list_is_skipped_not_a_crash():
     assert got["stakeholder_people"] == [{"id": "u1", "display_name": "Amy"}]
 
 
+def test_an_unhashable_or_empty_role_key_is_skipped_not_a_crash():
+    """A legacy entry whose key is a list (unhashable) or an empty string is
+    no role: it is left out, never a ``TypeError``."""
+    payload = {"items": [{"id": "c1"}]}
+    roles = [{"key": ["x"]}, {"key": ""}, {"key": "a"}]
+    got = sfd.attach_stakeholder_filter_data(payload, roles, [("c1", "a", "u1", "Amy")])
+    assert got["stakeholder_roles"] == [{"key": "a", "label": "a", "translations": {}}]
+    assert got["items"] == [{"id": "c1", "stakeholders": {"a": ["u1"]}}]
+
+
 @pytest.mark.parametrize(
     "assignment",
     [

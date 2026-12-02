@@ -476,6 +476,14 @@ rules the module exists to hold, each of which has a cheap way to get wrong:
   re-fire `onCellValueChanged` and write every row twice, and it never touches a
   `valueSetter`, which is what keeps it clear of the in-place-mutation stale-value
   trap.
+- **Fill-down skips a row whose cell is not editable for that row** — in the
+  preview, the count and the write alike. A column whose `editable` is a
+  per-row predicate (the Inventory's union stakeholder column: a card whose type
+  lacks the role) leaves the refused rows untinted, uncounted (the live count
+  during the drag and the confirmation's count) and out of `onFill`'s targets,
+  as `suppressForRow` does for group headers; a boolean `editable: true` keeps
+  every row. Extension grids get the same behaviour through the SDK's
+  `useDragFill` (since UI SDK 1.44).
 - **Position is measured and written to `.style`, never React state** —
   repositioning runs on every scroll frame. Use plain `left`/`top` from
   `getBoundingClientRect()` deltas: AG Grid's `enableRtl` already mirrors the

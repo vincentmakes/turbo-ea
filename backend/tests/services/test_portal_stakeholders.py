@@ -345,6 +345,16 @@ class TestPublicStakeholderPayload:
         out = await ps.public_stakeholder_payload(db, "Legacy", None, _visibility())
         assert out == {"stakeholder_roles": [{"key": "a", "label": "a", "translations": {}}]}
 
+    async def test_an_unhashable_or_empty_role_key_is_skipped(self, db, world):
+        await create_card_type(
+            db,
+            key="Legacy",
+            label="Legacy",
+            stakeholder_roles=[{"key": ["x"]}, {"key": ""}, {"key": "a"}],
+        )
+        out = await ps.public_stakeholder_payload(db, "Legacy", None, _visibility())
+        assert out == {"stakeholder_roles": [{"key": "a", "label": "a", "translations": {}}]}
+
     def test_public_role(self):
         assert ps.public_role({"key": "k", "label": "", "color": "#fff", "permissions": {}}) == {
             "key": "k",
@@ -423,6 +433,17 @@ class TestPresetAuditLabels:
         [roles], _ = await ps.preset_audit_labels(db, [("Odd", preset)])
         assert roles == {"lead": "lead"}
 
+    async def test_an_unhashable_or_empty_role_key_is_skipped(self, db, world):
+        await create_card_type(
+            db,
+            key="Odd",
+            label="Odd",
+            stakeholder_roles=[{"key": ["x"]}, {"key": ""}, {"key": "a"}],
+        )
+        preset = {"card_filters": {"stakeholderFilters": {"a": [EMPTY]}}}
+        [roles], _ = await ps.preset_audit_labels(db, [("Odd", preset)])
+        assert roles == {"a": "a"}
+
     async def test_an_id_in_another_spelling_is_labelled(self, db, world):
         """A stored id in upper case matched in SQL; the audit reads it too."""
         upper = str(world.anna.id).upper()
@@ -447,3 +468,167 @@ class TestPresetAuditLabels:
         filters = {"card_filters": {"stakeholderFilters": {"owner": [ghost]}}}
         _, users = await ps.preset_audit_labels(db, [("Application", copy.deepcopy(filters))])
         assert users == {}
+
+
+# ---------------------------------------------------------------------------
+# The admin API payload (shape_admin_portals) and the write-side shape check
+# ---------------------------------------------------------------------------
+
+
+def _portal(card_type: str, filters: object) -> dict:
+    return {"id": f"p-{card_type}", "card_type": card_type, "filters": filters, "name": "P"}
+
+
+class TestShapeAdminPortals:
+    PRESET = {
+        "approval_statuses": ["APPROVED"],
+        "card_filters": {
+            "subtypeFilters": ["micro"],
+            "stakeholderFilters": {"owner": ["u1"], "sponsor": [EMPTY]},
+        },
+    }
+
+    async def test_a_privileged_caller_gets_the_preset_and_the_count(self, db, world):
+        portals = [_portal("Application", copy.deepcopy(self.PRESET))]
+        out = await ps.shape_admin_portals(db, world.admin, portals)
+        assert out == [{**portals[0], "stakeholder_preset_roles": 2}]
+
+    async def test_anyone_else_gets_the_count_without_the_preset(self, db, world):
+        portals = [_portal("Application", copy.deepcopy(self.PRESET))]
+        out = await ps.shape_admin_portals(db, world.portaler, portals)
+        assert out == [
+            {
+                "id": "p-Application",
+                "card_type": "Application",
+                "name": "P",
+                "filters": {
+                    "approval_statuses": ["APPROVED"],
+                    "card_filters": {"subtypeFilters": ["micro"]},
+                },
+                "stakeholder_preset_roles": 2,
+            }
+        ]
+        # The input is not modified.
+        assert portals[0]["filters"] == self.PRESET
+
+    @pytest.mark.parametrize(
+        "filters", [None, {}, {"subtypes": ["a"]}, {"card_filters": {"subtypeFilters": ["a"]}}]
+    )
+    async def test_without_a_preset_the_portal_is_unchanged_and_counts_zero(
+        self, db, world, filters
+    ):
+        portals = [_portal("Application", copy.deepcopy(filters))]
+        for user in (world.admin, world.portaler):
+            out = await ps.shape_admin_portals(db, user, portals)
+            assert out == [{**portals[0], "stakeholder_preset_roles": 0}]
+
+    async def test_a_malformed_stored_preset_counts_and_is_hidden(self, db, world):
+        filters = {"card_filters": {"stakeholderFilters": {"owner": "u1"}}}
+        out = await ps.shape_admin_portals(db, world.portaler, [_portal("Application", filters)])
+        assert out[0]["filters"] == {"card_filters": {}}
+        assert out[0]["stakeholder_preset_roles"] == 1
+
+    async def test_judged_per_card_type_once_per_type(self, db, world, monkeypatch):
+        """A role that may see stakeholders on Application only (a View deny
+        on IT Component): the preset is kept on one type, hidden on the
+        other, and the permission is read once per type, not per portal."""
+        from sqlalchemy import select
+
+        from app.models.card_type import CardType
+
+        await create_role(
+            db,
+            key="typed",
+            label="Typed",
+            permissions={"web_portals.manage": True, "stakeholders.view": True},
+        )
+        user = await create_user(db, email="typed@test.com", role="typed")
+        it = (await db.execute(select(CardType).where(CardType.key == "ITComponent"))).scalar_one()
+        it.role_permissions = {"typed": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        calls: list[str] = []
+        real = PermissionService.has_app_permission
+
+        async def counting(db_, user_, permission, *, card_type_key=None):
+            calls.append(card_type_key)
+            return await real(db_, user_, permission, card_type_key=card_type_key)
+
+        monkeypatch.setattr(PermissionService, "has_app_permission", counting)
+        portals = [
+            _portal("Application", copy.deepcopy(self.PRESET)),
+            _portal("ITComponent", copy.deepcopy(self.PRESET)),
+            _portal("Application", copy.deepcopy(self.PRESET)),
+            _portal("ITComponent", copy.deepcopy(self.PRESET)),
+        ]
+        out = await ps.shape_admin_portals(db, user, portals)
+        assert sorted(calls) == ["Application", "ITComponent"]
+        kept = ["stakeholderFilters" in o["filters"]["card_filters"] for o in out]
+        assert kept == [True, False, True, False]
+        assert [o["stakeholder_preset_roles"] for o in out] == [2, 2, 2, 2]
+
+
+class TestCheckPresetShape:
+    @pytest.mark.parametrize(
+        "preset",
+        [
+            {"owner": [123]},
+            {"owner": "5f0c6f8e-6a43-4c4f-9e7a-0b6c2a1d9e11"},
+            {"owner": [None]},
+            {"owner": None},
+            {"owner": ["u1", 5]},
+            {"": ["u1"]},
+            ["owner"],
+            "owner",
+            None,
+        ],
+    )
+    def test_refused(self, preset):
+        with pytest.raises(HTTPException) as exc:
+            ps.check_preset_shape({"card_filters": {"stakeholderFilters": preset}})
+        assert exc.value.status_code == 422
+        assert "stakeholderFilters" in exc.value.detail
+
+    @pytest.mark.parametrize(
+        "filters",
+        [
+            None,
+            {},
+            {"card_filters": None},
+            {"card_filters": {"subtypeFilters": ["a"]}},
+            {"card_filters": {"stakeholderFilters": {}}},
+            {"card_filters": {"stakeholderFilters": {"owner": []}}},
+            {"card_filters": {"stakeholderFilters": {"owner": ["u1", EMPTY]}}},
+        ],
+    )
+    def test_allowed(self, filters):
+        ps.check_preset_shape(filters)
+
+
+class TestMalformedStoredPreset:
+    """A preset stored in a shape the dialog never writes fails closed for an
+    under-privileged caller too: it counts as a preset, so it is kept and
+    still locks the view and the card type."""
+
+    STORED = {"card_filters": {"stakeholderFilters": {"owner": "u1"}}}
+
+    def test_kept_on_a_re_save(self):
+        out = ps.guard_stakeholder_preset(
+            {"card_filters": {"subtypeFilters": ["a"]}},
+            self.STORED,
+            may_set=False,
+            keep_stored=True,
+        )
+        assert out == {
+            "card_filters": {
+                "subtypeFilters": ["a"],
+                "stakeholderFilters": {"owner": ["__unusable__"]},
+            }
+        }
+
+    def test_locks_the_scope(self):
+        _refused(
+            lambda: ps.guard_scope_change(
+                self.STORED, may_set=False, changes_view=False, changes_type=True
+            )
+        )

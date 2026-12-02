@@ -633,9 +633,6 @@ class TestVisitorFilterMetadata:
                 "field:size",
                 "field:since",
                 "rel:prod_to_org",
-                # Stakeholders are shown by default, so a visitor may use the
-                # filter; it is never in the default bar (``shown``).
-                "subscribers",
             ],
             "can_add": True,
         }
@@ -730,9 +727,11 @@ class TestStakeholderVisitorFilter:
         ]
         assert "stakeholder_options" not in meta
         assert "subscribers" not in meta["visitor_filters"]["shown"]
-        # Allowed (stakeholders show on every card anyway): the names filter.
+        # Not ticked, so not allowed: a visitor cannot add the stakeholder
+        # filter, and a names filter sent anyway changes nothing.
+        assert "subscribers" not in meta["visitor_filters"]["allowed"]
         data = await _filtered(client, {"stakeholderNames": {"owner": ["Anna"]}})
-        assert _names(data) == ["P1"]
+        assert data["total"] == 3
 
     async def test_ticked_publishes_the_names(self, client, db, products, holders):
         await _configure(db, products, visitor_filters=["subscribers"])

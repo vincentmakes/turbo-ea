@@ -61,11 +61,14 @@ def attach_stakeholder_filter_data(
     """``payload`` with the three stakeholder keys added. Pure.
 
     ``roles`` are what ``roles_for_type`` returns for the type (an entry that
-    is not an object, or has no key, is skipped — a malformed legacy list);
+    is not an object, or whose key is not a non-empty string, is skipped — a
+    malformed legacy list);
     an assignment whose role is not among them, or whose card is not an item
     of the payload, is left out of the items and of the people list.
     """
-    usable_roles = [r for r in roles if isinstance(r, dict) and r.get("key")]
+    usable_roles = [
+        r for r in roles if isinstance(r, dict) and isinstance(r.get("key"), str) and r["key"]
+    ]
     known_roles = {r["key"] for r in usable_roles}
     item_ids = {item["id"] for item in payload["items"]}
     holders: dict[str, dict[str, list[str]]] = {}

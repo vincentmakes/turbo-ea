@@ -1549,9 +1549,13 @@ export default function InventoryPage() {
   // typeConfig.stakeholder_roles, which can lag behind the table.
   const [stakeholderRoles, setStakeholderRoles] = useState<StakeholderRoleOption[]>([]);
   // Where the single type's role request stands: a failed one leaves a stored
-  // stakeholder pick listed as not applied rather than silently dropped.
-  const [singleTypeRolesState, setSingleTypeRolesState] =
-    useState<StakeholderRolesState>("ready");
+  // stakeholder pick listed as not applied rather than silently dropped. It
+  // starts "loading" when a single type is selected (a deep link), so the
+  // first paint never reads a stored pick as "not applied" before the roles
+  // have even been asked for.
+  const [singleTypeRolesState, setSingleTypeRolesState] = useState<StakeholderRolesState>(() =>
+    filters.types.length === 1 ? "loading" : "ready",
+  );
 
   // Dynamic column visibility: set of column keys the user has opted to show
   // Initialized from localStorage if available, otherwise defaults to all when type selected

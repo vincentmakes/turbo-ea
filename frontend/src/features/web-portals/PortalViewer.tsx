@@ -7,6 +7,7 @@ import Typography from "@mui/material/Typography";
 import LinkifiedText from "@/components/LinkifiedText";
 import MuiLink from "@mui/material/Link";
 import { isLinkableHref } from "@/lib/linkify";
+import { roleList } from "@/lib/stakeholderFilters";
 import TextField from "@mui/material/TextField";
 import InputAdornment from "@mui/material/InputAdornment";
 import Button from "@mui/material/Button";
@@ -449,7 +450,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
   // A role's label: the one the portal published, else a built-in name, else its key.
   const roleLabel = (roleKey: string) =>
     stakeholderRoleLabel(roleKey, portal?.stakeholder_roles, typeLabel, (k) =>
-      ROLE_LABEL_KEYS[k] ? t(ROLE_LABEL_KEYS[k]) : k,
+      Object.prototype.hasOwnProperty.call(ROLE_LABEL_KEYS, k) ? t(ROLE_LABEL_KEYS[k]) : k,
     );
 
   // Stable key for effect dependency
@@ -924,7 +925,7 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
                         key={`stakeholder:${role.key}`}
                         label={roleLabel(role.key)}
                         options={names.map((n) => ({ key: n, label: n }))}
-                        value={stakeholderNames[role.key] || []}
+                        value={[...roleList(stakeholderNames, role.key)]}
                         onChange={(v) =>
                           updateFilters({ stakeholderNames: { ...stakeholderNames, [role.key]: v } })
                         }

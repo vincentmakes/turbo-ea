@@ -19,7 +19,14 @@ Two audiences, two vocabularies:
   stakeholders, and the display names a visitor may pick
   (``stakeholder_options``) only when the admin ticked the ``subscribers``
   visitor filter. The visitor filters with ``stakeholderNames``, matched by
-  display name (``portal_card_filters.stakeholder_name_conditions``).
+  display name (``portal_card_filters.stakeholder_name_conditions``), and
+  only while the filter is ticked: it is never something a visitor adds
+  through "Add filter", so an unticked portal ignores the parameter.
+- **The admin API** returns the preset only to a caller who may see who is
+  assigned to the portal's type; anyone else gets the portal without it and
+  a count of the roles it names (``shape_admin_portals``). A preset sent in a
+  malformed shape is refused (422, ``check_preset_shape``); one stored
+  malformed fails closed (``portal_card_filters.UNUSABLE_PICK``).
 
 Reads only; never commits.
 """
@@ -39,9 +46,17 @@ from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.user import User
 from app.services import portal_card_filters
+from app.services.permission_service import PermissionService
 from app.services.portal_visibility import PortalVisibility
 from app.services.stakeholder_filter_data import with_stakeholder_filter_data
 from app.services.stakeholder_service import roles_for_type
+
+
+def _is_role_key(key: object) -> bool:
+    """A usable role key: a non-empty string. A malformed legacy role list
+    may hold anything, an unhashable list included."""
+    return isinstance(key, str) and bool(key)
+
 
 #: The preset's key inside ``filters.card_filters``.
 PRESET_KEY = "stakeholderFilters"
@@ -60,6 +75,19 @@ def stored_stakeholder_preset(filters: object) -> dict[str, list[str]]:
     cf = filters.get("card_filters") if isinstance(filters, dict) else None
     normalised = portal_card_filters.normalise_card_filters(cf)
     return normalised[PRESET_KEY] if normalised else {}
+
+
+def check_preset_shape(filters: object) -> None:
+    """Refuse (422) a body whose ``filters.card_filters.stakeholderFilters``
+    is present and not an object of role key → list of strings
+    (``portal_card_filters.stakeholder_preset_error``). Read as stored, a
+    malformed preset fails closed; written, it is refused, never stored."""
+    cf = filters.get("card_filters") if isinstance(filters, dict) else None
+    if not isinstance(cf, dict) or PRESET_KEY not in cf:
+        return
+    error = portal_card_filters.stakeholder_preset_error(cf[PRESET_KEY])
+    if error:
+        raise HTTPException(422, error)
 
 
 #: What an under-privileged caller is told when a change would touch the
@@ -150,14 +178,72 @@ def guard_visitor_stakeholder_filter(
     (``may_set``) who INTRODUCES the stakeholder visitor filter
     (``subscribers`` in ``card_config.visitor_filters``): it publishes the
     names holding each role (``stakeholder_options``) and lets a visitor
-    filter by them. Keeping it as stored, or removing it, is allowed; on a
-    create ``stored_card_config`` is ``None``."""
+    filter by them — and only a ticked filter does: a visitor can never add
+    it, so on a portal where it is not ticked a ``stakeholderNames`` filter
+    changes nothing (``portal_visibility.visitor_filter_lists``). Keeping it
+    as stored, or removing it, is allowed. ``stored_card_config`` is ``None``
+    on a create and on a change of card type, where the filter would
+    introduce the new type's people: ``may_set`` is then judged on the new
+    type and keeping the old type's tick counts as introducing it."""
     if may_set:
         return
     if VISITOR_FILTER_KEY in _visitor_filter_keys(
         new_card_config
     ) and VISITOR_FILTER_KEY not in _visitor_filter_keys(stored_card_config):
         raise HTTPException(403, VISITOR_FILTER_LOCKED_MESSAGE)
+
+
+# ---------------------------------------------------------------------------
+# The admin API's portal payload
+# ---------------------------------------------------------------------------
+
+#: The key of the admin payload counting the roles the stored preset names.
+PRESET_ROLES_KEY = "stakeholder_preset_roles"
+
+
+def _without_preset(filters: object) -> object:
+    """``filters`` with ``card_filters.stakeholderFilters`` taken out; the
+    stored value itself is not modified."""
+    if not isinstance(filters, dict):
+        return filters
+    cf = filters.get("card_filters")
+    if not isinstance(cf, dict) or PRESET_KEY not in cf:
+        return filters
+    return {
+        **filters,
+        "card_filters": {k: v for k, v in cf.items() if k != PRESET_KEY},
+    }
+
+
+async def shape_admin_portals(
+    db: AsyncSession, user: User, portals: Iterable[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """The admin API's portal dicts as ``user`` may see them.
+
+    Each gets ``stakeholder_preset_roles``: how many roles the stored preset
+    names (``stored_stakeholder_preset``; 0 without one), so the dialog can
+    say a stakeholder filter applies. The preset itself — user ids — is
+    returned only to a caller with ``stakeholders.view`` on the portal's card
+    type, who may see and change it; for anyone else
+    ``filters.card_filters.stakeholderFilters`` is left out, as the dialog
+    never shows it to them. The permission is read once per card type."""
+    may_see: dict[object, bool] = {}
+    out: list[dict[str, Any]] = []
+    for portal in portals:
+        shaped = dict(portal)
+        filters = portal.get("filters")
+        shaped[PRESET_ROLES_KEY] = len(stored_stakeholder_preset(filters))
+        type_key = portal.get("card_type")
+        if type_key not in may_see:
+            may_see[type_key] = isinstance(type_key, str) and (
+                await PermissionService.has_app_permission(
+                    db, user, "stakeholders.view", card_type_key=type_key
+                )
+            )
+        if not may_see[type_key]:
+            shaped["filters"] = _without_preset(filters)
+        out.append(shaped)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -210,7 +296,7 @@ async def _audit_role_labels(db: AsyncSession, type_key: str) -> dict[str, str]:
     labels = {
         r["key"]: r.get("label") or r["key"]
         for r in await roles_for_type(db, type_key)
-        if isinstance(r, dict) and isinstance(r.get("key"), str)
+        if isinstance(r, dict) and _is_role_key(r.get("key"))
     }
     rows = await db.execute(
         select(StakeholderRoleDefinition.key, StakeholderRoleDefinition.label).where(
@@ -329,7 +415,7 @@ async def public_stakeholder_payload(
     roles = [
         public_role(r)
         for r in await roles_for_type(db, card_type)
-        if isinstance(r, dict) and r.get("key")
+        if isinstance(r, dict) and _is_role_key(r.get("key"))
     ]
     out: dict[str, Any] = {"stakeholder_roles": roles}
     if VISITOR_FILTER_KEY in visibility.visitor_filters.shown:

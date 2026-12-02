@@ -198,6 +198,18 @@ describe("CardFilterSection", () => {
       expect(screen.queryByText("Less")).not.toBeInTheDocument();
     });
 
+    it("reads a role keyed like an Object.prototype member as an own key only", () => {
+      // Neither role holds a pick: the folded one does not unfold the row and
+      // the shown one renders an empty select (a plain index would hand back
+      // `Object.prototype.constructor` and crash the render).
+      renderSection({ stakeholderFacets: ["constructor", "a", "hasOwnProperty"].map(role) });
+      expect(facet("constructor role")).toBeInTheDocument();
+      expect(facet("hasOwnProperty role")).not.toBeInTheDocument();
+      expect(screen.getByText("1 more")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("1 more"));
+      expect(facet("hasOwnProperty role")).toBeInTheDocument();
+    });
+
     it("does not count a stakeholder pick without facets", () => {
       const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { sponsor: ["u1"] } };
       renderSection({ value });

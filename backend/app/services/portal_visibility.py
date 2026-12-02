@@ -322,11 +322,12 @@ def publishable_filters(
     relation_types: frozenset[str],
     shows_stakeholders: bool = False,
 ) -> list[str]:
-    """Every filter a visitor may ever use: the subtype (when the type has
+    """Every filter a visitor may ever be offered: the subtype (when the type has
     subtypes), the tags (only while the page shows them), each published
     field with a filter kind (``filter_kind``; never a cost field), each
     relation type the page shows, and last the stakeholders (``subscribers``,
-    only while the page shows them). Schema order; relation types by key."""
+    only while the page shows them, and usable only once the admin ticks
+    them: ``visitor_filter_lists``). Schema order; relation types by key."""
     return _filter_keys(
         public_schema,
         exposed_fields=exposed_fields,
@@ -365,11 +366,18 @@ def default_shown_filters(
     )
 
 
+#: The stakeholders' visitor-filter key (the Stakeholders row's toggle key):
+#: never added by a visitor, only ever ticked by the admin.
+_STAKEHOLDER_FILTER_KEY = "subscribers"
+
+
 @dataclass(frozen=True)
 class VisitorFilterLists:
     """``shown``: the filters the bar renders; ``allowed``: every filter the
-    cards route applies (``shown`` when adding is off); ``can_add``: may the
-    visitor add fields through "Add filter". Toggle keys, never ids."""
+    cards route applies (``shown`` when adding is off; with adding on, every
+    publishable filter except the stakeholders unless they are shown);
+    ``can_add``: may the visitor add fields through "Add filter". Toggle keys,
+    never ids."""
 
     shown: tuple[str, ...] = ()
     allowed: tuple[str, ...] = ()
@@ -385,15 +393,19 @@ def visitor_filter_lists(
     """The admin's ``visitor_filters`` (or ``default`` when it is not a list)
     within ``publishable``, in its order; ``can_add`` unless
     ``visitor_can_add_filters`` is ``False``. A key the portal no longer
-    publishes — a field since hidden, a relation type switched off — drops out."""
+    publishes — a field since hidden, a relation type switched off — drops out.
+
+    ``allowed`` is ``shown`` plus, while adding is on, what "Add filter" can
+    add. The stakeholders (``subscribers``) are never addable: they are allowed
+    only while the admin ticked them (in ``shown``), so on a portal where they
+    are not ticked a ``stakeholderNames`` filter changes nothing."""
     config = card_config if isinstance(card_config, dict) else {}
     raw = config.get("visitor_filters")
     chosen = {k for k in (raw if isinstance(raw, list) else default) if isinstance(k, str)}
     shown = tuple(k for k in publishable if k in chosen)
     can_add = config.get("visitor_can_add_filters") is not False
-    return VisitorFilterLists(
-        shown=shown, allowed=tuple(publishable) if can_add else shown, can_add=can_add
-    )
+    addable = tuple(k for k in publishable if k != _STAKEHOLDER_FILTER_KEY or k in shown)
+    return VisitorFilterLists(shown=shown, allowed=addable if can_add else shown, can_add=can_add)
 
 
 @dataclass(frozen=True)

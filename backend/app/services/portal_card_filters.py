@@ -321,13 +321,62 @@ def _canonical_user_id(value: str) -> str:
         return value
 
 
+#: What a stored stakeholder preset holds, after normalisation, in place of a
+#: value it cannot read: not a user id and not ``"__empty__"``, so it matches
+#: nobody (``stakeholder_role_conditions`` turns such a role into ``false()``).
+UNUSABLE_PICK = "__unusable__"
+
+
+def _unusable(value: object) -> bool:
+    """Is a stored role value non-empty but not a list of strings? An empty
+    list means "no pick"; anything else that is not a list (a bare string,
+    ``null``, an object, a number) or a list holding no string at all is
+    unusable."""
+    if isinstance(value, list):
+        return bool(value) and not any(isinstance(v, str) for v in value)
+    return True
+
+
 def _stakeholder_picks(value: object) -> dict[str, list[str]]:
     """``_string_lists`` with every user id canonical and each pick once, in
-    the order given."""
-    return {
-        role: list(dict.fromkeys(_canonical_user_id(v) for v in vals))
-        for role, vals in _string_lists(value).items()
-    }
+    the order given — failing CLOSED where ``_string_lists`` would drop: a
+    role PRESENT with a value it cannot read (``_unusable``) keeps
+    ``[UNUSABLE_PICK]``, and a non-empty value that is not an object at all
+    becomes ``{UNUSABLE_PICK: [UNUSABLE_PICK]}``. Either matches no card, so
+    a malformed stored preset publishes nothing rather than everything; the
+    other filter rows normalise as before."""
+    if not isinstance(value, dict):
+        return {UNUSABLE_PICK: [UNUSABLE_PICK]} if value else {}
+    out: dict[str, list[str]] = {}
+    for role, vals in value.items():
+        if not isinstance(role, str):
+            continue
+        if _unusable(vals):
+            out[role] = [UNUSABLE_PICK]
+            continue
+        picked = _strings(vals)
+        if picked:
+            out[role] = list(dict.fromkeys(_canonical_user_id(v) for v in picked))
+    return out
+
+
+def stakeholder_preset_error(value: object) -> str | None:
+    """Why ``card_filters.stakeholderFilters`` as a caller WRITES it is
+    refused, or ``None`` when it is well formed: an object of role key
+    (a non-empty string) → list of strings. ``{}`` and empty lists are well
+    formed and mean "no pick"."""
+    message = (
+        "card_filters.stakeholderFilters must be an object of role keys, "
+        "each with a list of user ids"
+    )
+    if not isinstance(value, dict):
+        return message
+    for role, vals in value.items():
+        if not isinstance(role, str) or not role:
+            return message
+        if not isinstance(vals, list) or not all(isinstance(v, str) for v in vals):
+            return message
+    return None
 
 
 def has_active_card_filters(card_filters: Mapping[str, Any] | None) -> bool:
@@ -881,7 +930,8 @@ def restrict_visitor_filters(
     ``subtype``, ``tags``, ``subscribers``, ``field:<key>``, ``rel:<key>``) —
     and, defensively, without any field the public schema types ``cost`` or
     does not know. ``subscribers`` is only ever allowed on a portal that shows
-    stakeholders (``portal_visibility.publishable_filters``)."""
+    stakeholders AND whose admin ticked the filter
+    (``portal_visibility.visitor_filter_lists``): a visitor cannot add it."""
     keys = set(allowed)
 
     def field_ok(key: str) -> bool:
