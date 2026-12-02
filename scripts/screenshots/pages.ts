@@ -1267,7 +1267,15 @@ export const DOC_PAGES: PageDef[] = [
     waitFor: ".MuiPaper-root",
     actions: [
       { type: "waitFor", selector: "button:has(span.material-symbols-outlined:text-is('edit'))" },
-      { type: "click", selector: "button:has(span.material-symbols-outlined:text-is('edit'))", nth: -1 },
+      // Open the "Application Catalogue" demo portal (seed_demo_workspace.py;
+      // a data name, the same in every locale) by its row: the seeded portals
+      // share one created_at, so their list order — and "the last edit
+      // button" — is arbitrary on a fresh database.
+      {
+        type: "click",
+        selector:
+          ".MuiCard-root:has-text(\"Application Catalogue\") button:has(span.material-symbols-outlined:text-is('edit'))",
+      },
       { type: "waitFor", selector: ".MuiDialog-root span.material-symbols-outlined:text-is('filter_alt')" },
       {
         type: "scroll",
