@@ -442,6 +442,7 @@ function ProcessOrgMatrix({ onOpenCard }: { onOpenCard: (id: string) => void }) 
                                         size="small"
                                         variant="outlined"
                                         label={label}
+                                        // Stryker disable next-line ObjectLiteral: the chip's height is presentation
                                         sx={{ height: 22 }}
                                       />
                                     );

@@ -1,7 +1,7 @@
 /**
  * The read-only chips for organisations a step inherits from its pool or lane.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -57,6 +57,27 @@ describe("inheritedFromText", () => {
 });
 
 describe("InheritedOrgChips", () => {
+  // First in the file on purpose: React warns about a list's keys once per
+  // component, so a later test would not see the warning a bad key causes.
+  it("keys every chip apart, with ids (in-app) and without (a portal)", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <>
+        <InheritedOrgChips
+          organizations={[
+            { id: "o1", name: "Sales Dept" },
+            { id: "o2", name: "Finance" },
+          ]}
+        />
+        <InheritedOrgChips organizations={[{ name: "Ops" }, { name: "Ops" }]} />
+      </>,
+    );
+    expect(screen.getAllByTestId("inherited-org-chip")).toHaveLength(4);
+    const keyWarnings = errors.mock.calls.filter((c) => /key/i.test(String(c[0])));
+    errors.mockRestore();
+    expect(keyWarnings).toEqual([]);
+  });
+
   it("renders nothing when there is nothing inherited", () => {
     const { container } = render(<InheritedOrgChips organizations={[]} />);
     expect(container).toBeEmptyDOMElement();
@@ -103,4 +124,15 @@ describe("InheritedOrgChips", () => {
     );
     expect(screen.getByTestId("inherited-org-chip")).toHaveStyle({ height: "20px" });
   });
+
+  it("draws every inherited chip with a dashed border, the mark of a link it does not own", () => {
+    render(
+      <InheritedOrgChips
+        organizations={[{ id: "o1", name: "Sales Dept" }]}
+        chipSx={{ height: 20 }}
+      />,
+    );
+    expect(screen.getByTestId("inherited-org-chip")).toHaveStyle({ borderStyle: "dashed" });
+  });
+
 });

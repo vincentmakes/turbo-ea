@@ -3,7 +3,7 @@
  * Organizations cell writing through the host's handler on the row's key.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
@@ -86,6 +86,9 @@ describe("PoolsAndLanesTable", () => {
   it("lists every pool and lane with its translated type and organisations", () => {
     render(<Host idField="id" onUpdate={vi.fn()} />);
     expect(screen.getByText("Pools and lanes")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Every step inside inherits them on top of its own/),
+    ).toBeInTheDocument();
     expect(within(rowOf("Acme")).getByText("Pool")).toBeInTheDocument();
     expect(within(rowOf("Sales")).getByText("Lane")).toBeInTheDocument();
     expect(within(rowOf("Sales")).getByText("Sales Dept")).toBeInTheDocument();
@@ -124,5 +127,19 @@ describe("PoolsAndLanesTable", () => {
     await user.click(within(rowOf("Acme")).getByText("Link Organization"));
     expect(screen.getAllByPlaceholderText("Search Organization...")).toHaveLength(1);
     expect(within(rowOf("Acme")).getByPlaceholderText("Search Organization...")).toBeInTheDocument();
+  });
+
+  it("closes the open picker when it loses focus", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Host idField="id" onUpdate={vi.fn()} />
+        <button>elsewhere</button>
+      </>,
+    );
+    await user.click(within(rowOf("Acme")).getByText("Link Organization"));
+    expect(screen.getByPlaceholderText("Search Organization...")).toBeInTheDocument();
+    await user.click(screen.getByText("elsewhere"));
+    await waitFor(() => expect(screen.queryByPlaceholderText("Search Organization...")).toBeNull());
   });
 });

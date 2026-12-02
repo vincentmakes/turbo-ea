@@ -21,13 +21,14 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import ElementTypeChip from "./ElementTypeChip";
 import OrgLinkCell from "./OrgLinkCell";
+import { isEditingCell } from "./editingCell";
+import type { EditingCell } from "./editingCell";
 import type { ProcessElement } from "@/types";
 
-/** The cell the host has open, as `ProcessFlowTab` tracks it. */
-export interface EditingCell {
-  elementId: string;
-  field: string;
-}
+export type { EditingCell } from "./editingCell";
+
+/** The header cells' one style. */
+const HEAD_CELL_SX = { fontWeight: 600 } as const;
 
 interface Props {
   /** The lane rows (`splitLaneRows(...).lanes`), in the payload's order. */
@@ -46,38 +47,48 @@ export default function PoolsAndLanesTable({
   editingCell,
   setEditingCell,
 }: Props) {
-  const { t } = useTranslation(["bpm", "common"]);
+  const { t } = useTranslation("bpm");
   if (lanes.length === 0) return null;
 
   return (
+    // Stryker disable next-line ObjectLiteral: spacing is presentation
     <Box sx={{ mt: 2 }} data-testid="pools-and-lanes-table">
       <Typography variant="subtitle2" fontWeight={600} gutterBottom>
         {t("flowTab.poolsAndLanes")}
       </Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: "block" }}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        // Stryker disable next-line ObjectLiteral,StringLiteral: spacing and block layout are presentation; jsdom lays nothing out
+        sx={{ mb: 1, display: "block" }}
+      >
         {t("flowTab.poolsAndLanesSubtitle")}
       </Typography>
       <TableContainer component={Paper} variant="outlined">
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell sx={{ fontWeight: 600 }}>{t("common:labels.name")}</TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>{t("common:labels.type")}</TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>{t("flowTab.organization")}</TableCell>
+              <TableCell sx={HEAD_CELL_SX}>{t("common:labels.name")}</TableCell>
+              <TableCell sx={HEAD_CELL_SX}>{t("common:labels.type")}</TableCell>
+              <TableCell sx={HEAD_CELL_SX}>{t("flowTab.organization")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {lanes.map((lane) => {
               const key = lane[idField];
-              const editing =
-                editingCell?.elementId === key && editingCell?.field === "organization";
+              const editing = isEditingCell(editingCell, key, "organization");
               return (
                 <TableRow key={key} hover data-lane-type={lane.element_type}>
                   <TableCell>
                     {lane.name ? (
                       lane.name
                     ) : (
-                      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: "italic" }}>
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        // Stryker disable next-line ObjectLiteral,StringLiteral: the placeholder's italics are presentation; its text says it is unnamed
+                        sx={{ fontStyle: "italic" }}
+                      >
                         {lane.element_type === "participant"
                           ? t("flowTab.unnamedPool")
                           : t("flowTab.unnamedLane")}

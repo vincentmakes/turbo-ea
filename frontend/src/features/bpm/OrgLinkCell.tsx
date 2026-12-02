@@ -58,7 +58,7 @@ export default function OrgLinkCell({
   onStopEdit,
   onChange,
 }: OrgLinkCellProps) {
-  const { t } = useTranslation(["bpm", "common"]);
+  const { t } = useTranslation("bpm");
   const theme = useTheme();
   const { getType } = useMetamodel();
   const typeLabelOf = useTypeLabel();
@@ -80,6 +80,7 @@ export default function OrgLinkCell({
         onBlur={onStopEdit}
         enabled={editing}
         autoFocus
+        // Stryker disable next-line ObjectLiteral: the picker's width is presentation
         sx={{ minWidth: 160 }}
         placeholder={t("flowTab.searchCardType", { type: orgTypeName })}
       />
@@ -90,6 +91,7 @@ export default function OrgLinkCell({
   return (
     <Box
       onClick={onStartEdit}
+      // Stryker disable next-line ObjectLiteral,StringLiteral: the cell's layout and hover look are presentation; jsdom lays nothing out
       sx={{ ...LINK_CELL_SX, height: "auto", flexWrap: "wrap", gap: 0.5, py: 0.25 }}
     >
       {orgs.map((org) => (
@@ -99,12 +101,16 @@ export default function OrgLinkCell({
           size="small"
           color="info"
           onDelete={() => onChange(orgs.filter((o) => o.id !== org.id).map((o) => o.id))}
+          // Stryker disable next-line ObjectLiteral: the chip's width cap is presentation
           sx={{ maxWidth: 160 }}
         />
       ))}
       <InheritedOrgChips organizations={inherited} />
       {orgs.length === 0 && (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+        <Box
+          // Stryker disable next-line ObjectLiteral,StringLiteral: flex layout is presentation; jsdom lays nothing out
+          sx={{ display: "flex", alignItems: "center", gap: 0.5 }}
+        >
           <MaterialSymbol icon="add_link" size={14} color={theme.palette.action.disabled} />
           {!hasInherited && (
             <Typography variant="caption" color="text.disabled">

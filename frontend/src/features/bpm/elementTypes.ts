@@ -80,10 +80,11 @@ export function isArtefactType(elementType: string): boolean {
  * Application / Data Object / IT Component / process link. Mirrors
  * `LANE_TYPES` on the backend.
  */
-export const LANE_TYPES: ReadonlySet<string> = new Set(["participant", "lane"]);
+// Typed to take a missing type too, so `isLaneType` asks the set directly.
+export const LANE_TYPES: ReadonlySet<string | null | undefined> = new Set(["participant", "lane"]);
 
 export function isLaneType(elementType: string | null | undefined): boolean {
-  return typeof elementType === "string" && LANE_TYPES.has(elementType);
+  return LANE_TYPES.has(elementType);
 }
 
 /**

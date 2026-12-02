@@ -1148,6 +1148,7 @@ function DrawerSteps({
                             outlined, with "from lane X" on hover. */}
                         <InheritedOrgChips
                           organizations={el.inherited_organizations}
+                          // Stryker disable next-line ObjectLiteral,StringLiteral: the denser chip size is presentation
                           chipSx={{ height: 20, fontSize: "0.65rem" }}
                         />
                       </Box>

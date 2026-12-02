@@ -27,7 +27,8 @@ interface Props {
 }
 
 export default function InheritedOrgChips({ organizations, chipSx }: Props) {
-  const { t } = useTranslation("bpm");
+  // No namespace: `inheritedFromText` names its keys `bpm:…` itself.
+  const { t } = useTranslation();
   if (!organizations?.length) return null;
   return (
     <>

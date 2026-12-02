@@ -55,6 +55,7 @@ import MessageFlowsTable from "./MessageFlowsTable";
 import { isArtefactType, splitLaneRows } from "./elementTypes";
 import OrgLinkCell, { LINK_CELL_SX } from "./OrgLinkCell";
 import PoolsAndLanesTable from "./PoolsAndLanesTable";
+import { isEditingCell } from "./editingCell";
 import { api } from "@/api/client";
 import { failureMessage, wordFailure } from "@/lib/failureMessage";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -561,7 +562,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     const idField = `${field}_id` as keyof ProcessElement;
     const currentName = element[nameField] as string | undefined;
     const currentId = element[idField] as string | undefined;
-    const isEditing = editingCell?.elementId === elementId && editingCell?.field === field;
+    const isEditing = isEditingCell(editingCell, elementId, field);
     // The display name of the card type, never its key ("Business Process",
     // not "BusinessProcess").
     const typeName = typeLabelOf(getType(cardTypeKey)) || cardTypeKey;
@@ -640,7 +641,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     elementId: string,
   ) => {
     const currentTCode = (element.custom_fields?.tcode as string) || "";
-    const isEditing = editingCell?.elementId === elementId && editingCell?.field === "tcode";
+    const isEditing = isEditingCell(editingCell, elementId, "tcode");
 
     if (isEditing) {
       return (
@@ -700,8 +701,6 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     const namedElements = [...steps]
       .sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0))
       .filter((e) => e.name);
-    if (namedElements.length === 0 && lanes.length === 0) return null;
-
     const lanesTable = (
       <PoolsAndLanesTable
         lanes={lanes}
@@ -711,6 +710,8 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
         setEditingCell={setEditingCell}
       />
     );
+    // No named step: the lanes table alone, which renders nothing when there
+    // are no pools or lanes either.
     if (namedElements.length === 0) return lanesTable;
 
     return (
@@ -801,9 +802,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
                         <OrgLinkCell
                           organizations={e.organizations}
                           inherited={e.inherited_organizations}
-                          editing={
-                            editingCell?.elementId === elemKey && editingCell?.field === "organization"
-                          }
+                          editing={isEditingCell(editingCell, elemKey, "organization")}
                           onStartEdit={() => setEditingCell({ elementId: elemKey, field: "organization" })}
                           onStopEdit={() => setEditingCell(null)}
                           onChange={(ids) => onUpdate(elemKey, { organization_ids: ids })}

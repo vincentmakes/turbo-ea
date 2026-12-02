@@ -219,6 +219,10 @@ describe("BpmReportsContent", () => {
       expect(own).not.toHaveAttribute("data-inherited");
       expect(viaLane).toHaveAttribute("data-inherited", "true");
       expect(viaPool).toHaveAttribute("data-inherited", "true");
+      // The dashed border is what marks an inherited step on screen.
+      expect(viaLane).toHaveStyle({ borderStyle: "dashed" });
+      expect(viaPool).toHaveStyle({ borderStyle: "dashed" });
+      expect(own).not.toHaveStyle({ borderStyle: "dashed" });
 
       await userEvent.hover(viaLane);
       expect(await screen.findByRole("tooltip")).toHaveTextContent("Inherited from lane Sales");

@@ -77,6 +77,9 @@ describe("OrgLinkCell", () => {
     const chip = screen.getByText("Sales Dept").closest(".MuiChip-root") as HTMLElement;
     await user.click(chip.querySelector(".MuiChip-deleteIcon")!);
     expect(onChange).toHaveBeenCalledWith(["org-2"]);
+    // A cell holding its own organisations offers no "Link …" prompt.
+    expect(screen.queryByText("Link Org Unit")).toBeNull();
+    expect(screen.queryByText("add_link")).toBeNull();
     // Deleting does not open the picker.
     expect(screen.queryByPlaceholderText("Search Org Unit...")).toBeNull();
   });
