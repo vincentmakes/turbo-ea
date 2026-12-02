@@ -62,6 +62,8 @@
   "portfolio.fields": "Поля",
   "portfolio.filters.subtype": "Подтип",
   "portfolio.tags": "Теги",
+  "portfolio.stakeholders": "Заинтересованные стороны",
+  "portfolio.stakeholderNoLongerAssigned": "Больше не назначен",
   "portfolio.attributes": "Атрибуты",
   "portfolio.relatedTypes": "Связанные типы",
   "portfolio.notSet": "Не задано",

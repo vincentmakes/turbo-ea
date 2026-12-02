@@ -160,11 +160,19 @@ Num portal do tipo **Lista de cartões**, a secção **Filtros de cartões** res
 | **Etiquetas** | que têm uma etiqueta escolhida: qualquer etiqueta dentro de um grupo, e uma de cada grupo de onde escolhe |
 | **Campos** | com um subtipo escolhido, ou um valor escolhido num dos campos de seleção ou sim/não do cartão Os campos de texto, número e data podem ser adicionados através de **Adicionar filtro**: um campo de texto mantém os cards cujo valor contém o que escrever (sem distinguir maiúsculas de minúsculas), um campo de número ou percentagem os cards entre um mínimo e um máximo, um campo de data os cards entre dois dias |
 | **Subtipos de relação** | com uma relação cujo atributo (por exemplo *Tipo de utilização*) tem um valor escolhido |
+| **Partes interessadas** | em que uma das pessoas escolhidas ocupa o papel: um controlo por cada papel de parte interessada do tipo de cartão, com as pessoas que ocupam esse papel nos seus cartões. As escolhas dentro de um papel são alternativas; as escolhas em dois papéis têm de se verificar ambas. **(vazio)** mantém os cartões em que ninguém ocupa o papel |
 
 Cada controlo de seleção oferece também **(vazio)**, para os cards sem valor, sem relação ou sem subtipo; um filtro de texto, número ou data mantém apenas os cards que têm um valor. Um portal nunca filtra por campos de custo: a caixa de diálogo não os oferece, sejam quais forem as suas próprias permissões. Os visitantes só veem os cards correspondentes: os filtros que escolhem no portal restringem ainda mais a lista, nunca a alargam, e as definições de filtro nunca são enviadas ao navegador do visitante.
 
 !!! note
     Um portal criado antes da versão 2.178.0 mantém os seus filtros de subtipos e etiquetas tal como estavam até o voltar a guardar. A partir daí, etiquetas escolhidas de dois grupos diferentes têm de estar ambas num cartão, como no relatório de portefólio.
+
+A linha **Partes interessadas** só é mostrada a um administrador que possa ver quem está atribuído aos cartões do tipo do portal (**Ver partes interessadas**). Um administrador sem essa permissão pode continuar a editar o portal, e um filtro de partes interessadas definido por outra pessoa mantém-se exatamente como estava quando guarda, mas não o pode definir, alterar nem remover: enviar um filtro de partes interessadas diferente, ou alterar a vista ou o tipo de cartão de um portal que tenha um, é recusado. Pode continuar a despublicar ou eliminar o portal. A caixa de diálogo indica-lhe quando um filtro desses se aplica, sem o mostrar.
+
+Quando um filtro de partes interessadas escolhe pessoas para um papel que já não está ativo no tipo de cartão, a página publicada continua a aplicá-lo. A caixa de diálogo indica-o acima das linhas de filtro e, para um administrador com **Ver partes interessadas**, oferece **Remover** para descartar essas escolhas; **Limpar tudo** mantém-nas.
+
+!!! warning
+    Qualquer pessoa que possa ver um cartão pode tornar-se seu **Observador**. Um filtro que escolhe pessoas para o papel Observador permite, por isso, que essas pessoas adicionem cartões à página publicada, e a caixa de diálogo indica-o.
 
 Os portais de portefólio PPM e de navegador de processos mantêm os seus próprios seletores de **Subtipos** e **Etiquetas**.
 
@@ -198,6 +206,7 @@ Num portal de **Lista de cards**, a tabela de apresentação tem uma terceira co
 - **Subtipo** (uma linha própria, quando o tipo de card tem subtipos), **Etiquetas**, cada **tipo de relação** e cada campo filtrável: campos de seleção e sim/não (escolher valores, **(vazio)** incluído), campos de texto («contém»), campos de número e percentagem (um intervalo) e campos de data (um intervalo).
 - **Um filtro exige que a propriedade seja mostrada.** Uma linha que não é mostrada nem no card de resumo nem no detalhe expandido tem a caixa de filtro esbatida: um visitante nunca pode filtrar por algo que o portal não publica.
 - **Os campos de custo nunca são filtráveis num portal** e não têm caixa.
+- **Partes interessadas** (a linha em **Geral**) oferece aos visitantes um filtro por cada papel de parte interessada, com os nomes das pessoas que ocupam esse papel nos cartões que o portal mostra. Só é oferecido enquanto o portal mostra as partes interessadas, nunca está assinalado por predefinição, e os visitantes não o podem adicionar através de **Adicionar filtro**. Os visitantes filtram pelo nome de apresentação: duas pessoas com o mesmo nome são uma só escolha. Só um administrador com **Ver partes interessadas** no tipo de cartão do portal o pode assinalar; um sem essa permissão pode deixá-lo assinalado ou desassinalá-lo, mas nunca assinalá-lo num portal em que esteja desativado.
 
 Enquanto não alterar a coluna, ela segue a predefinição: o subtipo, as etiquetas, cada campo de seleção mostrado com opções e cada tipo de relação mostrado — a barra de filtros que os portais sempre tiveram — menos os campos de uma seção marcada como **Oculto dos filtros** no layout do card. Enquanto a coluna se mantiver na predefinição, nada é guardado, pelo que um campo adicionado mais tarde ao tipo de card segue a mesma regra.
 
@@ -216,4 +225,4 @@ https://your-turbo-ea-domain/portal/{slug}
 Nenhum login é necessário. Visitantes podem navegar pela lista de cards, pesquisar e ver detalhes dos cards — mas apenas as propriedades que você habilitou são mostradas.
 
 !!! note
-    Portais são somente leitura. Visitantes não podem editar, comentar ou interagir com cards. Dados sensíveis (partes interessadas, comentários, histórico) nunca são expostos nos portais.
+    Portais são somente leitura. Visitantes não podem editar, comentar ou interagir com cards. Comentários e histórico nunca são expostos nos portais. As partes interessadas só são mostradas enquanto a linha **Partes interessadas** estiver ativada, e apenas como um papel e um nome de apresentação — nunca o ID ou o endereço de e-mail de um utilizador.

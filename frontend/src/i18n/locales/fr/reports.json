@@ -62,6 +62,8 @@
   "portfolio.fields": "Champs",
   "portfolio.filters.subtype": "Sous-type",
   "portfolio.tags": "Étiquettes",
+  "portfolio.stakeholders": "Parties prenantes",
+  "portfolio.stakeholderNoLongerAssigned": "Plus affecté",
   "portfolio.attributes": "Attributs",
   "portfolio.relatedTypes": "Types associés",
   "portfolio.notSet": "Non défini",

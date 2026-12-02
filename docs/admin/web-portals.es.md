@@ -162,11 +162,19 @@ En un portal de tipo **Lista de tarjetas**, la sección **Filtros de tarjetas** 
 | **Etiquetas** | que llevan una etiqueta elegida: cualquier etiqueta dentro de un grupo, y una de cada grupo del que elija |
 | **Campos** | con un subtipo elegido, o un valor elegido en uno de los campos de selección o sí/no de la tarjeta Los campos de texto, número y fecha se pueden añadir mediante **Añadir filtro**: un campo de texto conserva las fichas cuyo valor contiene lo que escriba (sin distinguir mayúsculas), un campo de número o porcentaje las fichas entre un mínimo y un máximo, un campo de fecha las fichas entre dos días |
 | **Subtipos de relación** | con una relación cuyo atributo (por ejemplo *Tipo de uso*) tiene un valor elegido |
+| **Partes interesadas** | en las que una de las personas elegidas ocupa el rol: un control por cada rol de parte interesada del tipo de tarjeta, con las personas que ocupan ese rol en sus tarjetas. Las selecciones dentro de un rol son alternativas; las selecciones en dos roles deben cumplirse ambas. **(vacío)** conserva las tarjetas en las que nadie ocupa el rol |
 
 Cada control de selección ofrece además **(vacío)**, para las fichas sin valor, sin relación o sin subtipo; un filtro de texto, número o fecha conserva solo las fichas que tienen un valor. Un portal nunca filtra por campos de coste: el diálogo no los ofrece, sean cuales sean sus propios permisos. Los visitantes solo ven las fichas coincidentes: los filtros que eligen en el portal reducen aún más la lista, nunca la amplían, y los ajustes de filtro nunca se envían al navegador del visitante.
 
 !!! note
     Un portal creado antes de la versión 2.178.0 conserva sus filtros de subtipos y etiquetas tal como estaban hasta que lo vuelva a guardar. A partir de entonces, las etiquetas elegidas de dos grupos distintos deben estar ambas en una tarjeta, como en el informe de portafolio.
+
+La fila **Partes interesadas** solo se muestra a un administrador que puede ver quién está asignado a las fichas del tipo del portal (**Ver partes interesadas**). Un administrador sin ese permiso puede seguir editando el portal, y un filtro de partes interesadas que haya fijado otra persona se mantiene exactamente igual al guardar, pero no puede fijarlo, cambiarlo ni quitarlo: se rechaza enviar un filtro de partes interesadas distinto o cambiar la vista o el tipo de ficha de un portal que lo tenga. Puede seguir despublicando o eliminando el portal. El diálogo le indica cuándo se aplica un filtro así, sin mostrarlo.
+
+Cuando un filtro de partes interesadas elige personas para un rol que ya no está activo en el tipo de ficha, la página publicada lo sigue aplicando. El diálogo lo indica encima de las filas de filtro y, para un administrador con **Ver partes interesadas**, ofrece **Quitar** para descartar esas selecciones; **Limpiar todo** las deja como están.
+
+!!! warning
+    Cualquiera que pueda ver una ficha puede hacerse su **Observador**. Por eso, un filtro que elige personas para el rol Observador permite a esas personas añadir fichas a la página publicada, y el diálogo lo indica.
 
 Los portales de portafolio PPM y de navegador de procesos conservan sus propios selectores de **Subtipos** y **Etiquetas**.
 
@@ -200,6 +208,7 @@ En un portal de **Lista de fichas**, la tabla de visualización tiene una tercer
 - **Subtipo** (una fila propia, cuando el tipo de ficha tiene subtipos), **Etiquetas**, cada **tipo de relación** y cada campo filtrable: campos de selección y sí/no (elegir valores, **(vacío)** incluido), campos de texto («contiene»), campos de número y porcentaje (un rango) y campos de fecha (un rango).
 - **Un filtro requiere que la propiedad se muestre.** Una fila que no se muestra ni en la ficha resumen ni en el detalle ampliado tiene su casilla de filtro atenuada: un visitante nunca puede filtrar por algo que el portal no publica.
 - **Los campos de coste nunca son filtrables en un portal** y no tienen casilla.
+- **Partes interesadas** (la fila de **General**) ofrece a los visitantes un filtro por cada rol de parte interesada, con los nombres de las personas que ocupan ese rol en las fichas que muestra el portal. Solo se ofrece mientras el portal muestra las partes interesadas, nunca está marcado por defecto y los visitantes no pueden añadirlo con **Añadir filtro**. Los visitantes filtran por nombre visible: dos personas con el mismo nombre son una sola opción. Solo un administrador con **Ver partes interesadas** en el tipo de ficha del portal puede marcarlo; uno sin ese permiso puede dejarlo marcado o desmarcarlo, pero nunca marcarlo en un portal donde está desactivado.
 
 Mientras no cambie la columna, sigue el valor por defecto: el subtipo, las etiquetas, cada campo de selección mostrado con opciones y cada tipo de relación mostrado —la barra de filtros que los portales siempre tuvieron—, menos los campos de una sección marcada como **Oculto en los filtros** en el diseño de la ficha. Mientras la columna siga en su valor por defecto no se almacena nada, de modo que un campo añadido más tarde al tipo de ficha sigue la misma regla.
 
@@ -218,4 +227,4 @@ https://su-dominio-turbo-ea/portal/{slug}
 No se requiere inicio de sesión. Los visitantes pueden explorar la lista de fichas, buscar y ver los detalles de las fichas, pero solo se muestran las propiedades que usted ha habilitado.
 
 !!! note
-    Los portales son de solo lectura. Los visitantes no pueden editar, comentar ni interactuar con las fichas. Los datos sensibles (partes interesadas, comentarios, historial) nunca se exponen en los portales.
+    Los portales son de solo lectura. Los visitantes no pueden editar, comentar ni interactuar con las fichas. Los comentarios y el historial nunca se exponen en los portales. Las partes interesadas solo se muestran mientras la fila **Partes interesadas** está activada, y solo como un rol y un nombre visible, nunca el identificador ni la dirección de correo de un usuario.

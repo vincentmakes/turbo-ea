@@ -158,11 +158,19 @@ På en portal af typen **Kortliste** begrænser sektionen **Kortfiltre** portale
 | **Tags** | der har et valgt tag: et vilkårligt tag inden for én gruppe og ét fra hver gruppe, du vælger fra |
 | **Felter** | med en valgt undertype eller en valgt værdi i et af kortets valg- eller ja/nej-felter Tekst-, tal- og datofelter kan tilføjes via **Tilføj filter**: et tekstfelt beholder de kort, hvis værdi indeholder det, du skriver (uanset store og små bogstaver), et tal- eller procentfelt kortene mellem et minimum og et maksimum, et datofelt kortene mellem to dage |
 | **Relationsundertyper** | med en relation, hvis attribut (for eksempel *Anvendelsestype*) har en valgt værdi |
+| **Interessenter** | hvor en af de valgte personer har rollen — ét felt pr. interessentrolle for korttypen med de personer, der har rollen på dens kort. Valg inden for en rolle er alternativer; valg i to roller skal begge være opfyldt. **(tom)** beholder de kort, hvor ingen har rollen |
 
 Hvert valgfelt tilbyder også **(tom)** for kort uden værdi, uden relation eller uden undertype; et tekst-, tal- eller datofilter beholder kun kort, der har en værdi. Et portal filtrerer aldrig på omkostningsfelter: dialogen tilbyder dem ikke, uanset dine egne rettigheder. Besøgende ser kun de matchende kort: de filtre, de vælger på portalen, indsnævrer listen yderligere, aldrig udvider den, og selve filterindstillingerne sendes aldrig til den besøgendes browser.
 
 !!! note
     En portal, der er oprettet før version 2.178.0, beholder sine undertype- og tagfiltre, præcis som de var, indtil du gemmer den næste gang. Derefter skal tags valgt fra to forskellige taggrupper begge være på et kort, som i porteføljerapporten.
+
+Rækken **Interessenter** vises kun for en administrator, der må se, hvem der er tildelt kort af portalens type (**Se interessenter**). En administrator uden den tilladelse kan stadig redigere portalen, og et interessentfilter, som en anden har sat, forbliver præcis som det var, når vedkommende gemmer, men vedkommende kan ikke sætte, ændre eller fjerne det: at sende et andet interessentfilter eller at ændre visningen eller korttypen for en portal, der har et, afvises. Vedkommende kan stadig afpublicere eller slette portalen. Dialogen fortæller, når et sådant filter gælder, uden at vise det.
+
+Når et interessentfilter vælger personer til en rolle, der ikke længere er aktiv på korttypen, bliver den publicerede side ved med at anvende det. Dialogen gør opmærksom på det over filterrækkerne og tilbyder en administrator med **Se interessenter** knappen **Fjern** til at kassere disse valg; **Ryd alle** lader dem blive.
+
+!!! warning
+    Enhver, der kan se et kort, kan gøre sig selv til dets **Observatør**. Et filter, der vælger personer til rollen Observatør, giver derfor disse personer mulighed for at tilføje kort til den publicerede side, og dialogen gør opmærksom på det.
 
 PPM-porteføljeportaler og procesnavigatorportaler beholder deres egne vælgere for **Undertyper** og **Tags**.
 
@@ -196,6 +204,7 @@ På en **Kortliste**-portal har visningstabellen en tredje kolonne, **Besøgsfil
 - **Undertype** (en egen række, når korttypen har undertyper), **Tags**, hver **relationstype** og hvert felt, der kan filtreres: valg- og ja/nej-felter (vælg værdier, **(tom)** inkluderet), tekstfelter («indeholder»), tal- og procentfelter (et interval) og datofelter (et interval).
 - **Et filter kræver, at egenskaben vises.** En række, der hverken vises på oversigtskortet eller i den udvidede detalje, har sit filterfelt nedtonet: en besøgende kan aldrig filtrere på noget, portalen ikke udgiver.
 - **Omkostningsfelter kan aldrig filtreres på en portal** og har ikke noget afkrydsningsfelt.
+- **Interessenter** (rækken under **Generelt**) giver besøgende ét filter pr. interessentrolle med navnene på de personer, der har rollen på de kort, portalen viser. Det tilbydes kun, så længe portalen viser interessenter, er aldrig markeret som standard, og besøgende kan ikke tilføje det via **Tilføj filter**. Besøgende filtrerer efter visningsnavn: to personer med samme navn er ét valg. Kun en administrator med **Se interessenter** på portalens korttype kan markere det; en uden den tilladelse kan lade det være markeret eller fjerne markeringen, men aldrig markere det på en portal, hvor det er slået fra.
 
 Indtil du ændrer kolonnen, følger den standarden: undertypen, tags, hvert vist valgfelt med valgmuligheder og hver vist relationstype — den filterlinje, portaler altid har haft — minus felterne i en sektion markeret **Skjult fra filtre** i kortlayoutet. Så længe kolonnen står på standard, gemmes intet, så et felt, der senere føjes til korttypen, følger samme regel.
 
@@ -214,4 +223,4 @@ https://your-turbo-ea-domain/portal/{slug}
 Intet login er påkrævet. Besøgende kan browse kortlisten, søge og se kortdetaljer — men kun de egenskaber, du har aktiveret, vises.
 
 !!! note
-    Portaler er skrivebeskyttede. Besøgende kan ikke redigere, kommentere eller interagere med kort. Følsomme data (interessenter, kommentarer, historik) eksponeres aldrig på portaler.
+    Portaler er skrivebeskyttede. Besøgende kan ikke redigere, kommentere eller interagere med kort. Kommentarer og historik eksponeres aldrig på portaler. Interessenter vises kun, så længe rækken **Interessenter** er slået til, og da kun som en rolle og et visningsnavn — aldrig en brugers id eller e-mailadresse.

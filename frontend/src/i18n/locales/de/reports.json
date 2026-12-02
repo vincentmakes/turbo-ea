@@ -62,6 +62,8 @@
   "portfolio.fields": "Felder",
   "portfolio.filters.subtype": "Subtyp",
   "portfolio.tags": "Tags",
+  "portfolio.stakeholders": "Stakeholder",
+  "portfolio.stakeholderNoLongerAssigned": "Nicht mehr zugewiesen",
   "portfolio.attributes": "Attribute",
   "portfolio.relatedTypes": "Verknüpfte Typen",
   "portfolio.notSet": "Nicht gesetzt",
