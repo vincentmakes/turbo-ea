@@ -265,3 +265,25 @@ class TestFlowCoverageCount:
         await db.flush()
         _published, counts = await load_flow_coverage(db)
         assert counts[str(process.id)] == 2
+
+    async def test_each_process_counts_its_own_steps(self, db):
+        await create_card_type(db, key="BusinessProcess", label="Business Process")
+        first = await create_card(db, card_type="BusinessProcess", name="First")
+        second = await create_card(db, card_type="BusinessProcess", name="Second")
+        lanes_only = await create_card(db, card_type="BusinessProcess", name="Lanes only")
+        rows = {
+            first: [("a", "task"), ("P", "participant"), ("L", "lane")],
+            second: [("a", "task"), ("b", "userTask"), ("g", "exclusiveGateway"), ("L", "lane")],
+            lanes_only: [("P", "participant"), ("L", "lane")],
+        }
+        for process, elements in rows.items():
+            for bid, etype in elements:
+                db.add(
+                    ProcessElement(process_id=process.id, bpmn_element_id=bid, element_type=etype)
+                )
+        await db.flush()
+        _published, counts = await load_flow_coverage(db)
+        assert counts[str(first.id)] == 1
+        assert counts[str(second.id)] == 3
+        # A process holding only pool/lane rows has no steps to count.
+        assert str(lanes_only.id) not in counts

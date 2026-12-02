@@ -344,7 +344,7 @@ async def load_flow_coverage(db: AsyncSession) -> tuple[set[str], dict[str, int]
     published_ids = {str(row[0]) for row in diag_result}
 
     elem_result = await db.execute(
-        select(ProcessElement.process_id, func.count(ProcessElement.id).label("cnt"))
+        select(ProcessElement.process_id, func.count().label("cnt"))
         # Pools and lanes are rows too, but not steps.
         .where(ProcessElement.element_type.notin_(LANE_TYPES))
         .group_by(ProcessElement.process_id)

@@ -302,15 +302,15 @@ def _walk_lanes(root: Any, taken: set[str]) -> _LaneWalk:
         if elem.tag == process_tag:
             process = elem.get("id") or None
         elif elem.tag == participant_tag:
-            pid = elem.get("id", "")
+            pid = elem.get("id")
             if pid and pid not in seen:
                 seen.add(pid)
-                found.participants[pid] = (
-                    elem.get("name"),
-                    (elem.get("processRef") or "").strip() or None,
-                )
+                process_ref = elem.get("processRef")
+                if process_ref is not None:
+                    process_ref = process_ref.strip() or None
+                found.participants[pid] = (elem.get("name"), process_ref)
         elif elem.tag == lane_tag:
-            lid = elem.get("id", "")
+            lid = elem.get("id")
             if lid and lid not in seen:
                 seen.add(lid)
                 found.lanes[lid] = (elem.get("name"), lane, process, subprocess)
@@ -325,8 +325,10 @@ def _walk_lanes(root: Any, taken: set[str]) -> _LaneWalk:
                     if child_lane is not None:
                         found.node_lane[node] = child_lane
         elif EXTRACTABLE_TYPES.get(elem.tag) in CONTAINER_TYPES:
-            sid = elem.get("id", "")
-            if sid and sid in taken and sid not in subprocesses:
+            # An id is always in ``taken``: the flow-node walk extracted this
+            # element, or an earlier one with the same id.
+            sid = elem.get("id")
+            if sid and sid not in subprocesses:
                 subprocesses.add(sid)
                 # A sub-process's own lane set starts afresh: its lanes are
                 # not children of the lane the sub-process is drawn in.
@@ -357,7 +359,7 @@ def _resolve_lanes(
             participant_of_process.setdefault(process_ref, pid)
 
     def container_of(
-        parent_lane: str | None, process: str | None, subprocess: str | None
+        parent_lane: str | None, pool: str | None, subprocess: str | None
     ) -> str | None:
         if parent_lane is not None:
             return parent_lane
@@ -369,10 +371,8 @@ def _resolve_lanes(
                 for node, lane in found.node_lane.items()
                 if not _lane_is_inside(lane, subprocess, found, parent_of)
             }
-            return _node_container(
-                subprocess, outside, parent_of, {subprocess: process}, participant_of_process
-            )
-        return participant_of_process.get(process) if process is not None else None
+            return _node_container(subprocess, outside, parent_of, pool)
+        return pool
 
     rows: list[ExtractedLane] = []
     placed: set[str] = set()
@@ -385,15 +385,14 @@ def _resolve_lanes(
                 placed.add(lid)
                 rows.append(
                     ExtractedLane(
-                        lid, "lane", lane_name, container_of(parent_lane, process, subprocess)
+                        lid, "lane", lane_name, container_of(parent_lane, pid, subprocess)
                     )
                 )
-    for lid, (lane_name, parent_lane, process, subprocess) in found.lanes.items():
+    # The rest belong to a process no pool refers to, so they have no pool.
+    for lid, (lane_name, parent_lane, _process, subprocess) in found.lanes.items():
         if lid not in placed:
             rows.append(
-                ExtractedLane(
-                    lid, "lane", lane_name, container_of(parent_lane, process, subprocess)
-                )
+                ExtractedLane(lid, "lane", lane_name, container_of(parent_lane, None, subprocess))
             )
 
     for offset, row in enumerate(rows):
@@ -405,20 +404,17 @@ def _lane_is_inside(
     lane: str, subprocess: str, found: _LaneWalk, parent_of: dict[str, str | None]
 ) -> bool:
     """Whether ``lane`` belongs to the lane set of ``subprocess`` or of a
-    sub-process nested in it. Cycle-safe on both chains."""
-    seen_lanes: set[str] = set()
-    current_lane: str | None = lane
-    top: str | None = None
-    while current_lane is not None and current_lane not in seen_lanes:
-        seen_lanes.add(current_lane)
-        top = current_lane
-        current_lane = found.lanes[current_lane][1] if current_lane in found.lanes else None
-    current = found.lanes[top][3] if top in found.lanes else None
-    seen_nodes: set[str] = set()
-    while current is not None and current not in seen_nodes:
+    sub-process nested in it.
+
+    ``lane`` is a lane row (``node_lane`` holds rows only). Every lane of a
+    lane set, nested ones included, records the sub-process whose lane set it
+    is, so no climb up the lane chain is needed; ``parent_of`` points from a
+    node to a sub-process extracted before it, so the climb ends.
+    """
+    current = found.lanes[lane][3]
+    while current is not None:
         if current == subprocess:
             return True
-        seen_nodes.add(current)
         current = parent_of.get(current)
     return False
 
@@ -585,7 +581,10 @@ def parse_bpmn(bpmn_xml: str) -> ParsedBpmn:
             element.lane_name = found.node_lane_name.get(element.bpmn_element_id)
             continue
         element.lane_element_id = _node_container(
-            element.bpmn_element_id, found.node_lane, parent_of, process_of, participant_of_process
+            element.bpmn_element_id,
+            found.node_lane,
+            parent_of,
+            _pool_of(process_of.get(element.bpmn_element_id), participant_of_process),
         )
         # The Lane column: the innermost lane listing the node, climbing to its
         # enclosing sub-process when the node itself is not listed. It names
@@ -604,40 +603,45 @@ def parse_bpmn(bpmn_xml: str) -> ParsedBpmn:
     )
 
 
+def _pool_of(process: str | None, participant_of_process: dict[str, str]) -> str | None:
+    """The pool drawing ``process``, else ``None``."""
+    if process is None:
+        return None
+    return participant_of_process.get(process)
+
+
 def _node_container(
     node_id: str,
     node_lane: dict[str, str],
     parent_of: dict[str, str | None],
-    process_of: dict[str, str | None],
-    participant_of_process: dict[str, str],
+    pool: str | None,
 ) -> str | None:
     """The BPMN id of a flow node's direct container.
 
     Climbs the sub-process chain from the node itself and takes the first lane
     that lists one of them (a sub-process child sits in its sub-process's lane),
-    else the pool of the node's process, else ``None``.
+    else ``pool`` (the pool of the node's process, or ``None``).
+
+    No cycle guard: ``parent_of`` comes from XML nesting, and a node's parent is
+    always a sub-process extracted before it (``_walk_flow_nodes``).
     """
     current: str | None = node_id
-    visited: set[str] = set()
-    while current is not None and current not in visited:
-        visited.add(current)
+    while current is not None:
         lane = node_lane.get(current)
         if lane is not None:
             return lane
         current = parent_of.get(current)
-    process = process_of.get(node_id)
-    return participant_of_process.get(process) if process is not None else None
+    return pool
 
 
 def _node_lane_name(
     node_id: str, node_lane_name: dict[str, str], parent_of: dict[str, str | None]
 ) -> str | None:
     """The name of the innermost lane listing the node, or its nearest
-    enclosing sub-process when the node itself is listed nowhere."""
+    enclosing sub-process when the node itself is listed nowhere. Acyclic, as
+    in :func:`_node_container`."""
     current: str | None = node_id
-    visited: set[str] = set()
-    while current is not None and current not in visited:
-        visited.add(current)
+    while current is not None:
         name = node_lane_name.get(current)
         if name is not None:
             return name

@@ -1123,6 +1123,29 @@ class TestPoolsAndLanes:
         )
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_a_valid_pool_entry_does_not_hide_an_offending_lane_entry_after_it(
+        self, fake_token, public_url, dry_run
+    ):
+        backend = _backend(elements=[_TASK, _POOL, _LANE])
+        links = [
+            {"bpmn_element_id": "Participant_1", "organization_ids": [_ORG], "application_id": ""},
+            {"bpmn_element_id": "Lane_Sales", "application_id": _APP},
+        ]
+        data = await backend.run(_link(links, dry_run))
+        assert backend.paths() == [("get", _VERSION), ("get", _ELEMENTS)]
+        assert data == _pool_or_lane_refusal(
+            [
+                {
+                    "index": 1,
+                    "bpmn_element_id": "Lane_Sales",
+                    "problem": "Lane_Sales is a lane: a pool or lane takes organization_ids "
+                    "only, not application_id",
+                }
+            ]
+        )
+
+    @pytest.mark.asyncio
     async def test_clearing_a_pools_organizations_is_sent(self, fake_token, public_url):
         backend = _backend(elements=[_TASK, _POOL, _LANE])
         await backend.run(
