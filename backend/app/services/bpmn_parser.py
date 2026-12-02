@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import defusedxml.ElementTree as ET  # noqa: N817
+from defusedxml import DefusedXmlException
 
 from app.services.bpmn_flow_order import order_flow_nodes
 
@@ -15,6 +16,12 @@ BPMN_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 # it through a moddle extension whose `uri` must be this exact string
 # (`frontend/src/features/bpm/turboeaModdle.ts`, pinned by a test).
 TURBO_NS = "http://turbo-ea.io/schema/bpmn/1.0"
+
+# What :func:`parse_bpmn` raises on XML it cannot read: malformed XML
+# (``ParseError``) or a construct defusedxml refuses (an entity, a DTD, an
+# external reference). A caller that can carry on without the parse catches
+# exactly these.
+BPMN_PARSE_ERRORS: tuple[type[Exception], ...] = (ET.ParseError, DefusedXmlException)
 
 # BPMN element types we extract for EA linking
 EXTRACTABLE_TYPES = {
@@ -125,9 +132,11 @@ class ExtractedElement:
     # every flow node but never on a data artefact. BPMN has no native slot for
     # "this task belongs to that process", so it is a Turbo EA attribute.
     process_ref: str | None = None
-    # BPMN id of the step's direct container: the lane it sits in (the lane of
-    # its enclosing sub-process for a sub-process child), else the pool of its
-    # process, else ``None``. ``None`` on every data artefact.
+    # BPMN id of the step's direct container: the lane row it sits in (the lane
+    # of its enclosing sub-process for a sub-process child), else the pool of
+    # its process, else ``None``. ``None`` on every data artefact. A lane with
+    # no id (or a duplicate one) is not a row and is skipped here, while
+    # ``lane_name`` still names it — the one case where the two differ.
     lane_element_id: str | None = None
 
     @property
@@ -248,11 +257,21 @@ class _LaneWalk:
 
     # Pool ids in document order → (name, processRef).
     participants: dict[str, tuple[str | None, str | None]] = field(default_factory=dict)
-    # Lane ids in document pre-order → (name, enclosing lane id, process id).
-    lanes: dict[str, tuple[str | None, str | None, str | None]] = field(default_factory=dict)
-    # Flow node id → the lane that lists it (last wins in pre-order: the
-    # innermost lane, since a child lane set follows its parent's refs).
+    # Lane ids in document pre-order → (name, enclosing lane id, process id,
+    # enclosing sub-process id — ``None`` for a lane of the process's own
+    # lane set).
+    lanes: dict[str, tuple[str | None, str | None, str | None, str | None]] = field(
+        default_factory=dict
+    )
+    # Flow node id → the lane ROW that lists it (last wins in pre-order: the
+    # innermost lane, since a child lane set follows its parent's refs). A lane
+    # that is not a row is transparent here: its refs go to its container lane.
     node_lane: dict[str, str] = field(default_factory=dict)
+    # Flow node id → the NAME of the innermost lane listing it, row or not
+    # (``""`` for an unnamed lane). This is the Lane column, and it is what the
+    # parser has always returned: a lane's ``id`` is optional in BPMN, so the
+    # name must not depend on the lane being accepted as a row.
+    node_lane_name: dict[str, str] = field(default_factory=dict)
 
 
 def _walk_lanes(root: Any, taken: set[str]) -> _LaneWalk:
@@ -260,21 +279,26 @@ def _walk_lanes(root: Any, taken: set[str]) -> _LaneWalk:
 
     ``taken`` holds the ids already extracted as flow nodes or artefacts; a pool
     or lane whose id collides with one of them — or with an earlier pool or lane
-    — is skipped, as is one without an id. A skipped lane is *transparent*: its
-    child lanes and its ``flowNodeRef``s resolve to its own container.
+    — is skipped, as is one without an id. A skipped lane is *transparent* for
+    containment (its child lanes and its ``flowNodeRef``s resolve to its own
+    container) but still names its steps' Lane column (``node_lane_name``).
     """
     found = _LaneWalk()
     seen = set(taken)
+    # Sub-processes already met: the first occurrence of an id is the one the
+    # flow-node walk extracted, so a duplicate does not become a container.
+    subprocesses: set[str] = set()
     participant_tag = f"{{{BPMN_NS}}}participant"
     lane_tag = f"{{{BPMN_NS}}}lane"
     process_tag = f"{{{BPMN_NS}}}process"
     ref_tag = f"{{{BPMN_NS}}}flowNodeRef"
 
-    # (element, enclosing lane id, enclosing process id)
-    stack: list[tuple[Any, str | None, str | None]] = [(root, None, None)]
+    # (element, enclosing lane id, enclosing process id, enclosing sub-process)
+    stack: list[tuple[Any, str | None, str | None, str | None]] = [(root, None, None, None)]
     while stack:
-        elem, lane, process = stack.pop()
+        elem, lane, process, subprocess = stack.pop()
         child_lane = lane
+        child_subprocess = subprocess
         if elem.tag == process_tag:
             process = elem.get("id") or None
         elif elem.tag == participant_tag:
@@ -289,37 +313,65 @@ def _walk_lanes(root: Any, taken: set[str]) -> _LaneWalk:
             lid = elem.get("id", "")
             if lid and lid not in seen:
                 seen.add(lid)
-                found.lanes[lid] = (elem.get("name"), lane, process)
+                found.lanes[lid] = (elem.get("name"), lane, process, subprocess)
                 child_lane = lid
             # The lane's own refs: direct children only, the nested lane set's
             # refs are reached when the walk gets there (and win, being later).
-            if child_lane is not None:
-                for ref in elem.findall(ref_tag):
-                    if ref.text and ref.text.strip():
-                        found.node_lane[ref.text.strip()] = child_lane
+            lane_name = elem.get("name", "")
+            for ref in elem.findall(ref_tag):
+                if ref.text and ref.text.strip():
+                    node = ref.text.strip()
+                    found.node_lane_name[node] = lane_name
+                    if child_lane is not None:
+                        found.node_lane[node] = child_lane
+        elif EXTRACTABLE_TYPES.get(elem.tag) in CONTAINER_TYPES:
+            sid = elem.get("id", "")
+            if sid and sid in taken and sid not in subprocesses:
+                subprocesses.add(sid)
+                # A sub-process's own lane set starts afresh: its lanes are
+                # not children of the lane the sub-process is drawn in.
+                child_subprocess = sid
+                child_lane = None
 
         for child in reversed(list(elem)):
-            stack.append((child, child_lane, process))
+            stack.append((child, child_lane, process, child_subprocess))
 
     return found
 
 
 def _resolve_lanes(
-    found: _LaneWalk, first_order: int
+    found: _LaneWalk, first_order: int, parent_of: dict[str, str | None]
 ) -> tuple[list[ExtractedLane], dict[str, str]]:
     """The pool/lane rows in output order, plus ``process id → pool id``.
 
     Each pool is followed by its lanes in pre-order, then the lanes of a process
     no pool refers to. Two pools naming the same process: the first one wins.
+
+    A lane's container is its parent lane; else, for a top lane of a
+    sub-process's own lane set, the container of that sub-process (the lane it
+    is drawn in, climbing enclosing sub-processes); else the pool of its process.
     """
     participant_of_process: dict[str, str] = {}
     for pid, (_name, process_ref) in found.participants.items():
         if process_ref is not None:
             participant_of_process.setdefault(process_ref, pid)
 
-    def container_of(parent_lane: str | None, process: str | None) -> str | None:
+    def container_of(
+        parent_lane: str | None, process: str | None, subprocess: str | None
+    ) -> str | None:
         if parent_lane is not None:
             return parent_lane
+        if subprocess is not None:
+            # Only lanes outside the sub-process may hold it: a lane of its own
+            # lane set (or deeper) listing the sub-process would be a cycle.
+            outside = {
+                node: lane
+                for node, lane in found.node_lane.items()
+                if not _lane_is_inside(lane, subprocess, found, parent_of)
+            }
+            return _node_container(
+                subprocess, outside, parent_of, {subprocess: process}, participant_of_process
+            )
         return participant_of_process.get(process) if process is not None else None
 
     rows: list[ExtractedLane] = []
@@ -328,19 +380,47 @@ def _resolve_lanes(
         rows.append(ExtractedLane(pid, "participant", name, None))
         if process_ref is None or participant_of_process.get(process_ref) != pid:
             continue
-        for lid, (lane_name, parent_lane, process) in found.lanes.items():
+        for lid, (lane_name, parent_lane, process, subprocess) in found.lanes.items():
             if process == process_ref:
                 placed.add(lid)
                 rows.append(
-                    ExtractedLane(lid, "lane", lane_name, container_of(parent_lane, process))
+                    ExtractedLane(
+                        lid, "lane", lane_name, container_of(parent_lane, process, subprocess)
+                    )
                 )
-    for lid, (lane_name, parent_lane, process) in found.lanes.items():
+    for lid, (lane_name, parent_lane, process, subprocess) in found.lanes.items():
         if lid not in placed:
-            rows.append(ExtractedLane(lid, "lane", lane_name, container_of(parent_lane, process)))
+            rows.append(
+                ExtractedLane(
+                    lid, "lane", lane_name, container_of(parent_lane, process, subprocess)
+                )
+            )
 
     for offset, row in enumerate(rows):
         row.sequence_order = first_order + offset
     return rows, participant_of_process
+
+
+def _lane_is_inside(
+    lane: str, subprocess: str, found: _LaneWalk, parent_of: dict[str, str | None]
+) -> bool:
+    """Whether ``lane`` belongs to the lane set of ``subprocess`` or of a
+    sub-process nested in it. Cycle-safe on both chains."""
+    seen_lanes: set[str] = set()
+    current_lane: str | None = lane
+    top: str | None = None
+    while current_lane is not None and current_lane not in seen_lanes:
+        seen_lanes.add(current_lane)
+        top = current_lane
+        current_lane = found.lanes[current_lane][1] if current_lane in found.lanes else None
+    current = found.lanes[top][3] if top in found.lanes else None
+    seen_nodes: set[str] = set()
+    while current is not None and current not in seen_nodes:
+        if current == subprocess:
+            return True
+        seen_nodes.add(current)
+        current = parent_of.get(current)
+    return False
 
 
 def _collect_edges(root: Any, known: set[str]) -> set[tuple[str, str]]:
@@ -497,18 +577,25 @@ def parse_bpmn(bpmn_xml: str) -> ParsedBpmn:
         element.sequence_order = order
         elements.append(element)
 
-    lanes, participant_of_process = _resolve_lanes(found, len(elements))
+    lanes, participant_of_process = _resolve_lanes(found, len(elements), parent_of)
     for element in elements:
         if element.element_type in ARTEFACT_TYPES:
+            # Not a step: no container. Its Lane column is what it always was,
+            # the lane listing it directly (none, in a valid diagram).
+            element.lane_name = found.node_lane_name.get(element.bpmn_element_id)
             continue
-        container = _node_container(
+        element.lane_element_id = _node_container(
             element.bpmn_element_id, found.node_lane, parent_of, process_of, participant_of_process
         )
-        element.lane_element_id = container
-        if container in found.lanes:
-            # The lane named by the container, so the Lane column and
-            # "inherited from lane X" always agree. An unnamed lane reads "".
-            element.lane_name = found.lanes[container][0] or ""
+        # The Lane column: the innermost lane listing the node, climbing to its
+        # enclosing sub-process when the node itself is not listed. It names
+        # the same lane as ``lane_element_id`` except when that lane is not a
+        # row (no id, or a duplicate id): the step then inherits from the
+        # lane's container but keeps the lane's own name. An unnamed lane
+        # reads "".
+        element.lane_name = _node_lane_name(
+            element.bpmn_element_id, found.node_lane_name, parent_of
+        )
 
     return ParsedBpmn(
         elements=elements,
@@ -540,6 +627,22 @@ def _node_container(
         current = parent_of.get(current)
     process = process_of.get(node_id)
     return participant_of_process.get(process) if process is not None else None
+
+
+def _node_lane_name(
+    node_id: str, node_lane_name: dict[str, str], parent_of: dict[str, str | None]
+) -> str | None:
+    """The name of the innermost lane listing the node, or its nearest
+    enclosing sub-process when the node itself is listed nowhere."""
+    current: str | None = node_id
+    visited: set[str] = set()
+    while current is not None and current not in visited:
+        visited.add(current)
+        name = node_lane_name.get(current)
+        if name is not None:
+            return name
+        current = parent_of.get(current)
+    return None
 
 
 def _collect_message_flows(

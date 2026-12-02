@@ -110,9 +110,9 @@ A **pool** or a **lane** usually stands for a party, a department or a team, so 
 - **In the editor**, while a draft is open: select the pool or lane, then use the **Linked cards** group in the properties panel or the **Link cards** entry on the context pad. A pool or lane offers the Organizations link only.
 - **In the Pools and lanes table**, shown above the steps table — in the published flow and in a draft's **Pre-link Elements** view alike. Each pool and lane is a row with its name, its type and an *Organization* cell that works like the one on steps.
 
-Every step **inherits** the organizations of the nearest linked container — its own lane first, then the lane around it, then the pool — on top of the organizations linked to the step itself. Inherited organizations show in the step's *Organization* cell, in the viewer's step details and in the process navigator as **dashed chips**; hover one to see which pool or lane it comes from. They are read-only there: change them on the pool or lane.
+Every step **inherits** the organizations of the nearest linked container — its own lane first, then the lane around it, then the pool — on top of the organizations linked to the step itself. Inherited organizations show in the step's *Organization* cell, in the viewer's step details and in the process navigator as **dashed chips**; hover one to see which pool or lane it comes from. They are read-only there: change them on the pool or lane. An organization linked to the step itself is shown once, as the step's own — never a second time as inherited.
 
-Inheritance follows the diagram. Move a step to another lane and, once the draft is saved, it inherits that lane's organizations instead; the published flow follows when the draft is approved. A step inside a sub-process inherits from the lane the sub-process sits in.
+Inheritance follows the diagram. Move a step to another lane and, once the draft is saved, it inherits that lane's organizations instead; the published flow follows when the draft is approved. A step inside a sub-process inherits from the lane the sub-process sits in, and so does a lane drawn inside the sub-process when it has no organizations of its own.
 
 Good to know:
 
@@ -121,6 +121,7 @@ Good to know:
 - On the diagram a linked pool or lane shows its link dot in the corner of its header band, the strip that carries its name.
 - The **Process × Organization Matrix** counts a named step under its own organizations and under the ones it inherits; inherited entries are marked in the per-process step drill-down.
 - The link is kept in Turbo EA, not in the BPMN file: an exported `.bpmn` diagram does not carry it.
+- The *Lane* column always shows the name of the lane a step is drawn in. A lane saved without an id by another tool still names its steps there, but it cannot be linked: its steps inherit from the lane or pool around it.
 
 ### Approval Workflow
 

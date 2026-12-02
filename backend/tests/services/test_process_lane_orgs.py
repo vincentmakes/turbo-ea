@@ -88,3 +88,59 @@ def test_only_a_pool_or_lane_is_a_container():
 
 def test_nearest_linked_container_from_nothing():
     assert nearest_linked_container(None, {"L": None}, {"L": ["o"]}) is None
+
+
+def test_a_step_in_a_sub_process_lane_inherits_the_lane_holding_the_sub_process():
+    """A lane of a sub-process's own lane set sits in the lane the sub-process
+    is drawn in, so a step listed there inherits that lane's organisations
+    when its own lane holds none (not the pool's)."""
+    from app.services.bpmn_parser import parse_bpmn
+
+    ns = 'xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"'
+    parsed = parse_bpmn(
+        f"""<definitions {ns}>
+          <collaboration id="c"><participant id="Pool" processRef="Pr" /></collaboration>
+          <process id="Pr">
+            <laneSet id="l"><lane id="A" name="Alpha"><flowNodeRef>S</flowNodeRef></lane></laneSet>
+            <subProcess id="S">
+              <laneSet id="sl"><lane id="SL"><flowNodeRef>T2</flowNodeRef></lane></laneSet>
+              <task id="T2" name="Two" />
+            </subProcess>
+          </process>
+        </definitions>"""
+    )
+    rows = [
+        (e.bpmn_element_id, e.element_type, e.lane_element_id)
+        for e in [*parsed.elements, *parsed.lanes]
+    ]
+    out = inherited_organizations(rows, {"A": ["a"], "Pool": ["p"], "SL": []})
+    assert out["T2"] == Inherited("A", ["a"])
+
+
+def test_an_organization_the_step_holds_itself_is_not_inherited():
+    out = inherited_organizations(
+        ROWS, {"Lane_A": ["a", "shared"], "t_a": ["shared", "own"], "Pool": ["p"]}
+    )
+    assert out["t_a"] == Inherited("Lane_A", ["a"])
+    # A step holding none of them inherits the lane's whole list.
+    assert out["t_a1"] == Inherited("Lane_A", ["a", "shared"])
+
+
+def test_a_step_holding_all_its_lane_organizations_does_not_walk_further_up():
+    """The container is chosen on the stored links; deduplicating everything
+    away leaves nothing inherited — never the pool's organisations instead."""
+    out = inherited_organizations(ROWS, {"Lane_A": ["a"], "t_a": ["a"], "Pool": ["p"]})
+    assert "t_a" not in out
+    assert out["t_a1"] == Inherited("Lane_A", ["a"])
+
+
+def test_own_organizations_are_compared_through_key():
+    class Org:
+        def __init__(self, oid: str) -> None:
+            self.id = oid
+
+    lane_a, step_a, other = Org("a"), Org("a"), Org("b")
+    out = inherited_organizations(
+        ROWS, {"Lane_A": [lane_a, other], "t_a": [step_a]}, key=lambda o: o.id
+    )
+    assert out["t_a"] == Inherited("Lane_A", [other])

@@ -24,9 +24,8 @@
 
 import { createContext, useContext } from "react";
 import type { LinkKind } from "./calledProcess";
-import type { InheritedOrgLike } from "./inheritedOrgs";
 import type { ProcessTypeOptionsResult } from "./useProcessTypeOptions";
-import type { SubtypeDef } from "@/types";
+import type { InheritedOrgLike, SubtypeDef } from "@/types";
 
 /** A BPMN step, in the shape both the authenticated and public payloads share. */
 export interface NavigatorStep {

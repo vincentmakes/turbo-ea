@@ -3,17 +3,7 @@
  * shared by the chips (`InheritedOrgChips`) and the Process × Organization
  * report. No React, no API client: the account-less portal imports it too.
  */
-
-/** As much of an inherited organisation as any host carries. */
-export interface InheritedOrgLike {
-  /** Absent in a portal, which publishes names only. */
-  id?: string;
-  name: string;
-  /** The pool's or lane's name, when it has one. */
-  from_name?: string | null;
-  /** Absent in a portal payload. */
-  from_type?: "lane" | "participant" | null;
-}
+import type { InheritedOrgLike } from "@/types";
 
 /** The `bpm` i18n key (and its interpolation) for "inherited from …". */
 export function inheritedFromKey(

@@ -18,7 +18,7 @@ import Typography from "@mui/material/Typography";
 import LinkifiedText from "@/components/LinkifiedText";
 import ElementTypeChip from "./ElementTypeChip";
 import InheritedOrgChips from "./InheritedOrgChips";
-import type { InheritedOrgLike } from "./inheritedOrgs";
+import type { InheritedOrgLike } from "@/types";
 import { isLaneType } from "./elementTypes";
 import Popover from "@mui/material/Popover";
 import Chip from "@mui/material/Chip";

@@ -16,7 +16,7 @@ answer from the one every other reader gets.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
@@ -55,16 +55,29 @@ def nearest_linked_container(
     return None
 
 
+def _identity(value: T) -> Hashable:
+    return value  # type: ignore[return-value]
+
+
 def inherited_organizations(
     rows: Iterable[tuple[str, str, str | None]],
     orgs_of: Mapping[str, Sequence[T]],
+    *,
+    key: Callable[[T], Hashable] = _identity,
 ) -> dict[str, Inherited[T]]:
     """``bpmn_element_id`` → :class:`Inherited` for every step that inherits.
 
     ``rows`` are ``(bpmn_element_id, element_type, lane_element_id)``;
-    ``orgs_of`` maps a ``bpmn_element_id`` to its stored organisations. Pools,
-    lanes and data artefacts inherit nothing, and neither does a step with no
-    linked container above it — such ids are absent from the result.
+    ``orgs_of`` maps a ``bpmn_element_id`` to its stored organisations — the
+    steps' own links as well as the containers'. Pools, lanes and data
+    artefacts inherit nothing, and neither does a step with no linked container
+    above it — such ids are absent from the result.
+
+    An organisation the step holds itself (compared through ``key``) is never
+    inherited as well: it is the step's own link. The container is still
+    chosen on the stored links, so a step holding every organisation of its
+    nearest linked lane inherits nothing — never the pool's instead — and is
+    absent from the result.
     """
     rows = list(rows)
     containers = {bid: parent for bid, etype, parent in rows if is_lane_type(etype)}
@@ -73,6 +86,10 @@ def inherited_organizations(
         if is_lane_type(etype) or etype in ARTEFACT_TYPES:
             continue
         source = nearest_linked_container(parent, containers, orgs_of)
-        if source is not None:
-            out[bid] = Inherited(source, list(orgs_of[source]))
+        if source is None:
+            continue
+        own = {key(o) for o in orgs_of.get(bid, ())}
+        organizations = [o for o in orgs_of[source] if key(o) not in own]
+        if organizations:
+            out[bid] = Inherited(source, organizations)
     return out

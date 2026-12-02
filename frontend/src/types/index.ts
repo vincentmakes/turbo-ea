@@ -2465,6 +2465,15 @@ export interface InheritedOrganization {
   from_name: string | null;
 }
 
+/** As much of an {@link InheritedOrganization} as every host carries: the
+ *  in-app payloads carry all of it, a portal publishes names only (no ids, no
+ *  container type). What the shared chips and "inherited from …" text read. */
+export type InheritedOrgLike = Pick<InheritedOrganization, "name"> &
+  Partial<Pick<InheritedOrganization, "id">> & {
+    from_name?: InheritedOrganization["from_name"];
+    from_type?: InheritedOrganization["from_type"] | null;
+  };
+
 /** A message flow between two pools of a process's BPMN diagram. */
 export interface ProcessMessageFlow {
   id: string;

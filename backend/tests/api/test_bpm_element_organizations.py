@@ -531,6 +531,27 @@ class TestLaneOrganizationLinks:
         assert [o["name"] for o in rows["t_b"]["organizations"]] == ["Finance"]
         assert _inherited(rows["t_b"]) == [("Sales", "Lane_B", "lane", "Finance")]
 
+    async def test_an_organization_the_step_holds_is_not_also_inherited(self, client, db, lane_env):
+        sales_id, finance_id = lane_env["sales_id"], lane_env["finance_id"]
+        await _link(
+            client, lane_env, "Lane_B", {"organization_ids": [str(sales_id), str(finance_id)]}
+        )
+        await _link(client, lane_env, "t_b", {"organization_ids": [str(finance_id)]})
+        rows = await _list(client, db, lane_env)
+        assert [o["name"] for o in rows["t_b"]["organizations"]] == ["Finance"]
+        assert _inherited(rows["t_b"]) == [("Sales", "Lane_B", "lane", "Finance")]
+
+    async def test_a_step_holding_every_lane_organization_inherits_nothing(
+        self, client, db, lane_env
+    ):
+        sales_id, finance_id = lane_env["sales_id"], lane_env["finance_id"]
+        await _link(client, lane_env, "Lane_B", {"organization_ids": [str(sales_id)]})
+        await _link(client, lane_env, "Pool", {"organization_ids": [str(finance_id)]})
+        await _link(client, lane_env, "t_b", {"organization_ids": [str(sales_id)]})
+        rows = await _list(client, db, lane_env)
+        # Not the pool's Finance: the lane is still the nearest linked container.
+        assert rows["t_b"]["inherited_organizations"] == []
+
     async def test_a_cleared_lane_falls_back_to_the_pool(self, client, db, lane_env):
         sales_id, finance_id = lane_env["sales_id"], lane_env["finance_id"]
         await _link(client, lane_env, "Lane_A", {"organization_ids": [str(sales_id)]})
@@ -659,6 +680,17 @@ class TestDraftLaneLinks:
         assert _inherited(rows["t_b"]) == [("Finance", "Pool", "participant", "Company")]
         assert rows["d_1"]["inherited_organizations"] == []
         assert rows["Lane_A"]["inherited_organizations"] == []
+
+    async def test_an_organization_the_draft_step_holds_is_not_also_inherited(self, client, db, dl):
+        both = [dl["sales_id"], dl["finance_id"]]
+        assert (
+            await self._put(client, dl, "Lane_B", {"organization_ids": both})
+        ).status_code == 200
+        resp = await self._put(client, dl, "t_b", {"organization_ids": [dl["finance_id"]]})
+        assert resp.status_code == 200, resp.text
+        rows = await self._draft_rows(client, db, dl)
+        assert [o["name"] for o in rows["t_b"]["organizations"]] == ["Finance"]
+        assert _inherited(rows["t_b"]) == [("Sales", "Lane_B", "lane", "Finance")]
 
     async def test_viewer_cannot_link_a_lane_in_a_draft(self, client, db, dl):
         resp = await self._put(

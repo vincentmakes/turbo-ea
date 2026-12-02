@@ -390,6 +390,7 @@ async def list_elements(
     inherited = inherited_organizations(
         ((e.bpmn_element_id, e.element_type, e.lane_element_id) for e in elements),
         {e.bpmn_element_id: list(e.organizations) for e in elements},
+        key=lambda o: o.id,
     )
 
     def _inherited(e: ProcessElement) -> list[dict]:

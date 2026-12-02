@@ -26,7 +26,12 @@ from app.schemas.bpm import (
     ProcessFlowVersionWithdraw,
 )
 from app.services import notification_service
-from app.services.bpmn_parser import ARTEFACT_TYPES, is_lane_type, parse_bpmn
+from app.services.bpmn_parser import (
+    ARTEFACT_TYPES,
+    BPMN_PARSE_ERRORS,
+    is_lane_type,
+    parse_bpmn,
+)
 from app.services.card_read_scope import CardReadScope, is_card_readable
 from app.services.element_relation_sync import (
     ELEMENT_LINK_KEYS,
@@ -1284,6 +1289,21 @@ async def get_draft_elements(
     return elements
 
 
+def _saved_element_type(bpmn_xml: str | None, bpmn_element_id: str) -> str | None:
+    """The element's type in a draft's saved XML; ``None`` when the XML is
+    empty, does not parse, or does not carry the element."""
+    if not bpmn_xml:
+        return None
+    try:
+        parsed = parse_bpmn(bpmn_xml)
+    except BPMN_PARSE_ERRORS:
+        return None
+    for element in [*parsed.elements, *parsed.lanes]:
+        if element.bpmn_element_id == bpmn_element_id:
+            return element.element_type
+    return None
+
+
 @router.put("/processes/{process_id}/flow/versions/{version_id}/draft-elements/{bpmn_element_id}")
 async def update_draft_element_link(
     process_id: str,
@@ -1323,15 +1343,11 @@ async def update_draft_element_link(
     # fields are being set: a pool or lane takes the Organization link alone,
     # and a data artefact never links a process (below). An element the saved
     # XML does not carry yet is accepted — the modeler links a shape the
-    # moment it is placed, before its autosave lands.
+    # moment it is placed, before its autosave lands — and so is any element
+    # of a draft whose saved XML does not parse: its type is just as unknown.
     element_type: str | None = None
     if any(body.get(key) for key in _SINGLE_LINK_KEYS) or body.get("custom_fields"):
-        parsed = parse_bpmn(version.bpmn_xml or "") if version.bpmn_xml else None
-        types = {
-            e.bpmn_element_id: e.element_type
-            for e in ([*parsed.elements, *parsed.lanes] if parsed else [])
-        }
-        element_type = types.get(bpmn_element_id)
+        element_type = _saved_element_type(version.bpmn_xml, bpmn_element_id)
         if is_lane_type(element_type):
             raise HTTPException(400, "A pool or lane can only be linked to Organizations")
 

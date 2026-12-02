@@ -99,6 +99,20 @@ class TestPlanProcess:
         parsed = parse_bpmn(XML)
         assert [r["seq"] for r in plan.inserts] == [r.sequence_order for r in parsed.lanes]
 
+    def test_an_id_less_lane_keeps_its_steps_lane_name(self):
+        """The backfill UPDATEs ``lane_name``: a lane without an id is not a
+        row, but its steps must keep the Lane value they were published with."""
+        xml = f"""<definitions {_NS}>
+          <collaboration id="c"><participant id="Pool" processRef="Pr" /></collaboration>
+          <process id="Pr">
+            <laneSet id="ls"><lane name="Sales"><flowNodeRef>T1</flowNodeRef></lane></laneSet>
+            <task id="T1" />
+          </process>
+        </definitions>"""
+        plan = mig.plan_process(parse_bpmn(xml), {"T1"})
+        assert plan.updates == [("T1", "Pool", "Sales")]
+        assert [r["bid"] for r in plan.inserts] == ["Pool"]
+
     def test_a_step_the_process_does_not_hold_is_left_alone(self):
         plan = mig.plan_process(parse_bpmn(XML), {"t1"})
         assert plan.updates == [("t1", "Lane_S", "Sales")]

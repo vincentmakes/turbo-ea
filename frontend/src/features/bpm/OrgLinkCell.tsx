@@ -22,7 +22,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import InheritedOrgChips from "./InheritedOrgChips";
-import type { InheritedOrgLike } from "./inheritedOrgs";
+import type { InheritedOrgLike } from "@/types";
 
 /** The clickable look every link cell in the element tables shares. */
 export const LINK_CELL_SX = {

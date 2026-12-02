@@ -123,6 +123,22 @@ describe("OrgLinkCell", () => {
     expect(screen.getByTestId("inherited-org-chip")).toHaveTextContent("Sales Dept");
   });
 
+  it("still offers an organisation the step only inherits, and links it as its own", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <Host
+        organizations={[{ id: "org-2", name: "Ops" }]}
+        inherited={[{ id: "org-1", name: "Sales Dept", from_type: "lane", from_name: "Sales" }]}
+        onChange={onChange}
+      />,
+    );
+    await user.click(screen.getByText("Ops"));
+    // Only own links are excluded: the inherited Sales Dept stays pickable.
+    await user.click(await screen.findByRole("option", { name: /Sales Dept/ }));
+    expect(onChange).toHaveBeenCalledWith(["org-2", "org-1"]);
+  });
+
   it("names the column itself while the metamodel has no Organization type", () => {
     withMetamodel([]);
     render(<Host onChange={vi.fn()} />);

@@ -219,6 +219,17 @@ class TestPublicFlowLanes:
         ]
         assert steps["d1"].inherited_organizations == []
 
+    def test_an_organization_the_step_holds_is_not_also_inherited(self):
+        sales, finance = _org("Sales"), _org("Finance")
+        rows = [
+            _row("t1", container="L1", orgs=[finance]),
+            _row("L1", "lane", None, orgs=[sales, finance], name="Lane"),
+        ]
+        flow = to_public_flow(_VERSION, rows, cfg=BpmPortalConfig(show_element_links=True))
+        (step,) = flow.steps
+        assert [o.name for o in step.organizations] == ["Finance"]
+        assert [o.name for o in step.inherited_organizations] == ["Sales"]
+
     def test_no_links_without_show_element_links(self):
         flow = to_public_flow(_VERSION, self._rows(), cfg=BpmPortalConfig(show_element_links=False))
         assert [lane.bpmn_element_id for lane in flow.lanes] == ["P1", "L1"]

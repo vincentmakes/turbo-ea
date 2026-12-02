@@ -333,3 +333,48 @@ class TestClearsAndStaleLinks:
         await db.flush()
         resp = await _put(client, env["admin"], draft, {"business_process_id": env["callee"]})
         assert resp.status_code == 200, resp.text
+
+
+class TestUnparseableDraftXml:
+    """A draft whose stored XML does not parse: the element's type is unknown,
+    exactly like a shape the saved XML does not carry yet, so links are
+    accepted (they used to be, before the pool/lane type check)."""
+
+    @pytest.fixture
+    async def bad_draft(self, client, db, env):
+        resp = await client.post(
+            f"/api/v1/bpm/processes/{env['process']}/flow/drafts",
+            json={"bpmn_xml": BPMN},
+            headers=auth_headers(env["admin"]),
+        )
+        assert resp.status_code in (200, 201), resp.text
+        vid = uuid.UUID(resp.json()["id"])
+        version = (
+            await db.execute(select(ProcessFlowVersion).where(ProcessFlowVersion.id == vid))
+        ).scalar_one()
+        version.bpmn_xml = "<definitions><process id='broken'>"
+        await db.flush()
+        return f"/api/v1/bpm/processes/{env['process']}/flow/versions/{vid}"
+
+    @pytest.mark.parametrize("slot", list(SLOTS))
+    async def test_a_link_is_still_accepted(self, client, db, env, bad_draft, slot):
+        card = env[SLOTS[slot][0]]
+        resp = await _put(client, env["admin"], bad_draft, {slot: card})
+        assert resp.status_code == 200, resp.text
+        assert (await _stored(db, bad_draft))["task_quote"][slot] == card
+
+    async def test_custom_fields_are_still_accepted(self, client, db, env, bad_draft):
+        resp = await _put(client, env["admin"], bad_draft, {"custom_fields": {"x": 1}})
+        assert resp.status_code == 200, resp.text
+
+    async def test_a_forbidden_xml_construct_is_treated_the_same(self, client, db, env, bad_draft):
+        vid = uuid.UUID(bad_draft.rsplit("/", 1)[1])
+        version = (
+            await db.execute(select(ProcessFlowVersion).where(ProcessFlowVersion.id == vid))
+        ).scalar_one()
+        version.bpmn_xml = (
+            '<?xml version="1.0"?><!DOCTYPE d [<!ENTITY e "x">]><definitions>&e;</definitions>'
+        )
+        await db.flush()
+        resp = await _put(client, env["admin"], bad_draft, {"application_id": env["app"]})
+        assert resp.status_code == 200, resp.text

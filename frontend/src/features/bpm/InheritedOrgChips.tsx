@@ -18,7 +18,7 @@ import type { SxProps, Theme } from "@mui/material/styles";
 import Tooltip from "@mui/material/Tooltip";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { inheritedFromText } from "./inheritedOrgs";
-import type { InheritedOrgLike } from "./inheritedOrgs";
+import type { InheritedOrgLike } from "@/types";
 
 interface Props {
   organizations?: readonly InheritedOrgLike[] | null;

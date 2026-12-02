@@ -526,6 +526,7 @@ def to_public_flow(
     inherited = inherited_organizations(
         ((e.bpmn_element_id, e.element_type, e.lane_element_id) for e in elements),
         {e.bpmn_element_id: list(e.organizations or []) for e in elements},
+        key=lambda o: o.id,
     )
     by_bpmn_id = {e.bpmn_element_id: e for e in elements}
 

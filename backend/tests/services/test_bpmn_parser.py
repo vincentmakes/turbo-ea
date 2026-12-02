@@ -1118,12 +1118,113 @@ class TestPoolsAndLanes:
             ("Inner", "Outer"),
         ]
         by_id = {e.bpmn_element_id: e for e in parsed.elements}
-        # The ghost's ref resolves to its container lane, and its name with it.
+        # The ghost's ref resolves to its container lane for inheritance, but
+        # the Lane column keeps the ghost's own name, as it always read.
         assert by_id["t"].lane_element_id == "Outer"
-        assert by_id["t"].lane_name == "Outer"
-        # A top-level ghost has no lane: the step falls back to the pool.
+        assert by_id["t"].lane_name == "Ghost"
+        # A top-level ghost has no container lane: the step falls back to the
+        # pool, and still reads its lane's name.
         assert by_id["u"].lane_element_id == "P"
-        assert by_id["u"].lane_name is None
+        assert by_id["u"].lane_name == "Top ghost"
+
+    def test_lane_name_does_not_depend_on_the_lane_being_a_row(self):
+        """The ``id`` attribute is optional on a lane, and a duplicate id is
+        skipped as a row — neither may blank the Lane column of its steps."""
+        xml = f"""<definitions {_NS}>
+          <process id="Pr">
+            <laneSet id="l">
+              <lane name="Sales"><flowNodeRef>T1</flowNodeRef></lane>
+              <lane id="L" name="First"><flowNodeRef>T2</flowNodeRef></lane>
+              <lane id="L" name="Duplicate"><flowNodeRef>T3</flowNodeRef></lane>
+              <lane><flowNodeRef>T4</flowNodeRef></lane>
+            </laneSet>
+            <task id="T1" /><task id="T2" /><task id="T3" /><task id="T4" /><task id="T5" />
+          </process>
+        </definitions>"""
+        by_id = {e.bpmn_element_id: e for e in parse_bpmn(xml).elements}
+        assert by_id["T1"].lane_name == "Sales"
+        assert by_id["T1"].lane_element_id is None
+        assert by_id["T2"].lane_name == "First"
+        assert by_id["T3"].lane_name == "Duplicate"
+        assert by_id["T3"].lane_element_id is None
+        assert by_id["T4"].lane_name == ""
+        assert by_id["T5"].lane_name is None
+
+    def test_lane_name_matches_the_previous_parser_on_top_level_nodes(self):
+        """``lane_name`` of a top-level flow node is exactly what the parser
+        returned before pools and lanes became rows: the innermost lane that
+        lists it, whatever its id."""
+
+        def old_lane_map(xml: str) -> dict[str, str]:
+            import defusedxml.ElementTree as DET  # noqa: N814
+
+            bpmn = "http://www.omg.org/spec/BPMN/20100524/MODEL"
+            out: dict[str, str] = {}
+            for lane in DET.fromstring(xml).iter(f"{{{bpmn}}}lane"):
+                for ref in lane.findall(f"{{{bpmn}}}flowNodeRef"):
+                    if ref.text:
+                        out[ref.text.strip()] = lane.get("name", "")
+            return out
+
+        ghost_xml = f"""<definitions {_NS}>
+          <process id="Pr"><laneSet id="l">
+            <lane name="Outer"><flowNodeRef>a</flowNodeRef><childLaneSet id="c">
+              <lane name="Inner"><flowNodeRef>a</flowNodeRef><flowNodeRef>b</flowNodeRef></lane>
+            </childLaneSet></lane>
+          </laneSet><task id="a" /><task id="b" /><task id="c" /></process>
+        </definitions>"""
+        for xml in (NESTED_LANES_BPMN, LANES_BPMN, COLLABORATION_BPMN, ghost_xml):
+            parsed = parse_bpmn(xml)
+            old = old_lane_map(xml)
+            for element in parsed.elements:
+                if element.bpmn_element_id in old or element.lane_name is None:
+                    assert element.lane_name == old.get(element.bpmn_element_id), (
+                        element.bpmn_element_id
+                    )
+
+    def test_a_lane_inside_a_sub_process_sits_in_the_sub_process_lane(self):
+        xml = f"""<definitions {_NS}>
+          <collaboration id="c"><participant id="Pool" processRef="Pr" /></collaboration>
+          <process id="Pr">
+            <laneSet id="l">
+              <lane id="A" name="Alpha"><flowNodeRef>S</flowNodeRef></lane>
+            </laneSet>
+            <subProcess id="S" name="Sub">
+              <laneSet id="sl">
+                <lane id="SL" name="Inner team">
+                  <flowNodeRef>T2</flowNodeRef>
+                  <childLaneSet id="scl"><lane id="SL2" name="Deeper" /></childLaneSet>
+                </lane>
+              </laneSet>
+              <task id="T2" name="Two" />
+              <task id="T3" name="Three" />
+            </subProcess>
+          </process>
+        </definitions>"""
+        parsed = parse_bpmn(xml)
+        lanes = {r.bpmn_element_id: r.lane_element_id for r in parsed.lanes}
+        assert lanes == {"Pool": None, "A": "Pool", "SL": "A", "SL2": "SL"}
+        by_id = {e.bpmn_element_id: e for e in parsed.elements}
+        assert by_id["T2"].lane_element_id == "SL"
+        assert by_id["T2"].lane_name == "Inner team"
+        assert by_id["T3"].lane_element_id == "A"
+        assert by_id["T3"].lane_name == "Alpha"
+
+    def test_a_sub_process_lane_listing_its_own_sub_process_does_not_loop(self):
+        xml = f"""<definitions {_NS}>
+          <collaboration id="c"><participant id="Pool" processRef="Pr" /></collaboration>
+          <process id="Pr">
+            <subProcess id="S">
+              <laneSet id="sl"><lane id="SL"><flowNodeRef>S</flowNodeRef></lane></laneSet>
+              <task id="T" />
+            </subProcess>
+          </process>
+        </definitions>"""
+        parsed = parse_bpmn(xml)
+        lanes = {r.bpmn_element_id: r.lane_element_id for r in parsed.lanes}
+        assert lanes == {"Pool": None, "SL": "Pool"}
+        by_id = {e.bpmn_element_id: e for e in parsed.elements}
+        assert by_id["T"].lane_element_id == "SL"
 
     def test_is_lane_type(self):
         assert is_lane_type("lane") and is_lane_type("participant")
