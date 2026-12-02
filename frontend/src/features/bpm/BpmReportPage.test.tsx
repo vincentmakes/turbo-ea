@@ -233,6 +233,31 @@ describe("BpmReportsContent", () => {
       );
     });
 
+    it("names an unnamed step with the placeholder, with and without its lane", async () => {
+      vi.mocked(api.get).mockResolvedValue({
+        ...mockOrgMatrix,
+        cells: [
+          {
+            process_id: "p1",
+            organization_id: "o1",
+            steps: [
+              { element_id: "u1", element_name: null, element_type: "task", lane_name: "Sales", inherited: false, from_name: null, from_type: null },
+              { element_id: "u2", element_name: null, element_type: "task", lane_name: null, inherited: false, from_name: null, from_type: null },
+            ],
+          },
+        ],
+      });
+      renderPage();
+      await userEvent.click(screen.getByRole("tab", { name: "Process × Organization" }));
+      await userEvent.click(await screen.findByTestId("expand-p1"));
+
+      const withLane = (await screen.findByText("(unnamed) (Sales)")).closest(".MuiChip-root");
+      const withoutLane = (await screen.findByText("(unnamed)")).closest(".MuiChip-root");
+      expect(withLane).not.toBeNull();
+      expect(withoutLane).not.toBeNull();
+      expect(withLane).not.toBe(withoutLane);
+    });
+
     it("filters via the organization multi-select dropdown", async () => {
       vi.mocked(api.get).mockResolvedValue(mockOrgMatrix);
       renderPage();

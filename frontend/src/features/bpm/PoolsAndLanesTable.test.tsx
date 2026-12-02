@@ -87,6 +87,12 @@ describe("PoolsAndLanesTable", () => {
     render(<Host idField="id" onUpdate={vi.fn()} />);
     expect(screen.getByText("Pools and lanes")).toBeInTheDocument();
     expect(
+      screen.getAllByRole("columnheader").map((h) => h.textContent),
+    ).toEqual(["Name", "Type", "Organization"]);
+    expect(screen.getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Type" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Organization" })).toBeInTheDocument();
+    expect(
       screen.getByText(/Every step inside inherits them on top of its own/),
     ).toBeInTheDocument();
     expect(within(rowOf("Acme")).getByText("Pool")).toBeInTheDocument();
