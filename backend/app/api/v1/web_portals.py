@@ -674,8 +674,8 @@ async def get_portal_filter_options(
         "relation_types": payload["relation_types"],
         "groupable_types": payload["groupable_types"],
         "tag_groups": payload["tag_groups"],
-        # The Stakeholders row, only for a caller with stakeholders.view on the
-        # type: who holds which role on the cards the caller may read.
+        # The Stakeholders row, only for a caller with stakeholders.view on
+        # the type: who holds which role on the cards the caller may read.
         **await portal_stakeholders.filter_option_stakeholders(db, user, type, payload["items"]),
     }
 
