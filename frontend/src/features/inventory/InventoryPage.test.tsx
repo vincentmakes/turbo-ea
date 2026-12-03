@@ -153,6 +153,10 @@ vi.mock("./InventoryFilterSidebar", async () => {
           onClick={() => onFiltersChange({ ...filters, types: ["Application"] })}
         />
         <button
+          data-testid="select-no-type"
+          onClick={() => onFiltersChange({ ...filters, types: [] })}
+        />
+        <button
           data-testid="select-objective"
           onClick={() => onFiltersChange({ ...filters, types: ["Objective"] })}
         />
@@ -2787,6 +2791,54 @@ describe("InventoryPage header help", () => {
     expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
     answer(ROLES);
     await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+  });
+
+  it("reads a type switched to in-session as loading until its own roles answer", async () => {
+    // Each type's roles answer only when the test says so.
+    const pending = new Map<string, (roles: unknown) => void>();
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/stakeholder-roles")) {
+        const type = new URLSearchParams(path.split("?")[1]).get("type_key")!;
+        return new Promise((r) => pending.set(type, r));
+      }
+      if (path.startsWith("/cards")) return Promise.resolve(MOCK_CARDS);
+      return Promise.resolve([]);
+    });
+    renderInventory("/inventory?type=Application&stakeholder_owner=u1");
+    await waitFor(() => expect(pending.has("Application")).toBe(true));
+    await act(async () => pending.get("Application")!(ROLES));
+    await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+
+    // Application -> IT Component: every render until IT Component answers
+    // reads loading, never the Application answer's "ready".
+    sidebarStub.rolesStates = [];
+    await userEvent.click(screen.getByTestId("select-itcomponent"));
+    await waitFor(() => expect(pending.has("ITComponent")).toBe(true));
+    expect(sidebarStub.rolesStates.length).toBeGreaterThan(0);
+    expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
+
+    await act(async () => pending.get("ITComponent")!([]));
+    await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+
+    // ...and back to Application once IT Component answered: the roles held
+    // are IT Component's, so Application reads loading until it answers.
+    sidebarStub.rolesStates = [];
+    pending.delete("Application");
+    await userEvent.click(screen.getByTestId("select-application"));
+    await waitFor(() => expect(pending.has("Application")).toBe(true));
+    expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
+    await act(async () => pending.get("Application")!(ROLES));
+    await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+
+    // Application -> no type -> Application: leaving single-type mode drops
+    // the roles, so coming back reads loading until Application answers again.
+    await userEvent.click(screen.getByTestId("select-no-type"));
+    sidebarStub.rolesStates = [];
+    pending.delete("Application");
+    await userEvent.click(screen.getByTestId("select-application"));
+    await waitFor(() => expect(pending.has("Application")).toBe(true));
+    expect(sidebarStub.rolesStates.length).toBeGreaterThan(0);
+    expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
   });
 
   it("puts a field's help and a role's description in the column header tooltip", async () => {

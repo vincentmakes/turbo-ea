@@ -1225,8 +1225,12 @@ describe("WebPortalsAdmin — stakeholder filters (#1481)", () => {
     const { user } = renderWithProviders(<WebPortalsAdmin />);
     await user.click(await screen.findByRole("button", { name: t("webPortals.editPortal") }));
     const d = dialog();
-    await waitFor(() => expect(mockApi.callsOf("get", /^\/web-portals\/filter-options/)).toHaveLength(1));
-    await waitFor(() => expect(d.queryByText(t("webPortals.cardFiltersLoading"))).toBeNull());
+    // The failed state has rendered: the visitor stakeholder box says the
+    // options could not be loaded.
+    await user.hover(stakeholderFilterBox().parentElement!.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      t("webPortals.visitorStakeholderFilterUnavailable"),
+    );
     expect(d.queryByRole("alert")).toBeNull();
   });
 

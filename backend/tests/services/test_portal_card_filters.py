@@ -672,15 +672,21 @@ class TestNormalise:
             ("x", {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
             (["owner"], {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
             (5, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
-            ("", {}),
-            ([], {}),
-            (None, {}),
+            ("", {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            ([], {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (None, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (0, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (False, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
             ({}, {}),
             ({"owner": []}, {}),
         ],
     )
     def test_a_stakeholder_preset_that_is_not_an_object(self, raw, expected):
         assert normalise_card_filters({"stakeholderFilters": raw})["stakeholderFilters"] == expected
+
+    def test_an_absent_or_empty_stakeholder_preset_is_no_preset(self):
+        assert normalise_card_filters({})["stakeholderFilters"] == {}
+        assert normalise_card_filters({"stakeholderFilters": {}})["stakeholderFilters"] == {}
 
     def test_the_other_rows_still_drop_what_is_malformed(self):
         """Only the stakeholder row fails closed; ``attrFilters`` and the
@@ -1300,6 +1306,11 @@ class TestStakeholderPreset:
             {"owner": "5f0c6f8e-6a43-4c4f-9e7a-0b6c2a1d9e11"},
             {"owner": [None]},
             "owner",
+            0,
+            False,
+            "",
+            [],
+            None,
         ],
     )
     async def test_a_malformed_stored_preset_keeps_no_card(self, db, holders, picks):

@@ -307,7 +307,10 @@ def normalise_card_filters(raw: object) -> dict[str, Any] | None:
         "relSubtypeFilters": _string_lists(raw.get("relSubtypeFilters")),
         "tagFilterIds": _strings(raw.get("tagFilterIds")),
         "includeDescendants": raw.get("includeDescendants") is True,
-        "stakeholderFilters": _stakeholder_picks(raw.get("stakeholderFilters")),
+        # Absent: no preset. Present, it is read failing closed.
+        "stakeholderFilters": (
+            _stakeholder_picks(raw["stakeholderFilters"]) if "stakeholderFilters" in raw else {}
+        ),
     }
 
 
@@ -341,12 +344,15 @@ def _stakeholder_picks(value: object) -> dict[str, list[str]]:
     """``_string_lists`` with every user id canonical and each pick once, in
     the order given — failing CLOSED where ``_string_lists`` would drop: a
     role PRESENT with a value it cannot read (``_unusable``) keeps
-    ``[UNUSABLE_PICK]``, and a non-empty value that is not an object at all
-    becomes ``{UNUSABLE_PICK: [UNUSABLE_PICK]}``. Either matches no card, so
+    ``[UNUSABLE_PICK]``, and a value that is not an object at all (``null``,
+    ``0``, ``false``, ``""``, a list — none of which a save ever stores:
+    ``normalise_card_filters`` always writes an object) becomes
+    ``{UNUSABLE_PICK: [UNUSABLE_PICK]}``. Only an absent key or ``{}`` is no
+    preset. Either matches no card, so
     a malformed stored preset publishes nothing rather than everything; the
     other filter rows normalise as before."""
     if not isinstance(value, dict):
-        return {UNUSABLE_PICK: [UNUSABLE_PICK]} if value else {}
+        return {UNUSABLE_PICK: [UNUSABLE_PICK]}
     out: dict[str, list[str]] = {}
     for role, vals in value.items():
         if not isinstance(role, str):

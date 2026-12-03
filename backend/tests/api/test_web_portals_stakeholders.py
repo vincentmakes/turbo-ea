@@ -230,8 +230,10 @@ class TestKeepStoredRule:
         assert "CRM" in await _public_names(client)
         assert "HR" not in await _public_names(client)
 
-    async def test_the_stored_preset_sent_back_is_kept(self, client, db, env):
-        """The dialog round-trips the stored preset: a normal re-save."""
+    async def test_the_stored_preset_sent_back_is_refused(self, client, db, env):
+        """No equality oracle: the stored preset sent back is refused like any
+        other, so a caller cannot probe which ids it holds. (The dialog sends
+        no preset for such a caller.)"""
         anna = str(env["anna"].id)
         portal = await _create(client, env["admin"], filters=_preset(owner=[anna]))
         resp = await client.patch(
@@ -239,7 +241,8 @@ class TestKeepStoredRule:
             json={"name": "Renamed", "filters": portal["filters"]},
             headers=auth_headers(env["publisher"]),
         )
-        assert resp.status_code == 200, resp.text
+        assert resp.status_code == 403, resp.text
+        assert anna not in resp.text
         assert (await self._stored(db))["card_filters"]["stakeholderFilters"] == {"owner": [anna]}
 
     async def test_a_different_preset_is_refused(self, client, db, env):
@@ -341,6 +344,8 @@ class TestScopeChangeKeepsThePreset:
             headers=auth_headers(env["publisher"]),
         )
         assert resp.status_code == 200, resp.text
+        # The stored preset is kept, not read as one the caller sent.
+        assert await _public_names(client) == ["CRM"]
 
     async def test_without_a_preset_the_type_may_change(self, client, db, env):
         portal = await _create(
@@ -459,6 +464,39 @@ class TestAudit:
         # Ordered by the stored value; compared as a set, the id is random.
         assert sorted(item["new"]) == ["Business Owner: Anna", "Business Owner: —"]
         assert anna not in json.dumps(entry.details)
+
+    @pytest.mark.parametrize("stored", [{"owner": "x"}, None])
+    async def test_a_re_save_normalising_a_malformed_preset_is_no_change(
+        self, client, db, env, stored
+    ):
+        """A re-save writes a malformed stored preset back in its canonical
+        (fail-closed) shape; the page applies the same thing, so the log
+        records no stakeholders change."""
+        portal = await _create(client, env["admin"])
+        row = await _row(db)
+        row.filters = {"card_filters": {"subtypeFilters": ["x"], "stakeholderFilters": stored}}
+        await db.flush()
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"name": "Renamed", "filters": {"card_filters": {"subtypeFilters": ["x"]}}},
+            headers=auth_headers(env["publisher"]),
+        )
+        assert resp.status_code == 200, resp.text
+        assert (await _row(db)).filters["card_filters"]["stakeholderFilters"]
+        entries = (
+            (
+                await db.execute(
+                    select(AuditLogEntry).where(AuditLogEntry.action == "admin.web_portal.updated")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        [entry] = entries
+        assert entry.details["changes"]["name"]["new"] == "Renamed"
+        assert [
+            i for i in entry.details.get("items") or [] if i.get("filter") == "stakeholders"
+        ] == []
 
 
 # ---------------------------------------------------------------------------

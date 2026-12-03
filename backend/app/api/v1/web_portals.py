@@ -273,6 +273,9 @@ def _portal_audit_snapshot(portal: WebPortal) -> dict:
     snap["description"] = portal.description
     for f in _PORTAL_AUDIT_BLOBS:
         snap[f] = copy.deepcopy(getattr(portal, f))
+    # The stakeholder preset as the page reads it, on both sides of a diff:
+    # re-writing a stored value in its canonical shape is not a change.
+    snap["filters"] = portal_stakeholders.normalised_preset_filters(snap["filters"])
     return snap
 
 
@@ -755,12 +758,17 @@ async def update_portal(
             # Card filters name the old type's fields, relations and options.
             filters = {k: v for k, v in filters.items() if k != "card_filters"}
         # The stakeholder preset is kept as stored for a caller who may not
-        # see who is assigned to the type, and a different one they send is
-        # refused (``guard_stakeholder_preset``).
+        # see who is assigned to the type, and any preset they send is refused
+        # (``guard_stakeholder_preset``). Without ``filters`` in the body the
+        # stored value stands in for them: its preset is theirs to keep, not
+        # one they sent.
+        may_set = await _may_set_stakeholder_preset(db, user, eff_type)
+        if not may_set and "filters" not in updates:
+            filters = portal_stakeholders.without_preset(filters)
         filters = portal_stakeholders.guard_stakeholder_preset(
             filters,
             portal.filters,
-            may_set=await _may_set_stakeholder_preset(db, user, eff_type),
+            may_set=may_set,
             keep_stored=eff_type == portal.card_type,
         )
         updates["filters"] = _normalise_filters(filters, eff_view)
@@ -772,7 +780,9 @@ async def update_portal(
     # sent, so nothing counts as stored (``guard_visitor_stakeholder_filter``).
     eff_type = updates.get("card_type", portal.card_type)
     type_changes = eff_type != portal.card_type
-    if "card_config" in updates or "view" in updates or type_changes:
+    # (A card type in the body always sets ``updates["view"]`` above, so a
+    # type change takes this branch through ``"view" in updates``.)
+    if "card_config" in updates or "view" in updates:
         eff_view = updates.get("view", portal.view) or "cards"
         card_config = _normalise_card_config(
             updates.get("card_config", portal.card_config), eff_view

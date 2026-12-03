@@ -1549,13 +1549,14 @@ export default function InventoryPage() {
   // typeConfig.stakeholder_roles, which can lag behind the table.
   const [stakeholderRoles, setStakeholderRoles] = useState<StakeholderRoleOption[]>([]);
   // Where the single type's role request stands: a failed one leaves a stored
-  // stakeholder pick listed as not applied rather than silently dropped. It
-  // starts "loading" when a single type is selected (a deep link), so the
-  // first paint never reads a stored pick as "not applied" before the roles
-  // have even been asked for.
-  const [singleTypeRolesState, setSingleTypeRolesState] = useState<StakeholderRolesState>(() =>
-    filters.types.length === 1 ? "loading" : "ready",
-  );
+  // stakeholder pick listed as not applied rather than silently dropped.
+  const [singleTypeRolesState, setSingleTypeRolesState] = useState<StakeholderRolesState>("ready");
+  // The type the roles above were answered for. A render for any other single
+  // type — the first paint of a deep link, switching types, a saved view —
+  // reads as loading until its own answer lands (derived below, no effect), so
+  // the roles of the previous type, or none, never count as this type's and a
+  // stored pick is never painted "not applied" for a frame.
+  const [rolesAnsweredFor, setRolesAnsweredFor] = useState<string | null>(null);
 
   // Dynamic column visibility: set of column keys the user has opted to show
   // Initialized from localStorage if available, otherwise defaults to all when type selected
@@ -2040,22 +2041,23 @@ export default function InventoryPage() {
   useEffect(() => {
     if (!selectedType) {
       setStakeholderRoles([]);
-      setSingleTypeRolesState("ready");
+      setRolesAnsweredFor(null);
       return;
     }
     let cancelled = false;
-    setSingleTypeRolesState("loading");
     api
       .get<StakeholderRoleOption[]>(`/stakeholder-roles?type_key=${encodeURIComponent(selectedType)}`)
       .then((roles) => {
         if (cancelled) return;
         setStakeholderRoles(Array.isArray(roles) ? roles : []);
         setSingleTypeRolesState("ready");
+        setRolesAnsweredFor(selectedType);
       })
       .catch(() => {
         if (cancelled) return;
         setStakeholderRoles([]);
         setSingleTypeRolesState("failed");
+        setRolesAnsweredFor(selectedType);
       });
     return () => {
       cancelled = true;
@@ -2073,7 +2075,9 @@ export default function InventoryPage() {
   );
   const rolesByType = rolesByTypeQuery.error ? undefined : rolesByTypeQuery.data;
   const stakeholderRolesState: StakeholderRolesState = selectedType
-    ? singleTypeRolesState
+    ? rolesAnsweredFor === selectedType
+      ? singleTypeRolesState
+      : "loading"
     : rolesByTypeQuery.error
       ? "failed"
       : rolesByType

@@ -76,12 +76,22 @@ class TestGuardStakeholderPreset:
         # The body itself is left untouched.
         assert new["card_filters"]["stakeholderFilters"] == {}
 
-    def test_the_stored_preset_sent_back_is_kept(self):
-        """The dialog round-trips the stored preset: a re-save, picks in
-        another order or with a malformed extra, is not a change."""
-        new = {"card_filters": {"stakeholderFilters": {"owner": [EMPTY, "u1", 3], "x": []}}}
-        out = ps.guard_stakeholder_preset(new, STORED, may_set=False, keep_stored=True)
-        assert out == {"card_filters": {"stakeholderFilters": {"owner": ["u1", EMPTY]}}}
+    @pytest.mark.parametrize(
+        "picks",
+        [
+            {"owner": ["u1", EMPTY]},
+            # Another order, or a malformed extra: still the stored picks.
+            {"owner": [EMPTY, "u1", 3], "x": []},
+        ],
+    )
+    def test_the_stored_preset_sent_back_is_refused_too(self, picks):
+        """No equality oracle: answering "same" differently from "different"
+        would let the caller recover the withheld user ids pick by pick."""
+        new = {"card_filters": {"stakeholderFilters": picks}}
+        detail = _refused(
+            lambda: ps.guard_stakeholder_preset(new, STORED, may_set=False, keep_stored=True)
+        )
+        assert detail == ps.PRESET_LOCKED_MESSAGE
 
     @pytest.mark.parametrize(
         "picks",

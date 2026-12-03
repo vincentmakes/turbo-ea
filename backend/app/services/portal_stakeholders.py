@@ -77,6 +77,20 @@ def stored_stakeholder_preset(filters: object) -> dict[str, list[str]]:
     return normalised[PRESET_KEY] if normalised else {}
 
 
+def normalised_preset_filters(filters: object) -> object:
+    """``filters`` with a present ``card_filters.stakeholderFilters`` in its
+    normalised shape (``stored_stakeholder_preset``: ids canonical, an
+    unusable value as ``UNUSABLE_PICK``), for the audit diff, so that only a
+    change of what the page applies is logged. Anything else as is; the
+    input is not modified."""
+    if not isinstance(filters, dict):
+        return filters
+    cf = filters.get("card_filters")
+    if not isinstance(cf, dict) or PRESET_KEY not in cf:
+        return filters
+    return {**filters, "card_filters": {**cf, PRESET_KEY: stored_stakeholder_preset(filters)}}
+
+
 def check_preset_shape(filters: object) -> None:
     """Refuse (422) a body whose ``filters.card_filters.stakeholderFilters``
     is present and not an object of role key → list of strings
@@ -104,12 +118,6 @@ VISITOR_FILTER_LOCKED_MESSAGE = (
 )
 
 
-def _same_picks(a: Mapping[str, list[str]], b: Mapping[str, list[str]]) -> bool:
-    """Do two normalised presets pick the same people per role? Order alone
-    is not a difference."""
-    return {k: set(v) for k, v in a.items()} == {k: set(v) for k, v in b.items()}
-
-
 def guard_stakeholder_preset(
     new_filters: object, stored_filters: object, *, may_set: bool, keep_stored: bool
 ) -> object:
@@ -119,13 +127,15 @@ def guard_stakeholder_preset(
     writes what they send. Anyone else cannot set, change or remove the
     stakeholder preset:
 
-    - a NON-EMPTY preset in ``new_filters`` that differs from the stored one
-      (after normalisation, order ignored) is refused with 403 — on a create,
-      or when ``keep_stored`` is false, nothing is stored, so any non-empty
-      preset differs. Without the refusal the preset would be dropped
-      silently and the page would publish more than the body asked for;
-    - otherwise (no preset sent, an empty one, or exactly the stored one —
-      the dialog round-trips it) the stored value is carried over when
+    - a NON-EMPTY preset in ``new_filters`` is refused with 403, even one
+      equal to the stored preset: answering "same" with 200 and "different"
+      with 403 would let the caller recover, pick by pick, the user ids the
+      admin API withholds from them (``shape_admin_portals``). The dialog
+      sends no preset for such a caller. Without the refusal a sent preset
+      would be dropped silently and the page would publish more than the
+      body asked for;
+    - otherwise (no preset sent, or an empty one) the stored value is
+      carried over when
       ``keep_stored`` (an update on the same card type), whatever else the
       body says: other card filters changed, no ``card_filters`` at all, or
       ``null``. So re-saving the portal never drops the preset.
@@ -137,8 +147,7 @@ def guard_stakeholder_preset(
     if may_set:
         return new_filters
     stored = stored_stakeholder_preset(stored_filters) if keep_stored else {}
-    sent = stored_stakeholder_preset(new_filters)
-    if sent and not _same_picks(sent, stored):
+    if stored_stakeholder_preset(new_filters):
         raise HTTPException(403, PRESET_LOCKED_MESSAGE)
     out = copy.deepcopy(new_filters) if isinstance(new_filters, dict) else {}
     cf = out.get("card_filters")
@@ -201,7 +210,7 @@ def guard_visitor_stakeholder_filter(
 PRESET_ROLES_KEY = "stakeholder_preset_roles"
 
 
-def _without_preset(filters: object) -> object:
+def without_preset(filters: object) -> object:
     """``filters`` with ``card_filters.stakeholderFilters`` taken out; the
     stored value itself is not modified."""
     if not isinstance(filters, dict):
@@ -241,7 +250,7 @@ async def shape_admin_portals(
                 )
             )
         if not may_see[type_key]:
-            shaped["filters"] = _without_preset(filters)
+            shaped["filters"] = without_preset(filters)
         out.append(shaped)
     return out
 
