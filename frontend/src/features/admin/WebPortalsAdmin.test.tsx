@@ -55,6 +55,7 @@ const cardFilters = (picks: Record<string, unknown> = {}) => ({
   subtypeFilters: [],
   tagFilterIds: [],
   includeDescendants: false,
+  stakeholderFilters: {},
   ...picks,
 });
 
@@ -1055,3 +1056,407 @@ describe("WebPortalsAdmin — PPM portfolio board", () => {
   });
 });
 
+
+describe("WebPortalsAdmin — stakeholder filters (#1481)", () => {
+  /** What filter-options adds for an admin with stakeholders.view. */
+  const WITH_STAKEHOLDERS = {
+    ...FILTER_OPTIONS,
+    stakeholder_roles: [
+      { key: "responsible", label: "Responsible" },
+      { key: "observer", label: "Observer" },
+    ],
+    stakeholder_people: [
+      { id: "u-anna", display_name: "Anna" },
+      { id: "u-ben", display_name: "Ben" },
+    ],
+    stakeholder_holders: { responsible: ["u-ben"], observer: ["u-anna"] },
+  };
+  const portalWith = (stakeholderFilters: Record<string, string[]>): WebPortal => ({
+    ...CARDS_PORTAL,
+    access_mode: "public",
+    allowed_email_domains: null,
+    filters: { card_filters: cardFilters({ stakeholderFilters }) },
+  });
+  /** The list with `portal`, filter-options answering `options`, its edit dialog open. */
+  async function editWith(portal: WebPortal, options: unknown) {
+    scriptLoad([portal]);
+    mockApi.on("get", /^\/web-portals\/filter-options/, options);
+    const result = renderWithProviders(<WebPortalsAdmin />);
+    await result.user.click(await screen.findByRole("button", { name: t("webPortals.editPortal") }));
+    return result;
+  }
+
+  it("offers one row per role with the people who hold it, and saves the picks", async () => {
+    const { user } = await editWith(portalWith({ responsible: ["u-ben"] }), WITH_STAKEHOLDERS);
+    const d = dialog();
+    expect(await d.findByText(tr("portfolio.stakeholders"))).toBeInTheDocument();
+    expect(d.getByRole("combobox", { name: "Responsible" })).toBeInTheDocument();
+    expect(d.getByRole("combobox", { name: "Observer" })).toBeInTheDocument();
+    expect(d.getByText("Ben")).toBeInTheDocument();
+    // No Observer pick: no caution.
+    expect(d.queryByText(t("webPortals.observerPresetHint"))).toBeNull();
+
+    await user.click(d.getByRole("combobox", { name: "Observer" }));
+    await user.click(await screen.findByRole("option", { name: "Anna" }));
+    await user.keyboard("{Escape}");
+    expect(await d.findByText(t("webPortals.observerPresetHint"))).toBeInTheDocument();
+
+    await user.click(d.getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    expect((lastBody("patch").filters as { card_filters: unknown }).card_filters).toEqual(
+      cardFilters({ stakeholderFilters: { responsible: ["u-ben"], observer: ["u-anna"] } }),
+    );
+  });
+
+  it("shows the Observer caution for a stored Observer pick", async () => {
+    await editWith(portalWith({ observer: ["__empty__"] }), WITH_STAKEHOLDERS);
+    expect(await dialog().findByText(t("webPortals.observerPresetHint"))).toBeInTheDocument();
+  });
+
+  /** The card filters' count chip, as its accessible name reads. */
+  const countChip = (count: number) =>
+    dialog().getByLabelText(i18n.t("reports:common.filtersActive", { count }) as string);
+
+  /**
+   * A portal as the server returns it to an admin who may not see who is
+   * assigned to its type: the preset left out of `card_filters`, its roles
+   * counted.
+   */
+  const hiddenPreset = (roles: number, cardFiltersPicks: Record<string, unknown> = {}): WebPortal => ({
+    ...CARDS_PORTAL,
+    access_mode: "public",
+    allowed_email_domains: null,
+    filters: { card_filters: Object.fromEntries(
+      Object.entries(cardFilters(cardFiltersPicks)).filter(([k]) => k !== "stakeholderFilters"),
+    ) },
+    stakeholder_preset_roles: roles,
+  });
+
+  it("tells an admin without the permission that a preset they cannot see applies, and keeps it", async () => {
+    // FILTER_OPTIONS has no stakeholder keys: an admin without stakeholders.view.
+    const { user } = await editWith(hiddenPreset(2, { subtypeFilters: ["microservice"] }), FILTER_OPTIONS);
+    const d = dialog();
+    // The notice reads the count of roles from the portal.
+    expect(
+      await d.findByText(t("webPortals.unshownStakeholdersNoPermission", { count: 2 })),
+    ).toBeInTheDocument();
+    expect(d.queryByText(tr("portfolio.stakeholders"))).toBeNull();
+    // Nothing to remove here: the server would refuse it.
+    expect(d.queryByRole("button", { name: t("webPortals.unshownStakeholdersRemove") })).toBeNull();
+    // The count does not read zero while the page is narrowed: one subtype,
+    // two roles.
+    expect(countChip(3)).toBeInTheDocument();
+    // Clear all clears the subtype; the preset still counts.
+    const clearAll = d.getByText(tr("portfolio.clearAll")).closest(".MuiChip-root") as HTMLElement;
+    await user.click(within(clearAll).getByTestId("CancelIcon"));
+    expect(await d.findByLabelText(i18n.t("reports:common.filtersActive", { count: 2 }) as string)).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    // No stakeholder preset is sent: the server keeps the stored one.
+    expect(lastBody("patch").filters).toBeNull();
+  });
+
+  it("sends the other card filters without a stakeholder preset for such an admin", async () => {
+    const { user } = await editWith(hiddenPreset(1, { subtypeFilters: ["microservice"] }), FILTER_OPTIONS);
+    const d = dialog();
+    expect(await d.findByText(t("webPortals.unshownStakeholdersNoPermission", { count: 1 }))).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    const sent = (lastBody("patch").filters as { card_filters: Record<string, unknown> }).card_filters;
+    expect(sent).toEqual(
+      Object.fromEntries(
+        Object.entries(cardFilters({ subtypeFilters: ["microservice"] })).filter(
+          ([k]) => k !== "stakeholderFilters",
+        ),
+      ),
+    );
+  });
+
+  it("locks the view and card type of a portal whose stakeholder filter the admin may not change", async () => {
+    await editWith(hiddenPreset(1), FILTER_OPTIONS);
+    const d = dialog();
+    const helpers = await d.findAllByText(t("webPortals.stakeholderPresetLocksScope"));
+    expect(helpers).toHaveLength(2);
+    expect(d.getByRole("combobox", { name: /portal type/i })).toHaveAttribute("aria-disabled", "true");
+    expect(d.getByRole("combobox", { name: tc("labels.type") })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("leaves the view and card type open without a hidden preset", async () => {
+    await editWith(hiddenPreset(0), FILTER_OPTIONS);
+    const d = dialog();
+    expect(await d.findByText(tr("portfolio.fields"))).toBeInTheDocument();
+    expect(d.queryByText(t("webPortals.stakeholderPresetLocksScope"))).toBeNull();
+    // The portal type says what a card-list portal is, not what a board is.
+    expect(d.getByText(t("webPortals.portalTypeCardsHelper"))).toBeInTheDocument();
+    expect(d.queryByText(t("webPortals.portalTypePpmHelper"))).toBeNull();
+    expect(d.getByRole("combobox", { name: /portal type/i })).not.toHaveAttribute("aria-disabled");
+    expect(d.getByRole("combobox", { name: tc("labels.type") })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("shows the notices only once the options have loaded", async () => {
+    let answer: (value: unknown) => void = () => {};
+    scriptLoad([hiddenPreset(1)]);
+    mockApi.on("get", /^\/web-portals\/filter-options/, () => new Promise((r) => (answer = r)));
+    const { user } = renderWithProviders(<WebPortalsAdmin />);
+    await user.click(await screen.findByRole("button", { name: t("webPortals.editPortal") }));
+    const d = dialog();
+    expect(await d.findByText(t("webPortals.cardFiltersLoading"))).toBeInTheDocument();
+    expect(d.queryByText(t("webPortals.unshownStakeholdersNoPermission", { count: 1 }))).toBeNull();
+    answer(FILTER_OPTIONS);
+    expect(await d.findByText(t("webPortals.unshownStakeholdersNoPermission", { count: 1 }))).toBeInTheDocument();
+  });
+
+  it("says nothing about picks it cannot place while the options load or after they failed", async () => {
+    // Before the options arrive no role has a row, so every pick reads as
+    // unplaced: no notice may claim a missing permission or an inactive role.
+    let answer: (value: unknown) => void = () => {};
+    scriptLoad([portalWith({ responsible: ["u-ben"] })]);
+    mockApi.on("get", /^\/web-portals\/filter-options/, () => new Promise((r) => (answer = r)));
+    const { user } = renderWithProviders(<WebPortalsAdmin />);
+    await user.click(await screen.findByRole("button", { name: t("webPortals.editPortal") }));
+    const d = dialog();
+    expect(await d.findByText(t("webPortals.cardFiltersLoading"))).toBeInTheDocument();
+    expect(d.queryByRole("alert")).toBeNull();
+    answer(WITH_STAKEHOLDERS);
+    expect(await d.findByRole("combobox", { name: "Responsible" })).toBeInTheDocument();
+    expect(d.queryByRole("alert")).toBeNull();
+  });
+
+  it("says nothing about picks it cannot place when the options failed", async () => {
+    scriptLoad([portalWith({ responsible: ["u-ben"] })]);
+    mockApi.fail("get", /^\/web-portals\/filter-options/);
+    const { user } = renderWithProviders(<WebPortalsAdmin />);
+    await user.click(await screen.findByRole("button", { name: t("webPortals.editPortal") }));
+    const d = dialog();
+    // The failed state has rendered: the visitor stakeholder box says the
+    // options could not be loaded.
+    await user.hover(stakeholderFilterBox().parentElement!.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      t("webPortals.visitorStakeholderFilterUnavailable"),
+    );
+    expect(d.queryByRole("alert")).toBeNull();
+  });
+
+  it("removes only the picks of an inactive role, whatever the roles are called", async () => {
+    // A role keyed `constructor` is a shown role here: Remove keeps it.
+    const options = {
+      ...WITH_STAKEHOLDERS,
+      stakeholder_roles: [{ key: "constructor", label: "Builder" }],
+      stakeholder_holders: { constructor: ["u-ben"] },
+    };
+    const { user } = await editWith(portalWith({ constructor: ["u-ben"], retired: ["u-anna"] }), options);
+    const d = dialog();
+    expect(await d.findByText(t("webPortals.unshownStakeholdersInactive", { count: 1 }))).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: t("webPortals.unshownStakeholdersRemove") }));
+    await user.click(d.getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    expect((lastBody("patch").filters as { card_filters: unknown }).card_filters).toEqual(
+      cardFilters({ stakeholderFilters: { constructor: ["u-ben"] } }),
+    );
+  });
+
+  it("offers to remove the picks of a role that is no longer active", async () => {
+    const { user } = await editWith(
+      portalWith({ responsible: ["u-ben"], retired: ["u-anna"], gone: ["__empty__"] }),
+      WITH_STAKEHOLDERS,
+    );
+    const d = dialog();
+    expect(
+      await d.findByText(t("webPortals.unshownStakeholdersInactive", { count: 2 })),
+    ).toBeInTheDocument();
+    expect(countChip(3)).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: t("webPortals.unshownStakeholdersRemove") }));
+    await waitFor(() =>
+      expect(d.queryByText(t("webPortals.unshownStakeholdersInactive", { count: 2 }))).toBeNull(),
+    );
+    expect(countChip(1)).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    expect((lastBody("patch").filters as { card_filters: unknown }).card_filters).toEqual(
+      cardFilters({ stakeholderFilters: { responsible: ["u-ben"] } }),
+    );
+  });
+
+  it("keeps the picks it cannot show on Clear all", async () => {
+    const { user } = await editWith(
+      portalWith({ responsible: ["u-ben"], retired: ["u-anna"] }),
+      WITH_STAKEHOLDERS,
+    );
+    const d = dialog();
+    expect(
+      await d.findByText(t("webPortals.unshownStakeholdersInactive", { count: 1 })),
+    ).toBeInTheDocument();
+    // Clear all is the chip's delete icon.
+    const clearAll = d.getByText(tr("portfolio.clearAll")).closest(".MuiChip-root") as HTMLElement;
+    await user.click(within(clearAll).getByTestId("CancelIcon"));
+    expect(
+      await d.findByLabelText(i18n.t("reports:common.filtersActive", { count: 1 }) as string),
+    ).toBeInTheDocument();
+    expect(d.getByText(t("webPortals.unshownStakeholdersInactive", { count: 1 }))).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    expect((lastBody("patch").filters as { card_filters: unknown }).card_filters).toEqual(
+      cardFilters({ stakeholderFilters: { retired: ["u-anna"] } }),
+    );
+  });
+
+  it("tells an admin without the permission that stored picks they cannot see still apply", async () => {
+    // The options carry no stakeholder keys: no role has a row for this admin,
+    // so every stored pick is one the dialog cannot show.
+    await editWith(portalWith({ responsible: ["u-ben"], observer: ["u-anna"] }), FILTER_OPTIONS);
+    const d = dialog();
+    expect(
+      await d.findByText(t("webPortals.unshownStakeholdersNoPermission", { count: 2 })),
+    ).toBeInTheDocument();
+    expect(d.queryByText(t("webPortals.unshownStakeholdersInactive", { count: 2 }))).toBeNull();
+    // Nothing to remove: the server would refuse it.
+    expect(d.queryByRole("button", { name: t("webPortals.unshownStakeholdersRemove") })).toBeNull();
+  });
+
+  it("shows no notice when every picked role has a row", async () => {
+    await editWith(portalWith({ responsible: ["u-ben"] }), WITH_STAKEHOLDERS);
+    const d = dialog();
+    expect(await d.findByRole("combobox", { name: "Responsible" })).toBeInTheDocument();
+    expect(d.queryByText(t("webPortals.unshownStakeholdersInactive", { count: 1 }))).toBeNull();
+    expect(countChip(1)).toBeInTheDocument();
+  });
+
+  /** The Stakeholders row's visitor-filter checkbox. */
+  const stakeholderFilterBox = () =>
+    dialog().getByRole("checkbox", {
+      name: t("webPortals.visitorFilterFor", { item: t("webPortals.builtInProps.subscribers") }),
+    });
+
+  it("locks the visitor stakeholder filter for an admin without the permission", async () => {
+    const { user } = await openNewPortalForm();
+    await user.type(screen.getByRole("textbox", { name: /^portal name/i }), "Apps");
+    await selectOption(user, tc("labels.type"), "Application");
+    // The options (no stakeholder keys) have loaded: the Fields row is there.
+    expect(await dialog().findByText(tr("portfolio.fields"))).toBeInTheDocument();
+    const box = stakeholderFilterBox();
+    expect(box).toBeDisabled();
+    expect(box).not.toBeChecked();
+    await user.hover(box.parentElement!.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      t("webPortals.visitorStakeholderFilterNeedsPermission"),
+    );
+    // The group's box does not tick it either.
+    await user.click(
+      dialog().getByRole("checkbox", { name: t("webPortals.groupAsFilter", { section: t("webPortals.generalProperties") }) }),
+    );
+    expect(stakeholderFilterBox()).not.toBeChecked();
+  });
+
+  it("lets an admin without the permission untick a stored visitor stakeholder filter", async () => {
+    const stored: WebPortal = {
+      ...portalWith({}),
+      filters: null,
+      card_config: { visitor_filters: ["subtype", "subscribers"] },
+    };
+    const { user } = await editWith(stored, FILTER_OPTIONS);
+    expect(await dialog().findByText(tr("portfolio.fields"))).toBeInTheDocument();
+    const box = stakeholderFilterBox();
+    expect(box).toBeEnabled();
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(box).not.toBeChecked();
+    await user.click(dialog().getByRole("button", { name: t("webPortals.saveChanges") }));
+    await waitFor(() => expect(mockApi.callsOf("patch", "/web-portals/p1")).toHaveLength(1));
+    expect((lastBody("patch").card_config as { visitor_filters: string[] }).visitor_filters).toEqual([
+      "subtype",
+    ]);
+  });
+
+  it("lets such an admin tick a stored visitor stakeholder filter again after unticking it", async () => {
+    const stored: WebPortal = {
+      ...portalWith({}),
+      filters: null,
+      card_config: { visitor_filters: ["subtype", "subscribers"] },
+    };
+    const { user } = await editWith(stored, FILTER_OPTIONS);
+    expect(await dialog().findByText(tr("portfolio.fields"))).toBeInTheDocument();
+    await user.click(stakeholderFilterBox());
+    expect(stakeholderFilterBox()).not.toBeChecked();
+    expect(stakeholderFilterBox()).toBeEnabled();
+    await user.click(stakeholderFilterBox());
+    expect(stakeholderFilterBox()).toBeChecked();
+  });
+
+  it("treats a stored visitor stakeholder filter as new once the card type changes", async () => {
+    const stored: WebPortal = {
+      ...portalWith({}),
+      filters: null,
+      card_config: { visitor_filters: ["subtype", "subscribers"] },
+    };
+    const { user } = await editWith(stored, FILTER_OPTIONS);
+    expect(await dialog().findByText(tr("portfolio.fields"))).toBeInTheDocument();
+    await selectOption(user, tc("labels.type"), "IT Component");
+    expect(await dialog().findByText(tr("portfolio.fields"))).toBeInTheDocument();
+    // The IT Component portal would publish that type's people: locked.
+    await waitFor(() => expect(stakeholderFilterBox()).toBeDisabled());
+    expect(stakeholderFilterBox()).not.toBeChecked();
+    await user.hover(stakeholderFilterBox().parentElement!.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      t("webPortals.visitorStakeholderFilterNeedsPermission"),
+    );
+    // Back on the stored type it is the stored filter again: it may be ticked.
+    await selectOption(user, tc("labels.type"), "Application");
+    expect(await dialog().findByText(tr("portfolio.fields"))).toBeInTheDocument();
+    await waitFor(() => expect(stakeholderFilterBox()).toBeEnabled());
+  });
+
+  it("does not claim a missing permission while the options load", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const { user } = await openNewPortalForm();
+    mockApi.on("get", /^\/web-portals\/filter-options/, () => new Promise((r) => (answer = r)));
+    await user.type(screen.getByRole("textbox", { name: /^portal name/i }), "Apps");
+    await selectOption(user, tc("labels.type"), "Application");
+    expect(await dialog().findByText(t("webPortals.cardFiltersLoading"))).toBeInTheDocument();
+    expect(stakeholderFilterBox()).toBeDisabled();
+    await user.hover(stakeholderFilterBox().parentElement!.parentElement!);
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent(t("webPortals.cardFiltersLoading"));
+    expect(tip).not.toHaveTextContent(t("webPortals.visitorStakeholderFilterNeedsPermission"));
+    await user.unhover(stakeholderFilterBox().parentElement!.parentElement!);
+    // A privileged admin's options arrive: the box opens.
+    answer(WITH_STAKEHOLDERS);
+    expect(await dialog().findByText(tr("portfolio.stakeholders"))).toBeInTheDocument();
+    expect(stakeholderFilterBox()).toBeEnabled();
+  });
+
+  it("says the options could not be loaded, not that the permission is missing", async () => {
+    const { user } = await openNewPortalForm();
+    mockApi.fail("get", /^\/web-portals\/filter-options/);
+    await user.type(screen.getByRole("textbox", { name: /^portal name/i }), "Apps");
+    await selectOption(user, tc("labels.type"), "Application");
+    await waitFor(() => expect(dialog().queryByText(t("webPortals.cardFiltersLoading"))).toBeNull());
+    expect(stakeholderFilterBox()).toBeDisabled();
+    await user.hover(stakeholderFilterBox().parentElement!.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      t("webPortals.visitorStakeholderFilterUnavailable"),
+    );
+  });
+
+  it("gives the Stakeholders row a visitor-filter box, off by default, that saves the list", async () => {
+    const { user } = await openNewPortalForm();
+    mockApi.on("get", /^\/web-portals\/filter-options/, WITH_STAKEHOLDERS);
+    await user.type(screen.getByRole("textbox", { name: /^portal name/i }), "Apps");
+    await selectOption(user, tc("labels.type"), "Application");
+    // The options have loaded: the Stakeholders row is there.
+    expect(await dialog().findByText(tr("portfolio.stakeholders"))).toBeInTheDocument();
+    const box = stakeholderFilterBox();
+    expect(box).toBeEnabled();
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    expect(box).toBeChecked();
+    await user.click(dialog().getByRole("button", { name: /^create$/i }));
+    await waitFor(() => expect(mockApi.callsOf("post", "/web-portals")).toHaveLength(1));
+    expect((lastBody("post").card_config as { visitor_filters: string[] }).visitor_filters).toEqual([
+      "subtype",
+      "tags",
+      "field:businessCriticality",
+      "field:regions",
+      "subscribers",
+    ]);
+  });
+});

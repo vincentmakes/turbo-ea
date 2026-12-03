@@ -28,6 +28,7 @@ import { LOCALE_LABELS } from "@/i18n";
 import { useEnabledLocales } from "@/hooks/useEnabledLocales";
 import type { StakeholderRoleDefinitionFull, MetamodelTranslations } from "@/types";
 import { brand } from "@/theme/tokens";
+import { SELF_ASSIGNABLE_ROLE_KEY } from "@/lib/stakeholderRoles";
 
 /** What blocks deleting or re-keying a role, from `.../stakeholder-roles/{key}/usage`. */
 interface RoleUsage {
@@ -44,15 +45,6 @@ interface RoleUsage {
 /** Backend grammar for a role key: `^[a-zA-Z][a-zA-Z0-9]{2,49}$`. */
 const ROLE_KEY_MIN = 3;
 const ROLE_KEY_MAX = 50;
-
-/**
- * The role anyone can give themselves: "Observe this card"
- * (`POST /cards/{id}/me/observe`) assigns it to whoever can view the card,
- * with no right to manage stakeholders.
- * Whatever it allows is therefore open to all of them, which is how a card's
- * costs once leaked (#1412) — the permission editor says so on this role.
- */
-const SELF_ASSIGNABLE_ROLE_KEY = "observer";
 
 /**
  * KeyInput's shared `isValidKey` covers the character set but permits any

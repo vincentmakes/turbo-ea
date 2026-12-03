@@ -546,3 +546,124 @@ describe("switching the card type", () => {
     expect(screen.queryByRole("combobox", { name: /is owned by|is used by/ })).not.toBeInTheDocument();
   });
 });
+
+/* ------------------------------------------------------------------ */
+/*  The Stakeholders filter (#1481)                                    */
+/* ------------------------------------------------------------------ */
+
+describe("stakeholder filter", () => {
+  const holders: Record<string, Record<string, string[]>> = {
+    erp: { sponsor: ["anna"] },
+    crm: { sponsor: ["ben"] },
+  };
+  const WITH_STAKEHOLDERS = {
+    ...PAYLOAD,
+    items: ITEMS.map((item) => ({ ...item, stakeholders: holders[item.id] ?? {} })),
+    stakeholder_roles: [{ key: "sponsor", label: "Executive Sponsor", translations: {} }],
+    stakeholder_people: [
+      { id: "anna", display_name: "Anna" },
+      { id: "ben", display_name: "Ben" },
+    ],
+  };
+
+  it("restores a saved stakeholder filter, narrows to it, and Clear all empties it", async () => {
+    mockApi.on("get", "/reports/app-portfolio*", WITH_STAKEHOLDERS);
+    state.config = { stakeholderFilters: { sponsor: ["anna", 7] } };
+    render(ui());
+    await loaded("SAP ERP");
+    expect(within(chart()).queryByText("Salesforce")).not.toBeInTheDocument();
+    expect(within(chart()).queryByText("Standalone Tool")).not.toBeInTheDocument();
+    expect(screen.getByText("Stakeholders")).toBeInTheDocument();
+    await waitFor(() => expect(lastPersisted()).toMatchObject({ stakeholderFilters: { sponsor: ["anna"] } }));
+
+    const clearChip = screen.getByText("Clear all").closest(".MuiChip-root") as HTMLElement;
+    fireEvent.click(within(clearChip).getByTestId("CancelIcon"));
+    expect(await within(chart()).findByText("Salesforce")).toBeInTheDocument();
+    await waitFor(() => expect(lastPersisted()).toMatchObject({ stakeholderFilters: {} }));
+  });
+
+  it("names the picks in the AI insights request", async () => {
+    state.aiEnabled = true;
+    mockApi.on("get", "/reports/app-portfolio*", WITH_STAKEHOLDERS);
+    mockApi.on("post", "/ai/portfolio-insights", { insights: [] });
+    state.config = { stakeholderFilters: { sponsor: ["anna", "__empty__"] } };
+    render(ui());
+    await loaded("SAP ERP");
+    fireEvent.click(within(screen.getByLabelText("AI Insights")).getByRole("button"));
+    await waitFor(() => expect(mockApi.callsOf("post", "/ai/portfolio-insights")).toHaveLength(1));
+    const body = mockApi.callsOf("post", "/ai/portfolio-insights")[0].body as Record<string, unknown>;
+    expect(body.active_filters).toEqual(["Executive Sponsor: Anna, (empty)"]);
+  });
+
+  it("offers the people who hold each role on the report's cards, and a pick narrows to them", async () => {
+    mockApi.on("get", "/reports/app-portfolio*", WITH_STAKEHOLDERS);
+    render(ui());
+    await loaded("SAP ERP");
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Executive Sponsor" }));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "(empty)",
+      "Anna",
+      "Ben",
+    ]);
+    // A pick narrows the chart to that person's cards.
+    fireEvent.click(within(listbox).getByRole("option", { name: "Ben" }));
+    await waitFor(() => expect(within(chart()).queryByText("SAP ERP")).not.toBeInTheDocument());
+    expect(within(chart()).getByText("Salesforce")).toBeInTheDocument();
+  });
+
+  it("names each role's picks by that role's people in the AI insights request", async () => {
+    const twoRoles: Record<string, Record<string, string[]>> = {
+      erp: { owner: ["anna"], sponsor: ["anna"] },
+      crm: { sponsor: ["ben"] },
+    };
+    state.aiEnabled = true;
+    mockApi.on("get", "/reports/app-portfolio*", {
+      ...WITH_STAKEHOLDERS,
+      items: ITEMS.map((item) => ({
+        ...item,
+        stakeholders: twoRoles[item.id] ?? {},
+      })),
+      stakeholder_roles: [
+        { key: "owner", label: "Business Owner", translations: {} },
+        ...WITH_STAKEHOLDERS.stakeholder_roles,
+      ],
+    });
+    mockApi.on("post", "/ai/portfolio-insights", { insights: [] });
+    // The pick is on the second role, and on its second person.
+    state.config = { stakeholderFilters: { sponsor: ["ben"] } };
+    render(ui());
+    await loaded("Salesforce");
+    fireEvent.click(within(screen.getByLabelText("AI Insights")).getByRole("button"));
+    await waitFor(() => expect(mockApi.callsOf("post", "/ai/portfolio-insights")).toHaveLength(1));
+    const body = mockApi.callsOf("post", "/ai/portfolio-insights")[0].body as Record<string, unknown>;
+    expect(body.active_filters).toEqual(["Executive Sponsor: Ben"]);
+  });
+
+  it("carries the applicable stakeholder picks into the View in inventory link", async () => {
+    mockApi.on("get", "/reports/app-portfolio*", WITH_STAKEHOLDERS);
+    state.config = {
+      groupByRaw: "rel:Organization",
+      stakeholderFilters: { sponsor: ["anna", "__empty__"], ghost: ["ben"] },
+    };
+    render(ui());
+    await loaded("SAP ERP");
+    fireEvent.click(within(chart()).getAllByText("Finance HQ")[0]);
+    await waitFor(() => {
+      const href = screen.getByRole("link", { name: /inventory/i }).getAttribute("href") ?? "";
+      const params = new URLSearchParams(href.split("?")[1]);
+      expect(params.getAll("stakeholder_sponsor")).toEqual(["anna", "__empty__"]);
+      // A role the payload does not carry is not applicable and stays behind.
+      expect(params.has("stakeholder_ghost")).toBe(false);
+    });
+  });
+
+  it("neither narrows nor counts a saved stakeholder filter without the payload's roles", async () => {
+    state.config = { stakeholderFilters: { sponsor: ["anna"] } };
+    render(ui());
+    await loaded("SAP ERP");
+    expect(within(chart()).getByText("Salesforce")).toBeInTheDocument();
+    expect(screen.queryByText("Stakeholders")).not.toBeInTheDocument();
+    expect(screen.queryByText("Clear all")).not.toBeInTheDocument();
+  });
+});

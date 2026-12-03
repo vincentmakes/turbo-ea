@@ -161,11 +161,19 @@ In un portale di tipo **Elenco di schede**, la sezione **Filtri delle schede** l
 | **Tag** | che hanno un tag scelto: un tag qualsiasi all'interno di un gruppo, e uno di ogni gruppo da cui scegliete |
 | **Campi** | con un sottotipo scelto, o un valore scelto in uno dei campi di selezione o sì/no della scheda I campi di testo, numero e data si possono aggiungere tramite **Aggiungi filtro**: un campo di testo mantiene le card il cui valore contiene ciò che digitate (senza distinguere maiuscole e minuscole), un campo numero o percentuale le card comprese tra un minimo e un massimo, un campo data le card comprese tra due giorni |
 | **Sottotipi di relazione** | con una relazione il cui attributo (per esempio *Tipo di utilizzo*) ha un valore scelto |
+| **Stakeholder** | in cui una delle persone scelte ricopre il ruolo: un controllo per ogni ruolo stakeholder del tipo di scheda, con le persone che ricoprono quel ruolo sulle sue schede. Le scelte all'interno di un ruolo sono alternative; le scelte in due ruoli devono valere entrambe. **(vuoto)** mantiene le schede in cui nessuno ricopre il ruolo |
 
 Ogni controllo di selezione offre anche **(vuoto)**, per le card senza valore, senza relazione o senza sottotipo; un filtro di testo, numero o data mantiene solo le card che hanno un valore. Un portale non filtra mai sui campi di costo: la finestra non li offre, qualunque siano i vostri permessi. I visitatori vedono solo le card corrispondenti: i filtri che scelgono nel portale restringono ulteriormente l'elenco, non lo ampliano mai, e le impostazioni di filtro non vengono mai inviate al browser del visitatore.
 
 !!! note
     Un portale creato prima della versione 2.178.0 mantiene i suoi filtri per sottotipi e tag così come sono fino al successivo salvataggio. Da quel momento, i tag scelti da due gruppi di tag diversi devono essere presenti entrambi su una scheda, come nel report del portafoglio.
+
+La riga **Stakeholder** è mostrata solo a un amministratore che può vedere chi è assegnato alle schede del tipo del portale (**Visualizza stakeholder**). Un amministratore senza quel permesso può comunque modificare il portale, e un filtro stakeholder impostato da qualcun altro resta esattamente com'era quando salva, ma non può impostarlo, modificarlo o rimuoverlo: inviare un filtro stakeholder, o cambiare la vista o il tipo di scheda di un portale che ne ha uno, viene rifiutato. Può comunque annullare la pubblicazione del portale o eliminarlo. La finestra di dialogo gli segnala quando si applica un filtro del genere e quanti ruoli copre, senza mostrare chi seleziona, e su un portale simile blocca il **Tipo di portale** e il tipo di scheda.
+
+Quando un filtro stakeholder sceglie persone per un ruolo non più attivo sul tipo di scheda, la pagina pubblicata continua ad applicarlo. La finestra di dialogo lo segnala sopra le righe dei filtri e, a un amministratore con **Visualizza stakeholder**, offre **Rimuovi** per eliminare quelle scelte; **Cancella tutto** le lascia al loro posto.
+
+!!! warning
+    Chiunque possa vedere una scheda può diventarne **Osservatore**. Un filtro che sceglie persone per il ruolo Osservatore consente quindi a quelle persone di aggiungere schede alla pagina pubblicata, e la finestra di dialogo lo segnala.
 
 I portali del portafoglio PPM e del navigatore dei processi mantengono i propri selettori **Sottotipi** e **Tag**.
 
@@ -199,6 +207,7 @@ In un portale **Elenco di card**, la tabella di visualizzazione ha una terza col
 - **Sottotipo** (una riga a sé, quando il tipo di card ha sottotipi), **Tag**, ogni **tipo di relazione** e ogni campo filtrabile: campi di selezione e sì/no (scelta di valori, **(vuoto)** incluso), campi di testo («contiene»), campi numero e percentuale (un intervallo) e campi data (un intervallo).
 - **Un filtro richiede che la proprietà sia mostrata.** Una riga mostrata né nella card di riepilogo né nel dettaglio esteso ha la casella del filtro disattivata: un visitatore non può mai filtrare su ciò che il portale non pubblica.
 - **I campi di costo non sono mai filtrabili in un portale** e non hanno casella.
+- **Stakeholder** (la riga in **Generale**) offre ai visitatori un filtro per ogni ruolo stakeholder, con i nomi delle persone che ricoprono quel ruolo sulle schede mostrate dal portale. È offerto solo finché il portale mostra gli stakeholder, non è mai spuntato per impostazione predefinita e i visitatori non possono aggiungerlo tramite **Aggiungi filtro**: finché non lo spunti, il portale ignora qualsiasi filtro per stakeholder che gli viene inviato. I visitatori filtrano per nome visualizzato: due persone con lo stesso nome sono un'unica scelta. Solo un amministratore con **Visualizza stakeholder** sul tipo di scheda del portale può spuntarlo; uno senza quel permesso può lasciarlo spuntato o togliere la spunta, mai spuntarlo su un portale in cui è disattivato, né lasciarlo spuntato mentre cambia il tipo di scheda.
 
 Finché non modificate la colonna, segue il valore predefinito: il sottotipo, i tag, ogni campo di selezione mostrato con opzioni e ogni tipo di relazione mostrato — la barra dei filtri che i portali hanno sempre avuto — meno i campi di una sezione contrassegnata come **Nascosto dai filtri** nel layout della card. Finché la colonna resta al valore predefinito non viene memorizzato nulla, quindi un campo aggiunto più tardi al tipo di card segue la stessa regola.
 
@@ -217,4 +226,4 @@ https://your-turbo-ea-domain/portal/{slug}
 Non è richiesto alcun login. I visitatori possono sfogliare l'elenco delle card, cercare e visualizzare i dettagli delle card — ma solo le proprietà che avete abilitato vengono mostrate.
 
 !!! note
-    I portali sono di sola lettura. I visitatori non possono modificare, commentare o interagire con le card. I dati sensibili (stakeholder, commenti, cronologia) non vengono mai esposti sui portali.
+    I portali sono di sola lettura. I visitatori non possono modificare, commentare o interagire con le card. Commenti e cronologia non vengono mai esposti sui portali. Gli stakeholder sono mostrati solo finché la riga **Stakeholder** è attiva, e solo come ruolo e nome visualizzato, mai con l'ID o l'indirizzo e-mail di un utente.

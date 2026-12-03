@@ -30,6 +30,7 @@ const EMPTY = {
   tagFilterIds: [],
   includeDescendants: false,
   filterFields: [],
+  stakeholderFilters: {},
 };
 
 describe("encodeCardFilters", () => {
@@ -122,6 +123,32 @@ describe("encodeCardFilters", () => {
       encodeCardFilters(value({ filterFields: ["risk"], tagFilterIds: ["t"], includeDescendants: true })),
     ).toBe('{"tagFilterIds":["t"],"includeDescendants":true,"filterFields":["risk"]}');
   });
+
+  it("writes the stakeholder picks last, emptied roles left out", () => {
+    expect(encodeCardFilters(value({ stakeholderFilters: { sponsor: ["u1"], owner: [] } }))).toBe(
+      '{"stakeholderFilters":{"sponsor":["u1"]}}',
+    );
+    expect(encodeCardFilters(value({ stakeholderFilters: { owner: [] } }))).toBe("");
+    expect(
+      encodeCardFilters(
+        value({
+          stakeholderFilters: { sponsor: ["u1", "__empty__"] },
+          filterFields: ["code"],
+          attrConditions: { code: { contains: "PRJ" } },
+          tagFilterIds: ["t"],
+        }),
+      ),
+    ).toBe(
+      '{"tagFilterIds":["t"],"attrConditions":{"code":{"contains":"PRJ"}},"filterFields":["code"],' +
+        '"stakeholderFilters":{"sponsor":["u1","__empty__"]}}',
+    );
+  });
+
+  it("leaves every link without stakeholder picks byte for byte as before", () => {
+    expect(encodeCardFilters(value({ attrFilters: { size: ["big"] }, stakeholderFilters: {} }))).toBe(
+      '{"attrFilters":{"size":["big"]}}',
+    );
+  });
 });
 
 describe("decodeCardFilters", () => {
@@ -160,6 +187,7 @@ describe("decodeCardFilters", () => {
       includeDescendants: true,
       filterFields: ["risk"],
       attrConditions: { code: { contains: "PRJ" }, budget: { min: 0, max: 1000 }, due: { to: "2026-12-31" } },
+      stakeholderFilters: { sponsor: ["u1", "__empty__"], owner: ["u2"] },
     };
     expect(decodeCardFilters(encodeCardFilters(v))).toEqual(v);
   });
@@ -299,6 +327,19 @@ describe("matchingInitiativeIds", () => {
     const set = matchingInitiativeIds(items, v, ctx);
     return set === null ? null : [...set].sort();
   };
+
+  it("narrows by stakeholder only for a role the payload carried", () => {
+    const held = [
+      initiative({ id: "s1", stakeholders: { sponsor: ["anna"] } }),
+      initiative({ id: "s2", stakeholders: { sponsor: ["ben"] } }),
+      initiative({ id: "s3" }),
+    ];
+    const picks = value({ stakeholderFilters: { sponsor: ["anna", "__empty__"] } });
+    const withRoles = { ...ctx, stakeholderRoles: new Set(["sponsor"]) };
+    expect([...(matchingInitiativeIds(held, picks, withRoles) ?? [])].sort()).toEqual(["s1", "s3"]);
+    // Without the payload's roles the pick applies to nothing: no narrowing.
+    expect(matchingInitiativeIds(held, picks, ctx)).toBeNull();
+  });
 
   it("narrows nothing without a pick, Include sub-cards alone included", () => {
     expect(matchingInitiativeIds(items, value(), ctx)).toBeNull();

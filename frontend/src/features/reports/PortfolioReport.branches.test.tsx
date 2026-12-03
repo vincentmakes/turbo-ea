@@ -595,7 +595,8 @@ describe("Flexible Portfolio", () => {
 
   it("drops the subtype filter on a type switch, since subtype keys belong to the type (#1294)", async () => {
     mockApi.on("get", "/reports/app-portfolio?type=BusinessProcess", EMPTY_PAYLOAD);
-    state.config = { subtypeFilters: ["microservice"] };
+    // A stakeholder pick names a role of the type too, and goes with it.
+    state.config = { subtypeFilters: ["microservice"], stakeholderFilters: { owner: ["u1"] } };
     renderPortfolio({ showTypeSelector: true });
     expect(await within(document.body).findByText("Salesforce")).toBeInTheDocument();
     expect(within(chart()).queryByText("SAP ERP")).not.toBeInTheDocument();
@@ -605,6 +606,9 @@ describe("Flexible Portfolio", () => {
       expect(state.persistConfig).toHaveBeenCalledWith(
         expect.objectContaining({ cardType: "BusinessProcess", subtypeFilters: [] }),
       ),
+    );
+    expect(state.persistConfig).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cardType: "BusinessProcess", stakeholderFilters: {} }),
     );
   });
 
@@ -645,13 +649,22 @@ describe("PortfolioReport shell actions", () => {
   });
 
   it("resets the subtype filter with everything else (#1294)", async () => {
-    state.config = { subtypeFilters: ["microservice"] };
+    state.config = { subtypeFilters: ["microservice"], stakeholderFilters: { owner: ["u1"] } };
     renderPortfolio();
     expect(await within(document.body).findByText("Salesforce")).toBeInTheDocument();
     expect(within(chart()).queryByText("Standalone Tool")).not.toBeInTheDocument();
+    expect(state.persistConfig).toHaveBeenLastCalledWith(
+      expect.objectContaining({ stakeholderFilters: { owner: ["u1"] } }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /reset to defaults/i }));
     expect(await within(chart()).findByText("Standalone Tool")).toBeInTheDocument();
     expect(within(chart()).getByText("SAP ERP")).toBeInTheDocument();
+    // The stakeholder filter is reset with the rest.
+    await waitFor(() =>
+      expect(state.persistConfig).toHaveBeenLastCalledWith(
+        expect.objectContaining({ subtypeFilters: [], stakeholderFilters: {} }),
+      ),
+    );
   });
 
   it("saves through the thumbnail capture and closes the dialog", async () => {

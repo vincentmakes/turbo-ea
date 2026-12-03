@@ -29,6 +29,11 @@ export interface VisitorFilterColumn {
   checked: ReadonlySet<string>;
   /** Tick or untick these filters (all of them eligible). */
   onChange: (keys: string[], checked: boolean) => void;
+  /**
+   * Filters this admin may not tick, each with the reason shown on hover. A
+   * locked filter already ticked stays enabled, so it can be unticked.
+   */
+  locked?: ReadonlyMap<string, string>;
 }
 
 export interface PortalDisplayConfigProps {
@@ -80,9 +85,13 @@ export default function PortalDisplayConfig({
     });
 
   /** A row's Visitor filter cell: a checkbox when the row can be a filter, greyed out while it is shown nowhere. */
+  /** Why this admin may not tick `key` here: locked for them and not ticked; else undefined. */
+  const lockReasonOf = (key: string) => (filters.checked.has(key) ? undefined : filters.locked?.get(key));
+
   const filterCell = (filterKey: string | undefined, item: string) => {
     if (!filterKey) return <TableCell />;
-    const enabled = filters.eligible.has(filterKey);
+    const lockReason = lockReasonOf(filterKey);
+    const enabled = filters.eligible.has(filterKey) && lockReason === undefined;
     const box = (
       <Checkbox
         size="small"
@@ -97,7 +106,7 @@ export default function PortalDisplayConfig({
         {enabled ? (
           box
         ) : (
-          <Tooltip title={t("webPortals.visitorFilterNeedsShown")}>
+          <Tooltip title={lockReason ?? t("webPortals.visitorFilterNeedsShown")}>
             <span>{box}</span>
           </Tooltip>
         )}
@@ -109,7 +118,7 @@ export default function PortalDisplayConfig({
   const groupFilterCell = (group: DisplayGroup) => {
     const keys = group.rows.flatMap((r) => (r.filterKey ? [r.filterKey] : []));
     if (keys.length === 0) return <TableCell />;
-    const eligible = keys.filter((k) => filters.eligible.has(k));
+    const eligible = keys.filter((k) => filters.eligible.has(k) && lockReasonOf(k) === undefined);
     const state = groupCheckState(eligible.map((k) => filters.checked.has(k)));
     return (
       <TableCell align="center">

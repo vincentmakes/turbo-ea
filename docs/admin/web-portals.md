@@ -143,11 +143,19 @@ On a **Card list** portal, the **Card filters** section narrows the portal to th
 | **Tags** | carrying a picked tag: any tag within one group, and one from every group you pick from |
 | **Fields** | with a picked subtype, or a picked value in one of the card's select or yes/no fields. Text, number and date fields can be added through **Add filter**: a text field keeps the cards whose value contains what you type (ignoring case), a number or percentage field the cards between a minimum and a maximum, a date field the cards between two days |
 | **Relation Subtypes** | with a relation whose attribute (for example *Usage Type*) holds a picked value |
+| **Stakeholders** | where one of the picked people holds the role — one control per stakeholder role of the card type, offering the people who hold that role on its cards. Picks within a role are alternatives; picks in two roles must both hold. **(empty)** keeps the cards where nobody holds the role |
 
 Every select control also offers **(empty)**, for cards with no value, no relation or no subtype; a text, number or date filter keeps only cards that hold a value. A portal never filters on cost fields: the dialog does not offer them, whatever your own permissions. Visitors only ever see the matching cards: the filters they choose on the portal narrow the list further, never wider, and the filter settings themselves are never sent to the visitor's browser.
 
 !!! note
     A portal created before version 2.178.0 keeps its subtype and tag filters exactly as they were until you next save it. After that, tags picked from two different tag groups must both be on a card, as in the portfolio report.
+
+The **Stakeholders** row is shown only to an administrator who may see who is assigned to cards of the portal's type (**View stakeholders**). An administrator without that permission can still edit the portal, and a stakeholder filter someone else set stays exactly as it was when they save, but they cannot set, change or remove it: sending a stakeholder filter, or changing the view or the card type of a portal that has one, is refused. They can still unpublish or delete the portal. The dialog tells them when such a filter applies and how many roles it covers, without showing who it picks, and on such a portal it locks the **Portal Type** and the card type.
+
+When a stakeholder filter picks people for a role that is no longer active on the card type, the published page keeps applying it. The dialog says so above the filter rows and, for an administrator with **View stakeholders**, offers **Remove** to drop those picks; **Clear all** leaves them in place.
+
+!!! warning
+    Anyone who can view a card can make themselves its **Observer**. A filter that picks people for the Observer role therefore lets those people add cards to the published page, and the dialog says so.
 
 The PPM portfolio and process navigator portals keep their own **Subtypes** and **Tags** pickers.
 
@@ -184,6 +192,7 @@ On a **Card list** portal, the display table has a third column, **Visitor filte
 - **Subtype** (a row of its own, when the card type has subtypes), **Tags**, each **relation type**, and each field that can be filtered: select and yes/no fields (pick values, **(empty)** included), text fields ("contains"), number and percentage fields (a range) and date fields (a range).
 - **A filter needs the property to be shown.** A row shown neither on the summary card nor in the expanded detail has its filter checkbox greyed out: a visitor can never filter on something the portal does not publish.
 - **Cost fields are never filterable on a portal**, and have no checkbox.
+- **Stakeholders** (the row in **General**) gives visitors one filter per stakeholder role, listing the names of the people who hold that role on the cards the portal shows. It is offered only while the portal shows stakeholders, it is never ticked by default, and visitors cannot add it through **Add filter**: until you tick it, the portal ignores any stakeholder filter it is sent. Visitors filter by display name: two people with the same name are one choice. Only an administrator with **View stakeholders** on the portal's card type can tick it; one without it can leave it ticked or untick it, never tick it on a portal where it is off, nor keep it ticked while changing the card type.
 
 Until you change the column, it follows the default: the subtype, the tags, every shown select field with options and every shown relation type — the filter bar portals always had — minus the fields of a section marked **Hidden from filters** in the card layout. While the column stays at its default, nothing is stored, so a field added to the card type later follows the same rule.
 
@@ -223,4 +232,4 @@ https://your-turbo-ea-domain/portal/{slug}
 For a **public** portal no login is required. For an **SSO-gated** portal, visitors are prompted to sign in first. In both cases visitors can browse the card list, search, and view card details — but only the properties you've enabled are shown.
 
 !!! note
-    Portals are read-only. Visitors cannot edit, comment, or interact with cards. Sensitive data (stakeholders, comments, history) is never exposed on portals.
+    Portals are read-only. Visitors cannot edit, comment, or interact with cards. Comments and history are never exposed on portals. Stakeholders are shown only while the **Stakeholders** row is switched on, and then only as a role and a display name — never a user's id or email address.

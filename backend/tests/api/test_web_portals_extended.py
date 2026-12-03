@@ -532,6 +532,7 @@ def _card_filters(**kwargs) -> dict:
         "relSubtypeFilters": {},
         "tagFilterIds": [],
         "includeDescendants": False,
+        "stakeholderFilters": {},
     }
     value.update(kwargs)
     return value
@@ -850,7 +851,17 @@ class TestPortalFilterOptions:
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert set(data) == {"fields_schema", "relation_types", "groupable_types", "tag_groups"}
+        # The admin holds stakeholders.view: the Stakeholders row's three keys
+        # too (``test_web_portals_stakeholders.py`` covers a caller without it).
+        assert set(data) == {
+            "fields_schema",
+            "relation_types",
+            "groupable_types",
+            "tag_groups",
+            "stakeholder_roles",
+            "stakeholder_people",
+            "stakeholder_holders",
+        }
         assert [m["name"] for m in data["groupable_types"]["ITComponent"]] == ["DB"]
         assert [rt["key"] for rt in data["relation_types"]] == ["app_to_itc"]
 

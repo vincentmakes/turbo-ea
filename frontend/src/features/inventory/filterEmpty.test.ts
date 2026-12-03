@@ -254,7 +254,7 @@ describe("filtersWithTypes", () => {
 
   it("sets the given types, resets every type-specific facet and keeps the rest", () => {
     const next = filtersWithTypes(
-      { ...baseFilters, eolStatuses: ["eol"] },
+      { ...baseFilters, eolStatuses: ["eol"], stakeholders: { responsible: ["u1"] } },
       ["Organization", "Objective"],
     );
     expect(next).toEqual({
@@ -263,6 +263,7 @@ describe("filtersWithTypes", () => {
       subtypes: [],
       attributes: {},
       relations: {},
+      stakeholders: {},
       eolStatuses: [],
       linkTypes: [],
     });

@@ -27,6 +27,9 @@ import {
   relationFilterLabel,
   savePortalPrefs,
   showsFilter,
+  STAKEHOLDER_FILTER_KEY,
+  stakeholderFilterRoles,
+  stakeholderRoleLabel,
   tileRelations,
   visitorFilterLists,
   visitorFiltersParam,
@@ -489,6 +492,7 @@ const NONE: CardQuery["filters"] = {
   attrConditions: {},
   relationFilters: {},
   tagFilterIds: [],
+  stakeholderNames: {},
 };
 
 const BASE: CardQuery = {
@@ -521,6 +525,7 @@ describe("card query", () => {
           },
           relationFilters: { owns: ["c1", "c2"], uses: [] },
           tagFilterIds: ["t1", "t2"],
+          stakeholderNames: { owner: ["Anna", "__empty__"], sponsor: [] },
         },
         page: 3,
         pageSize: 12,
@@ -536,6 +541,7 @@ describe("card query", () => {
       attrConditions: { code: { contains: "ORG" }, count: { min: 2 }, since: { from: "2025-01-01" } },
       relationFilters: { owns: ["c1", "c2"] },
       tagFilterIds: ["t1", "t2"],
+      stakeholderNames: { owner: ["Anna", "__empty__"] },
     });
     expect(params.get("page")).toBe("3");
     expect(params.get("page_size")).toBe("12");
@@ -551,6 +557,7 @@ describe("card query", () => {
         attrFilters: { criticality: [] },
         attrConditions: { code: { contains: "" } },
         relationFilters: { owns: [] },
+        stakeholderNames: { owner: [] },
       },
     });
     expect(query).toBe("page=1&page_size=24&sort_by=name&sort_dir=asc");
@@ -563,6 +570,7 @@ describe("card query", () => {
     expect(one({ attrConditions: { a: { max: 1 } } })).toEqual({ attrConditions: { a: { max: 1 } } });
     expect(one({ relationFilters: { r: ["c"] } })).toEqual({ relationFilters: { r: ["c"] } });
     expect(one({ tagFilterIds: ["t"] })).toEqual({ tagFilterIds: ["t"] });
+    expect(one({ stakeholderNames: { owner: ["Anna"] } })).toEqual({ stakeholderNames: { owner: ["Anna"] } });
     expect(visitorFiltersParam(NONE)).toBeNull();
   });
 
@@ -583,6 +591,8 @@ describe("active filters and Clear", () => {
     expect(hasActiveFilters({ ...none, attrConditions: { code: { contains: "x" } } })).toBe(true);
     expect(hasActiveFilters({ ...none, relationFilters: { r: [], s: ["c1"] } })).toBe(true);
     expect(hasActiveFilters({ ...none, tagFilterIds: ["t1"] })).toBe(true);
+    expect(hasActiveFilters({ ...none, stakeholderNames: { owner: [] } })).toBe(false);
+    expect(hasActiveFilters({ ...none, stakeholderNames: { owner: [], lead: ["Anna"] } })).toBe(true);
   });
 
   it("clears every value and keeps the added rows", () => {
@@ -593,6 +603,7 @@ describe("active filters and Clear", () => {
       filterFields: ["code", "count"],
       relationFilters: { r: ["c1"] },
       tagFilterIds: ["t1"],
+      stakeholderNames: { owner: ["Anna"] },
     };
     expect(clearVisitorFilters(f)).toEqual({ ...EMPTY_VISITOR_FILTERS, filterFields: ["code", "count"] });
   });
@@ -605,7 +616,63 @@ describe("active filters and Clear", () => {
       filterFields: [],
       relationFilters: {},
       tagFilterIds: [],
+      stakeholderNames: {},
     });
+  });
+});
+
+describe("stakeholder filters", () => {
+  const ROLES = [
+    { key: "owner", label: "Business Owner", translations: { label: { de: "Eigner" } } },
+    { key: "lead", label: "Lead" },
+    { key: "observer", label: "Watcher" },
+  ];
+  const lists = (shown: string[]): PortalVisitorFilters => ({ shown, allowed: shown, can_add: false });
+  const portal = (extra: Partial<PublicPortal>) => ({ ...extra }) as PublicPortal;
+
+  it("labels a role by the published role first, the fallback otherwise", () => {
+    const resolve = (r: { label: string }) => `resolved:${r.label}`;
+    const fallback = (k: string) => `fallback:${k}`;
+    expect(stakeholderRoleLabel("owner", ROLES, resolve, fallback)).toBe("resolved:Business Owner");
+    expect(stakeholderRoleLabel("custom", ROLES, resolve, fallback)).toBe("fallback:custom");
+    expect(stakeholderRoleLabel("owner", undefined, resolve, fallback)).toBe("fallback:owner");
+  });
+
+  it("offers one filter per role with names, only when the bar shows it", () => {
+    const p = portal({
+      stakeholder_roles: ROLES,
+      stakeholder_options: { lead: ["Ben"], owner: ["Anna", "Ben"], observer: [] },
+    });
+    expect(stakeholderFilterRoles(p, lists(["subscribers"]))).toEqual([
+      { role: ROLES[0], names: ["Anna", "Ben"] },
+      { role: ROLES[1], names: ["Ben"] },
+    ]);
+    expect(stakeholderFilterRoles(p, lists(["tags"]))).toEqual([]);
+    expect(STAKEHOLDER_FILTER_KEY).toBe("subscribers");
+  });
+
+  it("reads a role keyed like an Object.prototype member as an own key only", () => {
+    const roles = [
+      { key: "constructor", label: "Constructor", translations: {} },
+      { key: "hasOwnProperty", label: "Has", translations: {} },
+    ];
+    const p = portal({ stakeholder_roles: roles, stakeholder_options: { hasOwnProperty: ["Anna"] } });
+    expect(stakeholderFilterRoles(p, lists(["subscribers"]))).toEqual([{ role: roles[1], names: ["Anna"] }]);
+  });
+
+  it("offers nothing without roles or options", () => {
+    expect(stakeholderFilterRoles(portal({ stakeholder_roles: ROLES }), lists(["subscribers"]))).toEqual([]);
+    expect(stakeholderFilterRoles(portal({ stakeholder_options: { owner: ["A"] } }), lists(["subscribers"]))).toEqual(
+      [],
+    );
+    expect(stakeholderFilterRoles(null, lists(["subscribers"]))).toEqual([]);
+  });
+
+  it("offers nothing for a payload that carries people but no roles", () => {
+    // A payload without `stakeholder_roles` (a reader without stakeholders.view)
+    // offers no filter, whatever keys its options hold — "undefined" included.
+    const p = portal({ stakeholder_options: { owner: ["Anna"], undefined: ["Ben"] } });
+    expect(stakeholderFilterRoles(p, lists(["subscribers"]))).toEqual([]);
   });
 });
 

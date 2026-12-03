@@ -20,6 +20,8 @@ import {
 import { matchesConditions } from "@/lib/fieldFilters";
 import type { FilterKind } from "@/lib/fieldFilters";
 import { parseSideKey } from "@/lib/relationSort";
+import { matchesStakeholderFilters } from "@/lib/stakeholderFilters";
+import type { StakeholderFilters, StakeholderHolders } from "@/lib/stakeholderFilters";
 import { isAliveAtDate } from "@/lib/lifecycleAtDate";
 
 /* ------------------------------------------------------------------ */
@@ -96,6 +98,8 @@ export interface AppData {
   relations: AppRelation[];
   org_ids: string[];
   tag_ids?: string[];
+  /** Who holds which stakeholder role, by role key (only for a reader with `stakeholders.view`). */
+  stakeholders?: StakeholderHolders;
 }
 
 export interface FieldOption {
@@ -185,6 +189,11 @@ export interface FilterState {
   /** The reader's catalog kinds (`catalogKinds`): a condition applies only on a
    *  field listed here with its shape's kind. Absent = no condition applies. */
   conditionKinds?: ReadonlyMap<string, FilterKind>;
+  /** "Role X is held by one of these people" (`CardFilterValue.stakeholderFilters`). */
+  stakeholderFilters?: StakeholderFilters;
+  /** The payload's stakeholder role keys (`stakeholderRoleKeys`): a pick applies
+   *  only for a role listed here. Absent = no stakeholder pick applies. */
+  stakeholderRoles?: ReadonlySet<string>;
   /** Flat list of selected tag ids (bucketed by group at filter time) */
   tagFilterIds: string[];
   tagGroups: TagGroupDef[];
@@ -529,6 +538,9 @@ export function matchesStaticFilters(
   }
   // Text / number / date conditions: the rule lives in `lib/fieldFilters.ts`.
   if (!matchesConditions(attrs, filters.attrConditions, filters.conditionKinds)) return false;
+  // Stakeholders: the rule lives in `lib/stakeholderFilters.ts`.
+  const { stakeholderFilters, stakeholderRoles } = filters;
+  if (!matchesStakeholderFilters(app.stakeholders, stakeholderFilters, stakeholderRoles)) return false;
   // Relation filters. A key is a CARD type ("related to an Organization at
   // all") or a RELATION type ("owned by an Organization"), so that several
   // relation types reaching one card type can be filtered apart. Card-type keys

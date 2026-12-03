@@ -7,6 +7,7 @@ import {
 } from "./portfolioInventoryLink";
 import { EMPTY_VALUE } from "@/features/inventory/InventoryFilterSidebar";
 import { NOT_SET_KEY } from "@/components/grid/rowGrouping";
+import { STAKEHOLDER_EMPTY_KEY } from "@/lib/stakeholderFilters";
 
 function paramsOf(url: string): URLSearchParams {
   return new URLSearchParams(url.split("?")[1]);
@@ -204,5 +205,31 @@ describe("buildInventorySliceUrl", () => {
     // With nothing focused there is no group to substitute, so the report's
     // own filter on that type survives instead of being dropped.
     expect(paramsOf(url).getAll("rel_Organization")).toEqual(["Finance"]);
+  });
+
+  it("carries the stakeholder filter as repeated stakeholder_<role> params (#1481)", () => {
+    const url = buildInventorySliceUrl({
+      cardType: "Application",
+      mode: { kind: "attribute", fieldKey: "timeModel" },
+      group: null,
+      filters: {
+        stakeholders: { responsible: ["u1", "u2"], observer: [INVENTORY_EMPTY_VALUE] },
+      },
+    });
+    const params = paramsOf(url);
+    expect(params.getAll("stakeholder_responsible")).toEqual(["u1", "u2"]);
+    expect(params.getAll("stakeholder_observer")).toEqual([STAKEHOLDER_EMPTY_KEY]);
+  });
+
+  it("writes no stakeholder param when the filter is empty or absent", () => {
+    for (const filters of [{}, { stakeholders: {} }]) {
+      const url = buildInventorySliceUrl({
+        cardType: "Application",
+        mode: { kind: "relation", typeKey: "Organization" },
+        group: null,
+        filters,
+      });
+      expect([...paramsOf(url).keys()].some((k) => k.startsWith("stakeholder_"))).toBe(false);
+    }
   });
 });

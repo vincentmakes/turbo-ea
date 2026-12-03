@@ -5,6 +5,7 @@ import {
   canBeVisitorFilter,
   defaultVisitorFilters,
   effectiveVisitorFilters,
+  hiddenStakeholderPresetRoles,
   eligibleVisitorFilters,
   legacyTagsSpanGroups,
   portalCardFilters,
@@ -59,14 +60,72 @@ describe("portalCardFilters", () => {
   );
 });
 
+describe("hiddenStakeholderPresetRoles", () => {
+  it("counts the roles of a preset the server did not return", () => {
+    expect(hiddenStakeholderPresetRoles({ filters: { card_filters: {} }, stakeholder_preset_roles: 2 })).toBe(2);
+    expect(hiddenStakeholderPresetRoles({ filters: { subtypes: ["a"] }, stakeholder_preset_roles: 1 })).toBe(1);
+    expect(hiddenStakeholderPresetRoles({ filters: null, stakeholder_preset_roles: 3 })).toBe(3);
+    expect(hiddenStakeholderPresetRoles({ filters: { card_filters: null }, stakeholder_preset_roles: 2 })).toBe(2);
+  });
+
+  it("is 0 for a preset the caller was shown, or none", () => {
+    const shown = { card_filters: { stakeholderFilters: { owner: ["u1"] } } };
+    expect(hiddenStakeholderPresetRoles({ filters: shown, stakeholder_preset_roles: 1 })).toBe(0);
+    expect(hiddenStakeholderPresetRoles({ filters: { card_filters: {} }, stakeholder_preset_roles: 0 })).toBe(0);
+    expect(hiddenStakeholderPresetRoles({ filters: { card_filters: {} } })).toBe(0);
+    expect(hiddenStakeholderPresetRoles(null)).toBe(0);
+  });
+});
+
 describe("portalFiltersBody", () => {
   const base = { cardFilters: EMPTY_CARD_FILTERS, subtypes: [], tagIds: [], approvalStatuses: [] };
+
+  it("sends no stakeholder preset when the server withheld it", () => {
+    const cardFilters = { ...EMPTY_CARD_FILTERS, subtypeFilters: ["a"] };
+    const body = portalFiltersBody({ ...base, view: "cards", cardFilters, withholdStakeholders: true });
+    const sent = (body as { card_filters: Record<string, unknown> }).card_filters;
+    expect(sent.subtypeFilters).toEqual(["a"]);
+    expect(Object.prototype.hasOwnProperty.call(sent, "stakeholderFilters")).toBe(false);
+    expect(portalFiltersBody({ ...base, view: "cards", withholdStakeholders: true })).toBeNull();
+    const own = portalFiltersBody({ ...base, view: "cards", cardFilters });
+    expect((own as { card_filters: Record<string, unknown> }).card_filters.stakeholderFilters).toEqual({});
+  });
   /** The preset as stored: the dialog's added rows are editing state, never sent. */
   const stored = (v: CardFilterValue) => {
     const out: Partial<CardFilterValue> = { ...v };
     delete out.filterFields;
     return out;
   };
+
+  it("sends a stakeholder-only preset, counted raw: no roles need to have loaded", () => {
+    // No kindByKey and no stakeholder roles: the dialog could not load its
+    // options, yet the stored preset must survive the save.
+    const cardFilters = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { sponsor: ["u1", "__empty__"] } };
+    expect(portalFiltersBody({ ...base, view: "cards", cardFilters })).toEqual({
+      card_filters: { ...stored(EMPTY_CARD_FILTERS), stakeholderFilters: { sponsor: ["u1", "__empty__"] } },
+    });
+  });
+
+  it("sends the stakeholder picks sanitised, beside the other filters", () => {
+    const cardFilters = {
+      ...EMPTY_CARD_FILTERS,
+      tagFilterIds: ["t1"],
+      stakeholderFilters: { sponsor: ["u1"], owner: [] },
+    };
+    expect(portalFiltersBody({ ...base, view: "cards", cardFilters })).toEqual({
+      card_filters: { ...stored(EMPTY_CARD_FILTERS), tagFilterIds: ["t1"], stakeholderFilters: { sponsor: ["u1"] } },
+    });
+  });
+
+  it("a role left with no pick is no preset", () => {
+    const cardFilters = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { sponsor: [] } };
+    expect(portalFiltersBody({ ...base, view: "cards", cardFilters })).toBeNull();
+  });
+
+  it("a board never sends stakeholder picks", () => {
+    const cardFilters = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { sponsor: ["u1"] } };
+    expect(portalFiltersBody({ ...base, view: "ppm_portfolio", cardFilters })).toBeNull();
+  });
 
   it("is null when nothing narrows the portal", () => {
     expect(portalFiltersBody({ ...base, view: "cards" })).toBeNull();
@@ -269,7 +328,24 @@ describe("visitor filter defaults (twin of default_shown_filters)", () => {
       "field:quietSelect",
       "field:quietText",
       "rel:r1",
+      // Stakeholders are shown by default: eligible, last, never a default.
+      "subscribers",
     ]);
+  });
+
+  it("offers the stakeholders only while shown, and never by default (twin of publishable_filters)", () => {
+    expect(defaultVisitorFilters(INPUT)).not.toContain("subscribers");
+    const hidden: VisitorFilterInput = { ...INPUT, toggles: { ...INPUT.toggles, subscribers: { card: false, detail: false } } };
+    expect(eligibleVisitorFilters(hidden)).not.toContain("subscribers");
+    const tileOnly: VisitorFilterInput = { ...INPUT, toggles: { ...INPUT.toggles, subscribers: { card: true, detail: false } } };
+    expect(eligibleVisitorFilters(tileOnly).at(-1)).toBe("subscribers");
+  });
+
+  it("ticks the stakeholders filter into a stored list, which differs from the default", () => {
+    const picked = toggleVisitorFilters(null, INPUT, ["subscribers"], true);
+    expect(picked).toEqual([...defaultVisitorFilters(INPUT), "subscribers"]);
+    expect(visitorFiltersBody(picked, INPUT)).toEqual(picked);
+    expect(visitorFiltersBody(null, INPUT)).toBeUndefined();
   });
 
   it("leaves out what is hidden, the subtype without subtypes and the tags when hidden", () => {

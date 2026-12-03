@@ -556,3 +556,67 @@ describe("LifecycleReport sorting (#1305)", () => {
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Phase Out");
   });
 });
+
+describe("LifecycleReport stakeholder filter (#1481)", () => {
+  const holders: Record<string, Record<string, string[]>> = {
+    dispatch: { sponsor: ["anna"] },
+    concur: { sponsor: ["ben"] },
+    ledger: { sponsor: ["anna", "ben"] },
+  };
+  const WITH_STAKEHOLDERS = {
+    ...ROADMAP,
+    items: ROADMAP.items.map((item) => ({ ...item, stakeholders: holders[item.id] ?? {} })),
+    stakeholder_roles: [{ key: "sponsor", label: "Executive Sponsor", translations: {} }],
+    stakeholder_people: [
+      { id: "anna", display_name: "Anna" },
+      { id: "ben", display_name: "Ben" },
+    ],
+  };
+
+  const serve = (payload: unknown) =>
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path.startsWith("/reports/roadmap?type=Application")) return payload;
+      if (path.startsWith("/reports/roadmap")) return ALL_TYPES_ROADMAP;
+      return { items: [], total: 0 };
+    });
+
+  it("restores a saved stakeholder filter and narrows to the cards it names", async () => {
+    serve(WITH_STAKEHOLDERS);
+    config = { cardTypeKey: "Application", view: "table", stakeholderFilters: { sponsor: ["anna"] } };
+    renderReport();
+    await waitFor(() => expect(tableRows()).toEqual(["Dispatch", "Ledger"]));
+    expect(screen.getByText("2 of 4 cards")).toBeInTheDocument();
+    expect(screen.getByText("Stakeholders")).toBeInTheDocument();
+    expect(printParams()).toContain("Executive Sponsor: Anna");
+  });
+
+  it("offers the people who hold the role on the report's cards", async () => {
+    serve(WITH_STAKEHOLDERS);
+    config = { cardTypeKey: "Application", view: "table" };
+    renderReport();
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Executive Sponsor" }));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "(empty)",
+      "Anna",
+      "Ben",
+    ]);
+  });
+
+  it("matches (empty) to the cards where nobody holds the role", async () => {
+    serve(WITH_STAKEHOLDERS);
+    config = { cardTypeKey: "Application", view: "table", stakeholderFilters: { sponsor: ["__empty__"] } };
+    renderReport();
+    await waitFor(() => expect(tableRows()).toEqual(["Router"]));
+  });
+
+  it("neither narrows nor counts a saved stakeholder filter without the payload's roles", async () => {
+    config = { cardTypeKey: "Application", view: "table", stakeholderFilters: { sponsor: ["anna"] } };
+    renderReport();
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+    expect(screen.queryByText(/of 4 cards/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Stakeholders")).not.toBeInTheDocument();
+    expect(printParams()).not.toContain("Anna");
+  });
+});

@@ -1071,6 +1071,8 @@ class TestRoadmap:
             "relation_types",
             "groupable_types",
             "tag_groups",
+            "stakeholder_roles",
+            "stakeholder_people",
         }
         assert [i["name"] for i in data["items"]] == ["Dispatch"]
         item = data["items"][0]

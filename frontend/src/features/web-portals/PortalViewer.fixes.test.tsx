@@ -517,3 +517,129 @@ describe("PortalViewer relation filter options", () => {
     }
   });
 });
+
+describe("PortalViewer stakeholder filter (#1481)", () => {
+  const ROLES = [
+    { key: "owner", label: "Business Owner", translations: {} },
+    { key: "lead", label: "Lead", translations: {} },
+  ];
+  const ticked = (extra: Partial<PublicPortal> = {}) =>
+    portal({
+      visitor_filters: { shown: ["subscribers"], allowed: ["subscribers"], can_add: false },
+      stakeholder_roles: ROLES,
+      stakeholder_options: { owner: ["Anna", "Ben"] },
+      ...extra,
+    });
+
+  it("offers one filter per role with names and sends the picks by name", async () => {
+    serve(SLUG, { portal: ticked() });
+    const user = userEvent.setup();
+    renderPortal();
+    await screen.findByText("Customer Management");
+    await user.click(screen.getByRole("button", { name: "tune" }));
+    const owner = await screen.findByRole("combobox", { name: "Business Owner" });
+    // A role nobody holds on the published cards has no filter (read once the
+    // open panel has rendered its other role).
+    expect(screen.queryByRole("combobox", { name: "Lead" })).toBeNull();
+    await user.click(owner);
+    await user.click(await screen.findByRole("option", { name: "Anna" }));
+    await waitFor(() => {
+      const last = paths().filter((p) => p.includes("/cards?")).at(-1)!;
+      const filters = new URLSearchParams(last.split("?")[1]).get("filters");
+      expect(JSON.parse(filters!)).toEqual({ stakeholderNames: { owner: ["Anna"] } });
+    });
+    // The filter shows the pick as selected, and the other name as not.
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Anna" })).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(screen.getByRole("option", { name: "Ben" })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("gives each role's filter its own identity", async () => {
+    const errors = vi.spyOn(console, "error");
+    serve(SLUG, {
+      portal: ticked({ stakeholder_options: { owner: ["Anna"], lead: ["Ben"] } }),
+    });
+    const user = userEvent.setup();
+    renderPortal();
+    await screen.findByText("Customer Management");
+    await user.click(screen.getByRole("button", { name: "tune" }));
+    expect(await screen.findByRole("combobox", { name: "Business Owner" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Lead" })).toBeInTheDocument();
+    // Two role filters side by side never share a React key.
+    expect(errors.mock.calls.some((c) => String(c[0]).includes("same key"))).toBe(false);
+    errors.mockRestore();
+  });
+
+  it("offers no stakeholder filter unless the admin ticked it", async () => {
+    serve(SLUG, {
+      portal: ticked({
+        visitor_filters: { shown: ["subtype"], allowed: ["subtype", "subscribers"], can_add: true },
+        type_info: {
+          key: "BusinessCapability",
+          label: "Business Capability",
+          icon: "account_tree",
+          color: "#003399",
+          subtypes: [{ key: "core", label: "Core" }],
+          fields_schema: [],
+        },
+      } as Partial<PublicPortal>),
+    });
+    const user = userEvent.setup();
+    renderPortal();
+    await screen.findByText("Customer Management");
+    await user.click(screen.getByRole("button", { name: "tune" }));
+    // The open panel has rendered the filter the admin did tick.
+    expect(await screen.findByRole("combobox", { name: "Subtype" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Business Owner" })).toBeNull();
+  });
+
+  it("reads a role keyed like an Object.prototype member as an own key only", async () => {
+    serve(SLUG, {
+      portal: ticked({
+        stakeholder_roles: [{ key: "constructor", label: "Builder", translations: {} }],
+        stakeholder_options: { constructor: ["Anna"] },
+      }),
+      cards: {
+        items: [card({ stakeholders: [{ role: "toString", display_name: "Ben" }] } as Partial<PortalCard>)],
+        total: 1,
+      },
+    });
+    const user = userEvent.setup();
+    renderPortal();
+    // An unpublished role keyed `toString` is named by its key, not by a
+    // translation of `Object.prototype.toString`.
+    expect(await screen.findByLabelText("Ben (toString)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "tune" }));
+    const builder = await screen.findByRole("combobox", { name: "Builder" });
+    await user.click(builder);
+    await user.click(await screen.findByRole("option", { name: "Anna" }));
+    await waitFor(() => {
+      const last = paths().filter((p) => p.includes("/cards?")).at(-1)!;
+      const filters = new URLSearchParams(last.split("?")[1]).get("filters");
+      expect(JSON.parse(filters!)).toEqual({ stakeholderNames: { constructor: ["Anna"] } });
+    });
+  });
+
+  it("names a role by the label the portal published, the built-in name otherwise", async () => {
+    serve(SLUG, {
+      portal: ticked(),
+      cards: {
+        items: [
+          card({
+            stakeholders: [
+              { role: "owner", display_name: "Anna" },
+              { role: "observer", display_name: "Ben" },
+              { role: "custom", display_name: "Cleo" },
+            ],
+          } as Partial<PortalCard>),
+        ],
+        total: 1,
+      },
+    });
+    renderPortal();
+    expect(
+      await screen.findByLabelText("Anna (Business Owner), Ben (Observer), Cleo (custom)"),
+    ).toBeInTheDocument();
+  });
+});

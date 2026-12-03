@@ -62,6 +62,8 @@
   "portfolio.fields": "Felter",
   "portfolio.filters.subtype": "Undertype",
   "portfolio.tags": "Tags",
+  "portfolio.stakeholders": "Interessenter",
+  "portfolio.stakeholderNoLongerAssigned": "Ikke længere tildelt",
   "portfolio.attributes": "Egenskaber",
   "portfolio.relatedTypes": "Relaterede typer",
   "portfolio.notSet": "Ikke angivet",

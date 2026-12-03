@@ -974,7 +974,14 @@ class TestPpmFilterData:
         resp = await client.get(self.URL, headers=auth_headers(ppm_env["admin"]))
         assert resp.status_code == 200
         body = resp.json()
-        assert set(body) == {"items", "relation_types", "groupable_types", "tag_groups"}
+        assert set(body) == {
+            "items",
+            "relation_types",
+            "groupable_types",
+            "tag_groups",
+            "stakeholder_roles",
+            "stakeholder_people",
+        }
 
         [item] = body["items"]
         assert item == {
@@ -993,6 +1000,7 @@ class TestPpmFilterData:
                 }
             ],
             "tag_ids": [str(tag.id)],
+            "stakeholders": {},
         }
         assert [rt["key"] for rt in body["relation_types"]] == ["relInitToOrg"]
         assert body["relation_types"][0]["other_type_key"] == "Organization"

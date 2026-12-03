@@ -7,6 +7,7 @@ import type { TagGroupDef } from "@/features/reports/portfolioHelpers";
 import { appliedConditions, filterKindOf } from "@/lib/fieldFilters";
 import type { FilterKind } from "@/lib/fieldFilters";
 import { isFacetField, type FacetFieldLike } from "@/lib/fieldFacets";
+import { hasStakeholderPicks, sanitizeStakeholderFilters } from "@/lib/stakeholderFilters";
 import type { PortalView } from "@/types";
 
 /**
@@ -29,6 +30,11 @@ export function portalCardFilters(filters: Record<string, unknown> | null | unde
  * are editing state and are never sent. The text / number / date conditions
  * go in canonical shape, and only those on a field of the dialog's catalog
  * (`kindByKey`, built without cost fields): a portal never filters on costs.
+ * A stakeholder pick counts RAW (`hasStakeholderPicks`), whatever roles the
+ * dialog could load, so a stakeholder-only preset survives a save even when
+ * the options failed to load. With `withholdStakeholders` (the server did not
+ * show this caller the stored preset: `hiddenStakeholderPresetRoles`) no
+ * stakeholder preset is sent at all, and the server keeps the stored one.
  */
 export function portalFiltersBody(input: {
   view: PortalView;
@@ -38,16 +44,25 @@ export function portalFiltersBody(input: {
   approvalStatuses: string[];
   /** The dialog's catalog kinds (`catalogKinds`); absent, no condition is sent. */
   kindByKey?: ReadonlyMap<string, FilterKind>;
+  /** Send no stakeholder preset: the server withheld it from this caller. */
+  withholdStakeholders?: boolean;
 }): Record<string, unknown> | null {
-  const { view, cardFilters, subtypes, tagIds, approvalStatuses, kindByKey } = input;
+  const { view, cardFilters, subtypes, tagIds, approvalStatuses, kindByKey, withholdStakeholders } =
+    input;
   const out: Record<string, unknown> = {};
   if (view === "cards") {
-    if (countActiveFilters(cardFilters, kindByKey) > 0 || cardFilters.includeDescendants) {
+    const stakeholderFilters = sanitizeStakeholderFilters(cardFilters.stakeholderFilters);
+    if (
+      countActiveFilters(cardFilters, kindByKey) > 0 ||
+      cardFilters.includeDescendants ||
+      hasStakeholderPicks(stakeholderFilters)
+    ) {
       const attrConditions = Object.fromEntries(
         appliedConditions(cardFilters.attrConditions, kindByKey).map((c) => [c.key, c.condition]),
       );
-      const preset: Partial<CardFilterValue> = { ...cardFilters, attrConditions };
+      const preset: Partial<CardFilterValue> = { ...cardFilters, attrConditions, stakeholderFilters };
       delete preset.filterFields;
+      if (withholdStakeholders) delete preset.stakeholderFilters;
       out.card_filters = preset;
     }
   } else {
@@ -56,6 +71,23 @@ export function portalFiltersBody(input: {
   }
   if (approvalStatuses.length > 0) out.approval_statuses = approvalStatuses;
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * How many roles a stored stakeholder preset names that the server did NOT
+ * return to this caller (who may not see who is assigned to the portal's
+ * card type): the portal counts them (`stakeholder_preset_roles`) but its
+ * `card_filters` carry no `stakeholderFilters`. 0 when there is no preset, or
+ * when the caller was shown it.
+ */
+export function hiddenStakeholderPresetRoles(
+  portal: { filters?: Record<string, unknown> | null; stakeholder_preset_roles?: number } | null | undefined,
+): number {
+  const cf = portal?.filters?.card_filters;
+  // `hasOwnProperty` reads a primitive as having no such key, so only a
+  // missing (null / undefined) `card_filters` needs a guard.
+  const shown = !!cf && Object.prototype.hasOwnProperty.call(cf, "stakeholderFilters");
+  return shown ? 0 : Math.max(portal?.stakeholder_preset_roles ?? 0, 0);
 }
 
 /**
@@ -84,7 +116,13 @@ export function legacyTagsSpanGroups(
 export type PortalToggles = Record<string, { card: boolean; detail: boolean } | undefined>;
 
 /**
- * Does the portal show `key` (`tags`, `field:<key>`, `rel:<key>`) on the
+ * The Stakeholders visitor filter's key: the Stakeholders row's toggle key.
+ * Offered only while the portal shows stakeholders, and never by default.
+ */
+export const STAKEHOLDER_VISITOR_FILTER = "subscribers";
+
+/**
+ * Does the portal show `key` (`tags`, `subscribers`, `field:<key>`, `rel:<key>`) on the
  * tile or in the detail panel? The admin's toggle when there is one; else a
  * field or built-in property is shown (its detail default is on) and a
  * relation type is not (it has no default).
@@ -127,6 +165,7 @@ function schemaFields(input: VisitorFilterInput): { field: FacetFieldLike; hidde
 function visitorFilterKeys(
   input: VisitorFilterInput,
   keepField: (field: FacetFieldLike, hidden: boolean) => boolean,
+  withStakeholders: boolean,
 ): string[] {
   const shown = (key: string) => shownOnPortal(input.toggles, key);
   return [
@@ -136,17 +175,20 @@ function visitorFilterKeys(
       .filter(({ field, hidden }) => shown(`field:${field.key}`) && keepField(field, hidden))
       .map(({ field }) => `field:${field.key}`),
     ...input.relationKeys.filter((k) => shown(`rel:${k}`)).map((k) => `rel:${k}`),
+    ...(withStakeholders && shown(STAKEHOLDER_VISITOR_FILTER) ? [STAKEHOLDER_VISITOR_FILTER] : []),
   ];
 }
 
 /**
  * The filters a visitor may be offered: the subtype (when the type has
  * subtypes) and every tags / field / relation row shown on the tile or in
- * the detail panel whose field can be a filter (`canBeVisitorFilter`). A row
- * outside it carries a disabled checkbox: a filter needs the property shown.
+ * the detail panel whose field can be a filter (`canBeVisitorFilter`), then
+ * the stakeholders while shown. A row outside it carries a disabled
+ * checkbox: a filter needs the property shown. The twin of
+ * `publishable_filters` in `backend/app/services/portal_visibility.py`.
  */
 export function eligibleVisitorFilters(input: VisitorFilterInput): string[] {
-  return visitorFilterKeys(input, (field) => canBeVisitorFilter(field));
+  return visitorFilterKeys(input, (field) => canBeVisitorFilter(field), true);
 }
 
 /**
@@ -154,6 +196,7 @@ export function eligibleVisitorFilters(input: VisitorFilterInput): string[] {
  * portal had before the choice existed: the subtype, the tags while shown,
  * each shown single / multiple select with options (never a boolean), each
  * shown relation type, minus the fields of a section hidden from filters.
+ * Never the stakeholders: an admin ticks that one.
  *
  * The twin of `default_shown_filters` in
  * `backend/app/services/portal_visibility.py`, which the server falls back
@@ -163,6 +206,7 @@ export function defaultVisitorFilters(input: VisitorFilterInput): string[] {
   return visitorFilterKeys(
     input,
     (field, hidden) => field.type !== "boolean" && isFacetField(field) && !hidden,
+    false,
   );
 }
 

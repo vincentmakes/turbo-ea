@@ -1381,3 +1381,63 @@ def test_every_item_produced_is_a_known_kind_with_flat_values():
         assert entry["kind"] in AUDIT_ITEM_KINDS
         for key, value in entry.items():
             assert ac._is_flat(value), (key, value)
+
+
+def test_portal_filter_items_log_the_stakeholder_preset():
+    """``Role label: Display name``; "(empty)" is the dash; a role key that
+    equals a field key still reads the ROLE label (maps of their own); a user
+    who no longer exists falls back to the stored value."""
+    old = {"card_filters": {"stakeholderFilters": {"owner": ["u1"]}}}
+    new = {
+        "card_filters": {
+            "stakeholderFilters": {"owner": ["u1", "__empty__"], "code": ["gone-user"]}
+        }
+    }
+    items = portal_filter_items(
+        old,
+        new,
+        facet_labels={"code": "Code field", "owner": "Owner field"},
+        stakeholder_role_labels={"owner": "Business Owner", "code": "Code Reviewer"},
+        user_labels={"u1": "Anna"},
+    )
+    assert items == [
+        {
+            "kind": "portal_filter.changed",
+            "filter": "stakeholders",
+            "old": ["Business Owner: Anna"],
+            # Sorted by (role key, value), as the other pick rows.
+            "new": ["Code Reviewer: gone-user", "Business Owner: —", "Business Owner: Anna"],
+        }
+    ]
+    assert portal_filter_items(new, copy.deepcopy(new)) == []
+    # Unlabelled: the keys, as everywhere else.
+    assert portal_filter_items(None, old) == [
+        {"kind": "portal_filter.changed", "filter": "stakeholders", "old": [], "new": ["owner: u1"]}
+    ]
+    # A legacy preset has no stakeholders: moving to card filters without
+    # any is not a change.
+    assert portal_filter_items({"subtypes": []}, {"card_filters": {}}) == []
+
+
+def test_portal_filter_items_label_each_side_with_its_own_roles():
+    """A card type change: the old side's role reads the old type's label,
+    the new side's the new type's, even when both types use the same key."""
+    old = {"card_filters": {"stakeholderFilters": {"owner": ["u1"]}}}
+    new = {"card_filters": {"stakeholderFilters": {"owner": ["u1"], "lead": ["u1"]}}}
+    items = portal_filter_items(
+        old,
+        new,
+        stakeholder_role_labels={"owner": "Business Owner"},
+        new_stakeholder_role_labels={"owner": "Server Owner", "lead": "Tech Lead"},
+        user_labels={"u1": "Anna"},
+    )
+    assert items[0]["old"] == ["Business Owner: Anna"]
+    assert items[0]["new"] == ["Tech Lead: Anna", "Server Owner: Anna"]
+    # An empty new-side map is used as given, not replaced by the old one.
+    [item] = portal_filter_items(
+        old,
+        new,
+        stakeholder_role_labels={"owner": "Business Owner"},
+        new_stakeholder_role_labels={},
+    )
+    assert item["new"] == ["lead: u1", "owner: u1"]

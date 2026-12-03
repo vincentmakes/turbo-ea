@@ -8,6 +8,7 @@ PostgreSQL test database; the pure helpers at the bottom need none.
 
 from __future__ import annotations
 
+import json
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
@@ -33,8 +34,10 @@ from tests.conftest import (
     create_card_type,
     create_relation,
     create_relation_type,
+    create_stakeholder_role_def,
     create_tag,
     create_tag_group,
+    create_user,
 )
 
 FIELDS = [
@@ -637,7 +640,85 @@ class TestNormalise:
             "relSubtypeFilters": {"r::f": ["x"]},
             "tagFilterIds": [],
             "includeDescendants": False,
+            "stakeholderFilters": {},
         }
+
+    def test_keeps_stakeholder_picks_and_fails_closed_on_malformed_ones(self):
+        """A role whose value it cannot read is kept as an unusable pick
+        (matching nobody), never dropped: dropping it would publish more. A
+        key that is not a string is no role; the roles after it are still
+        read."""
+        unusable = pcf.UNUSABLE_PICK
+        raw = {
+            "stakeholderFilters": {
+                5: ["u3"],
+                "owner": ["u1", EMPTY_KEY, 3],
+                "sponsor": [],
+                "bad": "u2",
+                "ints": [123],
+                "nulls": [None],
+                "none": None,
+            }
+        }
+        assert normalise_card_filters(raw)["stakeholderFilters"] == {
+            "owner": ["u1", EMPTY_KEY],
+            "bad": [unusable],
+            "ints": [unusable],
+            "nulls": [unusable],
+            "none": [unusable],
+        }
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("x", {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (["owner"], {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (5, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            ("", {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            ([], {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (None, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (0, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            (False, {pcf.UNUSABLE_PICK: [pcf.UNUSABLE_PICK]}),
+            ({}, {}),
+            ({"owner": []}, {}),
+        ],
+    )
+    def test_a_stakeholder_preset_that_is_not_an_object(self, raw, expected):
+        assert normalise_card_filters({"stakeholderFilters": raw})["stakeholderFilters"] == expected
+
+    def test_an_absent_or_empty_stakeholder_preset_is_no_preset(self):
+        assert normalise_card_filters({})["stakeholderFilters"] == {}
+        assert normalise_card_filters({"stakeholderFilters": {}})["stakeholderFilters"] == {}
+
+    def test_the_other_rows_still_drop_what_is_malformed(self):
+        """Only the stakeholder row fails closed; ``attrFilters`` and the
+        relation rows normalise as before."""
+        raw = {"attrFilters": {"k": [1], "j": "v"}, "relationFilters": {"T": [None]}}
+        out = normalise_card_filters(raw)
+        assert out["attrFilters"] == {}
+        assert out["relationFilters"] == {}
+
+    def test_canonicalises_stakeholder_user_ids(self):
+        """A UUID in any case or format is stored canonical, each once; the
+        sentinel and a value that is not a UUID are kept as they are."""
+        uid = uuid.uuid4()
+        raw = {
+            "stakeholderFilters": {
+                "owner": [str(uid).upper(), uid.hex, str(uid), EMPTY_KEY, "Not-A-Uuid"],
+            }
+        }
+        assert normalise_card_filters(raw)["stakeholderFilters"] == {
+            "owner": [str(uid), EMPTY_KEY, "Not-A-Uuid"]
+        }
+
+    @pytest.mark.parametrize("value", ["x", {"owner": "u1"}, {"": []}, {"owner": [1]}])
+    def test_a_malformed_written_preset_is_refused_with_its_shape(self, value):
+        """The message a caller gets back (422) names the shape expected."""
+        assert pcf.stakeholder_preset_error(value) == (
+            "card_filters.stakeholderFilters must be an object of role keys, "
+            "each with a list of user ids"
+        )
+        assert pcf.stakeholder_preset_error({"owner": ["u1"], "sponsor": []}) is None
 
     def test_include_descendants_must_be_true_itself(self):
         assert normalise_card_filters({"includeDescendants": True})["includeDescendants"] is True
@@ -665,6 +746,8 @@ class TestActive:
             ("relationFilters", {"T": ["id"]}),
             ("relSubtypeFilters", {"r::f": ["v"]}),
             ("tagFilterIds", ["t"]),
+            # A preset holding only a stakeholder pick narrows the page.
+            ("stakeholderFilters", {"owner": ["u"]}),
         ],
     )
     def test_any_pick_is_active(self, key, picked):
@@ -800,6 +883,7 @@ EMPTY_VISITOR = {
     "relationFilters": {},
     "tagFilterIds": [],
     "anyTagIds": [],
+    "stakeholderNames": {},
 }
 
 #: Every filter of the ``land`` landscape a visitor might use.
@@ -835,6 +919,7 @@ class TestNormaliseVisitorFilters:
             "relationFilters": {"orgOwnsApp": ["x"]},
             "tagFilterIds": ["t"],
             "anyTagIds": [],
+            "stakeholderNames": {},
         }
 
     def test_an_object_is_read_as_is(self):
@@ -893,6 +978,7 @@ class TestRestrictVisitorFilters:
             "relationFilters": {"orgOwnsApp": ["id"]},
             "tagFilterIds": ["t"],
             "anyTagIds": ["t2"],
+            "stakeholderNames": {},
         }
 
     def test_nothing_allowed_keeps_nothing(self):
@@ -943,6 +1029,7 @@ class TestLegacyVisitorFilters:
             "relationFilters": {"orgOwnsApp": [str(card)], "orgUsesApp": [str(other)]},
             "tagFilterIds": [],
             "anyTagIds": [str(tag)],
+            "stakeholderNames": {},
         }
 
     def test_malformed_input_is_ignored(self):
@@ -1016,6 +1103,7 @@ class TestHasVisitorFilters:
             ("relationFilters", {"r": ["id"]}),
             ("tagFilterIds", ["t"]),
             ("anyTagIds", ["t"]),
+            ("stakeholderNames", {"owner": ["Anna"]}),
         ],
     )
     def test_any_pick(self, key, picked):
@@ -1131,3 +1219,228 @@ class TestPublicVisitorConditions:
             allowed=["field:code"],
         )
         assert names == ALL
+
+
+# ---------------------------------------------------------------------------
+# Stakeholders (#1481): the admin preset by user id, a visitor by display name
+# ---------------------------------------------------------------------------
+#
+# Mirrors ``frontend/src/lib/stakeholderFilters.test.ts``: OR within a role,
+# AND across roles, "(empty)" = nobody holds the role.
+
+
+@pytest.fixture
+async def holders(db, land):
+    """On ``land``: three Application roles (``retired`` archived), four people
+    — two of them both called "Anna" — and who holds what:
+
+    Alpha: owner anna, sponsor ben · Beta: owner ben · Gamma: sponsor anna ·
+    Delta: owner anna2 ("Anna"), retired ben · Epsilon: nobody."""
+    from app.models.stakeholder import Stakeholder
+
+    await create_stakeholder_role_def(db, key="owner", label="Owner", sort_order=0)
+    await create_stakeholder_role_def(db, key="sponsor", label="Sponsor", sort_order=1)
+    await create_stakeholder_role_def(
+        db, key="retired", label="Retired", sort_order=2, is_archived=True
+    )
+    anna = await create_user(db, email="anna@test.com", display_name="Anna")
+    anna2 = await create_user(db, email="anna2@test.com", display_name="Anna")
+    ben = await create_user(db, email="ben@test.com", display_name="Ben")
+    for card, role, user in (
+        (land.alpha, "owner", anna),
+        (land.alpha, "sponsor", ben),
+        (land.beta, "owner", ben),
+        (land.gamma, "sponsor", anna),
+        (land.delta, "owner", anna2),
+        (land.delta, "retired", ben),
+    ):
+        db.add(Stakeholder(card_id=card.id, role=role, user_id=user.id))
+    await db.flush()
+    return SimpleNamespace(anna=str(anna.id), anna2=str(anna2.id), ben=str(ben.id))
+
+
+def _sh(picks: dict) -> dict:
+    return _cf(stakeholderFilters=picks)
+
+
+class TestStakeholderPreset:
+    async def test_a_holder_matches(self, db, holders):
+        assert await _names(db, _sh({"owner": [holders.anna]})) == {"Alpha"}
+
+    async def test_any_picked_holder_matches(self, db, holders):
+        picks = {"owner": [holders.anna, holders.ben]}
+        assert await _names(db, _sh(picks)) == {"Alpha", "Beta"}
+
+    async def test_another_roles_holder_does_not_match(self, db, holders):
+        """Ben is Alpha's sponsor, not its owner."""
+        assert await _names(db, _sh({"owner": [holders.ben]})) == {"Beta"}
+
+    async def test_the_same_user_in_another_role_does_not_match(self, db, holders):
+        """Anna owns Alpha; as sponsor she is on Gamma alone."""
+        assert await _names(db, _sh({"sponsor": [holders.anna]})) == {"Gamma"}
+
+    async def test_empty_is_nobody_holds_the_role(self, db, holders):
+        assert await _names(db, _sh({"owner": [EMPTY_KEY]})) == {"Gamma", "Epsilon"}
+        assert await _names(db, _sh({"sponsor": [EMPTY_KEY]})) == {"Beta", "Delta", "Epsilon"}
+
+    async def test_empty_mixed_with_a_holder(self, db, holders):
+        picks = {"owner": [EMPTY_KEY, holders.ben]}
+        assert await _names(db, _sh(picks)) == {"Beta", "Gamma", "Epsilon"}
+
+    async def test_roles_are_anded(self, db, holders):
+        picks = {"owner": [holders.anna], "sponsor": [holders.ben]}
+        assert await _names(db, _sh(picks)) == {"Alpha"}
+        picks = {"owner": [holders.anna], "sponsor": [holders.anna]}
+        assert await _names(db, _sh(picks)) == set()
+        picks = {"owner": [EMPTY_KEY], "sponsor": [EMPTY_KEY]}
+        assert await _names(db, _sh(picks)) == {"Epsilon"}
+
+    async def test_a_malformed_id_is_ignored(self, db, holders):
+        assert await _names(db, _sh({"owner": ["nope", holders.anna]})) == {"Alpha"}
+
+    async def test_a_role_with_only_unusable_picks_keeps_no_card(self, db, holders):
+        """Fail closed, as ``matchesStakeholderFilters``: picks that name
+        nobody match no card — never every card."""
+        assert await _names(db, _sh({"owner": ["nope"]})) == set()
+        assert await _names(db, _sh({"owner": ["nope"], "sponsor": [EMPTY_KEY]})) == set()
+
+    async def test_unusable_picks_never_fall_back_to_the_legacy_keys(self, db, holders):
+        """The card filters are active, so the legacy ``subtypes`` are not
+        read — and the unusable pick must not publish every card instead."""
+        filters = {"subtypes": ["micro"], "card_filters": {"stakeholderFilters": {"owner": ["x"]}}}
+        assert await _names(db, filters) == set()
+
+    @pytest.mark.parametrize(
+        "picks",
+        [
+            {"owner": [123]},
+            {"owner": "5f0c6f8e-6a43-4c4f-9e7a-0b6c2a1d9e11"},
+            {"owner": [None]},
+            "owner",
+            0,
+            False,
+            "",
+            [],
+            None,
+        ],
+    )
+    async def test_a_malformed_stored_preset_keeps_no_card(self, db, holders, picks):
+        """A shape the dialog never writes fails closed: no card, never every
+        card — alone, beside a usable role, and beside the legacy keys."""
+        assert await _names(db, {"card_filters": {"stakeholderFilters": picks}}) == set()
+        assert (
+            await _names(db, {"subtypes": ["micro"], "card_filters": {"stakeholderFilters": picks}})
+            == set()
+        )
+        if isinstance(picks, dict):
+            both = {**picks, "sponsor": [EMPTY_KEY]}
+            assert await _names(db, _sh(both)) == set()
+
+    async def test_a_holders_id_stored_bare_keeps_no_card(self, db, holders):
+        """The real id of a holder, stored bare rather than in a list, still
+        matches nobody: an unreadable value is not guessed at."""
+        assert await _names(db, _sh({"owner": holders.anna})) == set()
+
+    async def test_an_id_in_another_spelling_matches(self, db, holders):
+        assert await _names(db, _sh({"owner": [holders.anna.upper()]})) == {"Alpha"}
+
+    async def test_a_role_with_no_active_definition_still_narrows(self, db, holders):
+        """Applied literally: archiving a role must never widen a published
+        page. Ben still holds the archived ``retired`` role on Delta."""
+        assert await _names(db, _sh({"retired": [holders.ben]})) == {"Delta"}
+
+    async def test_a_role_nobody_holds_keeps_no_card(self, db, holders):
+        """Fail closed: a real user id on a role nobody holds matches nothing;
+        "(empty)" on it is every card, as nobody holds it anywhere."""
+        assert await _names(db, _sh({"ghost": [holders.anna]})) == set()
+        assert await _names(db, _sh({"ghost": [EMPTY_KEY]})) == ALL
+
+    async def test_a_deleted_users_id_keeps_no_card(self, db, holders):
+        assert await _names(db, _sh({"owner": [str(uuid.uuid4())]})) == set()
+
+    async def test_anded_with_the_other_card_filters(self, db, holders):
+        value = _cf(subtypeFilters=["micro"], stakeholderFilters={"owner": [holders.ben]})
+        assert await _names(db, value) == {"Beta"}
+
+    def test_conditions_per_role(self):
+        assert pcf.stakeholder_role_conditions({}) == []
+        assert pcf.stakeholder_role_conditions({"owner": []}) == []
+        [only] = pcf.stakeholder_role_conditions({"owner": [], "x": ["nope"]})
+        assert str(only) == "false"
+        assert len(pcf.stakeholder_role_conditions({"a": [EMPTY_KEY], "b": [EMPTY_KEY]})) == 2
+
+
+class TestStakeholderVisitor:
+    async def test_names_match_by_display_name(self, db, holders):
+        """Two people sharing a display name are one pick: accepted."""
+        value = {"stakeholderNames": {"owner": ["Anna"]}}
+        assert await _visitor_names(db, value, allowed=[*ALLOWED, "subscribers"]) == {
+            "Alpha",
+            "Delta",
+        }
+
+    async def test_empty_and_and_across_roles(self, db, holders):
+        allowed = [*ALLOWED, "subscribers"]
+        value = {"stakeholderNames": {"owner": [EMPTY_KEY, "Ben"]}}
+        assert await _visitor_names(db, value, allowed=allowed) == {"Beta", "Gamma", "Epsilon"}
+        value = {"stakeholderNames": {"owner": ["Anna"], "sponsor": ["Ben"]}}
+        assert await _visitor_names(db, value, allowed=allowed) == {"Alpha"}
+
+    async def test_an_unknown_name_matches_nothing(self, db, holders):
+        value = {"stakeholderNames": {"owner": ["Nobody"]}}
+        assert await _visitor_names(db, value, allowed=[*ALLOWED, "subscribers"]) == set()
+
+    async def test_a_role_with_no_active_definition_still_narrows(self, db, holders):
+        value = {"stakeholderNames": {"retired": ["Ben"]}}
+        assert await _visitor_names(db, value, allowed=[*ALLOWED, "subscribers"]) == {"Delta"}
+        value = {"stakeholderNames": {"ghost": ["Ben"]}}
+        assert await _visitor_names(db, value, allowed=[*ALLOWED, "subscribers"]) == set()
+
+    async def test_nothing_applies_without_subscribers_allowed(self, db, holders):
+        assert await _visitor_names(db, {"stakeholderNames": {"owner": ["Anna"]}}) == ALL
+
+    def test_normalise_reads_names(self):
+        raw = '{"stakeholderNames": {"owner": ["Anna", 3, "__empty__"], "x": [], "y": "Ben"}}'
+        assert pcf.normalise_visitor_filters(raw) == {
+            **EMPTY_VISITOR,
+            "stakeholderNames": {"owner": ["Anna", EMPTY_KEY]},
+        }
+
+    def test_a_visitor_never_sends_user_ids(self):
+        """The preset's ``stakeholderFilters`` key is not read from a visitor."""
+        raw = {"stakeholderFilters": {"owner": [str(uuid.uuid4())]}}
+        assert pcf.normalise_visitor_filters(raw) == EMPTY_VISITOR
+
+    def test_restrict_keeps_names_only_with_subscribers(self):
+        value = {**EMPTY_VISITOR, "stakeholderNames": {"owner": ["Anna"]}}
+        assert pcf.restrict_visitor_filters(value, ["subscribers"], TYPES) == value
+        assert pcf.restrict_visitor_filters(value, ALLOWED, TYPES) == EMPTY_VISITOR
+
+    async def test_public_conditions_ignore_a_visitor_sent_preset(self, db, holders):
+        sent = json.dumps({"stakeholderFilters": {"owner": [holders.anna]}})
+        conditions = await pcf.public_visitor_conditions(
+            db,
+            "Application",
+            allowed=[*ALLOWED, "subscribers"],
+            field_types=TYPES,
+            filters=sent,
+            legacy={},
+        )
+        assert conditions == []
+
+    async def test_public_conditions_read_names(self, db, holders):
+        sent = json.dumps({"stakeholderNames": {"sponsor": ["Anna"]}})
+        conditions = await pcf.public_visitor_conditions(
+            db,
+            "Application",
+            allowed=[*ALLOWED, "subscribers"],
+            field_types=TYPES,
+            filters=sent,
+            legacy={},
+        )
+        rows = await db.execute(
+            select(Card.name).where(
+                Card.type == "Application", Card.status == "ACTIVE", *conditions
+            )
+        )
+        assert set(rows.scalars().all()) == {"Gamma"}

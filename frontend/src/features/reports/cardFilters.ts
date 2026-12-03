@@ -17,6 +17,12 @@ import {
 } from "@/lib/fieldFilters";
 import type { AttrCondition, ConditionDescription, FilterKind } from "@/lib/fieldFilters";
 import { expandSides, parseSideKey, sideKey } from "@/lib/relationSort";
+import {
+  appliedStakeholderFilters,
+  countStakeholderPicks,
+  sanitizeStakeholderFilters,
+} from "@/lib/stakeholderFilters";
+import type { StakeholderFilters } from "@/lib/stakeholderFilters";
 import { extractRelSubtypes, relSubtypeComposite } from "./portfolioHelpers";
 import type { FieldDef, FieldOption, RelSubtype, RelTypeDef, TagGroupDef } from "./portfolioHelpers";
 
@@ -46,6 +52,13 @@ export interface CardFilterValue {
    * Display state: never counted, described or matched, kept by Clear all.
    */
   filterFields: string[];
+  /**
+   * "Role X is held by one of these people": user ids by stakeholder role key
+   * (`lib/stakeholderFilters.ts`). Applied, counted and described only for a
+   * role the payload carried (`stakeholder_roles`), so a saved filter never
+   * narrows out of sight for a reader who may not see who is assigned.
+   */
+  stakeholderFilters: StakeholderFilters;
 }
 
 export const EMPTY_CARD_FILTERS: CardFilterValue = {
@@ -57,6 +70,7 @@ export const EMPTY_CARD_FILTERS: CardFilterValue = {
   tagFilterIds: [],
   includeDescendants: false,
   filterFields: [],
+  stakeholderFilters: {},
 };
 
 /**
@@ -183,11 +197,14 @@ export function expandRelationFilters(
  * How many values the section has selected, for its header chip: each pick,
  * plus one per condition that applies for this reader. `kindByKey` is the
  * reader's catalog (`catalogKinds`); without it no condition counts, as none
- * applies. The print header (`describeActiveFilters`) reads the same rule.
+ * applies. `stakeholderRoles` is the payload's stakeholder role keys
+ * (`stakeholderRoleKeys`); without it no stakeholder pick counts. The print
+ * header (`describeActiveFilters`) reads the same rule.
  */
 export function countActiveFilters(
   v: CardFilterValue,
   kindByKey?: ReadonlyMap<string, FilterKind>,
+  stakeholderRoles?: ReadonlySet<string>,
 ): number {
   const flat = (r: Record<string, string[]>) => Object.values(r).flat().length;
   return (
@@ -196,7 +213,8 @@ export function countActiveFilters(
     flat(v.relationFilters) +
     flat(v.relSubtypeFilters) +
     v.subtypeFilters.length +
-    v.tagFilterIds.length
+    v.tagFilterIds.length +
+    countStakeholderPicks(v.stakeholderFilters, stakeholderRoles)
   );
 }
 
@@ -205,8 +223,9 @@ export function hasActiveFilters(
   v: CardFilterValue,
   search: string,
   kindByKey?: ReadonlyMap<string, FilterKind>,
+  stakeholderRoles?: ReadonlySet<string>,
 ): boolean {
-  return countActiveFilters(v, kindByKey) > 0 || search.length > 0;
+  return countActiveFilters(v, kindByKey, stakeholderRoles) > 0 || search.length > 0;
 }
 
 /**
@@ -273,6 +292,7 @@ export function readCardFilters(cfg: Record<string, unknown>): CardFilterValue {
     includeDescendants: cfg.includeDescendants === true,
     filterFields: restoreFilterFields(cfg.filterFields),
     attrConditions: restoreAttrConditions(cfg.attrConditions),
+    stakeholderFilters: sanitizeStakeholderFilters(cfg.stakeholderFilters),
   };
 }
 
@@ -322,6 +342,9 @@ export function conditionText(d: ConditionDescription, labels: ConditionLabels):
   return d.op === "atLeast" ? labels.atLeast(d.value) : labels.atMost(d.value);
 }
 
+/** A Stakeholders facet as `describeActiveFilters` names its picks. */
+type StakeholderDescribeFacet = { roleKey: string; label: string; options: { key: string; label: string }[] };
+
 /**
  * One `{label, value}` line per active filter, values named by their labels,
  * for the header a print or export carries — so a reader of the exported deck
@@ -341,6 +364,12 @@ export function describeActiveFilters(input: {
    * `kindByKey`. Absent, no condition applies and none is described.
    */
   conditions?: DescribeConditions;
+  /**
+   * The Stakeholders facets, role labels resolved (`useStakeholderFilterFacets`):
+   * one per role the payload carried. A pick is described only for a role
+   * listed here, exactly as `countActiveFilters` counts it. Absent, none is.
+   */
+  stakeholderFacets?: StakeholderDescribeFacet[];
 }): { label: string; value: string }[] {
   const { value, relationOptions, tagGroups, subtypeOptions, fields, relSubtypes, labels } = input;
   const named = (keys: string[], options: { key: string; label: string }[]) =>
@@ -375,6 +404,13 @@ export function describeActiveFilters(input: {
   for (const sub of relSubtypes) {
     const picked = value.relSubtypeFilters[sub.composite] ?? [];
     if (picked.length > 0) out.push({ label: sub.comboLabel, value: named(picked, sub.options) });
+  }
+  if (!input.stakeholderFacets) return out;
+  // Every applied role is one of these facets' keys, so the lookup always finds one.
+  const facets = new Map(input.stakeholderFacets.map((f) => [f.roleKey, f]));
+  for (const [role, picked] of appliedStakeholderFilters(value.stakeholderFilters, new Set(facets.keys()))) {
+    const facet = facets.get(role) as StakeholderDescribeFacet;
+    out.push({ label: facet.label, value: named(picked, facet.options) });
   }
   return out;
 }

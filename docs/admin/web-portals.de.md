@@ -161,11 +161,19 @@ Bei einem Portal vom Typ **Kartenliste** schränkt der Abschnitt **Kartenfilter*
 | **Tags** | die einen gewählten Tag tragen: einen beliebigen Tag innerhalb einer Gruppe und je einen aus jeder Gruppe, aus der Sie wählen |
 | **Felder** | mit einem gewählten Subtyp oder einem gewählten Wert in einem der Auswahl- oder Ja/Nein-Felder der Karte Text-, Zahlen- und Datumsfelder lassen sich über **Filter hinzufügen** ergänzen: Ein Textfeld behält die Karten, deren Wert den eingegebenen Text enthält (ohne Beachtung der Groß-/Kleinschreibung), ein Zahlen- oder Prozentfeld die Karten zwischen einem Minimum und einem Maximum, ein Datumsfeld die Karten zwischen zwei Tagen |
 | **Beziehungs-Untertypen** | mit einer Beziehung, deren Attribut (zum Beispiel *Nutzungsart*) einen gewählten Wert hat |
+| **Stakeholder** | bei denen eine der gewählten Personen die Rolle innehat – ein Steuerelement pro Stakeholder-Rolle des Kartentyps mit den Personen, die diese Rolle auf seinen Karten innehaben. Auswahlen innerhalb einer Rolle sind Alternativen; Auswahlen in zwei Rollen müssen beide zutreffen. **(leer)** behält die Karten, bei denen niemand die Rolle innehat |
 
 Jedes Auswahl-Steuerelement bietet zusätzlich **(leer)** für Karten ohne Wert, ohne Beziehung oder ohne Subtyp; ein Text-, Zahlen- oder Datumsfilter behält nur Karten mit einem Wert. Ein Portal filtert nie nach Kostenfeldern: Der Dialog bietet sie nicht an, unabhängig von Ihren eigenen Berechtigungen. Besucher sehen ausschließlich die passenden Karten: Die Filter, die sie im Portal wählen, schränken die Liste weiter ein, erweitern sie aber nie, und die Filtereinstellungen selbst werden nie an den Browser des Besuchers gesendet.
 
 !!! note
     Ein Portal, das vor Version 2.178.0 erstellt wurde, behält seine Subtyp- und Tag-Filter unverändert, bis Sie es das nächste Mal speichern. Danach müssen Tags aus zwei verschiedenen Tag-Gruppen beide an einer Karte vorhanden sein, wie im Portfolio-Bericht.
+
+Die Zeile **Stakeholder** wird nur Administratoren angezeigt, die sehen dürfen, wer Karten des Portaltyps zugewiesen ist (**Stakeholder anzeigen**). Ein Administrator ohne diese Berechtigung kann das Portal weiterhin bearbeiten, und ein von jemand anderem gesetzter Stakeholder-Filter bleibt beim Speichern genau so, wie er war; er kann ihn aber weder setzen noch ändern noch entfernen: Das Senden eines Stakeholder-Filters oder das Ändern der Ansicht oder des Kartentyps eines Portals, das einen solchen Filter hat, wird abgelehnt. Er kann das Portal weiterhin zurückziehen oder löschen. Der Dialog weist ihn darauf hin, wenn ein solcher Filter gilt und wie viele Rollen er abdeckt, ohne anzuzeigen, wen er auswählt, und sperrt bei einem solchen Portal den **Portaltyp** und den Kartentyp.
+
+Wählt ein Stakeholder-Filter Personen für eine Rolle aus, die für den Kartentyp nicht mehr aktiv ist, wendet die veröffentlichte Seite ihn weiterhin an. Der Dialog weist oberhalb der Filterzeilen darauf hin und bietet Administratoren mit **Stakeholder anzeigen** die Schaltfläche **Entfernen** an, um diese Auswahlen zu verwerfen; **Alle löschen** lässt sie bestehen.
+
+!!! warning
+    Jeder, der eine Karte sehen kann, kann sich selbst als ihr **Beobachter** eintragen. Ein Filter, der Personen für die Rolle Beobachter auswählt, erlaubt diesen Personen daher, Karten zur veröffentlichten Seite hinzuzufügen, und der Dialog weist darauf hin.
 
 PPM-Portfolio- und Prozessnavigator-Portale behalten ihre eigenen Auswahlfelder für **Subtypen** und **Tags**.
 
@@ -199,6 +207,7 @@ Bei einem **Kartenlisten**-Portal hat die Anzeigetabelle eine dritte Spalte, **B
 - **Subtyp** (eine eigene Zeile, wenn der Kartentyp Subtypen hat), **Tags**, jeder **Beziehungstyp** und jedes filterbare Feld: Auswahl- und Ja/Nein-Felder (Werte wählen, **(leer)** inbegriffen), Textfelder („enthält“), Zahlen- und Prozentfelder (ein Bereich) und Datumsfelder (ein Bereich).
 - **Ein Filter setzt voraus, dass die Eigenschaft angezeigt wird.** Bei einer Zeile, die weder auf der Zusammenfassungskarte noch in den erweiterten Details angezeigt wird, ist das Filter-Kontrollkästchen ausgegraut: Besucher können nie nach etwas filtern, das das Portal nicht veröffentlicht.
 - **Kostenfelder sind in einem Portal nie filterbar** und haben kein Kontrollkästchen.
+- **Stakeholder** (die Zeile in **Allgemein**) bietet Besuchern einen Filter pro Stakeholder-Rolle mit den Namen der Personen, die diese Rolle auf den vom Portal angezeigten Karten innehaben. Er wird nur angeboten, solange das Portal Stakeholder anzeigt, ist nie standardmäßig angehakt, und Besucher können ihn nicht über **Filter hinzufügen** hinzufügen: Solange Sie ihn nicht anhaken, ignoriert das Portal jeden Stakeholder-Filter, der ihm gesendet wird. Besucher filtern nach Anzeigename: Zwei Personen mit demselben Namen sind eine Auswahl. Nur ein Administrator mit **Stakeholder anzeigen** für den Kartentyp des Portals kann ihn anhaken; einer ohne diese Berechtigung kann ihn angehakt lassen oder abhaken, aber auf einem Portal, auf dem er aus ist, nie anhaken und ihn auch nicht angehakt lassen, während er den Kartentyp ändert.
 
 Solange Sie die Spalte nicht ändern, gilt der Standard: der Subtyp, die Tags, jedes angezeigte Auswahlfeld mit Optionen und jeder angezeigte Beziehungstyp – die Filterleiste, die Portale schon immer hatten – abzüglich der Felder eines im Karten-Layout als **Aus Filtern ausgeblendet** markierten Abschnitts. Solange die Spalte beim Standard bleibt, wird nichts gespeichert, sodass ein später zum Kartentyp hinzugefügtes Feld derselben Regel folgt.
 
@@ -217,4 +226,4 @@ https://ihre-turbo-ea-domain/portal/{slug}
 Keine Anmeldung erforderlich. Besucher können die Kartenliste durchsuchen, suchen und Kartendetails ansehen — aber nur die von Ihnen aktivierten Eigenschaften werden angezeigt.
 
 !!! note
-    Portale sind schreibgeschützt. Besucher können keine Karten bearbeiten, kommentieren oder mit ihnen interagieren. Sensible Daten (Stakeholder, Kommentare, Verlauf) werden in Portalen nie offengelegt.
+    Portale sind schreibgeschützt. Besucher können keine Karten bearbeiten, kommentieren oder mit ihnen interagieren. Kommentare und Verlauf werden in Portalen nie offengelegt. Stakeholder werden nur angezeigt, solange die Zeile **Stakeholder** eingeschaltet ist, und dann nur als Rolle und Anzeigename – nie mit der ID oder E-Mail-Adresse eines Benutzers.

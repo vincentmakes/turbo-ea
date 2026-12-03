@@ -39,6 +39,7 @@ const EMPTY_FILTERS: Filters = {
   relations: {},
   tagIds: [],
   mineScope: null,
+  stakeholders: {},
 };
 
 // ---------------------------------------------------------------------------
@@ -78,6 +79,8 @@ const sidebarStub = vi.hoisted(() => ({
   bookmarks: [] as unknown[],
   /** What the stubbed sidebar's `apply-query` button puts in force. */
   query: null as unknown,
+  /** Every `stakeholderRolesState` the stubbed sidebar rendered with, in order. */
+  rolesStates: [] as string[],
 }));
 
 vi.mock("./InventoryFilterSidebar", async () => {
@@ -101,6 +104,7 @@ vi.mock("./InventoryFilterSidebar", async () => {
       typesLocked,
       draftQuery,
       onApplyQuery,
+      stakeholderRolesState,
     }: {
       filters: Record<string, unknown>;
       onFiltersChange: (f: Record<string, unknown>) => void;
@@ -115,7 +119,10 @@ vi.mock("./InventoryFilterSidebar", async () => {
       typesLocked?: boolean;
       draftQuery?: unknown;
       onApplyQuery?: (query: unknown) => void;
-    }) => (
+      stakeholderRolesState?: string;
+    }) => {
+      sidebarStub.rolesStates.push(String(stakeholderRolesState));
+      return (
       <div
         data-testid="filter-sidebar"
         data-external-view-id={externalActiveViewId ?? ""}
@@ -146,6 +153,10 @@ vi.mock("./InventoryFilterSidebar", async () => {
           onClick={() => onFiltersChange({ ...filters, types: ["Application"] })}
         />
         <button
+          data-testid="select-no-type"
+          onClick={() => onFiltersChange({ ...filters, types: [] })}
+        />
+        <button
           data-testid="select-objective"
           onClick={() => onFiltersChange({ ...filters, types: ["Objective"] })}
         />
@@ -158,7 +169,8 @@ vi.mock("./InventoryFilterSidebar", async () => {
           onClick={() => onFiltersChange({ ...filters, eolStatuses: ["__empty__"] })}
         />
       </div>
-    ),
+      );
+    },
   };
 });
 
@@ -1918,12 +1930,27 @@ describe("buildInventoryFacetBindings", () => {
       subtypes: ["software"],
       attributes: { hosting: ["cloud"] },
       relations: { relOrgToApp: ["Acme"] },
+      // Stakeholder roles are per type too.
+      stakeholders: { responsible: ["u1"] },
     });
     bindings.core_type.setValues(["Application"]);
     expect(read().types).toEqual(["Application"]);
     expect(read().subtypes).toEqual([]);
     expect(read().attributes).toEqual({});
     expect(read().relations).toEqual({});
+    expect(read().stakeholders).toEqual({});
+  });
+
+  it("clears the type facet to no type, resetting the dependent facets", () => {
+    const { bindings, read } = harness({
+      types: ["ITComponent"],
+      subtypes: ["software"],
+      stakeholders: { responsible: ["u1"] },
+    });
+    bindings.core_type.setValues([]);
+    expect(read().types).toEqual([]);
+    expect(read().subtypes).toEqual([]);
+    expect(read().stakeholders).toEqual({});
   });
 
   it("leaves state untouched when the type facet is set to what it already holds", () => {
@@ -2759,6 +2786,72 @@ describe("InventoryPage header help", () => {
 
   const tooltip = (id: string) =>
     (col(id) as (ColDefLike & { headerTooltip?: string }) | undefined)?.headerTooltip;
+
+  it("never renders a deep-linked single type's roles as loaded before they were asked for", async () => {
+    // A stakeholder pick in the link: until the roles arrive it must read as
+    // loading, or the sidebar would paint one frame of "not applied".
+    let answer: (roles: unknown) => void = () => {};
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/stakeholder-roles")) return new Promise((r) => (answer = r));
+      if (path.startsWith("/cards")) return Promise.resolve(MOCK_CARDS);
+      return Promise.resolve([]);
+    });
+    sidebarStub.rolesStates = [];
+    renderInventory("/inventory?type=Application&stakeholder_owner=u1");
+    expect(sidebarStub.rolesStates.length).toBeGreaterThan(0);
+    expect(sidebarStub.rolesStates[0]).toBe("loading");
+    expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
+    answer(ROLES);
+    await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+  });
+
+  it("reads a type switched to in-session as loading until its own roles answer", async () => {
+    // Each type's roles answer only when the test says so.
+    const pending = new Map<string, (roles: unknown) => void>();
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/stakeholder-roles")) {
+        const type = new URLSearchParams(path.split("?")[1]).get("type_key")!;
+        return new Promise((r) => pending.set(type, r));
+      }
+      if (path.startsWith("/cards")) return Promise.resolve(MOCK_CARDS);
+      return Promise.resolve([]);
+    });
+    renderInventory("/inventory?type=Application&stakeholder_owner=u1");
+    await waitFor(() => expect(pending.has("Application")).toBe(true));
+    await act(async () => pending.get("Application")!(ROLES));
+    await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+
+    // Application -> IT Component: every render until IT Component answers
+    // reads loading, never the Application answer's "ready".
+    sidebarStub.rolesStates = [];
+    await userEvent.click(screen.getByTestId("select-itcomponent"));
+    await waitFor(() => expect(pending.has("ITComponent")).toBe(true));
+    expect(sidebarStub.rolesStates.length).toBeGreaterThan(0);
+    expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
+
+    await act(async () => pending.get("ITComponent")!([]));
+    await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+
+    // ...and back to Application once IT Component answered: the roles held
+    // are IT Component's, so Application reads loading until it answers.
+    sidebarStub.rolesStates = [];
+    pending.delete("Application");
+    await userEvent.click(screen.getByTestId("select-application"));
+    await waitFor(() => expect(pending.has("Application")).toBe(true));
+    expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
+    await act(async () => pending.get("Application")!(ROLES));
+    await waitFor(() => expect(sidebarStub.rolesStates.at(-1)).toBe("ready"));
+
+    // Application -> no type -> Application: leaving single-type mode drops
+    // the roles, so coming back reads loading until Application answers again.
+    await userEvent.click(screen.getByTestId("select-no-type"));
+    sidebarStub.rolesStates = [];
+    pending.delete("Application");
+    await userEvent.click(screen.getByTestId("select-application"));
+    await waitFor(() => expect(pending.has("Application")).toBe(true));
+    expect(sidebarStub.rolesStates.length).toBeGreaterThan(0);
+    expect(new Set(sidebarStub.rolesStates)).toEqual(new Set(["loading"]));
+  });
 
   it("puts a field's help and a role's description in the column header tooltip", async () => {
     renderInventory();
@@ -3783,6 +3876,8 @@ describe("InventoryPage query builder", () => {
       lifecyclePhases: ["active"],
       approvalStatuses: ["APPROVED"],
       origins: [],
+      // A stakeholder pick is a facet too: Start clears it, Cancel restores it.
+      stakeholders: { responsible: ["u1"] },
     };
     const COLUMN_MODEL = { name: { filterType: "text", type: "contains", filter: "pay" } };
 

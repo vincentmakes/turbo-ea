@@ -22,7 +22,10 @@
  *
  * Carried filters (all as repeated URL params, parsed by InventoryPage):
  * search, subtype filters (`subtype=<key>` per key), attribute filters (`attr_<key>=<v>` per value), relation filters
- * (`rel_<typeKey>=<name>` per name), tag filters (`tag=<id>` per id).
+ * (`rel_<typeKey>=<name>` per name), tag filters (`tag=<id>` per id),
+ * stakeholder filters (`stakeholder_<roleKey>=<userId>` per pick, `__empty__`
+ * for "nobody holds the role"; only the roles that apply — the caller passes
+ * them already narrowed to the report's applicable role set).
  * Relation-subtype filters and the timeline date have no inventory
  * equivalent and are dropped by the caller.
  */
@@ -65,6 +68,9 @@ export interface InventorySliceFilters {
   attributes?: Record<string, string[]>;
   relations?: Record<string, string[]>;
   tagIds?: string[];
+  /** Role key → user ids (or `INVENTORY_EMPTY_VALUE`), only for roles that
+   *  apply to the report's payload. */
+  stakeholders?: Record<string, string[]>;
 }
 
 /**
@@ -124,6 +130,9 @@ export function buildInventorySliceUrl(opts: {
     for (const name of names) params.append(`rel_${typeKey}`, name);
   }
   for (const id of filters?.tagIds ?? []) params.append("tag", id);
+  for (const [roleKey, ids] of Object.entries(filters?.stakeholders ?? {})) {
+    for (const id of ids) params.append(`stakeholder_${roleKey}`, id);
+  }
 
   if (mode.kind === "relation") {
     // Relation mode cannot mirror, so it filters — and with nothing to focus

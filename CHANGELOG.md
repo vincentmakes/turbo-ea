@@ -5,6 +5,21 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.230.0] - 2026-12-03
+
+### Added
+- **Stakeholders filter** in the Portfolio, Flexible Portfolio and Lifecycle reports and on the PPM portfolio board: keep the cards where a stakeholder role is held by one of the people you pick, or by nobody ([#1481](https://github.com/vincentmakes/turbo-ea/discussions/1481)).
+- **Stakeholders in the inventory across card types**: a Stakeholders filter in the inventory's left panel keeps the cards where a role is held by the people you pick (or by nobody), with one card type, several or all of them, and is saved with a view; stakeholder role columns are now offered with several card types or none selected, and the Portfolio report's "View in inventory" link carries its Stakeholders filter. A pick only matches card types that have the role, and a pick that cannot be applied stays listed as not applied ([#1481](https://github.com/vincentmakes/turbo-ea/discussions/1481)).
+- **Stakeholders filter on card-list web portals**: an administrator who may see stakeholders can narrow a portal to the cards where a role is held by the people they pick, and can offer visitors a Stakeholders filter that lists people by name while the portal shows stakeholders; visitors can filter by stakeholders only where it is offered. An administrator without that permission keeps such a filter unchanged when saving, and cannot change it, change the view or card type of a portal that has one, or switch on the visitors' Stakeholders filter ([#1481](https://github.com/vincentmakes/turbo-ea/discussions/1481)).
+
+### Changed
+- Web portals name custom stakeholder roles by their label instead of their key.
+- A stakeholder role column you ticked in the inventory with one card type selected now also shows when no type, or several, are selected.
+- Filling a value down a column skips the rows whose cell cannot be edited, in the inventory and in extension grids, and no longer counts them.
+
+### Fixed
+- Filling a value down a stakeholder column no longer reports a card the server refused as saved: the row is listed as failed, with the reason.
+
 ## [2.229.0] - 2026-12-02
 
 ### Added

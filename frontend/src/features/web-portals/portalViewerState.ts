@@ -20,10 +20,12 @@ import {
   type FilterCatalogOptions,
 } from "@/lib/fieldFilters";
 import type { FacetFieldLike } from "@/lib/fieldFacets";
+import { roleList } from "@/lib/stakeholderFilters";
 import type {
   FieldDef,
   PortalCard,
   PortalRelationType,
+  PortalStakeholderRole,
   PortalVisitorFilters,
   PublicPortal,
 } from "@/types";
@@ -259,9 +261,43 @@ export function visitorFilterLists(portal: PublicPortal | null): PortalVisitorFi
   return { shown, allowed: shown, can_add: false };
 }
 
-/** Whether the bar shows the filter `key` (`subtype`, `tags`, `field:<key>`, `rel:<key>`). */
+/** Whether the bar shows the filter `key` (`subtype`, `tags`, `subscribers`, `field:<key>`, `rel:<key>`). */
 export function showsFilter(lists: PortalVisitorFilters, key: string): boolean {
   return lists.shown.includes(key);
+}
+
+/** The Stakeholders visitor filter's key: the Stakeholders row's toggle key. */
+export const STAKEHOLDER_FILTER_KEY = "subscribers";
+
+/**
+ * A stakeholder role's label: the role the portal published
+ * (`stakeholder_roles`, resolved by `resolve` — `useTypeLabel()`), else
+ * `fallback` (the four built-in role names, then the raw key).
+ */
+export function stakeholderRoleLabel(
+  roleKey: string,
+  roles: readonly PortalStakeholderRole[] | undefined,
+  resolve: (role: PortalStakeholderRole) => string,
+  fallback: (roleKey: string) => string,
+): string {
+  const role = roles?.find((r) => r.key === roleKey);
+  return role ? resolve(role) : fallback(roleKey);
+}
+
+/**
+ * One Stakeholders filter per published role a visitor can pick someone for:
+ * only when the bar shows the filter (`subscribers` in `shown`), in the
+ * roles' order, each with its display names. A role nobody holds is left out.
+ */
+export function stakeholderFilterRoles(
+  portal: PublicPortal | null,
+  lists: PortalVisitorFilters,
+): { role: PortalStakeholderRole; names: string[] }[] {
+  if (!showsFilter(lists, STAKEHOLDER_FILTER_KEY)) return [];
+  const options = portal?.stakeholder_options ?? {};
+  return (portal?.stakeholder_roles ?? [])
+    .map((role) => ({ role, names: [...roleList(options, role.key)] }))
+    .filter((r) => r.names.length > 0);
 }
 
 /** The field keys a visitor may filter on: the allowed ones, or only the shown ones while adding is off. */
@@ -290,12 +326,17 @@ export function portalFilterCatalog<F extends FacetFieldLike>(
   });
 }
 
-/** A visitor's filter state: the Fields row's value, plus the subtype, relation and tag picks. */
+/** A visitor's filter state: the Fields row's value, plus the subtype, relation, tag and stakeholder picks. */
 export interface VisitorFilterState extends FieldFilterState {
   subtypeFilters: string[];
   /** Picked related card ids (or "(empty)") per relation type key. */
   relationFilters: Record<string, string[]>;
   tagFilterIds: string[];
+  /**
+   * Picked display names (or "(empty)") per stakeholder role key. A visitor
+   * never sees a user id: the server matches by display name.
+   */
+  stakeholderNames: Record<string, string[]>;
 }
 
 export const EMPTY_VISITOR_FILTERS: VisitorFilterState = {
@@ -305,6 +346,7 @@ export const EMPTY_VISITOR_FILTERS: VisitorFilterState = {
   filterFields: [],
   relationFilters: {},
   tagFilterIds: [],
+  stakeholderNames: {},
 };
 
 /** The entries of a pick map that pick something. */
@@ -318,9 +360,7 @@ function picked(map: Record<string, string[]>): Record<string, string[]> {
  * out, conditions normalised (`restoreAttrConditions`), the added fields
  * (display state) never sent. `null` when nothing is set.
  */
-export function visitorFiltersParam(
-  f: Pick<VisitorFilterState, "subtypeFilters" | "attrFilters" | "attrConditions" | "relationFilters" | "tagFilterIds">,
-): string | null {
+export function visitorFiltersParam(f: CardQuery["filters"]): string | null {
   const out: Record<string, unknown> = {};
   if (f.subtypeFilters.length > 0) out.subtypeFilters = f.subtypeFilters;
   const attrs = picked(f.attrFilters);
@@ -330,6 +370,8 @@ export function visitorFiltersParam(
   const relations = picked(f.relationFilters);
   if (Object.keys(relations).length > 0) out.relationFilters = relations;
   if (f.tagFilterIds.length > 0) out.tagFilterIds = f.tagFilterIds;
+  const holders = picked(f.stakeholderNames);
+  if (Object.keys(holders).length > 0) out.stakeholderNames = holders;
   return Object.keys(out).length > 0 ? JSON.stringify(out) : null;
 }
 
@@ -341,7 +383,12 @@ export interface CardQuery {
   search: string;
   filters: Pick<
     VisitorFilterState,
-    "subtypeFilters" | "attrFilters" | "attrConditions" | "relationFilters" | "tagFilterIds"
+    | "subtypeFilters"
+    | "attrFilters"
+    | "attrConditions"
+    | "relationFilters"
+    | "tagFilterIds"
+    | "stakeholderNames"
   >;
   page: number;
   pageSize: number;

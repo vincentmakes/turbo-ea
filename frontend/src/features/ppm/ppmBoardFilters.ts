@@ -23,6 +23,12 @@ import type {
 import { matchesStaticFilters } from "@/features/reports/portfolioHelpers";
 import { restoreAttrConditions } from "@/lib/fieldFilters";
 import type { FilterKind } from "@/lib/fieldFilters";
+import { sanitizeStakeholderFilters } from "@/lib/stakeholderFilters";
+import type {
+  StakeholderHolders,
+  StakeholderPerson,
+  StakeholderRoleDef,
+} from "@/lib/stakeholderFilters";
 import type {
   AppRelation,
   FieldDef,
@@ -39,6 +45,8 @@ export interface PpmFilterItem {
   attributes: Record<string, unknown>;
   relations: AppRelation[];
   tag_ids: string[];
+  /** Who holds which stakeholder role (only for a reader with `stakeholders.view`). */
+  stakeholders?: StakeholderHolders;
 }
 
 /** `GET /reports/ppm/filter-data`. */
@@ -47,6 +55,9 @@ export interface PpmFilterData {
   relation_types: RelTypeDef[];
   groupable_types: Record<string, FilterMember[]>;
   tag_groups: TagGroupDef[];
+  /** Absent for a reader who may not see who is assigned: no Stakeholders filter. */
+  stakeholder_roles?: StakeholderRoleDef[];
+  stakeholder_people?: StakeholderPerson[];
 }
 
 /** A record with its emptied entries left out. */
@@ -82,6 +93,10 @@ export function encodeCardFilters(v: CardFilterValue): string {
   if (Object.keys(conditions).length > 0) out.attrConditions = conditions;
   // Last, so a link written before "Add filter" existed reads byte for byte the same.
   if (v.filterFields.length > 0) out.filterFields = v.filterFields;
+  // Stakeholder picks (#1481), after every older key, so every link written
+  // before them reads byte for byte the same.
+  const stakeholders = sanitizeStakeholderFilters(v.stakeholderFilters);
+  if (Object.keys(stakeholders).length > 0) out.stakeholderFilters = stakeholders;
   return Object.keys(out).length > 0 ? JSON.stringify(out) : "";
 }
 
@@ -135,6 +150,9 @@ export interface PpmFilterContext {
   groupableTypes: Record<string, FilterMember[]>;
   relSubtypes: RelSubtype[];
   tagGroups: TagGroupDef[];
+  /** The payload's stakeholder role keys (`stakeholderRoleKeys`): a stakeholder
+   *  pick applies only for a role listed here. Absent = none applies. */
+  stakeholderRoles?: ReadonlySet<string>;
 }
 
 /**
@@ -148,7 +166,7 @@ export function matchingInitiativeIds(
   value: CardFilterValue,
   ctx: PpmFilterContext,
 ): ReadonlySet<string> | null {
-  if (countActiveFilters(value, ctx.conditionKinds) === 0) return null;
+  if (countActiveFilters(value, ctx.conditionKinds, ctx.stakeholderRoles) === 0) return null;
   const matchFilters = {
     attributeFilters: value.attrFilters,
     facetFields: ctx.facetFields,
@@ -165,6 +183,8 @@ export function matchingInitiativeIds(
     subtypeFilters: value.subtypeFilters,
     tagFilterIds: value.tagFilterIds,
     tagGroups: ctx.tagGroups,
+    stakeholderFilters: value.stakeholderFilters,
+    stakeholderRoles: ctx.stakeholderRoles,
     search: "",
   };
   return new Set(

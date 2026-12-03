@@ -39,8 +39,15 @@ function renderSection(over: Partial<CardFilterSectionProps> = {}) {
     onClearAll: vi.fn(),
     ...over,
   };
-  render(<CardFilterSection {...props} />);
+  lastRender = render(<CardFilterSection {...props} />);
   return props;
+}
+
+let lastRender: ReturnType<typeof render> | undefined;
+
+/** Re-render the section rendered last with `over` applied, keeping its state. */
+function rerenderWith(props: CardFilterSectionProps, over: Partial<CardFilterSectionProps>) {
+  lastRender!.rerender(<CardFilterSection {...props} {...over} />);
 }
 
 const facet = (name: string) => screen.queryByRole("combobox", { name });
@@ -120,6 +127,133 @@ describe("CardFilterSection", () => {
     expect(facet("D")).not.toBeInTheDocument();
   });
 
+  describe("Stakeholders row", () => {
+    const role = (roleKey: string) => ({
+      roleKey,
+      label: `${roleKey} role`,
+      options: [{ key: `${roleKey}-u1`, label: `${roleKey} Anna` }],
+    });
+
+    it("is not rendered without facets", () => {
+      renderSection({ stakeholderFacets: [] });
+      expect(screen.queryByText("Stakeholders")).not.toBeInTheDocument();
+    });
+
+    it("renders one select per role and reports a pick under the role key", () => {
+      const props = renderSection({ stakeholderFacets: [role("sponsor"), role("owner")] });
+      expect(screen.getByText("Stakeholders")).toBeInTheDocument();
+      expect(facet("owner role")).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: "sponsor role" }));
+      fireEvent.click(within(screen.getByRole("listbox")).getByText("sponsor Anna"));
+      expect(props.onChange).toHaveBeenLastCalledWith({
+        ...EMPTY_CARD_FILTERS,
+        stakeholderFilters: { sponsor: ["sponsor-u1"] },
+      });
+    });
+
+    it("folds roles past two behind a More chip", () => {
+      renderSection({ stakeholderFacets: ["a", "b", "c", "d"].map(role) });
+      expect(facet("c role")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText("2 more"));
+      expect(facet("d role")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Less"));
+      expect(facet("d role")).not.toBeInTheDocument();
+    });
+
+    it("unfolds when a folded role holds a pick, and counts only the roles offered", () => {
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { d: ["d-u1"], gone: ["x"] } };
+      renderSection({ value, stakeholderFacets: ["a", "b", "c", "d"].map(role) });
+      expect(facet("d role")).toBeInTheDocument();
+      expect(screen.queryByText("2 more")).not.toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+      const header = screen.getByRole("button", { name: /Application Filters/ });
+      expect(within(header).getByText("1")).toBeInTheDocument();
+    });
+
+    it("keeps the rest folded when the pick is on a visible role", () => {
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { a: ["a-u1"] } };
+      renderSection({ value, stakeholderFacets: ["a", "b", "c", "d"].map(role) });
+      expect(facet("a role")).toBeInTheDocument();
+      expect(facet("c role")).not.toBeInTheDocument();
+      expect(screen.getByText("2 more")).toBeInTheDocument();
+    });
+
+    it("offers no Less chip while a folded role holds a pick", () => {
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { c: ["c-u1"] } };
+      renderSection({ value, stakeholderFacets: ["a", "b", "c"].map(role) });
+      expect(facet("c role")).toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+      expect(screen.queryByText("1 more")).not.toBeInTheDocument();
+    });
+
+    it("folds a third role behind a More chip, and shows Less once unfolded", () => {
+      renderSection({ stakeholderFacets: ["a", "b", "c"].map(role) });
+      expect(facet("b role")).toBeInTheDocument();
+      expect(facet("c role")).not.toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText("1 more"));
+      expect(facet("c role")).toBeInTheDocument();
+      expect(screen.queryByText("1 more")).not.toBeInTheDocument();
+      expect(screen.getByText("Less")).toBeInTheDocument();
+    });
+
+    it("names the roles' More chip neutrally, not as relation filters", async () => {
+      renderSection({ stakeholderFacets: ["a", "b", "c", "d"].map(role) });
+      fireEvent.mouseOver(screen.getByText("2 more"));
+      const tip = await screen.findByRole("tooltip");
+      expect(tip).toHaveTextContent("Show more");
+      expect(tip).not.toHaveTextContent("Show 2 more relation filters");
+    });
+
+    it("drops the Less chip once a folded role holds a pick", () => {
+      const props = renderSection({ stakeholderFacets: ["a", "b", "c"].map(role) });
+      fireEvent.click(screen.getByText("1 more"));
+      expect(screen.getByText("Less")).toBeInTheDocument();
+      // A pick on the folded role arrives: folding would hide it, so no Less.
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { c: ["c-u1"] } };
+      rerenderWith(props, { value });
+      expect(facet("c role")).toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+    });
+
+    it("drops the Less chip when the roles shrink to two after unfolding", () => {
+      const props = renderSection({ stakeholderFacets: ["a", "b", "c"].map(role) });
+      fireEvent.click(screen.getByText("1 more"));
+      expect(screen.getByText("Less")).toBeInTheDocument();
+      // A new payload offers two roles: nothing is folded, so nothing to fold back.
+      rerenderWith(props, { stakeholderFacets: ["a", "b"].map(role) });
+      expect(facet("b role")).toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+      expect(screen.queryByText(/^\d+ more$/)).not.toBeInTheDocument();
+    });
+
+    it("renders no More or Less chip with exactly two roles", () => {
+      renderSection({ stakeholderFacets: ["a", "b"].map(role) });
+      expect(facet("a role")).toBeInTheDocument();
+      expect(facet("b role")).toBeInTheDocument();
+      expect(screen.queryByText(/^\d+ more$/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+    });
+
+    it("reads a role keyed like an Object.prototype member as an own key only", () => {
+      // Neither role holds a pick: the folded one does not unfold the row and
+      // the shown one renders an empty select (a plain index would hand back
+      // `Object.prototype.constructor` and crash the render).
+      renderSection({ stakeholderFacets: ["constructor", "a", "hasOwnProperty"].map(role) });
+      expect(facet("constructor role")).toBeInTheDocument();
+      expect(facet("hasOwnProperty role")).not.toBeInTheDocument();
+      expect(screen.getByText("1 more")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("1 more"));
+      expect(facet("hasOwnProperty role")).toBeInTheDocument();
+    });
+
+    it("does not count a stakeholder pick without facets", () => {
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { sponsor: ["u1"] } };
+      renderSection({ value });
+      expect(screen.queryByText("Clear all")).not.toBeInTheDocument();
+    });
+  });
+
   it("counts the picks and clears them, a search alone included", () => {
     const value = { ...EMPTY_CARD_FILTERS, subtypeFilters: ["saas"], tagFilterIds: ["t1", "t2"] };
     const props = renderSection({ value, subtypeOptions: [{ key: "saas", label: "SaaS" }] });
@@ -138,6 +272,19 @@ describe("CardFilterSection", () => {
   it("hides Clear all when nothing narrows the cards", () => {
     renderSection({ value: { ...EMPTY_CARD_FILTERS, includeDescendants: true } });
     expect(screen.queryByText("Clear all")).not.toBeInTheDocument();
+  });
+
+  it("adds picks no row shows to the count, and Clear all stays with what the rows show", () => {
+    renderSection({ unshownCount: 2 });
+    const header = screen.getByRole("button", { name: /Application Filters/ });
+    expect(within(header).getByText("2")).toBeInTheDocument();
+    expect(screen.queryByText("Clear all")).not.toBeInTheDocument();
+  });
+
+  it("renders a notice above the rows, even while they cannot apply", () => {
+    renderSection({ notice: <p>A notice</p>, disabledReason: "Loading" });
+    expect(screen.getByText("A notice")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 
   it("explains instead of offering rows when the filters cannot apply", () => {

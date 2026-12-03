@@ -1768,3 +1768,63 @@ def test_users_are_backfilled_like_any_kind():
     rows = [{"source_id": OLD_USER, "email": "a@x"}, {"source_id": None, "email": "b@x"}]
     rm.backfill(rows, ids, rm.USERS, lambda row: NEW_USER if row["email"] == "a@x" else None)
     assert ids.users == {OLD_USER: NEW_USER}
+
+
+# ── Stakeholder filters: user ids (#1481) ──────────────────────────────────
+
+USER_1 = "11111111-0000-0000-0000-000000000001"
+USER_2 = "11111111-0000-0000-0000-000000000002"
+CARD_1 = "22222222-0000-0000-0000-000000000001"
+CARD_9 = "22222222-0000-0000-0000-000000000009"
+SH_UNKNOWN_USER = "11111111-0000-0000-0000-000000000099"
+
+
+def _stakeholder_user_ids() -> rm.IdMap:
+    """A chained map across tables: user U1 → U2, and the CARD map also knows
+    both U1 and U2. A value walked twice, or looked up in the card table,
+    comes out as a card id instead of ``USER_2``."""
+    ids = rm.IdMap()
+    ids.record(rm.USERS, USER_1, USER_2)
+    ids.record(rm.CARDS, USER_1, CARD_1)
+    ids.record(rm.CARDS, USER_2, CARD_9)
+    return ids
+
+
+def test_a_report_stakeholder_filter_follows_its_user_once():
+    tally = rm.RewriteTally()
+    config = {"stakeholderFilters": {"owner": [USER_1, "__empty__", SH_UNKNOWN_USER]}}
+    out = rm.rewrite_saved_report_config(config, _stakeholder_user_ids(), tally)
+    assert out == {"stakeholderFilters": {"owner": [USER_2, "__empty__", SH_UNKNOWN_USER]}}
+    # The sentinel is no id; the unknown user is counted like an unknown card.
+    assert tally.counts == {rm.REMAPPED: 1, rm.UNRESOLVED: 1}
+    assert "stakeholderFilters" in rm.REPORT_KNOWN_KEYS
+    assert rm.REPORT_USER_ID_MAP_KEYS == ("stakeholderFilters",)
+
+
+def test_a_portal_stakeholder_preset_follows_its_user_once():
+    kw = {"filters": {"card_filters": {"stakeholderFilters": {"sponsor": [USER_1]}}}}
+    assert rm.rewrite_portal_row(kw, _ctx(ids=_stakeholder_user_ids())).counts == {rm.REMAPPED: 1}
+    assert kw["filters"] == {"card_filters": {"stakeholderFilters": {"sponsor": [USER_2]}}}
+
+
+def test_a_bookmark_stakeholder_facet_follows_its_user_once():
+    kw = {
+        "filters": {
+            "stakeholders": {"owner": [USER_1, "__empty__"], "lead": [SH_UNKNOWN_USER]},
+            "tagIds": [],
+        }
+    }
+    tally = rm.rewrite_bookmark_row(kw, _ctx(ids=_stakeholder_user_ids()))
+    assert kw["filters"] == {
+        "stakeholders": {"owner": [USER_2, "__empty__"], "lead": [SH_UNKNOWN_USER]},
+        "tagIds": [],
+    }
+    assert tally.counts == {rm.REMAPPED: 1, rm.UNRESOLVED: 1}
+
+
+def test_the_survey_filters_take_no_user_keys():
+    """``stakeholders`` is a named key on bookmarks only: elsewhere it is an
+    unknown key, walked against cards and tags."""
+    kw = {"target_filters": {"stakeholders": {"owner": [USER_1]}}}
+    rm.rewrite_survey_row(kw, _ctx(ids=_stakeholder_user_ids()))
+    assert kw["target_filters"] == {"stakeholders": {"owner": [CARD_1]}}

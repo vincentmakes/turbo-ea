@@ -61,6 +61,7 @@ function Harness({
   subtypeRow = false,
   sections = [BUSINESS, COMPLIANCE],
   relations = RELATIONS,
+  locked,
 }: {
   initialToggles?: DisplayToggles;
   eligible?: string[];
@@ -69,6 +70,7 @@ function Harness({
   subtypeRow?: boolean;
   sections?: DisplayGroup[];
   relations?: DisplayGroup | null;
+  locked?: ReadonlyMap<string, string>;
 }) {
   const [toggles, setToggles] = useState<DisplayToggles>(initialToggles);
   const [picked, setPicked] = useState<string[]>(initialFilters);
@@ -84,6 +86,7 @@ function Harness({
         filters={{
           eligible: new Set(eligible),
           checked: new Set(picked),
+          locked,
           onChange: (keys, checked) => {
             onFilters(keys, checked);
             setPicked((prev) => (checked ? [...prev, ...keys] : prev.filter((k) => !keys.includes(k))));
@@ -201,6 +204,29 @@ describe("PortalDisplayConfig", () => {
     // The tooltip sits on the span around the checkbox: a disabled control takes no pointer events.
     await user.hover(crit.closest(".MuiCheckbox-root")!.parentElement!);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(t("webPortals.visitorFilterNeedsShown"));
+  });
+
+  it("keeps a locked filter from being ticked, says why, and lets a ticked one be unticked", async () => {
+    const onFilters = vi.fn();
+    const locked = new Map([
+      ["field:crit", "Needs a permission"],
+      ["field:code", "Needs a permission"],
+    ]);
+    const { user } = renderWithProviders(<Harness locked={locked} onFilters={onFilters} />);
+    // Code is locked and not ticked: greyed out, with the lock's reason.
+    const code = box(t("webPortals.visitorFilterFor", { item: "Code" }));
+    expect(code).toBeDisabled();
+    await user.hover(code.closest(".MuiCheckbox-root")!.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Needs a permission");
+    // Criticality is locked but ticked: it stays enabled, so it can be unticked.
+    const crit = box(t("webPortals.visitorFilterFor", { item: "Criticality" }));
+    expect(crit).toBeEnabled();
+    expect(crit).toBeChecked();
+    // The group box reads and writes only the row that can be changed.
+    expect(groupFilter("Business")).toBeChecked();
+    await user.click(crit);
+    expect(onFilters).toHaveBeenLastCalledWith(["field:crit"], false);
+    expect(box(t("webPortals.visitorFilterFor", { item: "Criticality" }))).toBeDisabled();
   });
 
   it("announces a half-filled group as mixed", () => {

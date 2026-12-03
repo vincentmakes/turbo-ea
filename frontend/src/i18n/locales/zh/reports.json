@@ -62,6 +62,8 @@
   "portfolio.fields": "字段",
   "portfolio.filters.subtype": "子类型",
   "portfolio.tags": "标签",
+  "portfolio.stakeholders": "干系人",
+  "portfolio.stakeholderNoLongerAssigned": "已不再分配",
   "portfolio.attributes": "属性",
   "portfolio.relatedTypes": "关联类型",
   "portfolio.notSet": "未设置",

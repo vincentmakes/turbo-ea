@@ -654,6 +654,19 @@ describe("matchesStaticFilters, one filter kind at a time", () => {
     expect(matchesStaticFilters(app("a"), f({}))).toBe(true);
   });
 
+  it("stakeholder filters: delegates to the shared rule, for the roles that apply", () => {
+    const held: AppData = { ...app("a"), stakeholders: { sponsor: ["anna"] } };
+    const roles = new Set(["sponsor"]);
+    expect(
+      matchesStaticFilters(held, f({ stakeholderFilters: { sponsor: ["anna"] }, stakeholderRoles: roles })),
+    ).toBe(true);
+    expect(
+      matchesStaticFilters(held, f({ stakeholderFilters: { sponsor: ["ben"] }, stakeholderRoles: roles })),
+    ).toBe(false);
+    // Without the payload's roles nothing narrows.
+    expect(matchesStaticFilters(held, f({ stakeholderFilters: { sponsor: ["ben"] } }))).toBe(true);
+  });
+
   it("attribute filters: values, EMPTY, both, and AND across keys", () => {
     const gold = withAttrs({ tier: "gold", risk: "low" });
     expect(matchesStaticFilters(gold, f({ attributeFilters: { tier: [] } }))).toBe(true);

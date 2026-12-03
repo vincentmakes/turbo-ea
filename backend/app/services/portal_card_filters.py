@@ -56,7 +56,9 @@ from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
+from app.models.stakeholder import Stakeholder
 from app.models.tag import CardTag, Tag, TagGroup
+from app.models.user import User
 from app.services.lifecycle import _SQL_DATE_PATTERN, lifecycle_in_effect_sql
 from app.services.search_rank import search_filter
 
@@ -305,7 +307,82 @@ def normalise_card_filters(raw: object) -> dict[str, Any] | None:
         "relSubtypeFilters": _string_lists(raw.get("relSubtypeFilters")),
         "tagFilterIds": _strings(raw.get("tagFilterIds")),
         "includeDescendants": raw.get("includeDescendants") is True,
+        # Absent: no preset. Present, it is read failing closed.
+        "stakeholderFilters": (
+            _stakeholder_picks(raw["stakeholderFilters"]) if "stakeholderFilters" in raw else {}
+        ),
     }
+
+
+def _canonical_user_id(value: str) -> str:
+    """A user id in its canonical form (``str(uuid.UUID(value))``, so an id
+    in upper case or without hyphens reads as the same id); a value that is
+    not a UUID — the ``"__empty__"`` sentinel included — as it is."""
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return value
+
+
+#: What a stored stakeholder preset holds, after normalisation, in place of a
+#: value it cannot read: not a user id and not ``"__empty__"``, so it matches
+#: nobody (``stakeholder_role_conditions`` turns such a role into ``false()``).
+UNUSABLE_PICK = "__unusable__"
+
+
+def _unusable(value: object) -> bool:
+    """Is a stored role value non-empty but not a list of strings? An empty
+    list means "no pick"; anything else that is not a list (a bare string,
+    ``null``, an object, a number) or a list holding no string at all is
+    unusable."""
+    if isinstance(value, list):
+        return bool(value) and not any(isinstance(v, str) for v in value)
+    return True
+
+
+def _stakeholder_picks(value: object) -> dict[str, list[str]]:
+    """``_string_lists`` with every user id canonical and each pick once, in
+    the order given — failing CLOSED where ``_string_lists`` would drop: a
+    role PRESENT with a value it cannot read (``_unusable``) keeps
+    ``[UNUSABLE_PICK]``, and a value that is not an object at all (``null``,
+    ``0``, ``false``, ``""``, a list — none of which a save ever stores:
+    ``normalise_card_filters`` always writes an object) becomes
+    ``{UNUSABLE_PICK: [UNUSABLE_PICK]}``. Only an absent key or ``{}`` is no
+    preset. Either matches no card, so
+    a malformed stored preset publishes nothing rather than everything; the
+    other filter rows normalise as before."""
+    if not isinstance(value, dict):
+        return {UNUSABLE_PICK: [UNUSABLE_PICK]}
+    out: dict[str, list[str]] = {}
+    for role, vals in value.items():
+        if not isinstance(role, str):
+            continue
+        if _unusable(vals):
+            out[role] = [UNUSABLE_PICK]
+            continue
+        picked = _strings(vals)
+        if picked:
+            out[role] = list(dict.fromkeys(_canonical_user_id(v) for v in picked))
+    return out
+
+
+def stakeholder_preset_error(value: object) -> str | None:
+    """Why ``card_filters.stakeholderFilters`` as a caller WRITES it is
+    refused, or ``None`` when it is well formed: an object of role key
+    (a non-empty string) → list of strings. ``{}`` and empty lists are well
+    formed and mean "no pick"."""
+    message = (
+        "card_filters.stakeholderFilters must be an object of role keys, "
+        "each with a list of user ids"
+    )
+    if not isinstance(value, dict):
+        return message
+    for role, vals in value.items():
+        if not isinstance(role, str) or not role:
+            return message
+        if not isinstance(vals, list) or not all(isinstance(v, str) for v in vals):
+            return message
+    return None
 
 
 def has_active_card_filters(card_filters: Mapping[str, Any] | None) -> bool:
@@ -321,6 +398,7 @@ def has_active_card_filters(card_filters: Mapping[str, Any] | None) -> bool:
             "relationFilters",
             "relSubtypeFilters",
             "tagFilterIds",
+            "stakeholderFilters",
         )
     )
 
@@ -530,6 +608,73 @@ def tag_conditions(
     ]
 
 
+def _holds_role(role: str, *where: ColumnElement[bool]) -> ColumnElement[bool]:
+    """The card has a stakeholder row for ``role`` matching ``where``."""
+    return Card.id.in_(select(Stakeholder.card_id).where(Stakeholder.role == role, *where))
+
+
+def _nobody_holds_role(role: str) -> ColumnElement[bool]:
+    """Nobody holds ``role`` on the card — its own positive test (a correlated
+    ``NOT EXISTS``), never the negation of a holder test, as ``_absent``
+    explains."""
+    return not_(
+        exists().where(Stakeholder.card_id == Card.id, Stakeholder.role == role).correlate(Card)
+    )
+
+
+def stakeholder_role_conditions(
+    picks: Mapping[str, Iterable[str]],
+) -> list[ColumnElement[bool]]:
+    """The admin preset's Stakeholders row (``matchesStakeholderFilters`` in
+    ``lib/stakeholderFilters.ts``): per role, a card where one of the picked
+    users holds it, or — for ``"__empty__"`` — where nobody does (OR within a
+    role); one condition per role (AND across roles). Malformed user ids
+    match nobody: a role whose every pick is unusable matches no card
+    (``false()``, as ``matchesStakeholderFilters`` does), never every card —
+    the preset fails closed. A role with no pick at all adds nothing.
+
+    Not ``card_flags.stakeholder_condition``, which is a health flag."""
+    out: list[ColumnElement[bool]] = []
+    for role, values in sorted(picks.items()):
+        vals = list(values)
+        if not vals:
+            continue
+        real, want_empty = _split(vals)
+        users = uuids(real)
+        clauses: list[ColumnElement[bool]] = []
+        if users:
+            clauses.append(_holds_role(role, Stakeholder.user_id.in_(users)))
+        if want_empty:
+            clauses.append(_nobody_holds_role(role))
+        out.append(or_(*clauses) if clauses else false())
+    return out
+
+
+def stakeholder_name_conditions(
+    picks: Mapping[str, Iterable[str]],
+) -> list[ColumnElement[bool]]:
+    """A portal VISITOR's Stakeholders filter (``stakeholderNames``): the same
+    shape as ``stakeholder_role_conditions`` but matched by the holder's
+    display name, since a visitor never sees a user id. Two people sharing a
+    display name are one pick."""
+    out: list[ColumnElement[bool]] = []
+    for role, values in sorted(picks.items()):
+        names, want_empty = _split(values)
+        clauses: list[ColumnElement[bool]] = []
+        if names:
+            clauses.append(
+                _holds_role(
+                    role,
+                    Stakeholder.user_id.in_(select(User.id).where(User.display_name.in_(names))),
+                )
+            )
+        if want_empty:
+            clauses.append(_nobody_holds_role(role))
+        if clauses:
+            out.append(or_(*clauses))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # The whole preset
 # ---------------------------------------------------------------------------
@@ -634,6 +779,16 @@ async def _card_filter_conditions(
                 groups.setdefault(group_id, []).append(tag_id)
         conditions.extend(tag_conditions(groups))
 
+    # Stakeholders: the preset's picks by user id, a visitor's by display
+    # name, both applied LITERALLY — every stored role key is a condition,
+    # whether or not the type still defines that role. A stakeholder row keeps
+    # its bare role key after the role is archived, so the literal match still
+    # means what the admin saved; dropping the role instead would silently
+    # publish MORE cards. A published page fails closed: a pick on a role (or
+    # a person) nobody holds keeps no card.
+    conditions.extend(stakeholder_role_conditions(card_filters.get("stakeholderFilters") or {}))
+    conditions.extend(stakeholder_name_conditions(card_filters.get("stakeholderNames") or {}))
+
     return [c for c in conditions if c is not None]
 
 
@@ -721,7 +876,13 @@ def _check_length(raw: str) -> None:
 
 
 #: The keys of a visitor's filter value.
-_VISITOR_KEYS = ("subtypeFilters", "attrFilters", "attrConditions", "relationFilters")
+_VISITOR_KEYS = (
+    "subtypeFilters",
+    "attrFilters",
+    "attrConditions",
+    "relationFilters",
+    "stakeholderNames",
+)
 
 
 def _empty_visitor_filters() -> dict[str, Any]:
@@ -732,17 +893,20 @@ def _empty_visitor_filters() -> dict[str, Any]:
         "relationFilters": {},
         "tagFilterIds": [],
         "anyTagIds": [],
+        "stakeholderNames": {},
     }
 
 
 def normalise_visitor_filters(raw: object) -> dict[str, Any]:
     """The ``filters`` parameter (JSON text, or an already parsed object) as
     a visitor's filter value: ``subtypeFilters``, ``attrFilters``,
-    ``attrConditions``, ``relationFilters`` and ``tagFilterIds``, anything
-    malformed dropped. Invalid JSON or anything but an object is no filter at
-    all; text over ``VISITOR_FILTERS_MAX_CHARS`` raises
-    ``VisitorFiltersTooLongError``. Relation subtypes and *Include sub-cards* are
-    preset-only."""
+    ``attrConditions``, ``relationFilters``, ``tagFilterIds`` and
+    ``stakeholderNames`` (``{role key: [display name | "__empty__"]}``),
+    anything malformed dropped. A ``stakeholderFilters`` key (user ids, the
+    admin preset's shape) is never read from a visitor. Invalid JSON or
+    anything but an object is no filter at all; text over
+    ``VISITOR_FILTERS_MAX_CHARS`` raises ``VisitorFiltersTooLongError``.
+    Relation subtypes and *Include sub-cards* are preset-only."""
     out = _empty_visitor_filters()
     if isinstance(raw, str):
         _check_length(raw)
@@ -757,6 +921,7 @@ def normalise_visitor_filters(raw: object) -> dict[str, Any]:
     out["attrConditions"] = normalise_attr_conditions(raw.get("attrConditions"))
     out["relationFilters"] = _string_lists(raw.get("relationFilters"))
     out["tagFilterIds"] = _strings(raw.get("tagFilterIds"))
+    out["stakeholderNames"] = _string_lists(raw.get("stakeholderNames"))
     return out
 
 
@@ -764,8 +929,11 @@ def restrict_visitor_filters(
     value: Mapping[str, Any], allowed: Iterable[str], field_types: Mapping[str, str]
 ) -> dict[str, Any]:
     """``value`` without every filter outside ``allowed`` (toggle keys:
-    ``subtype``, ``tags``, ``field:<key>``, ``rel:<key>``) — and, defensively,
-    without any field the public schema types ``cost`` or does not know."""
+    ``subtype``, ``tags``, ``subscribers``, ``field:<key>``, ``rel:<key>``) —
+    and, defensively, without any field the public schema types ``cost`` or
+    does not know. ``subscribers`` is only ever allowed on a portal that shows
+    stakeholders AND whose admin ticked the filter
+    (``portal_visibility.visitor_filter_lists``): a visitor cannot add it."""
     keys = set(allowed)
 
     def field_ok(key: str) -> bool:
@@ -784,6 +952,9 @@ def restrict_visitor_filters(
         },
         "tagFilterIds": list(value.get("tagFilterIds") or []) if tags else [],
         "anyTagIds": list(value.get("anyTagIds") or []) if tags else [],
+        "stakeholderNames": (
+            dict(value.get("stakeholderNames") or {}) if "subscribers" in keys else {}
+        ),
     }
 
 
@@ -876,6 +1047,7 @@ async def visitor_conditions(
             "relSubtypeFilters": {},
             "tagFilterIds": list(value.get("tagFilterIds") or []),
             "includeDescendants": False,
+            "stakeholderNames": dict(value.get("stakeholderNames") or {}),
         },
     )
     any_tags = uuids(value.get("anyTagIds") or [])

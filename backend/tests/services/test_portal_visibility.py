@@ -383,6 +383,47 @@ class TestPublishableFilters:
         ]
 
 
+class TestStakeholderFilter:
+    """``subscribers`` (#1481): publishable only while the page shows the
+    stakeholders, last; never in the default bar."""
+
+    def test_last_and_only_when_stakeholders_are_shown(self):
+        on = pv.publishable_filters(FILTER_SCHEMA, **_shape(), shows_stakeholders=True)
+        assert on == [*pv.publishable_filters(FILTER_SCHEMA, **_shape()), "subscribers"]
+        off = pv.publishable_filters(FILTER_SCHEMA, **_shape(), shows_stakeholders=False)
+        assert "subscribers" not in off
+
+    def test_absent_by_default(self):
+        assert "subscribers" not in pv.publishable_filters(FILTER_SCHEMA, **_shape())
+
+    def test_without_anything_else(self):
+        shape = _shape(has_subtypes=False, shows_tags=False, relation_types=frozenset())
+        assert pv.publishable_filters(None, **shape, shows_stakeholders=True) == ["subscribers"]
+
+    def test_never_a_default(self):
+        assert "subscribers" not in pv.default_shown_filters(FILTER_SCHEMA, **_shape())
+
+    def test_shown_only_when_listed(self):
+        publishable = ["tags", "subscribers"]
+        lists = pv.visitor_filter_lists(None, publishable=publishable, default=["tags"])
+        assert lists.shown == ("tags",)
+        # Never addable: allowed only once ticked, even with adding on.
+        assert lists.allowed == ("tags",)
+        assert lists.can_add is True
+        lists = pv.visitor_filter_lists(
+            {"visitor_filters": ["subscribers"]}, publishable=publishable, default=["tags"]
+        )
+        assert lists.shown == ("subscribers",)
+        assert lists.allowed == ("tags", "subscribers")
+
+    def test_other_filters_stay_addable(self):
+        publishable = ["tags", "field:a", "subscribers", "rel:r"]
+        lists = pv.visitor_filter_lists(
+            {"visitor_filters": ["field:a"]}, publishable=publishable, default=[]
+        )
+        assert lists.allowed == ("tags", "field:a", "rel:r")
+
+
 class TestDefaultShownFilters:
     def test_the_legacy_bar_minus_hidden_sections(self):
         # Selects with options only: no boolean, no text / number / date field;
@@ -496,7 +537,7 @@ class TestFilterableRelationTypes:
 
 
 class TestIsFilterKey:
-    @pytest.mark.parametrize("key", ["subtype", "tags", "field:a", "rel:r"])
+    @pytest.mark.parametrize("key", ["subtype", "tags", "subscribers", "field:a", "rel:r"])
     def test_vocabulary(self, key):
         assert pv.is_filter_key(key) is True
 
@@ -512,6 +553,10 @@ class TestNormaliseVisitorFilterConfig:
             "cards",
         )
         assert out == {"toggles": {}, "visitor_filters": ["tags", "field:a"]}
+
+    def test_the_stakeholder_filter_is_accepted(self):
+        out = pv.normalise_visitor_filter_config({"visitor_filters": ["subscribers"]}, "cards")
+        assert out == {"visitor_filters": ["subscribers"]}
 
     def test_an_empty_list_is_kept(self):
         out = pv.normalise_visitor_filter_config({"visitor_filters": []}, "cards")

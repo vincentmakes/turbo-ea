@@ -62,6 +62,8 @@
   "portfolio.fields": "الحقول",
   "portfolio.filters.subtype": "النوع الفرعي",
   "portfolio.tags": "الوسوم",
+  "portfolio.stakeholders": "أصحاب المصلحة",
+  "portfolio.stakeholderNoLongerAssigned": "لم يعد معيَّنًا",
   "portfolio.attributes": "السمات",
   "portfolio.relatedTypes": "الأنواع المرتبطة",
   "portfolio.notSet": "غير مُعيَّن",

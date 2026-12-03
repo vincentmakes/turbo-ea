@@ -35740,6 +35740,26 @@
         ]
       }
     },
+    "/api/v1/metamodel/stakeholder-roles": {
+      "get": {
+        "description": "The active stakeholder roles of every visible card type,\n``{type_key: [role, ...]}`` \u2014 what ``GET /stakeholder-roles?type_key=``\ngives per type, in one call, for the inventory's columns and filter across\ncard types. Metamodel data only: it names no card.",
+        "operationId": "stakeholder_roles_by_type_api_v1_metamodel_stakeholder_roles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stakeholder Roles By Type",
+        "tags": [
+          "stakeholder-roles"
+        ]
+      }
+    },
     "/api/v1/metamodel/types": {
       "get": {
         "operationId": "list_types_api_v1_metamodel_types_get",
@@ -41370,7 +41390,7 @@
     },
     "/api/v1/reports/ppm/filter-data": {
       "get": {
-        "description": "What the board's Filters section matches initiatives on: every initiative\n``/gantt`` returns, with its relations, tags, subtype and attributes, plus the\nrelation types, related cards and tag groups the filter options list.\n\nThe same initiatives as ``/gantt``: ``build_portfolio_payload`` selects the\nACTIVE cards of the type inside the reader's module read scope, as\n``load_initiatives`` does, and neither consults the type's ``is_hidden``.\nCost attributes go only to a reader who may see them. An install without an\nInitiative type gets the empty payload, never a 404.",
+        "description": "What the board's Filters section matches initiatives on: every initiative\n``/gantt`` returns, with its relations, tags, subtype and attributes, plus the\nrelation types, related cards and tag groups the filter options list.\n\nThe same initiatives as ``/gantt``: ``build_portfolio_payload`` selects the\nACTIVE cards of the type inside the reader's module read scope, as\n``load_initiatives`` does, and neither consults the type's ``is_hidden``.\nCost attributes go only to a reader who may see them. An install without an\nInitiative type gets the empty payload, never a 404. A reader who may see\nwho is assigned to initiatives also gets each one's ``stakeholders`` and the\n``stakeholder_roles`` / ``stakeholder_people`` the Stakeholders filter lists.",
         "operationId": "ppm_filter_data_api_v1_reports_ppm_filter_data_get",
         "responses": {
           "200": {
@@ -50744,7 +50764,7 @@
     },
     "/api/v1/web-portals/filter-options": {
       "get": {
-        "description": "What the portal dialog's card filters offer for one card type.\n\nThe same relation types, related cards, fields and tag groups the\nportfolio reports filter on (``build_portfolio_payload``), without the\ncards themselves, and gated on the portal permission rather than the\nreport one: configuring a portal must not depend on reading reports. The\nrelated cards stay inside the admin's own read scope.",
+        "description": "What the portal dialog's card filters offer for one card type.\n\nThe same relation types, related cards, fields and tag groups the\nportfolio reports filter on (``build_portfolio_payload``), without the\ncards themselves, and gated on the portal permission rather than the\nreport one: configuring a portal must not depend on reading reports. The\nrelated cards stay inside the admin's own read scope.\n\nWith ``stakeholders.view`` on the type it also returns\n``stakeholder_roles``, ``stakeholder_people`` (``{id, display_name}``) and\n``stakeholder_holders`` (``{role key: [user id]}``, the people holding each\nrole on those cards); without it, none of the three keys.",
         "operationId": "get_portal_filter_options_api_v1_web_portals_filter_options_get",
         "parameters": [
           {
@@ -50949,7 +50969,7 @@
             }
           },
           {
-            "description": "The visitor's filters as a JSON object: subtypeFilters, attrFilters, attrConditions, relationFilters, tagFilterIds. Filters the portal does not let a visitor use are ignored. ANDed with the legacy parameters. A value (or legacy JSON parameter) over 8192 characters is refused with 422.",
+            "description": "The visitor's filters as a JSON object: subtypeFilters, attrFilters, attrConditions, relationFilters, tagFilterIds, stakeholderNames ({role key: [display name]}). Filters the portal does not let a visitor use are ignored. ANDed with the legacy parameters. A value (or legacy JSON parameter) over 8192 characters is refused with 422.",
             "in": "query",
             "name": "filters",
             "required": false,
@@ -50962,7 +50982,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The visitor's filters as a JSON object: subtypeFilters, attrFilters, attrConditions, relationFilters, tagFilterIds. Filters the portal does not let a visitor use are ignored. ANDed with the legacy parameters. A value (or legacy JSON parameter) over 8192 characters is refused with 422.",
+              "description": "The visitor's filters as a JSON object: subtypeFilters, attrFilters, attrConditions, relationFilters, tagFilterIds, stakeholderNames ({role key: [display name]}). Filters the portal does not let a visitor use are ignored. ANDed with the legacy parameters. A value (or legacy JSON parameter) over 8192 characters is refused with 422.",
               "title": "Filters"
             }
           },

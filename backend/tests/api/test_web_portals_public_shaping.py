@@ -661,3 +661,129 @@ class TestVisitorFilterMetadata:
     async def test_relation_options_for_an_allowed_relation(self, client, products):
         options = await client.get(f"{PRODUCTS}/relation-options?type_key=Organization")
         assert [o["name"] for o in options.json()] == ["Sales"]
+
+
+# ---------------------------------------------------------------------------
+# Stakeholders (#1481): role + display name only, never an id or an email
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def holders(db, products):
+    """P1: owner Anna (two people called Anna exist) · P2: owner Ben, sponsor
+    Anna · P3: nobody. The preset portal keeps a user id in its filters."""
+    from tests.conftest import create_stakeholder_role_def
+
+    await create_stakeholder_role_def(
+        db, card_type_key="Product", key="owner", label="Product Owner", sort_order=0
+    )
+    await create_stakeholder_role_def(
+        db, card_type_key="Product", key="sponsor", label="Sponsor", sort_order=1
+    )
+    anna = await create_user(db, email="anna.secret@test.com", display_name="Anna")
+    anna2 = await create_user(db, email="anna2.secret@test.com", display_name="Anna")
+    ben = await create_user(db, email="ben.secret@test.com", display_name="Ben")
+    db.add(Stakeholder(card_id=products["p1"].id, user_id=anna.id, role="owner"))
+    db.add(Stakeholder(card_id=products["p2"].id, user_id=ben.id, role="owner"))
+    db.add(Stakeholder(card_id=products["p2"].id, user_id=anna2.id, role="sponsor"))
+    await db.flush()
+    return {"anna": anna, "anna2": anna2, "ben": ben}
+
+
+def _no_person_leaks(text: str, holders: dict) -> None:
+    for user in holders.values():
+        assert str(user.id) not in text
+        assert user.email not in text
+
+
+class TestStakeholderVisitorFilter:
+    async def test_hidden_stakeholders_publish_nothing_and_filter_nothing(
+        self, client, db, products, holders
+    ):
+        await _configure(
+            db,
+            products,
+            toggles={**PRODUCT_TOGGLES, "subscribers": OFF},
+            visitor_filters=["subscribers"],
+        )
+        meta = (await client.get(PRODUCTS)).json()
+        assert "stakeholder_roles" not in meta
+        assert "stakeholder_options" not in meta
+        assert "subscribers" not in meta["visitor_filters"]["allowed"]
+        text = json.dumps(meta)
+        assert "Anna" not in text
+        assert "Product Owner" not in text
+        data = await _filtered(client, {"stakeholderNames": {"owner": ["Anna"]}})
+        assert data["total"] == 3
+        cards = json.dumps(data)
+        assert "Anna" not in cards
+        _no_person_leaks(cards, holders)
+
+    async def test_shown_but_not_ticked_publishes_roles_only(self, client, products, holders):
+        meta = (await client.get(PRODUCTS)).json()
+        assert meta["stakeholder_roles"] == [
+            {"key": "owner", "label": "Product Owner", "translations": {}},
+            {"key": "sponsor", "label": "Sponsor", "translations": {}},
+        ]
+        assert "stakeholder_options" not in meta
+        assert "subscribers" not in meta["visitor_filters"]["shown"]
+        # Not ticked, so not allowed: a visitor cannot add the stakeholder
+        # filter, and a names filter sent anyway changes nothing.
+        assert "subscribers" not in meta["visitor_filters"]["allowed"]
+        data = await _filtered(client, {"stakeholderNames": {"owner": ["Anna"]}})
+        assert data["total"] == 3
+
+    async def test_ticked_publishes_the_names(self, client, db, products, holders):
+        await _configure(db, products, visitor_filters=["subscribers"])
+        meta = (await client.get(PRODUCTS)).json()
+        assert meta["visitor_filters"]["shown"] == ["subscribers"]
+        assert meta["stakeholder_options"] == {"owner": ["Anna", "Ben"], "sponsor": ["Anna"]}
+        _no_person_leaks(json.dumps(meta), holders)
+
+    async def test_the_options_are_narrowed_to_the_preset(self, client, db, products, holders):
+        await _configure(db, products, visitor_filters=["subscribers"])
+        products["portal"].filters = {"card_filters": {"subtypeFilters": ["hw"]}}
+        await db.flush()
+        meta = (await client.get(PRODUCTS)).json()
+        assert meta["stakeholder_options"] == {"owner": ["Anna"]}
+
+    async def test_names_match_by_display_name(self, client, db, products, holders):
+        """Both Annas are one pick: P1's owner and P2's sponsor."""
+        await _configure(db, products, visitor_filters=["subscribers"])
+        data = await _filtered(client, {"stakeholderNames": {"owner": ["Anna"]}})
+        assert _names(data) == ["P1"]
+        data = await _filtered(client, {"stakeholderNames": {"sponsor": ["Anna"]}})
+        assert _names(data) == ["P2"]
+        data = await _filtered(client, {"stakeholderNames": {"owner": ["__empty__"]}})
+        assert _names(data) == ["P3"]
+
+    async def test_a_visitor_cannot_send_user_ids(self, client, db, products, holders):
+        await _configure(db, products, visitor_filters=["subscribers"])
+        sent = {"stakeholderFilters": {"owner": [str(holders["anna"].id)]}}
+        assert (await _filtered(client, sent))["total"] == 3
+
+    async def test_with_adding_off_an_unticked_filter_changes_nothing(
+        self, client, db, products, holders
+    ):
+        await _configure(
+            db, products, visitor_filters=["field:tier"], visitor_can_add_filters=False
+        )
+        data = await _filtered(client, {"stakeholderNames": {"owner": ["Anna"]}})
+        assert data["total"] == 3
+
+    async def test_a_preset_holding_a_user_id_never_reaches_a_visitor(
+        self, client, db, products, holders
+    ):
+        await _configure(db, products, visitor_filters=["subscribers"])
+        products["portal"].filters = {
+            "card_filters": {"stakeholderFilters": {"owner": [str(holders["anna"].id)]}}
+        }
+        await db.flush()
+        meta = (await client.get(PRODUCTS)).json()
+        _no_person_leaks(json.dumps(meta), holders)
+        assert meta["stakeholder_options"] == {"owner": ["Anna"]}
+        data = await _filtered(client)
+        assert _names(data) == ["P1"]
+        _no_person_leaks(json.dumps(data), holders)
+        options = await client.get(f"{PRODUCTS}/relation-options?type_key=Organization")
+        _no_person_leaks(options.text, holders)

@@ -231,12 +231,13 @@ async def portal_relation_types(db: AsyncSession, card_type: str) -> list[tuple[
 #
 # The filters a visitor of a card-list portal sees and may use, in the toggle
 # key vocabulary of ``card_config.toggles``: ``subtype``, ``tags``,
-# ``field:<key>`` and ``rel:<key>``. The admin lists the ones shown by default
-# in ``card_config.visitor_filters`` and may forbid adding others with
-# ``card_config.visitor_can_add_filters: false``. The server resolves the lists
-# (``visitor_filter_lists``) and both the public metadata payload and the
-# cards route read that one answer: the viewer never derives them from the
-# schema, and a filter outside ``allowed`` changes nothing.
+# ``subscribers`` (the stakeholders), ``field:<key>`` and ``rel:<key>``. The
+# admin lists the ones shown by default in ``card_config.visitor_filters`` and
+# may forbid adding others with ``card_config.visitor_can_add_filters: false``.
+# The server resolves the lists (``visitor_filter_lists``) and both the public
+# metadata payload and the cards route read that one answer: the viewer never
+# derives them from the schema, and a filter outside ``allowed`` changes
+# nothing.
 
 _SELECT_TYPES = frozenset({"single_select", "multiple_select"})
 _CONDITION_TYPES = frozenset().union(*CONDITION_FIELD_TYPES.values())
@@ -285,6 +286,7 @@ def _filter_keys(
     shows_tags: bool,
     relation_types: frozenset[str],
     default_only: bool,
+    shows_stakeholders: bool,
 ) -> list[str]:
     out: list[str] = []
     if has_subtypes:
@@ -303,6 +305,12 @@ def _filter_keys(
         if keep:
             out.append(f"field:{f['key']}")
     out.extend(f"rel:{key}" for key in sorted(relation_types))
+    # The Stakeholders filter: only while the page shows stakeholders, or the
+    # result count would reveal who holds what. Never part of the default bar
+    # (an untouched portal keeps its old bar exactly): ``default_shown_filters``
+    # passes ``shows_stakeholders=False``.
+    if shows_stakeholders:
+        out.append("subscribers")
     return out
 
 
@@ -313,11 +321,14 @@ def publishable_filters(
     has_subtypes: bool,
     shows_tags: bool,
     relation_types: frozenset[str],
+    shows_stakeholders: bool = False,
 ) -> list[str]:
-    """Every filter a visitor may ever use: the subtype (when the type has
+    """Every filter a visitor may ever be offered: the subtype (when the type has
     subtypes), the tags (only while the page shows them), each published
-    field with a filter kind (``filter_kind``; never a cost field) and each
-    relation type the page shows. Schema order; relation types by key."""
+    field with a filter kind (``filter_kind``; never a cost field), each
+    relation type the page shows, and last the stakeholders (``subscribers``,
+    only while the page shows them, and usable only once the admin ticks
+    them: ``visitor_filter_lists``). Schema order; relation types by key."""
     return _filter_keys(
         public_schema,
         exposed_fields=exposed_fields,
@@ -325,6 +336,7 @@ def publishable_filters(
         shows_tags=shows_tags,
         relation_types=relation_types,
         default_only=False,
+        shows_stakeholders=shows_stakeholders,
     )
 
 
@@ -339,7 +351,8 @@ def default_shown_filters(
     """The filters shown when the admin never chose (no ``visitor_filters``):
     the bar every portal had before the choice existed — subtype, tags while
     shown, each shown single / multiple select with options and each shown
-    relation type — minus the fields of a section hidden from filters.
+    relation type — minus the fields of a section hidden from filters. Never
+    the stakeholders (``subscribers``): an admin ticks that one.
 
     Its twin is ``defaultVisitorFilters`` in
     ``frontend/src/features/admin/webPortalFilters.ts``, which the portal
@@ -351,14 +364,22 @@ def default_shown_filters(
         shows_tags=shows_tags,
         relation_types=relation_types,
         default_only=True,
+        shows_stakeholders=False,
     )
+
+
+#: The stakeholders' visitor-filter key (the Stakeholders row's toggle key):
+#: never added by a visitor, only ever ticked by the admin.
+_STAKEHOLDER_FILTER_KEY = "subscribers"
 
 
 @dataclass(frozen=True)
 class VisitorFilterLists:
     """``shown``: the filters the bar renders; ``allowed``: every filter the
-    cards route applies (``shown`` when adding is off); ``can_add``: may the
-    visitor add fields through "Add filter". Toggle keys, never ids."""
+    cards route applies (``shown`` when adding is off; with adding on, every
+    publishable filter except the stakeholders unless they are shown);
+    ``can_add``: may the visitor add fields through "Add filter". Toggle keys,
+    never ids."""
 
     shown: tuple[str, ...] = ()
     allowed: tuple[str, ...] = ()
@@ -374,15 +395,19 @@ def visitor_filter_lists(
     """The admin's ``visitor_filters`` (or ``default`` when it is not a list)
     within ``publishable``, in its order; ``can_add`` unless
     ``visitor_can_add_filters`` is ``False``. A key the portal no longer
-    publishes — a field since hidden, a relation type switched off — drops out."""
+    publishes — a field since hidden, a relation type switched off — drops out.
+
+    ``allowed`` is ``shown`` plus, while adding is on, what "Add filter" can
+    add. The stakeholders (``subscribers``) are never addable: they are allowed
+    only while the admin ticked them (in ``shown``), so on a portal where they
+    are not ticked a ``stakeholderNames`` filter changes nothing."""
     config = card_config if isinstance(card_config, dict) else {}
     raw = config.get("visitor_filters")
     chosen = {k for k in (raw if isinstance(raw, list) else default) if isinstance(k, str)}
     shown = tuple(k for k in publishable if k in chosen)
     can_add = config.get("visitor_can_add_filters") is not False
-    return VisitorFilterLists(
-        shown=shown, allowed=tuple(publishable) if can_add else shown, can_add=can_add
-    )
+    addable = tuple(k for k in publishable if k != _STAKEHOLDER_FILTER_KEY or k in shown)
+    return VisitorFilterLists(shown=shown, allowed=addable if can_add else shown, can_add=can_add)
 
 
 @dataclass(frozen=True)
@@ -438,6 +463,7 @@ async def load_portal_visibility(
                 has_subtypes=has_subtypes,
                 shows_tags=shows_tags,
                 relation_types=visible,
+                shows_stakeholders="stakeholders" in built_ins,
             ),
             default=default_shown_filters(
                 public,
@@ -463,13 +489,13 @@ def filterable_relation_types(visibility: PortalVisibility, type_key: str) -> li
 VISITOR_FILTERS_KEY = "visitor_filters"
 VISITOR_CAN_ADD_KEY = "visitor_can_add_filters"
 
-_BARE_FILTER_KEYS = frozenset({"subtype", "tags"})
+_BARE_FILTER_KEYS = frozenset({"subtype", "tags", "subscribers"})
 _PREFIXED_FILTER_KEYS = ("field:", "rel:")
 
 
 def is_filter_key(key: object) -> bool:
     """Is ``key`` in the visitor-filter vocabulary: ``subtype``, ``tags``,
-    ``field:<key>``, ``rel:<key>`` (keys, never ids)?"""
+    ``subscribers``, ``field:<key>``, ``rel:<key>`` (keys, never ids)?"""
     if not isinstance(key, str):
         return False
     if key in _BARE_FILTER_KEYS:

@@ -94,42 +94,84 @@ def validate_role_order(current_keys: list[str], requested: list[str]) -> list[s
     return order
 
 
+def _definition_role(s: StakeholderRoleDefinition) -> dict:
+    """One role as the pickers list it, from its definition row."""
+    return {
+        "key": s.key,
+        "label": s.label,
+        "color": s.color,
+        "description": s.description,
+        "translations": s.translations or {},
+        "counts_for_quality": s.counts_for_quality,
+    }
+
+
+def _fallback_roles(legacy: list | None) -> list[dict]:
+    """The roles of a type with no definition row: its legacy JSONB list, else
+    the two built-in defaults."""
+    fallback = list(legacy) if legacy else [dict(r) for r in DEFAULT_STAKEHOLDER_ROLES]
+    # Rows with no definition carry no flag: treat them as the seed treats the
+    # same keys, so a card still shows Observer apart from the owners.
+    return [
+        # (A malformed entry's key may be unhashable: test it as a string.)
+        {
+            **r,
+            "counts_for_quality": not (
+                isinstance(r.get("key"), str) and r["key"] in _NON_COUNTING_ROLES
+            ),
+        }
+        if isinstance(r, dict) and "counts_for_quality" not in r
+        else r
+        for r in fallback
+    ]
+
+
+def _active_definitions():
+    return (
+        select(StakeholderRoleDefinition)
+        .where(StakeholderRoleDefinition.is_archived == False)  # noqa: E712
+        # ``key`` breaks a tie the same way in both readers (and as the admin
+        # panel's list does), so equal sort orders never come back shuffled.
+        .order_by(StakeholderRoleDefinition.sort_order, StakeholderRoleDefinition.key)
+    )
+
+
 async def roles_for_type(db: AsyncSession, type_key: str) -> list[dict]:
     """Active stakeholder roles of a card type, from
     ``stakeholder_role_definitions`` (falling back to the card type's legacy
     JSONB list, then to the two built-in defaults)."""
     result = await db.execute(
-        select(StakeholderRoleDefinition)
-        .where(
-            StakeholderRoleDefinition.card_type_key == type_key,
-            StakeholderRoleDefinition.is_archived == False,  # noqa: E712
-        )
-        .order_by(StakeholderRoleDefinition.sort_order)
+        _active_definitions().where(StakeholderRoleDefinition.card_type_key == type_key)
     )
     srds = result.scalars().all()
     if srds:
-        return [
-            {
-                "key": s.key,
-                "label": s.label,
-                "color": s.color,
-                "description": s.description,
-                "translations": s.translations or {},
-                "counts_for_quality": s.counts_for_quality,
-            }
-            for s in srds
-        ]
+        return [_definition_role(s) for s in srds]
     legacy = await db.execute(select(CardType.stakeholder_roles).where(CardType.key == type_key))
-    roles = legacy.scalar_one_or_none()
-    fallback = list(roles) if roles else [dict(r) for r in DEFAULT_STAKEHOLDER_ROLES]
-    # Rows with no definition carry no flag: treat them as the seed treats the
-    # same keys, so a card still shows Observer apart from the owners.
-    return [
-        {**r, "counts_for_quality": r.get("key") not in _NON_COUNTING_ROLES}
-        if isinstance(r, dict) and "counts_for_quality" not in r
-        else r
-        for r in fallback
-    ]
+    return _fallback_roles(legacy.scalar_one_or_none())
+
+
+async def roles_by_type(db: AsyncSession) -> dict[str, list[dict]]:
+    """``{type_key: roles}`` for every non-hidden card type, each list exactly
+    what ``roles_for_type`` returns for that type — in two queries, not one
+    per type. Keys follow the metamodel's type order."""
+    types = (
+        await db.execute(
+            select(CardType.key, CardType.stakeholder_roles)
+            .where(CardType.is_hidden == False)  # noqa: E712
+            .order_by(CardType.sort_order, CardType.key)
+        )
+    ).all()
+    keys = [key for key, _ in types]
+    defined: dict[str, list[dict]] = {}
+    if keys:
+        srds = (
+            await db.execute(
+                _active_definitions().where(StakeholderRoleDefinition.card_type_key.in_(keys))
+            )
+        ).scalars()
+        for s in srds:
+            defined.setdefault(s.card_type_key, []).append(_definition_role(s))
+    return {key: defined.get(key) or _fallback_roles(legacy) for key, legacy in types}
 
 
 def role_labels(roles: list[dict]) -> dict[str, str]:

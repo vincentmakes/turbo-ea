@@ -27,6 +27,8 @@ import SaveReportDialog from "./SaveReportDialog";
 import ReportLegend from "./ReportLegend";
 import CardFilterSection from "./CardFilterSection";
 import { useCardFilterOptions } from "./useCardFilterOptions";
+import { useStakeholderFilterFacets } from "./useStakeholderFilterFacets";
+import type { StakeholderPerson, StakeholderRoleDef } from "@/lib/stakeholderFilters";
 import {
   EMPTY_CARD_FILTERS,
   conditionLabelsFor,
@@ -109,6 +111,8 @@ interface RoadmapItem {
   /** The card's relations that carry their own dates — planned and ended
    *  ones included — drawn as rows beneath it. Absent when it has none. */
   relation_lifecycles?: RelationLifecycleEntry[];
+  /** Who holds which stakeholder role (with a `type`, for a reader with `stakeholders.view`). */
+  stakeholders?: Record<string, string[]>;
 }
 
 /** `GET /reports/roadmap`. The filter payload comes only with a `type`. */
@@ -117,9 +121,14 @@ interface RoadmapResponse {
   relation_types?: RelTypeDef[];
   groupable_types?: Record<string, FilterMember[]>;
   tag_groups?: TagGroupDef[];
+  /** Absent for a reader who may not see who is assigned: no Stakeholders filter. */
+  stakeholder_roles?: StakeholderRoleDef[];
+  stakeholder_people?: StakeholderPerson[];
 }
 
 /** The shape the shared matcher reads; the roadmap has no organisation list. */
+const NO_ITEMS: RoadmapItem[] = [];
+
 function asMatchable(item: RoadmapItem): AppData {
   return { ...item, relations: item.relations ?? [], org_ids: [] };
 }
@@ -351,6 +360,13 @@ export default function LifecycleReport() {
     includeDescendants: filters.includeDescendants,
     canViewCosts,
   });
+  // The Stakeholders row: only for roles the payload carried.
+  const { facets: stakeholderFacets, roleKeys: stakeholderRoles } = useStakeholderFilterFacets({
+    roles: payload?.stakeholder_roles,
+    people: payload?.stakeholder_people,
+    items: data ?? NO_ITEMS,
+    picks: filters.stakeholderFilters,
+  });
 
   // The labels a bar's colour bucket is named with.
   const colorLabels = useMemo(
@@ -433,12 +449,14 @@ export default function LifecycleReport() {
       subtypeFilters: filters.subtypeFilters,
       tagFilterIds: filters.tagFilterIds,
       tagGroups,
+      stakeholderFilters: filters.stakeholderFilters,
+      stakeholderRoles,
       search,
     };
     return scopedData.filter((item) => matchesStaticFilters(asMatchable(item), matchFilters));
-  }, [scopedData, filters, selectFields, conditionKinds, groupableTypes, relationTypes, relTypeKeys, relSubtypes, tagGroups, search]);
+  }, [scopedData, filters, selectFields, conditionKinds, groupableTypes, relationTypes, relTypeKeys, relSubtypes, tagGroups, stakeholderRoles, search]);
 
-  const filtersActive = hasActiveFilters(filters, search, conditionKinds);
+  const filtersActive = hasActiveFilters(filters, search, conditionKinds, stakeholderRoles);
 
   const { items, totalMin, totalRange, viewMin, contentPct, todayPct, eolCount } = useMemo(() => {
     const data = filteredData;
@@ -606,6 +624,7 @@ export default function LifecycleReport() {
           kindByKey: conditionKinds,
           labels: conditionLabelsFor(t),
         },
+        stakeholderFacets,
       }),
     );
     if (search) params.push({ label: t("common.search"), value: search });
@@ -617,7 +636,7 @@ export default function LifecycleReport() {
       });
     }
     return params;
-  }, [cardTypeKey, types, useCustomDates, customColorBy, colorByOptions, view, effectiveScopeIds, typeLabel, t, filters, relationFilterOptions, tagGroups, subtypeOptions, selectFields, fieldCatalog, conditionKinds, relSubtypes, search, sortLabel, effectiveSortK, sortD]);
+  }, [cardTypeKey, types, useCustomDates, customColorBy, colorByOptions, view, effectiveScopeIds, typeLabel, t, filters, relationFilterOptions, tagGroups, subtypeOptions, selectFields, fieldCatalog, conditionKinds, relSubtypes, stakeholderFacets, search, sortLabel, effectiveSortK, sortD]);
 
   if (ml || data === null)
     return <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}><CircularProgress /></Box>;
@@ -851,6 +870,7 @@ export default function LifecycleReport() {
             subtypeOptions={subtypeOptions}
             catalog={fieldCatalog}
             relSubtypes={relSubtypes}
+            stakeholderFacets={stakeholderFacets}
             search={search}
             onClearAll={() => {
               setFilters(clearCardFilterValues);

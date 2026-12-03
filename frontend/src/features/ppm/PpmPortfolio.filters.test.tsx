@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useEffect } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from "react-router";
 import { api } from "@/api/client";
 import PpmPortfolio from "./PpmPortfolio";
@@ -659,6 +659,67 @@ const ganttCalls = () =>
     .mock.calls.map(([p]) => p)
     .filter((p) => p.startsWith("/reports/ppm/gantt"));
 const resetButton = () => screen.getByRole("button", { name: "Reset to defaults" });
+
+describe("PpmPortfolio stakeholder filter (#1481)", () => {
+  const WITH_STAKEHOLDERS = {
+    ...FILTER_DATA,
+    items: FILTER_DATA.items.map((it) => ({
+      ...it,
+      stakeholders: it.id === "i2" ? { sponsor: ["anna"] } : it.id === "i1" ? { sponsor: ["ben"] } : {},
+    })),
+    stakeholder_roles: [{ key: "sponsor", label: "Executive Sponsor", translations: {} }],
+    stakeholder_people: [
+      { id: "anna", display_name: "Anna" },
+      { id: "ben", display_name: "Ben" },
+    ],
+  };
+  const ANNA = encodeURIComponent('{"stakeholderFilters":{"sponsor":["anna"]}}');
+
+  it("fetches the payload for a link carrying only a stakeholder filter, and narrows the board", async () => {
+    let release: (v: unknown) => void = () => {};
+    filterAnswer = () => new Promise((resolve) => (release = resolve));
+    // A parent row, so the gantt answer renders the hierarchy switch in the
+    // toolbar: outside the area the pending filter holds back.
+    ganttRows = [GANTT[0], { ...GANTT[1], parent_id: "i1" }, GANTT[2]];
+    renderBoard(`/?filters=${ANNA}`);
+    await waitFor(() => expect(filterCalls()).toBe(1));
+    // The board data has rendered, the stakeholder payload is still held
+    // back by hand: the board shows the spinner, never the unfiltered rows.
+    expect(await screen.findByLabelText("Show hierarchy")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(names()).toEqual([]);
+    await act(async () => {
+      release(WITH_STAKEHOLDERS);
+    });
+    await screen.findByText("Beta Upgrade");
+    expect(names()).toEqual(["Beta Upgrade"]);
+    expect(total()).toBe("1");
+    expect(within(header()).getByText("1")).toBeInTheDocument();
+    expect(location().get("filters")).toBe('{"stakeholderFilters":{"sponsor":["anna"]}}');
+  });
+
+  it("picks a person in the Stakeholders row and writes the pick last in ?filters=", async () => {
+    filterAnswer = () => Promise.resolve(WITH_STAKEHOLDERS);
+    renderBoard(`/?filters=${SALES}`);
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout"]));
+    fireEvent.click(header());
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Executive Sponsor" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Anna" }));
+    // Sales (Alpha) AND Anna (Beta): nothing is left.
+    await waitFor(() => expect(names()).toEqual([]));
+    expect(location().get("filters")).toBe(
+      '{"relationFilters":{"Organization":["sales"]},"stakeholderFilters":{"sponsor":["anna"]}}',
+    );
+  });
+
+  it("narrows nothing when the payload carries no stakeholder roles", async () => {
+    renderBoard(`/?filters=${ANNA}`);
+    await waitFor(() => expect(filterCalls()).toBe(1));
+    await screen.findByText("Gamma Study");
+    expect(names()).toEqual(["Alpha Rollout", "Beta Upgrade", "Gamma Study"]);
+    expect(total()).toBe("3");
+  });
+});
 
 describe("PpmPortfolio remembers its state", () => {
   it("restores the remembered search, grouping, subtype and filters onto a bare link", async () => {
