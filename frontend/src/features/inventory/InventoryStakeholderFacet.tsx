@@ -14,6 +14,7 @@
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { SxProps, Theme } from "@mui/material/styles";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Checkbox from "@mui/material/Checkbox";
@@ -43,6 +44,33 @@ import type { StakeholderRoleOption } from "@/types";
 /** Where the roles behind the facet stand. */
 export type StakeholderRolesState = "loading" | "failed" | "ready";
 
+// Stryker disable all: layout, spacing, typography and the search icon are presentation; jsdom lays nothing out
+const SX = {
+  rolesFailed: { mb: 1, mx: 0.5, py: 0, fontSize: 13 },
+  body: { display: "flex", flexDirection: "column", gap: 1.5, mb: 2, px: 0.5 },
+  notApplied: { display: "flex", flexWrap: "wrap", gap: 0.5 },
+  field: { fontSize: 14 },
+  pickedChips: { display: "flex", flexWrap: "wrap", gap: 0.25 },
+  personChip: { height: 20, fontSize: 12 },
+  emptyChip: { height: 20, fontSize: 12, fontStyle: "italic" },
+  searchHeader: { p: 0.5, lineHeight: "unset" },
+  checkbox: { p: 0, mr: 1 },
+  option: { fontSize: 14 },
+  emptyOption: { fontSize: 14, fontStyle: "italic" },
+} satisfies Record<string, SxProps<Theme>>;
+/** A picked "(empty)" reads in italics, like its option. */
+const pickedChipSx = (isEmpty: boolean) => (isEmpty ? SX.emptyChip : SX.personChip);
+const MENU_PAPER_PROPS = { sx: { maxHeight: 300 } };
+const SEARCH_INPUT_PROPS = {
+  startAdornment: (
+    <InputAdornment position="start">
+      <MaterialSymbol icon="search" size={18} />
+    </InputAdornment>
+  ),
+  sx: { fontSize: 14 },
+};
+// Stryker restore all
+
 export default function InventoryStakeholderFacet({
   facets,
   value,
@@ -51,8 +79,8 @@ export default function InventoryStakeholderFacet({
   count,
   expanded,
   onToggle,
-  rolesState = "ready",
-  knownRoles = [],
+  rolesState,
+  knownRoles,
 }: {
   facets: StakeholderFacet[];
   value: StakeholderFilters;
@@ -61,11 +89,11 @@ export default function InventoryStakeholderFacet({
   count: number;
   expanded: boolean;
   onToggle: () => void;
-  rolesState?: StakeholderRolesState;
+  rolesState: StakeholderRolesState;
   /** Roles known on any card type: labels for a picked role not offered. */
-  knownRoles?: StakeholderRoleOption[];
+  knownRoles: StakeholderRoleOption[];
 }) {
-  const { t, i18n } = useTranslation(["inventory", "common"]);
+  const { t, i18n } = useTranslation("inventory");
   const typeLabel = useTypeLabel();
   const [search, setSearch] = useState<Record<string, string>>({});
   const offered = new Set(facets.map((f) => f.roleKey));
@@ -97,18 +125,17 @@ export default function InventoryStakeholderFacet({
         onClear={onClear}
         count={count}
       />
-      {rolesState === "failed" && unoffered.length > 0 && (
-        <Alert severity="warning" sx={{ mb: 1, mx: 0.5, py: 0, fontSize: 13 }}>
+      {/* A failed request leaves no facet, so a pick is shown here only when
+          it is left unapplied: the warning says why. */}
+      {rolesState === "failed" && (
+        <Alert severity="warning" sx={SX.rolesFailed}>
           {t("filter.stakeholderRolesFailed")}
         </Alert>
       )}
       <Collapse in={expanded}>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, mb: 2, px: 0.5 }}>
+        <Box sx={SX.body}>
           {rolesState !== "loading" && unoffered.length > 0 && (
-            <Box
-              data-testid="stakeholder-picks-not-applied"
-              sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}
-            >
+            <Box data-testid="stakeholder-picks-not-applied" sx={SX.notApplied}>
               {unoffered.map((roleKey) => (
                 <Chip
                   key={roleKey}
@@ -133,21 +160,23 @@ export default function InventoryStakeholderFacet({
               ? search[facet.roleKey]
               : "";
             const shown = rankFacetOptions(facet.options, term, i18n.language);
-            const showEmpty = !term.trim() || searchRank(emptyLabel, term) >= 0;
+            // An empty or blank search ranks every name, "(empty)" included.
+            const showEmpty = searchRank(emptyLabel, term) >= 0;
             return (
               <FormControl key={facet.roleKey} size="small" fullWidth>
-                <InputLabel sx={{ fontSize: 14 }}>{roleLabel}</InputLabel>
+                <InputLabel sx={SX.field}>{roleLabel}</InputLabel>
                 <Select
                   multiple
                   value={picked}
                   label={roleLabel}
-                  inputProps={{ "data-testid": `stakeholder-facet-${facet.roleKey}` }}
                   onChange={(e) => setRole(facet.roleKey, e.target.value as string[])}
-                  onClose={() => setSearch((s) => ({ ...s, [facet.roleKey]: "" }))}
-                  sx={{ fontSize: 14 }}
-                  MenuProps={{ autoFocus: false, PaperProps: { sx: { maxHeight: 300 } } }}
+                  // One menu is open at a time and every close clears it, so
+                  // closing clears every role's search.
+                  onClose={() => setSearch({})}
+                  sx={SX.field}
+                  MenuProps={{ autoFocus: false, PaperProps: MENU_PAPER_PROPS }}
                   renderValue={(vals) => (
-                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.25 }}>
+                    <Box sx={SX.pickedChips}>
                       {(vals as string[]).map((id) => {
                         const isEmpty = id === STAKEHOLDER_EMPTY_KEY;
                         const label = isEmpty ? emptyLabel : labelOf.get(id);
@@ -158,7 +187,7 @@ export default function InventoryStakeholderFacet({
                             label={label}
                             size="small"
                             icon={isEmpty ? undefined : <MaterialSymbol icon="person" size={14} />}
-                            sx={{ height: 20, fontSize: 12, ...(isEmpty ? { fontStyle: "italic" } : {}) }}
+                            sx={pickedChipSx(isEmpty)}
                             onDelete={() => setRole(facet.roleKey, picked.filter((p) => p !== id))}
                             onMouseDown={(e) => e.stopPropagation()}
                           />
@@ -167,7 +196,7 @@ export default function InventoryStakeholderFacet({
                     </Box>
                   )}
                 >
-                  <ListSubheader sx={{ p: 0.5, lineHeight: "unset" }}>
+                  <ListSubheader sx={SX.searchHeader}>
                     <TextField
                       size="small"
                       autoFocus
@@ -176,14 +205,7 @@ export default function InventoryStakeholderFacet({
                       value={term}
                       onChange={(e) => setSearch((s) => ({ ...s, [facet.roleKey]: e.target.value }))}
                       onKeyDown={(e) => e.stopPropagation()}
-                      InputProps={{
-                        startAdornment: (
-                          <InputAdornment position="start">
-                            <MaterialSymbol icon="search" size={18} />
-                          </InputAdornment>
-                        ),
-                        sx: { fontSize: 14 },
-                      }}
+                      InputProps={SEARCH_INPUT_PROPS}
                     />
                   </ListSubheader>
                   {showEmpty && (
@@ -191,17 +213,17 @@ export default function InventoryStakeholderFacet({
                       <Checkbox
                         size="small"
                         checked={picked.includes(STAKEHOLDER_EMPTY_KEY)}
-                        sx={{ p: 0, mr: 1 }}
+                        sx={SX.checkbox}
                       />
-                      <Typography variant="body2" sx={{ fontSize: 14, fontStyle: "italic" }}>
+                      <Typography variant="body2" sx={SX.emptyOption}>
                         {emptyLabel}
                       </Typography>
                     </MenuItem>
                   )}
                   {shown.map((o) => (
                     <MenuItem key={o.key} value={o.key}>
-                      <Checkbox size="small" checked={picked.includes(o.key)} sx={{ p: 0, mr: 1 }} />
-                      <Typography variant="body2" sx={{ fontSize: 14 }}>
+                      <Checkbox size="small" checked={picked.includes(o.key)} sx={SX.checkbox} />
+                      <Typography variant="body2" sx={SX.option}>
                         {o.label}
                       </Typography>
                     </MenuItem>

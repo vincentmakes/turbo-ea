@@ -1941,6 +1941,18 @@ describe("buildInventoryFacetBindings", () => {
     expect(read().stakeholders).toEqual({});
   });
 
+  it("clears the type facet to no type, resetting the dependent facets", () => {
+    const { bindings, read } = harness({
+      types: ["ITComponent"],
+      subtypes: ["software"],
+      stakeholders: { responsible: ["u1"] },
+    });
+    bindings.core_type.setValues([]);
+    expect(read().types).toEqual([]);
+    expect(read().subtypes).toEqual([]);
+    expect(read().stakeholders).toEqual({});
+  });
+
   it("leaves state untouched when the type facet is set to what it already holds", () => {
     const { bindings, read } = harness({ types: ["Application"], subtypes: ["saas"] });
     const before = read();

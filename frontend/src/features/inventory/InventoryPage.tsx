@@ -1548,15 +1548,17 @@ export default function InventoryPage() {
   // then the built-in Responsible/Observer defaults) rather than
   // typeConfig.stakeholder_roles, which can lag behind the table.
   const [stakeholderRoles, setStakeholderRoles] = useState<StakeholderRoleOption[]>([]);
-  // Where the single type's role request stands: a failed one leaves a stored
-  // stakeholder pick listed as not applied rather than silently dropped.
-  const [singleTypeRolesState, setSingleTypeRolesState] = useState<StakeholderRolesState>("ready");
-  // The type the roles above were answered for. A render for any other single
-  // type — the first paint of a deep link, switching types, a saved view —
-  // reads as loading until its own answer lands (derived below, no effect), so
-  // the roles of the previous type, or none, never count as this type's and a
-  // stored pick is never painted "not applied" for a frame.
-  const [rolesAnsweredFor, setRolesAnsweredFor] = useState<string | null>(null);
+  // How the single type's role request was answered, and for which type: a
+  // failed one leaves a stored stakeholder pick listed as not applied rather
+  // than silently dropped. A render for any other single type — the first
+  // paint of a deep link, switching types, a saved view — reads as loading
+  // until its own answer lands (derived below, no effect), so the roles of the
+  // previous type, or none, never count as this type's and a stored pick is
+  // never painted "not applied" for a frame.
+  const [rolesAnswer, setRolesAnswer] = useState<{
+    type: string;
+    state: "ready" | "failed";
+  } | null>(null);
 
   // Dynamic column visibility: set of column keys the user has opted to show
   // Initialized from localStorage if available, otherwise defaults to all when type selected
@@ -2041,7 +2043,7 @@ export default function InventoryPage() {
   useEffect(() => {
     if (!selectedType) {
       setStakeholderRoles([]);
-      setRolesAnsweredFor(null);
+      setRolesAnswer(null);
       return;
     }
     let cancelled = false;
@@ -2050,14 +2052,12 @@ export default function InventoryPage() {
       .then((roles) => {
         if (cancelled) return;
         setStakeholderRoles(Array.isArray(roles) ? roles : []);
-        setSingleTypeRolesState("ready");
-        setRolesAnsweredFor(selectedType);
+        setRolesAnswer({ type: selectedType, state: "ready" });
       })
       .catch(() => {
         if (cancelled) return;
         setStakeholderRoles([]);
-        setSingleTypeRolesState("failed");
-        setRolesAnsweredFor(selectedType);
+        setRolesAnswer({ type: selectedType, state: "failed" });
       });
     return () => {
       cancelled = true;
@@ -2075,8 +2075,8 @@ export default function InventoryPage() {
   );
   const rolesByType = rolesByTypeQuery.error ? undefined : rolesByTypeQuery.data;
   const stakeholderRolesState: StakeholderRolesState = selectedType
-    ? rolesAnsweredFor === selectedType
-      ? singleTypeRolesState
+    ? rolesAnswer?.type === selectedType
+      ? rolesAnswer.state
       : "loading"
     : rolesByTypeQuery.error
       ? "failed"
@@ -2096,7 +2096,8 @@ export default function InventoryPage() {
   const offeredStakeholderRoles = useMemo<UnionStakeholderRole[]>(
     () =>
       selectedType
-        ? stakeholderRoles.map((role) => ({ key: role.key, role, typeKeys: [selectedType] }))
+        ? // Stryker disable next-line ArrayDeclaration: one type's roles name that type alone, and the column tooltip names the types only when several define a role, so [selectedType] and [] build the same columns
+          stakeholderRoles.map((role) => ({ key: role.key, role, typeKeys: [selectedType] }))
         : unionRoles,
     [selectedType, stakeholderRoles, unionRoles],
   );
@@ -3153,6 +3154,7 @@ export default function InventoryPage() {
     // offered in this mode; a pick (a person or "(empty)") only ever matches
     // cards whose type defines the role.
     const stakeholderPicks = sanitizeStakeholderFilters(filters.stakeholders);
+    // Stryker disable next-line ConditionalExpression: with no pick the filter keeps every card; the guard only spares the pass and keeps the unfiltered array's identity
     if (hasStakeholderPicks(stakeholderPicks)) {
       const applicable = new Set(offeredStakeholderRoles.map((r) => r.key));
       const none = new Set<string>();
@@ -3176,12 +3178,12 @@ export default function InventoryPage() {
   // rest); a picked person no longer among them stays listed.
   const stakeholderFacets = useMemo(() => {
     const inSelection =
-      filters.types.length > 1 ? data.filter((card) => filters.types.includes(card.type)) : data;
+      filters.types.length > 0 ? data.filter((card) => filters.types.includes(card.type)) : data;
     const people = new Map<string, string>(Object.entries(userNameMap));
     for (const card of data) {
-      for (const s of card.stakeholders ?? []) {
+      card.stakeholders?.forEach((s) => {
         if (s.user_display_name) people.set(s.user_id, s.user_display_name);
-      }
+      });
     }
     return buildStakeholderFacets({
       roles: offeredStakeholderRoleOptions,
@@ -5090,10 +5092,8 @@ export default function InventoryPage() {
       // types in play) only names the types in the tooltip.
       const rowHasRole = (card?: Card) =>
         !stakeholderUnion || (!!card && !!stakeholderRolesOfType.get(card.type)?.has(roleKey));
-      const typeNames = typeKeys
-        .map((k) => types.find((ct) => ct.key === k))
-        .filter((ct): ct is CardType => !!ct)
-        .map((ct) => typeLabel(ct));
+      // The types in play are metamodel types: each key finds its type.
+      const typeNames = typeKeys.map((k) => typeLabel(types.find((ct) => ct.key === k)));
       const tooltipParts = [
         roleDescription(role) || "",
         stakeholderUnion && typeNames.length > 1
@@ -5115,7 +5115,7 @@ export default function InventoryPage() {
         cellEditorPopup: true,
         cellEditorParams: { roleKey, roleLabel },
         valueGetter: (p: { data?: Card }) =>
-          rowHasRole(p.data) ? (p.data?.stakeholders || []).filter((s) => s.role === roleKey) : [],
+          rowHasRole(p.data) ? (p.data?.stakeholders?.filter((s) => s.role === roleKey) ?? []) : [],
         valueSetter: (p: { data: Card; newValue: StakeholderRef[] }) => {
           const others = (p.data.stakeholders || []).filter((s) => s.role !== roleKey);
           p.data.stakeholders = [...others, ...(p.newValue || [])];

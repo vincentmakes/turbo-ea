@@ -403,6 +403,32 @@ describe("handleGridFill", () => {
     expect(outcome.failures.map((f) => f.message)).toEqual(["Could not save the change."]);
   });
 
+  it("reports the reason of the operation that failed, not of one that succeeded", async () => {
+    const onFill = await mountAndGetFill();
+    vi.mocked(api.post).mockResolvedValue({
+      failed: 1,
+      results: [
+        { status: "added", error: null },
+        { status: "error", error: "Not a stakeholder role of this card" },
+      ],
+    });
+    const ref = { user_id: "u9", role: "responsible", user_display_name: "Nine" };
+
+    const outcome = await onFill(requestFor("stakeholder_responsible", [ref], [CARD_A]), () => {});
+
+    expect(outcome.failures.map((f) => f.message)).toEqual(["Not a stakeholder role of this card"]);
+  });
+
+  it("falls back to the generic message when no operation result is marked failed", async () => {
+    const onFill = await mountAndGetFill();
+    vi.mocked(api.post).mockResolvedValue({ failed: 1, results: [{ status: "added" }] });
+    const ref = { user_id: "u9", role: "responsible", user_display_name: "Nine" };
+
+    const outcome = await onFill(requestFor("stakeholder_responsible", [ref], [CARD_A]), () => {});
+
+    expect(outcome.failures.map((f) => f.message)).toEqual(["Could not save the change."]);
+  });
+
   it("fills a hierarchy link label per card, never through /cards/bulk", async () => {
     // `PATCH /cards/bulk` would be wrong for the same family of reasons as an
     // attribute fill: one payload applied to every id, with no per-card merge.

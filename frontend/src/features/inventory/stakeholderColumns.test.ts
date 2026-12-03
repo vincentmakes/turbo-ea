@@ -262,4 +262,9 @@ describe("rankFacetOptions", () => {
     expect(rankFacetOptions(options, "jan").map((o) => o.key)).toEqual(["2", "3", "1"]);
     expect(rankFacetOptions(options, "zzz")).toEqual([]);
   });
+
+  it("keeps an exact match, ranked first", () => {
+    expect(rankFacetOptions(options, "bob").map((o) => o.key)).toEqual(["4"]);
+    expect(rankFacetOptions(options, "Jan Berg").map((o) => o.key)).toEqual(["2"]);
+  });
 });

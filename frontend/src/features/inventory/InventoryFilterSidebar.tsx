@@ -190,12 +190,12 @@ interface Props {
    * while fetched, `"failed"` when the request failed — a stored pick then
    * stays listed (and counted) but is not applied.
    */
-  stakeholderRolesState?: StakeholderRolesState;
+  stakeholderRolesState: StakeholderRolesState;
   /**
    * Every stakeholder role the page knows of, on any card type: the label of a
    * picked role the current selection does not offer.
    */
-  knownStakeholderRoles?: StakeholderRoleOption[];
+  knownStakeholderRoles: StakeholderRoleOption[];
   relationsMap?: Map<string, Map<string, RelatedCardRef[]>>;
   tagGroups?: TagGroup[];
   canArchive?: boolean;
@@ -531,8 +531,8 @@ export default function InventoryFilterSidebar({
   allRelevantRelTypes = [],
   stakeholderRoles = [],
   stakeholderFacets = [],
-  stakeholderRolesState = "ready",
-  knownStakeholderRoles = [],
+  stakeholderRolesState,
+  knownStakeholderRoles,
   relationsMap,
   tagGroups = [],
   canArchive = false,
@@ -2106,7 +2106,7 @@ export default function InventoryFilterSidebar({
                 onChange={(next: StakeholderFilters) => onFiltersChange({ ...filters, stakeholders: next })}
                 onClear={() => clearKeys("stakeholders")}
                 count={stakeholderCount}
-                expanded={!!expandedSections.stakeholderFacet}
+                expanded={expandedSections.stakeholderFacet}
                 onToggle={() => toggleSection("stakeholderFacet")}
               />
 

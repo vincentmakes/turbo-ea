@@ -251,6 +251,8 @@ function Harness({
       columnOrderItems={[]}
       columnOrder={[]}
       onColumnOrderChange={() => {}}
+      stakeholderRolesState="ready"
+      knownStakeholderRoles={[]}
       {...rest}
       filters={filters}
       onFiltersChange={(f) => {
@@ -1166,6 +1168,14 @@ describe("InventoryFilterSidebar — stakeholders facet", () => {
   it("renders nothing without a role to offer", async () => {
     await renderSidebar();
     expect(screen.queryByText("Stakeholders")).not.toBeInTheDocument();
+  });
+
+  it("starts the section collapsed and opens it from its header", async () => {
+    await renderSidebar({ stakeholderFacets: STAKEHOLDER_FACETS });
+    const header = screen.getByText("Stakeholders").closest("[role=button]")!;
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expandSection("Stakeholders");
+    expect(header).toHaveAttribute("aria-expanded", "true");
   });
 
   it("renders one multi-select per role, offering (empty) and the holders", async () => {
