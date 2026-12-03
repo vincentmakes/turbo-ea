@@ -645,17 +645,19 @@ class TestNormalise:
 
     def test_keeps_stakeholder_picks_and_fails_closed_on_malformed_ones(self):
         """A role whose value it cannot read is kept as an unusable pick
-        (matching nobody), never dropped: dropping it would publish more."""
+        (matching nobody), never dropped: dropping it would publish more. A
+        key that is not a string is no role; the roles after it are still
+        read."""
         unusable = pcf.UNUSABLE_PICK
         raw = {
             "stakeholderFilters": {
+                5: ["u3"],
                 "owner": ["u1", EMPTY_KEY, 3],
                 "sponsor": [],
                 "bad": "u2",
                 "ints": [123],
                 "nulls": [None],
                 "none": None,
-                5: ["u3"],
             }
         }
         assert normalise_card_filters(raw)["stakeholderFilters"] == {
@@ -708,6 +710,15 @@ class TestNormalise:
         assert normalise_card_filters(raw)["stakeholderFilters"] == {
             "owner": [str(uid), EMPTY_KEY, "Not-A-Uuid"]
         }
+
+    @pytest.mark.parametrize("value", ["x", {"owner": "u1"}, {"": []}, {"owner": [1]}])
+    def test_a_malformed_written_preset_is_refused_with_its_shape(self, value):
+        """The message a caller gets back (422) names the shape expected."""
+        assert pcf.stakeholder_preset_error(value) == (
+            "card_filters.stakeholderFilters must be an object of role keys, "
+            "each with a list of user ids"
+        )
+        assert pcf.stakeholder_preset_error({"owner": ["u1"], "sponsor": []}) is None
 
     def test_include_descendants_must_be_true_itself(self):
         assert normalise_card_filters({"includeDescendants": True})["includeDescendants"] is True

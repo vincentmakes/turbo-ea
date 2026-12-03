@@ -107,3 +107,23 @@ async def test_equal_type_sort_orders_break_ties_by_key(db):
         await _type_with_order(db, key, 900 + i % 2)
     got = [k for k in await roles_by_type(db) if k in keys]
     assert got == sorted(keys, key=lambda k: (int(k[-2:]) % 2, k))
+
+
+async def test_a_legacy_entry_keeps_its_own_counts_for_quality_flag(db):
+    """The seed's default (Observer does not count) fills in only a missing
+    flag: a legacy entry that carries one keeps it, either way round."""
+    await create_card_type(
+        db,
+        key="Flagged",
+        label="Flagged",
+        stakeholder_roles=[
+            {"key": "owner", "label": "Owner", "counts_for_quality": False},
+            {"key": "observer", "label": "Obs", "counts_for_quality": True},
+        ],
+    )
+    expected = [
+        {"key": "owner", "label": "Owner", "counts_for_quality": False},
+        {"key": "observer", "label": "Obs", "counts_for_quality": True},
+    ]
+    assert (await roles_by_type(db))["Flagged"] == expected
+    assert await roles_for_type(db, "Flagged") == expected

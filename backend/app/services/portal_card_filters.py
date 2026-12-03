@@ -618,11 +618,7 @@ def _nobody_holds_role(role: str) -> ColumnElement[bool]:
     ``NOT EXISTS``), never the negation of a holder test, as ``_absent``
     explains."""
     return not_(
-        exists(
-            select(Stakeholder.id)
-            .where(Stakeholder.card_id == Card.id, Stakeholder.role == role)
-            .correlate(Card)
-        )
+        exists().where(Stakeholder.card_id == Card.id, Stakeholder.role == role).correlate(Card)
     )
 
 

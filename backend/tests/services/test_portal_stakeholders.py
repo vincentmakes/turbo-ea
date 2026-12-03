@@ -20,6 +20,8 @@ from tests.conftest import (
     create_card_type,
     create_role,
     create_stakeholder_role_def,
+    create_tag,
+    create_tag_group,
     create_user,
 )
 
@@ -303,6 +305,15 @@ class TestPublicStakeholderOptions:
         preset = {"card_filters": {"stakeholderFilters": {"sponsor": [EMPTY]}}}
         out = await ps.public_stakeholder_options(db, "Application", preset, ["owner", "sponsor"])
         assert out == {"owner": ["Anna", "ben"]}
+
+    async def test_narrowed_by_a_tag_preset_of_a_group_kept_to_the_type(self, db, world):
+        """The preset is resolved for the portal's own card type: a tag group
+        restricted to that type applies, so only Billing's holders are offered."""
+        group = await create_tag_group(db, name="Tier", restrict_to_types=["Application"])
+        tag = await create_tag(db, group=group, name="Gold", cards=[world.billing])
+        preset = {"card_filters": {"tagFilterIds": [str(tag.id)]}}
+        out = await ps.public_stakeholder_options(db, "Application", preset, ["owner", "sponsor"])
+        assert out == {"owner": ["Anna"], "sponsor": ["ben"]}
 
     async def test_no_roles_no_query(self, db, world):
         assert await ps.public_stakeholder_options(db, "Application", None, []) == {}

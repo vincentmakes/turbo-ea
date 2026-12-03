@@ -50,7 +50,7 @@ async def load_stakeholder_assignments(db: AsyncSession, type_key: str) -> list[
         .where(Card.type == type_key, Card.status == "ACTIVE")
     )
     return [
-        (str(card_id), role, str(user_id), display_name or "")
+        (str(card_id), role, str(user_id), display_name)
         for card_id, role, user_id, display_name in rows.all()
     ]
 

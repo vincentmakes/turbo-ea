@@ -533,6 +533,8 @@ def _portal_audit_changes(
     clipped text), the configuration blobs as semantic change items. The
     visitor filter items diff ``visitor_filters_shown`` when given
     (``_visitor_filters_shown``)."""
+    # One role-label map per snapshot (``_portal_audit_labels(db, before, after)``).
+    old_role_labels, new_role_labels = labels.stakeholder_roles
     plain = (*_PORTAL_AUDIT_FIELDS, "description", "display_fields")
     changes = audit_log.diff(before, after, keys=plain)
     if "card_type" in changes:
@@ -557,9 +559,9 @@ def _portal_audit_changes(
             facet_labels=labels.facets,
             option_labels=labels.options,
             tag_groups=labels.tag_groups,
-            stakeholder_role_labels=labels.stakeholder_roles[0],
+            stakeholder_role_labels=old_role_labels,
             user_labels=labels.users,
-            new_stakeholder_role_labels=labels.stakeholder_roles[-1],
+            new_stakeholder_role_labels=new_role_labels,
         ),
         *audit_changes.portal_card_config_items(
             before.get("card_config"),

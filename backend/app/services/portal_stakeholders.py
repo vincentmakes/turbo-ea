@@ -317,11 +317,12 @@ async def _audit_role_labels(db: AsyncSession, type_key: str) -> dict[str, str]:
     return labels
 
 
-def _raw_preset_values(filters: object) -> list[str]:
+def _raw_preset_values(filters: Any) -> list[str]:
     """Every string a snapshot's stored preset names, as stored (not
-    canonicalised): the audit builder looks labels up by the stored value."""
-    cf = filters.get("card_filters") if isinstance(filters, dict) else None
-    picks = cf.get(PRESET_KEY) if isinstance(cf, dict) else None
+    canonicalised): the audit builder looks labels up by the stored value.
+    Only called for ``filters`` that hold a preset (``stored_stakeholder_preset``
+    is non-empty), so ``card_filters`` is an object carrying ``PRESET_KEY``."""
+    picks = filters["card_filters"][PRESET_KEY]
     if not isinstance(picks, dict):
         return []
     return [
@@ -398,7 +399,9 @@ async def public_stakeholder_options(
     )
     rows = await db.execute(
         select(Stakeholder.role, User.display_name)
-        .join(User, User.id == Stakeholder.user_id)
+        # ``stakeholders.user_id`` is the one foreign key to ``users``: the ON
+        # clause SQLAlchemy infers is that one.
+        .join(User)
         .where(Stakeholder.role.in_(keys), Stakeholder.card_id.in_(published))
         .distinct()
     )

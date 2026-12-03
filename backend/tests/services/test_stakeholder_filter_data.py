@@ -215,12 +215,14 @@ def test_attach_is_pure_and_dedups():
         {"key": "owner", "label": "", "description": "x"},
     ]
     assignments = [
-        ("c1", "sponsor", "u2", "Zed"),
-        ("c1", "sponsor", "u2", "Zed"),
-        ("c2", "owner", "u1", "Amy"),
-        ("c2", "owner", "u3", "Amy"),
+        # Left out, and the read goes on past them.
         ("c3", "owner", "u4", "Out of payload"),
         ("c2", "nope", "u5", "Unknown role"),
+        ("c1", "sponsor", "u2", "Zed"),
+        ("c1", "sponsor", "u2", "Zed"),
+        # Two people of one name, the larger id first.
+        ("c2", "owner", "u3", "Amy"),
+        ("c2", "owner", "u1", "Amy"),
     ]
     got = sfd.attach_stakeholder_filter_data(payload, roles, assignments)
     assert got == {

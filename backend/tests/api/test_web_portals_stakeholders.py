@@ -465,6 +465,33 @@ class TestAudit:
         assert sorted(item["new"]) == ["Business Owner: Anna", "Business Owner: —"]
         assert anna not in json.dumps(entry.details)
 
+    async def test_a_type_change_labels_each_side_from_its_own_type(self, client, db, env):
+        """Role keys belong to a card type: on a type change the old preset is
+        labelled from the old type's roles, the new one from the new type's."""
+        await create_stakeholder_role_def(
+            db, card_type_key="ITComponent", key="owner", label="Technical Owner"
+        )
+        portal = await _create(client, env["admin"], filters=_preset(owner=[str(env["anna"].id)]))
+        resp = await client.patch(
+            f"{PORTALS}/{portal['id']}",
+            json={"card_type": "ITComponent", "filters": _preset(owner=[str(env["ben"].id)])},
+            headers=auth_headers(env["admin"]),
+        )
+        assert resp.status_code == 200, resp.text
+        await db.rollback()
+        [entry] = (
+            (
+                await db.execute(
+                    select(AuditLogEntry).where(AuditLogEntry.action == "admin.web_portal.updated")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        [item] = [i for i in entry.details["items"] if i.get("filter") == "stakeholders"]
+        assert item["old"] == ["Business Owner: Anna"]
+        assert item["new"] == ["Technical Owner: Ben"]
+
     @pytest.mark.parametrize("stored", [{"owner": "x"}, None])
     async def test_a_re_save_normalising_a_malformed_preset_is_no_change(
         self, client, db, env, stored

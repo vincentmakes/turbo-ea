@@ -779,14 +779,15 @@ async def card_permissions_schema(user: User = Depends(get_current_user)):
 
 def _role_summary(role: dict) -> dict:
     """One role in a fixed shape: a legacy JSONB entry may lack every field
-    but ``key`` and ``label``."""
+    but ``key`` and ``label`` — and ``counts_for_quality``, which
+    ``roles_by_type`` always fills in (``_fallback_roles``)."""
     return {
         "key": role.get("key"),
         "label": role.get("label"),
         "color": role.get("color"),
         "description": role.get("description"),
         "translations": role.get("translations") or {},
-        "counts_for_quality": bool(role.get("counts_for_quality", True)),
+        "counts_for_quality": bool(role["counts_for_quality"]),
     }
 
 

@@ -286,7 +286,7 @@ def _filter_keys(
     shows_tags: bool,
     relation_types: frozenset[str],
     default_only: bool,
-    shows_stakeholders: bool = False,
+    shows_stakeholders: bool,
 ) -> list[str]:
     out: list[str] = []
     if has_subtypes:
@@ -305,10 +305,11 @@ def _filter_keys(
         if keep:
             out.append(f"field:{f['key']}")
     out.extend(f"rel:{key}" for key in sorted(relation_types))
-    # The Stakeholders filter: never part of the default bar (an untouched
-    # portal keeps its old bar exactly), and only while the page shows
-    # stakeholders, or the result count would reveal who holds what.
-    if shows_stakeholders and not default_only:
+    # The Stakeholders filter: only while the page shows stakeholders, or the
+    # result count would reveal who holds what. Never part of the default bar
+    # (an untouched portal keeps its old bar exactly): ``default_shown_filters``
+    # passes ``shows_stakeholders=False``.
+    if shows_stakeholders:
         out.append("subscribers")
     return out
 
@@ -363,6 +364,7 @@ def default_shown_filters(
         shows_tags=shows_tags,
         relation_types=relation_types,
         default_only=True,
+        shows_stakeholders=False,
     )
 
 
