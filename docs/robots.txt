@@ -1,0 +1,7 @@
+# robots.txt for docs.turbo-ea.org, the Turbo EA user manual
+User-agent: *
+Allow: /
+
+# The sitemap lists every page with its hreflang alternates, which is how a
+# search engine learns which language version to show to which reader.
+Sitemap: https://docs.turbo-ea.org/sitemap.xml
