@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.230.0] - 2026-12-02
+## [2.230.0] - 2026-12-03
 
 ### Added
 - **Stakeholders filter** in the Portfolio, Flexible Portfolio and Lifecycle reports and on the PPM portfolio board: keep the cards where a stakeholder role is held by one of the people you pick, or by nobody ([#1481](https://github.com/vincentmakes/turbo-ea/discussions/1481)).
