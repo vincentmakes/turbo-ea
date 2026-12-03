@@ -548,6 +548,27 @@ describe("PortalViewer stakeholder filter (#1481)", () => {
       const filters = new URLSearchParams(last.split("?")[1]).get("filters");
       expect(JSON.parse(filters!)).toEqual({ stakeholderNames: { owner: ["Anna"] } });
     });
+    // The filter shows the pick as selected, and the other name as not.
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Anna" })).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(screen.getByRole("option", { name: "Ben" })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("gives each role's filter its own identity", async () => {
+    const errors = vi.spyOn(console, "error");
+    serve(SLUG, {
+      portal: ticked({ stakeholder_options: { owner: ["Anna"], lead: ["Ben"] } }),
+    });
+    const user = userEvent.setup();
+    renderPortal();
+    await screen.findByText("Customer Management");
+    await user.click(screen.getByRole("button", { name: "tune" }));
+    expect(await screen.findByRole("combobox", { name: "Business Owner" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Lead" })).toBeInTheDocument();
+    // Two role filters side by side never share a React key.
+    expect(errors.mock.calls.some((c) => String(c[0]).includes("same key"))).toBe(false);
+    errors.mockRestore();
   });
 
   it("offers no stakeholder filter unless the admin ticked it", async () => {

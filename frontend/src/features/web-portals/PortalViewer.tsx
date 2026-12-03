@@ -447,11 +447,6 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
   );
   // One Stakeholders filter per role the admin let visitors pick people for.
   const filterRoles = stakeholderFilterRoles(portal, visitorLists);
-  // A role's label: the one the portal published, else a built-in name, else its key.
-  const roleLabel = (roleKey: string) =>
-    stakeholderRoleLabel(roleKey, portal?.stakeholder_roles, typeLabel, (k) =>
-      Object.prototype.hasOwnProperty.call(ROLE_LABEL_KEYS, k) ? t(ROLE_LABEL_KEYS[k]) : k,
-    );
 
   // Stable key for effect dependency
   const filterRelKeysStr = filterRelTypes.map((r) => r.key).join(",");
@@ -702,6 +697,12 @@ function PortalViewerForSlug({ slug }: { slug: string | undefined }) {
       </Box>
     );
   }
+
+  // A role's label: the one the portal published, else a built-in name, else its key.
+  const roleLabel = (roleKey: string) =>
+    stakeholderRoleLabel(roleKey, portal.stakeholder_roles, typeLabel, (k) =>
+      Object.prototype.hasOwnProperty.call(ROLE_LABEL_KEYS, k) ? t(ROLE_LABEL_KEYS[k]) : k,
+    );
 
   const typeColor = portal.type_info?.color || brand.primary;
   // A board portal keeps the shared header and gate chrome but replaces the card

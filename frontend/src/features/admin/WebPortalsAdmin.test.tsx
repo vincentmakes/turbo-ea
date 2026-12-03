@@ -1186,6 +1186,9 @@ describe("WebPortalsAdmin — stakeholder filters (#1481)", () => {
     const d = dialog();
     expect(await d.findByText(tr("portfolio.fields"))).toBeInTheDocument();
     expect(d.queryByText(t("webPortals.stakeholderPresetLocksScope"))).toBeNull();
+    // The portal type says what a card-list portal is, not what a board is.
+    expect(d.getByText(t("webPortals.portalTypeCardsHelper"))).toBeInTheDocument();
+    expect(d.queryByText(t("webPortals.portalTypePpmHelper"))).toBeNull();
     expect(d.getByRole("combobox", { name: /portal type/i })).not.toHaveAttribute("aria-disabled");
     expect(d.getByRole("combobox", { name: tc("labels.type") })).not.toHaveAttribute("aria-disabled");
   });
@@ -1295,6 +1298,19 @@ describe("WebPortalsAdmin — stakeholder filters (#1481)", () => {
     expect((lastBody("patch").filters as { card_filters: unknown }).card_filters).toEqual(
       cardFilters({ stakeholderFilters: { retired: ["u-anna"] } }),
     );
+  });
+
+  it("tells an admin without the permission that stored picks they cannot see still apply", async () => {
+    // The options carry no stakeholder keys: no role has a row for this admin,
+    // so every stored pick is one the dialog cannot show.
+    await editWith(portalWith({ responsible: ["u-ben"], observer: ["u-anna"] }), FILTER_OPTIONS);
+    const d = dialog();
+    expect(
+      await d.findByText(t("webPortals.unshownStakeholdersNoPermission", { count: 2 })),
+    ).toBeInTheDocument();
+    expect(d.queryByText(t("webPortals.unshownStakeholdersInactive", { count: 2 }))).toBeNull();
+    // Nothing to remove: the server would refuse it.
+    expect(d.queryByRole("button", { name: t("webPortals.unshownStakeholdersRemove") })).toBeNull();
   });
 
   it("shows no notice when every picked role has a row", async () => {

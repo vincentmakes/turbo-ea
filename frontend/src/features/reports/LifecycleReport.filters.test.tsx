@@ -590,6 +590,20 @@ describe("LifecycleReport stakeholder filter (#1481)", () => {
     expect(printParams()).toContain("Executive Sponsor: Anna");
   });
 
+  it("offers the people who hold the role on the report's cards", async () => {
+    serve(WITH_STAKEHOLDERS);
+    config = { cardTypeKey: "Application", view: "table" };
+    renderReport();
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Executive Sponsor" }));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "(empty)",
+      "Anna",
+      "Ben",
+    ]);
+  });
+
   it("matches (empty) to the cards where nobody holds the role", async () => {
     serve(WITH_STAKEHOLDERS);
     config = { cardTypeKey: "Application", view: "table", stakeholderFilters: { sponsor: ["__empty__"] } };

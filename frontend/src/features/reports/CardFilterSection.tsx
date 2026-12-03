@@ -245,7 +245,7 @@ export default function CardFilterSection({
                   />
                 ))}
               {!rolesUnfolded && hiddenRoles > 0 && (
-                <Tooltip title={t("portfolio.showMore", { count: hiddenRoles })}>
+                <Tooltip title={t("common:actions.showMore")}>
                   <Chip
                     size="small"
                     icon={<MaterialSymbol icon="add" size={14} />}

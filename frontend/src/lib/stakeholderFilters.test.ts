@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EMPTY_FILTER_KEY } from "@/components/FilterSelect";
 import {
   STAKEHOLDER_EMPTY_KEY,
@@ -18,6 +18,14 @@ const BOTH = new Set(["sponsor", "owner"]);
 describe("STAKEHOLDER_EMPTY_KEY", () => {
   it("is the filter section's (empty) key", () => {
     expect(STAKEHOLDER_EMPTY_KEY).toBe(EMPTY_FILTER_KEY);
+  });
+
+  it("is the stored (empty) pick, as the module defines it", async () => {
+    // Loaded fresh: the constant is read where it is defined, not from a
+    // module another test file loaded first.
+    vi.resetModules();
+    const fresh = await import("./stakeholderFilters");
+    expect(fresh.STAKEHOLDER_EMPTY_KEY).toBe("__empty__");
   });
 });
 

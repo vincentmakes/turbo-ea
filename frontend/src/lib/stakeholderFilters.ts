@@ -51,7 +51,9 @@ export interface StakeholderFacet {
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === "object" && !Array.isArray(v);
+  if (!v || Array.isArray(v)) return false;
+  // Stryker disable next-line ConditionalExpression: equivalent for its one caller, sanitizeStakeholderFilters: a truthy primitive has no own entries holding an array, so it sanitises to {} either way
+  return typeof v === "object";
 }
 
 /**
@@ -153,7 +155,7 @@ export function buildStakeholderFacets(input: {
 }): StakeholderFacet[] {
   const { roles, people, items, picks, noLongerAssigned } = input;
   if (!roles) return [];
-  const names = new Map((people ?? []).map((p) => [p.id, p.display_name]));
+  const names = new Map(people?.map((p) => [p.id, p.display_name]));
   const byLabel = (a: { label: string; key: string }, b: { label: string; key: string }) =>
     a.label.localeCompare(b.label) || a.key.localeCompare(b.key);
   return roles.map((role) => {

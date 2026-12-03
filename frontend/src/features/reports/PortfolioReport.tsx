@@ -52,7 +52,7 @@ import {
 } from "@/components/cardColumns";
 import ReportCardListPanel, { type ReportCardListItem } from "./ReportCardListPanel";
 import CardFilterSection from "./CardFilterSection";
-import { useStakeholderFilterFacets } from "./useStakeholderFilterFacets";
+import { useStakeholderFilterFacets, type StakeholderFilterFacet } from "./useStakeholderFilterFacets";
 import { appliedStakeholderFilters, sanitizeStakeholderFilters } from "@/lib/stakeholderFilters";
 import type {
   StakeholderFilters,
@@ -1419,13 +1419,17 @@ export default function PortfolioReport({
         const field = catalogFields(fieldCatalog).find((e) => e.field.key === key)?.field;
         activeFilterDescs.push(`${field?.label || key}: ${conditionText(describeCondition(condition), conditionWords)}`);
       }
-      // Stakeholders, by role and names, for the roles that apply.
+      // Stakeholders, by role and names, for the roles that apply. Every
+      // applied role has a facet (both come from the payload's roles), and a
+      // facet offers every person picked for it, so both lookups always hit.
       for (const [role, ids] of appliedStakeholderFilters(stakeholderFilters, stakeholderRoles)) {
-        const facet = stakeholderFacets.find((f) => f.roleKey === role);
+        const facet = stakeholderFacets.find((f) => f.roleKey === role) as StakeholderFilterFacet;
         const names = ids.map((id) =>
-          id === EMPTY_FILTER_KEY ? t("common:labels.empty") : (facet?.options.find((o) => o.key === id)?.label ?? ""),
+          id === EMPTY_FILTER_KEY
+            ? t("common:labels.empty")
+            : (facet.options.find((o) => o.key === id) as { label: string }).label,
         );
-        activeFilterDescs.push(`${facet?.label ?? ""}: ${names.join(", ")}`);
+        activeFilterDescs.push(`${facet.label}: ${names.join(", ")}`);
       }
       if (tl.isTimeTraveling)
         activeFilterDescs.push(`Timeline date: ${toIsoDate(new Date(tl.timelineDate))}`);

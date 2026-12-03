@@ -65,6 +65,7 @@ describe("hiddenStakeholderPresetRoles", () => {
     expect(hiddenStakeholderPresetRoles({ filters: { card_filters: {} }, stakeholder_preset_roles: 2 })).toBe(2);
     expect(hiddenStakeholderPresetRoles({ filters: { subtypes: ["a"] }, stakeholder_preset_roles: 1 })).toBe(1);
     expect(hiddenStakeholderPresetRoles({ filters: null, stakeholder_preset_roles: 3 })).toBe(3);
+    expect(hiddenStakeholderPresetRoles({ filters: { card_filters: null }, stakeholder_preset_roles: 2 })).toBe(2);
   });
 
   it("is 0 for a preset the caller was shown, or none", () => {

@@ -39,8 +39,15 @@ function renderSection(over: Partial<CardFilterSectionProps> = {}) {
     onClearAll: vi.fn(),
     ...over,
   };
-  render(<CardFilterSection {...props} />);
+  lastRender = render(<CardFilterSection {...props} />);
   return props;
+}
+
+let lastRender: ReturnType<typeof render> | undefined;
+
+/** Re-render the section rendered last with `over` applied, keeping its state. */
+function rerenderWith(props: CardFilterSectionProps, over: Partial<CardFilterSectionProps>) {
+  lastRender!.rerender(<CardFilterSection {...props} {...over} />);
 }
 
 const facet = (name: string) => screen.queryByRole("combobox", { name });
@@ -188,6 +195,36 @@ describe("CardFilterSection", () => {
       expect(facet("c role")).toBeInTheDocument();
       expect(screen.queryByText("1 more")).not.toBeInTheDocument();
       expect(screen.getByText("Less")).toBeInTheDocument();
+    });
+
+    it("names the roles' More chip neutrally, not as relation filters", async () => {
+      renderSection({ stakeholderFacets: ["a", "b", "c", "d"].map(role) });
+      fireEvent.mouseOver(screen.getByText("2 more"));
+      const tip = await screen.findByRole("tooltip");
+      expect(tip).toHaveTextContent("Show more");
+      expect(tip).not.toHaveTextContent("Show 2 more relation filters");
+    });
+
+    it("drops the Less chip once a folded role holds a pick", () => {
+      const props = renderSection({ stakeholderFacets: ["a", "b", "c"].map(role) });
+      fireEvent.click(screen.getByText("1 more"));
+      expect(screen.getByText("Less")).toBeInTheDocument();
+      // A pick on the folded role arrives: folding would hide it, so no Less.
+      const value = { ...EMPTY_CARD_FILTERS, stakeholderFilters: { c: ["c-u1"] } };
+      rerenderWith(props, { value });
+      expect(facet("c role")).toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+    });
+
+    it("drops the Less chip when the roles shrink to two after unfolding", () => {
+      const props = renderSection({ stakeholderFacets: ["a", "b", "c"].map(role) });
+      fireEvent.click(screen.getByText("1 more"));
+      expect(screen.getByText("Less")).toBeInTheDocument();
+      // A new payload offers two roles: nothing is folded, so nothing to fold back.
+      rerenderWith(props, { stakeholderFacets: ["a", "b"].map(role) });
+      expect(facet("b role")).toBeInTheDocument();
+      expect(screen.queryByText("Less")).not.toBeInTheDocument();
+      expect(screen.queryByText(/^\d+ more$/)).not.toBeInTheDocument();
     });
 
     it("renders no More or Less chip with exactly two roles", () => {

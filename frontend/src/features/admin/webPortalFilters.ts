@@ -83,12 +83,11 @@ export function portalFiltersBody(input: {
 export function hiddenStakeholderPresetRoles(
   portal: { filters?: Record<string, unknown> | null; stakeholder_preset_roles?: number } | null | undefined,
 ): number {
-  const count = portal?.stakeholder_preset_roles ?? 0;
-  if (count <= 0) return 0;
   const cf = portal?.filters?.card_filters;
-  const shown =
-    !!cf && typeof cf === "object" && Object.prototype.hasOwnProperty.call(cf, "stakeholderFilters");
-  return shown ? 0 : count;
+  // `hasOwnProperty` reads a primitive as having no such key, so only a
+  // missing (null / undefined) `card_filters` needs a guard.
+  const shown = !!cf && Object.prototype.hasOwnProperty.call(cf, "stakeholderFilters");
+  return shown ? 0 : Math.max(portal?.stakeholder_preset_roles ?? 0, 0);
 }
 
 /**

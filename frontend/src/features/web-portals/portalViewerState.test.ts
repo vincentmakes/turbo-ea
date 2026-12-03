@@ -667,6 +667,13 @@ describe("stakeholder filters", () => {
     );
     expect(stakeholderFilterRoles(null, lists(["subscribers"]))).toEqual([]);
   });
+
+  it("offers nothing for a payload that carries people but no roles", () => {
+    // A payload without `stakeholder_roles` (a reader without stakeholders.view)
+    // offers no filter, whatever keys its options hold — "undefined" included.
+    const p = portal({ stakeholder_options: { owner: ["Anna"], undefined: ["Ben"] } });
+    expect(stakeholderFilterRoles(p, lists(["subscribers"]))).toEqual([]);
+  });
 });
 
 /* ------------------------------------------------------------------ */

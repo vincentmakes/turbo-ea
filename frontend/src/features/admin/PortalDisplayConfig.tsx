@@ -85,12 +85,12 @@ export default function PortalDisplayConfig({
     });
 
   /** A row's Visitor filter cell: a checkbox when the row can be a filter, greyed out while it is shown nowhere. */
-  /** Locked for this admin and not ticked: it may not be ticked here. */
-  const lockedOff = (key: string) => filters.locked?.has(key) === true && !filters.checked.has(key);
+  /** Why this admin may not tick `key` here: locked for them and not ticked; else undefined. */
+  const lockReasonOf = (key: string) => (filters.checked.has(key) ? undefined : filters.locked?.get(key));
 
   const filterCell = (filterKey: string | undefined, item: string) => {
     if (!filterKey) return <TableCell />;
-    const lockReason = lockedOff(filterKey) ? filters.locked?.get(filterKey) : undefined;
+    const lockReason = lockReasonOf(filterKey);
     const enabled = filters.eligible.has(filterKey) && lockReason === undefined;
     const box = (
       <Checkbox
@@ -118,7 +118,7 @@ export default function PortalDisplayConfig({
   const groupFilterCell = (group: DisplayGroup) => {
     const keys = group.rows.flatMap((r) => (r.filterKey ? [r.filterKey] : []));
     if (keys.length === 0) return <TableCell />;
-    const eligible = keys.filter((k) => filters.eligible.has(k) && !lockedOff(k));
+    const eligible = keys.filter((k) => filters.eligible.has(k) && lockReasonOf(k) === undefined);
     const state = groupCheckState(eligible.map((k) => filters.checked.has(k)));
     return (
       <TableCell align="center">

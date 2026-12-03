@@ -595,6 +595,51 @@ describe("stakeholder filter", () => {
     expect(body.active_filters).toEqual(["Executive Sponsor: Anna, (empty)"]);
   });
 
+  it("offers the people who hold each role on the report's cards, and a pick narrows to them", async () => {
+    mockApi.on("get", "/reports/app-portfolio*", WITH_STAKEHOLDERS);
+    render(ui());
+    await loaded("SAP ERP");
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Executive Sponsor" }));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "(empty)",
+      "Anna",
+      "Ben",
+    ]);
+    // A pick narrows the chart to that person's cards.
+    fireEvent.click(within(listbox).getByRole("option", { name: "Ben" }));
+    await waitFor(() => expect(within(chart()).queryByText("SAP ERP")).not.toBeInTheDocument());
+    expect(within(chart()).getByText("Salesforce")).toBeInTheDocument();
+  });
+
+  it("names each role's picks by that role's people in the AI insights request", async () => {
+    const twoRoles: Record<string, Record<string, string[]>> = {
+      erp: { owner: ["anna"], sponsor: ["anna"] },
+      crm: { sponsor: ["ben"] },
+    };
+    state.aiEnabled = true;
+    mockApi.on("get", "/reports/app-portfolio*", {
+      ...WITH_STAKEHOLDERS,
+      items: ITEMS.map((item) => ({
+        ...item,
+        stakeholders: twoRoles[item.id] ?? {},
+      })),
+      stakeholder_roles: [
+        { key: "owner", label: "Business Owner", translations: {} },
+        ...WITH_STAKEHOLDERS.stakeholder_roles,
+      ],
+    });
+    mockApi.on("post", "/ai/portfolio-insights", { insights: [] });
+    // The pick is on the second role, and on its second person.
+    state.config = { stakeholderFilters: { sponsor: ["ben"] } };
+    render(ui());
+    await loaded("Salesforce");
+    fireEvent.click(within(screen.getByLabelText("AI Insights")).getByRole("button"));
+    await waitFor(() => expect(mockApi.callsOf("post", "/ai/portfolio-insights")).toHaveLength(1));
+    const body = mockApi.callsOf("post", "/ai/portfolio-insights")[0].body as Record<string, unknown>;
+    expect(body.active_filters).toEqual(["Executive Sponsor: Ben"]);
+  });
+
   it("carries the applicable stakeholder picks into the View in inventory link", async () => {
     mockApi.on("get", "/reports/app-portfolio*", WITH_STAKEHOLDERS);
     state.config = {

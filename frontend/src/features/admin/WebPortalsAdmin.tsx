@@ -130,6 +130,9 @@ const EMPTY_GROUPABLE: Record<string, FilterMember[]> = {};
 const EMPTY_TAG_GROUPS: TagGroupDef[] = [];
 const NO_HOLDER_ITEMS: { stakeholders?: StakeholderHolders }[] = [];
 const NO_LOCKED_FILTERS: ReadonlyMap<string, string> = new Map();
+// Stryker disable all: spacing is presentation; jsdom lays nothing out
+const OBSERVER_HINT_SX = { mt: 1 };
+// Stryker restore all
 
 export default function WebPortalsAdmin() {
   const theme = useTheme();
@@ -325,11 +328,7 @@ export default function WebPortalsAdmin() {
     dialogOpen && view === "cards" && cardType
       ? `/web-portals/filter-options?type=${encodeURIComponent(cardType)}`
       : null;
-  const {
-    data: filterOptions,
-    loading: filterOptionsLoading,
-    error: filterOptionsError,
-  } = useApiQuery<FilterOptionsResponse>(
+  const { data: filterOptions, loading: filterOptionsLoading } = useApiQuery<FilterOptionsResponse>(
     filterOptionsPath,
     { keepPreviousData: false },
   );
@@ -399,15 +398,16 @@ export default function WebPortalsAdmin() {
   const storedVisitorStakeholders =
     !!editingPortal &&
     editingPortal.card_type === cardType &&
-    (storedVisitorFilters(editingPortal.card_config) ?? []).includes("subscribers");
+    storedVisitorFilters(editingPortal.card_config)?.includes("subscribers") === true;
   // Why the box cannot be ticked now: the options are still loading (say
-  // nothing about the permission yet), they failed to load, or the admin
-  // may not see stakeholders on this type.
+  // nothing about the permission yet), they failed to load (no options once
+  // loading is over: the query keeps no previous data, so an error always
+  // leaves none), or the admin may not see stakeholders on this type.
   const visitorStakeholderLock = maySetStakeholders || storedVisitorStakeholders
     ? null
     : filterOptionsLoading
       ? t("webPortals.cardFiltersLoading")
-      : filterOptionsError || !filterOptions
+      : !filterOptions
         ? t("webPortals.visitorStakeholderFilterUnavailable")
         : t("webPortals.visitorStakeholderFilterNeedsPermission");
   const lockedVisitorFilters = useMemo(
@@ -1070,7 +1070,7 @@ export default function WebPortalsAdmin() {
                 {t("webPortals.cardFiltersHelper")}
               </Typography>
               {picksSelfAssignableRole(cardFilters.stakeholderFilters) && (
-                <Alert severity="info" sx={{ mt: 1 }}>
+                <Alert severity="info" sx={OBSERVER_HINT_SX}>
                   {t("webPortals.observerPresetHint")}
                 </Alert>
               )}

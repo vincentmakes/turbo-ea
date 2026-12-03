@@ -342,6 +342,9 @@ export function conditionText(d: ConditionDescription, labels: ConditionLabels):
   return d.op === "atLeast" ? labels.atLeast(d.value) : labels.atMost(d.value);
 }
 
+/** A Stakeholders facet as `describeActiveFilters` names its picks. */
+type StakeholderDescribeFacet = { roleKey: string; label: string; options: { key: string; label: string }[] };
+
 /**
  * One `{label, value}` line per active filter, values named by their labels,
  * for the header a print or export carries — so a reader of the exported deck
@@ -366,7 +369,7 @@ export function describeActiveFilters(input: {
    * one per role the payload carried. A pick is described only for a role
    * listed here, exactly as `countActiveFilters` counts it. Absent, none is.
    */
-  stakeholderFacets?: { roleKey: string; label: string; options: { key: string; label: string }[] }[];
+  stakeholderFacets?: StakeholderDescribeFacet[];
 }): { label: string; value: string }[] {
   const { value, relationOptions, tagGroups, subtypeOptions, fields, relSubtypes, labels } = input;
   const named = (keys: string[], options: { key: string; label: string }[]) =>
@@ -402,10 +405,12 @@ export function describeActiveFilters(input: {
     const picked = value.relSubtypeFilters[sub.composite] ?? [];
     if (picked.length > 0) out.push({ label: sub.comboLabel, value: named(picked, sub.options) });
   }
-  const facets = new Map((input.stakeholderFacets ?? []).map((f) => [f.roleKey, f]));
+  if (!input.stakeholderFacets) return out;
+  // Every applied role is one of these facets' keys, so the lookup always finds one.
+  const facets = new Map(input.stakeholderFacets.map((f) => [f.roleKey, f]));
   for (const [role, picked] of appliedStakeholderFilters(value.stakeholderFilters, new Set(facets.keys()))) {
-    const facet = facets.get(role);
-    if (facet) out.push({ label: facet.label, value: named(picked, facet.options) });
+    const facet = facets.get(role) as StakeholderDescribeFacet;
+    out.push({ label: facet.label, value: named(picked, facet.options) });
   }
   return out;
 }
