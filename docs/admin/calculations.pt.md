@@ -19,13 +19,30 @@ Clique em **+ Novo Cálculo** e configure:
 |-------|-----------|
 | **Nome** | Nome descritivo para o cálculo |
 | **Tipo Alvo** | O tipo de card ao qual este cálculo se aplica |
-| **Campo Alvo** | O campo onde o resultado é armazenado |
+| **Campo Alvo** | O campo onde o resultado é armazenado. Pode ser um campo de número, custo, percentagem, texto, seleção única ou booleano do tipo alvo (ver [O que um cálculo pode ter como alvo](#what-a-calculation-can-target)) |
 | **Fórmula** | A expressão a ser avaliada (veja a sintaxe abaixo) |
 | **Ordem de Execução** | Ordem de execução quando múltiplos cálculos existem para o mesmo tipo (menor executa primeiro) |
 | **Tratar números vazios como zero** | Um campo numérico vazio é avaliado como `0` em vez de falhar (veja [Lidando com valores vazios](#handling-empty-values)) |
 | **Recalcular todas as noites** | Executa o cálculo novamente uma vez por dia em cada card ativo do tipo, para uma fórmula que lê a data (veja [Trabalhando com datas](#working-with-dates)) |
 
 Um novo cálculo é salvo inativo. Ative-o com o interruptor **Ativo** na lista.
+Até lá, não calcula nada: o seu campo alvo continua editável, guardar uma ficha não o executa e **Recalcular** não está disponível na sua linha.
+
+### O que um cálculo pode ter como alvo { #what-a-calculation-can-target }
+
+A lista **Campo Alvo** oferece os campos do tipo de ficha selecionado cujo tipo é um dos seguintes:
+
+| Tipo de campo | O que a fórmula deve devolver |
+|------------|--------------------------------|
+| **Número**, **Custo**, **Percentagem** | Um número |
+| **Texto** | Um texto |
+| **Seleção única** | A chave de uma das opções do campo |
+| **Booleano** | `True` ou `False` |
+
+Tudo o resto fica fora da lista e não pode ser calculado:
+
+* os campos de **texto multilinha**, **data**, **URL** e **seleção múltipla**;
+* as **etiquetas**. Um grupo de etiquetas não é um campo de um tipo de ficha, pelo que um cálculo não pode definir nem ler as etiquetas de uma ficha. Para derivar uma etiqueta a partir de outros valores, adicione um campo de seleção única ao tipo de ficha e use-o como alvo.
 
 ## Sintaxe de Fórmulas
 
@@ -355,8 +372,10 @@ diferente:
 ## Ler os resultados de uma execução manual
 
 Executar um cálculo a partir da lista avalia-o para todas as fichas do tipo de destino e relata
-o que aconteceu, não apenas quantas fichas foram processadas. **Ver detalhes** no aviso de
-resultado abre o detalhamento:
+o que aconteceu, não apenas quantas fichas foram processadas. Apenas os cálculos **ativos** são
+executados: o botão **Recalcular** não está disponível na linha de um inativo, e uma execução num tipo
+de ficha sem cálculo ativo indica que nada foi recalculado em vez de relatar um resultado. **Ver
+detalhes** no aviso de resultado abre o detalhamento:
 
 * **Um bloco por cálculo**, com o número de fichas calculadas sem erros e o número com falha.
   Todos os cálculos ativos do tipo são executados juntos, por isso é isto que indica qual deles

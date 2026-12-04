@@ -1,5 +1,22 @@
 import type { CalculationRunReport } from "@/types";
 
+/** What a manual run amounted to, for the result banner.
+ *
+ * A report with no calculation in it is not a success: nothing ran. With cards
+ * of the type present that can only mean no calculation of the type is active
+ * (every active one yields a result per card), which is what #1487 ran into —
+ * a calculation is saved inactive, and "0 succeeded, 0 failed" in green read
+ * as a run that had worked.
+ */
+export type RunOutcome = "noCards" | "nothingActive" | "failed" | "clean";
+
+export function runOutcome(report: CalculationRunReport): RunOutcome {
+  if (report.calculations.length === 0) {
+    return report.cards_processed === 0 ? "noCards" : "nothingActive";
+  }
+  return report.calculations_failed > 0 ? "failed" : "clean";
+}
+
 /** Render a manual-run report as plain text, for pasting into a ticket.
  *
  * Pure, and in its own module so it can be unit-tested without mounting the

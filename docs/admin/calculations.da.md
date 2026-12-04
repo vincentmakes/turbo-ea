@@ -19,13 +19,30 @@ Klik på **+ Ny beregning** og konfigurer:
 |-------|-------------|
 | **Navn** | Beskrivende navn for beregningen |
 | **Måltype** | Den korttype, denne beregning gælder for |
-| **Målfelt** | Feltet, hvor resultatet gemmes |
+| **Målfelt** | Feltet, hvor resultatet gemmes. Det kan være et tal-, omkostnings-, procent-, tekst-, enkeltvalgs- eller boolesk felt på måltypen (se [Hvad en beregning kan målrette](#what-a-calculation-can-target)) |
 | **Formel** | Udtrykket, der skal evalueres (se syntaks nedenfor) |
 | **Udførelsesrækkefølge** | Udførelsesrækkefølge, når flere beregninger eksisterer for samme type (lavere kører først) |
 | **Behandl tomme tal som nul** | Et tomt talfelt beregnes som `0` i stedet for at fejle (se [Håndtering af tomme værdier](#handling-empty-values)) |
 | **Genberegn hver nat** | Kører beregningen igen en gang i døgnet på hvert aktivt kort af typen, for en formel, der læser datoen (se [Arbejde med datoer](#working-with-dates)) |
 
 En ny beregning gemmes som inaktiv. Slå den til med kontakten **Aktiv** på listen.
+Indtil da beregner den ikke noget: dens målfelt kan stadig redigeres, lagring af et kort kører den ikke, og **Genberegn** er utilgængelig på dens række.
+
+### Hvad en beregning kan målrette { #what-a-calculation-can-target }
+
+Listen **Målfelt** tilbyder felterne på den valgte korttype, hvis type er en af følgende:
+
+| Felttype | Hvad formlen skal returnere |
+|------------|--------------------------------|
+| **Tal**, **Omkostning**, **Procent** | Et tal |
+| **Tekst** | En tekst |
+| **Enkeltvalg** | Nøglen til en af feltets muligheder |
+| **Boolesk** | `True` eller `False` |
+
+Alt andet er udeladt fra listen og kan ikke beregnes:
+
+* felter af typen **flerlinjet tekst**, **dato**, **URL** og **flervalg**;
+* **tags**. En taggruppe er ikke et felt på en korttype, så en beregning kan hverken sætte et korts tags eller læse dem. Hvis du vil udlede en etiket fra andre værdier, så tilføj et enkeltvalgsfelt til korttypen og målret det.
 
 ## Formel-syntaks
 
@@ -354,8 +371,10 @@ Formeleditoren tilbyder to forskellige kontroller, og de opfører sig ikke ens:
 ## Sådan læser du resultatet af en manuel kørsel
 
 At køre en beregning fra listen evaluerer den for hvert kort af måltypen og rapporterer, hvad
-der skete — ikke bare hvor mange kort den berørte. **Vis detaljer** i resultatbanneret åbner
-opdelingen:
+der skete — ikke bare hvor mange kort den berørte. Kun **aktive** beregninger kører: knappen
+**Genberegn** er utilgængelig på rækken for en inaktiv, og en kørsel på en korttype uden aktiv
+beregning siger, at intet blev genberegnet, i stedet for at rapportere et resultat. **Vis detaljer**
+i resultatbanneret åbner opdelingen:
 
 * **Én blok pr. beregning**, med antallet af kort der blev beregnet uden fejl og antallet der
   mislykkedes. Alle aktive beregninger på typen kører sammen, så det er her, du kan se hvilken
