@@ -71,6 +71,7 @@ def test_the_inverse_table():
         "card.updated": rs._plan_card_updated,
         "relation.created": rs._plan_relation_created,
         "relation.upserted": rs._plan_relation_created,
+        "relation.deleted": rs._plan_relation_deleted,
         "risk.added": rs._plan_risk_added,
         "risk.updated": rs._plan_risk_updated,
         "stakeholder.added": rs._plan_stakeholder_added,
@@ -100,6 +101,7 @@ def test_the_declined_and_dedupe_tables():
         "delete_risk": ("risk_id",),
         "restore_risk_fields": ("risk_id",),
         "delete_relation": ("relation_id",),
+        "recreate_relation": ("relation_id",),
         "delete_adr": ("adr_id",),
         "delete_diagram": ("diagram_id",),
         "delete_card": ("card_id",),
@@ -115,6 +117,7 @@ def test_the_applier_table_covers_every_planned_op():
         "archive_card",
         "restore_card_fields",
         "delete_relation",
+        "recreate_relation",
         "delete_risk",
         "unlink_risk_card",
         "restore_risk_fields",
@@ -133,6 +136,7 @@ def test_the_applier_table_covers_every_planned_op():
     assert rs._APPLIERS["archive_card"] is rs._apply_archive_card
     assert rs._APPLIERS["restore_card_fields"] is rs._apply_restore_card_fields
     assert rs._APPLIERS["delete_relation"] is rs._apply_delete_relation
+    assert rs._APPLIERS["recreate_relation"] is rs._apply_recreate_relation
     assert rs._APPLIERS["delete_risk"] is rs._apply_delete_risk
     assert rs._APPLIERS["unlink_risk_card"] is rs._apply_unlink_risk_card
     assert rs._APPLIERS["restore_risk_fields"] is rs._apply_restore_risk_fields

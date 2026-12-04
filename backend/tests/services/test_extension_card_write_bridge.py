@@ -357,9 +357,239 @@ class TestArchive:
             await ExtensionData(KEY).archive_card(str(parent.id))
 
     async def test_no_hard_delete_surface(self, db, env):
+        # SDK 1.23 added ``delete_relation``; a card is still only archived.
         bridge = ExtensionData(KEY)
         assert not hasattr(bridge, "delete_card")
-        assert not hasattr(bridge, "delete_relation")
+
+
+async def _events_of(db, event_type: str) -> list[Event]:
+    rows = await db.execute(
+        select(Event).where(Event.event_type == event_type).order_by(Event.created_at)
+    )
+    return list(rows.scalars().all())
+
+
+async def _rollback_actor(db):
+    from tests.conftest import create_user
+
+    return await create_user(db, role="admin")
+
+
+class TestRestoreCard:
+    """SDK 1.23: the reverse of ``archive_card``."""
+
+    async def test_restores_with_event_and_audit_batch(self, db, env):
+        load_registry(grants=["core.cards.write"])
+        card = await create_card(db, card_type="Application", name="Back", status="ARCHIVED")
+        card.archived_at = NOW
+        await db.flush()
+        assert await ExtensionData(KEY).restore_card(str(card.id)) is None
+        await db.refresh(card)
+        assert card.status == "ACTIVE"
+        assert card.archived_at is None
+        assert card.updated_by is None
+        (event,) = await _events_of(db, "card.restored")
+        assert event.card_id == card.id
+        assert event.user_id is None
+        assert event.data == {
+            "id": str(card.id),
+            "type": "Application",
+            "name": "Back",
+            "ext": KEY,
+            "origin": "ext",
+        }
+        batch = await _ext_batch(db)
+        assert event.batch_id == batch.id
+        assert batch.origin == "ext"
+        assert batch.committed_at is not None
+
+    async def test_a_person_acting_is_recorded_as_the_editor(self, db, env):
+        from app.services.extensions.data_service import on_behalf_of
+        from tests.conftest import create_user
+
+        load_registry(grants=["core.cards.write"])
+        person = await create_user(db, role="admin")
+        card = await create_card(db, card_type="Application", name="Back", status="ARCHIVED")
+        with on_behalf_of(person):
+            await ExtensionData(KEY).restore_card(str(card.id))
+        await db.refresh(card)
+        assert card.updated_by == person.id
+        (event,) = await _events_of(db, "card.restored")
+        assert event.user_id == person.id
+        assert event.data["ext"] == KEY
+
+    async def test_children_archived_with_it_stay_archived(self, db, env):
+        load_registry(grants=["core.cards.write"])
+        parent = await create_card(db, card_type="Application", name="Parent")
+        child = await create_card(db, card_type="Application", name="Child", parent_id=parent.id)
+        bridge = ExtensionData(KEY)
+        await bridge.archive_card(str(parent.id), cascade_children=True)
+        await bridge.restore_card(str(parent.id))
+        await db.refresh(parent)
+        await db.refresh(child)
+        assert (parent.status, child.status) == ("ACTIVE", "ARCHIVED")
+        assert [e.card_id for e in await _events_of(db, "card.restored")] == [parent.id]
+        await bridge.restore_card(str(child.id))
+        await db.refresh(child)
+        assert child.status == "ACTIVE"
+
+    async def test_a_card_that_is_not_archived_is_refused(self, db, env):
+        load_registry(grants=["core.cards.write"])
+        card = await create_card(db, card_type="Application", name="Live")
+        with pytest.raises(ExtensionDataError, match=f"^Card {card.id} is not archived$"):
+            await ExtensionData(KEY).restore_card(str(card.id))
+        assert await _events_of(db, "card.restored") == []
+
+    async def test_unknown_and_malformed_ids_are_refused(self, db, env):
+        load_registry(grants=["core.cards.write"])
+        bridge = ExtensionData(KEY)
+        missing = str(uuid.uuid4())
+        with pytest.raises(ExtensionDataError, match=f"^Card {missing} not found$"):
+            await bridge.restore_card(missing)
+        with pytest.raises(ExtensionDataError, match="^Invalid card id: 'nope'$"):
+            await bridge.restore_card("nope")
+
+    async def test_needs_the_write_grant(self, db, env):
+        load_registry(grants=["core.cards.read"])
+        card = await create_card(db, card_type="Application", name="Kept", status="ARCHIVED")
+        with pytest.raises(ExtensionPermissionError):
+            await ExtensionData(KEY).restore_card(str(card.id))
+        await db.refresh(card)
+        assert card.status == "ARCHIVED"
+
+    async def test_refused_while_writes_are_disabled(self, db, env, monkeypatch):
+        load_registry(grants=["core.cards.write"])
+        card = await create_card(db, card_type="Application", name="Kept", status="ARCHIVED")
+        monkeypatch.setattr(settings, "EXTENSION_WRITES_ENABLED", False)
+        with pytest.raises(ExtensionPermissionError, match="disabled"):
+            await ExtensionData(KEY).restore_card(str(card.id))
+        await db.refresh(card)
+        assert card.status == "ARCHIVED"
+        assert await _batches(db) == []
+
+    async def test_rolling_the_batch_back_archives_it_again(self, db, env):
+        from app.services.rollback_service import execute_rollback
+
+        load_registry(grants=["core.cards.write"])
+        actor = await _rollback_actor(db)
+        card = await create_card(db, card_type="Application", name="Round", status="ARCHIVED")
+        bridge = ExtensionData(KEY)
+        async with bridge.batch("undo archive") as handle:
+            await bridge.restore_card(str(card.id))
+        (batch,) = await _batches(db)
+        assert batch.id == uuid.UUID(str(handle.id))
+        assert batch.summary["writes"] == 1
+        result = await execute_rollback(db, batch, actor.id)
+        ops = [(r["op"], r["card_id"], r["status"]) for r in result["results"]]
+        assert ops == [("archive_card", str(card.id), "ok")]
+        await db.refresh(card)
+        assert card.status == "ARCHIVED"
+        assert card.archived_at is not None
+
+
+class TestDeleteRelation:
+    """SDK 1.23: one relation removed, recreated by a rollback."""
+
+    async def _relation(self, db):
+        app = await create_card(db, card_type="Application", name="Src", data_quality=55.5)
+        itc = await create_card(db, card_type="ITComponent", name="Tgt", data_quality=55.5)
+        rel = await bridge_mod.card_write_service.upsert_relation(
+            db,
+            bridge_mod.card_write_service.WriteActor(user_id=None, display_name="seed"),
+            type_key="app_to_itc",
+            source_id=app.id,
+            target_id=itc.id,
+            attributes={"note": "kept"},
+            description="why",
+            lifecycle={"active": "2024-01-01"},
+            dry_run=True,
+        )
+        app.data_quality = itc.data_quality = 55.5
+        await db.flush()
+        return app, itc, rel[0]
+
+    async def test_deletes_with_a_snapshot_on_both_ends(self, db, env):
+        load_registry(grants=["core.cards.write"])
+        app, itc, rel = await self._relation(db)
+        assert await ExtensionData(KEY).delete_relation(str(rel.id)) is None
+        assert (await db.execute(select(Relation))).scalars().all() == []
+        events = await _events_of(db, "relation.deleted")
+        assert sorted((e.card_id, e.data["direction"]) for e in events) == sorted(
+            [(app.id, "outgoing"), (itc.id, "incoming")]
+        )
+        batch = await _ext_batch(db)
+        for event in events:
+            assert event.batch_id == batch.id
+            assert event.user_id is None
+            assert event.data["ext"] == KEY
+            assert event.data["id"] == str(rel.id)
+            assert event.data["relation_snapshot"] == {
+                "attributes": {"note": "kept"},
+                "description": "why",
+                "lifecycle": {"active": "2024-01-01"},
+            }
+        # Both ends were rescored once the row was gone.
+        await db.refresh(app)
+        await db.refresh(itc)
+        assert app.data_quality != 55.5
+        assert itc.data_quality != 55.5
+
+    async def test_unknown_and_malformed_ids_are_refused(self, db, env):
+        load_registry(grants=["core.cards.write"])
+        bridge = ExtensionData(KEY)
+        missing = str(uuid.uuid4())
+        with pytest.raises(ExtensionDataError, match=f"^Relation {missing} not found$"):
+            await bridge.delete_relation(missing)
+        with pytest.raises(ExtensionDataError, match="^Invalid relation id: 'nope'$"):
+            await bridge.delete_relation("nope")
+        assert await _events_of(db, "relation.deleted") == []
+
+    async def test_needs_the_write_grant(self, db, env):
+        load_registry(grants=["core.cards.read"])
+        _, _, rel = await self._relation(db)
+        with pytest.raises(ExtensionPermissionError):
+            await ExtensionData(KEY).delete_relation(str(rel.id))
+        assert len((await db.execute(select(Relation))).scalars().all()) == 1
+
+    async def test_refused_while_writes_are_disabled(self, db, env, monkeypatch):
+        load_registry(grants=["core.cards.write"])
+        _, _, rel = await self._relation(db)
+        monkeypatch.setattr(settings, "EXTENSION_WRITES_ENABLED", False)
+        with pytest.raises(ExtensionPermissionError, match="disabled"):
+            await ExtensionData(KEY).delete_relation(str(rel.id))
+        assert len((await db.execute(select(Relation))).scalars().all()) == 1
+        assert await _batches(db) == []
+
+    async def test_rolling_the_batch_back_recreates_the_relation(self, db, env):
+        from app.services.rollback_service import execute_rollback
+
+        load_registry(grants=["core.cards.write"])
+        actor = await _rollback_actor(db)
+        app, itc, rel = await self._relation(db)
+        rel_id = rel.id
+        await ExtensionData(KEY).delete_relation(str(rel_id))
+        batch = await _ext_batch(db)
+        app.data_quality = itc.data_quality = 55.5
+        await db.flush()
+
+        result = await execute_rollback(db, batch, actor.id)
+        (op,) = [r for r in result["results"] if r["op"] == "recreate_relation"]
+        assert op["status"] == "ok"
+        assert len(result["results"]) == 1
+        (back,) = (await db.execute(select(Relation))).scalars().all()
+        assert (back.id, back.type, back.source_id, back.target_id) == (
+            rel_id,
+            "app_to_itc",
+            app.id,
+            itc.id,
+        )
+        assert back.attributes == {"note": "kept"}
+        assert back.description == "why"
+        assert back.lifecycle == {"active": "2024-01-01"}
+        await db.refresh(app)
+        await db.refresh(itc)
+        assert app.data_quality != 55.5
+        assert itc.data_quality != 55.5
 
 
 class TestUpsertRelation:

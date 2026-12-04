@@ -1130,6 +1130,38 @@ class TestDeleteRelation:
         )
         assert resp.status_code == 204
 
+    async def test_delete_records_a_snapshot_on_both_ends(self, client, db, rel_env):
+        """The deleted row's values ride on both ``relation.deleted`` events,
+        so rolling the request's batch back can recreate it (2.231.0)."""
+        from sqlalchemy import select
+
+        from app.models.event import Event
+
+        admin = rel_env["admin"]
+        rel = await create_relation(
+            db,
+            type_key="app_to_itc",
+            source_id=rel_env["source"].id,
+            target_id=rel_env["target"].id,
+            attributes={"note": "x"},
+            lifecycle={"active": "2024-01-01"},
+        )
+        resp = await client.delete(f"/api/v1/relations/{rel.id}", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        rows = await db.execute(select(Event).where(Event.event_type == "relation.deleted"))
+        events = rows.scalars().all()
+        assert sorted(str(e.card_id) for e in events) == sorted(
+            [str(rel_env["source"].id), str(rel_env["target"].id)]
+        )
+        for e in events:
+            assert e.user_id == admin.id
+            assert "ext" not in e.data
+            assert e.data["relation_snapshot"] == {
+                "attributes": {"note": "x"},
+                "description": None,
+                "lifecycle": {"active": "2024-01-01"},
+            }
+
     async def test_delete_nonexistent_returns_404(self, client, db, rel_env):
         admin = rel_env["admin"]
         resp = await client.delete(

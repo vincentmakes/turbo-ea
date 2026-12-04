@@ -1045,3 +1045,265 @@ class TestMaintainedLifecycleRollbackOwnership:
         planned = _plan_card_updated(event, {"id": "c", "ext": self.A, "changes": claim})
         assert planned["maintainer"] == self.A
         assert "maintainer" not in _plan_card_updated(event, {"id": "c", "changes": claim})
+
+
+class TestRelationDeleteRollback:
+    """``relation.deleted`` with a snapshot (2.231.0) is reversed by
+    recreating the row; one without a snapshot stays unsupported."""
+
+    @pytest.fixture
+    async def ends(self, db):
+        from tests.conftest import create_relation_type
+
+        await create_card_type(db, key="Application", label="Application")
+        await create_card_type(db, key="ITComponent", label="IT Component")
+        await create_relation_type(db, key="app_to_itc")
+        app = await create_card(db, card_type="Application", name="App")
+        itc = await create_card(db, card_type="ITComponent", name="ITC")
+        return app, itc
+
+    def _op(self, app, itc, **over) -> dict:
+        return {
+            "op": "recreate_relation",
+            "relation_id": str(uuid.uuid4()),
+            "type": "app_to_itc",
+            "source_id": str(app.id),
+            "target_id": str(itc.id),
+            "relation_snapshot": {
+                "attributes": {"a": 1},
+                "description": "d",
+                "lifecycle": {"active": "2024-01-01"},
+            },
+            **over,
+        }
+
+    async def _rows(self, db):
+        from app.models.relation import Relation
+
+        return list((await db.execute(select(Relation))).scalars().all())
+
+    async def test_the_route_delete_is_reversed(self, db, actor, ends):
+        from app.services import card_write_service
+        from tests.conftest import create_relation
+
+        app, itc = ends
+        rel = await create_relation(
+            db, source_id=app.id, target_id=itc.id, attributes={"note": "x"}
+        )
+        rel.description = "kept"
+        rel_id = rel.id
+        batch = await _open_batch(db, actor)
+        with _InBatch(batch):
+            await card_write_service.delete_relation(
+                db, card_write_service.WriteActor.from_user(actor), rel
+            )
+        assert await self._rows(db) == []
+        plan = await plan_rollback(db, batch)
+        assert plan["unsupported_events"] == []
+        (op,) = plan["operations"]
+        assert {k: op[k] for k in ("op", "relation_id", "type", "source_id", "target_id")} == {
+            "op": "recreate_relation",
+            "relation_id": str(rel_id),
+            "type": "app_to_itc",
+            "source_id": str(app.id),
+            "target_id": str(itc.id),
+        }
+        assert op["detail"] == "Application to IT Component"
+        result = await execute_rollback(db, batch, actor.id)
+        assert [r["status"] for r in _ops(result, "recreate_relation")] == ["ok"]
+        (back,) = await self._rows(db)
+        assert (back.id, back.attributes, back.description, back.lifecycle) == (
+            rel_id,
+            {"note": "x"},
+            "kept",
+            {},
+        )
+        (published,) = [
+            e
+            for e in await _events(
+                db, await _rollback_batch(db, batch), "rollback.recreate_relation"
+            )
+        ]
+        assert published.data["outcome"] == "ok"
+
+    async def test_a_scrubbed_read_does_not_change_what_rollback_recreates(self, db, actor, ends):
+        """History hides a relation's cost values from a reader without cost
+        access — all of them once its relation type is gone — but the stored
+        event keeps them, so the rollback puts them back."""
+        from app.models.relation_type import RelationType
+        from app.services import card_write_service
+        from app.services.event_cost_scrub import scrub_event_costs
+        from app.services.permission_service import PermissionService
+        from tests.conftest import create_relation, create_relation_type, create_role
+
+        app, itc = ends
+        await create_relation_type(
+            db,
+            key="costed",
+            attributes_schema=[{"key": "costShare", "type": "cost"}],
+        )
+        await create_role(db, key="reader", label="Reader", permissions={"inventory.view": True})
+        reader = await create_user(db, email="reader@test.com", role="reader")
+        PermissionService.invalidate_role_cache()
+        rel = await create_relation(
+            db,
+            type_key="costed",
+            source_id=app.id,
+            target_id=itc.id,
+            attributes={"costShare": 9, "note": "n"},
+        )
+        rel_id = rel.id
+        batch = await _open_batch(db, actor)
+        with _InBatch(batch):
+            await card_write_service.delete_relation(
+                db, card_write_service.WriteActor.from_user(actor), rel
+            )
+        events = await _events(db, batch, "relation.deleted")
+        read = await scrub_event_costs(db, reader, [(e.card_id, e.data) for e in events])
+        assert [r["relation_snapshot"]["attributes"] for r in read] == [{"note": "n"}] * 2
+
+        rt = (
+            await db.execute(select(RelationType).where(RelationType.key == "costed"))
+        ).scalar_one()
+        await db.delete(rt)
+        await db.flush()
+        read = await scrub_event_costs(db, reader, [(e.card_id, e.data) for e in events])
+        assert [r["relation_snapshot"]["attributes"] for r in read] == [{}, {}]
+
+        await create_relation_type(
+            db, key="costed", attributes_schema=[{"key": "costShare", "type": "cost"}]
+        )
+        result = await execute_rollback(db, batch, actor.id)
+        assert [r["status"] for r in _ops(result, "recreate_relation")] == ["ok"]
+        (back,) = await self._rows(db)
+        assert (back.id, back.attributes) == (rel_id, {"costShare": 9, "note": "n"})
+
+    async def test_a_delete_without_snapshot_is_not_reversed(self, db, actor, ends):
+        app, itc = ends
+        batch = await _open_batch(db, actor)
+        with _InBatch(batch):
+            await event_bus.publish(
+                "relation.deleted",
+                {"id": str(uuid.uuid4()), "type": "app_to_itc"},
+                db=db,
+                card_id=app.id,
+            )
+        plan = await plan_rollback(db, batch)
+        assert plan["operations"] == []
+        (unsupported,) = plan["unsupported_events"]
+        assert unsupported["event_type"] == "relation.deleted"
+        assert unsupported["reason"] == (
+            "relation.deleted carries no snapshot of the relation (a delete recorded "
+            "before 2.231.0, in bulk or by a survey apply)."
+        )
+
+    async def test_recreates_in_the_relation_types_direction(self, db, ends):
+        from app.services.rollback_service import _apply_recreate_relation
+
+        app, itc = ends
+        op = self._op(app, itc, source_id=str(itc.id), target_id=str(app.id))
+        out = await _apply_recreate_relation(db, op)
+        assert out["status"] == "ok"
+        (row,) = await self._rows(db)
+        assert (row.source_id, row.target_id) == (app.id, itc.id)
+        assert (row.attributes, row.description, row.lifecycle) == (
+            {"a": 1},
+            "d",
+            {"active": "2024-01-01"},
+        )
+
+    async def test_an_existing_row_on_the_same_triple_is_left(self, db, ends):
+        from app.services.rollback_service import _apply_recreate_relation
+        from tests.conftest import create_relation
+
+        app, itc = ends
+        await create_relation(db, source_id=app.id, target_id=itc.id)
+        out = await _apply_recreate_relation(db, self._op(app, itc))
+        assert (out["status"], out["reason"]) == ("skipped", "already_exists")
+        assert len(await self._rows(db)) == 1
+
+    async def test_the_same_id_already_back_is_left(self, db, ends):
+        from app.services.rollback_service import _apply_recreate_relation
+        from tests.conftest import create_relation
+
+        app, itc = ends
+        rel = await create_relation(db, source_id=app.id, target_id=itc.id)
+        other = await create_card(db, card_type="ITComponent", name="Other")
+        op = self._op(app, other, relation_id=str(rel.id))
+        out = await _apply_recreate_relation(db, op)
+        assert (out["status"], out["reason"]) == ("skipped", "already_exists")
+        assert len(await self._rows(db)) == 1
+
+    @pytest.mark.parametrize(
+        "over",
+        [
+            {"relation_id": None},
+            {"source_id": "nope"},
+            {"target_id": None},
+            {"type": ""},
+            {"relation_snapshot": None},
+        ],
+    )
+    async def test_an_incomplete_op_is_skipped(self, db, ends, over):
+        from app.services.rollback_service import _apply_recreate_relation
+
+        app, itc = ends
+        out = await _apply_recreate_relation(db, self._op(app, itc, **over))
+        assert (out["status"], out["reason"]) == ("skipped", "missing_target")
+        assert await self._rows(db) == []
+
+    async def test_a_gone_relation_type_is_skipped(self, db, ends):
+        from app.services.rollback_service import _apply_recreate_relation
+
+        app, itc = ends
+        out = await _apply_recreate_relation(db, self._op(app, itc, type="gone"))
+        assert (out["status"], out["reason"]) == ("skipped", "relation_type_not_found")
+        assert await self._rows(db) == []
+
+    @pytest.mark.parametrize("gone", ["source_id", "target_id"])
+    async def test_a_gone_card_is_skipped(self, db, ends, gone):
+        from app.services.rollback_service import _apply_recreate_relation
+
+        app, itc = ends
+        out = await _apply_recreate_relation(db, self._op(app, itc, **{gone: str(uuid.uuid4())}))
+        assert (out["status"], out["reason"]) == ("skipped", "card_not_found")
+        assert await self._rows(db) == []
+
+    async def test_both_end_events_plan_one_recreate(self, db, ends):
+        from app.services.rollback_service import plan_ops
+
+        app, itc = ends
+        snapshot = {"attributes": {}, "description": None, "lifecycle": {}}
+        data = {"id": "r-1", "type": "app_to_itc", "relation_snapshot": snapshot}
+        events = [
+            Event(id=uuid.uuid4(), event_type="relation.deleted", card_id=c.id, data=data)
+            for c in (app, itc)
+        ]
+        ops = plan_ops(events)
+        assert [o["op"] for o in ops] == ["recreate_relation"]
+        assert ops[0]["relation_snapshot"] == snapshot
+        assert ops[0]["detail"] == "app_to_itc"
+
+    async def test_a_plan_without_label_or_type_has_an_empty_detail(self, db, ends):
+        from app.services.rollback_service import plan_ops
+
+        app, _ = ends
+        data = {"id": "r-2", "relation_snapshot": {}}
+        (op,) = plan_ops(
+            [Event(id=uuid.uuid4(), event_type="relation.deleted", card_id=app.id, data=data)]
+        )
+        assert op["op"] == "recreate_relation"
+        assert op["detail"] == ""
+        assert op["type"] is None
+
+
+async def _rollback_batch(db, reversed_batch: MutationBatch) -> MutationBatch:
+    rows = await db.execute(
+        select(MutationBatch).where(MutationBatch.tool_name == "rollback_batch")
+    )
+    (row,) = [
+        b
+        for b in rows.scalars().all()
+        if b.summary.get("reverses_batch_id") == str(reversed_batch.id)
+    ]
+    return row

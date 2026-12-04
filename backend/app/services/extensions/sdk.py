@@ -384,7 +384,18 @@ async def require_card_permission(
 #   TRAILING, defaulted ``lifecycle_maintained`` (the raw claim
 #   ``{"ext", "phases"}`` or ``None``), so older constructions keep working.
 
-SDK_VERSION = "1.22"
+# 1.23: undoing what a sync wrote. ``ctx.data.restore_card(card_id)`` brings
+#   an archived card back to ACTIVE (the reverse of ``archive_card``; only the
+#   card itself — children archived with it stay archived until each is
+#   restored), and ``ctx.data.delete_relation(relation_id)`` removes one
+#   relation. Both share the REST routes' logic, run under the existing
+#   ``core.cards.write`` grant, land in the audited ``ext:{key}`` batch and
+#   are reversed by its rollback (re-archive; recreate the relation with its
+#   attributes, description and lifecycle). A missing card, a card that is not
+#   archived and an unknown relation id raise ``ExtensionDataError``. No new
+#   grant; still no hard card delete.
+
+SDK_VERSION = "1.23"
 
 
 @dataclass(frozen=True)
@@ -1014,6 +1025,16 @@ class DataBridge(Protocol):
     ) -> ExtCard: ...
 
     async def archive_card(self, card_id: str, *, cascade_children: bool = False) -> None: ...
+
+    async def restore_card(self, card_id: str) -> None:
+        """Restore an archived card to ACTIVE (SDK 1.23). Only the card itself;
+        a missing or non-archived card raises ``ExtensionDataError``."""
+        ...
+
+    async def delete_relation(self, relation_id: str) -> None:
+        """Delete one relation by id (SDK 1.23); a rollback of the batch
+        recreates it. An unknown id raises ``ExtensionDataError``."""
+        ...
 
     async def upsert_relation(
         self,

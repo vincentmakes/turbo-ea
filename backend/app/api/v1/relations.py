@@ -428,29 +428,7 @@ async def delete_relation(
     rel = result.scalar_one_or_none()
     if not rel or not await _relation_readable(db, user, rel):
         raise HTTPException(404, "Relation not found")
-    source_card = await db.get(Card, rel.source_id)
-    target_card = await db.get(Card, rel.target_id)
-    await _emit_relation_events(
-        db,
-        event_type="relation.deleted",
-        rel=rel,
-        source_card=source_card,
-        target_card=target_card,
-        actor_id=user.id,
-    )
-    await db.delete(rel)
-    # Flush before rescoring so the mandatory-relation check does not still
-    # see the row that was just removed.
-    await db.flush()
-
-    # Run calculated fields for both source and target cards, then rescore.
-    if source_card:
-        await run_calculations_for_card(db, source_card)
-        source_card.data_quality = await calc_data_quality(db, source_card)
-    if target_card:
-        await run_calculations_for_card(db, target_card)
-        target_card.data_quality = await calc_data_quality(db, target_card)
-
+    await card_write_service.delete_relation(db, card_write_service.WriteActor.from_user(user), rel)
     await db.commit()
 
 

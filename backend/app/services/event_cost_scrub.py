@@ -12,7 +12,16 @@ events written about the card carry the same values a second time:
   attribute, and a few writers one ``changes.<key>``;
 * a rollback operation (``rollback.restore_card_fields``, a rollback batch's
   ``summary.results``, the rollback preview) carries the old values under
-  ``fields``.
+  ``fields``;
+* ``relation.deleted`` and the ``recreate_relation`` operation that reverses
+  it carry the deleted relation's whole ``attributes`` under
+  ``relation_snapshot``. Those are a **relation** type's cost fields, judged
+  the way ``GET /relations`` judges them: by the reader's cost access to the
+  relation's source card (``source_id``), on the relation type the payload
+  names (``type``). A ``type`` that names no existing relation type (since
+  deleted, missing, or not a string) fails closed: which keys were cost keys
+  cannot be known, so a reader without that cost access gets an empty
+  ``attributes`` instead.
 
 Nothing here touches what is stored: rollback restores a card from exactly
 those values, so removing them at write time would turn a rollback into a wipe
@@ -32,12 +41,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
 from app.models.card_type import CardType
+from app.models.relation_type import RelationType
 from app.models.user import User
-from app.services.cost_field_filter import cost_field_keys_from_card_schema
+from app.services.cost_field_filter import (
+    cost_field_keys_from_card_schema,
+    cost_field_keys_from_relation_schema,
+)
 from app.services.permission_service import PermissionService
 
 # The per-attribute change key survey applies wrote before 2.163.0.
 LEGACY_ATTRIBUTE_PREFIX = "attr_"
+
+# The payload key holding a deleted relation's stored values
+# (``card_write_service.RELATION_SNAPSHOT_KEY``; not imported, to keep this
+# module free of the write service).
+RELATION_SNAPSHOT_KEY = "relation_snapshot"
 
 # Payload keys that name the card an event (or a rollback operation) is about,
 # tried in order when the event row itself carries no ``card_id``.
@@ -125,6 +143,31 @@ def subject_card_id(card_id: uuid.UUID | None, data: dict) -> uuid.UUID | None:
     return None
 
 
+def carries_relation_snapshot(data: Any) -> bool:
+    """True for a payload holding a deleted relation's stored values."""
+    return isinstance(data, dict) and isinstance(data.get(RELATION_SNAPSHOT_KEY), dict)
+
+
+def strip_relation_snapshot(data: dict, cost_keys: frozenset[str]) -> dict:
+    """One payload whose ``relation_snapshot.attributes`` lost ``cost_keys``.
+    Never mutates its input."""
+    snapshot = data[RELATION_SNAPSHOT_KEY]
+    return {
+        **data,
+        RELATION_SNAPSHOT_KEY: {
+            **snapshot,
+            "attributes": _without(snapshot.get("attributes"), cost_keys),
+        },
+    }
+
+
+def _as_uuid(value: Any) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
+
+
 async def scrub_event_costs(
     db: AsyncSession, user: User, events: Sequence[tuple[uuid.UUID | None, Any]]
 ) -> list[Any]:
@@ -136,13 +179,29 @@ async def scrub_event_costs(
     the event was never about one — is judged by ``costs.view`` alone, on the
     type it names (``data.type``) when that is a card type; a reader without
     the grant loses that type's cost keys, or every cost key any card type
-    defines when no type is named.
+    defines when no type is named. A relation snapshot is judged on its own
+    terms (see the module docstring).
     """
     payloads = [data for _, data in events]
     carrying = [i for i, data in enumerate(payloads) if carries_values(data)]
-    if not carrying or await PermissionService.sees_all_costs(db, user):
+    snapshots = [i for i, data in enumerate(payloads) if carries_relation_snapshot(data)]
+    if not (carrying or snapshots) or await PermissionService.sees_all_costs(db, user):
         return payloads
+    if carrying:
+        await _scrub_card_values(db, user, events, payloads, carrying)
+    if snapshots:
+        await _scrub_relation_snapshots(db, user, payloads, snapshots)
+    return payloads
 
+
+async def _scrub_card_values(
+    db: AsyncSession,
+    user: User,
+    events: Sequence[tuple[uuid.UUID | None, Any]],
+    payloads: list[Any],
+    carrying: list[int],
+) -> None:
+    """Remove card cost values from ``payloads[i]`` for each ``i`` in ``carrying``."""
     subjects = {i: subject_card_id(events[i][0], payloads[i]) for i in carrying}
     card_ids = {card_id for card_id in subjects.values() if card_id is not None}
     # Keyed as it is looked up: a payload with no subject asks for ``None``.
@@ -155,7 +214,7 @@ async def scrub_event_costs(
     keys_of = {key: cost_field_keys_from_card_schema(schema) for key, schema in schemas.all()}
     every_key = frozenset().union(*keys_of.values())
     if not every_key:
-        return payloads
+        return
 
     allowed = await PermissionService.card_ids_with_cost_access(db, user, type_of)
     for i in carrying:
@@ -176,7 +235,47 @@ async def scrub_event_costs(
                 continue
         cost_keys = every_key if type_key is None else keys_of[type_key]
         payloads[i] = strip_cost_values(data, cost_keys)
-    return payloads
+
+
+def _relation_type_of(data: dict) -> str | None:
+    """The relation type key a payload names, or None when it names none."""
+    named = data.get("type")
+    return named if isinstance(named, str) else None
+
+
+async def _scrub_relation_snapshots(
+    db: AsyncSession, user: User, payloads: list[Any], snapshots: list[int]
+) -> None:
+    """Remove relation cost attributes from each snapshot whose source card's
+    costs ``user`` may not see. A payload naming no readable source id loses
+    them. A payload whose relation type does not exist (any more) loses every
+    attribute: its cost keys cannot be told from the rest."""
+    named = {i: _relation_type_of(payloads[i]) for i in snapshots}
+    rows = await db.execute(
+        select(RelationType.key, RelationType.attributes_schema).where(
+            RelationType.key.in_({k for k in named.values() if k is not None})
+        )
+    )
+    keys_of = {key: cost_field_keys_from_relation_schema(schema) for key, schema in rows.all()}
+    # ``None`` cost keys: the type is unknown, so every attribute goes.
+    cost_keys_of: dict[int, frozenset[str] | None] = {}
+    for i, type_key in named.items():
+        if type_key not in keys_of:
+            cost_keys_of[i] = None
+        elif keys_of[type_key]:
+            cost_keys_of[i] = keys_of[type_key]
+    if not cost_keys_of:
+        return
+    sources = {i: _as_uuid(payloads[i].get("source_id")) for i in cost_keys_of}
+    allowed = await PermissionService.card_ids_with_cost_access(db, user, sources.values())
+    for i, cost_keys in cost_keys_of.items():
+        if sources[i] in allowed:
+            continue
+        if cost_keys is None:
+            snapshot = payloads[i][RELATION_SNAPSHOT_KEY]
+            payloads[i] = {**payloads[i], RELATION_SNAPSHOT_KEY: {**snapshot, "attributes": {}}}
+        else:
+            payloads[i] = strip_relation_snapshot(payloads[i], cost_keys)
 
 
 async def scrub_operation_costs(db: AsyncSession, user: User, operations: Any) -> Any:

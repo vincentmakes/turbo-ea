@@ -174,6 +174,113 @@ class TestArchive:
         assert events and events[0].data.get("ext") == "sample-connector"
 
 
+async def _restored_events(db) -> list[Event]:
+    rows = await db.execute(select(Event).where(Event.event_type == "card.restored"))
+    return list(rows.scalars().all())
+
+
+class TestRestoreCardSet:
+    """``restore_card_set`` — the restore route's logic, passengers included."""
+
+    async def _archived(self, db, name: str):
+        from datetime import datetime, timezone
+
+        card = await create_card(db, card_type="Application", name=name, status="ARCHIVED")
+        card.archived_at = datetime.now(timezone.utc)
+        await db.flush()
+        return card
+
+    async def test_passengers_are_restored_with_an_event_each(self, db, env):
+        user = env["user"]
+        primary = await self._archived(db, "Primary")
+        first = await self._archived(db, "First")
+        second = await self._archived(db, "Second")
+        restored = await svc.restore_card_set(
+            db, WriteActor.from_user(user), primary, passenger_ids=[first.id, second.id]
+        )
+        assert sorted(restored) == sorted([first.id, second.id])
+        assert len(restored) == 2
+        for card in (primary, first, second):
+            await db.refresh(card)
+            assert (card.status, card.archived_at, card.updated_by) == ("ACTIVE", None, user.id)
+        events = await _restored_events(db)
+        assert sorted((e.card_id, e.user_id) for e in events) == sorted(
+            (c.id, user.id) for c in (primary, first, second)
+        )
+        by_card = {e.card_id: e.data for e in events}
+        assert by_card[first.id] == {"id": str(first.id), "type": "Application", "name": "First"}
+        assert by_card[second.id]["name"] == "Second"
+
+    async def test_an_extension_actor_stamps_every_event(self, db, env):
+        primary = await self._archived(db, "Primary")
+        passenger = await self._archived(db, "Passenger")
+        restored = await svc.restore_card_set(
+            db, ext_actor(), primary, passenger_ids=(passenger.id,)
+        )
+        assert restored == [passenger.id]
+        await db.refresh(passenger)
+        assert passenger.updated_by is None
+        events = await _restored_events(db)
+        assert sorted(e.card_id for e in events) == sorted([primary.id, passenger.id])
+        assert all(e.data.get("ext") == "sample-connector" for e in events)
+        assert all(e.user_id is None for e in events)
+
+    async def test_a_passenger_that_is_not_archived_is_left_alone(self, db, env):
+        primary = await self._archived(db, "Primary")
+        live = await create_card(db, card_type="Application", name="Live")
+        archived = await self._archived(db, "Archived")
+        restored = await svc.restore_card_set(
+            db, ext_actor(), primary, passenger_ids=[live.id, archived.id]
+        )
+        assert restored == [archived.id]
+        assert live.id not in {e.card_id for e in await _restored_events(db)}
+        await db.refresh(live)
+        assert live.status == "ACTIVE"
+
+    async def test_an_archived_card_outside_the_passengers_stays_archived(self, db, env):
+        primary = await self._archived(db, "Primary")
+        passenger = await self._archived(db, "Passenger")
+        bystander = await self._archived(db, "Bystander")
+        restored = await svc.restore_card_set(
+            db, ext_actor(), primary, passenger_ids=[passenger.id]
+        )
+        assert restored == [passenger.id]
+        await db.refresh(bystander)
+        assert bystander.status == "ARCHIVED"
+        assert bystander.archived_at is not None
+        assert bystander.id not in {e.card_id for e in await _restored_events(db)}
+
+    async def test_without_passengers_only_the_primary_comes_back(self, db, env):
+        primary = await self._archived(db, "Primary")
+        other = await self._archived(db, "Other")
+        assert await svc.restore_card_set(db, ext_actor(), primary) == []
+        await db.refresh(other)
+        assert other.status == "ARCHIVED"
+        assert [e.card_id for e in await _restored_events(db)] == [primary.id]
+
+
+class TestDeleteRelation:
+    async def test_each_end_event_names_both_cards(self, db, env):
+        app = await create_card(db, card_type="Application", name="Src App")
+        itc = await create_card(db, card_type="ITComponent", name="Tgt ITC")
+        rel, _, _ = await svc.upsert_relation(
+            db, ext_actor(), type_key="app_to_itc", source_id=app.id, target_id=itc.id,
+            dry_run=True,
+        )  # fmt: skip
+        await svc.delete_relation(db, ext_actor(), rel)
+        rows = await db.execute(select(Event).where(Event.event_type == "relation.deleted"))
+        by_card = {e.card_id: e.data for e in rows.scalars().all()}
+        assert set(by_card) == {app.id, itc.id}
+        for data in by_card.values():
+            assert (data["source_name"], data["source_type"]) == ("Src App", "Application")
+            assert (data["target_name"], data["target_type"]) == ("Tgt ITC", "ITComponent")
+        assert by_card[app.id]["peer_name"] == "Tgt ITC"
+        assert by_card[app.id]["summary"].endswith("→ Tgt ITC")
+        assert by_card[itc.id]["peer_name"] == "Src App"
+        assert by_card[itc.id]["summary"].endswith("← Src App")
+        assert (await db.execute(select(Relation))).scalars().all() == []
+
+
 class TestUpsertRelation:
     async def test_creates_then_merges_idempotently(self, db, env):
         app = await create_card(db, card_type="Application", name="Src")

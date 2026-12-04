@@ -79,6 +79,10 @@ ALL_TIME: dict[str, str] = {
         "diffs the submitted set against every stored row before writing"
     ),
     "services/rollback_service.py::_apply_delete_relation": "restores one row by id",
+    "services/rollback_service.py::_apply_recreate_relation": (
+        "puts one deleted row back by id, dated or not"
+    ),
+    "services/extensions/data_service.py::delete_relation": "deletes one row by id, dated or not",
     "services/card_lifecycle.py::gather_archive_impact": (
         "archiving severs every relation, so the dialog lists every one"
     ),
