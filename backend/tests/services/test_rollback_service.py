@@ -1192,7 +1192,10 @@ class TestRelationDeleteRollback:
         assert plan["operations"] == []
         (unsupported,) = plan["unsupported_events"]
         assert unsupported["event_type"] == "relation.deleted"
-        assert "carries no snapshot" in unsupported["reason"]
+        assert unsupported["reason"] == (
+            "relation.deleted carries no snapshot of the relation (a delete recorded "
+            "before 2.231.0, in bulk or by a survey apply)."
+        )
 
     async def test_recreates_in_the_relation_types_direction(self, db, ends):
         from app.services.rollback_service import _apply_recreate_relation
@@ -1280,6 +1283,18 @@ class TestRelationDeleteRollback:
         assert [o["op"] for o in ops] == ["recreate_relation"]
         assert ops[0]["relation_snapshot"] == snapshot
         assert ops[0]["detail"] == "app_to_itc"
+
+    async def test_a_plan_without_label_or_type_has_an_empty_detail(self, db, ends):
+        from app.services.rollback_service import plan_ops
+
+        app, _ = ends
+        data = {"id": "r-2", "relation_snapshot": {}}
+        (op,) = plan_ops(
+            [Event(id=uuid.uuid4(), event_type="relation.deleted", card_id=app.id, data=data)]
+        )
+        assert op["op"] == "recreate_relation"
+        assert op["detail"] == ""
+        assert op["type"] is None
 
 
 async def _rollback_batch(db, reversed_batch: MutationBatch) -> MutationBatch:

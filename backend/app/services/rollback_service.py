@@ -671,7 +671,8 @@ async def _apply_recreate_relation(db: AsyncSession, op: dict[str, Any]) -> dict
         or not isinstance(snapshot, dict)
     ):
         return _skip(op, "missing_target")
-    if (await db.execute(select(Relation.id).where(Relation.id == rid))).first() is not None:
+    existing = (await db.execute(select(Relation).where(Relation.id == rid))).scalar_one_or_none()
+    if existing is not None:
         return _skip(op, "already_exists")
     rt = (
         await db.execute(select(RelationType).where(RelationType.key == type_key))
