@@ -434,6 +434,43 @@ describe("validateImport — rows", () => {
       expect(r.creates[0].data.parent_id).toBe(first.id);
     });
 
+    describe("an archived card fetched by id (#1488)", () => {
+      const archivedOps = () =>
+        makeCard({ type: "BusinessCapability", name: "Ops", status: "ARCHIVED" });
+
+      it("never shadows the active card at its path, nor makes it ambiguous", () => {
+        const archived = archivedOps();
+        const active = makeCard({ type: "BusinessCapability", name: "Ops" });
+        // Archived first: the active card still wins.
+        const r = run([bc({ parent_path: "Ops" })], { existing: [archived, active] });
+        expect(r.errors).toEqual([]);
+        expect(r.warnings).toEqual([]);
+        expect(r.creates[0].data.parent_id).toBe(active.id);
+      });
+
+      it("resolves a path no active card holds", () => {
+        const archived = archivedOps();
+        const r = oneCreate(bc({ parent_path: "Ops" }), { existing: [archived] });
+        expect(r.warnings).toEqual([]);
+        expect(r.creates[0].data.parent_id).toBe(archived.id);
+      });
+
+      it("is ambiguous only beside another archived card at the same path", () => {
+        const first = archivedOps();
+        const second = archivedOps();
+        const r = run([bc({ parent_path: "Ops" })], { existing: [first, second] });
+        expect(r.errors).toEqual([]);
+        expect(r.warnings).toEqual([
+          {
+            row: 2,
+            column: "parent_path",
+            message: warn("ambiguousParentPath", { row: 2, path: "Ops" }),
+          },
+        ]);
+        expect(r.creates[0].data.parent_id).toBe(first.id);
+      });
+    });
+
     it("accepts a forward reference to a later row and clears a stale parent_id", () => {
       const r = run([
         bc({ name: "Child", parent_path: "New Root", parent_id: CARD_IDS.sales }),
@@ -1050,6 +1087,39 @@ describe("validateImport — update classification", () => {
     expect(r.warnings).toEqual([]);
     expect(r.updates).toEqual([]);
     expect(r.skipped).toBe(1);
+  });
+
+  describe("a row naming an archived card by id (#1488)", () => {
+    const LEGACY = cardById(CARD_IDS.erpArchived);
+    const archivedWarning = {
+      row: 2,
+      column: "id",
+      message: warn("archivedCard", { row: 2, name: "ERP Legacy" }),
+    };
+
+    it("updates the archived card and says it stays archived", () => {
+      const r = run([{ id: CARD_IDS.erpArchived, type: "Application", name: "ERP Retired" }]);
+      expect(r.errors).toEqual([]);
+      expect(r.creates).toEqual([]);
+      expect(r.updates).toHaveLength(1);
+      expect(r.updates[0].existing?.id).toBe(LEGACY.id);
+      expect(r.warnings).toEqual([archivedWarning]);
+    });
+
+    it("skips an unchanged archived row, still with the warning", () => {
+      const r = run([{ id: CARD_IDS.erpArchived, type: "Application", name: "ERP Legacy" }]);
+      expect(r.errors).toEqual([]);
+      expect(r.creates).toEqual([]);
+      expect(r.updates).toEqual([]);
+      expect(r.skipped).toBe(1);
+      expect(r.warnings).toEqual([archivedWarning]);
+    });
+
+    it("reports a type mismatch rather than the archived warning", () => {
+      const r = run([{ id: CARD_IDS.erpArchived, type: "Provider", name: "ERP Legacy" }]);
+      expect(r.errors.map((e) => e.column)).toEqual(["type"]);
+      expect(r.warnings).toEqual([]);
+    });
   });
 
   it("ignores CRLF and surrounding whitespace differences introduced by the round-trip", () => {

@@ -194,13 +194,16 @@ export interface ParsedWorkbook {
 
 // ---- Helpers -------------------------------------------------------------
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_APPROVAL_STATUSES = new Set(["DRAFT", "APPROVED", "BROKEN", "REJECTED"]);
 const LIFECYCLE_PHASES = ["plan", "phaseIn", "active", "phaseOut", "endOfLife"] as const;
 const TRUTHY = new Set(["true", "yes", "1"]);
 const FALSY = new Set(["false", "no", "0"]);
-const MAX_PATH_DEPTH = 8;
+/** How many levels `fullPathFor` walks up a card's `parent_id` chain. The
+ * import's reference loader (`importReferenceCards.ts`) fetches ancestors to
+ * the same depth. */
+export const MAX_PATH_DEPTH = 8;
 
 /**
  * Decode a `" / "`-separated parent path into an array of segments. The
@@ -302,7 +305,7 @@ export function parseStakeholderEntry(entry: string): { email?: string } {
  * this whenever a UUID string is used as a Map key so the diff doesn't
  * silently miss because of case alone.
  */
-function normalizeId(id: string): string {
+export function normalizeId(id: string): string {
   return id.trim().toLowerCase();
 }
 
@@ -317,6 +320,39 @@ function fullPathFor(card: Card, byId: Map<string, Card>): string[] {
     cur = cur.parent_id ? byId.get(cur.parent_id) : undefined;
   }
   return segs;
+}
+
+/**
+ * Index cards by `(type, full ancestor path)` for `parent_path` resolution.
+ *
+ * The reference cards are every active card of the workbook's types plus the
+ * cards it names by id, archived ones included. An archived card must not
+ * change how a path resolves among active cards, so active cards are indexed
+ * first and an archived card only fills a key no active card holds: an active
+ * card wins over its archived twin, and the twin never makes the active
+ * card's path ambiguous. Two cards of the same kind at one key do.
+ */
+function indexCardsByPath(
+  cards: Card[],
+  byId: Map<string, Card>,
+): { byPath: Map<string, string>; conflicts: Set<string> } {
+  const byPath = new Map<string, string>();
+  const conflicts = new Set<string>();
+  /** Path key → whether the card holding it is archived. */
+  const holderArchived = new Map<string, boolean>();
+  const isArchived = (card: Card) => card.status === "ARCHIVED";
+  const activeFirst = [...cards.filter((c) => !isArchived(c)), ...cards.filter(isArchived)];
+  for (const card of activeFirst) {
+    const k = pathKey(card.type, fullPathFor(card, byId));
+    const holder = holderArchived.get(k);
+    if (holder === undefined) {
+      byPath.set(k, card.id);
+      holderArchived.set(k, isArchived(card));
+    } else if (holder === isArchived(card)) {
+      conflicts.add(k);
+    }
+  }
+  return { byPath, conflicts };
 }
 
 function sameTagSet(a: string[], b: string[]): boolean {
@@ -618,6 +654,14 @@ function tagsCellMode(meta: MetaInfo | undefined): ListCellMode {
   return tagsAreSemicolonSeparated(meta.formatVersion) ? "semicolon" : "comma";
 }
 
+/**
+ * Validate one sheet's rows.
+ *
+ * `existingCards` are the import's reference cards — every active card of the
+ * workbook's types plus the cards it names by id, loaded by
+ * `loadImportReferenceCards()` — never the Inventory grid's rows, which a
+ * filter, search or view narrows (#1488).
+ */
 export function validateImport(
   rows: Record<string, unknown>[],
   existingCards: Card[],
@@ -721,15 +765,12 @@ export function validateImport(
   // Index existing cards by (type, full ancestor path) for parent_path resolution.
   // When two existing cards share the same path key (same name, same parent
   // chain, same type) we mark it as ambiguous so the import emits a warning
-  // and the user can disambiguate by including an `id` column.
-  const existingByPath = new Map<string, string>();
-  const existingPathConflicts = new Set<string>();
-  for (const card of existingCards) {
-    const segs = fullPathFor(card, existingById);
-    const k = pathKey(card.type, segs);
-    if (existingByPath.has(k)) existingPathConflicts.add(k);
-    else existingByPath.set(k, card.id);
-  }
+  // and the user can disambiguate by including an `id` column. An archived
+  // card never shadows an active one (`indexCardsByPath`).
+  const { byPath: existingByPath, conflicts: existingPathConflicts } = indexCardsByPath(
+    existingCards,
+    existingById,
+  );
 
   // Track seen IDs to detect duplicates within the file
   const seenIds = new Map<string, number>(); // id → first row number
@@ -881,6 +922,15 @@ export function validateImport(
           message: t("import.errors.typeMismatch", { row: rowNum, fileType: type, existingType: matchedExisting.type }),
         });
         continue;
+      } else if (matchedExisting.status === "ARCHIVED") {
+        // Matched by id whatever the card's status: the row updates (or
+        // skips) the archived card, which stays archived. Say so, because
+        // the grid does not show it outside the archived view.
+        warnings.push({
+          row: rowNum,
+          column: "id",
+          message: t("import.warnings.archivedCard", { row: rowNum, name: matchedExisting.name }),
+        });
       }
     }
 
@@ -1409,6 +1459,10 @@ export function validateImport(
  * the inline `rel:<key>` columns and the optional `Relations` sheet into
  * a `relationOps` list. Refs that don't match a row in the workbook nor an
  * existing card are flagged with `errors`.
+ *
+ * `existingCards` are the import's reference cards, loaded by
+ * `loadImportReferenceCards()` from what the workbook contains — never the
+ * Inventory grid's rows, which a filter, search or view narrows (#1488).
  */
 export async function validateMultiSheet(
   parsed: ParsedWorkbook,
@@ -1542,10 +1596,11 @@ export async function validateMultiSheet(
   // pass did, so a row's own path here matches the `ownPathKey` it was given.
   const existingCardById = new Map<string, Card>();
   for (const card of existingCards) existingCardById.set(normalizeId(card.id), card);
-  const existingPathKeys = new Set<string>();
-  for (const card of existingCards) {
-    existingPathKeys.add(pathKey(card.type, fullPathFor(card, existingCardById)));
-  }
+  // The same index `validateImport()` built, so both passes agree on which
+  // paths exist (an archived twin adds no key an active card already holds).
+  const existingPathKeys = new Set(
+    indexCardsByPath(existingCards, existingCardById).byPath.keys(),
+  );
   /** A sheet row's own path, root first, with its parent read as
    * `validateImport()` read it. */
   function rowOwnPath(type: string, parentPathRaw: string, name: string): string[] {

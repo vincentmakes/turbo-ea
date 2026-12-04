@@ -29,7 +29,7 @@ import {
   makeField,
   makeSection,
 } from "@/test/fixtures/metamodel";
-import type { User } from "@/types";
+import type { Card, User } from "@/types";
 import ImportDialog from "./ImportDialog";
 
 type Props = React.ComponentProps<typeof ImportDialog>;
@@ -98,10 +98,40 @@ function resolveRefs(_path: string, body: unknown) {
   };
 }
 
+/** Query parameter `name` of an API path, decoded. */
+function param(path: string, name: string): string {
+  return new URLSearchParams(path.slice(path.indexOf("?") + 1)).get(name) ?? "";
+}
+
+/** `GET /cards?type=…` the way the server answers it: active cards of the types. */
+function cardsOfTypes(cards: Card[]) {
+  return (path: string) => {
+    const types = param(path, "type").split(",");
+    const items = cards.filter((c) => types.includes(c.type) && c.status === "ACTIVE");
+    return { items, total: items.length, page: 1, page_size: 10000 };
+  };
+}
+
+/** `GET /cards?ids=…` the way the server answers it: those cards, whatever their status. */
+function cardsByIds(cards: Card[]) {
+  return (path: string) => {
+    const ids = param(path, "ids").split(",");
+    const items = cards.filter((c) => ids.includes(c.id));
+    return { items, total: items.length, page: 1, page_size: 10000 };
+  };
+}
+
+/** The import's reference cards are `cards` (the server's inventory). */
+function serverHolds(cards: Card[]) {
+  mockApi.on("get", "/cards?type=*", cardsOfTypes(cards));
+  mockApi.on("get", "/cards?ids=*", cardsByIds(cards));
+}
+
 type BulkCreateBody = { cards: { row_index: number; name: string }[] };
 type BulkRelBody = { operations: { row_index: number; action: string }[] };
 
 function scriptDefaults() {
+  serverHolds(CARDS);
   mockApi.on("get", "/relations?types=*", []);
   mockApi.on("get", "/users", USERS);
   mockApi.on("get", "/stakeholder-roles?type_key=*", []);
@@ -130,7 +160,6 @@ function renderDialog(overrides: Partial<Props> = {}, user?: User) {
       open
       onClose={onClose}
       onComplete={onComplete}
-      existingCards={CARDS}
       allTypes={CARD_TYPES}
       relationTypes={RELATION_TYPES}
       tagGroups={TAG_GROUPS}
@@ -230,9 +259,11 @@ describe("ImportDialog — report and import", () => {
     const { user, onClose, onComplete } = renderDialog();
     await uploadAndReport(workbook({ Application: [app({ "rel:relAppToBC": "Finance" })] }));
 
-    // The lookups the validation made: relations of the types touching
-    // Application, the users and the per-type stakeholder roles.
+    // The lookups the validation made: the reference cards of the workbook's
+    // type, relations of the types touching Application, the users and the
+    // per-type stakeholder roles.
     expect(mockApi.callsOf("get").map((c) => c.path)).toEqual([
+      "/cards?type=Application&page_size=10000&page=1",
       "/relations?types=relAppToITC%2CrelAppToBC%2CrelAppToApp",
       "/users",
       "/stakeholder-roles?type_key=Application",
@@ -395,6 +426,65 @@ describe("ImportDialog — report and import", () => {
     expect(screen.getByRole("button", { name: /Import 0 row\(s\)/ })).toBeDisabled();
   });
 
+  it("matches an unchanged row against the server, not the grid's filter (#1488)", async () => {
+    // The grid is filtered to IT components; the workbook was exported under
+    // another filter and carries an Application the grid does not show.
+    renderDialog({ preSelectedType: "ITComponent" });
+    await uploadAndReport(workbook({ Application: [erp()] }));
+    expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
+      "/cards?type=Application%2CITComponent&page_size=10000&page=1",
+    ]);
+    expect(
+      await screen.findByText("File: cards.xlsx — 1 row(s), 1 unchanged/empty row(s) skipped"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("0 to create")).toBeInTheDocument();
+    expect(screen.getByText("0 to update")).toBeInTheDocument();
+    expect(screen.queryByText(/doesn't exist in this instance/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/warning/i)).not.toBeInTheDocument();
+    // Every id the workbook names was in the type listing: nothing fetched by id.
+    expect(mockApi.callsOf("get", "/cards?ids=*")).toHaveLength(0);
+  });
+
+  it("matches an archived card by its id and says it stays archived", async () => {
+    const { user } = renderDialog();
+    await uploadAndReport(
+      workbook({
+        Application: [{ id: CARD_IDS.erpArchived, type: "Application", name: "ERP Retired" }],
+      }),
+    );
+    // Not in the active listing, so it was fetched by id.
+    expect(mockApi.callsOf("get", "/cards?ids=*").map((c) => c.path)).toEqual([
+      `/cards?ids=${CARD_IDS.erpArchived}`,
+    ]);
+    expect(await screen.findByText("1 to update")).toBeInTheDocument();
+    expect(screen.getByText("0 to create")).toBeInTheDocument();
+    await user.click(screen.getByText("Warnings (1)"));
+    expect(
+      screen.getByText(
+        /Row 2: "ERP Legacy" is archived — changes apply to the archived card/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/doesn't exist in this instance/)).not.toBeInTheDocument();
+  });
+
+  it("stays on the upload step when the reference cards cannot be loaded", async () => {
+    mockApi.fail("get", "/cards?type=*", 500);
+    renderDialog();
+    upload(workbook({ Application: [erp()] }));
+    expect(
+      await screen.findByText(
+        "Couldn't load the existing cards to compare the file against. Nothing was imported — try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Failed to parse the file. Make sure it is a valid .xlsx or .xls file."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/File: cards\.xlsx/)).not.toBeInTheDocument();
+    expect(screen.getByText("Drop an Excel file here or click to browse")).toBeInTheDocument();
+    // Nothing after the failed load was asked for.
+    expect(mockApi.callsOf("get", "/relations?types=*")).toHaveLength(0);
+  });
+
   it("flags a workbook exported in another format version", async () => {
     renderDialog();
     await uploadAndReport(workbook({ Application: [app()] }, { format_version: "2" }));
@@ -491,6 +581,8 @@ const ERP_TO_FINANCE = {
 
 const getPaths = () => mockApi.callsOf("get").map((c) => c.path);
 const APP_LOOKUPS = [
+  // The reference cards: every active card of the workbook's type, no filter (#1488).
+  "/cards?type=Application&page_size=10000&page=1",
   "/relations?types=relAppToITC%2CrelAppToBC%2CrelAppToApp",
   "/users",
   "/stakeholder-roles?type_key=Application",
@@ -621,7 +713,7 @@ describe("ImportDialog — which types a workbook names", () => {
   it("looks nothing up for a type the metamodel does not know", async () => {
     renderDialog();
     await uploadAndReport(workbook({ Sheet1: [{ type: "Spaceship", name: "Rocket" }] }));
-    // No known type: no relation or stakeholder-role lookups at all.
+    // No known type: no reference-card, relation or stakeholder-role lookups at all.
     expect(getPaths()).toEqual(["/users"]);
   });
 
@@ -723,7 +815,8 @@ describe("ImportDialog — report states", () => {
     const existing = CARDS.map((c) =>
       c.id === CARD_IDS.erp ? { ...c, attributes: { ...c.attributes, regions: [] } } : c,
     );
-    const { user } = renderDialog({ existingCards: existing });
+    serverHolds(existing);
+    const { user } = renderDialog();
     await uploadAndReport(workbook({ Application: [erp({ name: "ERP Next", attr_regions: "emea" })] }));
     await user.click(screen.getByText("Changes to review (1)"));
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
@@ -947,7 +1040,6 @@ describe("ImportDialog — starting over", () => {
     const props = {
       onClose,
       onComplete: vi.fn(),
-      existingCards: CARDS,
       allTypes: CARD_TYPES,
       relationTypes: RELATION_TYPES,
       tagGroups: TAG_GROUPS,

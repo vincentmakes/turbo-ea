@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.230.2] - 2026-12-04
+
+### Fixed
+- Importing an Excel workbook no longer lists existing cards as new when the inventory is filtered, searched or showing another view than the one it was exported from: the import now compares the file with the whole inventory, and matches an archived card by its id ([#1488](https://github.com/vincentmakes/turbo-ea/issues/1488)).
+
 ## [2.230.1] - 2026-12-04
 
 ### Fixed

@@ -318,6 +318,8 @@ Cards are matched by **name** when unambiguous within their type, otherwise by t
 
 The same precedence drives card-update matching: rows with a UUID in the `id` column update that card; rows without an `id` are matched by `(type, parent_path, name)`; rows that don't match anything become new cards.
 
+The import compares the file with the whole inventory, not with what the grid shows, so the grid's filter, search or view does not change which cards are detected as existing. An archived card is matched by its `id` like any other: the preview warns that it is archived, and it stays archived after the import.
+
 #### Sibling-name uniqueness
 
 Because cards are identified by name + path, **two cards of the same type cannot share both a parent and a name**. New cards that would create such a collision are rejected at creation time (in the Create Card dialog, in the inline rename, and during spreadsheet import). Cards already in the database that share a name with a sibling — from earlier seed data or imports — are left untouched; you can edit any of their fields, but renaming one back into the collision (or creating a third) is blocked. The check is case- and whitespace-insensitive to match the importer's resolver. When the Create Card dialog rejects a duplicate, the warning names the existing card and includes a **View existing card** link that takes you straight to it.

@@ -33,13 +33,13 @@ import {
   type StakeholderRolesByType,
   type UserRef,
 } from "./excelImport";
+import { loadImportReferenceCards } from "./importReferenceCards";
 import { isCurrentWorkbookFormat } from "./listCell";
 
 interface ImportDialogProps {
   open: boolean;
   onClose: () => void;
   onComplete: () => void;
-  existingCards: Card[];
   allTypes: CardType[];
   relationTypes: RelationType[];
   preSelectedType?: string;
@@ -52,7 +52,6 @@ export default function ImportDialog({
   open,
   onClose,
   onComplete,
-  existingCards,
   allTypes,
   relationTypes,
   preSelectedType,
@@ -123,6 +122,17 @@ export default function ImportDialog({
         );
         return;
       }
+      // The cards the workbook is compared against come from the server,
+      // scoped by what the file contains — never from the grid, whose rows a
+      // filter, search or view narrows (#1488). A failure stops here: an
+      // empty set would report every existing card as new.
+      let referenceCards: Card[];
+      try {
+        referenceCards = await loadImportReferenceCards(parsed, [...typeKeysInFile]);
+      } catch {
+        setParseError(t("import.referenceLoadFailed"));
+        return;
+      }
       // Fetch existing relations so we can compute relation diffs — scoped to
       // the relation types that can touch a card type present in the workbook.
       // That's a superset of what the diff needs, so the outcome is unchanged;
@@ -167,7 +177,7 @@ export default function ImportDialog({
       );
       const rpt = await validateMultiSheet(
         parsed,
-        existingCards,
+        referenceCards,
         allTypes,
         relationTypes,
         existingRelations,

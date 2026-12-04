@@ -312,6 +312,8 @@ La divisione è semplice e senza eccezioni: **il foglio delle schede dice quali 
 
 Le schede sono identificate per **nome** quando è univoco nel suo tipo, altrimenti per **`parent_path`** completo. Una cella di relazione può contenere `NexaCore ERP` direttamente se solo una Application ha quel nome; in caso di ambiguità usare `Sales / Customer Mgmt / CRM`.
 
+L’importazione confronta il file con l’intero inventario, non con ciò che mostra la griglia, quindi il filtro, la ricerca o la vista della griglia non cambiano quali schede vengono rilevate come esistenti. Una scheda archiviata viene associata tramite il suo `id` come qualsiasi altra: l’anteprima avvisa che è archiviata e rimane archiviata dopo l’importazione.
+
 #### Univocità tra fratelli
 
 Poiché le schede sono identificate per nome + percorso, **due schede dello stesso tipo non possono condividere contemporaneamente lo stesso genitore e lo stesso nome**. Le nuove schede che provocherebbero una collisione vengono rifiutate alla creazione (nella finestra di dialogo Crea, nel rinominamento in linea e durante l'importazione Excel). Eventuali duplicati già presenti nel database — ereditati da seed o import precedenti — restano intatti: potete modificarne qualsiasi campo, ma creare un terzo duplicato o rinominare una scheda riportandola in collisione viene bloccato. Il controllo è case- e whitespace-insensitive, come il risolutore dell'importatore. Quando la finestra di dialogo Crea rifiuta un duplicato, l'avviso indica la scheda esistente e include un collegamento **Vedi la scheda esistente** che vi porta direttamente ad essa.

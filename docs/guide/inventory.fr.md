@@ -312,6 +312,8 @@ La répartition est simple et sans exception : **la feuille de fiches dit quelle
 
 Les fiches sont identifiées par leur **nom** lorsqu'il est unique dans son type, sinon par leur **`parent_path`** complet. Une cellule de relation peut écrire `NexaCore ERP` directement si une seule Application porte ce nom ; en cas d'homonymie, on utilise `Sales / Customer Mgmt / CRM`.
 
+L’import compare le fichier à l’ensemble de l’inventaire, et non à ce qu’affiche la grille ; le filtre, la recherche ou la vue de la grille ne change donc pas les fiches détectées comme existantes. Une fiche archivée est rapprochée par son `id` comme toute autre : l’aperçu avertit qu’elle est archivée, et elle reste archivée après l’import.
+
 #### Unicité des fiches sœurs
 
 Parce que les fiches sont identifiées par nom + chemin, **deux fiches du même type ne peuvent pas partager à la fois le même parent et le même nom**. Les nouvelles fiches qui créeraient une telle collision sont rejetées à la création (dans la boîte de dialogue Créer, en renommage inline et lors de l'import Excel). Les doublons déjà présents en base, hérités d'imports ou de seeds antérieurs, restent intacts — vous pouvez modifier n'importe quel champ, mais re-créer un troisième doublon ou renommer une fiche pour recréer la collision est bloqué. La comparaison est insensible à la casse et aux espaces, comme le résolveur de l'import. Lorsque la boîte de dialogue Créer rejette un doublon, l'avertissement nomme la fiche existante et propose un lien **Voir la fiche existante** qui vous y conduit directement.

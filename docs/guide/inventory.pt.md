@@ -312,6 +312,8 @@ A divisão é simples e sem exceções: **a planilha de cards diz quais cards es
 
 Os cards são identificados pelo **nome** quando este é único dentro do tipo, e caso contrário pelo **`parent_path`** completo. Uma célula de relação pode conter `NexaCore ERP` diretamente se apenas uma Application tiver esse nome; em caso de ambiguidade, use `Sales / Customer Mgmt / CRM`.
 
+A importação compara o ficheiro com todo o inventário, e não com o que a grelha mostra, pelo que o filtro, a pesquisa ou a vista da grelha não alteram quais os cards detetados como existentes. Um card arquivado é correspondido pelo seu `id` como qualquer outro: a pré-visualização avisa que está arquivado e ele continua arquivado após a importação.
+
 #### Unicidade entre irmãos
 
 Como os cards são identificados por nome + caminho, **dois cards do mesmo tipo não podem partilhar simultaneamente o mesmo pai e o mesmo nome**. Novos cards que provocariam uma colisão são rejeitados na criação (na caixa Criar card, no renomear em linha e durante a importação de Excel). Duplicados já presentes na base de dados — herdados de seeds ou imports anteriores — permanecem intactos: pode editar qualquer campo, mas criar um terceiro duplicado ou renomear um card de volta à colisão é bloqueado. A verificação é insensível a maiúsculas/minúsculas e espaços, igual ao resolvedor do importador. Quando a caixa Criar card rejeita um duplicado, o aviso indica o card existente e inclui uma ligação **Ver a ficha existente** que o leva diretamente até ele.
