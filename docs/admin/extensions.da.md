@@ -40,6 +40,7 @@ Fanen **Butik** virker uden nogen konfiguration og viser leverandørens udgivne 
 ![Udvidelser — fanen Butik](../assets/img/da/93_admin_extensions_store.png)
 
 - **Køb** åbner betalingssiden i en ny browserfane. Så snart betalingen er bekræftet, anvendes din licens automatisk (en kopi ankommer også pr. e-mail).
+- **Køb** tilbydes, når intet abonnement fornyer udvidelsen for dig: når du ikke har nogen licens til den, under og efter en prøveperiode, og også når du har en licens med slutdato, der er udstedt direkte til dig (en evaluerings- eller offlinelicens) — før denne dato, i dens henstandsperiode og efter. Så kan du tegne abonnement inden slutdatoen og aldrig få et hul. Det tilbydes ikke, mens et abonnement fornyer udvidelsen, eller for en licens uden slutdato.
 - Nogle tilbud sælges på **to planer**: en månedlig og en årlig, hvor den årlige som regel er billigere. Detaljevinduet viser så **Køb månedligt** og **Køb årligt** i stedet for én knap; begge fører til den samme betaling.
 - **Installer** (eller **Opdater**, når en nyere version er udgivet) tjekker først din licens — hvis udvidelsen endnu ikke er licenseret, tilbyder en dialog at købe eller indsætte en licens og fortsætter derefter automatisk — og downloader pakken gennem præcis den samme signaturkontrol og prøvekørselsforhåndsvisning som en manuel upload. Udvidelser med demo viser et **Se det i praksis**-link. Knappen hedder kun **Opdater** for en udvidelse, du allerede har installeret; ellers er det et almindeligt **Installer**, der henter den udgivne version.
 
@@ -90,6 +91,12 @@ Din instans har **kun én licens ad gangen** — at anvende en ny erstatter den 
 Når en rettighed passerer sin udløbsdato, starter en **henstandsperiode** (30 dage som standard): alt fungerer fortsat, og administratorer ser et advarselsbanner. Efter henstanden bliver udvidelsen **blødt deaktiveret** — dens sider forsvinder, dens API afviser forespørgsler, og dens baggrundsjobs pauser. **Der slettes aldrig data.** Anvendelse af en fornyet licensfil gendanner alt med det samme, uden genstart.
 
 Licenser købt via Butikken fornyer sig selv på forbundne instanser: efter hver gennemført betaling henter din instans automatisk den forlængede licens — intet at indsætte. På en isoleret installation er fornyelse: indsæt den opdaterede licensfil fra fornyelses-e-mailen (eller anmod leverandøren om en) — intet andet.
+
+### Fra en direkte udstedt licens til et abonnement
+
+En licens, der er udstedt direkte til dig — fx til en evaluering — har en slutdato og fornyes ikke. For at holde udvidelsen kørende kan du til enhver tid før eller efter datoen tegne et abonnement fra fanen **Butik** (**Køb** på udvidelsens felt eller i dens detaljevindue). **Forny** på fanen Installerede fører til samme sted: når butikken ikke har en nyere licens til dig, tilbyder den dialog, der åbnes, **Køb** for den udvidelse ved siden af feltet til at indsætte en licens.
+
+Den licens, dit køb medfører, erstatter den, du har. Hvis din nuværende licens også dækker andre udvidelser, som den købte licens ikke indeholder, stopper Turbo EA, før den anvendes, viser disse udvidelser og beder om bekræftelse — samme bekræftelse som for en indsat licens. Hvis du annullerer, ændres intet, og dit køb er ikke tabt: licensen findes i din bekræftelsesmail og kan indsættes, når du er klar. For at holde alt under én licens kan du først bede din leverandør tilføje de øvrige rettigheder til din butikslicens.
 
 ### Status for automatisk fornyelse og opsigelse
 

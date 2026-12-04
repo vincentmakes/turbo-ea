@@ -40,6 +40,7 @@ L'onglet **Boutique** fonctionne sans aucune configuration et liste les extensio
 ![Extensions — onglet Boutique](../assets/img/fr/93_admin_extensions_boutique.png)
 
 - **Acheter** ouvre la page de paiement dans un nouvel onglet du navigateur. Dès que le paiement est confirmé, votre licence s'applique automatiquement (une copie arrive aussi par e-mail).
+- **Acheter** est proposé dès qu'aucun abonnement ne renouvelle l'extension pour vous : lorsque vous ne détenez aucune licence pour elle, pendant et après un essai, et aussi lorsque vous détenez une licence avec date de fin qui vous a été délivrée directement (une licence d'évaluation ou hors ligne) — avant cette date, pendant son délai de grâce et après. Vous pouvez ainsi vous abonner avant la date de fin sans jamais avoir d'interruption. Il n'est pas proposé tant qu'un abonnement renouvelle l'extension, ni pour une licence sans date de fin.
 - Certaines offres sont vendues selon **deux formules** : mensuelle et annuelle, l'annuelle étant généralement remisée. Leur fenêtre de détails propose alors **Achat mensuel** et **Achat annuel** au lieu d'un seul bouton ; les deux mènent au même paiement.
 - **Installer** (ou **Mettre à jour** lorsqu'une version plus récente est publiée) vérifie d'abord votre licence — si l'extension n'est pas encore licenciée, une boîte de dialogue propose d'acheter ou de coller une licence, puis continue automatiquement — et télécharge le paquet via exactement la même vérification de signature et le même aperçu à blanc qu'un téléversement manuel. Les extensions avec démo affichent un lien **Voir en action**. Le bouton indique **Mettre à jour** uniquement pour une extension déjà installée ; sinon il s'agit d'un simple **Installer** qui récupère la version publiée.
 
@@ -90,6 +91,12 @@ Votre instance ne détient **qu'une licence à la fois** — en appliquer une no
 Quand un droit dépasse son échéance, il entre dans un **délai de grâce** (30 jours par défaut) : tout continue de fonctionner et les administrateurs voient un bandeau d'avertissement. Passé ce délai, l'extension est **désactivée en douceur** — ses pages disparaissent, son API refuse les requêtes, ses tâches d'arrière-plan se mettent en pause. **Aucune donnée n'est jamais supprimée.** L'application d'un fichier de licence renouvelé restaure tout instantanément, sans redémarrage.
 
 Les licences achetées via la Boutique se renouvellent d'elles-mêmes sur les instances connectées : après chaque paiement réussi, votre instance récupère automatiquement la licence prolongée — rien à coller. Sur une instance isolée, le renouvellement se résume à coller le fichier de licence mis à jour reçu par e-mail (ou à le demander à votre éditeur) — rien de plus.
+
+### Passer d'une licence délivrée directement à un abonnement
+
+Une licence qui vous est délivrée directement — pour une évaluation, par exemple — a une date de fin et ne se renouvelle pas. Pour que l'extension continue de fonctionner, abonnez-vous depuis l'onglet **Boutique** (**Acheter** sur la vignette de l'extension ou dans sa fenêtre de détails) à tout moment avant ou après cette date. **Renouveler** dans l'onglet Installées mène au même endroit : lorsque la boutique n'a pas de licence plus récente pour vous, la boîte de dialogue qui s'ouvre propose **Acheter** pour cette extension à côté du champ de collage d'une licence.
+
+La licence fournie par votre achat remplace celle que vous détenez. Si celle-ci couvre aussi d'autres extensions que la licence achetée n'inclut pas, Turbo EA s'arrête avant de l'appliquer, énumère ces extensions et demande confirmation — la même confirmation que pour une licence collée. Si vous annulez, rien ne change et votre achat n'est pas perdu : sa licence figure dans votre e-mail de confirmation, à coller quand vous le souhaitez. Pour tout conserver sous une seule licence, demandez d'abord à votre fournisseur d'ajouter les autres droits à votre licence de la boutique.
 
 ### Statut de renouvellement automatique et résiliation
 

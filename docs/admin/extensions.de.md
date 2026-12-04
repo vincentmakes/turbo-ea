@@ -40,6 +40,7 @@ Der Tab **Store** funktioniert ohne jede Konfiguration und listet die veröffent
 ![Erweiterungen – Registerkarte Store](../assets/img/de/93_admin_erweiterungen_store.png)
 
 - **Kaufen** öffnet die Zahlungsseite in einem neuen Browser-Tab. Sobald die Zahlung bestätigt ist, wird Ihre Lizenz automatisch angewendet (eine Kopie kommt zusätzlich per E-Mail).
+- **Kaufen** wird angeboten, sobald kein Abonnement die Erweiterung für Sie verlängert: wenn Sie keine Lizenz dafür besitzen, während und nach einer Testphase sowie auch bei einer Lizenz mit Enddatum, die direkt an Sie ausgestellt wurde (eine Evaluierungs- oder Offline-Lizenz) — vor diesem Datum, während der Kulanzfrist und danach. So können Sie schon vor dem Enddatum abonnieren und haben nie eine Lücke. Nicht angeboten wird es, solange ein Abonnement die Erweiterung verlängert, oder bei einer Lizenz ohne Enddatum.
 - Manche Angebote werden in **zwei Varianten** verkauft: monatlich und jährlich, wobei die jährliche meist günstiger ist. Ihr Detailfenster bietet dann **Monatlich kaufen** und **Jährlich kaufen** statt einer einzelnen Schaltfläche; beide führen zur selben Kasse.
 - **Installieren** (bzw. **Aktualisieren**, wenn eine neuere Version veröffentlicht ist) prüft zuerst Ihre Lizenz — fehlt sie, bietet ein Dialog Kauf oder Einfügen einer Lizenz an und fährt danach automatisch fort — und lädt das Paket durch exakt dieselbe Signaturprüfung und Dry-Run-Vorschau wie ein manueller Upload. Erweiterungen mit Demo zeigen einen **In Aktion ansehen**-Link. **Aktualisieren** steht nur bei einer bereits installierten Erweiterung auf der Schaltfläche; sonst ist es ein einfaches **Installieren**, das die veröffentlichte Version lädt.
 
@@ -90,6 +91,12 @@ Ihre Instanz hält **jeweils nur eine Lizenz** — das Anwenden einer neuen erse
 Überschreitet eine Berechtigung ihr Ablaufdatum, beginnt eine **Kulanzfrist** (standardmäßig 30 Tage): Alles funktioniert weiter, Administratoren sehen einen Warnhinweis. Danach wird die Erweiterung **weich deaktiviert** — ihre Seiten verschwinden, ihre API lehnt Anfragen ab, ihre Hintergrundjobs pausieren. **Es werden niemals Daten gelöscht.** Das Anwenden einer erneuerten Lizenzdatei stellt sofort alles wieder her, ohne Neustart.
 
 Über den Store gekaufte Lizenzen verlängern sich auf verbundenen Instanzen von selbst: Nach jeder erfolgreichen Zahlung holt Ihre Instanz die verlängerte Lizenz automatisch — nichts einzufügen. Auf einer abgeschotteten Instanz gilt: die aktualisierte Lizenzdatei aus der Verlängerungs-E-Mail einfügen (oder beim Anbieter anfordern) — fertig.
+
+### Wechsel von einer direkt ausgestellten Lizenz zu einem Abonnement
+
+Eine direkt an Sie ausgestellte Lizenz — etwa für eine Evaluierung — hat ein Enddatum und verlängert sich nicht. Damit die Erweiterung weiterläuft, schließen Sie im Tab **Store** jederzeit vor oder nach diesem Datum ein Abonnement ab (**Kaufen** auf der Kachel der Erweiterung oder in ihrem Detailfenster). **Erneuern** im Tab Installiert führt an dieselbe Stelle: Hat der Store keine neuere Lizenz für Sie, bietet der sich öffnende Dialog **Kaufen** für diese Erweiterung neben dem Feld zum Einfügen einer Lizenz an.
+
+Die mit Ihrem Kauf gelieferte Lizenz ersetzt die vorhandene. Deckt Ihre vorhandene Lizenz auch andere Erweiterungen ab, die die gekaufte Lizenz nicht enthält, hält Turbo EA vor dem Anwenden an, listet diese Erweiterungen auf und bittet um Bestätigung — dieselbe Bestätigung wie bei einer eingefügten Lizenz. Wenn Sie abbrechen, ändert sich nichts und Ihr Kauf geht nicht verloren: Die Lizenz steht in Ihrer Bestätigungs-E-Mail und kann jederzeit eingefügt werden. Um alles unter einer Lizenz zu halten, bitten Sie Ihren Anbieter zuerst, die weiteren Berechtigungen zu Ihrer Store-Lizenz hinzuzufügen.
 
 ### Auto-Verlängerungsstatus und Kündigung
 

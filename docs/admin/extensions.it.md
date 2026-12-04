@@ -40,6 +40,7 @@ La scheda **Store** funziona senza alcuna configurazione ed elenca le estensioni
 ![Estensioni — scheda Store](../assets/img/it/93_admin_estensioni_store.png)
 
 - **Acquista** apre la pagina di pagamento in una nuova scheda del browser. Non appena il pagamento è confermato, la licenza viene applicata automaticamente (una copia arriva anche via e-mail).
+- **Acquista** è disponibile ogni volta che nessun abbonamento rinnova l'estensione per te: quando non hai una licenza per essa, durante e dopo una prova, e anche quando hai una licenza con data di fine emessa direttamente a te (una licenza di valutazione o offline) — prima di tale data, durante il suo periodo di tolleranza e dopo. Così puoi abbonarti prima della data di fine senza mai avere un'interruzione. Non è disponibile mentre un abbonamento rinnova l'estensione, né per una licenza senza data di fine.
 - Alcune offerte sono vendute con **due piani**: mensile e annuale, di norma l'annuale scontato. La finestra dei dettagli propone allora **Acquisto mensile** e **Acquisto annuale** invece di un solo pulsante; entrambi portano allo stesso pagamento.
 - **Installa** (o **Aggiorna** quando è pubblicata una versione più recente) verifica prima la licenza — se l'estensione non è ancora licenziata, una finestra propone di acquistarla o incollare una licenza, poi continua automaticamente — e scarica il pacchetto con esattamente la stessa verifica della firma e la stessa anteprima di simulazione di un caricamento manuale. Le estensioni con demo mostrano un link **Guardalo in azione**. Il pulsante riporta **Aggiorna** solo per un'estensione già installata; altrimenti è un semplice **Installa** che scarica la versione pubblicata.
 
@@ -90,6 +91,12 @@ La tua istanza mantiene **una sola licenza alla volta** — applicarne una nuova
 Quando un diritto supera la scadenza entra in un **periodo di tolleranza** (30 giorni per impostazione predefinita): tutto continua a funzionare e gli amministratori vedono un avviso. Dopo la tolleranza l'estensione viene **disattivata dolcemente** — le sue pagine spariscono, la sua API rifiuta le richieste, i suoi processi in background si fermano. **Nessun dato viene mai cancellato.** Applicare una licenza rinnovata ripristina tutto all'istante, senza riavvio.
 
 Le licenze acquistate tramite lo Store si rinnovano da sole sulle istanze connesse: dopo ogni pagamento andato a buon fine, l'istanza recupera automaticamente la licenza estesa — niente da incollare. Su un'istanza isolata il rinnovo è: incollare il file di licenza aggiornato ricevuto via e-mail (o richiederlo al fornitore) — nient'altro.
+
+### Passare da una licenza emessa direttamente a un abbonamento
+
+Una licenza emessa direttamente a te — ad esempio per una valutazione — ha una data di fine e non si rinnova. Per mantenere in funzione l'estensione, abbonati dalla scheda **Store** (**Acquista** sul riquadro dell'estensione o nella sua finestra dei dettagli) in qualsiasi momento prima o dopo tale data. **Rinnova** nella scheda Installate porta allo stesso punto: quando lo store non ha una licenza più recente per te, la finestra di dialogo che si apre offre **Acquista** per quell'estensione accanto al campo per incollare una licenza.
+
+La licenza fornita con il tuo acquisto sostituisce quella che possiedi. Se quella che possiedi copre anche altre estensioni che la licenza acquistata non include, Turbo EA si ferma prima di applicarla, elenca tali estensioni e chiede conferma — la stessa conferma di una licenza incollata. Se annulli, non cambia nulla e il tuo acquisto non va perso: la sua licenza è nell'e-mail di conferma, da incollare quando vuoi. Per tenere tutto sotto un'unica licenza, chiedi prima al tuo fornitore di aggiungere gli altri diritti alla tua licenza dello store.
 
 ### Stato del rinnovo automatico e disdetta
 

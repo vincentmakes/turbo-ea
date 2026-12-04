@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.230.3] - 2026-12-04
+
+### Fixed
+- **An extension you hold a directly issued license for can now be bought from the Store tab.** Buy was offered only when the instance held no license for the extension, so the holder of an evaluation or offline license could not subscribe — not before its end date, not during the grace window, and not after it. Buy now shows whenever no subscription renews the extension, and the Installed tab's **Renew** offers it too when the store has no newer license.
+- **A purchase whose license would replace one covering other extensions** now asks for confirmation, listing them, instead of waiting ten minutes and reporting that no payment confirmation was received.
+
 ## [2.230.2] - 2026-12-04
 
 ### Fixed

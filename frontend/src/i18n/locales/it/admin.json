@@ -2944,6 +2944,7 @@
   "extensions.store.waitingPayment": "In attesa della conferma del pagamento — completa l'acquisto nell'altra scheda del browser…",
   "extensions.store.purchaseApplied": "Acquisto confermato — licenza applicata.",
   "extensions.store.claimTimeout": "Nessuna conferma di pagamento ricevuta. Se hai completato l'acquisto, incolla la licenza dalla tua e-mail.",
+  "extensions.store.claimNotApplied": "Il tuo acquisto è confermato, ma la licenza non è stata applicata. Incolla la licenza dall'e-mail di conferma quando sei pronto.",
   "extensions.store.free": "Gratuito",
   "extensions.store.serviceChip": "Servizio",
   "extensions.store.serviceNote": "Niente da installare: si tratta di un servizio. Una volta confermato l'abbonamento, compare nella licenza di questa istanza e l'e-mail di conferma spiega come contattarlo.",

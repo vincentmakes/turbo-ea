@@ -922,6 +922,10 @@ async def store_catalog(
 
 class StoreClaimIn(BaseModel):
     token: str
+    # Set once the admin has confirmed that the purchased license may replace
+    # one that still covers other extensions (409 ``entitlement_downgrade``) —
+    # the same switch as ``LicenseIn.confirm`` on a pasted license.
+    confirm: bool = False
 
 
 class StoreClaimOut(BaseModel):
@@ -946,6 +950,11 @@ async def claim_store_purchase(
     verified against the trusted vendor keys before being applied — the
     exact same gate as a manual paste. ``pending`` means the checkout has
     not completed yet (the frontend keeps polling).
+
+    That gate includes the downgrade check: a purchased license that omits
+    entitlements the current one still covers answers 409
+    ``entitlement_downgrade`` until the call carries ``confirm``. The store
+    keeps answering the claim for a day, so the confirmed retry finds it.
     """
     await PermissionService.require_permission(db, user, "admin.manage_extensions")
     base_url = settings.EXTENSION_STORE_URL.strip()
@@ -966,7 +975,9 @@ async def claim_store_purchase(
     if data.get("status") != "applied" or not data.get("license"):
         return StoreClaimOut(status="pending")
 
-    license_out = await _apply_license_text(db, str(data["license"]), user.id)
+    license_out = await _apply_license_text(
+        db, str(data["license"]), user.id, confirm=payload.confirm
+    )
     # Only the claim that applied a license is an admin action: the frontend
     # polls this route while checkout completes, and a "pending" answer
     # changes nothing. The claim token itself is never recorded.

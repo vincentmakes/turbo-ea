@@ -1600,6 +1600,112 @@ class TestStoreClaimAndRefresh:
         )
         assert res.status_code == 400
 
+    async def test_claim_needs_the_extensions_permission(self, client, db, vendor, monkeypatch):
+        await create_role(db, key="member", permissions={"inventory.view": True})
+        member = await create_user(db, role="member", email="member@claim.test")
+        text = make_license_text(vendor, renewal_key="rk_abcdefabcdefabcd")
+        mock_store(
+            monkeypatch,
+            catalog=catalog_payload(),
+            claim={"status": "applied", "license": text},
+        )
+        res = await client.post(
+            "/api/v1/admin/extensions/store/claim",
+            json={"token": "tok_1234567890abcdef", "confirm": True},
+            headers=auth_headers(member),
+        )
+        assert res.status_code == 403
+
+    async def test_claim_that_drops_an_entitlement_waits_for_confirm(
+        self, client, db, vendor, monkeypatch
+    ):
+        """A purchase must not silently lapse what the current license covers.
+
+        The instance holds a license for two extensions and buys a
+        subscription to one of them: the store's license carries that one
+        only. Applying it replaces the current license, so the claim answers
+        409 with the entitlement it would drop — and applies once confirmed.
+        """
+        admin = await make_admin(db)
+        held = make_license_text(
+            vendor,
+            entitlements=[
+                {"extension_key": "sample-ext", "expires_at": EXPIRES},
+                {"extension_key": "other-ext", "expires_at": EXPIRES},
+            ],
+        )
+        res = await client.put(
+            "/api/v1/admin/extensions/license",
+            json={"text": held},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 200, res.text
+
+        bought = make_license_text(
+            vendor, extension_key="sample-ext", renewal_key="rk_abcdefabcdefabcd"
+        )
+        mock_store(
+            monkeypatch,
+            catalog=catalog_payload(),
+            claim={"status": "applied", "license": bought},
+        )
+        res = await client.post(
+            "/api/v1/admin/extensions/store/claim",
+            json={"token": "tok_1234567890abcdef"},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 409, res.text
+        detail = res.json()["detail"]
+        assert detail["code"] == "entitlement_downgrade"
+        assert detail["dropped"] == ["other-ext"]
+        # Refused means unchanged: both entitlements are still there.
+        res = await client.get("/api/v1/admin/extensions/license", headers=auth_headers(admin))
+        assert sorted(e["extension_key"] for e in res.json()["entitlements"]) == [
+            "other-ext",
+            "sample-ext",
+        ]
+        assert res.json()["store_managed"] is False
+
+        res = await client.post(
+            "/api/v1/admin/extensions/store/claim",
+            json={"token": "tok_1234567890abcdef", "confirm": True},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 200, res.text
+        assert res.json()["status"] == "applied"
+        res = await client.get("/api/v1/admin/extensions/license", headers=auth_headers(admin))
+        assert [e["extension_key"] for e in res.json()["entitlements"]] == ["sample-ext"]
+        assert res.json()["store_managed"] is True
+
+    async def test_claim_replacing_the_same_entitlement_needs_no_confirm(
+        self, client, db, vendor, monkeypatch
+    ):
+        """Buying the one extension a hand-issued license covers just applies."""
+        admin = await make_admin(db)
+        res = await client.put(
+            "/api/v1/admin/extensions/license",
+            json={"text": make_license_text(vendor, extension_key="sample-ext")},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 200, res.text
+        bought = make_license_text(
+            vendor, extension_key="sample-ext", renewal_key="rk_abcdefabcdefabcd", auto_renew=True
+        )
+        mock_store(
+            monkeypatch,
+            catalog=catalog_payload(),
+            claim={"status": "applied", "license": bought},
+        )
+        res = await client.post(
+            "/api/v1/admin/extensions/store/claim",
+            json={"token": "tok_1234567890abcdef"},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 200, res.text
+        assert res.json()["status"] == "applied"
+        res = await client.get("/api/v1/admin/extensions/license", headers=auth_headers(admin))
+        assert res.json()["store_managed"] is True
+
     async def test_claim_never_applies_a_foreign_signed_license(
         self, client, db, vendor, monkeypatch
     ):

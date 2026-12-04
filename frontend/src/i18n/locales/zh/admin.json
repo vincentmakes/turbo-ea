@@ -2944,6 +2944,7 @@
   "extensions.store.waitingPayment": "正在等待付款确认——请在另一个浏览器标签页中完成结账…",
   "extensions.store.purchaseApplied": "购买已确认——许可证已应用。",
   "extensions.store.claimTimeout": "未收到付款确认。如果您已完成结账，请粘贴邮件中的许可证。",
+  "extensions.store.claimNotApplied": "您的购买已确认,但其许可证尚未应用。准备好后,请粘贴确认邮件中的许可证。",
   "extensions.store.free": "免费",
   "extensions.store.serviceChip": "服务",
   "extensions.store.serviceNote": "无需安装——这是一项服务。订阅确认后，它会出现在此实例的许可证中，确认邮件会说明如何联系。",

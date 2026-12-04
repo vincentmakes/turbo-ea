@@ -2944,6 +2944,7 @@
   "extensions.store.waitingPayment": "Warten auf Zahlungsbestätigung — schließen Sie den Kauf im anderen Browser-Tab ab…",
   "extensions.store.purchaseApplied": "Kauf bestätigt — Lizenz angewendet.",
   "extensions.store.claimTimeout": "Keine Zahlungsbestätigung erhalten. Falls Sie den Kauf abgeschlossen haben, fügen Sie die Lizenz aus Ihrer E-Mail ein.",
+  "extensions.store.claimNotApplied": "Ihr Kauf ist bestätigt, aber die Lizenz wurde nicht angewendet. Fügen Sie die Lizenz aus Ihrer Bestätigungs-E-Mail ein, sobald Sie bereit sind.",
   "extensions.store.free": "Kostenlos",
   "extensions.store.serviceChip": "Service",
   "extensions.store.serviceNote": "Nichts zu installieren – dies ist ein Service. Sobald Ihr Abonnement bestätigt ist, erscheint es in der Lizenz dieser Instanz, und Ihre Bestätigungs-E-Mail beschreibt, wie Sie es erreichen.",

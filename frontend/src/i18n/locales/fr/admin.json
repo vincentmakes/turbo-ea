@@ -2944,6 +2944,7 @@
   "extensions.store.waitingPayment": "En attente de la confirmation du paiement — finalisez l'achat dans l'autre onglet du navigateur…",
   "extensions.store.purchaseApplied": "Achat confirmé — licence appliquée.",
   "extensions.store.claimTimeout": "Aucune confirmation de paiement reçue. Si vous avez finalisé l'achat, collez la licence reçue par e-mail.",
+  "extensions.store.claimNotApplied": "Votre achat est confirmé, mais sa licence n'a pas été appliquée. Collez la licence figurant dans votre e-mail de confirmation quand vous êtes prêt.",
   "extensions.store.free": "Gratuit",
   "extensions.store.serviceChip": "Service",
   "extensions.store.serviceNote": "Rien à installer – il s'agit d'un service. Une fois votre abonnement confirmé, il apparaît dans la licence de cette instance et votre e-mail de confirmation indique comment le joindre.",

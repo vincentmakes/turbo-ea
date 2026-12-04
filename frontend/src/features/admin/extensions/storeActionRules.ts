@@ -17,15 +17,44 @@ export function canTrial(item: StoreItem, claimingKey: string | null): boolean {
   );
 }
 
+/**
+ * Is there anything left to buy for this item?
+ *
+ * The question is not "does the instance hold an entitlement" but "is the
+ * item covered by a subscription that renews itself". Only the second one
+ * means there is nothing to sell: a licence issued by hand (an evaluation, an
+ * offline licence) carries an end date and no subscription behind it, and
+ * its holder could not buy at all while the rule read "unlicensed or trial" —
+ * not before the end date, not in grace, and not after it either, since a
+ * lapsed entitlement is `expired`, never `unlicensed`.
+ *
+ * `entitlement_auto_renew` is what tells the cases apart: `true` on a live
+ * subscription, `false` on one cancelled at period end, and absent on a
+ * licence no subscription stands behind.
+ */
+export function needsPurchase(item: StoreItem): boolean {
+  // Unlicensed, or on a trial (active or expired) — a trialing customer
+  // converts in-product; the claim flow replaces the trial entitlement with
+  // the paid one automatically.
+  if (item.entitlement_state === "unlicensed" || item.entitlement_trial) return true;
+  if (item.entitlement_state === "grace" || item.entitlement_state === "expired") {
+    // Lapsed. A subscription that still renews only needs its licence
+    // refreshed (Installed → Renew); selling it again would bill twice.
+    return item.entitlement_auto_renew !== true;
+  }
+  if (item.entitlement_state === "active") {
+    // Still running, with an end date and no subscription behind it: buying
+    // ahead of that date is how the holder avoids a gap. A subscription
+    // cancelled at period end (`false`) is restored through Manage
+    // subscription, never by a second one; a perpetual licence has no end.
+    return item.entitlement_auto_renew == null && Boolean(item.entitlement_expires_at);
+  }
+  return false;
+}
+
 export function canBuy(item: StoreItem, claimingKey: string | null): boolean {
   return (
-    !item.free &&
-    Boolean(item.payment_link) &&
-    // Unlicensed, or on a trial (active or expired) — a trialing customer
-    // converts in-product; the claim flow replaces the trial entitlement with
-    // the paid one automatically.
-    (item.entitlement_state === "unlicensed" || Boolean(item.entitlement_trial)) &&
-    claimingKey !== item.key
+    !item.free && Boolean(item.payment_link) && needsPurchase(item) && claimingKey !== item.key
   );
 }
 
