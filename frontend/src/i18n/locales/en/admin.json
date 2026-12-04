@@ -2944,6 +2944,7 @@
   "extensions.store.waitingPayment": "Waiting for payment confirmation — complete the checkout in the other browser tab…",
   "extensions.store.purchaseApplied": "Purchase confirmed — license applied.",
   "extensions.store.claimTimeout": "No payment confirmation received. If you completed the checkout, paste the license from your email.",
+  "extensions.store.claimNotApplied": "Your purchase is confirmed, but its license was not applied. Paste the license from your confirmation email when you are ready.",
   "extensions.store.free": "Free",
   "extensions.store.serviceChip": "Service",
   "extensions.store.serviceNote": "Nothing to install — this is a service. Once your subscription is confirmed it appears on this instance's licence, and your confirmation email says how to reach it.",

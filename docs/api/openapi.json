@@ -17916,6 +17916,11 @@
       },
       "StoreClaimIn": {
         "properties": {
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
           "token": {
             "title": "Token",
             "type": "string"
@@ -21764,7 +21769,7 @@
     },
     "/api/v1/admin/extensions/store/claim": {
       "post": {
-        "description": "Poll the store for the license of a just-completed purchase.\n\nThe Buy button generated ``token`` client-side and attached it to the\nStripe Payment Link as ``client_reference_id``; the store looks the\ncompleted checkout up by it and returns the issued license, which is\nverified against the trusted vendor keys before being applied \u2014 the\nexact same gate as a manual paste. ``pending`` means the checkout has\nnot completed yet (the frontend keeps polling).",
+        "description": "Poll the store for the license of a just-completed purchase.\n\nThe Buy button generated ``token`` client-side and attached it to the\nStripe Payment Link as ``client_reference_id``; the store looks the\ncompleted checkout up by it and returns the issued license, which is\nverified against the trusted vendor keys before being applied \u2014 the\nexact same gate as a manual paste. ``pending`` means the checkout has\nnot completed yet (the frontend keeps polling).\n\nThat gate includes the downgrade check: a purchased license that omits\nentitlements the current one still covers answers 409\n``entitlement_downgrade`` until the call carries ``confirm``. The store\nkeeps answering the claim for a day, so the confirmed retry finds it.",
         "operationId": "claim_store_purchase_api_v1_admin_extensions_store_claim_post",
         "requestBody": {
           "content": {

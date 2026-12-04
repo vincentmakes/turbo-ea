@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canBuyMonthly, isUpdate, tileActions } from "./storeActionRules";
+import { canBuy, canBuyMonthly, canTrial, isUpdate, tileActions } from "./storeActionRules";
 import type { StoreItem } from "./types";
 
 const PAID: StoreItem = {
@@ -62,6 +62,96 @@ describe("tileActions", () => {
     expect(
       tileActions({ ...PAID, service: true, version: "", entitlement_state: "active" }, null),
     ).toEqual([]);
+  });
+});
+
+describe("buying while the instance already holds an entitlement", () => {
+  // `entitlement_auto_renew` tells a live subscription (true) from one
+  // cancelled at period end (false) from a licence issued by hand, which has
+  // an end date and no subscription behind it (absent).
+  const END = "2026-12-01T00:00:00Z";
+  const held = (over: Partial<StoreItem>): StoreItem => ({
+    ...PAID,
+    installed_version: "1.0.0",
+    entitlement_expires_at: END,
+    ...over,
+  });
+
+  it.each([
+    // A hand-issued licence past its end date: its holder had no way to buy —
+    // not in grace, and not afterwards either (lapsed is `expired`, never
+    // `unlicensed`).
+    ["grace, no subscription behind it", { entitlement_state: "grace" }, true],
+    ["expired, no subscription behind it", { entitlement_state: "expired" }, true],
+    ["grace, subscription was cancelled", { entitlement_state: "grace", auto: false }, true],
+    ["expired, subscription was cancelled", { entitlement_state: "expired", auto: false }, true],
+    // A subscription that still renews only needs its licence refreshed;
+    // selling it again would bill the customer twice.
+    ["grace, subscription still renews", { entitlement_state: "grace", auto: true }, false],
+    ["expired, subscription still renews", { entitlement_state: "expired", auto: true }, false],
+    // Buying ahead of the end date is how the holder avoids a gap.
+    ["active with an end date, no subscription", { entitlement_state: "active" }, true],
+    ["active, subscription renews", { entitlement_state: "active", auto: true }, false],
+    // Restored through Manage subscription, never by a second subscription.
+    ["active, subscription cancelled", { entitlement_state: "active", auto: false }, false],
+    // Nothing to buy ahead of: there is no end date.
+    ["active and perpetual", { entitlement_state: "active", perpetual: true }, false],
+    ["free", { entitlement_state: "free" }, false],
+  ] as const)("%s", (_label, shape, expected) => {
+    const { auto, perpetual, ...rest } = shape as {
+      entitlement_state: StoreItem["entitlement_state"];
+      auto?: boolean;
+      perpetual?: boolean;
+    };
+    const item = held({
+      ...rest,
+      ...(auto === undefined ? {} : { entitlement_auto_renew: auto }),
+      ...(perpetual ? { entitlement_expires_at: null } : {}),
+    });
+    expect(canBuy(item, null)).toBe(expected);
+  });
+
+  it("reads an explicit null renewal flag like an absent one", () => {
+    // The backend sends `null`, not a missing key, for a licence that says
+    // nothing about renewal.
+    expect(canBuy(held({ entitlement_state: "active", entitlement_auto_renew: null }), null)).toBe(
+      true,
+    );
+    expect(canBuy(held({ entitlement_state: "grace", entitlement_auto_renew: null }), null)).toBe(
+      true,
+    );
+  });
+
+  it("keeps Buy for a trial in every state, whatever its renewal flag says", () => {
+    for (const entitlement_state of ["active", "grace", "expired"] as const) {
+      const trial = held({ entitlement_state, entitlement_trial: true });
+      expect(canBuy(trial, null)).toBe(true);
+      expect(canBuy({ ...trial, entitlement_auto_renew: true }, null)).toBe(true);
+      expect(canBuy({ ...trial, entitlement_auto_renew: false }, null)).toBe(true);
+    }
+  });
+
+  it("still needs a payment link, a paid listing and no claim in flight", () => {
+    const lapsed = held({ entitlement_state: "grace" });
+    expect(canBuy({ ...lapsed, payment_link: "" }, null)).toBe(false);
+    expect(canBuy({ ...lapsed, free: true }, null)).toBe(false);
+    expect(canBuy(lapsed, lapsed.key)).toBe(false);
+    expect(canBuy(lapsed, "another-ext")).toBe(true);
+  });
+
+  it("never offers a second trial to an instance that held an entitlement", () => {
+    // A no-card trial is for somebody who has not had the extension yet.
+    const withTrial = { trial_link: "https://buy.test/trial" };
+    expect(canTrial(held({ ...withTrial, entitlement_state: "grace" }), null)).toBe(false);
+    expect(canTrial(held({ ...withTrial, entitlement_state: "expired" }), null)).toBe(false);
+    expect(canTrial(held({ ...withTrial, entitlement_state: "active" }), null)).toBe(false);
+  });
+
+  it("puts Buy on the tile of a lapsed, installed extension", () => {
+    expect(tileActions(held({ entitlement_state: "grace" }), null)).toEqual(["buy"]);
+    expect(tileActions(held({ entitlement_state: "grace", update_available: true }), null)).toEqual(
+      ["buy", "install"],
+    );
   });
 });
 

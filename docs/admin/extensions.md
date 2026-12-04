@@ -40,6 +40,7 @@ The **Store** tab works out of the box and lists the vendor's published extensio
 ![Extensions — Store tab](../assets/img/en/93_admin_extensions_store.png)
 
 - **Buy** opens the payment page in a new browser tab. Once the payment is confirmed, your license applies automatically (a copy also arrives by email).
+- **Buy** is offered whenever no subscription renews the extension for you: when you hold no license for it, during and after a trial, and also when you hold a license with an end date that was issued to you directly (an evaluation or an offline license) — before that date, during its grace window and after it. So you can subscribe ahead of the end date and never have a gap. It is not offered while a subscription is renewing the extension, or for a license with no end date.
 - Some listings are sold on **two plans**: a monthly one and a yearly one, the yearly usually at a discount. Their details window then offers **Buy monthly** and **Buy yearly** instead of a single Buy, and either one takes you to the same checkout.
 - **Install** (or **Update** when a newer version is published) checks your license first — if the extension isn't licensed yet, a dialog offers to buy it or paste a license, then continues automatically — and downloads the bundle through the exact same signature verification and dry-run preview as a manual upload. Extensions with a demo show a **See it in action** link. The button reads **Update** only for an extension you already have installed; on anything else it is a plain **Install** that fetches the published version.
 
@@ -90,6 +91,12 @@ Your instance holds **one license at a time** — applying a new one replaces th
 When an entitlement passes its expiry it enters a **grace window** (30 days by default): everything keeps working and administrators see a warning banner. After grace the extension is **soft-disabled** — its pages disappear, its API refuses requests, and its background jobs pause. **No data is ever deleted.** Applying a renewed license file restores everything instantly, without a restart.
 
 Licenses bought through the Store renew themselves on connected instances: after each successful payment, your instance fetches the extended license automatically — nothing to paste. Renewal on an air-gapped instance is: paste the updated license file from the renewal email (or request one from your vendor) — nothing else.
+
+### Moving from a directly issued license to a subscription
+
+A license issued to you directly — for an evaluation, for example — has an end date and does not renew. To keep the extension running, subscribe from the **Store** tab (**Buy** on the extension's tile or in its details window) at any time before or after that date. **Renew** on the Installed tab leads to the same place: when the store has no newer license for you, the dialog that opens offers **Buy** for that extension next to the box for pasting a license.
+
+The license your purchase brings replaces the one you hold. If the one you hold also covers other extensions that the purchased license does not include, Turbo EA stops before applying it, lists those extensions and asks you to confirm — the same confirmation as for a pasted license. If you cancel, nothing changes and your purchase is not lost: its license is in your confirmation email, to paste whenever you are ready. To keep everything under one license, ask your vendor to add the other entitlements to your store license first.
 
 ### Auto-renew status and cancelling
 
