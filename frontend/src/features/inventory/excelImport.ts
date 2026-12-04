@@ -326,33 +326,34 @@ function fullPathFor(card: Card, byId: Map<string, Card>): string[] {
  * Index cards by `(type, full ancestor path)` for `parent_path` resolution.
  *
  * The reference cards are every active card of the workbook's types plus the
- * cards it names by id, archived ones included. An archived card must not
- * change how a path resolves among active cards, so active cards are indexed
- * first and an archived card only fills a key no active card holds: an active
- * card wins over its archived twin, and the twin never makes the active
- * card's path ambiguous. Two cards of the same kind at one key do.
+ * cards it names by id, archived ones included. An archived card is never a
+ * parent a row can be attached to by path, so `byPath` (path → the card a
+ * path picks) and `conflicts` (paths two cards share) hold active cards only.
+ * `keys` holds the path of every reference card, whatever its status: it is
+ * only used to *read* a `parent_path` cell (`resolveParentSegments`), so both
+ * validation passes split a cell the same way. It never picks a parent.
  */
 function indexCardsByPath(
   cards: Card[],
   byId: Map<string, Card>,
-): { byPath: Map<string, string>; conflicts: Set<string> } {
+): { byPath: Map<string, string>; conflicts: Set<string>; keys: Set<string> } {
   const byPath = new Map<string, string>();
   const conflicts = new Set<string>();
-  /** Path key → whether the card holding it is archived. */
-  const holderArchived = new Map<string, boolean>();
-  const isArchived = (card: Card) => card.status === "ARCHIVED";
-  const activeFirst = [...cards.filter((c) => !isArchived(c)), ...cards.filter(isArchived)];
-  for (const card of activeFirst) {
+  const keys = new Set<string>();
+  for (const card of cards) {
     const k = pathKey(card.type, fullPathFor(card, byId));
-    const holder = holderArchived.get(k);
-    if (holder === undefined) {
-      byPath.set(k, card.id);
-      holderArchived.set(k, isArchived(card));
-    } else if (holder === isArchived(card)) {
-      conflicts.add(k);
-    }
+    keys.add(k);
+    if (card.status === "ARCHIVED") continue;
+    if (byPath.has(k)) conflicts.add(k);
+    else byPath.set(k, card.id);
   }
-  return { byPath, conflicts };
+  return { byPath, conflicts, keys };
+}
+
+/** A sheet row's `id` cell, normalised, or `""` when it holds no UUID. */
+function rowIdCell(raw: Record<string, unknown>): string {
+  const id = str(raw["id"] ?? raw["Id"] ?? raw["ID"]);
+  return UUID_RE.test(id) ? normalizeId(id) : "";
 }
 
 function sameTagSet(a: string[], b: string[]): boolean {
@@ -765,12 +766,14 @@ export function validateImport(
   // Index existing cards by (type, full ancestor path) for parent_path resolution.
   // When two existing cards share the same path key (same name, same parent
   // chain, same type) we mark it as ambiguous so the import emits a warning
-  // and the user can disambiguate by including an `id` column. An archived
-  // card never shadows an active one (`indexCardsByPath`).
-  const { byPath: existingByPath, conflicts: existingPathConflicts } = indexCardsByPath(
-    existingCards,
-    existingById,
-  );
+  // and the user can disambiguate by including an `id` column. Only active
+  // cards can be picked by path; `existingPathKeys` (every reference card)
+  // only reads a cell (`indexCardsByPath`).
+  const {
+    byPath: existingByPath,
+    conflicts: existingPathConflicts,
+    keys: existingPathKeys,
+  } = indexCardsByPath(existingCards, existingById);
 
   // Track seen IDs to detect duplicates within the file
   const seenIds = new Map<string, number>(); // id → first row number
@@ -922,15 +925,6 @@ export function validateImport(
           message: t("import.errors.typeMismatch", { row: rowNum, fileType: type, existingType: matchedExisting.type }),
         });
         continue;
-      } else if (matchedExisting.status === "ARCHIVED") {
-        // Matched by id whatever the card's status: the row updates (or
-        // skips) the archived card, which stays archived. Say so, because
-        // the grid does not show it outside the archived view.
-        warnings.push({
-          row: rowNum,
-          column: "id",
-          message: t("import.warnings.archivedCard", { row: rowNum, name: matchedExisting.name }),
-        });
       }
     }
 
@@ -944,7 +938,7 @@ export function validateImport(
       parentSegments = resolveParentSegments(
         type,
         parentPathRaw,
-        (k) => existingByPath.has(k) || fileByOwnPathKey.has(k),
+        (k) => existingPathKeys.has(k) || fileByOwnPathKey.has(k),
       );
       if (parentSegments.length === 0) {
         // Treat malformed path (only escapes / whitespace) as missing.
@@ -952,7 +946,29 @@ export function validateImport(
       } else {
         parentPathKey = pathKey(type, parentSegments);
 
-        const existingMatch = existingByPath.get(parentPathKey);
+        // The file row at the parent path, and the card its id cell names.
+        const fileParentIdx = fileByOwnPathKey.get(parentPathKey);
+        const fileParentId =
+          fileParentIdx === undefined ? "" : rowIdCell(rows[fileParentIdx]);
+
+        // A card matched by id keeps the parent it has when the path still
+        // names it: the stored parent sits at that path, or the file's row at
+        // that path is the stored parent. That holds even when the parent is
+        // archived or an active twin now holds the path, and when a filtered
+        // export cut the path short at an ancestor it did not export.
+        const storedParentId = matchedExisting?.parent_id ?? "";
+        const storedParent = storedParentId
+          ? existingById.get(normalizeId(storedParentId))
+          : undefined;
+        const keepsStoredParent =
+          storedParentId !== "" &&
+          ((storedParent !== undefined &&
+            pathKey(type, fullPathFor(storedParent, existingById)) === parentPathKey) ||
+            fileParentId === normalizeId(storedParentId));
+
+        const existingMatch = keepsStoredParent
+          ? storedParentId
+          : existingByPath.get(parentPathKey);
         // Self-reference: the parent path resolves to this row's own card.
         if (existingMatch && id && normalizeId(existingMatch) === normalizeId(id)) {
           errors.push({
@@ -962,7 +978,9 @@ export function validateImport(
           });
           continue;
         }
-        if (existingMatch) {
+        if (keepsStoredParent) {
+          parentId = storedParentId;
+        } else if (existingMatch) {
           // Use the existing card's id directly — overrides any stale parent_id.
           parentId = existingMatch;
           if (existingPathConflicts.has(parentPathKey)) {
@@ -972,12 +990,29 @@ export function validateImport(
               message: t("import.warnings.ambiguousParentPath", { row: rowNum, path: parentPathRaw }),
             });
           }
-        } else if (fileByOwnPathKey.has(parentPathKey)) {
+        } else if (
+          fileParentIdx !== undefined &&
+          existingById.get(fileParentId)?.status === "ARCHIVED"
+        ) {
+          // The file's row at that path is an archived card: not a parent a
+          // row can be attached to. Name it, since the card does exist.
+          errors.push({
+            row: rowNum,
+            column: "parent_path",
+            message: t("import.errors.parentArchived", {
+              row: rowNum,
+              name: existingById.get(fileParentId)?.name,
+            }),
+          });
+          pathRowError = true;
+        } else if (fileParentIdx !== undefined) {
           // Parent will be created earlier in the file via topo sort; clear
           // any legacy parent_id since it would point at the source-instance
           // UUID and confuse executeImport.
           parentId = "";
         } else {
+          // No active card and no file row at that path (an archived card
+          // the file does not list is no parent either).
           errors.push({
             row: rowNum,
             column: "parent_path",
@@ -1000,8 +1035,22 @@ export function validateImport(
         });
         continue;
       }
-      // parent must exist in DB or be another row in the file
-      if (!existingById.has(normalizeId(parentId)) && !fileIds.has(normalizeId(parentId))) {
+      // parent must exist in DB or be another row in the file. An archived
+      // card is a parent only for the card it already parents: nothing new
+      // is attached to it, even when the file carries its row.
+      const parentCard = existingById.get(normalizeId(parentId));
+      const archivedParent =
+        parentCard?.status === "ARCHIVED" &&
+        normalizeId(matchedExisting?.parent_id ?? "") !== normalizeId(parentId);
+      if (archivedParent) {
+        errors.push({
+          row: rowNum,
+          column: "parent_id",
+          message: t("import.errors.parentArchived", { row: rowNum, name: parentCard.name }),
+        });
+        continue;
+      }
+      if (!parentCard && !fileIds.has(normalizeId(parentId))) {
         errors.push({
           row: rowNum,
           column: "parent_id",
@@ -1431,6 +1480,16 @@ export function validateImport(
         if (stakeholdersChanged) {
           parsed.changes = { ...(parsed.changes || {}), ...stakeholderChanges };
         }
+        if (matchedExisting.status === "ARCHIVED") {
+          // Matched by id whatever its status: the change lands on the
+          // archived card, which stays archived. Said only for a real change,
+          // so an untouched archived-view export stays quiet.
+          warnings.push({
+            row: rowNum,
+            column: "id",
+            message: t("import.warnings.archivedCard", { row: rowNum, name: matchedExisting.name }),
+          });
+        }
         updates.push(parsed);
       } else {
         skipped++;
@@ -1596,11 +1655,10 @@ export async function validateMultiSheet(
   // pass did, so a row's own path here matches the `ownPathKey` it was given.
   const existingCardById = new Map<string, Card>();
   for (const card of existingCards) existingCardById.set(normalizeId(card.id), card);
-  // The same index `validateImport()` built, so both passes agree on which
-  // paths exist (an archived twin adds no key an active card already holds).
-  const existingPathKeys = new Set(
-    indexCardsByPath(existingCards, existingCardById).byPath.keys(),
-  );
+  // Every reference card's path, any status — the `keys` `validateImport()`
+  // reads a `parent_path` cell with, so both passes split a cell the same
+  // way. Only reads a cell; it never picks a parent.
+  const existingPathKeys = indexCardsByPath(existingCards, existingCardById).keys;
   /** A sheet row's own path, root first, with its parent read as
    * `validateImport()` read it. */
   function rowOwnPath(type: string, parentPathRaw: string, name: string): string[] {

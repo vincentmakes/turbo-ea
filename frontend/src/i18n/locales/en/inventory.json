@@ -296,6 +296,7 @@
   "import.errors.duplicateId": "Row {{row}}: duplicate id \"{{id}}\" (also on row {{prevRow}})",
   "import.errors.typeMismatch": "Row {{row}}: type mismatch — file has \"{{fileType}}\", existing has \"{{existingType}}\"",
   "import.errors.invalidParentId": "Row {{row}}: invalid parent_id format \"{{parentId}}\"",
+  "import.errors.parentArchived": "Row {{row}}: the parent \"{{name}}\" is archived — restore it, or clear the parent on this row",
   "import.errors.parentNotFound": "Row {{row}}: parent_id \"{{parentId}}\" not found — must reference an existing card, a row in this file, or use the parent_path column instead",
   "import.errors.parentSelfReference": "Row {{row}}: parent cannot reference itself",
   "import.errors.invalidParentPath": "Row {{row}}: parent path \"{{path}}\" couldn't be resolved — no card with that ancestry exists in this instance or in the file",

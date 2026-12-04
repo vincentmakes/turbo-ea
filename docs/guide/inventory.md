@@ -318,7 +318,7 @@ Cards are matched by **name** when unambiguous within their type, otherwise by t
 
 The same precedence drives card-update matching: rows with a UUID in the `id` column update that card; rows without an `id` are matched by `(type, parent_path, name)`; rows that don't match anything become new cards.
 
-The import compares the file with the whole inventory, not with what the grid shows, so the grid's filter, search or view does not change which cards are detected as existing. An archived card is matched by its `id` like any other: the preview warns that it is archived, and it stays archived after the import.
+The import compares the file with the whole inventory, not with what the grid shows, so the grid's filter, search or view does not change which cards are detected as existing. An archived card is matched by its `id` like any other and stays archived; the preview warns when the file changes one.
 
 #### Sibling-name uniqueness
 

@@ -7,7 +7,7 @@
  * with the strings the user reads and the calls the server receives.
  */
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
-import { screen, within, fireEvent, waitFor } from "@testing-library/react";
+import { act, screen, within, fireEvent, waitFor } from "@testing-library/react";
 import * as XLSX from "xlsx";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -40,7 +40,11 @@ type Row = Record<string, unknown>;
 /* ------------------------------------------------------------------------- */
 
 /** A workbook with one sheet per entry (sheet name → rows) plus an optional `_Meta` sheet. */
-function workbook(sheets: Record<string, Row[]>, meta?: Record<string, string>): File {
+function workbook(
+  sheets: Record<string, Row[]>,
+  meta?: Record<string, string>,
+  fileName = "cards.xlsx",
+): File {
   const wb = XLSX.utils.book_new();
   for (const [name, rows] of Object.entries(sheets)) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
@@ -50,7 +54,7 @@ function workbook(sheets: Record<string, Row[]>, meta?: Record<string, string>):
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "_Meta");
   }
   const bytes = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-  return new File([bytes], "cards.xlsx", {
+  return new File([bytes], fileName, {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
 }
@@ -120,6 +124,27 @@ function cardsByIds(cards: Card[]) {
     return { items, total: items.length, page: 1, page_size: 10000 };
   };
 }
+
+/**
+ * Hold the first reference-card listing open until the returned `release()`
+ * is called; later listings answer at once.
+ */
+function holdFirstReferenceLoad(): () => void {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let first = true;
+  mockApi.on("get", "/cards?type=*", async (path: string) => {
+    if (first) {
+      first = false;
+      await gate;
+    }
+    return cardsOfTypes(CARDS)(path);
+  });
+  return () => release();
+}
+
+/** Let a released request's continuation run to its end. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
 /** The import's reference cards are `cards` (the server's inventory). */
 function serverHolds(cards: Card[]) {
@@ -431,8 +456,9 @@ describe("ImportDialog — report and import", () => {
     // another filter and carries an Application the grid does not show.
     renderDialog({ preSelectedType: "ITComponent" });
     await uploadAndReport(workbook({ Application: [erp()] }));
+    // The grid's type is not listed: no sheet of this workbook falls back to it.
     expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
-      "/cards?type=Application%2CITComponent&page_size=10000&page=1",
+      "/cards?type=Application&page_size=10000&page=1",
     ]);
     expect(
       await screen.findByText("File: cards.xlsx — 1 row(s), 1 unchanged/empty row(s) skipped"),
@@ -483,6 +509,105 @@ describe("ImportDialog — report and import", () => {
     expect(screen.getByText("Drop an Excel file here or click to browse")).toBeInTheDocument();
     // Nothing after the failed load was asked for.
     expect(mockApi.callsOf("get", "/relations?types=*")).toHaveLength(0);
+  });
+
+  it("lists the grid's selected type only for a sheet that falls back to it", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    // A sheet named after no type, with a row whose type cell is blank.
+    await uploadAndReport(
+      workbook({ Sheet1: [{ type: " ", name: "Globex" }, app({ name: "Typed App" })] }),
+    );
+    expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
+      "/cards?type=Application%2CProvider&page_size=10000&page=1",
+    ]);
+  });
+
+  it("does not list the grid's type for a typeless row on a sheet named after a type", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(
+      workbook({ Application: [{ name: "Billing Portal", attr_businessCriticality: "x" }] }),
+    );
+    expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
+      "/cards?type=Application&page_size=10000&page=1",
+    ]);
+  });
+
+  it("does not list the grid's type when every row of a generic sheet names its type", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(workbook({ Sheet1: [app()] }));
+    expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
+      "/cards?type=Application&page_size=10000&page=1",
+    ]);
+  });
+
+  it("loads the same file again after a failed reference load", async () => {
+    mockApi.fail("get", "/cards?type=*", 500);
+    const { user } = renderDialog();
+    const file = workbook({ Application: [erp({ name: "ERP Next" })] });
+    await user.upload(fileInput(), file);
+    expect(
+      await screen.findByText(
+        "Couldn't load the existing cards to compare the file against. Nothing was imported — try again.",
+      ),
+    ).toBeInTheDocument();
+    serverHolds(CARDS);
+    await user.upload(fileInput(), file);
+    expect(await screen.findByText(/File: cards\.xlsx/)).toBeInTheDocument();
+    expect(screen.getByText("1 to update")).toBeInTheDocument();
+  });
+
+  it("shows the report of the last file picked, not of one still loading", async () => {
+    const release = holdFirstReferenceLoad();
+    renderDialog();
+    upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
+    await waitFor(() => expect(mockApi.callsOf("get", "/cards?type=*")).toHaveLength(1));
+    upload(
+      workbook({ Application: [app({ name: "Beta" }), app({ name: "Gamma" })] }, undefined, "b.xlsx"),
+    );
+    expect(await screen.findByText("File: b.xlsx — 2 row(s)")).toBeInTheDocument();
+    release();
+    await settle();
+    expect(screen.getByText("File: b.xlsx — 2 row(s)")).toBeInTheDocument();
+    expect(screen.getByText("2 to create")).toBeInTheDocument();
+    expect(screen.queryByText(/a\.xlsx/)).not.toBeInTheDocument();
+    // The first file stopped at its reference load: one user lookup, B's.
+    expect(mockApi.callsOf("get", "/users")).toHaveLength(1);
+  });
+
+  it("drops a load that was still running when the dialog was cancelled", async () => {
+    const release = holdFirstReferenceLoad();
+    const { user, onClose } = renderDialog();
+    upload(workbook({ Application: [app()] }));
+    await waitFor(() => expect(mockApi.callsOf("get", "/cards?type=*")).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    release();
+    await settle();
+    expect(screen.getByText("Drop an Excel file here or click to browse")).toBeInTheDocument();
+    expect(screen.queryByText(/File: cards\.xlsx/)).not.toBeInTheDocument();
+    expect(screen.queryByText("cards.xlsx")).not.toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(mockApi.callsOf("get", "/users")).toHaveLength(0);
+  });
+
+  it("shows a busy indicator while the file loads", async () => {
+    const release = holdFirstReferenceLoad();
+    renderDialog();
+    upload(workbook({ Application: [app()] }));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText(/File: cards\.xlsx/)).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
+  });
+
+  it("clears the busy indicator when the reference load fails", async () => {
+    mockApi.fail("get", "/cards?type=*", 500);
+    renderDialog();
+    upload(workbook({ Application: [app()] }));
+    expect(await screen.findByText(/Couldn't load the existing cards/)).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
   it("flags a workbook exported in another format version", async () => {

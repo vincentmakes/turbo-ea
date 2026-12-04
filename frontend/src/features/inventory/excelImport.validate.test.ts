@@ -148,6 +148,7 @@ describe("i18n keys used by these tests", () => {
     expect(err("noDataRows")).not.toBe("import.errors.noDataRows");
     expect(err("nameRequired", { row: 7 })).toContain("7");
     expect(warn("unknownTag", { row: 3, value: "x" })).toContain("x");
+    expect(err("parentArchived", { row: 3, name: "Ops" })).toContain('"Ops" is archived');
   });
 });
 
@@ -448,26 +449,148 @@ describe("validateImport — rows", () => {
         expect(r.creates[0].data.parent_id).toBe(active.id);
       });
 
-      it("resolves a path no active card holds", () => {
+      it("is not a parent by path: a path only an archived card holds is invalid", () => {
         const archived = archivedOps();
-        const r = oneCreate(bc({ parent_path: "Ops" }), { existing: [archived] });
+        const r = run([bc({ parent_path: "Ops" })], { existing: [archived] });
+        expect(r.errors).toEqual([
+          { row: 2, column: "parent_path", message: err("invalidParentPath", { row: 2, path: "Ops" }) },
+        ]);
         expect(r.warnings).toEqual([]);
-        expect(r.creates[0].data.parent_id).toBe(archived.id);
+        expect(r.creates).toEqual([]);
       });
 
-      it("is ambiguous only beside another archived card at the same path", () => {
-        const first = archivedOps();
-        const second = archivedOps();
-        const r = run([bc({ parent_path: "Ops" })], { existing: [first, second] });
-        expect(r.errors).toEqual([]);
-        expect(r.warnings).toEqual([
-          {
-            row: 2,
-            column: "parent_path",
-            message: warn("ambiguousParentPath", { row: 2, path: "Ops" }),
-          },
+      it("is not a parent through its own row in the file either", () => {
+        // Archived "Ops" named by id in the file; an active orphan points at it.
+        const ops = archivedOps();
+        const child = makeCard({ type: "BusinessCapability", name: "Child" });
+        const r = run(
+          [
+            { id: ops.id, type: "BusinessCapability", name: "Ops" },
+            { id: child.id, type: "BusinessCapability", name: "Child", parent_path: "Ops" },
+          ],
+          { existing: [ops, child] },
+        );
+        expect(r.errors).toEqual([
+          { row: 3, column: "parent_path", message: err("parentArchived", { row: 3, name: "Ops" }) },
         ]);
-        expect(r.creates[0].data.parent_id).toBe(first.id);
+        expect(r.warnings).toEqual([]);
+        expect(r.creates).toEqual([]);
+        expect(r.updates).toEqual([]);
+        expect(r.skipped).toBe(1);
+      });
+
+      it("takes no new child by parent_id, even when the file carries its row", () => {
+        const ops = archivedOps();
+        const inFile = run(
+          [{ id: ops.id, type: "BusinessCapability", name: "Ops" }, bc({ name: "New", parent_id: ops.id })],
+          { existing: [ops] },
+        );
+        expect(inFile.errors).toEqual([
+          { row: 3, column: "parent_id", message: err("parentArchived", { row: 3, name: "Ops" }) },
+        ]);
+        expect(inFile.creates).toEqual([]);
+        expect(inFile.skipped).toBe(1);
+        const alone = run([bc({ name: "New", parent_id: ops.id })], { existing: [ops] });
+        expect(alone.errors).toEqual([
+          { row: 2, column: "parent_id", message: err("parentArchived", { row: 2, name: "Ops" }) },
+        ]);
+        expect(alone.creates).toEqual([]);
+      });
+
+      it("stays the parent of its own children by parent_id", () => {
+        const ops = archivedOps();
+        const child = makeCard({ type: "BusinessCapability", name: "Child", parent_id: ops.id });
+        const r = run(
+          [{ id: child.id, type: "BusinessCapability", name: "Child", parent_id: ops.id }],
+          { existing: [ops, child] },
+        );
+        expect(r.errors).toEqual([]);
+        expect(r.updates).toEqual([]);
+        expect(r.skipped).toBe(1);
+      });
+    });
+
+    describe("a card matched by id keeps the parent its path still names", () => {
+      const cap = (name: string, over: Partial<Card> = {}) =>
+        makeCard({ type: "BusinessCapability", name, ...over });
+      const rowOf = (card: Card, over: Row = {}): Row => ({
+        id: card.id,
+        type: "BusinessCapability",
+        name: card.name,
+        ...over,
+      });
+
+      it("an untouched archived parent and child round-trip to nothing", () => {
+        const parent = cap("Ops", { status: "ARCHIVED" });
+        const child = cap("Child", { status: "ARCHIVED", parent_id: parent.id });
+        const r = run([rowOf(parent), rowOf(child, { parent_path: "Ops" })], {
+          existing: [parent, child],
+        });
+        expect(r.errors).toEqual([]);
+        expect(r.warnings).toEqual([]);
+        expect(r.updates).toEqual([]);
+        expect(r.creates).toEqual([]);
+        expect(r.skipped).toBe(2);
+      });
+
+      it("an active twin of the archived parent's name does not take the child", () => {
+        const parent = cap("Ops", { status: "ARCHIVED" });
+        const child = cap("Child", { status: "ARCHIVED", parent_id: parent.id });
+        const twin = cap("Ops");
+        const r = run([rowOf(parent), rowOf(child, { parent_path: "Ops" })], {
+          existing: [twin, parent, child],
+        });
+        expect(r.errors).toEqual([]);
+        expect(r.warnings).toEqual([]);
+        expect(r.updates).toEqual([]);
+        expect(r.creates).toEqual([]);
+        expect(r.skipped).toBe(2);
+      });
+
+      it("a path a filtered export cut short is a no-op beside an unrelated root twin", () => {
+        // Finance was not exported, so Billing's row has no parent_path and
+        // Invoices' row names "Billing" — which is also an unrelated root card.
+        const finance = cap("Finance");
+        const billing = cap("Billing", { parent_id: finance.id });
+        const invoices = cap("Invoices", { parent_id: billing.id });
+        const rootBilling = cap("Billing");
+        const r = run([rowOf(billing), rowOf(invoices, { parent_path: "Billing" })], {
+          existing: [finance, billing, invoices, rootBilling],
+        });
+        expect(r.errors).toEqual([]);
+        expect(r.warnings).toEqual([]);
+        expect(r.updates).toEqual([]);
+        expect(r.creates).toEqual([]);
+        expect(r.skipped).toBe(2);
+      });
+
+      it("reads a hand-typed slash against an archived parent's name (#1278)", () => {
+        const parent = cap("CI / CD", { status: "ARCHIVED" });
+        const child = cap("Child", { status: "ARCHIVED", parent_id: parent.id });
+        const r = run([rowOf(child, { parent_path: "CI / CD" })], { existing: [parent, child] });
+        expect(r.errors).toEqual([]);
+        expect(r.updates).toEqual([]);
+        expect(r.skipped).toBe(1);
+      });
+
+      it("still moves to another active parent when the path names one", () => {
+        const parent = cap("Ops", { status: "ARCHIVED" });
+        const child = cap("Child", { status: "ARCHIVED", parent_id: parent.id });
+        const r = run([rowOf(child, { parent_path: "Sales" })], { existing: [...CARDS, parent, child] });
+        expect(r.errors).toEqual([]);
+        expect(r.updates).toHaveLength(1);
+        expect(r.updates[0].data.parent_id).toBe(CARD_IDS.sales);
+        expect(r.updates[0].changes?.parent_id).toEqual({ old: parent.id, new: CARD_IDS.sales });
+      });
+
+      it("still rejects a parent path that names the card itself", () => {
+        const self = cap("Loop");
+        self.parent_id = self.id;
+        const r = run([rowOf(self, { parent_path: "Loop" })], { existing: [self] });
+        expect(r.errors).toEqual([
+          { row: 2, column: "parent_path", message: err("parentSelfReference", { row: 2 }) },
+        ]);
+        expect(r.updates).toEqual([]);
       });
     });
 
@@ -1106,13 +1229,13 @@ describe("validateImport — update classification", () => {
       expect(r.warnings).toEqual([archivedWarning]);
     });
 
-    it("skips an unchanged archived row, still with the warning", () => {
+    it("skips an unchanged archived row without a warning", () => {
       const r = run([{ id: CARD_IDS.erpArchived, type: "Application", name: "ERP Legacy" }]);
       expect(r.errors).toEqual([]);
       expect(r.creates).toEqual([]);
       expect(r.updates).toEqual([]);
       expect(r.skipped).toBe(1);
-      expect(r.warnings).toEqual([archivedWarning]);
+      expect(r.warnings).toEqual([]);
     });
 
     it("reports a type mismatch rather than the archived warning", () => {
