@@ -312,7 +312,7 @@ El reparto es simple y sin excepciones: **la hoja de fichas dice qué fichas est
 
 Las fichas se identifican por **nombre** cuando es único dentro de su tipo, y en caso contrario por el **`parent_path`** completo. Una celda de relación puede contener `NexaCore ERP` directamente si solo una Application tiene ese nombre; en caso de ambigüedad se usa `Sales / Customer Mgmt / CRM`.
 
-La importación compara el archivo con todo el inventario, no con lo que muestra la cuadrícula, por lo que el filtro, la búsqueda o la vista de la cuadrícula no cambian qué fichas se detectan como existentes. Una ficha archivada se empareja por su `id` como cualquier otra: la vista previa avisa de que está archivada y sigue archivada después de la importación.
+La importación compara el archivo con todo el inventario, no con lo que muestra la cuadrícula, por lo que el filtro, la búsqueda o la vista de la cuadrícula no cambian qué fichas se detectan como existentes. Una ficha archivada se empareja por su `id` como cualquier otra y sigue archivada; la vista previa avisa cuando el archivo modifica una.
 
 #### Unicidad entre hermanos
 

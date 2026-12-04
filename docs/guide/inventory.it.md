@@ -312,7 +312,7 @@ La divisione è semplice e senza eccezioni: **il foglio delle schede dice quali 
 
 Le schede sono identificate per **nome** quando è univoco nel suo tipo, altrimenti per **`parent_path`** completo. Una cella di relazione può contenere `NexaCore ERP` direttamente se solo una Application ha quel nome; in caso di ambiguità usare `Sales / Customer Mgmt / CRM`.
 
-L’importazione confronta il file con l’intero inventario, non con ciò che mostra la griglia, quindi il filtro, la ricerca o la vista della griglia non cambiano quali schede vengono rilevate come esistenti. Una scheda archiviata viene associata tramite il suo `id` come qualsiasi altra: l’anteprima avvisa che è archiviata e rimane archiviata dopo l’importazione.
+L’importazione confronta il file con l’intero inventario, non con ciò che mostra la griglia, quindi il filtro, la ricerca o la vista della griglia non cambiano quali schede vengono rilevate come esistenti. Una scheda archiviata viene associata tramite il suo `id` come qualsiasi altra e rimane archiviata; l’anteprima avvisa quando il file ne modifica una.
 
 #### Univocità tra fratelli
 

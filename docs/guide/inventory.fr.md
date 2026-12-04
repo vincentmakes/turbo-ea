@@ -312,7 +312,7 @@ La répartition est simple et sans exception : **la feuille de fiches dit quelle
 
 Les fiches sont identifiées par leur **nom** lorsqu'il est unique dans son type, sinon par leur **`parent_path`** complet. Une cellule de relation peut écrire `NexaCore ERP` directement si une seule Application porte ce nom ; en cas d'homonymie, on utilise `Sales / Customer Mgmt / CRM`.
 
-L’import compare le fichier à l’ensemble de l’inventaire, et non à ce qu’affiche la grille ; le filtre, la recherche ou la vue de la grille ne change donc pas les fiches détectées comme existantes. Une fiche archivée est rapprochée par son `id` comme toute autre : l’aperçu avertit qu’elle est archivée, et elle reste archivée après l’import.
+L’import compare le fichier à l’ensemble de l’inventaire, et non à ce qu’affiche la grille ; le filtre, la recherche ou la vue de la grille ne change donc pas les fiches détectées comme existantes. Une fiche archivée est rapprochée par son `id` comme toute autre et reste archivée ; l’aperçu avertit lorsque le fichier en modifie une.
 
 #### Unicité des fiches sœurs
 

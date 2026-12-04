@@ -312,7 +312,7 @@ Die Aufteilung ist einfach und kennt keine Ausnahme: **Das Kartenblatt sagt, wel
 
 Karten werden über den **Namen** identifiziert, sofern dieser innerhalb des Typs eindeutig ist, ansonsten über den vollen **`parent_path`**. Eine Beziehungszelle kann z. B. `NexaCore ERP` direkt enthalten, wenn nur eine Application diesen Namen trägt; bei mehrdeutigem Namen verwenden Sie `Sales / Customer Mgmt / CRM`.
 
-Der Import vergleicht die Datei mit dem gesamten Inventar, nicht mit dem, was das Raster anzeigt; Filter, Suche oder Ansicht des Rasters ändern daher nicht, welche Karten als bereits vorhanden erkannt werden. Eine archivierte Karte wird wie jede andere über ihre `id` zugeordnet: Die Vorschau warnt, dass sie archiviert ist, und sie bleibt nach dem Import archiviert.
+Der Import vergleicht die Datei mit dem gesamten Inventar, nicht mit dem, was das Raster anzeigt; Filter, Suche oder Ansicht des Rasters ändern daher nicht, welche Karten als bereits vorhanden erkannt werden. Eine archivierte Karte wird wie jede andere über ihre `id` zugeordnet und bleibt archiviert; die Vorschau warnt, wenn die Datei eine solche Karte ändert.
 
 #### Eindeutigkeit unter Geschwistern
 

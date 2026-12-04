@@ -318,7 +318,7 @@ Kort matches efter **navn**, når det er entydigt inden for deres type, ellers e
 
 Det samme prioritetsforhold styrer kort-opdaterings-matchning: rækker med en UUID i `id`-kolonnen opdaterer det kort; rækker uden et `id` matches efter `(type, parent_path, name)`; rækker, der ikke matcher noget, bliver til nye kort.
 
-Importen sammenligner filen med hele lageret, ikke med det, gitteret viser, så gitterets filter, søgning eller visning ændrer ikke, hvilke kort der registreres som eksisterende. Et arkiveret kort matches via sit `id` som alle andre: forhåndsvisningen advarer om, at det er arkiveret, og det forbliver arkiveret efter importen.
+Importen sammenligner filen med hele lageret, ikke med det, gitteret viser, så gitterets filter, søgning eller visning ændrer ikke, hvilke kort der registreres som eksisterende. Et arkiveret kort matches via sit `id` som alle andre og forbliver arkiveret; forhåndsvisningen advarer, når filen ændrer et sådant kort.
 
 #### Søskende-navne-entydighed
 
