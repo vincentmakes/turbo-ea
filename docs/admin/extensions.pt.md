@@ -40,6 +40,7 @@ O separador **Loja** funciona sem qualquer configuração e lista as extensões 
 ![Extensões — aba Loja](../assets/img/pt/93_admin_extensoes_loja.png)
 
 - **Comprar** abre a página de pagamento num novo separador do navegador. Assim que o pagamento é confirmado, a sua licença é aplicada automaticamente (uma cópia também chega por e-mail).
+- **Comprar** é oferecido sempre que nenhuma subscrição renove a extensão por si: quando não tem licença para ela, durante e após uma avaliação, e também quando tem uma licença com data de fim emitida diretamente para si (uma licença de avaliação ou offline) — antes dessa data, durante o seu período de tolerância e depois. Assim pode subscrever antes da data de fim e nunca ter uma interrupção. Não é oferecido enquanto uma subscrição renova a extensão, nem para uma licença sem data de fim.
 - Algumas ofertas são vendidas em **dois planos**: mensal e anual, normalmente o anual com desconto. A janela de detalhes passa então a oferecer **Comprar mensal** e **Comprar anual** em vez de um único botão; ambos levam ao mesmo pagamento.
 - **Instalar** (ou **Atualizar** quando é publicada uma versão mais recente) verifica primeiro a sua licença — se a extensão ainda não tiver licença, um diálogo propõe comprá-la ou colar uma licença e depois continua automaticamente — e descarrega o pacote com exatamente a mesma verificação de assinatura e pré-visualização de simulação de um carregamento manual. As extensões com demonstração mostram uma ligação **Ver em ação**. O botão indica **Atualizar** apenas numa extensão já instalada; nas restantes é um simples **Instalar** que descarrega a versão publicada.
 
@@ -90,6 +91,12 @@ A sua instância mantém **apenas uma licença de cada vez** — aplicar uma nov
 Quando um direito ultrapassa a validade entra num **período de tolerância** (30 dias por predefinição): tudo continua a funcionar e os administradores veem um aviso. Após a tolerância, a extensão é **desativada suavemente** — as suas páginas desaparecem, a sua API recusa pedidos e as suas tarefas em segundo plano ficam em pausa. **Nunca são apagados dados.** Aplicar uma licença renovada restaura tudo de imediato, sem reinício.
 
 As licenças compradas na Loja renovam-se sozinhas nas instâncias ligadas: após cada pagamento bem-sucedido, a sua instância obtém automaticamente a licença prolongada — nada a colar. Numa instância isolada, a renovação resume-se a colar o ficheiro de licença atualizado do e-mail de renovação (ou pedi-lo ao fornecedor) — nada mais.
+
+### Passar de uma licença emitida diretamente para uma subscrição
+
+Uma licença emitida diretamente para si — por exemplo, para uma avaliação — tem data de fim e não se renova. Para manter a extensão a funcionar, subscreva a partir do separador **Loja** (**Comprar** no mosaico da extensão ou na sua janela de detalhes) a qualquer momento, antes ou depois dessa data. **Renovar** no separador Instaladas leva ao mesmo sítio: quando a loja não tem uma licença mais recente para si, a caixa de diálogo que se abre oferece **Comprar** para essa extensão junto ao campo para colar uma licença.
+
+A licença que a sua compra traz substitui a que possui. Se a que possui cobrir também outras extensões que a licença comprada não inclui, o Turbo EA para antes de a aplicar, lista essas extensões e pede confirmação — a mesma confirmação de uma licença colada. Se cancelar, nada muda e a sua compra não se perde: a licença está no seu e-mail de confirmação, para colar quando quiser. Para manter tudo numa só licença, peça primeiro ao seu fornecedor que acrescente os restantes direitos à sua licença da loja.
 
 ### Estado da renovação automática e cancelamento
 

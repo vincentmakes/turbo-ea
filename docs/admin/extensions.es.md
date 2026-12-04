@@ -40,6 +40,7 @@ La pestaña **Tienda** funciona sin configuración alguna y lista las extensione
 ![Extensiones — pestaña Tienda](../assets/img/es/93_admin_extensiones_tienda.png)
 
 - **Comprar** abre la página de pago en una pestaña nueva del navegador. En cuanto se confirma el pago, tu licencia se aplica automáticamente (también llega una copia por correo).
+- **Comprar** se ofrece siempre que ninguna suscripción renueve la extensión por ti: cuando no tienes licencia para ella, durante y después de una prueba, y también cuando tienes una licencia con fecha de fin que se te emitió directamente (una licencia de evaluación o sin conexión) — antes de esa fecha, durante su periodo de gracia y después. Así puedes suscribirte antes de la fecha de fin y no tener nunca un hueco. No se ofrece mientras una suscripción renueva la extensión, ni para una licencia sin fecha de fin.
 - Algunas ofertas se venden con **dos planes**: mensual y anual, normalmente el anual con descuento. Su ventana de detalles muestra entonces **Comprar mensual** y **Comprar anual** en lugar de un único botón; ambos llevan al mismo pago.
 - **Instalar** (o **Actualizar** cuando se publica una versión más reciente) comprueba primero tu licencia — si la extensión aún no tiene licencia, un diálogo ofrece comprarla o pegar una licencia y luego continúa automáticamente — y descarga el paquete con exactamente la misma verificación de firma y vista previa de simulación que una carga manual. Las extensiones con demo muestran un enlace **Verlo en acción**. El botón dice **Actualizar** solo en una extensión que ya tienes instalada; en las demás es un simple **Instalar** que descarga la versión publicada.
 
@@ -90,6 +91,12 @@ Su instancia mantiene **una sola licencia a la vez** — aplicar una nueva susti
 Cuando un derecho supera su caducidad entra en un **periodo de gracia** (30 días por defecto): todo sigue funcionando y los administradores ven un aviso. Tras la gracia, la extensión se **desactiva suavemente** — sus páginas desaparecen, su API rechaza peticiones y sus tareas en segundo plano se pausan. **Nunca se borran datos.** Aplicar una licencia renovada lo restaura todo al instante, sin reinicio.
 
 Las licencias compradas en la Tienda se renuevan solas en las instancias conectadas: tras cada pago correcto, tu instancia obtiene automáticamente la licencia ampliada — nada que pegar. En una instancia aislada, la renovación consiste en pegar el archivo de licencia actualizado del correo de renovación (o pedirlo al proveedor) — nada más.
+
+### Pasar de una licencia emitida directamente a una suscripción
+
+Una licencia emitida directamente para ti — por ejemplo, para una evaluación — tiene fecha de fin y no se renueva. Para que la extensión siga funcionando, suscríbete desde la pestaña **Tienda** (**Comprar** en el icono de la extensión o en su ventana de detalles) en cualquier momento, antes o después de esa fecha. **Renovar** en la pestaña Instaladas lleva al mismo lugar: cuando la tienda no tiene una licencia más reciente para ti, el cuadro de diálogo que se abre ofrece **Comprar** para esa extensión junto al campo para pegar una licencia.
+
+La licencia que trae tu compra sustituye a la que tienes. Si la que tienes cubre también otras extensiones que la licencia comprada no incluye, Turbo EA se detiene antes de aplicarla, enumera esas extensiones y te pide confirmación — la misma confirmación que para una licencia pegada. Si cancelas, no cambia nada y tu compra no se pierde: su licencia está en tu correo de confirmación, para pegarla cuando quieras. Para mantenerlo todo bajo una sola licencia, pide primero a tu proveedor que añada los demás derechos a tu licencia de la tienda.
 
 ### Estado de renovación automática y cancelación
 

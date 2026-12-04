@@ -2944,6 +2944,7 @@
   "extensions.store.waitingPayment": "Venter på betalingsbekræftelse — fuldfør købet i den anden browserfane…",
   "extensions.store.purchaseApplied": "Køb bekræftet — licens anvendt.",
   "extensions.store.claimTimeout": "Ingen betalingsbekræftelse modtaget. Hvis du fuldførte købet, så indsæt licensen fra din e-mail.",
+  "extensions.store.claimNotApplied": "Dit køb er bekræftet, men licensen blev ikke anvendt. Indsæt licensen fra din bekræftelsesmail, når du er klar.",
   "extensions.store.free": "Gratis",
   "extensions.store.serviceChip": "Tjeneste",
   "extensions.store.serviceNote": "Intet at installere – dette er en tjeneste. Når dit abonnement er bekræftet, vises det i denne instans' licens, og din bekræftelsesmail fortæller, hvordan du kontakter den.",

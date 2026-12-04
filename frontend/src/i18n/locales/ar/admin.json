@@ -3204,6 +3204,7 @@
   "extensions.store.waitingPayment": "في انتظار تأكيد الدفع — أكمل عملية الشراء في تبويب المتصفح الآخر…",
   "extensions.store.purchaseApplied": "تم تأكيد الشراء — طُبِّق الترخيص.",
   "extensions.store.claimTimeout": "لم يصل تأكيد الدفع. إذا أكملت الشراء، فالصق الترخيص من بريدك الإلكتروني.",
+  "extensions.store.claimNotApplied": "تم تأكيد عملية الشراء، لكن لم يتم تطبيق الترخيص الخاص بها. الصق الترخيص من رسالة التأكيد الإلكترونية عندما تكون جاهزًا.",
   "extensions.store.free": "مجاني",
   "extensions.store.serviceChip": "خدمة",
   "extensions.store.serviceNote": "لا شيء للتثبيت — هذه خدمة. بمجرد تأكيد اشتراكك تظهر في ترخيص هذا المثيل، ويوضح بريد التأكيد كيفية التواصل معها.",
