@@ -1126,6 +1126,58 @@ class TestRelationDeleteRollback:
         ]
         assert published.data["outcome"] == "ok"
 
+    async def test_a_scrubbed_read_does_not_change_what_rollback_recreates(self, db, actor, ends):
+        """History hides a relation's cost values from a reader without cost
+        access — all of them once its relation type is gone — but the stored
+        event keeps them, so the rollback puts them back."""
+        from app.models.relation_type import RelationType
+        from app.services import card_write_service
+        from app.services.event_cost_scrub import scrub_event_costs
+        from app.services.permission_service import PermissionService
+        from tests.conftest import create_relation, create_relation_type, create_role
+
+        app, itc = ends
+        await create_relation_type(
+            db,
+            key="costed",
+            attributes_schema=[{"key": "costShare", "type": "cost"}],
+        )
+        await create_role(db, key="reader", label="Reader", permissions={"inventory.view": True})
+        reader = await create_user(db, email="reader@test.com", role="reader")
+        PermissionService.invalidate_role_cache()
+        rel = await create_relation(
+            db,
+            type_key="costed",
+            source_id=app.id,
+            target_id=itc.id,
+            attributes={"costShare": 9, "note": "n"},
+        )
+        rel_id = rel.id
+        batch = await _open_batch(db, actor)
+        with _InBatch(batch):
+            await card_write_service.delete_relation(
+                db, card_write_service.WriteActor.from_user(actor), rel
+            )
+        events = await _events(db, batch, "relation.deleted")
+        read = await scrub_event_costs(db, reader, [(e.card_id, e.data) for e in events])
+        assert [r["relation_snapshot"]["attributes"] for r in read] == [{"note": "n"}] * 2
+
+        rt = (
+            await db.execute(select(RelationType).where(RelationType.key == "costed"))
+        ).scalar_one()
+        await db.delete(rt)
+        await db.flush()
+        read = await scrub_event_costs(db, reader, [(e.card_id, e.data) for e in events])
+        assert [r["relation_snapshot"]["attributes"] for r in read] == [{}, {}]
+
+        await create_relation_type(
+            db, key="costed", attributes_schema=[{"key": "costShare", "type": "cost"}]
+        )
+        result = await execute_rollback(db, batch, actor.id)
+        assert [r["status"] for r in _ops(result, "recreate_relation")] == ["ok"]
+        (back,) = await self._rows(db)
+        assert (back.id, back.attributes) == (rel_id, {"costShare": 9, "note": "n"})
+
     async def test_a_delete_without_snapshot_is_not_reversed(self, db, actor, ends):
         app, itc = ends
         batch = await _open_batch(db, actor)

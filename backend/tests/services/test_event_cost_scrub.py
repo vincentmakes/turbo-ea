@@ -628,12 +628,61 @@ async def test_a_snapshot_naming_no_source_loses_its_cost_keys(db, rel_world, so
     assert got["relation_snapshot"]["attributes"] == {"note": "n"}
 
 
-@pytest.mark.parametrize("rel_type", ["plainRel", "unknownRel", None])
-async def test_a_relation_type_without_cost_fields_keeps_the_snapshot(db, rel_world, rel_type):
+@pytest.mark.parametrize("who", ["reader", "admin", "finance"])
+async def test_a_relation_type_without_cost_fields_keeps_the_snapshot(db, rel_world, who):
+    stored = _snap(rel_world["app"], rel_type="plainRel")
+    [got] = await scrub.scrub_event_costs(db, rel_world["users"][who], [(None, stored)])
+    assert got is stored
+
+
+UNKNOWN_TYPES = ["deletedRel", None, ["appToApp"], {"k": "appToApp"}, 7]
+
+
+@pytest.mark.parametrize("rel_type", UNKNOWN_TYPES)
+async def test_an_unknown_relation_type_empties_the_attributes(db, rel_world, rel_type):
+    """Fails closed: a deleted, missing or malformed type cannot say which
+    keys were cost keys, so a reader without access loses every attribute."""
     reader = rel_world["users"]["reader"]
     stored = _snap(rel_world["app"], rel_type=rel_type)
     [got] = await scrub.scrub_event_costs(db, reader, [(None, stored)])
+    assert got == {**stored, "relation_snapshot": {"attributes": {}, "description": "d"}}
+    assert stored["relation_snapshot"]["attributes"] == {"costShare": 5, "note": "n"}
+
+
+@pytest.mark.parametrize("rel_type", UNKNOWN_TYPES)
+async def test_an_unknown_relation_type_is_kept_for_the_sources_cost_reader(
+    db, rel_world, rel_type
+):
+    reader = rel_world["users"]["reader"]
+    await _hold(db, rel_world["app"], reader, "funder")
+    mine = _snap(rel_world["app"], rel_type=rel_type)
+    theirs = _snap(rel_world["other"], rel_type=rel_type)
+    got = await scrub.scrub_event_costs(db, reader, [(None, mine), (None, theirs)])
+    assert got[0] is mine
+    assert got[1]["relation_snapshot"]["attributes"] == {}
+
+
+@pytest.mark.parametrize("who", ["admin", "finance"])
+async def test_an_unknown_relation_type_is_kept_for_who_sees_every_cost(db, rel_world, who):
+    stored = _snap(rel_world["app"], rel_type="deletedRel")
+    [got] = await scrub.scrub_event_costs(db, rel_world["users"][who], [(None, stored)])
     assert got is stored
+
+
+async def test_known_and_unknown_types_in_one_read(db, rel_world):
+    reader = rel_world["users"]["reader"]
+    payloads = [
+        _snap(rel_world["app"], rel_type="appToApp"),
+        _snap(rel_world["app"], rel_type="deletedRel"),
+        _snap(rel_world["app"], rel_type="plainRel"),
+    ]
+    got = await scrub.scrub_event_costs(db, reader, [(None, p) for p in payloads])
+    assert [g["relation_snapshot"]["attributes"] for g in got] == [
+        {"note": "n"},
+        {},
+        {"costShare": 5, "note": "n"},
+    ]
+    assert got[2] is payloads[2]
 
 
 async def test_a_snapshot_and_card_changes_are_both_scrubbed(db, rel_world):
