@@ -10,6 +10,15 @@ dependencies = [
     # namespace abuse). Pin away from that single release; re-evaluate
     # when upstream ships a clean version.
     "fastapi>=0.115.0,!=0.136.3",
+    # Reaches the image only through fastapi, which asks for `>=1.44.0` and no
+    # more. 1.46.0 made the logs API keyword-only (`get_logger(name, *,
+    # version=…)`), and fastapi's request telemetry (0.165.1,
+    # `fastapi/telemetry/_asgi.py`) still passes the version and the provider
+    # positionally, so EVERY request raises `TypeError` before it reaches a
+    # route. Capped here for the same reason as the major caps below: the
+    # images install from this file with no lockfile. Lift the cap once a
+    # fastapi release calls the 1.46 signature, after running the suite on it.
+    "opentelemetry-api>=1.44.0,<1.46",
     "uvicorn[standard]>=0.32.0",
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30.0",
