@@ -19,13 +19,30 @@ Cliccate su **+ Nuovo calcolo** e configurate:
 |-------|-------------|
 | **Nome** | Nome descrittivo per il calcolo |
 | **Tipo target** | Il tipo di card a cui si applica questo calcolo |
-| **Campo target** | Il campo dove il risultato viene memorizzato |
+| **Campo target** | Il campo dove il risultato viene memorizzato. Può essere un campo numero, costo, percentuale, testo, selezione singola o booleano del tipo target (vedi [Cosa può avere come target un calcolo](#what-a-calculation-can-target)) |
 | **Formula** | L'espressione da valutare (vedi la sintassi di seguito) |
 | **Ordine di esecuzione** | Ordine di esecuzione quando esistono più calcoli per lo stesso tipo (il numero più basso viene eseguito per primo) |
 | **Trattare i numeri vuoti come zero** | Un campo numerico vuoto viene valutato come `0` anziché fallire (vedi [Gestire i valori vuoti](#handling-empty-values)) |
 | **Ricalcola ogni notte** | Riesegue il calcolo una volta al giorno su ogni card attiva del tipo, per una formula che legge la data (vedi [Lavorare con le date](#working-with-dates)) |
 
 Un nuovo calcolo viene salvato come inattivo. Attivatelo con l'interruttore **Attivo** nell'elenco.
+Fino ad allora non calcola nulla: il suo campo target resta modificabile, il salvataggio di una scheda non lo esegue e **Ricalcola** non è disponibile sulla sua riga.
+
+### Cosa può avere come target un calcolo { #what-a-calculation-can-target }
+
+L'elenco **Campo target** offre i campi del tipo di scheda selezionato il cui tipo è uno dei seguenti:
+
+| Tipo di campo | Cosa deve restituire la formula |
+|------------|--------------------------------|
+| **Numero**, **Costo**, **Percentuale** | Un numero |
+| **Testo** | Un testo |
+| **Selezione singola** | La chiave di una delle opzioni del campo |
+| **Booleano** | `True` o `False` |
+
+Tutto il resto è escluso dall'elenco e non può essere calcolato:
+
+* i campi **testo multilinea**, **data**, **URL** e **selezione multipla**;
+* i **tag**. Un gruppo di tag non è un campo di un tipo di scheda, quindi un calcolo non può né impostare i tag di una scheda né leggerli. Per ricavare un'etichetta da altri valori, aggiungete al tipo di scheda un campo a selezione singola e usatelo come target.
 
 ## Sintassi delle formule
 
@@ -354,8 +371,10 @@ L'editor delle formule offre due controlli distinti, che si comportano in modo d
 ## Leggere i risultati di un'esecuzione manuale
 
 Eseguire un calcolo dall'elenco lo valuta per ogni scheda del tipo di destinazione e riferisce
-che cosa è successo, non solo quante schede sono state elaborate. **Vedi dettagli** nel banner
-del risultato apre il dettaglio:
+che cosa è successo, non solo quante schede sono state elaborate. Vengono eseguiti solo i calcoli
+**attivi**: il pulsante **Ricalcola** non è disponibile sulla riga di uno inattivo, e un'esecuzione su
+un tipo di scheda senza calcoli attivi indica che nulla è stato ricalcolato invece di riportare un
+risultato. **Vedi dettagli** nel banner del risultato apre il dettaglio:
 
 * **Un blocco per calcolo**, con il numero di schede calcolate senza errori e quelle non
   riuscite. Tutti i calcoli attivi del tipo vengono eseguiti insieme, quindi è questo a indicare

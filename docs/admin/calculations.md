@@ -19,13 +19,33 @@ Click **+ New Calculation** and configure:
 |-------|-------------|
 | **Name** | Descriptive name for the calculation |
 | **Target Type** | The card type this calculation applies to |
-| **Target Field** | The field where the result is stored |
+| **Target Field** | The field where the result is stored. It can be a number, cost, percentage, text, single select or boolean field of the target type (see [What a Calculation Can Target](#what-a-calculation-can-target)) |
 | **Formula** | The expression to evaluate (see syntax below) |
 | **Execution Order** | Order of execution when multiple calculations exist for the same type (lower runs first) |
 | **Treat blank numbers as zero** | An empty numeric field evaluates as `0` instead of failing (see [Handling Empty Values](#handling-empty-values)) |
 | **Recalculate every night** | Re-runs the calculation once a day on every active card of the type, for a formula that reads the date (see [Working with Dates](#working-with-dates)) |
 
 A new calculation is saved inactive. Switch it on with the **Active** toggle in the list.
+Until then it computes nothing: its target field stays editable, saving a card does not run
+it, and **Recalculate** is unavailable on its row.
+
+### What a Calculation Can Target
+
+The **Target Field** list offers the fields of the selected card type whose type is one of:
+
+| Field type | What the formula should return |
+|------------|--------------------------------|
+| **Number**, **Cost**, **Percentage** | A number |
+| **Text** | A text |
+| **Single Select** | The key of one of the field's options |
+| **Boolean** | `True` or `False` |
+
+Everything else is left out of the list and cannot be calculated:
+
+* **Multi-line text**, **date**, **URL** and **multiple select** fields;
+* **tags**. A tag group is not a field of a card type, so a calculation can neither set a
+  card's tags nor read them. To derive a label from other values, add a single select field
+  to the card type and target that.
 
 ## Formula Syntax
 
@@ -425,8 +445,10 @@ Two more checks run without you asking:
 ## Reading the Results of a Manual Run
 
 Running a calculation from the list evaluates it for every card of the target type and reports
-what happened, not just how many cards it touched. **View details** on the result banner opens
-the breakdown:
+what happened, not just how many cards it touched. Only **active** calculations run: the
+**Recalculate** button is unavailable on the row of an inactive one, and a run on a card type
+that has no active calculation says that nothing was recalculated instead of reporting a
+result. **View details** on the result banner opens the breakdown:
 
 * **One block per calculation**, with the number of cards that computed cleanly and the number
   that failed. Every active calculation on the type runs together, so this is what tells you

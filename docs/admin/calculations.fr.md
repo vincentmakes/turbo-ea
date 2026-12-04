@@ -19,13 +19,30 @@ Cliquez sur **+ Nouveau calcul** et configurez :
 |-------|-------------|
 | **Nom** | Nom descriptif du calcul |
 | **Type cible** | Le type de fiche auquel ce calcul s'applique |
-| **Champ cible** | Le champ où le résultat est stocké |
+| **Champ cible** | Le champ où le résultat est stocké. Il peut s'agir d'un champ nombre, coût, pourcentage, texte, sélection unique ou booléen du type cible (voir [Ce qu'un calcul peut cibler](#what-a-calculation-can-target)) |
 | **Formule** | L'expression à évaluer (voir la syntaxe ci-dessous) |
 | **Ordre d'exécution** | Ordre d'exécution lorsque plusieurs calculs existent pour le même type (le plus petit s'exécute en premier) |
 | **Traiter les nombres vides comme zéro** | Un champ numérique vide est évalué à `0` au lieu d'échouer (voir [Gérer les valeurs vides](#handling-empty-values)) |
 | **Recalculer chaque nuit** | Relance le calcul une fois par jour sur chaque fiche active du type, pour une formule qui lit la date (voir [Travailler avec les dates](#working-with-dates)) |
 
 Un nouveau calcul est enregistré inactif. Activez-le avec l'interrupteur **Actif** de la liste.
+Tant qu'il ne l'est pas, il ne calcule rien : son champ cible reste modifiable, l'enregistrement d'une fiche ne l'exécute pas, et **Recalculer** est indisponible sur sa ligne.
+
+### Ce qu'un calcul peut cibler { #what-a-calculation-can-target }
+
+La liste **Champ cible** propose les champs du type de fiche sélectionné dont le type est l'un des suivants :
+
+| Type de champ | Ce que la formule doit renvoyer |
+|------------|--------------------------------|
+| **Nombre**, **Coût**, **Pourcentage** | Un nombre |
+| **Texte** | Un texte |
+| **Sélection unique** | La clé de l'une des options du champ |
+| **Booléen** | `True` ou `False` |
+
+Tout le reste est exclu de la liste et ne peut pas être calculé :
+
+* les champs **texte multiligne**, **date**, **URL** et **sélection multiple** ;
+* les **tags**. Un groupe de tags n'est pas un champ d'un type de fiche : un calcul ne peut donc ni définir les tags d'une fiche ni les lire. Pour dériver une étiquette à partir d'autres valeurs, ajoutez un champ à sélection unique au type de fiche et ciblez-le.
 
 ## Syntaxe des formules
 
@@ -394,8 +411,10 @@ L'éditeur de formules propose deux vérifications distinctes, au comportement d
 ## Lire les résultats d'une exécution manuelle
 
 Exécuter un calcul depuis la liste l'évalue pour toutes les fiches du type cible et rend compte
-de ce qui s'est passé, pas seulement du nombre de fiches traitées. **Voir le détail** dans le
-bandeau de résultat ouvre la ventilation :
+de ce qui s'est passé, pas seulement du nombre de fiches traitées. Seuls les calculs **actifs**
+s'exécutent : le bouton **Recalculer** est indisponible sur la ligne d'un calcul inactif, et une
+exécution sur un type de fiche sans calcul actif indique que rien n'a été recalculé au lieu de
+rapporter un résultat. **Voir le détail** dans le bandeau de résultat ouvre la ventilation :
 
 * **Un bloc par calcul**, avec le nombre de fiches calculées sans erreur et le nombre en échec.
   Tous les calculs actifs du type s'exécutent ensemble : c'est donc ce qui indique lequel est en

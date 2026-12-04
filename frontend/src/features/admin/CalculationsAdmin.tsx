@@ -48,7 +48,7 @@ import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
 import { useTypeLabel, useRelationLabel, useFieldLabel } from "@/hooks/useResolveLabel";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { STATUS_COLORS } from "@/theme";
-import { formatRunReport } from "./calculationRunReport";
+import { formatRunReport, runOutcome, type RunOutcome } from "./calculationRunReport";
 import type {
   Calculation,
   CalculationRunReport,
@@ -58,6 +58,16 @@ import type {
   RelationType,
 } from "@/types";
 import { useTheme } from "@mui/material/styles";
+
+// ── Manual-run banner ─────────────────────────────────────────────
+
+/** A run that ran nothing is never green: see `runOutcome`. */
+const RUN_SEVERITY: Record<RunOutcome, "success" | "warning" | "info"> = {
+  clean: "success",
+  failed: "warning",
+  nothingActive: "warning",
+  noCards: "info",
+};
 
 // ── Suggestion types ───────────────────────────────────────────────
 
@@ -1508,6 +1518,8 @@ export default function CalculationsAdmin() {
     }
   };
 
+  const recalcOutcome = recalcResult?.report ? runOutcome(recalcResult.report) : null;
+
   const filteredCalcs = filterType
     ? calculations.filter((c) => c.target_type_key === filterType)
     : calculations;
@@ -1516,6 +1528,11 @@ export default function CalculationsAdmin() {
     const ct = types.find((ct) => ct.key === key);
     return ct ? typeLabel(ct) : key;
   };
+
+  const recalculateLabel = (calc: Calculation) =>
+    calc.is_active
+      ? t("calculations.recalculateTooltip")
+      : t("calculations.recalculateInactiveTooltip");
 
   const getFieldLabel = (typeKey: string, fieldKey: string) => {
     const cardType = types.find((ct) => ct.key === typeKey);
@@ -1571,13 +1588,7 @@ export default function CalculationsAdmin() {
 
       {recalcResult && (
         <Alert
-          severity={
-            !recalcResult.report
-              ? "error"
-              : recalcResult.report.calculations_failed > 0
-                ? "warning"
-                : "success"
-          }
+          severity={recalcOutcome ? RUN_SEVERITY[recalcOutcome] : "error"}
           sx={{ mb: 2 }}
           onClose={() => setRecalcResult(null)}
           action={
@@ -1593,13 +1604,17 @@ export default function CalculationsAdmin() {
           }
         >
           <strong>{getTypeLabel(recalcResult.type)}:</strong>{" "}
-          {recalcResult.report
-            ? t("calculations.recalcResult", {
-                cards: recalcResult.report.cards_processed,
-                succeeded: recalcResult.report.calculations_succeeded,
-                failed: recalcResult.report.calculations_failed,
-              })
-            : recalcResult.message}
+          {!recalcResult.report
+            ? recalcResult.message
+            : recalcOutcome === "nothingActive"
+              ? t("calculations.recalcNoActive")
+              : recalcOutcome === "noCards"
+                ? t("calculations.recalcNoCards")
+                : t("calculations.recalcResult", {
+                    cards: recalcResult.report.cards_processed,
+                    succeeded: recalcResult.report.calculations_succeeded,
+                    failed: recalcResult.report.calculations_failed,
+                  })}
         </Alert>
       )}
 
@@ -1722,18 +1737,25 @@ export default function CalculationsAdmin() {
                         <MaterialSymbol icon="science" size={18} />
                       </IconButton>
                     </Tooltip>
-                    <Tooltip title={t("calculations.recalculateTooltip")}>
-                      <IconButton
-                        size="small"
-                        onClick={() => handleRecalculate(calc.target_type_key)}
-                        disabled={recalculating === calc.target_type_key}
-                      >
-                        {recalculating === calc.target_type_key ? (
-                          <CircularProgress size={18} />
-                        ) : (
-                          <MaterialSymbol icon="refresh" size={18} />
-                        )}
-                      </IconButton>
+                    {/* An inactive calculation is skipped by a run, so offering
+                        Recalculate on its row promised something that could not
+                        happen (#1487). The span keeps the tooltip working on a
+                        disabled button, so the button carries its own name. */}
+                    <Tooltip title={recalculateLabel(calc)}>
+                      <span>
+                        <IconButton
+                          size="small"
+                          aria-label={recalculateLabel(calc)}
+                          onClick={() => handleRecalculate(calc.target_type_key)}
+                          disabled={!calc.is_active || recalculating === calc.target_type_key}
+                        >
+                          {recalculating === calc.target_type_key ? (
+                            <CircularProgress size={18} />
+                          ) : (
+                            <MaterialSymbol icon="refresh" size={18} />
+                          )}
+                        </IconButton>
+                      </span>
                     </Tooltip>
                     <Tooltip title={t("calculations.deleteTooltip")}>
                       <IconButton

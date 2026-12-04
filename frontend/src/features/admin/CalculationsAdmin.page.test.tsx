@@ -111,6 +111,16 @@ const MIXED_REPORT: CalculationRunReport = {
   ],
 };
 
+/** What a run returns when no calculation of the type is active (#1487). */
+const NOTHING_RAN_REPORT: CalculationRunReport = {
+  cards_processed: 5,
+  calculations_succeeded: 0,
+  calculations_failed: 0,
+  calculations: [],
+};
+
+const INACTIVE_RECALCULATE = "Switch this calculation to Active to recalculate";
+
 const TEXTAREA_ID = "formula-editor-textarea";
 const INSERT_HINT = "Tab or Enter to insert · Esc to dismiss";
 
@@ -424,6 +434,96 @@ describe("CalculationsAdmin recalculate", () => {
       `/cards/${CARD_IDS.crm}`,
     );
     expect(within(dialog).queryByText(/more/)).not.toBeInTheDocument();
+  });
+
+  it("locks the rows of the type being recalculated, with a progress indicator, until the run ends", async () => {
+    let finish: (report: CalculationRunReport) => void = () => {};
+    mockApi.on(
+      "post",
+      "/calculations/recalculate/Application",
+      () =>
+        new Promise<CalculationRunReport>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { user } = await renderPage();
+    const recalculate = (name: string) =>
+      within(rowOf(name)).getByRole("button", { name: "Recalculate all" });
+
+    await user.click(recalculate("Doubled cost"));
+
+    // In flight: a second run of the same type cannot be started.
+    await waitFor(() => expect(recalculate("Doubled cost")).toBeDisabled());
+    expect(within(recalculate("Doubled cost")).getByRole("progressbar")).toBeInTheDocument();
+    // Another type's row is untouched.
+    expect(recalculate("Orphan")).toBeEnabled();
+    expect(within(recalculate("Orphan")).queryByRole("progressbar")).not.toBeInTheDocument();
+
+    finish(CLEAN_REPORT);
+    await screen.findByRole("alert");
+    await waitFor(() => expect(recalculate("Doubled cost")).toBeEnabled());
+    expect(within(recalculate("Doubled cost")).queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("offers no recalculation on an inactive calculation and says why (#1487)", async () => {
+    mockApi.on("post", "/calculations/recalculate/ITComponent", CLEAN_REPORT);
+    const { user } = await renderPage();
+
+    // A run skips an inactive calculation, so its row cannot start one.
+    const license = within(rowOf("License total"));
+    const inactive = license.getByRole("button", { name: INACTIVE_RECALCULATE });
+    expect(inactive).toBeDisabled();
+    expect(license.queryByRole("button", { name: "Recalculate all" })).not.toBeInTheDocument();
+    fireEvent.click(inactive);
+    expect(mockApi.callsOf("post", "/calculations/recalculate/ITComponent")).toHaveLength(0);
+
+    // A disabled button gets no hover, so the reason hangs on its wrapper.
+    const wrapper = inactive.parentElement;
+    if (!wrapper) throw new Error("the recalculate button has no wrapper");
+    await user.hover(wrapper);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(INACTIVE_RECALCULATE);
+
+    // The active rows keep the action under its usual name.
+    for (const name of ["Doubled cost", "Orphan"]) {
+      const row = within(rowOf(name));
+      expect(row.getByRole("button", { name: "Recalculate all" })).toBeEnabled();
+      expect(row.queryByRole("button", { name: INACTIVE_RECALCULATE })).not.toBeInTheDocument();
+    }
+  });
+
+  it("warns, rather than reporting success, when no calculation of the type ran (#1487)", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", NOTHING_RAN_REPORT);
+    const { user } = await renderPage();
+
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveClass("MuiAlert-standardWarning");
+    expect(alert).toHaveTextContent(
+      "Application: Nothing was recalculated: no calculation for this card type is active. " +
+        "Switch one on with the Active toggle first.",
+    );
+    // "0 succeeded, 0 failed" is what read as a run that had worked.
+    expect(alert).not.toHaveTextContent("Processed");
+    expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
+  });
+
+  it("says a type has no cards when a run found none", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      ...NOTHING_RAN_REPORT,
+      cards_processed: 0,
+    });
+    const { user } = await renderPage();
+
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveClass("MuiAlert-standardInfo");
+    expect(alert).toHaveTextContent(
+      "Application: Nothing to recalculate: this card type has no active cards.",
+    );
+    expect(alert).not.toHaveTextContent("Processed");
+    expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
   });
 
   it("reports a failed run as an error without a details button", async () => {

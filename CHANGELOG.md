@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.230.1] - 2026-12-04
+
+### Fixed
+- **Recalculating a calculation that is not active** no longer reports a successful run: the Recalculate button is unavailable on an inactive calculation's row with a hint to switch it on, and a run that computed nothing says so instead of showing "0 succeeded, 0 failed" in green ([#1487](https://github.com/vincentmakes/turbo-ea/issues/1487)). The manual now lists which field types a calculation can target.
+
+### Security
+- **DOMPurify updated to 3.5.1**, which closes two advisories about its `SAFE_FOR_TEMPLATES` option (GHSA-hrxw-jjj6-2g2j, GHSA-qm7q-q8h9-jg8q). Turbo EA does not use that option, so no stored content was exposed.
+
 ## [2.230.0] - 2026-12-03
 
 ### Added
