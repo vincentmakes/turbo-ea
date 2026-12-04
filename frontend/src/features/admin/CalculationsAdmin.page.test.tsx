@@ -436,6 +436,35 @@ describe("CalculationsAdmin recalculate", () => {
     expect(within(dialog).queryByText(/more/)).not.toBeInTheDocument();
   });
 
+  it("locks the rows of the type being recalculated, with a progress indicator, until the run ends", async () => {
+    let finish: (report: CalculationRunReport) => void = () => {};
+    mockApi.on(
+      "post",
+      "/calculations/recalculate/Application",
+      () =>
+        new Promise<CalculationRunReport>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { user } = await renderPage();
+    const recalculate = (name: string) =>
+      within(rowOf(name)).getByRole("button", { name: "Recalculate all" });
+
+    await user.click(recalculate("Doubled cost"));
+
+    // In flight: a second run of the same type cannot be started.
+    await waitFor(() => expect(recalculate("Doubled cost")).toBeDisabled());
+    expect(within(recalculate("Doubled cost")).getByRole("progressbar")).toBeInTheDocument();
+    // Another type's row is untouched.
+    expect(recalculate("Orphan")).toBeEnabled();
+    expect(within(recalculate("Orphan")).queryByRole("progressbar")).not.toBeInTheDocument();
+
+    finish(CLEAN_REPORT);
+    await screen.findByRole("alert");
+    await waitFor(() => expect(recalculate("Doubled cost")).toBeEnabled());
+    expect(within(recalculate("Doubled cost")).queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   it("offers no recalculation on an inactive calculation and says why (#1487)", async () => {
     mockApi.on("post", "/calculations/recalculate/ITComponent", CLEAN_REPORT);
     const { user } = await renderPage();
