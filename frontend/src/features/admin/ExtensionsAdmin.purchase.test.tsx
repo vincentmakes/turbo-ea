@@ -293,18 +293,24 @@ describe("ExtensionsAdmin — a purchase whose license drops another entitlement
   });
 });
 
-describe("ExtensionsAdmin — Renew on a license no subscription renews", () => {
-  async function renewFromInstalledTab() {
-    mockApi.on("post", REFRESH_PATH, { refreshed: false });
-    renderPage();
-    await settle();
-    click(tab("Installed"));
-    await settle();
-    click(screen.getByText("Renew", { selector: "button" }));
-    await settle();
-    return screen.getByRole("dialog");
-  }
+/** Installed tab → Renew, on a page that is already rendered. */
+async function openRenewDialog() {
+  click(tab("Installed"));
+  await settle();
+  click(screen.getByText("Renew", { selector: "button" }));
+  await settle();
+  return screen.getByRole("dialog");
+}
 
+/** The store has no newer license for the instance: Renew ends in the dialog. */
+async function renewFromInstalledTab() {
+  mockApi.on("post", REFRESH_PATH, { refreshed: false });
+  renderPage();
+  await settle();
+  return openRenewDialog();
+}
+
+describe("ExtensionsAdmin — Renew on a license no subscription renews", () => {
   it("offers to buy the extension the row belongs to", async () => {
     prime();
     mockApi.on("post", CLAIM_PATH, { status: "pending" });
@@ -332,5 +338,93 @@ describe("ExtensionsAdmin — Renew on a license no subscription renews", () => 
 
     expect(within(dialog).getByText("Apply a license")).toBeInTheDocument();
     expect(within(dialog).queryByText(/^Buy/, { selector: "button" })).not.toBeInTheDocument();
+  });
+
+  it("stays a plain paste dialog while that extension's purchase is being claimed", async () => {
+    // The checkout is already open in another tab: the dialog must not offer
+    // the same purchase a second time.
+    prime();
+    mockApi.on("post", CLAIM_PATH, { status: "pending" });
+    mockApi.on("post", REFRESH_PATH, { refreshed: false });
+    renderPage();
+    await settle();
+    click(buyOn(tileOf("Alpha Extension")) as HTMLElement);
+
+    const dialog = await openRenewDialog();
+
+    expect(within(dialog).getByText("Apply a license")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/needs a license entitlement/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Buy/, { selector: "button" })).not.toBeInTheDocument();
+    expect(window.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("still opens the paste dialog when the store catalogue could not be loaded", async () => {
+    // Air-gapped, or the store is down: Renew has nothing to look the
+    // extension up in, and the license file is the only way left.
+    prime();
+    mockApi.fail("get", "/admin/extensions/store/catalog", 502);
+    const dialog = await renewFromInstalledTab();
+
+    expect(within(dialog).getByText("Apply a license")).toBeInTheDocument();
+    expect(within(dialog).getByPlaceholderText("Paste license text here…")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Buy/, { selector: "button" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ExtensionsAdmin — the downgrade warning from inside the license dialog", () => {
+  it("keeps the dialog busy while the confirmed claim is in flight, and releases it after", async () => {
+    prime();
+    mockApi.on("post", CLAIM_PATH, refuseAsDowngrade);
+    const dialog = await renewFromInstalledTab();
+    click(within(dialog).getByText("Buy — 990 EUR / year", { selector: "button" }));
+    await tick(5000);
+
+    // The confirmed claim is answered only when the test says so.
+    let answer: (result: { status: string }) => void = () => undefined;
+    mockApi.on(
+      "post",
+      CLAIM_PATH,
+      () =>
+        new Promise<{ status: string }>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const upload = () => within(dialog).getByText("Upload license file…", { selector: "button" });
+    expect(upload()).toBeEnabled();
+
+    click(within(downgradeDialog()).getByText("Apply anyway", { selector: "button" }));
+    await settle();
+    // Nothing else may be applied on top of a claim that is still out.
+    expect(upload()).toBeDisabled();
+    expect(screen.queryByText(NOT_APPLIED)).not.toBeInTheDocument();
+
+    answer({ status: "pending" });
+    await settle();
+    // Not applied: the dialog is usable again, for the license from the email.
+    expect(upload()).toBeEnabled();
+    expect(screen.getByText(NOT_APPLIED)).toBeInTheDocument();
+  });
+
+  it("cancelling a pasted license's warning says nothing about a purchase", async () => {
+    // The same warning, reached by pasting a license: there is no purchase
+    // to account for, so Cancel must not claim one was confirmed.
+    prime();
+    mockApi.on("put", LICENSE_PATH, refuseAsDowngrade);
+    const dialog = await renewFromInstalledTab();
+    fireEvent.change(within(dialog).getByPlaceholderText("Paste license text here…"), {
+      target: { value: "pasted-license-text" },
+    });
+    click(within(dialog).getByText("Apply license", { selector: "button" }));
+    await settle();
+
+    click(within(downgradeDialog()).getByText("Cancel", { selector: "button" }));
+    await tick(500);
+
+    expect(screen.queryByText("This license drops active entitlements")).not.toBeInTheDocument();
+    expect(screen.queryByText(NOT_APPLIED)).not.toBeInTheDocument();
+    expect(mockApi.callsOf("put", LICENSE_PATH).map((c) => c.body)).toEqual([
+      { text: "pasted-license-text", confirm: false },
+    ]);
+    expect(mockApi.callsOf("post", CLAIM_PATH)).toHaveLength(0);
   });
 });
