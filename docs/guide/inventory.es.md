@@ -312,6 +312,8 @@ El reparto es simple y sin excepciones: **la hoja de fichas dice qué fichas est
 
 Las fichas se identifican por **nombre** cuando es único dentro de su tipo, y en caso contrario por el **`parent_path`** completo. Una celda de relación puede contener `NexaCore ERP` directamente si solo una Application tiene ese nombre; en caso de ambigüedad se usa `Sales / Customer Mgmt / CRM`.
 
+La importación compara el archivo con todo el inventario, no con lo que muestra la cuadrícula, por lo que el filtro, la búsqueda o la vista de la cuadrícula no cambian qué fichas se detectan como existentes. Una ficha archivada se empareja por su `id` como cualquier otra y sigue archivada; la vista previa avisa cuando el archivo modifica una.
+
 #### Unicidad entre hermanos
 
 Como las fichas se identifican por nombre + ruta, **dos fichas del mismo tipo no pueden compartir a la vez el mismo padre y el mismo nombre**. Las fichas nuevas que provocarían una colisión se rechazan al crearse (en el diálogo Crear ficha, al renombrar en línea y durante la importación de Excel). Los duplicados ya existentes en la base de datos, heredados de importaciones o seeds antiguos, se mantienen intactos: puede editar cualquier campo, pero crear un tercer duplicado o renombrar una ficha de vuelta a la colisión está bloqueado. La comprobación es insensible a mayúsculas y espacios, igual que el resolutor del importador. Cuando el diálogo Crear ficha rechaza un duplicado, el aviso indica la ficha existente e incluye un enlace **Ver la ficha existente** que le lleva directamente a ella.

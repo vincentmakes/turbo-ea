@@ -318,6 +318,8 @@ Kort matches efter **navn**, når det er entydigt inden for deres type, ellers e
 
 Det samme prioritetsforhold styrer kort-opdaterings-matchning: rækker med en UUID i `id`-kolonnen opdaterer det kort; rækker uden et `id` matches efter `(type, parent_path, name)`; rækker, der ikke matcher noget, bliver til nye kort.
 
+Importen sammenligner filen med hele lageret, ikke med det, gitteret viser, så gitterets filter, søgning eller visning ændrer ikke, hvilke kort der registreres som eksisterende. Et arkiveret kort matches via sit `id` som alle andre og forbliver arkiveret; forhåndsvisningen advarer, når filen ændrer et sådant kort.
+
 #### Søskende-navne-entydighed
 
 Fordi kort identificeres efter navn + sti, **kan to kort af samme type ikke dele både en forælder og et navn**. Nye kort, der ville skabe en sådan kollision, afvises ved oprettelses­tidspunktet (i Opret kort-dialogen, i inline-omdøbningen og under regneark-import). Kort, der allerede er i databasen, og som deler et navn med en søskende — fra tidligere seed-data eller importer — efterlades urørt; du kan redigere et hvilket som helst af deres felter, men at omdøbe ét tilbage til kollisionen (eller oprette et tredje) blokeres. Kontrollen er case- og whitespace-uafhængig for at matche importørens resolver. Når Opret kort-dialogen afviser en dublet, nævner advarslen det eksisterende kort og indeholder et **Vis eksisterende kort**-link, der fører dig direkte derhen.

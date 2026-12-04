@@ -33,13 +33,13 @@ import {
   type StakeholderRolesByType,
   type UserRef,
 } from "./excelImport";
+import { loadImportReferenceCards } from "./importReferenceCards";
 import { isCurrentWorkbookFormat } from "./listCell";
 
 interface ImportDialogProps {
   open: boolean;
   onClose: () => void;
   onComplete: () => void;
-  existingCards: Card[];
   allTypes: CardType[];
   relationTypes: RelationType[];
   preSelectedType?: string;
@@ -52,7 +52,6 @@ export default function ImportDialog({
   open,
   onClose,
   onComplete,
-  existingCards,
   allTypes,
   relationTypes,
   preSelectedType,
@@ -72,8 +71,16 @@ export default function ImportDialog({
   const [warningsExpanded, setWarningsExpanded] = useState(false);
   const [updatesExpanded, setUpdatesExpanded] = useState(false);
   const [failedExpanded, setFailedExpanded] = useState(false);
+  const [loadingFile, setLoadingFile] = useState(false);
+  // Bumped by every `handleFile` call and by `reset()`: an older call whose
+  // token moved (another file picked, or the dialog closed) while it awaited
+  // writes nothing, so file A's report can never land under file B's name or
+  // on the next open.
+  const fileGeneration = useRef(0);
 
   const reset = useCallback(() => {
+    fileGeneration.current++;
+    setLoadingFile(false);
     setStep("upload");
     setFileName("");
     setReport(null);
@@ -95,8 +102,24 @@ export default function ImportDialog({
   };
 
   const handleFile = async (file: File) => {
+    const generation = ++fileGeneration.current;
+    const isCurrent = () => fileGeneration.current === generation;
     setParseError("");
     setFileName(file.name);
+    setLoadingFile(true);
+    try {
+      await loadFile(file, isCurrent);
+    } finally {
+      if (isCurrent()) setLoadingFile(false);
+    }
+  };
+
+  /**
+   * Parse and validate `file`. Once `isCurrent()` is false the call stops after
+   * the reference load, and never writes the report or an error; the fetches
+   * in between may still run in a race, which costs a request, nothing else.
+   */
+  const loadFile = async (file: File, isCurrent: () => boolean) => {
     try {
       const buffer = await file.arrayBuffer();
       const parsed = parseWorkbookSheets(buffer, allTypes);
@@ -108,6 +131,16 @@ export default function ImportDialog({
           if (rowType && allTypes.some((ct) => ct.key === rowType)) typeKeysInFile.add(rowType);
         }
       }
+      // The reference cards are listed for the types the workbook names, plus
+      // the grid's selected type only when a sheet really falls back to it —
+      // a sheet named after no type, with a row whose type cell is empty.
+      const referenceTypes = new Set(typeKeysInFile);
+      const fallsBackToPreSelected = parsed.sheets.some(
+        (sheet) =>
+          !sheet.typeHint &&
+          sheet.rows.some((row) => String(row["type"] ?? row["Type"] ?? "").trim() === ""),
+      );
+      if (preSelectedType && fallsBackToPreSelected) referenceTypes.add(preSelectedType);
       if (preSelectedType) typeKeysInFile.add(preSelectedType);
 
       // An import creates cards, so every type in the workbook has to clear
@@ -118,11 +151,25 @@ export default function ImportDialog({
         (typeKey) => !hasTypePermission(user, "inventory.create", typeKey),
       );
       if (deniedTypes.length > 0) {
-        setParseError(
-          t("cards:import.noTypePermission", { types: deniedTypes.sort().join(", ") }),
-        );
+        if (isCurrent()) {
+          setParseError(
+            t("cards:import.noTypePermission", { types: deniedTypes.sort().join(", ") }),
+          );
+        }
         return;
       }
+      // The cards the workbook is compared against come from the server,
+      // scoped by what the file contains — never from the grid, whose rows a
+      // filter, search or view narrows (#1488). A failure stops here: an
+      // empty set would report every existing card as new.
+      let referenceCards: Card[];
+      try {
+        referenceCards = await loadImportReferenceCards(parsed, [...referenceTypes]);
+      } catch {
+        if (isCurrent()) setParseError(t("import.referenceLoadFailed"));
+        return;
+      }
+      if (!isCurrent()) return;
       // Fetch existing relations so we can compute relation diffs — scoped to
       // the relation types that can touch a card type present in the workbook.
       // That's a superset of what the diff needs, so the outcome is unchanged;
@@ -167,7 +214,7 @@ export default function ImportDialog({
       );
       const rpt = await validateMultiSheet(
         parsed,
-        existingCards,
+        referenceCards,
         allTypes,
         relationTypes,
         existingRelations,
@@ -177,15 +224,19 @@ export default function ImportDialog({
         users,
         stakeholderRolesByType,
       );
+      if (!isCurrent()) return;
       setReport(rpt);
       setStep("report");
     } catch {
-      setParseError(t("import.parseError"));
+      if (isCurrent()) setParseError(t("import.parseError"));
     }
   };
 
   const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Cleared once the file is read out of the event, so picking the same
+    // file again (after a failed load, say) fires `change` again.
+    e.target.value = "";
     if (file) handleFile(file);
   };
 
@@ -265,6 +316,14 @@ export default function ImportDialog({
               <Typography variant="body2" sx={{ mt: 1.5 }}>
                 {t("import.selected")}: <strong>{fileName}</strong>
               </Typography>
+            )}
+            {loadingFile && (
+              <Box sx={{ mt: 1.5 }}>
+                <LinearProgress />
+                <Typography variant="caption" color="text.secondary">
+                  {t("common:labels.loading")}
+                </Typography>
+              </Box>
             )}
             {parseError && (
               <Alert severity="error" sx={{ mt: 2 }}>

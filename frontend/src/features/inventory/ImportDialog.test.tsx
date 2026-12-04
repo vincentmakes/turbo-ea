@@ -7,7 +7,7 @@
  * with the strings the user reads and the calls the server receives.
  */
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
-import { screen, within, fireEvent, waitFor } from "@testing-library/react";
+import { act, screen, within, fireEvent, waitFor } from "@testing-library/react";
 import * as XLSX from "xlsx";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -29,7 +29,7 @@ import {
   makeField,
   makeSection,
 } from "@/test/fixtures/metamodel";
-import type { User } from "@/types";
+import type { Card, User } from "@/types";
 import ImportDialog from "./ImportDialog";
 
 type Props = React.ComponentProps<typeof ImportDialog>;
@@ -40,7 +40,11 @@ type Row = Record<string, unknown>;
 /* ------------------------------------------------------------------------- */
 
 /** A workbook with one sheet per entry (sheet name → rows) plus an optional `_Meta` sheet. */
-function workbook(sheets: Record<string, Row[]>, meta?: Record<string, string>): File {
+function workbook(
+  sheets: Record<string, Row[]>,
+  meta?: Record<string, string>,
+  fileName = "cards.xlsx",
+): File {
   const wb = XLSX.utils.book_new();
   for (const [name, rows] of Object.entries(sheets)) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
@@ -50,7 +54,7 @@ function workbook(sheets: Record<string, Row[]>, meta?: Record<string, string>):
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "_Meta");
   }
   const bytes = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-  return new File([bytes], "cards.xlsx", {
+  return new File([bytes], fileName, {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
 }
@@ -98,10 +102,79 @@ function resolveRefs(_path: string, body: unknown) {
   };
 }
 
+/** Query parameter `name` of an API path, decoded. */
+function param(path: string, name: string): string {
+  return new URLSearchParams(path.slice(path.indexOf("?") + 1)).get(name) ?? "";
+}
+
+/** `GET /cards?type=…` the way the server answers it: active cards of the types. */
+function cardsOfTypes(cards: Card[]) {
+  return (path: string) => {
+    const types = param(path, "type").split(",");
+    const items = cards.filter((c) => types.includes(c.type) && c.status === "ACTIVE");
+    return { items, total: items.length, page: 1, page_size: 10000 };
+  };
+}
+
+/** `GET /cards?ids=…` the way the server answers it: those cards, whatever their status. */
+function cardsByIds(cards: Card[]) {
+  return (path: string) => {
+    const ids = param(path, "ids").split(",");
+    const items = cards.filter((c) => ids.includes(c.id));
+    return { items, total: items.length, page: 1, page_size: 10000 };
+  };
+}
+
+/** One held request: `release()` answers it, `fail()` rejects it. */
+interface Held {
+  release: () => void;
+  fail: () => void;
+}
+
+/**
+ * Hold the first `count` requests to `matcher` open, each until its own
+ * `release()` / `fail()`; later requests answer at once with `answer`.
+ */
+function holdRequests(
+  matcher: string,
+  count: number,
+  answer: (path: string) => unknown,
+): Held[] {
+  const held: Held[] = [];
+  const gates: Promise<void>[] = [];
+  for (let i = 0; i < count; i++) {
+    gates.push(
+      new Promise<void>((resolve, reject) => {
+        held.push({ release: () => resolve(), fail: () => reject(new Error("held request failed")) });
+      }),
+    );
+  }
+  let calls = 0;
+  mockApi.on("get", matcher, async (path: string) => {
+    const gate = gates[calls++];
+    if (gate) await gate;
+    return answer(path);
+  });
+  return held;
+}
+
+const referenceLoads = (count: number) => holdRequests("/cards?type=*", count, cardsOfTypes(CARDS));
+const listedPaths = () => mockApi.callsOf("get", "/cards?type=*").map((c) => c.path);
+
+/** Let a released request's continuation run to its end. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+
+/** The import's reference cards are `cards` (the server's inventory). */
+function serverHolds(cards: Card[]) {
+  mockApi.on("get", "/cards?type=*", cardsOfTypes(cards));
+  mockApi.on("get", "/cards?ids=*", cardsByIds(cards));
+}
+
 type BulkCreateBody = { cards: { row_index: number; name: string }[] };
 type BulkRelBody = { operations: { row_index: number; action: string }[] };
 
 function scriptDefaults() {
+  serverHolds(CARDS);
   mockApi.on("get", "/relations?types=*", []);
   mockApi.on("get", "/users", USERS);
   mockApi.on("get", "/stakeholder-roles?type_key=*", []);
@@ -130,7 +203,6 @@ function renderDialog(overrides: Partial<Props> = {}, user?: User) {
       open
       onClose={onClose}
       onComplete={onComplete}
-      existingCards={CARDS}
       allTypes={CARD_TYPES}
       relationTypes={RELATION_TYPES}
       tagGroups={TAG_GROUPS}
@@ -230,9 +302,11 @@ describe("ImportDialog — report and import", () => {
     const { user, onClose, onComplete } = renderDialog();
     await uploadAndReport(workbook({ Application: [app({ "rel:relAppToBC": "Finance" })] }));
 
-    // The lookups the validation made: relations of the types touching
-    // Application, the users and the per-type stakeholder roles.
+    // The lookups the validation made: the reference cards of the workbook's
+    // type, relations of the types touching Application, the users and the
+    // per-type stakeholder roles.
     expect(mockApi.callsOf("get").map((c) => c.path)).toEqual([
+      "/cards?type=Application&page_size=10000&page=1",
       "/relations?types=relAppToITC%2CrelAppToBC%2CrelAppToApp",
       "/users",
       "/stakeholder-roles?type_key=Application",
@@ -395,6 +469,298 @@ describe("ImportDialog — report and import", () => {
     expect(screen.getByRole("button", { name: /Import 0 row\(s\)/ })).toBeDisabled();
   });
 
+  it("matches an unchanged row against the server, not the grid's filter (#1488)", async () => {
+    // The grid is filtered to IT components; the workbook was exported under
+    // another filter and carries an Application the grid does not show.
+    renderDialog({ preSelectedType: "ITComponent" });
+    await uploadAndReport(workbook({ Application: [erp()] }));
+    // The grid's type is not listed: no sheet of this workbook falls back to it.
+    expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
+      "/cards?type=Application&page_size=10000&page=1",
+    ]);
+    expect(
+      await screen.findByText("File: cards.xlsx — 1 row(s), 1 unchanged/empty row(s) skipped"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("0 to create")).toBeInTheDocument();
+    expect(screen.getByText("0 to update")).toBeInTheDocument();
+    expect(screen.queryByText(/doesn't exist in this instance/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/warning/i)).not.toBeInTheDocument();
+    // Every id the workbook names was in the type listing: nothing fetched by id.
+    expect(mockApi.callsOf("get", "/cards?ids=*")).toHaveLength(0);
+  });
+
+  it("matches an archived card by its id and says it stays archived", async () => {
+    const { user } = renderDialog();
+    await uploadAndReport(
+      workbook({
+        Application: [{ id: CARD_IDS.erpArchived, type: "Application", name: "ERP Retired" }],
+      }),
+    );
+    // Not in the active listing, so it was fetched by id.
+    expect(mockApi.callsOf("get", "/cards?ids=*").map((c) => c.path)).toEqual([
+      `/cards?ids=${CARD_IDS.erpArchived}`,
+    ]);
+    expect(await screen.findByText("1 to update")).toBeInTheDocument();
+    expect(screen.getByText("0 to create")).toBeInTheDocument();
+    await user.click(screen.getByText("Warnings (1)"));
+    expect(
+      screen.getByText(
+        /Row 2: "ERP Legacy" is archived — changes apply to the archived card/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/doesn't exist in this instance/)).not.toBeInTheDocument();
+  });
+
+  it("stays on the upload step when the reference cards cannot be loaded", async () => {
+    mockApi.fail("get", "/cards?type=*", 500);
+    renderDialog();
+    upload(workbook({ Application: [erp()] }));
+    expect(
+      await screen.findByText(
+        "Couldn't load the existing cards to compare the file against. Nothing was imported — try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Failed to parse the file. Make sure it is a valid .xlsx or .xls file."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/File: cards\.xlsx/)).not.toBeInTheDocument();
+    expect(screen.getByText("Drop an Excel file here or click to browse")).toBeInTheDocument();
+    // Nothing after the failed load was asked for.
+    expect(mockApi.callsOf("get", "/relations?types=*")).toHaveLength(0);
+  });
+
+  it("lists the grid's selected type only for a sheet that falls back to it", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    // A sheet named after no type, with a row whose type cell is blank.
+    await uploadAndReport(
+      workbook({ Sheet1: [{ type: " ", name: "Globex" }, app({ name: "Typed App" })] }),
+    );
+    expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
+      "/cards?type=Application%2CProvider&page_size=10000&page=1",
+    ]);
+  });
+
+  it("does not list the grid's type for a typeless row on a sheet named after a type", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(
+      workbook({ Application: [{ name: "Billing Portal", attr_businessCriticality: "x" }] }),
+    );
+    expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
+      "/cards?type=Application&page_size=10000&page=1",
+    ]);
+  });
+
+  it("does not list the grid's type when every row of a generic sheet names its type", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(workbook({ Sheet1: [app()] }));
+    expect(mockApi.callsOf("get", "/cards?type=*").map((c) => c.path)).toEqual([
+      "/cards?type=Application&page_size=10000&page=1",
+    ]);
+  });
+
+  it("loads the same file again after a failed reference load", async () => {
+    mockApi.fail("get", "/cards?type=*", 500);
+    const { user } = renderDialog();
+    const file = workbook({ Application: [erp({ name: "ERP Next" })] });
+    await user.upload(fileInput(), file);
+    expect(
+      await screen.findByText(
+        "Couldn't load the existing cards to compare the file against. Nothing was imported — try again.",
+      ),
+    ).toBeInTheDocument();
+    serverHolds(CARDS);
+    await user.upload(fileInput(), file);
+    expect(await screen.findByText(/File: cards\.xlsx/)).toBeInTheDocument();
+    expect(screen.getByText("1 to update")).toBeInTheDocument();
+  });
+
+  it("shows the report of the last file picked, not of one still loading", async () => {
+    const [{ release }] = referenceLoads(1);
+    renderDialog();
+    upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
+    await waitFor(() => expect(mockApi.callsOf("get", "/cards?type=*")).toHaveLength(1));
+    upload(
+      workbook({ Application: [app({ name: "Beta" }), app({ name: "Gamma" })] }, undefined, "b.xlsx"),
+    );
+    expect(await screen.findByText("File: b.xlsx — 2 row(s)")).toBeInTheDocument();
+    release();
+    await settle();
+    expect(screen.getByText("File: b.xlsx — 2 row(s)")).toBeInTheDocument();
+    expect(screen.getByText("2 to create")).toBeInTheDocument();
+    expect(screen.queryByText(/a\.xlsx/)).not.toBeInTheDocument();
+    // The first file stopped at its reference load: one user lookup, B's.
+    expect(mockApi.callsOf("get", "/users")).toHaveLength(1);
+  });
+
+  it("drops a load that was still running when the dialog was cancelled", async () => {
+    const [{ release }] = referenceLoads(1);
+    const { user, onClose } = renderDialog();
+    upload(workbook({ Application: [app()] }));
+    await waitFor(() => expect(mockApi.callsOf("get", "/cards?type=*")).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    release();
+    await settle();
+    expect(screen.getByText("Drop an Excel file here or click to browse")).toBeInTheDocument();
+    expect(screen.queryByText(/File: cards\.xlsx/)).not.toBeInTheDocument();
+    expect(screen.queryByText("cards.xlsx")).not.toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(mockApi.callsOf("get", "/users")).toHaveLength(0);
+  });
+
+  it("shows a busy indicator while the file loads", async () => {
+    const [{ release }] = referenceLoads(1);
+    renderDialog();
+    upload(workbook({ Application: [app()] }));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText(/File: cards\.xlsx/)).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
+  });
+
+  it("clears the busy indicator when the reference load fails", async () => {
+    mockApi.fail("get", "/cards?type=*", 500);
+    renderDialog();
+    upload(workbook({ Application: [app()] }));
+    expect(await screen.findByText(/Couldn't load the existing cards/)).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("shows no busy indicator before a file is picked", () => {
+    renderDialog();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
+  });
+
+  it("keeps a load cancelled before the next file from becoming current again", async () => {
+    const [a] = referenceLoads(1);
+    const { user } = renderDialog();
+    upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    upload(
+      workbook({ Application: [app({ name: "Beta" }), app({ name: "Gamma" })] }, undefined, "b.xlsx"),
+    );
+    expect(await screen.findByText("File: b.xlsx — 2 row(s)")).toBeInTheDocument();
+    a.release();
+    await settle();
+    expect(screen.getByText("File: b.xlsx — 2 row(s)")).toBeInTheDocument();
+    expect(screen.getByText("2 to create")).toBeInTheDocument();
+    expect(mockApi.callsOf("get", "/users")).toHaveLength(1);
+  });
+
+  it("stays busy while the last file loads, whatever an older load does", async () => {
+    const [a, b] = referenceLoads(2);
+    renderDialog();
+    upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    upload(workbook({ Application: [app({ name: "Beta" })] }, undefined, "b.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(2));
+    a.release();
+    await settle();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    b.release();
+    expect(await screen.findByText("File: b.xlsx — 1 row(s)")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("says nothing when an older file's reference load fails", async () => {
+    const [a, b] = referenceLoads(2);
+    renderDialog();
+    upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    upload(workbook({ Application: [app({ name: "Beta" })] }, undefined, "b.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(2));
+    a.fail();
+    await settle();
+    // Still on the upload step (b.xlsx is loading), where an error would show.
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load the existing cards/)).not.toBeInTheDocument();
+    b.release();
+    expect(await screen.findByText("File: b.xlsx — 1 row(s)")).toBeInTheDocument();
+  });
+
+  it("drops a report whose lookups were still running when the dialog was cancelled", async () => {
+    const [users] = holdRequests("/users", 1, () => USERS);
+    const { user, rerender, onClose } = renderDialog();
+    upload(workbook({ Application: [app()] }));
+    await waitFor(() => expect(mockApi.callsOf("get", "/users")).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    users.release();
+    await settle();
+    const props = {
+      onClose,
+      onComplete: vi.fn(),
+      allTypes: CARD_TYPES,
+      relationTypes: RELATION_TYPES,
+      tagGroups: TAG_GROUPS,
+    };
+    rerender(wrapWithProviders(<ImportDialog open={false} {...props} />));
+    rerender(wrapWithProviders(<ImportDialog open {...props} />));
+    expect(screen.getByText("Drop an Excel file here or click to browse")).toBeInTheDocument();
+    expect(screen.queryByText(/File: cards\.xlsx/)).not.toBeInTheDocument();
+  });
+
+  it("shows no parse error for an unreadable file replaced at once by another", async () => {
+    const [good] = referenceLoads(1);
+    renderDialog();
+    const broken = new File([new Uint8Array([1, 2, 3])], "broken.xlsx");
+    Object.defineProperty(broken, "arrayBuffer", {
+      value: () => Promise.reject(new Error("unreadable")),
+    });
+    // Same tick: the second pick is current before the first one's read fails.
+    upload(broken);
+    upload(workbook({ Application: [app()] }));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    await settle();
+    // Still on the upload step (the good file is loading), where an error would show.
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to parse the file/)).not.toBeInTheDocument();
+    good.release();
+    expect(await screen.findByText(/File: cards\.xlsx/)).toBeInTheDocument();
+  });
+
+  it("shows no permission refusal for a file replaced at once by another", async () => {
+    const [good] = referenceLoads(1);
+    const member = userWith("inventory.view", "inventory.create");
+    member.type_permissions = { Provider: { "inventory.create": false } };
+    renderDialog({}, member);
+    // Same tick: the second pick is current before the first one is refused.
+    upload(workbook({ Provider: [{ name: "Globex" }] }, undefined, "refused.xlsx"));
+    upload(workbook({ Application: [app()] }));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    await settle();
+    // Still on the upload step (the good file is loading), where a refusal would show.
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText(/not allowed to create cards/)).not.toBeInTheDocument();
+    good.release();
+    expect(await screen.findByText(/File: cards\.xlsx/)).toBeInTheDocument();
+    expect(screen.getByText("1 to create")).toBeInTheDocument();
+  });
+
+  it("lists the grid's type when any sheet falls back to it, not only when all do", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(
+      workbook({ Application: [app()], Sheet1: [{ type: "", name: "Globex" }] }),
+    );
+    expect(listedPaths()).toEqual(["/cards?type=Application%2CProvider&page_size=10000&page=1"]);
+  });
+
+  it("reads a capitalised Type column before deciding a sheet falls back", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(workbook({ Sheet1: [{ Type: "Application", name: "Billing Portal" }] }));
+    expect(listedPaths()).toEqual(["/cards?type=Application&page_size=10000&page=1"]);
+  });
+
+  it("lists the grid's type for a generic sheet with no type column at all", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(workbook({ Sheet1: [{ name: "Globex" }] }));
+    expect(listedPaths()).toEqual(["/cards?type=Provider&page_size=10000&page=1"]);
+  });
+
   it("flags a workbook exported in another format version", async () => {
     renderDialog();
     await uploadAndReport(workbook({ Application: [app()] }, { format_version: "2" }));
@@ -491,6 +857,8 @@ const ERP_TO_FINANCE = {
 
 const getPaths = () => mockApi.callsOf("get").map((c) => c.path);
 const APP_LOOKUPS = [
+  // The reference cards: every active card of the workbook's type, no filter (#1488).
+  "/cards?type=Application&page_size=10000&page=1",
   "/relations?types=relAppToITC%2CrelAppToBC%2CrelAppToApp",
   "/users",
   "/stakeholder-roles?type_key=Application",
@@ -621,7 +989,7 @@ describe("ImportDialog — which types a workbook names", () => {
   it("looks nothing up for a type the metamodel does not know", async () => {
     renderDialog();
     await uploadAndReport(workbook({ Sheet1: [{ type: "Spaceship", name: "Rocket" }] }));
-    // No known type: no relation or stakeholder-role lookups at all.
+    // No known type: no reference-card, relation or stakeholder-role lookups at all.
     expect(getPaths()).toEqual(["/users"]);
   });
 
@@ -723,7 +1091,8 @@ describe("ImportDialog — report states", () => {
     const existing = CARDS.map((c) =>
       c.id === CARD_IDS.erp ? { ...c, attributes: { ...c.attributes, regions: [] } } : c,
     );
-    const { user } = renderDialog({ existingCards: existing });
+    serverHolds(existing);
+    const { user } = renderDialog();
     await uploadAndReport(workbook({ Application: [erp({ name: "ERP Next", attr_regions: "emea" })] }));
     await user.click(screen.getByText("Changes to review (1)"));
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
@@ -947,7 +1316,6 @@ describe("ImportDialog — starting over", () => {
     const props = {
       onClose,
       onComplete: vi.fn(),
-      existingCards: CARDS,
       allTypes: CARD_TYPES,
       relationTypes: RELATION_TYPES,
       tagGroups: TAG_GROUPS,
