@@ -18,7 +18,7 @@ from app.services.extensions import sdk
 
 
 def test_sdk_version_is_current():
-    assert sdk.SDK_VERSION == "1.22"
+    assert sdk.SDK_VERSION == "1.23"
 
 
 def test_sdk_reexports_route_dependencies_verbatim():
@@ -215,13 +215,16 @@ def test_sdk_compatibility_is_major_only():
     assert sdk.sdk_compatible("1.19")
     assert sdk.sdk_compatible("1.20")
     assert sdk.sdk_compatible("1.21")
+    assert sdk.sdk_compatible("1.22")
+    assert sdk.sdk_compatible("1.23")
     assert not sdk.sdk_compatible("2.0")
 
 
 def test_sdk_minor_newer_truth_table():
     # Newer minor on the same major → warn (still loads).
-    assert sdk.sdk_minor_newer("1.23")
+    assert sdk.sdk_minor_newer("1.24")
     # Same or older minor → no warning.
+    assert not sdk.sdk_minor_newer("1.23")
     assert not sdk.sdk_minor_newer("1.22")
     assert not sdk.sdk_minor_newer("1.21")
     assert not sdk.sdk_minor_newer("1.20")
@@ -670,3 +673,20 @@ def test_sdk_1_22_surface_exists():
 
     assert lifecycle_gate.MAINTAIN_GRANT == "core.cards.maintain_lifecycle"
     assert lifecycle_gate.MAINTAIN_GRANT in bundle.VALID_GRANTS
+
+
+def test_sdk_1_23_surface_exists():
+    # SDK 1.23 — restore an archived card and delete one relation on the data
+    # bridge. Both take one positional id and nothing else, and need no new
+    # grant: they run under the inventory write grant.
+    import inspect
+
+    from app.services.extensions import bundle
+    from app.services.extensions.data_service import WRITE_GRANT, ExtensionData
+
+    for name, arg in (("restore_card", "card_id"), ("delete_relation", "relation_id")):
+        for impl in (getattr(sdk.DataBridge, name), getattr(ExtensionData, name)):
+            assert list(inspect.signature(impl).parameters) == ["self", arg]
+            assert inspect.iscoroutinefunction(impl)
+    assert WRITE_GRANT == "core.cards.write"
+    assert not any("restore" in g or "relations.delete" in g for g in bundle.VALID_GRANTS)

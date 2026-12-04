@@ -539,3 +539,137 @@ async def test_a_summary_has_both_of_its_operation_lists_scrubbed(db, world):
 )
 async def test_a_summary_without_operation_lists_is_returned_itself(db, world, summary):
     assert await scrub.scrub_summary_costs(db, world["users"]["reader"], summary) is summary
+
+
+# ── relation snapshots (relation.deleted, recreate_relation) ────────────────
+
+
+def test_carries_relation_snapshot():
+    assert scrub.carries_relation_snapshot({"relation_snapshot": {}})
+    assert not scrub.carries_relation_snapshot({"relation_snapshot": None})
+    assert not scrub.carries_relation_snapshot({"relation_snapshot": ["x"]})
+    assert not scrub.carries_relation_snapshot({"changes": {}})
+    assert not scrub.carries_relation_snapshot(None)
+
+
+def test_strip_relation_snapshot_opens_only_its_attributes():
+    data = {
+        "type": "rt",
+        "relation_snapshot": {"attributes": {"cost": 1, "note": "n"}, "description": "d"},
+    }
+    got = scrub.strip_relation_snapshot(data, frozenset({"cost"}))
+    assert got == {
+        "type": "rt",
+        "relation_snapshot": {"attributes": {"note": "n"}, "description": "d"},
+    }
+    assert data["relation_snapshot"]["attributes"] == {"cost": 1, "note": "n"}
+
+
+@pytest.fixture
+async def rel_world(db, world):
+    from tests.conftest import create_relation_type
+
+    await create_relation_type(
+        db,
+        key="appToApp",
+        source_type_key="Application",
+        target_type_key="Application",
+        attributes_schema=[{"key": "costShare", "type": "cost"}, {"key": "note", "type": "text"}],
+    )
+    await create_relation_type(
+        db,
+        key="plainRel",
+        source_type_key="Application",
+        target_type_key="Application",
+        attributes_schema=[{"key": "note", "type": "text"}],
+    )
+    return world
+
+
+def _snap(source, rel_type="appToApp", **extra) -> dict:
+    return {
+        "id": "r",
+        "type": rel_type,
+        "source_id": str(source.id) if source is not None else None,
+        "relation_snapshot": {"attributes": {"costShare": 5, "note": "n"}, "description": "d"},
+        **extra,
+    }
+
+
+async def test_a_relation_snapshot_loses_its_cost_keys_for_a_reader_without_access(db, rel_world):
+    reader = rel_world["users"]["reader"]
+    stored = _snap(rel_world["app"])
+    [got] = await scrub.scrub_event_costs(db, reader, [(rel_world["other"].id, stored)])
+    assert got["relation_snapshot"] == {"attributes": {"note": "n"}, "description": "d"}
+    assert stored["relation_snapshot"]["attributes"]["costShare"] == 5
+
+
+@pytest.mark.parametrize("who", ["admin", "finance"])
+async def test_a_reader_who_sees_every_cost_keeps_the_snapshot(db, rel_world, who):
+    stored = _snap(rel_world["app"])
+    [got] = await scrub.scrub_event_costs(db, rel_world["users"][who], [(None, stored)])
+    assert got is stored
+
+
+async def test_the_source_cards_cost_access_decides(db, rel_world):
+    reader = rel_world["users"]["reader"]
+    await _hold(db, rel_world["app"], reader, "funder")
+    mine, theirs = _snap(rel_world["app"]), _snap(rel_world["other"])
+    got = await scrub.scrub_event_costs(db, reader, [(None, mine), (None, theirs)])
+    assert got[0] is mine
+    assert got[1]["relation_snapshot"]["attributes"] == {"note": "n"}
+
+
+@pytest.mark.parametrize("source_id", [None, "nope"])
+async def test_a_snapshot_naming_no_source_loses_its_cost_keys(db, rel_world, source_id):
+    reader = rel_world["users"]["reader"]
+    stored = {**_snap(rel_world["app"]), "source_id": source_id}
+    [got] = await scrub.scrub_event_costs(db, reader, [(None, stored)])
+    assert got["relation_snapshot"]["attributes"] == {"note": "n"}
+
+
+@pytest.mark.parametrize("rel_type", ["plainRel", "unknownRel", None])
+async def test_a_relation_type_without_cost_fields_keeps_the_snapshot(db, rel_world, rel_type):
+    reader = rel_world["users"]["reader"]
+    stored = _snap(rel_world["app"], rel_type=rel_type)
+    [got] = await scrub.scrub_event_costs(db, reader, [(None, stored)])
+    assert got is stored
+
+
+async def test_a_snapshot_and_card_changes_are_both_scrubbed(db, rel_world):
+    reader = rel_world["users"]["reader"]
+    card_event = _change(APP_BEFORE, APP_AFTER)
+    snap = _snap(rel_world["app"])
+    got = await scrub.scrub_event_costs(
+        db, reader, [(rel_world["app"].id, card_event), (None, snap)]
+    )
+    assert got[0] == APP_CLEAN
+    assert got[1]["relation_snapshot"]["attributes"] == {"note": "n"}
+
+
+async def test_a_snapshot_is_scrubbed_with_no_card_cost_field_anywhere(db):
+    from tests.conftest import create_relation_type
+
+    await create_role(db, key="reader", label="Reader", permissions={"inventory.view": True})
+    await create_card_type(db, key="Application", fields_schema=_fields(("tier", "text")))
+    await create_relation_type(
+        db,
+        key="appToApp",
+        source_type_key="Application",
+        target_type_key="Application",
+        attributes_schema=[{"key": "costShare", "type": "cost"}],
+    )
+    reader = await create_user(db, email="reader@test.com", role="reader")
+    card = await create_card(db, card_type="Application", name="Billing")
+    card_event = _change({"costShare": 1}, {"costShare": 2})
+    snap = _snap(card)
+    got = await scrub.scrub_event_costs(db, reader, [(card.id, card_event), (None, snap)])
+    assert got[0] is card_event
+    assert got[1]["relation_snapshot"]["attributes"] == {"note": "n"}
+
+
+async def test_a_recreate_operation_in_a_summary_is_scrubbed(db, rel_world):
+    reader = rel_world["users"]["reader"]
+    op = {"op": "recreate_relation", **_snap(rel_world["app"])}
+    got = await scrub.scrub_summary_costs(db, reader, {"results": [op]})
+    assert got["results"][0]["relation_snapshot"]["attributes"] == {"note": "n"}

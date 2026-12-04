@@ -2953,36 +2953,9 @@ async def restore_card(
         card_perm="card.archive",
     )
 
-    # Flip primary.
-    card.status = "ACTIVE"
-    card.archived_at = None
-    card.updated_by = user.id
-    await event_bus.publish(
-        "card.restored",
-        {"id": str(card.id), "type": card.type, "name": card.name},
-        db=db,
-        card_id=card.id,
-        user_id=user.id,
+    restored_passenger_ids = await card_write_service.restore_card_set(
+        db, card_write_service.WriteActor.from_user(user), card, passenger_ids=passenger_ids
     )
-
-    # Flip passengers that are still archived.
-    restored_passenger_ids: list[uuid.UUID] = []
-    if passenger_ids:
-        pass_res = await db.execute(
-            select(Card).where(Card.id.in_(passenger_ids), Card.status == "ARCHIVED")
-        )
-        for p in pass_res.scalars().all():
-            p.status = "ACTIVE"
-            p.archived_at = None
-            p.updated_by = user.id
-            restored_passenger_ids.append(p.id)
-            await event_bus.publish(
-                "card.restored",
-                {"id": str(p.id), "type": p.type, "name": p.name},
-                db=db,
-                card_id=p.id,
-                user_id=user.id,
-            )
 
     await db.commit()
     result = await db.execute(

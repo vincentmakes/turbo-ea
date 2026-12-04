@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.231.0] - 2026-12-04
+
+### Added
+- **Licensed extensions that mirror an outside system can undo their own changes**: an extension may now bring back a card it archived and remove a relation it created, through the same rules, history entries and audit batches as the web app; both are reversed by the batch's **Rollback**.
+- **Rollback puts a deleted relation back**: rolling back a batch that deleted a relation recreates it with its attributes, description and dates. A relation deleted before this version, in bulk (a spreadsheet import, an AI assistant) or by a survey, is still listed as not reversible.
+
 ## [2.230.3] - 2026-12-04
 
 ### Fixed

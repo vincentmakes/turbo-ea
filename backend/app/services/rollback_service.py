@@ -16,6 +16,11 @@ Inverse operations (the ``_INVERSES`` table is the single list):
 - ``card.archived`` / ``card.restored`` → restore / re-archive.
 - ``relation.created`` (``relation.upserted`` on older rows) → delete
   the relation.
+- ``relation.deleted`` carrying a ``relation_snapshot`` → recreate the row
+  under its old id, in its relation type's direction, with the attributes,
+  description and lifecycle it had. A delete recorded without one (before
+  2.231.0, in bulk through ``POST /relations/bulk`` or by a survey apply) is
+  not reversed.
 - ``risk.added`` with ``created`` → delete the risk the batch raised, the
   way ``DELETE /risks/{id}`` does (owner Todo, compliance back-links,
   the cascade); ``risk.added`` without it → unlink that one card.
@@ -78,16 +83,19 @@ from app.models.diagram import Diagram
 from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.models.relation import Relation
+from app.models.relation_type import RelationType
 from app.models.risk import Risk, RiskCard
 from app.models.risk_mitigation_task import RiskMitigationTask
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.models.tag import CardTag, Tag
 from app.models.todo import Todo
-from app.services import adr_service, review_outcome
+from app.services import adr_service, card_write_service, review_outcome
+from app.services.card_write_service import RELATION_SNAPSHOT_KEY
 from app.services.event_bus import event_bus
 from app.services.extensions import field_gate, lifecycle_gate
 from app.services.mutation_batch_service import batch_to_dict, create_batch
+from app.services.relation_orientation import orient_endpoints
 
 # ---------------------------------------------------------------------------
 # Planning
@@ -170,6 +178,25 @@ def _plan_card_updated(event: Event, data: dict) -> dict[str, Any]:
 
 def _plan_relation_created(event: Event, data: dict) -> dict[str, Any]:
     return {"op": "delete_relation", "relation_id": data.get("id")}
+
+
+def _plan_relation_deleted(event: Event, data: dict) -> dict[str, Any]:
+    snapshot = data.get(RELATION_SNAPSHOT_KEY)
+    if not isinstance(snapshot, dict):
+        return _unsupported(
+            event,
+            "relation.deleted carries no snapshot of the relation (a delete recorded "
+            "before 2.231.0, in bulk or by a survey apply).",
+        )
+    return {
+        "op": "recreate_relation",
+        "relation_id": data.get("id"),
+        "type": data.get("type"),
+        "source_id": data.get("source_id"),
+        "target_id": data.get("target_id"),
+        RELATION_SNAPSHOT_KEY: snapshot,
+        "detail": data.get("relation_label") or data.get("type") or "",
+    }
 
 
 def _plan_risk_added(event: Event, data: dict) -> dict[str, Any]:
@@ -317,6 +344,7 @@ _INVERSES: dict[str, Callable[[Event, dict], dict[str, Any]]] = {
     "card.updated": _plan_card_updated,
     "relation.created": _plan_relation_created,
     "relation.upserted": _plan_relation_created,  # legacy name on old rows
+    "relation.deleted": _plan_relation_deleted,
     "risk.added": _plan_risk_added,
     "risk.updated": _plan_risk_updated,
     "stakeholder.added": _plan_stakeholder_added,
@@ -352,6 +380,7 @@ _DEDUPE_KEYS: dict[str, tuple[str, ...]] = {
     "delete_risk": ("risk_id",),
     "restore_risk_fields": ("risk_id",),
     "delete_relation": ("relation_id",),
+    "recreate_relation": ("relation_id",),
     "delete_adr": ("adr_id",),
     "delete_diagram": ("diagram_id",),
     "delete_card": ("card_id",),
@@ -621,6 +650,46 @@ async def _apply_delete_relation(db: AsyncSession, op: dict[str, Any]) -> dict[s
     if rel is None:
         return _skip(op, "already_deleted")
     await db.delete(rel)
+    return _ok(op)
+
+
+async def _apply_recreate_relation(db: AsyncSession, op: dict[str, Any]) -> dict[str, Any]:
+    """Inverse of a ``relation.deleted`` that kept a snapshot: put the row
+    back under its old id, turned into its relation type's direction like
+    every relation writer, then recalculate and rescore both ends. Nothing is
+    written when the row — or another row on the same ``(type, source,
+    target)`` — already exists, or when a card or the relation type is gone."""
+    rid = _uuid(op.get("relation_id"))
+    source_id, target_id = _uuid(op.get("source_id")), _uuid(op.get("target_id"))
+    type_key = op.get("type")
+    snapshot = op.get(RELATION_SNAPSHOT_KEY)
+    if None in (rid, source_id, target_id) or not type_key or not isinstance(snapshot, dict):
+        return _skip(op, "missing_target")
+    if (await db.execute(select(Relation.id).where(Relation.id == rid))).first() is not None:
+        return _skip(op, "already_exists")
+    rt = (
+        await db.execute(select(RelationType).where(RelationType.key == type_key))
+    ).scalar_one_or_none()
+    if rt is None:
+        return _skip(op, "relation_type_not_found")
+    source, target = await _get_card(db, source_id), await _get_card(db, target_id)
+    if source is None or target is None:
+        return _skip(op, "card_not_found")
+    source_id, target_id = await orient_endpoints(db, rt, source_id, target_id)
+    if await card_write_service.find_relation(db, type_key, source_id, target_id) is not None:
+        return _skip(op, "already_exists")
+    rel = card_write_service.add_relation(
+        db,
+        type_key=type_key,
+        source_id=source_id,
+        target_id=target_id,
+        attributes=snapshot.get("attributes"),
+        description=snapshot.get("description"),
+        lifecycle=snapshot.get("lifecycle"),
+    )
+    rel.id = rid
+    await db.flush()
+    await card_write_service.recalculate_relation_ends(db, source, target)
     return _ok(op)
 
 
@@ -929,6 +998,7 @@ _APPLIERS: dict[str, Callable[[AsyncSession, dict[str, Any]], Awaitable[dict[str
     "archive_card": _apply_archive_card,
     "restore_card_fields": _apply_restore_card_fields,
     "delete_relation": _apply_delete_relation,
+    "recreate_relation": _apply_recreate_relation,
     "delete_risk": _apply_delete_risk,
     "unlink_risk_card": _apply_unlink_risk_card,
     "restore_risk_fields": _apply_restore_risk_fields,

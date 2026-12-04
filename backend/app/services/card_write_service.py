@@ -1337,6 +1337,47 @@ async def archive_card_set(
     return flipped, affected_children_ids, affected_related_card_ids
 
 
+async def _restore_one(db: AsyncSession, actor: WriteActor, card: Card) -> None:
+    """Flip one card to ACTIVE and persist its ``card.restored`` event."""
+    card.status = "ACTIVE"
+    card.archived_at = None
+    if actor.user_id is not None:
+        card.updated_by = actor.user_id
+    await event_bus.publish(
+        "card.restored",
+        _stamp_ext(actor, {"id": str(card.id), "type": card.type, "name": card.name}),
+        db=db,
+        card_id=card.id,
+        user_id=actor.user_id,
+    )
+
+
+async def restore_card_set(
+    db: AsyncSession,
+    actor: WriteActor,
+    primary: Card,
+    *,
+    passenger_ids: list[uuid.UUID] | tuple[uuid.UUID, ...] = (),
+) -> list[uuid.UUID]:
+    """Restore an archived card to ACTIVE — the ``POST /cards/{id}/restore``
+    semantics. ``passenger_ids`` are further cards to bring back in the same
+    write (the route's ``also_restore_card_ids``); those no longer archived
+    are skipped. One ``card.restored`` event per card flipped.
+
+    The caller has checked permissions and that ``primary`` is archived, and
+    owns the commit. Returns the ids of the passengers actually flipped."""
+    await _restore_one(db, actor, primary)
+    restored: list[uuid.UUID] = []
+    if passenger_ids:
+        rows = await db.execute(
+            select(Card).where(Card.id.in_(passenger_ids), Card.status == "ARCHIVED")
+        )
+        for passenger in rows.scalars().all():
+            await _restore_one(db, actor, passenger)
+            restored.append(passenger.id)
+    return restored
+
+
 # ---------------------------------------------------------------------------
 # Relation events + upsert
 # ---------------------------------------------------------------------------
@@ -1500,6 +1541,59 @@ def merge_relation_fields(
         rel.lifecycle = dict(lifecycle)
         changed.append("lifecycle")
     return changed
+
+
+#: The ``relation.deleted`` payload key holding what a rollback needs to put
+#: the row back (attributes, description, lifecycle). Its relation cost
+#: attributes are removed on read by ``event_cost_scrub``.
+RELATION_SNAPSHOT_KEY = "relation_snapshot"
+
+
+def relation_snapshot(rel: Relation) -> dict:
+    """The stored values of ``rel`` a deleted relation is recreated from."""
+    return {
+        "attributes": dict(rel.attributes or {}),
+        "description": rel.description,
+        "lifecycle": dict(rel.lifecycle or {}),
+    }
+
+
+async def delete_relation(db: AsyncSession, actor: WriteActor, rel: Relation) -> None:
+    """Delete one relation — the ``DELETE /relations/{id}`` semantics.
+
+    A ``relation.deleted`` event lands on both ends, carrying a snapshot of
+    the row so a rollback can recreate it; then the row is removed and both
+    ends are recalculated and rescored. Flushed, never committed. The caller
+    has checked permissions."""
+    source_card = await db.get(Card, rel.source_id)
+    target_card = await db.get(Card, rel.target_id)
+    await _emit_relation_events(
+        db,
+        event_type="relation.deleted",
+        rel=rel,
+        source_card=source_card,
+        target_card=target_card,
+        actor_id=actor.user_id,
+        extra={RELATION_SNAPSHOT_KEY: relation_snapshot(rel)},
+        ext_key=actor.ext_key,
+    )
+    await db.delete(rel)
+    # Flush before rescoring so the mandatory-relation check does not still
+    # see the row that was just removed.
+    await db.flush()
+    await recalculate_relation_ends(db, source_card, target_card)
+
+
+async def recalculate_relation_ends(
+    db: AsyncSession, source_card: Card | None, target_card: Card | None
+) -> None:
+    """Run calculated fields for both ends of a relation, then rescore them.
+    Data quality follows the calculations, or a calculated field's weight is
+    scored one save stale."""
+    for card in (source_card, target_card):
+        if card is not None:
+            await run_calculations_for_card(db, card)
+            card.data_quality = await calc_data_quality(db, card)
 
 
 def relation_update_extra(changed: list[str], lifecycle_before: dict | None, rel: Relation) -> dict:
