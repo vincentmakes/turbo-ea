@@ -950,6 +950,7 @@ export function validateImport(
         const fileParentIdx = fileByOwnPathKey.get(parentPathKey);
         const fileParentId =
           fileParentIdx === undefined ? "" : rowIdCell(rows[fileParentIdx]);
+        const fileParentCard = existingById.get(fileParentId);
 
         // A card matched by id keeps the parent it has when the path still
         // names it: the stored parent sits at that path, or the file's row at
@@ -990,10 +991,7 @@ export function validateImport(
               message: t("import.warnings.ambiguousParentPath", { row: rowNum, path: parentPathRaw }),
             });
           }
-        } else if (
-          fileParentIdx !== undefined &&
-          existingById.get(fileParentId)?.status === "ARCHIVED"
-        ) {
+        } else if (fileParentCard?.status === "ARCHIVED") {
           // The file's row at that path is an archived card: not a parent a
           // row can be attached to. Name it, since the card does exist.
           errors.push({
@@ -1001,7 +999,7 @@ export function validateImport(
             column: "parent_path",
             message: t("import.errors.parentArchived", {
               row: rowNum,
-              name: existingById.get(fileParentId)?.name,
+              name: fileParentCard.name,
             }),
           });
           pathRowError = true;

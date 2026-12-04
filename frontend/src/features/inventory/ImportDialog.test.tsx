@@ -125,23 +125,41 @@ function cardsByIds(cards: Card[]) {
   };
 }
 
-/**
- * Hold the first reference-card listing open until the returned `release()`
- * is called; later listings answer at once.
- */
-function holdFirstReferenceLoad(): () => void {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  let first = true;
-  mockApi.on("get", "/cards?type=*", async (path: string) => {
-    if (first) {
-      first = false;
-      await gate;
-    }
-    return cardsOfTypes(CARDS)(path);
-  });
-  return () => release();
+/** One held request: `release()` answers it, `fail()` rejects it. */
+interface Held {
+  release: () => void;
+  fail: () => void;
 }
+
+/**
+ * Hold the first `count` requests to `matcher` open, each until its own
+ * `release()` / `fail()`; later requests answer at once with `answer`.
+ */
+function holdRequests(
+  matcher: string,
+  count: number,
+  answer: (path: string) => unknown,
+): Held[] {
+  const held: Held[] = [];
+  const gates: Promise<void>[] = [];
+  for (let i = 0; i < count; i++) {
+    gates.push(
+      new Promise<void>((resolve, reject) => {
+        held.push({ release: () => resolve(), fail: () => reject(new Error("held request failed")) });
+      }),
+    );
+  }
+  let calls = 0;
+  mockApi.on("get", matcher, async (path: string) => {
+    const gate = gates[calls++];
+    if (gate) await gate;
+    return answer(path);
+  });
+  return held;
+}
+
+const referenceLoads = (count: number) => holdRequests("/cards?type=*", count, cardsOfTypes(CARDS));
+const listedPaths = () => mockApi.callsOf("get", "/cards?type=*").map((c) => c.path);
 
 /** Let a released request's continuation run to its end. */
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -557,7 +575,7 @@ describe("ImportDialog — report and import", () => {
   });
 
   it("shows the report of the last file picked, not of one still loading", async () => {
-    const release = holdFirstReferenceLoad();
+    const [{ release }] = referenceLoads(1);
     renderDialog();
     upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
     await waitFor(() => expect(mockApi.callsOf("get", "/cards?type=*")).toHaveLength(1));
@@ -575,7 +593,7 @@ describe("ImportDialog — report and import", () => {
   });
 
   it("drops a load that was still running when the dialog was cancelled", async () => {
-    const release = holdFirstReferenceLoad();
+    const [{ release }] = referenceLoads(1);
     const { user, onClose } = renderDialog();
     upload(workbook({ Application: [app()] }));
     await waitFor(() => expect(mockApi.callsOf("get", "/cards?type=*")).toHaveLength(1));
@@ -591,7 +609,7 @@ describe("ImportDialog — report and import", () => {
   });
 
   it("shows a busy indicator while the file loads", async () => {
-    const release = holdFirstReferenceLoad();
+    const [{ release }] = referenceLoads(1);
     renderDialog();
     upload(workbook({ Application: [app()] }));
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
@@ -608,6 +626,139 @@ describe("ImportDialog — report and import", () => {
     upload(workbook({ Application: [app()] }));
     expect(await screen.findByText(/Couldn't load the existing cards/)).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("shows no busy indicator before a file is picked", () => {
+    renderDialog();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
+  });
+
+  it("keeps a load cancelled before the next file from becoming current again", async () => {
+    const [a] = referenceLoads(1);
+    const { user } = renderDialog();
+    upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    upload(
+      workbook({ Application: [app({ name: "Beta" }), app({ name: "Gamma" })] }, undefined, "b.xlsx"),
+    );
+    expect(await screen.findByText("File: b.xlsx — 2 row(s)")).toBeInTheDocument();
+    a.release();
+    await settle();
+    expect(screen.getByText("File: b.xlsx — 2 row(s)")).toBeInTheDocument();
+    expect(screen.getByText("2 to create")).toBeInTheDocument();
+    expect(mockApi.callsOf("get", "/users")).toHaveLength(1);
+  });
+
+  it("stays busy while the last file loads, whatever an older load does", async () => {
+    const [a, b] = referenceLoads(2);
+    renderDialog();
+    upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    upload(workbook({ Application: [app({ name: "Beta" })] }, undefined, "b.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(2));
+    a.release();
+    await settle();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    b.release();
+    expect(await screen.findByText("File: b.xlsx — 1 row(s)")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("says nothing when an older file's reference load fails", async () => {
+    const [a, b] = referenceLoads(2);
+    renderDialog();
+    upload(workbook({ Application: [app({ name: "Alpha" })] }, undefined, "a.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    upload(workbook({ Application: [app({ name: "Beta" })] }, undefined, "b.xlsx"));
+    await waitFor(() => expect(listedPaths()).toHaveLength(2));
+    a.fail();
+    await settle();
+    // Still on the upload step (b.xlsx is loading), where an error would show.
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load the existing cards/)).not.toBeInTheDocument();
+    b.release();
+    expect(await screen.findByText("File: b.xlsx — 1 row(s)")).toBeInTheDocument();
+  });
+
+  it("drops a report whose lookups were still running when the dialog was cancelled", async () => {
+    const [users] = holdRequests("/users", 1, () => USERS);
+    const { user, rerender, onClose } = renderDialog();
+    upload(workbook({ Application: [app()] }));
+    await waitFor(() => expect(mockApi.callsOf("get", "/users")).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    users.release();
+    await settle();
+    const props = {
+      onClose,
+      onComplete: vi.fn(),
+      allTypes: CARD_TYPES,
+      relationTypes: RELATION_TYPES,
+      tagGroups: TAG_GROUPS,
+    };
+    rerender(wrapWithProviders(<ImportDialog open={false} {...props} />));
+    rerender(wrapWithProviders(<ImportDialog open {...props} />));
+    expect(screen.getByText("Drop an Excel file here or click to browse")).toBeInTheDocument();
+    expect(screen.queryByText(/File: cards\.xlsx/)).not.toBeInTheDocument();
+  });
+
+  it("shows no parse error for an unreadable file replaced at once by another", async () => {
+    const [good] = referenceLoads(1);
+    renderDialog();
+    const broken = new File([new Uint8Array([1, 2, 3])], "broken.xlsx");
+    Object.defineProperty(broken, "arrayBuffer", {
+      value: () => Promise.reject(new Error("unreadable")),
+    });
+    // Same tick: the second pick is current before the first one's read fails.
+    upload(broken);
+    upload(workbook({ Application: [app()] }));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    await settle();
+    // Still on the upload step (the good file is loading), where an error would show.
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to parse the file/)).not.toBeInTheDocument();
+    good.release();
+    expect(await screen.findByText(/File: cards\.xlsx/)).toBeInTheDocument();
+  });
+
+  it("shows no permission refusal for a file replaced at once by another", async () => {
+    const [good] = referenceLoads(1);
+    const member = userWith("inventory.view", "inventory.create");
+    member.type_permissions = { Provider: { "inventory.create": false } };
+    renderDialog({}, member);
+    // Same tick: the second pick is current before the first one is refused.
+    upload(workbook({ Provider: [{ name: "Globex" }] }, undefined, "refused.xlsx"));
+    upload(workbook({ Application: [app()] }));
+    await waitFor(() => expect(listedPaths()).toHaveLength(1));
+    await settle();
+    // Still on the upload step (the good file is loading), where a refusal would show.
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText(/not allowed to create cards/)).not.toBeInTheDocument();
+    good.release();
+    expect(await screen.findByText(/File: cards\.xlsx/)).toBeInTheDocument();
+    expect(screen.getByText("1 to create")).toBeInTheDocument();
+  });
+
+  it("lists the grid's type when any sheet falls back to it, not only when all do", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(
+      workbook({ Application: [app()], Sheet1: [{ type: "", name: "Globex" }] }),
+    );
+    expect(listedPaths()).toEqual(["/cards?type=Application%2CProvider&page_size=10000&page=1"]);
+  });
+
+  it("reads a capitalised Type column before deciding a sheet falls back", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(workbook({ Sheet1: [{ Type: "Application", name: "Billing Portal" }] }));
+    expect(listedPaths()).toEqual(["/cards?type=Application&page_size=10000&page=1"]);
+  });
+
+  it("lists the grid's type for a generic sheet with no type column at all", async () => {
+    renderDialog({ preSelectedType: "Provider" });
+    await uploadAndReport(workbook({ Sheet1: [{ name: "Globex" }] }));
+    expect(listedPaths()).toEqual(["/cards?type=Provider&page_size=10000&page=1"]);
   });
 
   it("flags a workbook exported in another format version", async () => {

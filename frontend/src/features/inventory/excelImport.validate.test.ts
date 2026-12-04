@@ -564,6 +564,42 @@ describe("validateImport — rows", () => {
         expect(r.skipped).toBe(2);
       });
 
+      it.each(["Id", "ID"])(
+        "finds the stored parent's file row under an %s header too",
+        (header) => {
+          const finance = cap("Finance");
+          const billing = cap("Billing", { parent_id: finance.id });
+          const invoices = cap("Invoices", { parent_id: billing.id });
+          const rootBilling = cap("Billing");
+          const r = run(
+            [
+              { [header]: billing.id, type: "BusinessCapability", name: "Billing" },
+              rowOf(invoices, { parent_path: "Billing" }),
+            ],
+            { existing: [finance, billing, invoices, rootBilling] },
+          );
+          expect(r.errors).toEqual([]);
+          expect(r.warnings).toEqual([]);
+          expect(r.updates).toEqual([]);
+          expect(r.skipped).toBe(2);
+        },
+      );
+
+      it("keeps the stored parent without an ambiguity warning when two active cards share its path", () => {
+        const ops = cap("Ops");
+        const opsTwin = cap("Ops");
+        const child = cap("Child", { parent_id: ops.id });
+        // A stale parent_id cell naming the twin: the path, read as the
+        // stored parent, wins over it.
+        const r = run([rowOf(child, { parent_path: "Ops", parent_id: opsTwin.id })], {
+          existing: [ops, opsTwin, child],
+        });
+        expect(r.errors).toEqual([]);
+        expect(r.warnings).toEqual([]);
+        expect(r.updates).toEqual([]);
+        expect(r.skipped).toBe(1);
+      });
+
       it("reads a hand-typed slash against an archived parent's name (#1278)", () => {
         const parent = cap("CI / CD", { status: "ARCHIVED" });
         const child = cap("Child", { status: "ARCHIVED", parent_id: parent.id });

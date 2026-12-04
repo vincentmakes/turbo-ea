@@ -114,11 +114,14 @@ export default function ImportDialog({
     }
   };
 
-  /** Parse and validate `file`; every state write is skipped once `isCurrent()` is false. */
+  /**
+   * Parse and validate `file`. Once `isCurrent()` is false the call stops after
+   * the reference load, and never writes the report or an error; the fetches
+   * in between may still run in a race, which costs a request, nothing else.
+   */
   const loadFile = async (file: File, isCurrent: () => boolean) => {
     try {
       const buffer = await file.arrayBuffer();
-      if (!isCurrent()) return;
       const parsed = parseWorkbookSheets(buffer, allTypes);
       const typeKeysInFile = new Set<string>();
       for (const sheet of parsed.sheets) {
@@ -148,9 +151,11 @@ export default function ImportDialog({
         (typeKey) => !hasTypePermission(user, "inventory.create", typeKey),
       );
       if (deniedTypes.length > 0) {
-        setParseError(
-          t("cards:import.noTypePermission", { types: deniedTypes.sort().join(", ") }),
-        );
+        if (isCurrent()) {
+          setParseError(
+            t("cards:import.noTypePermission", { types: deniedTypes.sort().join(", ") }),
+          );
+        }
         return;
       }
       // The cards the workbook is compared against come from the server,
@@ -184,7 +189,6 @@ export default function ImportDialog({
         } catch {
           existingRelations = [];
         }
-        if (!isCurrent()) return;
       }
       // Users + per-type stakeholder roles resolve `stakeholder:<role>`
       // columns. Fetch failures degrade to "no stakeholder sync" (unresolved
@@ -195,7 +199,6 @@ export default function ImportDialog({
       } catch {
         users = [];
       }
-      if (!isCurrent()) return;
       const stakeholderRolesByType: StakeholderRolesByType = {};
       await Promise.all(
         [...typeKeysInFile].map((key) =>
@@ -209,7 +212,6 @@ export default function ImportDialog({
             .catch(() => {}),
         ),
       );
-      if (!isCurrent()) return;
       const rpt = await validateMultiSheet(
         parsed,
         referenceCards,
