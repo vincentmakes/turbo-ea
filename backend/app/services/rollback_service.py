@@ -663,7 +663,13 @@ async def _apply_recreate_relation(db: AsyncSession, op: dict[str, Any]) -> dict
     source_id, target_id = _uuid(op.get("source_id")), _uuid(op.get("target_id"))
     type_key = op.get("type")
     snapshot = op.get(RELATION_SNAPSHOT_KEY)
-    if None in (rid, source_id, target_id) or not type_key or not isinstance(snapshot, dict):
+    if (
+        rid is None
+        or source_id is None
+        or target_id is None
+        or not type_key
+        or not isinstance(snapshot, dict)
+    ):
         return _skip(op, "missing_target")
     if (await db.execute(select(Relation.id).where(Relation.id == rid))).first() is not None:
         return _skip(op, "already_exists")
