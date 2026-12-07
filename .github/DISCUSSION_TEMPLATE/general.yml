@@ -1,0 +1,25 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Turbo EA is a solo side project and I answer here in my free time. I want to know who I am talking to, so a first post needs an introduction: see [Introduce yourself](https://github.com/vincentmakes/turbo-ea/blob/main/CONTRIBUTING.md#introduce-yourself).
+
+        A quick question belongs in [Q&A](https://github.com/vincentmakes/turbo-ea/discussions/new?category=q-a), a feature idea in [Ideas](https://github.com/vincentmakes/turbo-ea/discussions/new?category=ideas).
+
+  - type: textarea
+    id: about
+    attributes:
+      label: About you
+      description: |
+        First time here: your role, your organisation (or at least its industry, size and country) and how you use Turbo EA (evaluating, pilot, production). Two or three lines are enough.
+        Already introduced yourself in an earlier discussion, or filled in the [Turbo EA survey](https://tally.so/r/A7XvMW)? One line saying so is enough.
+      placeholder: e.g. "Enterprise architect at a 2,000-person logistics company in Germany. Turbo EA has been in production since March, about 40 users."
+    validations:
+      required: true
+
+  - type: textarea
+    id: topic
+    attributes:
+      label: What would you like to discuss?
+    validations:
+      required: true

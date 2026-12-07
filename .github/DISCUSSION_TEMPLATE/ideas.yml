@@ -1,0 +1,40 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Turbo EA is a solo side project, and a feature idea takes real time to read, answer and build. I want to know who I am doing that for, so ideas need an introduction: see [Introduce yourself](https://github.com/vincentmakes/turbo-ea/blob/main/CONTRIBUTING.md#introduce-yourself). An idea from an account I know nothing about waits until the introduction is there.
+
+  - type: textarea
+    id: about
+    attributes:
+      label: About you
+      description: |
+        First time here: your role, your organisation (or at least its industry, size and country) and how you use Turbo EA (evaluating, pilot, production). Two or three lines are enough.
+        Already introduced yourself in an earlier discussion, or filled in the [Turbo EA survey](https://tally.so/r/A7XvMW)? One line saying so is enough.
+      placeholder: e.g. "Enterprise architect at a 2,000-person logistics company in Germany. Turbo EA has been in production since March, about 40 users."
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today? Describe the pain, not the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Idea
+      description: What you would like to see. Bullet points are fine.
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Mockups, screenshots from similar tools, links to related issues or discussions.
+    validations:
+      required: false

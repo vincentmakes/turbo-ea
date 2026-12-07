@@ -2,10 +2,10 @@ blank_issues_enabled: false
 contact_links:
   - name: Idea or feature discussion
     url: https://github.com/vincentmakes/turbo-ea/discussions/new?category=ideas
-    about: Float a suggestion or get early feedback before anyone writes code. Per CONTRIBUTING.md, this is the right place for ideas before opening a feature issue.
+    about: Float a suggestion or get early feedback before anyone writes code. Per CONTRIBUTING.md, this is the right place for ideas before opening a feature issue, and the form asks you to introduce yourself.
   - name: Question or troubleshooting
     url: https://github.com/vincentmakes/turbo-ea/discussions/new?category=q-a
-    about: Ask the community a question about deploying, configuring, or using Turbo EA.
+    about: Ask the community a question about deploying, configuring, or using Turbo EA. A quick question needs no introduction; one that needs a long answer does (see CONTRIBUTING.md).
   - name: Security vulnerability
     url: https://github.com/vincentmakes/turbo-ea/security/advisories/new
     about: Report a security issue privately via GitHub Advisories. Do not open a public issue for vulnerabilities — see SECURITY.md.
