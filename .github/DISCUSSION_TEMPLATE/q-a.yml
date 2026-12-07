@@ -1,0 +1,34 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A quick question about installing, configuring or using Turbo EA needs no introduction.
+
+        A question that needs a long answer does: modelling advice for your organisation, a review of your setup, how to fit Turbo EA to your processes. For those, fill in **About you** below. See [Introduce yourself](https://github.com/vincentmakes/turbo-ea/blob/main/CONTRIBUTING.md#introduce-yourself).
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What you are trying to do, what you tried, and what happened. Paste error messages as text.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Turbo EA version
+      description: Shown in the user menu of the app, and returned by `GET /api/health`.
+      placeholder: e.g. 2.60.0
+    validations:
+      required: false
+
+  - type: textarea
+    id: about
+    attributes:
+      label: About you
+      description: |
+        Needed for anything beyond a quick question. Your role, your organisation (or at least its industry, size and country) and how you use Turbo EA (evaluating, pilot, production).
+        Already introduced yourself in an earlier discussion, or filled in the [Turbo EA survey](https://tally.so/r/A7XvMW)? One line saying so is enough.
+    validations:
+      required: false

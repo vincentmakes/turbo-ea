@@ -35,6 +35,38 @@ communication goes a long way.
 
 ---
 
+## Introduce Yourself
+
+The discussions are a place where people who run Turbo EA talk to each other and to me.
+They are not an anonymous help desk. A feature idea or a request for modelling advice
+can take me hours to read, answer and build, and I want to know who I am doing that for.
+It also makes the answer better: what suits a 200-person company evaluating the tool is
+often wrong for a bank that has run it for a year.
+
+**A quick question needs no introduction.** How to install, where a setting lives, what
+an error means: ask in Q&A.
+
+**Anything bigger does.** That covers every post in Ideas and General, and any question
+that needs a long answer (modelling advice for your organisation, a review of your
+setup, how to fit Turbo EA to your processes). Before or with your first such post, do
+one of these:
+
+- **Introduce yourself in the post.** The discussion form has an *About you* field. Give
+  your role, your organisation and how you use Turbo EA (evaluating, pilot, production).
+  Two or three lines are enough. If you cannot name your employer in public, its
+  industry, size and country will do.
+- **Fill in the [Turbo EA survey](https://tally.so/r/A7XvMW).** It takes a minute and
+  nothing you enter is published without your agreement. Then say in your post that you
+  filled it in.
+
+You do this once. On later posts, one line in *About you* ("introduced myself in #123",
+"filled in the survey") is enough.
+
+A request from an account I know nothing about gets a pointer to this section and waits
+until the introduction is there.
+
+---
+
 ## Licensing of Contributions
 
 From v1.67.0 onward, Turbo EA is licensed under the [Functional Source License 1.1
