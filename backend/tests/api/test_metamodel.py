@@ -3684,6 +3684,21 @@ class TestArchimateMapping:
                 headers=auth_headers(admin),
             )
             assert resp.status_code == 400, payload
+            if "archimate_inverse" in payload:
+                assert resp.json()["detail"] == "archimate_inverse must be a boolean"
+        inverse_create = await client.post(
+            "/api/v1/metamodel/relation-types",
+            json={
+                "key": "badInverse",
+                "label": "badInverse",
+                "source_type_key": "Organization",
+                "target_type_key": "Application",
+                "archimate_inverse": "yes",
+            },
+            headers=auth_headers(admin),
+        )
+        assert inverse_create.status_code == 400
+        assert inverse_create.json()["detail"] == "archimate_inverse must be a boolean"
         assert (
             "depends-on"
             in (

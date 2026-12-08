@@ -4536,6 +4536,31 @@ async def test_a_bundle_older_than_the_mapping_keeps_the_targets_subtype_element
     assert "archimate_element" not in subs["plain"]
 
 
+async def test_a_bundle_older_than_the_mapping_keeps_a_subtype_element_it_carries(db):
+    """Without the type-level column, a subtype that carries its own element
+    keeps the bundle's value: the stored one fills only a subtype without it."""
+    user = await create_user(db, email="amsubown@test.com", role="admin")
+    await _gadget_with_subtype_elements(db)
+    row = await _exported_gadget_row(db)
+    legacy_columns = tuple(c for c in exp.CARD_TYPE_COLUMNS if c != "archimate_element")
+    row = {k: v for k, v in row.items() if k != "archimate_element"} | {
+        "subtypes": [
+            {k: v for k, v in st.items() if k != "archimate_element"}
+            | ({"archimate_element": "system-software"} if st["key"] == "box" else {})
+            for st in row["subtypes"]
+        ]
+    }
+    raw = _make_bundle({schema.SHEET_CARD_TYPES: (legacy_columns, exp.CARD_TYPE_JSON, [row])})
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    ct = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+    await db.refresh(ct)
+    subs = {s["key"]: s for s in ct.subtypes}
+    assert subs["box"]["archimate_element"] == "system-software"
+    assert "archimate_element" not in subs["plain"]
+
+
 async def test_a_current_bundle_without_a_subtype_element_clears_it(db):
     """A bundle that carries the column is the authority: a subtype without the
     prop there inherits the type's element, so the stored one is dropped."""
