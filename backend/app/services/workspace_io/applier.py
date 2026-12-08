@@ -52,7 +52,12 @@ from app.models.role import Role
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
-from app.services import card_reference, card_type_categories, decision_links_legacy
+from app.services import (
+    archimate,
+    card_reference,
+    card_type_categories,
+    decision_links_legacy,
+)
 from app.services.card_resolver import CardResolver
 from app.services.email_backends.runtime import apply_email_settings_to_runtime
 from app.services.lifecycle import normalize_relation_lifecycle
@@ -731,6 +736,34 @@ async def _apply_card_types(db, bundle: WorkspaceBundle, sr: SectionResult, dry_
             sr.failed += 1
             continue
         current = existing.get(key)
+        # A bundle without the ``archimate_element`` column predates the
+        # ArchiMate mapping: it has nothing to say about a subtype's element
+        # either, so keep what the stored subtypes carry (matched by key)
+        # rather than letting the whole-list replace drop it.
+        if (
+            "archimate_element" not in data
+            and current is not None
+            and isinstance(data.get("subtypes"), list)
+        ):
+            stored_elements = {
+                st.get("key"): st.get("archimate_element")
+                for st in current.subtypes or []
+                if isinstance(st, dict) and st.get("archimate_element")
+            }
+            data["subtypes"] = [
+                {**st, "archimate_element": stored_elements[st.get("key")]}
+                if isinstance(st, dict)
+                and "archimate_element" not in st
+                and st.get("key") in stored_elements
+                else st
+                for st in data["subtypes"]
+            ]
+        # An element id outside the vocabulary (a hand-built sheet) would fail
+        # the flush on the String(60) column: leave the stored value alone.
+        element = data.get("archimate_element")
+        if element and element not in archimate.ARCHIMATE_ELEMENTS:
+            data.pop("archimate_element")
+            sr.errors.append(f"card type {key!r}: unknown ArchiMate element {element!r} ignored")
         # A type new here is guarded too, against nothing stored: the same
         # stamp rule as for a type this instance has (no forged stamps of an
         # extension installed here), and no transient read flags written.
@@ -847,10 +880,21 @@ async def _apply_relation_types(
         # about the switch: it must not write NULL into a NOT NULL column.
         if data.get("lifecycle_enabled") is None:
             data.pop("lifecycle_enabled", None)
+        # The same for the NOT NULL ``archimate_inverse`` switch.
+        if data.get("archimate_inverse") is None:
+            data.pop("archimate_inverse", None)
         key = data.get("key")
         if not key:
             sr.failed += 1
             continue
+        # A relationship id outside the vocabulary (a hand-built sheet) would
+        # fail the flush on the String(30) column: leave the stored value alone.
+        relationship = data.get("archimate_relationship")
+        if relationship and relationship not in archimate.ARCHIMATE_RELATIONSHIPS:
+            data.pop("archimate_relationship")
+            sr.errors.append(
+                f"relation type {key!r}: unknown ArchiMate relationship {relationship!r} ignored"
+            )
         current = existing.get(key)
         if current is None:
             rt = RelationType(**{k: v for k, v in data.items()})

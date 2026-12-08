@@ -3411,3 +3411,357 @@ class TestRelationTypeLifecycleSwitch:
         )
         assert resp.status_code == 201, resp.text
         assert resp.json()["lifecycle"] == {"active": "2027-01-01"}
+
+
+# ---------------------------------------------------------------------------
+# ArchiMate mapping — card types, subtypes, relation types
+# ---------------------------------------------------------------------------
+
+
+class TestArchimateMapping:
+    """A card type, each subtype and each relation type may name the ArchiMate
+    element / relationship it is drawn as; an unknown id is refused, ``null``
+    clears, the serializers return the fields and the audit row records them."""
+
+    async def _types(self, db):
+        await create_card_type(db, key="Organization", label="Organization")
+        await create_card_type(db, key="Application", label="Application")
+
+    async def test_create_type_with_mapping_at_type_and_subtype_level(
+        self, client, db, metamodel_env
+    ):
+        resp = await client.post(
+            "/api/v1/metamodel/types",
+            json={
+                "key": "Gadget",
+                "label": "Gadget",
+                "archimate_element": "node",
+                "subtypes": [
+                    {"key": "box", "label": "Box", "archimate_element": "device"},
+                    {"key": "plain", "label": "Plain"},
+                ],
+            },
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 201, resp.text
+        body = resp.json()
+        assert body["archimate_element"] == "node"
+        by_key = {s["key"]: s for s in body["subtypes"]}
+        assert by_key["box"]["archimate_element"] == "device"
+        assert "archimate_element" not in by_key["plain"]
+        fetched = await client.get(
+            "/api/v1/metamodel/types/Gadget", headers=auth_headers(metamodel_env["admin"])
+        )
+        assert fetched.json()["archimate_element"] == "node"
+
+    async def test_a_new_type_without_a_mapping_is_unmapped(self, client, db, metamodel_env):
+        resp = await client.post(
+            "/api/v1/metamodel/types",
+            json={"key": "Gizmo", "label": "Gizmo"},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 201
+        assert resp.json()["archimate_element"] is None
+
+    async def test_patch_sets_and_null_clears(self, client, db, metamodel_env):
+        await create_card_type(db, key="Gadget", label="Gadget")
+        admin = metamodel_env["admin"]
+        on = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={"archimate_element": "application-component"},
+            headers=auth_headers(admin),
+        )
+        assert on.status_code == 200, on.text
+        assert on.json()["archimate_element"] == "application-component"
+        stored = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+        await db.refresh(stored)
+        assert stored.archimate_element == "application-component"
+
+        off = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={"archimate_element": None},
+            headers=auth_headers(admin),
+        )
+        assert off.status_code == 200
+        assert off.json()["archimate_element"] is None
+        await db.refresh(stored)
+        assert stored.archimate_element is None
+
+    async def test_unknown_element_at_type_level_is_400(self, client, db, metamodel_env):
+        await create_card_type(db, key="Gadget", label="Gadget", archimate_element="node")
+        resp = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={"archimate_element": "application-thing"},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 400
+        assert "application-thing" in resp.json()["detail"]
+        assert "archimate_element" in resp.json()["detail"]
+        create = await client.post(
+            "/api/v1/metamodel/types",
+            json={"key": "Bad", "label": "Bad", "archimate_element": 42},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert create.status_code == 400
+        stored = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+        assert stored.archimate_element == "node"
+
+    async def test_an_archimate_3_only_element_is_refused(self, client, db, metamodel_env):
+        await create_card_type(db, key="Gadget", label="Gadget")
+        resp = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={"archimate_element": "business-interaction"},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 400
+
+    async def test_unknown_element_inside_a_subtype_is_400(self, client, db, metamodel_env):
+        await create_card_type(
+            db, key="Gadget", label="Gadget", subtypes=[{"key": "box", "label": "Box"}]
+        )
+        resp = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={"subtypes": [{"key": "box", "label": "Box", "archimate_element": "widget"}]},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 400
+        assert "'box'" in resp.json()["detail"]
+        assert "widget" in resp.json()["detail"]
+        create = await client.post(
+            "/api/v1/metamodel/types",
+            json={
+                "key": "Bad",
+                "label": "Bad",
+                "subtypes": [{"key": "x", "label": "X", "archimate_element": "nope"}],
+            },
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert create.status_code == 400
+
+    async def test_a_stored_unknown_value_does_not_block_an_unrelated_edit(
+        self, client, db, metamodel_env
+    ):
+        await create_card_type(
+            db,
+            key="Gadget",
+            label="Gadget",
+            archimate_element="legacy-thing",
+            subtypes=[{"key": "box", "label": "Box", "archimate_element": "old-thing"}],
+        )
+        resp = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={
+                "label": "Gadget 2",
+                "archimate_element": "legacy-thing",
+                "subtypes": [{"key": "box", "label": "Box", "archimate_element": "old-thing"}],
+            },
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["label"] == "Gadget 2"
+
+    async def test_a_viewer_cannot_set_a_mapping(self, client, db, metamodel_env):
+        await create_card_type(db, key="Gadget", label="Gadget")
+        resp = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={"archimate_element": "node"},
+            headers=auth_headers(metamodel_env["viewer"]),
+        )
+        assert resp.status_code == 403
+        rel = await client.post(
+            "/api/v1/metamodel/relation-types",
+            json={
+                "key": "x",
+                "label": "x",
+                "source_type_key": "Gadget",
+                "target_type_key": "Gadget",
+                "archimate_relationship": "serving",
+            },
+            headers=auth_headers(metamodel_env["viewer"]),
+        )
+        assert rel.status_code == 403
+        stored = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+        assert stored.archimate_element is None
+
+    async def test_type_and_subtype_changes_are_audited(self, client, db, metamodel_env):
+        await create_card_type(
+            db,
+            key="Gadget",
+            label="Gadget",
+            archimate_element="node",
+            subtypes=[{"key": "box", "label": "Box"}],
+        )
+        resp = await client.patch(
+            "/api/v1/metamodel/types/Gadget",
+            json={
+                "archimate_element": "device",
+                "subtypes": [{"key": "box", "label": "Box", "archimate_element": "artifact"}],
+            },
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 200, resp.text
+        [row] = await _audit_rows(db, "admin.metamodel.type.updated")
+        assert row.details["changes"] == {"archimate_element": {"old": "node", "new": "device"}}
+        assert row.details["items"] == [
+            {
+                "kind": "subtype.changed",
+                "label": "Box",
+                "property": "archimate_element",
+                "old": None,
+                "new": "artifact",
+            }
+        ]
+
+    async def test_relation_type_create_patch_clear_and_serialize(self, client, db, metamodel_env):
+        await self._types(db)
+        admin = metamodel_env["admin"]
+        created = await client.post(
+            "/api/v1/metamodel/relation-types",
+            json={
+                "key": "orgUsesApp",
+                "label": "uses",
+                "source_type_key": "Organization",
+                "target_type_key": "Application",
+                "archimate_relationship": "serving",
+                "archimate_inverse": True,
+            },
+            headers=auth_headers(admin),
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["archimate_relationship"] == "serving"
+        assert created.json()["archimate_inverse"] is True
+
+        plain = await client.post(
+            "/api/v1/metamodel/relation-types",
+            json={
+                "key": "orgRunsApp",
+                "label": "runs",
+                "source_type_key": "Organization",
+                "target_type_key": "Application",
+            },
+            headers=auth_headers(admin),
+        )
+        assert plain.json()["archimate_relationship"] is None
+        assert plain.json()["archimate_inverse"] is False
+
+        patched = await client.patch(
+            "/api/v1/metamodel/relation-types/orgUsesApp",
+            json={"archimate_relationship": "assignment", "archimate_inverse": False},
+            headers=auth_headers(admin),
+        )
+        assert patched.status_code == 200
+        assert patched.json()["archimate_relationship"] == "assignment"
+        assert patched.json()["archimate_inverse"] is False
+
+        cleared = await client.patch(
+            "/api/v1/metamodel/relation-types/orgUsesApp",
+            json={"archimate_relationship": None},
+            headers=auth_headers(admin),
+        )
+        assert cleared.status_code == 200
+        listing = await client.get("/api/v1/metamodel/relation-types", headers=auth_headers(admin))
+        by_key = {r["key"]: r["archimate_relationship"] for r in listing.json()}
+        assert by_key == {"orgUsesApp": None, "orgRunsApp": None}
+
+    async def test_unknown_relationship_is_400(self, client, db, metamodel_env):
+        await self._types(db)
+        await create_relation_type(
+            db,
+            key="orgUsesApp",
+            source_type_key="Organization",
+            target_type_key="Application",
+            archimate_relationship="serving",
+        )
+        admin = metamodel_env["admin"]
+        for payload in (
+            {"archimate_relationship": "influences"},
+            {"archimate_relationship": "depends-on"},
+            {"archimate_inverse": "yes"},
+        ):
+            resp = await client.patch(
+                "/api/v1/metamodel/relation-types/orgUsesApp",
+                json=payload,
+                headers=auth_headers(admin),
+            )
+            assert resp.status_code == 400, payload
+        assert (
+            "depends-on"
+            in (
+                await client.patch(
+                    "/api/v1/metamodel/relation-types/orgUsesApp",
+                    json={"archimate_relationship": "depends-on"},
+                    headers=auth_headers(admin),
+                )
+            ).json()["detail"]
+        )
+        create = await client.post(
+            "/api/v1/metamodel/relation-types",
+            json={
+                "key": "bad",
+                "label": "bad",
+                "source_type_key": "Organization",
+                "target_type_key": "Application",
+                "archimate_relationship": "Serving",
+            },
+            headers=auth_headers(admin),
+        )
+        assert create.status_code == 400
+        fetched = await client.get(
+            "/api/v1/metamodel/relation-types/orgUsesApp", headers=auth_headers(admin)
+        )
+        assert fetched.json()["archimate_relationship"] == "serving"
+
+    async def test_relation_type_mapping_change_is_audited(self, client, db, metamodel_env):
+        await self._types(db)
+        await create_relation_type(
+            db,
+            key="orgUsesApp",
+            label="uses",
+            source_type_key="Organization",
+            target_type_key="Application",
+        )
+        resp = await client.patch(
+            "/api/v1/metamodel/relation-types/orgUsesApp",
+            json={"archimate_relationship": "serving", "archimate_inverse": True},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 200
+        [row] = await _audit_rows(db, "admin.metamodel.relation_type.updated")
+        assert row.details == {
+            "changes": {
+                "archimate_relationship": {"old": None, "new": "serving"},
+                "archimate_inverse": {"old": False, "new": True},
+            }
+        }
+
+    async def test_an_auto_provisioned_lineage_type_is_mapped(self, client, db, metamodel_env):
+        from app.models.relation_type import RelationType
+
+        resp = await client.post(
+            "/api/v1/metamodel/types",
+            json={"key": "Gadget", "label": "Gadget", "has_successors": True},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 201
+        rt = (
+            await db.execute(select(RelationType).where(RelationType.key == "relGadgetSuccessor"))
+        ).scalar_one()
+        assert (rt.archimate_relationship, rt.archimate_inverse) == ("triggering", True)
+
+    async def test_every_vocabulary_relationship_is_accepted(self, client, db, metamodel_env):
+        from app.services.archimate import ARCHIMATE_RELATIONSHIPS
+
+        await self._types(db)
+        await create_relation_type(
+            db, key="orgUsesApp", source_type_key="Organization", target_type_key="Application"
+        )
+        assert {"association-directed", "influence"} <= ARCHIMATE_RELATIONSHIPS
+        assert len(ARCHIMATE_RELATIONSHIPS) == 12
+        for relationship in sorted(ARCHIMATE_RELATIONSHIPS):
+            resp = await client.patch(
+                "/api/v1/metamodel/relation-types/orgUsesApp",
+                json={"archimate_relationship": relationship},
+                headers=auth_headers(metamodel_env["admin"]),
+            )
+            assert resp.status_code == 200, (relationship, resp.text)
+            assert resp.json()["archimate_relationship"] == relationship

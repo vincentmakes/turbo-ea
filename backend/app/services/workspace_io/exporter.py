@@ -60,6 +60,7 @@ CARD_TYPE_COLUMNS = (
     "has_hierarchy",
     "has_successors",
     "allow_card_logo",
+    "archimate_element",
     "subtypes",
     "hierarchy_labels",
     "fields_schema",
@@ -103,6 +104,8 @@ RELATION_TYPE_COLUMNS = (
     "target_visible",
     "target_mandatory",
     "lifecycle_enabled",
+    "archimate_relationship",
+    "archimate_inverse",
 )
 RELATION_TYPE_JSON = frozenset({"attributes_schema", "translations"})
 
