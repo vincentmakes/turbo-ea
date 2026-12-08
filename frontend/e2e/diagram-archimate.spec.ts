@@ -20,11 +20,11 @@
 import path from "node:path";
 
 import type { Frame, Page } from "@playwright/test";
-// Vite's own bundler (pinned in package.json `overrides`). The card-cell
-// builder cannot be imported into Node directly — `lib/color.ts` reaches a MUI
-// directory import Node's ESM loader refuses — so the spec bundles the real
-// builder and runs it in the browser, never a copy of its output.
-import { buildSync } from "esbuild";
+// The card-cell builder cannot be imported into Node directly — `lib/color.ts`
+// reaches a MUI directory import Node's ESM loader refuses — so the spec bundles
+// the real builder with Vite's build API and runs it in the browser, never a
+// copy of its output.
+import { build, type Rollup } from "vite";
 
 import { BASE_URL, E2E_DIR, STORAGE_STATE, drawio, expect, gotoApp, readCanvas, test, waitForDrawio } from "./fixtures";
 import { t } from "./i18n";
@@ -66,15 +66,25 @@ window.__e2eArchimateStyles = ARCHIMATE_ELEMENT_IDS.map((id) => {
 
 async function elementStyles(page: Page): Promise<ElementStyle[]> {
   const root = path.join(E2E_DIR, "..");
-  const out = buildSync({
-    stdin: { contents: STYLE_PROBE, resolveDir: root, loader: "ts" },
-    bundle: true,
-    format: "iife",
-    write: false,
-    alias: { "@": path.join(root, "src") },
+  const probeId = "\0e2e-style-probe.js";
+  const out = (await build({
+    root,
+    configFile: false,
     logLevel: "silent",
-  });
-  await page.addScriptTag({ content: out.outputFiles[0].text });
+    resolve: { alias: { "@": path.join(root, "src") } },
+    // MUI reads process.env.NODE_ENV, which nothing defines in a page; "development"
+    // is what esbuild's unminified browser bundling defined here before.
+    define: { "process.env.NODE_ENV": JSON.stringify("development") },
+    plugins: [{ name: "e2e-style-probe", resolveId: (id) => (id === probeId ? id : null), load: (id) => (id === probeId ? STYLE_PROBE : null) }],
+    build: {
+      write: false,
+      minify: false,
+      copyPublicDir: false,
+      rollupOptions: { input: probeId, output: { format: "iife", name: "e2eStyleProbe" } },
+    },
+  })) as Rollup.RollupOutput;
+  const chunk = out.output.find((o): o is Rollup.OutputChunk => o.type === "chunk" && o.isEntry);
+  await page.addScriptTag({ content: chunk!.code });
   const styles = await page.evaluate(() => (window as unknown as { __e2eArchimateStyles: ElementStyle[] }).__e2eArchimateStyles);
   expect(styles.length, "every element in lib/archimate.ts").toBeGreaterThan(50);
   return styles;
