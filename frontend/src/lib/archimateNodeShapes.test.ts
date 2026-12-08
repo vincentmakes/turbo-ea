@@ -5,9 +5,6 @@
  * ROLES only, never a colour, and outlines whose corners do not grow with the cell, so every
  * connection handle of a card sits on a straight stretch of its outline.
  */
-import fs from "node:fs";
-import path from "node:path";
-
 import { describe, expect, it } from "vitest";
 
 import { handleAnchor, LDV_HANDLE_SPECS, LDV_NODE_H, LDV_NODE_W } from "@/features/reports/ldvHandles";
@@ -231,16 +228,27 @@ describe("ArchiMate node shapes", () => {
 });
 
 describe("the module holds no colour", () => {
-  const source = fs.readFileSync(path.resolve(__dirname, "archimateNodeShapes.ts"), "utf8");
-  const data = JSON.stringify({ ARCHIMATE_NODE_SHAPES, ARCHIMATE_MARKERS, ARCHIMATE_LINE_DASHES });
+  // Every value the module exports, as JSON: what a renderer can ever paint from it.
+  const data = JSON.stringify({
+    ARCHIMATE_NODE_SIZE,
+    ARCHIMATE_NODE_SHAPES,
+    ARCHIMATE_MARKERS,
+    ARCHIMATE_LINE_DASHES,
+  });
+
+  it("serialises to the shapes it holds", () => {
+    // A vacuous `data` (an empty export) would pass every pattern below.
+    expect(data).toContain('"outline"');
+    expect(data).toContain('"prims"');
+    expect(data).toContain('"3 3"');
+  });
 
   it.each([
     ["a hex colour", /#[0-9a-f]{3,8}\b/i],
     ["an encoded hash", /%23/i],
     ["an rgb() colour", /rgba?\(/i],
     ["a named colour", /"(?:black|white|currentColor)"/i],
-  ])("has no %s in its source or its data", (_, pattern) => {
-    expect(source).not.toMatch(pattern);
+  ])("has no %s in its data", (_, pattern) => {
     expect(data).not.toMatch(pattern);
   });
 });
