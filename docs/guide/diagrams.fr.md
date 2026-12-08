@@ -157,7 +157,7 @@ Le bouton Sync de la barre d'outils affiche une pastille pulsée « N non synchr
 
 Un diagramme peut être dessiné dans la notation **standard** de Turbo EA — les fiches colorées avec icônes et les flèches grises décrites plus haut — ou en **notation ArchiMate**, où les fiches sont dessinées comme des formes ArchiMate 4 et les relations comme des lignes de relation ArchiMate. La notation appartient à chaque diagramme : une équipe peut donc garder les deux types côte à côte.
 
-**La choisir.** La boîte de dialogue **Nouveau diagramme** comporte une liste **Notation** (**Standard** ou **ArchiMate®**). Un nouveau diagramme démarre en notation standard, sauf si vous choisissez **ArchiMate®**, et ce choix est enregistré avec le diagramme.
+**La choisir.** La boîte de dialogue **Nouveau diagramme** comporte une liste **Notation** (**Standard** ou **ArchiMate®**). Un nouveau diagramme démarre en notation standard, sauf si vous choisissez **ArchiMate®**, et ce choix est enregistré avec le diagramme. La [Layered Dependency View](reports.md#archimate-notation) peut aussi être affichée à l'écran en notation ArchiMate, depuis son menu **Options d'affichage**.
 
 **Ce que dessine un diagramme en notation ArchiMate :**
 

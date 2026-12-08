@@ -286,7 +286,7 @@ ID 在全局范围内**唯一、只读，且永不重复使用或更改**。编�
 
 ## ArchiMate® 映射 {: #archimate-mapping }
 
-Turbo EA 可以用 [ArchiMate 符号体系](../guide/diagrams.md#archimate-notation)绘制图表。卡片或关系在其中如何绘制，取决于您在元模型中维护的**映射**：每个卡片类型（以及您需要时的每个子类型）指明自己被绘制为哪个 ArchiMate 4 元素，每个关系类型指明自己被绘制为哪种 ArchiMate 关系。内置类型已预先映射；每个值都可以修改或清除，自定义类型也可以用同样方式映射。未映射的类型在 ArchiMate 图表中仍保留 Turbo EA 的标准形状或箭头。
+Turbo EA 可以用 [ArchiMate 符号体系](../guide/diagrams.md#archimate-notation)绘制图表，依赖关系视图也可以在屏幕上以 [ArchiMate 符号体系](../guide/reports.md#archimate-notation)显示。卡片或关系在其中如何绘制，取决于您在元模型中维护的**映射**：每个卡片类型（以及您需要时的每个子类型）指明自己被绘制为哪个 ArchiMate 4 元素，每个关系类型指明自己被绘制为哪种 ArchiMate 关系。内置类型已预先映射；每个值都可以修改或清除，自定义类型也可以用同样方式映射。未映射的类型在 ArchiMate 图表中仍保留 Turbo EA 的标准形状或箭头。
 
 ### 卡片类型和子类型
 

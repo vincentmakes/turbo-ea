@@ -286,7 +286,7 @@ Les champs calculés utilisent des formules définies par l'administrateur pour 
 
 ## Association ArchiMate® {: #archimate-mapping }
 
-Turbo EA peut dessiner des diagrammes en [notation ArchiMate](../guide/diagrams.md#archimate-notation). Ce qui détermine la façon dont une fiche ou une relation y est dessinée, c'est l'**association** que vous tenez à jour dans le métamodèle : chaque type de fiche (et, si vous le souhaitez, chaque sous-type) désigne l'élément ArchiMate 4 sous lequel il est dessiné, et chaque type de relation désigne la relation ArchiMate sous laquelle il est dessiné. Les types intégrés sont livrés associés ; chaque valeur peut être modifiée ou effacée, et les types personnalisés s'associent de la même manière. Un type laissé sans association conserve la forme ou la flèche standard de Turbo EA dans un diagramme ArchiMate.
+Turbo EA peut dessiner des diagrammes en [notation ArchiMate](../guide/diagrams.md#archimate-notation), et la vue des dépendances peut être affichée à l'écran en [notation ArchiMate](../guide/reports.md#archimate-notation). Ce qui détermine la façon dont une fiche ou une relation y est dessinée, c'est l'**association** que vous tenez à jour dans le métamodèle : chaque type de fiche (et, si vous le souhaitez, chaque sous-type) désigne l'élément ArchiMate 4 sous lequel il est dessiné, et chaque type de relation désigne la relation ArchiMate sous laquelle il est dessiné. Les types intégrés sont livrés associés ; chaque valeur peut être modifiée ou effacée, et les types personnalisés s'associent de la même manière. Un type laissé sans association conserve la forme ou la flèche standard de Turbo EA dans un diagramme ArchiMate.
 
 ### Types de fiche et sous-types
 

@@ -286,7 +286,7 @@ I campi calcolati utilizzano formule definite dall'amministratore per calcolare 
 
 ## Mappatura ArchiMate® {: #archimate-mapping }
 
-Turbo EA può disegnare i diagrammi in [notazione ArchiMate](../guide/diagrams.md#archimate-notation). Ciò che decide come una card o una relazione vi viene disegnata è la **mappatura** che mantenete nel metamodello: ogni tipo di card (e, se volete, ogni sottotipo) indica l'elemento ArchiMate 4 con cui viene disegnato, e ogni tipo di relazione indica la relazione ArchiMate con cui viene disegnato. I tipi integrati sono già mappati; ogni valore può essere modificato o cancellato, e i tipi personalizzati si mappano allo stesso modo. Un tipo lasciato senza mappatura mantiene la forma o la freccia standard di Turbo EA in un diagramma ArchiMate.
+Turbo EA può disegnare i diagrammi in [notazione ArchiMate](../guide/diagrams.md#archimate-notation), e la vista delle dipendenze può essere mostrata sullo schermo in [notazione ArchiMate](../guide/reports.md#archimate-notation). Ciò che decide come una card o una relazione vi viene disegnata è la **mappatura** che mantenete nel metamodello: ogni tipo di card (e, se volete, ogni sottotipo) indica l'elemento ArchiMate 4 con cui viene disegnato, e ogni tipo di relazione indica la relazione ArchiMate con cui viene disegnato. I tipi integrati sono già mappati; ogni valore può essere modificato o cancellato, e i tipi personalizzati si mappano allo stesso modo. Un tipo lasciato senza mappatura mantiene la forma o la freccia standard di Turbo EA in un diagramma ArchiMate.
 
 ### Tipi di card e sottotipi
 

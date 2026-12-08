@@ -822,6 +822,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "13d_dependencies_archimate",
+      de: "13d_abhaengigkeiten_archimate",
+      fr: "13d_dependances_archimate",
+      es: "13d_dependencias_archimate",
+      it: "13d_dipendenze_archimate",
+      pt: "13d_dependencias_archimate",
+      zh: "13d_dependencies_archimate",
+      ru: "13d_zavisimosti_archimate",
     },
   },
 

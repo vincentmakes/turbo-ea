@@ -157,7 +157,7 @@ O botão Sync da barra mostra uma pílula pulsante «N por sincronizar» sempre 
 
 Um diagrama pode ser desenhado na notação **padrão** do Turbo EA — os cards coloridos com ícones e as setas cinzentas descritos acima — ou em **notação ArchiMate**, em que os cards são desenhados como formas ArchiMate 4 e as relações como linhas de relação ArchiMate. A notação pertence a cada diagrama, pelo que uma equipa pode manter os dois tipos lado a lado.
 
-**Escolhê-la.** A caixa de diálogo **Novo diagrama** tem uma lista **Notação** (**Padrão** ou **ArchiMate®**). Um novo diagrama começa na notação padrão, a menos que escolha **ArchiMate®**, e a escolha é guardada com o diagrama.
+**Escolhê-la.** A caixa de diálogo **Novo diagrama** tem uma lista **Notação** (**Padrão** ou **ArchiMate®**). Um novo diagrama começa na notação padrão, a menos que escolha **ArchiMate®**, e a escolha é guardada com o diagrama. A [Layered Dependency View](reports.md#archimate-notation) também pode ser mostrada no ecrã em notação ArchiMate, a partir do seu menu **Opções de visualização**.
 
 **O que desenha um diagrama em notação ArchiMate:**
 

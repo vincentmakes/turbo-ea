@@ -286,7 +286,7 @@ Campos calculados usam fórmulas definidas pelo administrador para computar auto
 
 ## Mapeamento ArchiMate® {: #archimate-mapping }
 
-O Turbo EA pode desenhar diagramas em [notação ArchiMate](../guide/diagrams.md#archimate-notation). O que decide como um card ou uma relação é aí desenhado é o **mapeamento** que mantém no metamodelo: cada tipo de card (e, se quiser, cada subtipo) indica o elemento ArchiMate 4 como o qual é desenhado, e cada tipo de relação indica a relação ArchiMate como a qual é desenhado. Os tipos integrados vêm mapeados; qualquer valor pode ser alterado ou limpo, e os tipos personalizados mapeiam-se da mesma forma. Um tipo deixado sem mapeamento mantém a forma ou a seta padrão do Turbo EA num diagrama ArchiMate.
+O Turbo EA pode desenhar diagramas em [notação ArchiMate](../guide/diagrams.md#archimate-notation), e a vista de dependências pode ser mostrada no ecrã em [notação ArchiMate](../guide/reports.md#archimate-notation). O que decide como um card ou uma relação é aí desenhado é o **mapeamento** que mantém no metamodelo: cada tipo de card (e, se quiser, cada subtipo) indica o elemento ArchiMate 4 como o qual é desenhado, e cada tipo de relação indica a relação ArchiMate como a qual é desenhado. Os tipos integrados vêm mapeados; qualquer valor pode ser alterado ou limpo, e os tipos personalizados mapeiam-se da mesma forma. Um tipo deixado sem mapeamento mantém a forma ou a seta padrão do Turbo EA num diagrama ArchiMate.
 
 ### Tipos de card e subtipos
 
