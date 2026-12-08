@@ -862,6 +862,102 @@ describe("LayeredDependencyView ArchiMate notation", () => {
   });
 });
 
+describe("LayeredDependencyView ArchiMate notation — lines", () => {
+  // "supports" (relAppToBC) is realization, inverse; "uses" (relAppToITC) is unmapped.
+  const MAPPED_RELS = RELATION_TYPES.map((rt) =>
+    rt.key === "relAppToBC"
+      ? { ...rt, archimate_relationship: "realization", archimate_inverse: true }
+      : rt,
+  );
+  type Live = { nodes: Node[]; props?: ComponentProps<typeof rf.ReactFlow> };
+  const live = () => (rf as unknown as { __live: Live }).__live;
+  /** The edges handed to React Flow, by relation type, minus the per-render callbacks. */
+  const edgesNow = () =>
+    Object.fromEntries(
+      (live().props!.edges ?? []).map((e) => {
+        const { onHover: _h, onLeave: _l, ...data } = e.data as Record<string, unknown>;
+        void _h;
+        void _l;
+        return [data.relType as string, { ...e, data }];
+      }),
+    );
+  const createDiagramBody = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: T.createDiagram }));
+    fireEvent.click(screen.getByRole("menuitem", { name: ARCHIMATE_ITEM }));
+    const field = screen.getByLabelText(T.diagramName) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: name } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(mockApi.callsOf("post", "/diagrams")).toHaveLength(1));
+    return mockApi.callsOf("post", "/diagrams")[0].body;
+  };
+
+  beforeEach(() => {
+    withMetamodel(CARD_TYPES, MAPPED_RELS);
+  });
+
+  it("draws a mapped line as its relationship and leaves an unmapped one as it was", () => {
+    const { unmount } = renderView();
+    const standard = edgesNow();
+    expect(standard.relAppToBC.markerEnd).toBeDefined();
+    expect(standard.relAppToBC.data.archimate).toBeUndefined();
+    expect(standard.relAppToBC.data.relLabel).toBe("supports");
+    unmount();
+
+    setLdvSettings({ notation: "archimate" });
+    renderView();
+    const archimate = edgesNow();
+    expect(archimate.relAppToBC.data.archimate).toEqual({
+      atStart: { arrow: "block", fill: false },
+      atEnd: null,
+      line: { dashed: true },
+      verb: "supports",
+    });
+    expect(archimate.relAppToBC.data.relLabel).toBe("");
+    expect("markerEnd" in archimate.relAppToBC).toBe(false);
+    expect("markerStart" in archimate.relAppToBC).toBe(false);
+    // Everything else about the mapped line is as it was.
+    const { markerEnd: _m, ...rest } = standard.relAppToBC;
+    void _m;
+    const { archimate: _a, ...dataLeft } = archimate.relAppToBC.data;
+    void _a;
+    expect({ ...archimate.relAppToBC, data: { ...dataLeft, relLabel: "supports" } }).toStrictEqual(
+      rest,
+    );
+    // The unmapped line, arrowhead and verb included, is exactly the standard one.
+    expect(archimate.relAppToITC).toStrictEqual(standard.relAppToITC);
+  });
+
+  it("switching the notation live decorates and restores the lines", async () => {
+    renderView();
+    const standard = edgesNow();
+    fireEvent.click(screen.getByRole("button", { name: T.viewOptions }));
+    fireEvent.click(screen.getByRole("button", { name: T.archimateNotation }));
+    await waitFor(() => expect(edgesNow().relAppToBC.data.archimate).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: T.standardNotation }));
+    await waitFor(() => expect(edgesNow().relAppToBC.data.archimate).toBeUndefined());
+    expect(edgesNow()).toStrictEqual(standard);
+  });
+
+  it("posts the same Create-diagram body whichever notation is on screen", async () => {
+    mockApi.on("post", "/diagrams", { id: "diag-n" });
+    const { unmount } = renderView({ canCreateDiagram: true });
+    const fromStandard = await createDiagramBody("Same");
+    unmount();
+    mockApi.reset();
+    mockApi.on("post", "/diagrams", { id: "diag-n" });
+
+    setLdvSettings({ notation: "archimate" });
+    renderView({ canCreateDiagram: true });
+    expect(edgesNow().relAppToBC.data.archimate).toBeDefined();
+    const fromArchimate = await createDiagramBody("Same");
+    expect(fromArchimate).toStrictEqual(fromStandard);
+    // And the export still drew the mapped line as its relationship.
+    expect((fromArchimate as { data: { xml: string } }).data.xml).toContain(
+      "turboArchimate=realization",
+    );
+  });
+});
+
 describe("LayeredDependencyView canvas colours", () => {
   const DIVIDER = createTheme().palette.divider;
 

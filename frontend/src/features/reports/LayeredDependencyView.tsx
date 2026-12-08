@@ -54,6 +54,8 @@ import LdvCluster from "./LdvCluster";
 import LdvGroup from "./LdvGroup";
 import LdvLineStyleSelect from "./LdvLineStyleSelect";
 import LdvNotationSelect from "./LdvNotationSelect";
+import LdvArchimateMarkers from "./LdvArchimateMarkers";
+import { decorateArchimateEdges, ldvEdgeTitle } from "./ldvArchimateEdges";
 import {
   ReactFlow,
   Background,
@@ -127,6 +129,7 @@ import {
   effectiveCenterY,
   effectiveOffset,
   liveWaypointPolyline,
+  markerPlacement,
   longestSegmentMidpoint,
 } from "./ldvEdgeGeometry";
 import LinkChangeIcon from "./LinkChangeIcon";
@@ -892,6 +895,20 @@ const LdvEdgeComponent = memo(
       );
     }, [path, labelT, label, countText, obstacleBounds, labelW, labelH]);
 
+    // A line drawn as an ArchiMate relationship (ldvArchimateEdges.ts): its
+    // own markers and dash; the verb it no longer shows is in the title.
+    const archimate = edgeData?.archimate;
+    const title = ldvEdgeTitle(edgeData);
+    const strokeWidth = edgeStrokeWidth(mergedCount, active);
+    const stroke = isConnector
+      ? ldvEdgeStroke("solid", { active, severed, relationState })
+      : ldvEdgeStroke(edgeData?.lineStyle, {
+          active,
+          severed,
+          relationState,
+          archimateLine: archimate?.line,
+        });
+
     const finalLx = labelPos?.x ?? lx;
     const finalLy = labelPos?.y ?? ly;
 
@@ -915,7 +932,7 @@ const LdvEdgeComponent = memo(
           onMouseEnter={edgeData?.onHover}
           onMouseLeave={edgeData?.onLeave}
         >
-          {edgeData?.description && <title>{edgeData.description}</title>}
+          {title && <title>{title}</title>}
         </path>
         <BaseEdge
           id={id}
@@ -924,13 +941,23 @@ const LdvEdgeComponent = memo(
           markerStart={markerStart}
           style={{
             stroke: color,
-            strokeWidth: edgeStrokeWidth(mergedCount, active),
-            ...(isConnector
-              ? ldvEdgeStroke("solid", { active, severed, relationState })
-              : ldvEdgeStroke(edgeData?.lineStyle, { active, severed, relationState })),
+            strokeWidth,
+            ...stroke,
             transition: "stroke 0.15s, stroke-width 0.15s",
           }}
         />
+        {archimate && (
+          <LdvArchimateMarkers
+            atStart={archimate.atStart}
+            atEnd={archimate.atEnd}
+            start={markerPlacement({ x: sourceX, y: sourceY }, "start", polyline, sourcePosition)}
+            end={markerPlacement({ x: targetX, y: targetY }, "end", polyline, targetPosition)}
+            color={color}
+            backdrop={theme.palette.background.paper}
+            strokeWidth={strokeWidth}
+            opacity={stroke.strokeOpacity}
+          />
+        )}
         {(label || countText) && (
           <EdgeLabelRenderer>
             <div
@@ -1839,9 +1866,14 @@ function LayeredDependencyInner({
     [hoveredNode, rfEdges, clusterMembers, memberOf],
   );
 
-  // Inject hover state + callbacks into edges + reorder for z-index
+  // Inject hover state + callbacks into edges + reorder for z-index. In the
+  // ArchiMate notation mapped lines are drawn as their relationship first
+  // (screen only: the Create-diagram export reads `rfEdges`).
   const orderedEdges = useMemo(() => {
-    const base = settings.showRelationLabels ? rfEdges : stripEdgeLabels(rfEdges);
+    const drawn = decorateArchimateEdges(rfEdges, relationTypes, {
+      notation: settings.notation,
+    });
+    const base = settings.showRelationLabels ? drawn : stripEdgeLabels(drawn);
     const result = base.map((e) => {
       const cbs = getEdgeHoverCbs(e.id);
       return {
@@ -1871,6 +1903,8 @@ function LayeredDependencyInner({
     getEdgeHoverCbs,
     settings.showRelationLabels,
     settings.edgeLineStyle,
+    settings.notation,
+    relationTypes,
   ]);
 
   // CSS-based dimming avoids recreating node objects (which causes flickering)
@@ -2453,6 +2487,7 @@ function LayeredDependencyInner({
         <LdvLineStyleSelect
           value={settings.edgeLineStyle}
           onChange={(edgeLineStyle) => updateSettings({ edgeLineStyle })}
+          archimate={settings.notation === "archimate"}
         />
       </Popover>
     </Paper>

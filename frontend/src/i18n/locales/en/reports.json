@@ -226,6 +226,7 @@
   "dependency.notationHint": "ArchiMate draws each card and relation whose type has an ArchiMate mapping as that ArchiMate element or relationship. Everything else stays as it is.",
   "dependency.lineStyle": "Line style",
   "dependency.lineStyleHint": "How connection lines are drawn when idle. Hovering a line always draws it solid, and a dependency being severed keeps its own dashes.",
+  "dependency.lineStyleHintArchimate": "In ArchiMate notation this style applies only to relations without an ArchiMate mapping: a line drawn as an ArchiMate relationship always keeps that relationship's own line. Hovering an unmapped line draws it solid, and a dependency being severed keeps its own dashes.",
   "dependency.lineStyle_solid": "Solid",
   "dependency.lineStyle_dotted": "Dotted",
   "dependency.lineStyle_dashed": "Dashed",

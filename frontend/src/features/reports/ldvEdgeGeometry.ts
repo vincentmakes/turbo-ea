@@ -1,3 +1,4 @@
+import { Position } from "@xyflow/react";
 import type { XY } from "./ldvEdgeRouting";
 
 /**
@@ -109,4 +110,77 @@ export function effectiveOffset(
   }
   const verticalGap = Math.abs(targetY - sourceY);
   return Math.min(rawOffset, Math.max(10, verticalGap * 0.48));
+}
+
+/**
+ * The direction (degrees, SVG frame: 0 = +x, 90 = +y, i.e. down) in which a
+ * line runs INTO the card it ends at, seen from outside that card. A handle on
+ * the card's top is entered moving down, one on its bottom moving up, and so on.
+ */
+const INTO_SIDE: Record<Position, number> = {
+  [Position.Top]: 90,
+  [Position.Bottom]: -90,
+  [Position.Left]: 0,
+  [Position.Right]: 180,
+};
+
+/**
+ * The angle an ArchiMate marker is drawn at, at one end of a line: the
+ * direction in which the line runs INTO that end's terminal. The marker
+ * geometry is drawn for a line running along +x into its terminal, so this is
+ * the rotation it gets.
+ *
+ * From the end segment of the live waypoint polyline when there is one — its
+ * last segment at the target, and at the source its first segment read
+ * BACKWARDS, since the path travels away from the source. Otherwise (and for a
+ * degenerate zero-length end segment) from the handle side: a smooth-step path
+ * leaves and arrives along the handle's normal, so it enters the card against
+ * that side's outward direction at both ends.
+ */
+export function markerAngle(
+  end: "start" | "end",
+  polyline: readonly XY[] | null,
+  side: Position,
+): number {
+  if (polyline && polyline.length >= 2) {
+    const n = polyline.length;
+    const [from, to] = end === "end" ? [polyline[n - 2], polyline[n - 1]] : [polyline[1], polyline[0]];
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    // `+ 0` turns atan2's -0 into 0, so a rightward segment reads exactly 0.
+    if (dx !== 0 || dy !== 0) return (Math.atan2(dy, dx) * 180) / Math.PI + 0;
+  }
+  return INTO_SIDE[side];
+}
+
+/**
+ * React Flow ends an edge on the OUTER edge of its handle, which is centred on
+ * the card's outline: half a handle (`ldvViewModel.handleStyle`'s 5px) outside
+ * it. An ArchiMate marker must touch the outline itself.
+ */
+const MARKER_HANDLE_INSET = 2.5;
+
+/** Where a marker's tip goes: the edge's live endpoint moved `inset` px along
+ *  `angle` (towards and onto the card's outline). */
+function markerTip(point: XY, angle: number, inset: number): XY {
+  const rad = (angle * Math.PI) / 180;
+  // Rounded to 0.001 px so the axis-aligned cases are exact (cos 90° is not 0
+  // in floating point), and `+ 0` keeps a -0 out of the result.
+  const step = (v: number) => Math.round(v * inset * 1000) / 1000 + 0;
+  return { x: point.x + step(Math.cos(rad)), y: point.y + step(Math.sin(rad)) };
+}
+
+/**
+ * Where and at what angle an ArchiMate marker is drawn at one end of a line:
+ * the live endpoint brought onto the card's outline, rotated by
+ * {@link markerAngle}.
+ */
+export function markerPlacement(
+  point: XY,
+  end: "start" | "end",
+  polyline: readonly XY[] | null,
+  side: Position,
+): XY & { angle: number } {
+  const angle = markerAngle(end, polyline, side);
+  return { ...markerTip(point, angle, MARKER_HANDLE_INSET), angle };
 }

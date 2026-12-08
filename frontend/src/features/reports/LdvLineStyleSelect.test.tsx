@@ -46,4 +46,19 @@ describe("LdvLineStyleSelect", () => {
     const dotted = [...lines].find((l) => l.getAttribute("stroke-dasharray") === "1 4");
     expect(dotted?.getAttribute("stroke-linecap")).toBe("round");
   });
+
+  it("says the style reaches only unmapped relations while the notation is ArchiMate", () => {
+    const standard =
+      "How connection lines are drawn when idle. Hovering a line always draws it solid, and a dependency being severed keeps its own dashes.";
+    const archimate =
+      "In ArchiMate notation this style applies only to relations without an ArchiMate mapping: a line drawn as an ArchiMate relationship always keeps that relationship's own line. Hovering an unmapped line draws it solid, and a dependency being severed keeps its own dashes.";
+    const { rerender } = render(<LdvLineStyleSelect value="dashed" onChange={vi.fn()} />);
+    expect(screen.getByText(standard)).toBeInTheDocument();
+    expect(screen.queryByText(archimate)).toBeNull();
+    rerender(<LdvLineStyleSelect value="dashed" onChange={vi.fn()} archimate />);
+    expect(screen.getByText(archimate)).toBeInTheDocument();
+    expect(screen.queryByText(standard)).toBeNull();
+    rerender(<LdvLineStyleSelect value="dashed" onChange={vi.fn()} archimate={false} />);
+    expect(screen.getByText(standard)).toBeInTheDocument();
+  });
 });

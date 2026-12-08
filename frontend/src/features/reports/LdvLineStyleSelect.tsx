@@ -9,6 +9,9 @@ import { LDV_LINE_STYLES, ldvEdgeStroke, type LdvEdgeLineStyle } from "./ldvLine
 interface Props {
   value: LdvEdgeLineStyle;
   onChange: (next: LdvEdgeLineStyle) => void;
+  /** The view is in ArchiMate notation: the style reaches only the lines of
+   *  relations with no ArchiMate mapping, and the hint says so. */
+  archimate?: boolean;
 }
 
 /**
@@ -23,7 +26,7 @@ interface Props {
  * vocabulary in every EA notation, and the guidance is unanimous that its
  * meaning should be shown rather than only named.
  */
-export default function LdvLineStyleSelect({ value, onChange }: Props) {
+export default function LdvLineStyleSelect({ value, onChange, archimate = false }: Props) {
   const { t } = useTranslation(["reports"]);
 
   return (
@@ -78,7 +81,7 @@ export default function LdvLineStyleSelect({ value, onChange }: Props) {
         color="text.secondary"
         sx={{ display: "block", lineHeight: 1.35, mt: 0.5 }}
       >
-        {t("dependency.lineStyleHint")}
+        {t(archimate ? "dependency.lineStyleHintArchimate" : "dependency.lineStyleHint")}
       </Typography>
     </Box>
   );

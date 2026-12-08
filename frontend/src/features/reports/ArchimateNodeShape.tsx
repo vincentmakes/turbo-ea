@@ -1,12 +1,7 @@
-import { createElement, memo, type ReactElement } from "react";
+import { memo } from "react";
 import type { ArchimateElementId } from "@/lib/archimate";
-import {
-  ARCHIMATE_NODE_SHAPES,
-  ARCHIMATE_NODE_SIZE,
-  type ArchimateGeometryAttr,
-  type ArchimatePrimitiveTag,
-  type ArchimateShapePrimitive,
-} from "@/lib/archimateNodeShapes";
+import { ARCHIMATE_NODE_SHAPES, ARCHIMATE_NODE_SIZE } from "@/lib/archimateNodeShapes";
+import { archimatePrimitive as primitive } from "./archimateSvg";
 import {
   archimateOutlineFill,
   archimatePaint,
@@ -14,59 +9,8 @@ import {
   type ArchimateOutline,
 } from "./ldvViewModel";
 
-/** The only elements a stencil may draw: anything else in the data is skipped. */
-const TAGS: ReadonlySet<ArchimatePrimitiveTag> = new Set([
-  "rect",
-  "path",
-  "ellipse",
-  "circle",
-  "line",
-  "polyline",
-  "polygon",
-]);
-
-/** The only geometry attributes a primitive may carry onto the page. */
-const ATTRS: ReadonlySet<ArchimateGeometryAttr> = new Set([
-  "x",
-  "y",
-  "width",
-  "height",
-  "rx",
-  "ry",
-  "cx",
-  "cy",
-  "r",
-  "x1",
-  "y1",
-  "x2",
-  "y2",
-  "d",
-  "points",
-]);
-
 /** DrawIO drew the glyphs a half-pixel off the grid; they keep that offset. */
 const GLYPH_OFFSET = 0.5;
-
-function primitive(
-  prim: ArchimateShapePrimitive,
-  key: string,
-  paint: { fill: string; stroke: string; strokeWidth: number; dash: string | undefined },
-  offset: number,
-): ReactElement | null {
-  if (!TAGS.has(prim.tag)) return null;
-  const props: Record<string, string | number | undefined> = { key };
-  for (const [name, value] of Object.entries(prim.attrs)) {
-    if (ATTRS.has(name as ArchimateGeometryAttr)) props[name] = value;
-  }
-  props.fill = paint.fill;
-  props.stroke = paint.stroke;
-  props.strokeWidth = paint.strokeWidth;
-  props.strokeDasharray = paint.dash;
-  props.strokeLinecap = prim.linecap;
-  props.strokeLinejoin = prim.linejoin;
-  if (offset) props.transform = `translate(${offset} ${offset})`;
-  return createElement(prim.tag, props);
-}
 
 interface Props {
   element: ArchimateElementId;

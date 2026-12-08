@@ -37,6 +37,7 @@ import {
   type LdvLayers,
 } from "./ldvLayoutShared";
 import type { LdvEdgeLineStyle } from "./ldvLineStyle";
+import type { LdvArchimateEdge } from "./ldvArchimateEdges";
 import {
   routeLdvEdges,
   type OrientedEdge,
@@ -370,6 +371,9 @@ export interface LdvEdgeData {
   highlightMode?: boolean;
   /** Idle line style, injected by the view from the shared display settings. */
   lineStyle?: LdvEdgeLineStyle;
+  /** Set on screen only, in ArchiMate notation, on a line drawn as its
+   *  relation type's ArchiMate relationship (`decorateArchimateEdges`). */
+  archimate?: LdvArchimateEdge;
   pathOffset?: number;
   minOffset?: number; // minimum offset to clear obstructing nodes
   labelT?: number;
