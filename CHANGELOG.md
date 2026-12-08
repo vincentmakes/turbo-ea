@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - AI tools connected through the MCP server can read the files uploaded to Turbo EA: list a card's files, read the text of a PDF, Word, PowerPoint, Excel, OpenDocument or text file on a card or a decision page by page, and view uploaded pictures and the pictures in decision and SoAW text, within each user's own permissions (`MCP_FILE_CONTENT_ENABLED=false` turns it off).
 
 ### Changed
-- The Helm chart's default memory limit for the MCP server is now 512 Mi, to leave room for reading uploaded files.
+- The MCP server's default memory limit is now 768 Mi in the Helm chart and 768M in Docker Compose (`MCP_MEMORY_LIMIT`), to leave room for reading uploaded files.
 
 ## [2.235.0] - 2026-12-08
 

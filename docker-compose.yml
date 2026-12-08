@@ -138,7 +138,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: ${MCP_MEMORY_LIMIT:-256M}
+          memory: ${MCP_MEMORY_LIMIT:-768M}
     environment:
       TURBO_EA_URL: ${TURBO_EA_URL:-http://backend:8000}
       # Empty when unset, never a localhost default: the MCP server then builds

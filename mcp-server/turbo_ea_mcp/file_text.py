@@ -18,15 +18,26 @@ What an uploaded document can do to its reader, and the answer here:
   member is read, and ``zipfile`` never yields more than a member declares.
 - **Expand entities** (XML): all XML goes through ``defusedxml``, which
   ``openpyxl`` also uses when it is installed.
-- **Take for ever**: ``_Budget`` is checked between pages, slides, rows and
-  paragraphs; the text read so far is returned, marked ``truncated``.
+- **Take for ever**: ``_Budget`` is checked between pages, slides and rows
+  and at every XML element; the text read so far is returned, marked
+  ``truncated``.
+- **Get stuck or take all memory anyway** (a parser that never returns to
+  those checks): the server never calls ``extract`` itself.
+  ``extract_in_child`` runs it in a process of its own
+  (``file_text_worker``) with no access to the server's settings, an address
+  space of ``WORKER_MEMORY_BYTES``, and a kill at ``HARD_LIMIT_SECONDS`` or
+  when the call waiting for it is cancelled.
 """
 
 from __future__ import annotations
 
+import asyncio
 import codecs
 import io
+import json
+import os
 import posixpath
+import sys
 import time
 import zipfile
 from collections.abc import Callable, Iterator
@@ -61,8 +72,16 @@ MAX_ZIP_MEMBERS = 5000
 MAX_ZIP_TOTAL_BYTES = 256 * 1024 * 1024
 #: The small index parts of a presentation (relationships, slide list).
 _MAX_INDEX_PART_BYTES = 4 * 1024 * 1024
-#: Seconds one call may spend extracting before it returns what it has.
+#: Seconds one call may spend extracting before it returns what it has. The
+#: budget is checked between pages, slides, rows and XML elements, so a file
+#: whose parser does not come back to those points is stopped by the next one.
 TIME_BUDGET_SECONDS = 20.0
+#: Seconds after which the server kills the reading process, whatever it is
+#: doing, and refuses the file.
+HARD_LIMIT_SECONDS = 30.0
+#: Address space the reading process may take (``RLIMIT_AS``): the file, the
+#: parser and the interpreter together.
+WORKER_MEMORY_BYTES = 512 * 1024 * 1024
 
 _REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
 _STRICT_REL_ID = "{http://purl.oclc.org/ooxml/officeDocument/relationships}id"
@@ -185,13 +204,17 @@ class _XmlDialect:
     ``text_tags`` empty means "every element's text and tail" (OpenDocument,
     where a paragraph mixes text with spans); otherwise only those elements
     carry text (OOXML's ``t``), which leaves field codes and deleted text out.
+    ``skipped`` subtrees are never read: paragraph properties (whose ``tab``
+    elements are tab-stop definitions, not tabs) and the ``Fallback`` copy of
+    content Word writes twice.
     """
 
     paragraphs: frozenset[str]
     text_tags: frozenset[str]
     breaks: dict[str, str]
     row: str
-    cell: str
+    cells: frozenset[str]
+    skipped: frozenset[str] = frozenset()
     sections: frozenset[str] = frozenset()
 
 
@@ -200,38 +223,89 @@ _OOXML = _XmlDialect(
     text_tags=frozenset({"t"}),
     breaks={"tab": "\t", "br": "\n", "cr": "\n"},
     row="tr",
-    cell="tc",
+    cells=frozenset({"tc"}),
+    skipped=frozenset({"pPr", "Fallback"}),
 )
 _ODF = _XmlDialect(
     paragraphs=frozenset({"p", "h"}),
     text_tags=frozenset(),
     breaks={"tab": "\t", "line-break": "\n", "s": " "},
     row="table-row",
-    cell="table-cell",
+    # A merged cell hides the cells it covers; each still holds a column.
+    cells=frozenset({"table-cell", "covered-table-cell"}),
     sections=frozenset({"table", "page"}),
 )
+
+#: How many copies of a repeated spreadsheet cell or row are read. LibreOffice
+#: writes a run of equal or empty cells as one cell with a repeat count, and
+#: pads a sheet to its full width and height that way.
+MAX_REPEATED_CELLS = 1024
+MAX_REPEATED_ROWS = 1000
+
+
+class _ParagraphText:
+    """Collects a paragraph's text; a paragraph nested in it (a text box, a
+    note) goes on lines of its own, never glued to the text around it."""
+
+    def __init__(self) -> None:
+        self.pieces: list[str] = []
+        self._break_before_next = False
+
+    def add(self, text: str | None) -> None:
+        if not text:
+            return
+        if self._break_before_next:
+            self.pieces.append("\n")
+            self._break_before_next = False
+        self.pieces.append(text)
+
+    def new_line(self) -> None:
+        if self.pieces and not self.pieces[-1].endswith("\n"):
+            self._break_before_next = True
+
+
+def _collect(element, dialect: _XmlDialect, out: _ParagraphText) -> None:
+    """``element``'s text, in document order, into ``out``."""
+    mixed = not dialect.text_tags
+    if mixed:
+        out.add(element.text)
+    for child in element:
+        name = _local(child.tag)
+        if name in dialect.skipped:
+            pass
+        elif name in dialect.paragraphs:
+            out.new_line()
+            _collect(child, dialect, out)
+            out.new_line()
+        elif name in dialect.breaks:
+            out.add(dialect.breaks[name])
+        elif name in dialect.text_tags:
+            out.add(child.text)
+        else:
+            _collect(child, dialect, out)
+        if mixed:
+            out.add(child.tail)
 
 
 def _paragraph_text(element, dialect: _XmlDialect) -> str:
     """A finished paragraph's text, in document order."""
-    if not dialect.text_tags:
-        return "".join(element.itertext())
-    pieces: list[str] = []
-    for node in element.iter():
-        name = _local(node.tag)
-        if name in dialect.text_tags:
-            pieces.append(node.text or "")
-        elif name in dialect.breaks:
-            pieces.append(dialect.breaks[name])
-    return "".join(pieces)
+    out = _ParagraphText()
+    _collect(element, dialect, out)
+    return "".join(out.pieces)
 
 
-def _section_name(element) -> str:
-    """The ``name`` attribute of a sheet or slide, whatever its namespace."""
+def _attribute(element, name: str) -> str:
+    """The attribute called ``name``, whatever its namespace; ``""`` if none."""
     for key, value in element.attrib.items():
-        if _local(key) == "name":
+        if _local(key) == name:
             return value
     return ""
+
+
+def _repeat(element, attribute: str, most: int) -> int:
+    """A cell's or row's repeat count, 1 to ``most``."""
+    value = _attribute(element, attribute)
+    return max(1, min(int(value), most)) if value.isdigit() else 1
 
 
 def _xml_blocks(stream, dialect: _XmlDialect, budget: _Budget) -> Iterator[str]:
@@ -239,50 +313,59 @@ def _xml_blocks(stream, dialect: _XmlDialect, budget: _Budget) -> Iterator[str]:
 
     Each element is detached from its parent once it has ended, except inside
     a paragraph (whose text is read whole when it closes), so memory follows
-    the largest paragraph and not the document."""
+    the largest paragraph and not the document. The time budget is checked at
+    every element."""
     stack: list = []
     paragraph_depth = 0
-    rows: list[list[str]] = []
-    cells: list[list[str]] = []
+    skip_depth = 0
+    rows: list[tuple[list[str], int]] = []
+    cells: list[tuple[list[str], int]] = []
     for event, element in SafeET.iterparse(stream, events=("start", "end")):
+        if budget.spent():
+            return
         name = _local(element.tag)
         if event == "start":
             stack.append(element)
-            if name in dialect.paragraphs:
+            if skip_depth or (name in dialect.skipped and not paragraph_depth):
+                skip_depth += name in dialect.skipped
+            elif name in dialect.paragraphs:
                 paragraph_depth += 1
+            elif paragraph_depth:
+                pass
             elif name == dialect.row:
-                rows.append([])
-            elif name == dialect.cell:
-                cells.append([])
-            elif name in dialect.sections and not paragraph_depth:
-                title = _section_name(element)
+                rows.append(([], _repeat(element, "number-rows-repeated", MAX_REPEATED_ROWS)))
+            elif name in dialect.cells:
+                cells.append(([], _repeat(element, "number-columns-repeated", MAX_REPEATED_CELLS)))
+            elif name in dialect.sections:
+                title = _attribute(element, "name")
                 if title:
                     yield f"--- {title} ---\n"
             continue
         stack.pop()
-        if not dialect.text_tags and name in dialect.breaks:
-            # Read back by ``itertext`` when the paragraph closes.
-            element.text = dialect.breaks[name]
-        if name in dialect.paragraphs:
+        if skip_depth:
+            skip_depth -= name in dialect.skipped
+        elif name in dialect.paragraphs:
             paragraph_depth -= 1
             if not paragraph_depth:
                 text = _paragraph_text(element, dialect)
                 if cells:
-                    cells[-1].append(text)
+                    cells[-1][0].append(text)
                 elif text:
                     yield text + "\n"
-        elif name == dialect.cell and cells:
-            finished = " ".join(part for part in cells.pop() if part)
+        elif paragraph_depth:
+            pass
+        elif name in dialect.cells and cells:
+            parts, repeat = cells.pop()
+            finished = " ".join(part for part in parts if part)
             if rows:
-                rows[-1].append(finished)
+                rows[-1][0].extend([finished] * repeat)
         elif name == dialect.row and rows:
-            line = "\t".join(rows.pop()).rstrip("\t")
-            if line:
+            values, repeat = rows.pop()
+            line = "\t".join(values).rstrip("\t")
+            for _ in range(repeat if line else 0):
                 yield line + "\n"
         if not paragraph_depth and stack:
             stack[-1].remove(element)
-            if budget.spent():
-                return
 
 
 def _member_blocks(
@@ -400,7 +483,7 @@ def _xlsx(data: bytes, budget: _Budget) -> tuple[dict, Iterator[str]]:
 
     _open_zip(data).close()
     # Read-only streams each sheet; data_only gives a formula's last value.
-    workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
     return {"sheets": list(workbook.sheetnames)}, _xlsx_chunks(workbook, budget)
 
 
@@ -481,7 +564,8 @@ def extract(
     try:
         parts, chunks = reader(data, budget)
         text, more = take_window(chunks, offset, max_chars)
-    except FileTextError:
+    except (FileTextError, MemoryError):
+        # A MemoryError is the worker's to report: it names the memory cap.
         raise
     except Exception as exc:  # noqa: BLE001 — any parser failure is one answer
         raise FileTextError(
@@ -496,3 +580,82 @@ def extract(
         truncated=budget.hit,
         parts=parts,
     )
+
+
+# ── The reading process ────────────────────────────────────────────────────
+
+#: What starts the reader (``file_text_worker``); a test points it elsewhere.
+WORKER_COMMAND: tuple[str, ...] = (sys.executable, "-m", "turbo_ea_mcp.file_text_worker")
+#: The only variables the reader inherits. The server's own (SECRET_KEY, the
+#: backend URL, every ``MCP_*`` setting) never reach the process that opens an
+#: uploaded file.
+WORKER_ENV_KEYS = (
+    "PATH",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "VIRTUAL_ENV",
+    "LD_LIBRARY_PATH",
+    "SYSTEMROOT",
+)
+
+
+def worker_env() -> dict[str, str]:
+    """The allowlisted variables that are set here."""
+    return {key: os.environ[key] for key in WORKER_ENV_KEYS if key in os.environ}
+
+
+def _failed(message: str) -> FileTextError:
+    return FileTextError("extraction_failed", message)
+
+
+def window_from_answer(returncode: int | None, output: bytes) -> TextWindow:
+    """The reader's answer as a window, or the ``FileTextError`` it reports."""
+    if returncode != 0:
+        raise _failed(
+            "The file reader stopped unexpectedly; the file may be damaged "
+            "or need more memory than this server allows."
+        )
+    try:
+        answer = json.loads(output)
+        if not answer["ok"]:
+            raise FileTextError(str(answer["code"]), str(answer["message"]))
+        return TextWindow(
+            text=answer["text"],
+            next_offset=answer["next_offset"],
+            truncated=answer["truncated"],
+            parts=answer["parts"],
+        )
+    except (ValueError, KeyError, TypeError) as exc:
+        raise _failed("The file reader gave no usable answer.") from exc
+
+
+async def extract_in_child(
+    data: bytes, name: str, mime: str, offset: int, max_chars: int
+) -> TextWindow:
+    """``extract`` run in a short-lived process of its own.
+
+    A parser that ignores the time budget is killed at ``HARD_LIMIT_SECONDS``,
+    one that allocates without end meets ``WORKER_MEMORY_BYTES``, and the
+    process is killed as well when the call that waits for it is cancelled,
+    so no abandoned work goes on in the background."""
+    header = json.dumps({"name": name, "mime": mime, "offset": offset, "max_chars": max_chars})
+    process = await asyncio.create_subprocess_exec(
+        *WORKER_COMMAND,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+        env=worker_env(),
+    )
+    try:
+        output, _ = await asyncio.wait_for(
+            process.communicate(header.encode() + b"\n" + data), HARD_LIMIT_SECONDS
+        )
+    except TimeoutError:
+        raise _failed(
+            f"The file took longer than {HARD_LIMIT_SECONDS:g} seconds to read."
+        ) from None
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    return window_from_answer(process.returncode, output)

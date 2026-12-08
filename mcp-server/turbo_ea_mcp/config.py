@@ -187,8 +187,11 @@ MCP_LOGO_FETCH_HOSTS: tuple[str, ...] = (
 # and `get_adr` keep listing names and sizes.
 MCP_FILE_CONTENT_ENABLED: bool = _env_bool("MCP_FILE_CONTENT_ENABLED", True)
 # Characters of extracted text one call may return; a longer file is read in
-# pages (`next_offset`). 50 000 characters is roughly 12 000 tokens.
-MCP_MAX_FILE_CHARS_PER_CALL: int = int(os.environ.get("MCP_MAX_FILE_CHARS_PER_CALL", "50000"))
+# pages (`next_offset`). 50 000 characters is roughly 12 000 tokens. At least
+# 1: a cap of 0 would answer every call with an empty page that never moves on.
+MCP_MAX_FILE_CHARS_PER_CALL: int = max(
+    1, int(os.environ.get("MCP_MAX_FILE_CHARS_PER_CALL", "50000"))
+)
 # Largest picture returned as an image. Nothing here decodes or resizes an
 # image, so a larger one is refused, not shrunk. Base64 adds a third on the
 # wire; lower this for a client that caps a tool result near 1 MB.

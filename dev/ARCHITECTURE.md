@@ -436,7 +436,7 @@ This section covers the **runtime** security model of a deployed Turbo EA instan
 ### Docker Hardening
 - Non-root users: frontend runs as `nginx`, backend as `appuser`
 - `cap_drop: ALL` + `no-new-privileges: true`
-- Memory limits: backend 2G, frontend 256M (compose defaults; `BACKEND_MEMORY_LIMIT` / `FRONTEND_MEMORY_LIMIT`)
+- Memory limits: backend 2G, frontend 256M, MCP server 768M (compose defaults; `BACKEND_MEMORY_LIMIT` / `FRONTEND_MEMORY_LIMIT` / `MCP_MEMORY_LIMIT`)
 - Backend only exposed via internal Docker network (not to host)
 
 ### Nginx Security Headers

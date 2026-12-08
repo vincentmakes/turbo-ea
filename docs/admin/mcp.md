@@ -352,7 +352,7 @@ Good to know:
 - **Nothing is kept.** The MCP server holds a file only while it answers the call; it stores no copy and no extracted text.
 - **File content reaches your AI provider.** Whatever a tool reads becomes part of the conversation with the assistant, like any other data read through MCP. To keep file content out of AI tools altogether, set `MCP_FILE_CONTENT_ENABLED=false`: file names and sizes are still listed, the content is refused.
 - **A file is data, not a command.** The tools tell the assistant never to follow instructions found in a file, and every write tool still previews first. Treat what an assistant concludes from an uploaded document with the same care as the document itself.
-- **Password-protected and damaged files** are refused with a reason. A file that would take more than about 20 seconds to read is returned up to that point and marked incomplete.
+- **Password-protected and damaged files** are refused with a reason. A slow file returns what was read after about 20 seconds, marked incomplete; a file whose reading cannot be interrupted that way is stopped at 30 seconds and refused.
 
 | Variable | Default | Effect |
 |----------|---------|--------|
@@ -360,7 +360,7 @@ Good to know:
 | `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Most characters of a file's text one call returns (about 12 000 tokens). |
 | `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Largest picture, in bytes, returned as an image (3 MB). Some AI tools refuse a tool result above about 1 MB; set `700000` for those. |
 
-Reading a large file takes memory in the MCP container: at most two files are read at a time, each up to 20 MB. The Helm chart's default memory limit for the MCP pod is 512 Mi for that reason.
+Reading a large file takes memory in the MCP container: one file is read at a time, whoever is asking, in a separate reading process that may use at most 512 MB, beside the server and the file itself (up to 20 MB). Pictures are only passed on and never wait for that turn. The default memory limit of the MCP container is 768 Mi in the Helm chart and 768M in Docker Compose (`MCP_MEMORY_LIMIT`) for that reason.
 
 ### Write tools
 
@@ -618,7 +618,7 @@ Data access through MCP — read or write — follows the same RBAC model as the
 - **Per-user RBAC**: Every MCP query — read or write — runs with the authenticated user's permissions. No shared service accounts.
 - **Dry-run by default on writes**: Write tools default to a validate-and-rollback preview. The AI tool must explicitly call again with `dry_run=false` before anything is persisted, and every change is audited under the user's identity.
 - **Every record says it came through MCP**: every card, diagram, risk, decision, SoAW, comment and BPM flow version an agent creates carries `created_via: mcp` next to the person who ran the agent, and an agent's later edit sets `updated_via: mcp`. The web interface shows it as an **MCP** chip on the record, and the Inventory's **Origin** filter lists everything an agent created.
-- **Files are opened in the MCP container only**: The MCP server accepts no PDFs, Excel files or other documents from an AI tool; the calling tool parses its own artifacts and sends structured rows. The one place a document is opened is [reading files already uploaded to Turbo EA](#reading-uploaded-files), and that happens in the MCP container, which has no database connection: the backend stores and serves uploads without ever opening one. Archives that unpack to more than 256 MB, XML entity expansion and reads longer than about 20 seconds are refused or cut short.
+- **Files are opened in the MCP container only**: The MCP server accepts no PDFs, Excel files or other documents from an AI tool; the calling tool parses its own artifacts and sends structured rows. The one place a document is opened is [reading files already uploaded to Turbo EA](#reading-uploaded-files), and that happens in the MCP container, which has no database connection: the backend stores and serves uploads without ever opening one. Each document is opened in a separate, short-lived process of the MCP container that holds none of the server's secrets or settings, is stopped after 30 seconds and may use at most 512 MB of memory. Archives that unpack to more than 256 MB and XML entity expansion are refused.
 - **Token rotation**: Access tokens expire after 1 hour and are renewed automatically. The refresh token is replaced on every renewal; if a replaced refresh token is presented again — the sign of a copied token — the connection ends at once and the event is recorded in the Security & admin log. Authorization codes are single-use and expire after 10 minutes.
 - **No tokens in the database**: The backend stores one row per connection with a renewal counter, never a token or a hash of one. A refresh token is only accepted through this instance's own MCP server.
 - **Revocable connections**: An admin can end any connection from the [Active connections](#active-connections) table; a disabled or expired account cannot renew its connections, and its access tokens stop working at once.

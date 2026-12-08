@@ -390,3 +390,17 @@ def test_each_file_reading_setting_reads_its_own_variable(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(config)
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("0", 1), ("-5", 1), ("1", 1), ("2", 2)])
+def test_the_file_character_cap_is_at_least_one(monkeypatch, raw, expected):
+    """A cap of 0 would answer every read with an empty page whose
+    ``next_offset`` never moves on."""
+    import importlib
+
+    monkeypatch.setenv("MCP_MAX_FILE_CHARS_PER_CALL", raw)
+    try:
+        assert importlib.reload(config).MCP_MAX_FILE_CHARS_PER_CALL == expected
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)

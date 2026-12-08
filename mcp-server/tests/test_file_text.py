@@ -12,6 +12,8 @@ import pytest
 from tests.file_samples import (
     NOTES_REL,
     SLIDE_REL,
+    A,
+    P,
     docx,
     odf,
     pdf,
@@ -25,6 +27,8 @@ from tests.file_samples import (
 )
 from turbo_ea_mcp import file_text
 from turbo_ea_mcp.file_text import FileTextError, TextWindow, extract
+
+MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 
 
 def _refusal(data: bytes, name: str, mime: str = "", **kwargs) -> FileTextError:
@@ -242,10 +246,40 @@ class TestWord:
         )
         assert extract(data, "a.docx", "").text == "Page 1\n"
 
-    def test_a_text_box_is_read_inside_its_paragraph(self):
+    def test_a_text_box_is_read_once_on_lines_of_its_own(self):
+        """Word writes a text box twice: a DrawingML ``Choice`` and a VML
+        ``Fallback`` for older readers. Only the first is read."""
+        box = f"<w:txbxContent>{w_p(w_t('Box line 1'))}{w_p(w_t('Box line 2'))}</w:txbxContent>"
+        alternate = (
+            f'<w:r><mc:AlternateContent xmlns:mc="{MC}">'
+            f'<mc:Choice Requires="wps"><w:drawing>{box}</w:drawing></mc:Choice>'
+            f"<mc:Fallback><w:pict>{box}</w:pict></mc:Fallback>"
+            "</mc:AlternateContent></w:r>"
+        )
+        data = docx(w_p(w_t("Before"), alternate, w_t("After")))
+        assert extract(data, "a.docx", "").text == "Before\nBox line 1\nBox line 2\nAfter\n"
+
+    def test_a_text_box_that_ends_its_paragraph_adds_no_blank_line(self):
         box = f"<w:r><w:pict><w:txbxContent>{w_p(w_t('boxed'))}</w:txbxContent></w:pict></w:r>"
-        data = docx(w_p(w_t("before "), box, w_t(" after")))
-        assert extract(data, "a.docx", "").text == "before boxed after\n"
+        data = docx(w_p(box) + w_p(w_t("x"), box) + w_p(w_t("next")))
+        assert extract(data, "a.docx", "").text == "boxed\nx\nboxed\nnext\n"
+
+    def test_a_fallback_outside_a_paragraph_is_skipped_too(self):
+        data = docx(
+            f'<mc:AlternateContent xmlns:mc="{MC}">'
+            f"<mc:Choice>{w_p(w_t('new'))}</mc:Choice>"
+            f"<mc:Fallback><mc:Fallback/>{w_p(w_t('old'))}</mc:Fallback>"
+            f"</mc:AlternateContent>{w_p(w_t('after'))}"
+        )
+        assert extract(data, "a.docx", "").text == "new\nafter\n"
+
+    def test_tab_stop_definitions_are_not_tabs(self):
+        data = docx(
+            '<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="4680"/>'
+            '<w:tab w:val="right" w:leader="dot" w:pos="9350"/></w:tabs></w:pPr>'
+            "<w:r><w:t>Introduction</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>3</w:t></w:r></w:p>"
+        )
+        assert extract(data, "a.docx", "").text == "Introduction\t3\n"
 
     def test_the_strict_namespace_reads_the_same(self):
         strict = "http://purl.oclc.org/ooxml/wordprocessingml/main"
@@ -258,20 +292,27 @@ class TestWord:
         assert (window.text, window.next_offset) == ("line 2\nl", 15)
 
     def test_elements_are_detached_as_they_end(self, monkeypatch):
-        """Memory follows the largest paragraph, not the document: once read,
-        nothing but the root is left in the tree."""
+        """Memory follows the largest paragraph, not the document: when a
+        paragraph ends, every paragraph before it is already gone from the
+        body (the parser reads ahead, so later ones may be there), and once
+        read nothing but the root is left in the tree."""
         roots: list = []
+        positions: list[int] = []
         real = file_text.SafeET.iterparse
 
         def spy(stream, events):
             for event, element in real(stream, events=events):
                 if not roots:
                     roots.append(element)
+                if event == "end" and file_text._local(element.tag) == "p":
+                    body = next(e for e in roots[0] if file_text._local(e.tag) == "body")
+                    positions.append(list(body).index(element))
                 yield event, element
 
         monkeypatch.setattr(file_text.SafeET, "iterparse", spy)
         data = docx("".join(w_p(w_t(f"p{n}")) for n in range(50)))
         assert extract(data, "a.docx", "").text.count("\n") == 50
+        assert positions == [0] * 50
         assert [file_text._local(e.tag) for e in roots[0].iter()] == ["document"]
 
     def test_a_file_without_its_document_part_is_damaged(self):
@@ -332,6 +373,11 @@ class TestZipLimits:
         assert file_text.MAX_ZIP_MEMBERS == 5000
         assert file_text.MAX_ZIP_TOTAL_BYTES == 256 * 1024 * 1024
         assert file_text.TIME_BUDGET_SECONDS == 20.0
+        assert file_text.HARD_LIMIT_SECONDS == 30.0
+        assert file_text.WORKER_MEMORY_BYTES == 512 * 1024 * 1024
+        assert file_text._MAX_INDEX_PART_BYTES == 4 * 1024 * 1024
+        assert file_text.MAX_REPEATED_CELLS == 1024
+        assert file_text.MAX_REPEATED_ROWS == 1000
 
     def test_a_workbook_is_checked_before_openpyxl_opens_it(self, monkeypatch):
         monkeypatch.setattr(file_text, "MAX_ZIP_MEMBERS", 1)
@@ -389,6 +435,15 @@ class TestPowerPoint:
             "--- slide 1 ---\nSecond made\nmore\n--- slide 2 ---\nFirst made\nNotes:\nSay this\n"
         )
 
+    def test_tab_stop_definitions_are_not_tabs(self):
+        title = (
+            '<a:p><a:pPr><a:tabLst><a:tab pos="914400" algn="l"/></a:tabLst></a:pPr>'
+            "<a:r><a:t>Title</a:t></a:r><a:r><a:tab/></a:r><a:r><a:t>1</a:t></a:r></a:p>"
+        )
+        body = f'<p:sld xmlns:p="{P}" xmlns:a="{A}"><p:cSld>{title}</p:cSld></p:sld>'
+        window = extract(_deck(**{"ppt/slides/slide2.xml": body}), "a.pptx", "")
+        assert window.text.startswith("--- slide 1 ---\nTitle\t1\n--- slide 2 ---")
+
     def test_notes_that_are_not_in_the_file_are_skipped(self):
         data = _deck(
             **{
@@ -445,9 +500,9 @@ class TestPowerPoint:
         assert extract(data, "a.pptx", "").parts == {"slides": 2}
 
     def test_the_time_limit_ends_the_deck_between_slides(self):
-        # The budget's start, the check before slide 1, three inside it, and
-        # the check before slide 2 runs out.
-        ticks = iter([0.0, 0.0, 0.0, 0.0, 0.0, 99.0])
+        # The budget's start, the check before slide 1, sixteen inside it (one
+        # per XML event), and the check before slide 2 runs out.
+        ticks = iter([0.0] * 18 + [99.0])
         window = extract(_deck(), "a.pptx", "", time_budget=5, clock=lambda: next(ticks, 99.0))
         assert window.text == "--- slide 1 ---\nSecond made\nmore\n"
         assert window.truncated is True
@@ -493,7 +548,7 @@ class TestExcel:
         real = openpyxl.load_workbook
 
         def spy(*args, **kwargs):
-            assert kwargs == {"read_only": True, "data_only": True}
+            assert kwargs == {"read_only": True, "data_only": True, "keep_links": False}
             workbook = real(*args, **kwargs)
             original = workbook.close
             workbook.close = lambda: (closed.append(True), original())[1]
@@ -635,6 +690,59 @@ class TestOpenDocument:
         )
         assert extract(data, "a.ods", "").text == "--- Costs ---\nApp\tRun cost\nunnamed\n"
 
+    def test_repeated_and_covered_cells_keep_their_columns(self):
+        """LibreOffice writes a run of equal or empty cells as one repeated
+        cell, and the cells a merged cell hides as covered cells."""
+        data = odf(
+            '<office:spreadsheet><table:table table:name="S">'
+            "<table:table-row>"
+            + "".join(f"<table:table-cell><text:p>{h}</text:p></table:table-cell>" for h in "abcd")
+            + "</table:table-row>"
+            "<table:table-row><table:table-cell><text:p>x</text:p></table:table-cell>"
+            '<table:table-cell table:number-columns-repeated="2"/>'
+            "<table:table-cell><text:p>y</text:p></table:table-cell></table:table-row>"
+            '<table:table-row><table:table-cell table:number-columns-spanned="2">'
+            "<text:p>merged</text:p></table:table-cell><table:covered-table-cell/>"
+            "<table:table-cell><text:p>z</text:p></table:table-cell></table:table-row>"
+            '<table:table-row><table:table-cell table:number-columns-repeated="3">'
+            "<text:p>same</text:p></table:table-cell></table:table-row>"
+            "</table:table></office:spreadsheet>"
+        )
+        assert extract(data, "a.ods", "").text == (
+            "--- S ---\na\tb\tc\td\nx\t\t\ty\nmerged\t\tz\nsame\tsame\tsame\n"
+        )
+
+    @pytest.mark.parametrize(
+        ("repeat", "copies"),
+        [("3", 3), ("0", 1), ("-2", 1), ("lots", 1), ("1000", 1000), ("1001", 1000)],
+    )
+    def test_a_repeated_row_is_read_that_many_times_up_to_the_cap(self, repeat, copies):
+        data = odf(
+            "<office:spreadsheet><table:table>"
+            f'<table:table-row table:number-rows-repeated="{repeat}">'
+            "<table:table-cell><text:p>r</text:p></table:table-cell></table:table-row>"
+            "<table:table-row><table:table-cell><text:p>end</text:p></table:table-cell>"
+            "</table:table-row></table:table></office:spreadsheet>"
+        )
+        assert extract(data, "a.ods", "", max_chars=10_000).text == "r\n" * copies + "end\n"
+
+    @pytest.mark.parametrize(("repeat", "copies"), [("1024", 1024), ("1025", 1024)])
+    def test_a_repeated_cell_is_capped(self, repeat, copies):
+        data = odf(
+            "<office:spreadsheet><table:table><table:table-row>"
+            f'<table:table-cell table:number-columns-repeated="{repeat}"><text:p>c</text:p>'
+            "</table:table-cell></table:table-row></table:table></office:spreadsheet>"
+        )
+        assert extract(data, "a.ods", "", max_chars=10_000).text == "\t".join("c" * copies) + "\n"
+
+    def test_a_text_box_in_a_paragraph_goes_on_lines_of_its_own(self):
+        data = odf(
+            "<office:text><text:p>Outer<draw:frame><draw:text-box>"
+            "<text:p>Cap 1</text:p><text:p>Cap 2</text:p>"
+            "</draw:text-box></draw:frame>tail</text:p></office:text>"
+        )
+        assert extract(data, "a.odt", "").text == "Outer\nCap 1\nCap 2\ntail\n"
+
     def test_the_name_is_found_among_other_attributes(self):
         data = odf(
             '<office:spreadsheet><table:table table:style-name="ta1" table:name="Run">'
@@ -651,17 +759,19 @@ class TestOpenDocument:
         )
         assert extract(data, "a.odp", "").text == "--- Intro ---\nWelcome\n"
 
-    def test_a_note_inside_a_paragraph_stays_in_it(self):
+    def test_a_note_inside_a_paragraph_goes_on_a_line_of_its_own(self):
         data = odf(
             "<office:text><text:p>Body<text:note><text:note-body>"
             '<table:table table:name="inner"/><text:p> (note)</text:p>'
             "</text:note-body></text:note> end</text:p></office:text>"
         )
-        assert extract(data, "a.odt", "").text == "Body (note) end\n"
+        assert extract(data, "a.odt", "").text == "Body\n (note)\n end\n"
 
     def test_the_time_limit_ends_the_document_between_paragraphs(self):
-        # The budget's start, the check after "one", then out after "two".
-        ticks = iter([0.0, 0.0, 99.0])
+        # The budget's start and one check per XML event: the document, body
+        # and text open, "one" opens and closes, "two" opens and closes, and
+        # the time is up when "three" opens.
+        ticks = iter([0.0] * 8 + [99.0])
         data = odf(
             "<office:text><text:p>one</text:p><text:p>two</text:p><text:p>three</text:p>"
             "</office:text>"

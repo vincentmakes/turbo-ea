@@ -301,9 +301,10 @@ mcp:
       cpu: 50m
       memory: 128Mi
     limits:
-      # Two files are read at a time at most, each up to 20 MB plus its
-      # parser's working memory.
-      memory: 512Mi
+      # One uploaded file is read at a time, in a reading process capped at
+      # 512 MiB of address space, beside the server itself and the file (up
+      # to 20 MB) it holds.
+      memory: 768Mi
   podAnnotations: {}
   podLabels: {}
   nodeSelector: {}

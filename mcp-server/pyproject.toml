@@ -39,7 +39,10 @@ dependencies = [
     # alpine image needs no compiler. They parse files people uploaded, which
     # is why they live here and not in the backend: this container holds no
     # database connection.
-    "pypdf>=6.0.0",
+    # 7.3.1 is the first release that limits what one content stream may
+    # cost: 6.0.0 spent 366 s and 935 MB on a 30 KB file that 7.3.1 refuses
+    # in 3 s.
+    "pypdf>=7.3.1",
     # Every XML part of an uploaded document goes through it (entity
     # expansion refused), and openpyxl switches to it when it is installed.
     "defusedxml>=0.7.1",

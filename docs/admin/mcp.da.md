@@ -196,7 +196,7 @@ I denne tilstand autentificerer serveren sig med e-mail/adgangskode og fornyer t
 
 ## Tilgængelige funktioner
 
-MCP-serveren eksponerer **85 værktøjer** på tværs af to grupper: **48 læseværktøjer**, der forespørger EA-data, og **37 skriveværktøjer** (28 additive, 9 destruktive), der opretter og vedligeholder kort, relationer, diagrammer, risici, ADR'er, gemte inventarvisninger, projektplaner og mere — herunder omdannelse af artefakter, som et AI-værktøj har i sin egen kontekst (regneark, BPMN XML, DrawIO XML, dokumenter, billeder), til strukturerede EA-data. Hvert værktøj bærer MCP-`ToolAnnotations` (skrivebeskyttet / destruktiv / idempotent-hints), så connectors kan vise destruktivitet i deres UI. Hvert værktøj afviser desuden et argument, det ikke deklarerer: kaldet fejler med en fejl, der nævner det ukendte argument og lister de gyldige, og intet udføres. (Før 2.203.0 blev et sådant argument ignoreret i stilhed, så et kald kunne melde succes, mens en del af det ønskede gik tabt.) Der er også værktøjer til tags og til de operationer, installerede udvidelser tilbyder (se [Udvidelsesoperationer](#extension-operations)).
+MCP-serveren eksponerer **89 værktøjer** på tværs af to grupper: **52 læseværktøjer**, der forespørger EA-data, uploadede filer inklusive, og **37 skriveværktøjer** (28 additive, 9 destruktive), der opretter og vedligeholder kort, relationer, diagrammer, risici, ADR'er, gemte inventarvisninger, projektplaner og mere — herunder omdannelse af artefakter, som et AI-værktøj har i sin egen kontekst (regneark, BPMN XML, DrawIO XML, dokumenter, billeder), til strukturerede EA-data. Hvert værktøj bærer MCP-`ToolAnnotations` (skrivebeskyttet / destruktiv / idempotent-hints), så connectors kan vise destruktivitet i deres UI. Hvert værktøj afviser desuden et argument, det ikke deklarerer: kaldet fejler med en fejl, der nævner det ukendte argument og lister de gyldige, og intet udføres. (Før 2.203.0 blev et sådant argument ignoreret i stilhed, så et kald kunne melde succes, mens en del af det ønskede gik tabt.) Der er også værktøjer til tags og til de operationer, installerede udvidelser tilbyder (se [Udvidelsesoperationer](#extension-operations)).
 
 ### Dry-run-sikkerhed på skrivninger
 
@@ -209,7 +209,7 @@ Uanset hvad registreres forhåndsvisningen i auditloggen som en dry-run-batch, s
 
 ### Læseværktøjer
 
-Serveren eksponerer 48 læseværktøjer grupperet i tretten klynger.
+Serveren eksponerer 52 læseværktøjer grupperet i tretten klynger.
 
 **Kort og metamodel**
 
@@ -259,6 +259,8 @@ Serveren eksponerer 48 læseværktøjer grupperet i tretten klynger.
 | `get_adr` | Enkelt ADR-revision med sektioner, tilknyttede kort, signaturspor, gyldighed, typede tilknytninger til andre beslutninger, beslutningstagere og deltagere, datoer, revisioner og filnavne |
 | `list_soaws` | Statements of Architecture Work for et initiativ (aktuelle revisioner; `include_earlier` tilføjer de tidligere, `include_closed=false` udelader afviste og tilbagetrukne) |
 | `get_document_discussion` | Diskussionen om en beslutning eller en SoAW: tråde med deres svar, afsnit, forfatter og løst-tilstand, inklusive begrundelser for afvisning, anmodninger om ændringer og noter til underskrift. Hver kommentar leveres som HTML og som ren tekst, med omtaler skrevet som `@Navn` eller `[restricted]` for et kort, du ikke må se; `include_earlier_revisions` tilføjer trådene fra tidligere revisioner |
+| `read_adr_file` | Indholdet af en fil vedhæftet en beslutning: dens tekst, ét vindue ad gangen, eller selve billedet (se [Læsning af uploadede filer](#reading-uploaded-files)) |
+| `get_document_image` | Et billede placeret i teksten i en beslutning eller en SoAW, returneret som billede |
 | `get_document_history` | Tidslinjen for en beslutning eller en SoAW (oprettet, gemt, sendt til gennemgang, underskrevet, ændringer anmodet, afvist, trukket tilbage, genåbnet, gendannet, …), side for side. At åbne, sammenligne og gendanne gemte versioner sker fortsat i webbrugerfladen |
 
 **Rapporter**
@@ -277,6 +279,8 @@ Serveren eksponerer 48 læseværktøjer grupperet i tretten klynger.
 | `get_card_stakeholders` | Brugere + roller tildelt et kort |
 | `get_card_comments` | Trådede kommentarer på et kort |
 | `get_card_documents` | Dokumentlinks vedhæftet et kort |
+| `get_card_files` | Filer uploadet til et kort: navn, type, størrelse, kategori og hvem der uploadede hver enkelt |
+| `read_card_file` | Indholdet af en fil uploadet til et kort: dens tekst, ét vindue ad gangen, eller selve billedet (se [Læsning af uploadede filer](#reading-uploaded-files)) |
 | `get_card_logo` | A card's logo: mime, size and a sha256 of the stored bytes, so a write can be verified without transferring the image (pass `include_image` when you do want it) |
 | `list_available_icons` | Search the built-in brand-icon pack for a slug to pass to `set_card_logos` |
 
@@ -325,6 +329,38 @@ Serveren eksponerer 48 læseværktøjer grupperet i tretten klynger.
 | `get_untranslated_strings` | De engelske tekststrenge, et brugerdefineret sprog stadig mangler — manglende og som standard også forældede, hvor den engelske tekst er ændret — med oversættelsesvejledningen og den gamle ordlyd af forældede tekststrenge. Identisk engelsk tekst vises kun én gang, med antallet af tekststrenge, den dækker. MCP-serveren husker, hvilken engelsk tekst hver tekststreng er taget fra, og vedhæfter den, når oversættelserne indsendes; den hukommelse opbevares af MCP-serverprocessen i to timer, så med flere MCP-serverreplikaer bag en load balancer skal du angive `include_source_hashes=true` og selv sende hashværdierne tilbage. En tekststreng, der er gemt, forlader listen, så næste kald starter igen ved `offset` 0; `offset` springer de tekststrenge over, der hidtil er udeladt eller afvist, og `next_offset` returneres, så længe der er flere. Sektionen `metamodel` indeholder navnene på korttyper, felter, valgmuligheder og relationer, som bør oversættes først. Kræver `admin.settings` |
 
 Alle værktøjer er bundet af den autentificerede brugers RBAC — en viewer vil simpelthen få en tom liste (eller 403) for områder, de ikke kan se; intet på MCP-laget skal konfigureres pr. værktøj.
+
+### Læsning af uploadede filer { #reading-uploaded-files }
+
+Et AI-værktøj kan læse de filer, som folk har uploadet til Turbo EA: filerne under fanen **Ressourcer** på et kort (`get_card_files`, `read_card_file`), filerne vedhæftet en arkitekturbeslutning (`get_adr` viser dem, `read_adr_file` læser én) og billederne placeret i teksten i en beslutning eller et Statement of Architecture Work (`get_document_image`).
+
+En bruger læser via MCP præcis det, vedkommende kan downloade i webgrænsefladen. MCP-serveren henter hver fil med brugerens egen login gennem de almindelige download-ruter, så `documents.view` og kortets synlighed afgør det for kortfiler, `adr.view` for beslutningsfiler og `adr.view` / `soaw.view` for billeder. En fil på et kort, som brugeren ikke må se, rapporteres som ikke fundet.
+
+| Filtype | Hvad AI-værktøjet modtager |
+|---------|----------------------------|
+| PDF | Teksten, side for side. En scannet PDF har ingen tekst at returnere: der er ingen OCR. |
+| Word `.docx`, PowerPoint `.pptx` | Teksten. Slides kommer i præsentationsrækkefølge, med talernoter. |
+| Excel `.xlsx` | Én linje pr. række, celler adskilt af tabulatorer. En formel gives som sin senest beregnede værdi. |
+| OpenDocument `.odt` `.ods` `.odp` `.odg` | Teksten. |
+| `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | Indholdet, som det er. |
+| PNG, JPEG, GIF, WebP | Selve billedet, når det ikke er større end `MCP_MAX_FILE_IMAGE_BYTES`. Billeder ændres aldrig i størrelse. |
+| Ældre `.doc` `.xls` `.ppt` `.msg`, arkiver | Kan ikke læses. Gem filen som PDF eller `.docx` / `.xlsx` / `.pptx`, og upload den igen. |
+
+Godt at vide:
+
+- **Lange filer læses i flere kald.** Ét kald returnerer højst `MCP_MAX_FILE_CHARS_PER_CALL` tegn og oplyser, hvor det næste fortsætter.
+- **Intet gemmes.** MCP-serveren holder kun en fil, mens den besvarer kaldet; den gemmer hverken en kopi eller udtrukket tekst.
+- **Filindhold når din AI-udbyder.** Alt, et værktøj læser, bliver en del af samtalen med assistenten, som alle andre data læst via MCP. For at holde filindhold helt ude af AI-værktøjer skal du sætte `MCP_FILE_CONTENT_ENABLED=false`: filnavne og størrelser vises stadig, indholdet afvises.
+- **En fil er data, ikke en kommando.** Værktøjerne pålægger assistenten aldrig at følge instruktioner fundet i en fil, og hvert skriveværktøj viser stadig først en forhåndsvisning. Behandl det, en assistent konkluderer ud fra et uploadet dokument, med samme omhu som selve dokumentet.
+- **Adgangskodebeskyttede og beskadigede filer** afvises med en begrundelse. En langsom fil returnerer det, der blev læst efter ca. 20 sekunder, markeret som ufuldstændigt; en fil, hvis læsning ikke kan afbrydes på den måde, stoppes efter 30 sekunder og afvises.
+
+| Variabel | Standard | Virkning |
+|----------|----------|----------|
+| `MCP_FILE_CONTENT_ENABLED` | `true` | `false` afviser `read_card_file`, `read_adr_file` og `get_document_image`. `get_card_files` og `get_adr` viser stadig filnavne og størrelser. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Flest tegn af en fils tekst, som ét kald returnerer (ca. 12 000 tokens). |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Største billede, i bytes, der returneres som billede (3 MB). Nogle AI-værktøjer afviser et værktøjsresultat over ca. 1 MB; sæt `700000` til dem. |
+
+Læsning af en stor fil kræver hukommelse i MCP-containeren: én fil læses ad gangen, uanset hvem der spørger, i en separat læseproces, der højst må bruge 512 MB, ved siden af serveren og selve filen (op til 20 MB). Billeder videresendes blot og venter aldrig på den tur. Derfor er MCP-containerens standardhukommelsesgrænse 768 Mi i Helm-chartet og 768M i Docker Compose (`MCP_MEMORY_LIMIT`).
 
 ### Skriveværktøjer
 
@@ -521,7 +557,7 @@ Forsvar i dybden ovenpå dry-run, så en LLM-fejltagelse ikke kan forårsage mas
 - **Per-kald-størrelsesgrænser.** MCP-skriveværktøjerne håndhæver en meget mindre grænse end de underliggende Excel-importør-endpoints: 200 rækker for `create_cards_bulk`, 500 operationer for `upsert_relations_bulk`, 200 rækker for hvert PPM-skriveværktøj. Stort nok til enhver realistisk enkelt artefakt-upload, lille nok til, at en dry-run-forhåndsvisning stadig kan gennemses.
 - **Ingen relationssletning som standard.** `upsert_relations_bulk` afviser `action: "delete"`-operationer — for at fjerne relationer, brug web-UI'et, hvor handlingen registreres under brugerens identitet. Operatører kan tilvælge ved at indstille `MCP_ALLOW_RELATION_DELETE=true`.
 - **Ingen destruktive udvidelsesoperationer som standard.** `call_extension_write` afviser de operationer, en udvidelse markerer som destruktive. Operatører kan tillade dem ved at sætte `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`.
-- **Kill switch.** `MCP_WRITES_ENABLED=false` slår alle 37 skriveværktøjer fra uden at re-deploye kode. De 48 læseværktøjer fortsætter med at virke.
+- **Kill switch.** `MCP_WRITES_ENABLED=false` slår alle 37 skriveværktøjer fra uden at re-deploye kode. De 52 læseværktøjer fortsætter med at virke.
 - **Logo-hentning sker kun fra tilladte værter.** De medfølgende ikonpakker kan ikke dække alle produkter hos en kunde, og en assistent kører ofte i en sandkasse uden adgang til nettet, så `set_card_logos` accepterer en `image_url`, som MCP-serveren henter. Kun `https`, kun værter fra `MCP_LOGO_FETCH_HOSTS`, kun offentlige adresser, højst to omdirigeringer (hver kontrolleret på ny), højst 1 MB læst som stream, og byte-strømmen skal bære en ægte PNG/JPEG/WebP/GIF-signatur. Hentningen sker i MCP-kanten, aldrig i backend'en, og billedet uploades derefter ad den almindelige vej — en URL valgt af en sprogmodel når aldrig den proces, der holder databasen. `MCP_LOGO_FETCH_ENABLED=false` slår det fra.
 - **Audit origin-tag.** Hver backend-anmodning fra MCP-serveren bærer en `X-Turbo-EA-Origin: mcp`-header. Hændelser udsendt fra disse anmodninger er tagget `origin: "mcp"` i revisions-log-payloaden, så admins kan filtrere MCP-drevne skrivninger ud af tidslinjen adskilt fra web-UI-handlinger.
 - **Mutations-batches.** Hvert MCP-skrivekald — både forhåndsvisningen og commit'en — er én mutations-batch i auditloggen, åbnet før noget skrives; hver hændelse udsendt under kaldet stemples med batch-id'et, og hvert skriveværktøj returnerer dette `batch_id`. Admins (eller værktøjet `get_change_history`) kan rekonstruere den fulde per-hændelses-diff for en commit fra ét id, og `rollback_batch` kan tilbagerulle den — herunder sletning af et diagram, som `create_diagram` har oprettet, medmindre nogen har publiceret det siden. En diagramopdatering rapporteres som ikke reversibel, fordi det tidligere lærred ikke gemmes. En kommentar på en beslutning eller en SoAW er heller ikke reversibel: den kan allerede være læst, så den slettes i stedet fra diskussionen. Det er procesflow-trinnene heller ikke: `rollback_batch` rapporterer en indsendelse eller en godkendelse som ikke reversibel og ændrer intet — en godkender afviser en afventende revision, og en publiceret trækkes tilbage, begge dele i web-UI'et. En kladde gemt af `import_bpmn` er ikke reversibel, fordi den ikke registrerer nogen hændelse; den slettes fra underfanen Kladder. Trinlinks sat af `link_process_flow_elements` registrerer heller ingen hændelse; sæt dem igen for at ændre dem. PPM-rækker kan heller ikke fortrydes: det, PPM-værktøjerne gemmer, kan ikke fortrydes med `rollback_batch`; gem de gamle værdier igen, eller slet en række i webappen. PPM-værktøjerne afviser desuden ethvert kald, mens PPM-modulet er slået fra. Commits over `MCP_BATCH_CONFIRMATION_THRESHOLD` rækker skal sende den engangs-`confirm_token` tilbage, som den forudgående dry-run returnerede. Backenden kontrollerer den, når commit-batchen åbnes, før noget skrives: den skal stamme fra en dry-run af samme værktøj, af samme bruger, for under 15 minutter siden, og den godkender én enkelt commit. Et `start_ai_translation`-token er desuden bundet til sprog, `mode` og `include_manual` i sin forhåndsvisning, så en forhåndsvisning af ét sprog ikke kan starte et job på et andet. Alle bulk-skriveværktøjer følger denne cyklus med forhåndsvisning og bekræftelse: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies` og `start_ai_translation` (talt i de tekststrenge, jobbet ville sende). `submit_translations` er den ene undtagelse: dets batch registreres som alle andre, men det kræver intet token, uanset størrelse. Tags, `set_card_tags` sætter på eller tager af kort, fortrydes som enhver anden kortændring, men de taggrupper og tags, `create_tag_groups` opretter, er administrationsposter og ikke kortændringer: Slet dem under **Admin → Tags**. Et kald til en udvidelse med `call_extension_write` kan heller ikke fortrydes: Udvidelsen gemmer sine poster i sine egne tabeller, så fortryd det i udvidelsen.
@@ -582,7 +618,7 @@ Dataadgang gennem MCP — læse eller skrive — følger den samme RBAC-model so
 - **Per-bruger RBAC**: Hver MCP-forespørgsel — læse eller skrive — kører med den autentificerede brugers tilladelser. Ingen delte servicekonti.
 - **Dry-run som standard på skrivninger**: Skriveværktøjer har som standard en valider-og-tilbageruk-forhåndsvisning. AI-værktøjet skal eksplicit kalde igen med `dry_run=false`, før noget persisteres, og hver ændring revideres under brugerens identitet.
 - **Hver post siger, at den kom via MCP**: hvert kort, diagram, risiko, beslutning, SoAW, kommentar og BPM-flowversion, en agent opretter, bærer `created_via: mcp` ved siden af den person, der kørte agenten, og en agents senere redigering sætter `updated_via: mcp`. Webgrænsefladen viser det som en **MCP**-chip på posten, og Lagerets filter **Oprindelse** viser alt, en agent har oprettet.
-- **Ingen filparsing i MCP**: MCP-serveren selv accepterer ikke PDF'er, Excel-filer, billeder eller andre binære artefakter. Det kaldende AI-værktøj parser dem i sin egen kontekst og sender strukturerede rækker. Dette holder angrebsfladen smal og undgår at eksponere serveren for misformet binær input.
+- **Filer åbnes kun i MCP-containeren**: MCP-serveren accepterer ikke PDF'er, Excel-filer eller andre dokumenter fra et AI-værktøj; det kaldende værktøj parser sine egne artefakter og sender strukturerede rækker. Det eneste sted, hvor et dokument åbnes, er [læsning af filer, der allerede er uploadet til Turbo EA](#reading-uploaded-files), og det sker i MCP-containeren, som ikke har nogen databaseforbindelse: backend gemmer og leverer uploads uden nogensinde at åbne dem. Hvert dokument åbnes i en separat, kortlivet proces i MCP-containeren, som ikke har nogen af serverens hemmeligheder eller indstillinger, stoppes efter 30 sekunder og højst må bruge 512 MB hukommelse. Arkiver, der pakkes ud til mere end 256 MB, og XML-entitetsekspansion afvises.
 - **Token-rotation**: Adgangstokens udløber efter 1 time og fornyes automatisk. Opdateringstokenet erstattes ved hver fornyelse; hvis et allerede erstattet opdateringstoken fremvises igen — tegn på et kopieret token — slutter forbindelsen med det samme, og hændelsen registreres i sikkerheds- og administrationsloggen. Autorisationskoder kan kun bruges én gang og udløber efter 10 minutter.
 - **Ingen tokens i databasen**: Backend gemmer én række pr. forbindelse med en fornyelsestæller, aldrig et token eller en hash af et. Et opdateringstoken accepteres kun gennem denne instans' egen MCP-server.
 - **Forbindelser kan tilbagekaldes**: En administrator kan afslutte enhver forbindelse fra tabellen [Aktive forbindelser](#active-connections); en deaktiveret eller udløbet konto kan ikke fornye sine forbindelser, og dens adgangstokens holder straks op med at virke.

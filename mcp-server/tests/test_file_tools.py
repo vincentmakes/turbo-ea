@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import sys
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -16,7 +17,7 @@ import pytest
 from mcp.types import ImageContent, TextContent
 
 from tests.file_samples import PNG, docx, w_p, w_t
-from turbo_ea_mcp import server
+from turbo_ea_mcp import file_text, server
 from turbo_ea_mcp.api_client import ResponseTooLargeError
 from turbo_ea_mcp.file_text import TextWindow
 
@@ -320,11 +321,11 @@ class TestReadCardFileText:
     async def test_a_truncated_window_with_text(self, fake_token, monkeypatch):
         seen: list[tuple] = []
 
-        def fake_extract(*args):
+        async def fake_extract(*args):
             seen.append(args)
             return TextWindow(text="abc", next_offset=None, truncated=True, parts={"pages": 9})
 
-        monkeypatch.setattr(server, "extract", fake_extract)
+        monkeypatch.setattr(server, "extract_in_child", fake_extract)
         backend = Backend(body=b"raw", rows=[_row("a.pdf", "application/pdf", 3)])
         blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
         assert seen == [(b"raw", "a.pdf", "application/pdf", 0, 20000)]
@@ -339,11 +340,10 @@ class TestReadCardFileText:
 
     @pytest.mark.asyncio
     async def test_a_truncated_window_without_text(self, fake_token, monkeypatch):
-        monkeypatch.setattr(
-            server,
-            "extract",
-            lambda *args: TextWindow(text="", next_offset=None, truncated=True),
-        )
+        async def fake_extract(*args):
+            return TextWindow(text="", next_offset=None, truncated=True)
+
+        monkeypatch.setattr(server, "extract_in_child", fake_extract)
         backend = Backend()
         blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
         assert len(blocks) == 1
@@ -696,20 +696,38 @@ class TestGetDocumentImage:
 # ── Concurrency, registration ──────────────────────────────────────────────
 
 
+@pytest.fixture
+def shipped_slots(monkeypatch):
+    """The real ``_FILE_READ_SLOTS``. An ``asyncio`` semaphore binds itself to
+    the loop of the first acquire that has to wait; the binding is undone
+    after the test, so the next test's loop can use the semaphore too."""
+    monkeypatch.setattr(server._FILE_READ_SLOTS, "_loop", None, raising=False)
+    return server._FILE_READ_SLOTS
+
+
 class TestFileReadSlots:
+    def test_one_document_is_read_at_a_time(self):
+        assert server._FILE_READ_SLOTS._value == 1
+
     @pytest.mark.asyncio
-    async def test_a_second_read_waits_for_the_first(self, fake_token, monkeypatch):
-        monkeypatch.setattr(server, "_FILE_READ_SLOTS", asyncio.Semaphore(1))
+    async def test_a_second_read_waits_for_the_first_download_and_read(
+        self, fake_token, monkeypatch, shipped_slots
+    ):
         events: list[str] = []
         gate = asyncio.Event()
 
         async def get_bytes(path, params=None, max_bytes=None):
-            events.append("start")
-            if len(events) == 1:
-                await gate.wait()
-            events.append("end")
+            events.append("download")
             return b"hello", "text/plain"
 
+        async def extract(data, name, mime, offset, max_chars):
+            events.append("read")
+            if events.count("read") == 1:
+                await gate.wait()
+            events.append("done")
+            return TextWindow(text="hello", next_offset=None, truncated=False)
+
+        monkeypatch.setattr(server, "extract_in_child", extract)
         backend = Backend()
         backend.get_bytes = get_bytes
         get, download = _patched(backend)
@@ -718,11 +736,75 @@ class TestFileReadSlots:
             second = asyncio.create_task(server.read_card_file(card_id=CARD, file_id=FILE))
             for _ in range(20):
                 await asyncio.sleep(0)
-            assert events == ["start"]
+            assert events == ["download", "read"]
             gate.set()
             results = await asyncio.gather(first, second)
-        assert events == ["start", "end", "start", "end"]
+        assert events == ["download", "read", "done", "download", "read", "done"]
         assert [blocks[1].text for blocks in results] == ["hello", "hello"]
+        assert shipped_slots._value == 1
+
+    @pytest.mark.asyncio
+    async def test_a_picture_does_not_wait_for_the_slot(self, fake_token, shipped_slots):
+        await shipped_slots.acquire()
+        try:
+            backend = Backend(
+                rows=[_row("logo.png", "image/png", len(PNG))], body=PNG, served="image/png"
+            )
+            get, get_bytes = _patched(backend)
+            with get, get_bytes:
+                card = await asyncio.wait_for(server.read_card_file(card_id=CARD, file_id=FILE), 5)
+                document = await asyncio.wait_for(
+                    server.get_document_image(document_type="adr", image_id=IMAGE), 5
+                )
+        finally:
+            shipped_slots.release()
+        assert isinstance(card[1], ImageContent)
+        assert isinstance(document[1], ImageContent)
+
+    @pytest.mark.asyncio
+    async def test_a_refused_download_gives_the_slot_back(self, fake_token, shipped_slots):
+        backend = Backend(download_error=_http_error(404))
+        await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
+        assert shipped_slots._value == 1
+
+
+class TestTheReadingProcess:
+    @pytest.mark.asyncio
+    async def test_a_text_file_is_read_in_a_real_child(self, fake_token):
+        body = docx(w_p(w_t("From the child")))
+        backend = Backend(rows=[_row("d.docx", "", len(body))], body=body)
+        blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
+        assert blocks[1].text == "From the child\n"
+        assert server.extract_in_child is file_text.extract_in_child
+
+    @pytest.mark.asyncio
+    async def test_cancelling_the_tool_call_kills_the_child(
+        self, fake_token, monkeypatch, shipped_slots
+    ):
+        monkeypatch.setattr(
+            file_text, "WORKER_COMMAND", (sys.executable, "-c", "import time; time.sleep(60)")
+        )
+        started: list = []
+        real = asyncio.create_subprocess_exec
+
+        async def spy(*args, **kwargs):
+            process = await real(*args, **kwargs)
+            started.append(process)
+            return process
+
+        monkeypatch.setattr(file_text.asyncio, "create_subprocess_exec", spy)
+        backend = Backend()
+        get, get_bytes = _patched(backend)
+        with get, get_bytes:
+            task = asyncio.create_task(server.read_card_file(card_id=CARD, file_id=FILE))
+            while not started:
+                await asyncio.sleep(0.01)
+            assert started[0].returncode is None
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert started[0].returncode == -9
+        assert shipped_slots._value == 1
 
 
 _CONTENT_TOOLS = ("read_card_file", "read_adr_file", "get_document_image")
