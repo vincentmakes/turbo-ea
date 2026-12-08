@@ -14,6 +14,7 @@ from tests.file_samples import (
     SLIDE_REL,
     A,
     P,
+    R,
     docx,
     odf,
     pdf,
@@ -46,6 +47,7 @@ class TestExtensionOf:
             ("no-extension", ""),
             (".hidden", ""),
             ("folder.d/plain", ""),
+            ("a/b.c/notes", ""),
             ("folder.d/notes.TXT", ".txt"),
             ("", ""),
         ],
@@ -119,6 +121,9 @@ class TestTakeWindow:
     def test_empty_chunks_are_not_more_text(self):
         assert file_text.take_window(iter(["abc", "", ""]), 0, 3) == ("abc", False)
 
+    def test_an_empty_chunk_mid_stream_is_passed_over(self):
+        assert file_text.take_window(iter(["a", "", "b"]), 0, 5) == ("ab", False)
+
     def test_it_stops_reading_once_it_knows(self):
         consumed: list[str] = []
 
@@ -159,6 +164,12 @@ class TestDecodeText:
 
     def test_a_byte_windows_1252_does_not_define_is_replaced(self):
         assert file_text.decode_text(b"a\x81b\xe9") == "a�bé"
+
+    def test_a_bad_byte_after_a_utf8_byte_order_mark_is_replaced(self):
+        assert file_text.decode_text(b"\xef\xbb\xbfa\xffb") == "a�b"
+
+    def test_a_stray_byte_after_a_utf16_byte_order_mark_is_replaced(self):
+        assert file_text.decode_text(b"\xff\xfea\x00b") == "a�"
 
 
 class TestPlainText:
@@ -209,6 +220,14 @@ class TestUnsupported:
     def test_with_neither_name_nor_type(self):
         assert "from a file of this kind file" in _refusal(b"x", "", "").message
 
+    def test_the_refusal_names_what_is_readable(self):
+        assert _refusal(b"x", "old.doc").message == (
+            "No text can be read from a .doc file. Readable: PDF, .docx, .pptx, .xlsx, "
+            "OpenDocument (.odt .ods .odp .odg), .txt .csv .md .json .xml .eml .svg, and "
+            "PNG / JPEG / GIF / WebP pictures. A legacy Office file (.doc .xls .ppt) can be "
+            "read once it is saved as .docx / .xlsx / .pptx or PDF and uploaded again."
+        )
+
     def test_the_helper_gives_the_same_refusal(self):
         error = file_text.unsupported_format("old.doc", "application/msword")
         assert error.code == "unsupported_format"
@@ -258,6 +277,23 @@ class TestWord:
         )
         data = docx(w_p(w_t("Before"), alternate, w_t("After")))
         assert extract(data, "a.docx", "").text == "Before\nBox line 1\nBox line 2\nAfter\n"
+
+    def test_a_text_box_after_a_line_break_adds_no_blank_line(self):
+        box = f"<w:r><w:pict><w:txbxContent>{w_p(w_t('boxed'))}</w:txbxContent></w:pict></w:r>"
+        data = docx(w_p(w_t("a"), "<w:r><w:br/></w:r>", box))
+        assert extract(data, "a.docx", "").text == "a\nboxed\n"
+
+    def test_the_last_cell_keeps_its_own_trailing_text(self):
+        """Only the empty cells at a row's end are dropped, not the end of
+        the last cell's text."""
+        data = docx(
+            "<w:tbl><w:tr>"
+            f"<w:tc>{w_p(w_t('a'))}</w:tc><w:tc>{w_p(w_t('y '))}</w:tc>"
+            "</w:tr><w:tr>"
+            f"<w:tc>{w_p(w_t('b'))}</w:tc><w:tc>{w_p(w_t('MAX'))}</w:tc><w:tc>{w_p()}</w:tc>"
+            "</w:tr></w:tbl>"
+        )
+        assert extract(data, "a.docx", "").text == "a\ty \nb\tMAX\n"
 
     def test_a_text_box_that_ends_its_paragraph_adds_no_blank_line(self):
         box = f"<w:r><w:pict><w:txbxContent>{w_p(w_t('boxed'))}</w:txbxContent></w:pict></w:r>"
@@ -459,21 +495,52 @@ class TestPowerPoint:
         show = (
             f'<p:presentation xmlns:p="urn:p" xmlns:r="{strict}">'
             '<p:sldIdLst><p:sldId id="1" r:id="rId7"/><p:sldId id="2"/>'
-            '<p:sldId id="3" r:id="rIdGone"/></p:sldIdLst></p:presentation>'
+            '<p:sldId id="3" r:id="rIdGone"/><p:sldId id="4" r:id="rId5"/>'
+            "</p:sldIdLst></p:presentation>"
         )
         data = zip_of(
             {
                 "ppt/presentation.xml": show,
                 "ppt/_rels/presentation.xml.rels": rels(
-                    ("rId7", SLIDE_REL, "/ppt/slides/slide1.xml"),
+                    ("rId7", SLIDE_REL, "/ppt/slides/slide2.xml"),
                     ("rIdGone", SLIDE_REL, "slides/slide404.xml"),
+                    ("rId5", SLIDE_REL, "slides/slide1.xml"),
                 ),
-                "ppt/slides/slide1.xml": slide("only"),
+                "ppt/slides/slide1.xml": slide("made first"),
+                "ppt/slides/slide2.xml": slide("shown first"),
             }
         )
         window = extract(data, "a.pptx", "")
-        assert window.text == "--- slide 1 ---\nonly\n"
-        assert window.parts == {"slides": 1}
+        assert window.text == "--- slide 1 ---\nshown first\n--- slide 2 ---\nmade first\n"
+        assert window.parts == {"slides": 2}
+
+    @pytest.mark.parametrize(
+        ("incomplete", "slide_id"),
+        [
+            ('<Relationship Id="rId1" Target="slides/slide1.xml"/>', 'r:id="rId1"'),
+            (f'<Relationship Type="{SLIDE_REL}" Target="slides/slide1.xml"/>', ""),
+            (f'<Relationship Id="rId1" Type="{SLIDE_REL}"/>', 'r:id="rId1"'),
+        ],
+        ids=["no type", "no id", "no target"],
+    )
+    def test_a_relationship_missing_a_part_leads_nowhere(self, incomplete, slide_id):
+        show = (
+            f'<p:presentation xmlns:p="{P}" xmlns:r="{R}"><p:sldIdLst>'
+            f'<p:sldId id="1" {slide_id}/><p:sldId id="2" r:id="rId2"/>'
+            "</p:sldIdLst></p:presentation>"
+        )
+        listed = rels(("rId2", SLIDE_REL, "slides/slide2.xml"))
+        data = zip_of(
+            {
+                "ppt/presentation.xml": show,
+                "ppt/_rels/presentation.xml.rels": listed.replace(
+                    "</Relationships>", incomplete + "</Relationships>"
+                ),
+                "ppt/slides/slide1.xml": slide("first"),
+                "ppt/slides/slide2.xml": slide("second"),
+            }
+        )
+        assert extract(data, "a.pptx", "").text == "--- slide 1 ---\nsecond\n"
 
     def test_without_a_slide_list_the_file_names_decide_numerically(self):
         members = {f"ppt/slides/slide{n}.xml": slide(f"s{n}") for n in (10, 2, 1)}
@@ -533,6 +600,10 @@ class TestExcel:
             "--- sheet Empty ---\n"
         )
         assert window.parts == {"sheets": ["Apps", "Empty"]}
+
+    def test_the_last_cell_keeps_its_own_trailing_text(self):
+        data = xlsx({"S": [["a", "y "], ["b", "MAX", None]]})
+        assert extract(data, "a.xlsx", "").text == "--- sheet S ---\na\ty \nb\tMAX\n"
 
     def test_the_time_limit_ends_the_sheet_between_rows(self):
         ticks = iter([0.0, 0.0, 99.0])
@@ -689,6 +760,17 @@ class TestOpenDocument:
             "</office:spreadsheet>"
         )
         assert extract(data, "a.ods", "").text == "--- Costs ---\nApp\tRun cost\nunnamed\n"
+
+    def test_the_last_cell_keeps_its_own_trailing_text(self):
+        data = odf(
+            '<office:spreadsheet><table:table table:name="S">'
+            "<table:table-row><table:table-cell><text:p>a</text:p></table:table-cell>"
+            "<table:table-cell><text:p>y </text:p></table:table-cell></table:table-row>"
+            "<table:table-row><table:table-cell><text:p>b</text:p></table:table-cell>"
+            "<table:table-cell><text:p>MAX</text:p></table:table-cell><table:table-cell/>"
+            "</table:table-row></table:table></office:spreadsheet>"
+        )
+        assert extract(data, "a.ods", "").text == "--- S ---\na\ty \nb\tMAX\n"
 
     def test_repeated_and_covered_cells_keep_their_columns(self):
         """LibreOffice writes a run of equal or empty cells as one repeated

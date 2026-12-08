@@ -205,9 +205,10 @@ class TurboEAClient:
         with ``ResponseTooLargeError`` at the first byte past it, so a caller
         that will refuse a large answer never holds one.
         """
+        method = "GET"  # pragma: no mutate, httpx upper-cases the method: "get" sends GET too
         async with httpx.AsyncClient(timeout=30.0) as client:
             async with client.stream(
-                "GET",
+                method,
                 f"{self._base}{path}",
                 headers=self._headers(),
                 params=params,

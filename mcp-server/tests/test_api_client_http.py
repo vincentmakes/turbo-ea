@@ -193,6 +193,7 @@ class TestGetBytes:
         )
         data, mime = await TurboEAClient("t").get_bytes("/cards/1/logo", params={"v": 1})
         assert (data, mime) == (b"\x89PNG", "image/png")
+        assert wire.last.method == "GET"
         assert str(wire.last.url) == f"{BASE}/api/v1/cards/1/logo?v=1"
         assert wire.last.headers["authorization"] == "Bearer t"
         assert wire.timeouts == [30.0]

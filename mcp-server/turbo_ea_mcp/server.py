@@ -4913,8 +4913,18 @@ async def _image_blocks(
         return _blocks(refusal)
     mime = file.get("mime_type") or served
     if mime not in IMAGE_MIME_TYPES:
-        error = unsupported_format(str(file.get("name") or ""), str(mime))
-        return _blocks({"error": error.code, "file": file, "message": error.message})
+        # Only a picture in a document's text gets here: a listed file is
+        # sent this way because its stored type is a picture's.
+        return _blocks(
+            {
+                "error": "unsupported_format",
+                "file": file,
+                "message": (
+                    f"The picture is served as {mime or 'no type'}; only PNG, JPEG, GIF "
+                    "and WebP pictures are returned."
+                ),
+            }
+        )
     summary = {
         "file": {**file, "mime_type": mime, "size": len(raw)},
         "status": "ok",

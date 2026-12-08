@@ -334,7 +334,10 @@ class TestReadCardFileText:
         assert summary["truncated"] is True
         assert summary["parts"] == {"pages": 9}
         assert summary["format"] == "pdf"
-        assert summary["message"].startswith("Reading stopped at this server's time limit")
+        assert summary["message"] == (
+            "Reading stopped at this server's time limit, so the text is incomplete "
+            "and calling again will stop at the same place."
+        )
         assert summary["note"] == NOTE
         assert blocks[1].text == "abc"
 
@@ -360,8 +363,13 @@ class TestReadCardFileRefusals:
         blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
         assert len(blocks) == 1
         summary = _summary(blocks)
-        assert summary["error"] == "file_reading_disabled"
-        assert "MCP_FILE_CONTENT_ENABLED=false" in summary["message"]
+        assert summary == {
+            "error": "file_reading_disabled",
+            "message": (
+                "Reading file content is switched off on this server "
+                "(MCP_FILE_CONTENT_ENABLED=false). File names and sizes are still listed."
+            ),
+        }
         assert backend.calls == []
 
     @pytest.mark.asyncio
@@ -617,7 +625,20 @@ class TestGetDocumentImage:
         summary = _summary(blocks)
         assert summary["error"] == "unsupported_format"
         assert summary["file"] == {"id": IMAGE, "document_type": "adr"}
-        assert summary["message"].startswith("No text can be read from a image/svg+xml file.")
+        assert summary["message"] == (
+            "The picture is served as image/svg+xml; only PNG, JPEG, GIF and WebP pictures "
+            "are returned."
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_picture_served_with_no_type(self, fake_token):
+        backend = Backend(body=b"???", served="")
+        blocks = await _call(
+            backend, server.get_document_image, document_type="adr", image_id=IMAGE
+        )
+        assert _summary(blocks)["message"] == (
+            "The picture is served as no type; only PNG, JPEG, GIF and WebP pictures are returned."
+        )
 
     @pytest.mark.asyncio
     async def test_a_bad_document_type(self, fake_token):
@@ -843,3 +864,130 @@ class TestRegistration:
         assert [type(block) for block in blocks] == [TextContent, ImageContent]
         assert json.loads(blocks[0].text)["format"] == "image"
         assert base64.b64decode(blocks[1].data) == PNG
+
+
+# ── Helpers and fallbacks ─────────────────────────────────────────────────
+
+
+class TestHelpers:
+    @pytest.mark.asyncio
+    async def test_a_download_past_the_cap_returns_nothing_but_the_refusal(self):
+        client = server.TurboEAClient("t")
+        file = {"id": FILE}
+        with patch.object(
+            server.TurboEAClient,
+            "get_bytes",
+            AsyncMock(side_effect=ResponseTooLargeError(7)),
+        ):
+            result = await server._download_file(client, "/p", 7, file, "file", "perm")
+        assert result == (
+            b"",
+            "",
+            {
+                "error": "too_large",
+                "file": file,
+                "limit_bytes": 7,
+                "message": "The file is larger than this server returns (7 bytes).",
+            },
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_refused_download_returns_nothing_but_the_refusal(self):
+        client = server.TurboEAClient("t")
+        with patch.object(
+            server.TurboEAClient, "get_bytes", AsyncMock(side_effect=_http_error(404, "gone"))
+        ):
+            result = await server._download_file(client, "/p", 7, {}, "thing", "perm")
+        assert result == (
+            b"",
+            "",
+            {
+                "error": "not_found",
+                "detail": "gone",
+                "message": "There is no such thing, or you may not see it.",
+            },
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_list_answer_that_is_none_is_no_files(self, fake_token):
+        get = patch.object(server.TurboEAClient, "get", AsyncMock(return_value=None))
+        with get:
+            out = await server.get_card_files(card_id=CARD)
+        assert json.loads(out) == {"card_id": CARD, "count": 0, "files": []}
+
+    @pytest.mark.asyncio
+    async def test_a_list_answer_that_is_none_finds_no_file(self, fake_token):
+        get = patch.object(server.TurboEAClient, "get", AsyncMock(return_value=None))
+        with get:
+            blocks = await server.read_card_file(card_id=CARD, file_id=FILE)
+        assert _summary(blocks)["error"] == "not_found"
+
+    @pytest.mark.asyncio
+    async def test_the_client_carries_the_callers_token(self, fake_token, monkeypatch):
+        tokens: list = []
+        real = server.TurboEAClient.__init__
+
+        def init(self, token):
+            tokens.append(token)
+            real(self, token)
+
+        monkeypatch.setattr(server.TurboEAClient, "__init__", init)
+        await _call(Backend(), server.read_card_file, card_id=CARD, file_id=FILE)
+        assert tokens == ["test-token"]
+
+
+class TestRowFallbacks:
+    @pytest.mark.asyncio
+    async def test_a_row_without_a_name(self, fake_token):
+        row = _row()
+        del row["name"]
+        row["mime_type"] = "image/png"
+        backend = Backend(rows=[row], body=PNG)
+        blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
+        assert _summary(blocks)["file"]["name"] == ""
+        assert isinstance(blocks[1], ImageContent)
+
+    @pytest.mark.asyncio
+    async def test_a_row_without_a_type(self, fake_token):
+        row = _row()
+        del row["mime_type"]
+        backend = Backend(rows=[row], body=b"plain")
+        blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
+        assert _summary(blocks)["file"] == {
+            "id": FILE,
+            "name": "notes.txt",
+            "mime_type": "",
+            "size": 5,
+        }
+        assert blocks[1].text == "plain"
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_file_with_no_extension_is_named_by_its_type(self, fake_token):
+        backend = Backend(rows=[_row("README", "application/zip", 9)])
+        blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
+        assert _summary(blocks)["message"].startswith(
+            "No text can be read from a application/zip file."
+        )
+        assert backend.calls == [LIST]
+
+    @pytest.mark.asyncio
+    async def test_a_refused_picture_download_names_the_file_and_permission(self, fake_token):
+        backend = Backend(
+            rows=[_row("logo.png", "image/png", 10)], download_error=_http_error(403, "no")
+        )
+        blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
+        assert _summary(blocks)["message"] == (
+            "Reading a file on this card needs the documents.view permission."
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_picture_past_the_cap_on_download_names_the_file(self, fake_token):
+        backend = Backend(
+            rows=[_row("logo.png", "image/png", None)],
+            download_error=ResponseTooLargeError(server.MCP_MAX_FILE_IMAGE_BYTES),
+        )
+        blocks = await _call(backend, server.read_card_file, card_id=CARD, file_id=FILE)
+        assert _summary(blocks)["message"] == (
+            "The file on this card is larger than this server returns "
+            f"({server.MCP_MAX_FILE_IMAGE_BYTES} bytes)."
+        )

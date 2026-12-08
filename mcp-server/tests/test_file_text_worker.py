@@ -77,6 +77,11 @@ class TestMain:
         }
         assert fake_resource.calls == [(9, (MB_512, MB_512))]
 
+    def test_the_type_reaches_the_refusal(self):
+        answer = _run(_request("README", b"x", "application/x-thing"))
+        assert answer["code"] == "unsupported_format"
+        assert answer["message"].startswith("No text can be read from a application/x-thing file.")
+
     def test_the_bytes_after_the_header_are_the_file(self):
         data = docx(w_p(w_t("one\nline")))
         answer = _run(_request("a.docx", data))

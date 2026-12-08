@@ -123,7 +123,7 @@ class _Budget:
 
 def extension_of(name: str) -> str:
     """The last suffix, lower-cased, dot included; ``""`` when there is none."""
-    base = name.rsplit("/", 1)[-1]
+    base = name.rpartition("/")[2]
     dot = base.rfind(".")
     return base[dot:].lower() if dot > 0 else ""
 
@@ -150,32 +150,35 @@ def take_window(chunks: Iterator[str], offset: int, max_chars: int) -> tuple[str
             continue
         start = position
         position += len(chunk)
-        if position <= offset:
-            continue
-        if start >= end:
-            return "".join(taken), True
+        # Empty for a chunk wholly before ``offset`` or at ``end``.
         taken.append(chunk[max(offset - start, 0) : end - start])
         if position > end:
             return "".join(taken), True
     return "".join(taken), False
 
 
+#: Codec names, kept out of ``decode_text``: lookup ignores their case, so a
+#: re-cased name there is a change no test can see.
+_UTF8_SIG, _UTF16, _UTF8, _CP1252 = "utf-8-sig", "utf-16", "utf-8", "cp1252"
+
+
 def decode_text(data: bytes) -> str:
     """Text as its byte-order mark says, else UTF-8, else Windows-1252 (what a
     spreadsheet's CSV export still writes)."""
     if data.startswith(codecs.BOM_UTF8):
-        return data.decode("utf-8-sig", errors="replace")
+        return data.decode(_UTF8_SIG, errors="replace")
     if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        return data.decode("utf-16", errors="replace")
+        return data.decode(_UTF16, errors="replace")
     try:
-        return data.decode("utf-8")
+        return data.decode(_UTF8)
     except UnicodeDecodeError:
-        return data.decode("cp1252", errors="replace")
+        return data.decode(_CP1252, errors="replace")
 
 
-def _local(tag: object) -> str:
-    """An element's name without its namespace (``""`` for a comment)."""
-    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+def _local(tag: str) -> str:
+    """An element's or attribute's name without its namespace. Every tag is
+    text: the parsers here keep no comments or processing instructions."""
+    return tag.rpartition("}")[2]
 
 
 def _open_zip(data: bytes) -> zipfile.ZipFile:
@@ -249,19 +252,17 @@ class _ParagraphText:
 
     def __init__(self) -> None:
         self.pieces: list[str] = []
-        self._break_before_next = False
+        #: Written before the next text: a line break owed by ``new_line``.
+        self._separator = ""
 
     def add(self, text: str | None) -> None:
-        if not text:
-            return
-        if self._break_before_next:
-            self.pieces.append("\n")
-            self._break_before_next = False
-        self.pieces.append(text)
+        if text:
+            self.pieces.append(self._separator + text)
+            self._separator = ""
 
     def new_line(self) -> None:
         if self.pieces and not self.pieces[-1].endswith("\n"):
-            self._break_before_next = True
+            self._separator = "\n"
 
 
 def _collect(element, dialect: _XmlDialect, out: _ParagraphText) -> None:
@@ -354,12 +355,12 @@ def _xml_blocks(stream, dialect: _XmlDialect, budget: _Budget) -> Iterator[str]:
                     yield text + "\n"
         elif paragraph_depth:
             pass
-        elif name in dialect.cells and cells:
+        elif name in dialect.cells:
             parts, repeat = cells.pop()
             finished = " ".join(part for part in parts if part)
             if rows:
                 rows[-1][0].extend([finished] * repeat)
-        elif name == dialect.row and rows:
+        elif name == dialect.row:
             values, repeat = rows.pop()
             line = "\t".join(values).rstrip("\t")
             for _ in range(repeat if line else 0):
@@ -407,9 +408,11 @@ def _relationships(archive: zipfile.ZipFile, part: str) -> list[tuple[str, str, 
         return []
     found = []
     for rel in root:
-        target = rel.get("Target", "")
-        path = target.lstrip("/") if target.startswith("/") else posixpath.join(folder, target)
-        found.append((rel.get("Id", ""), rel.get("Type", ""), posixpath.normpath(path)))
+        rid, kind, target = rel.get("Id"), rel.get("Type"), rel.get("Target")
+        # A relationship missing any of the three leads nowhere.
+        if rid and kind and target:
+            path = target[1:] if target.startswith("/") else posixpath.join(folder, target)
+            found.append((rid, kind, posixpath.normpath(path)))
     return found
 
 
@@ -427,7 +430,7 @@ def _slide_paths(archive: zipfile.ZipFile) -> list[str]:
     for node in root.iter() if root is not None else ():
         if _local(node.tag) != "sldId":
             continue
-        path = targets.get(node.get(_REL_ID) or node.get(_STRICT_REL_ID) or "")
+        path = targets.get(node.get(_REL_ID) or node.get(_STRICT_REL_ID))
         if path in names:
             ordered.append(path)
     if ordered:
@@ -556,7 +559,8 @@ def extract(
     Raises ``FileTextError`` with ``unsupported_format`` (nothing here reads
     that kind of file), ``extraction_failed`` (damaged, password-protected,
     or over a limit) or ``no_text`` (readable, and empty)."""
-    kind = file_kind(name, mime)
+    # By name only: a picture (known by its type) has no reader either.
+    kind = _KIND_BY_EXTENSION.get(extension_of(name))
     reader = _READERS.get(kind)
     if reader is None:
         raise unsupported_format(name, mime)
