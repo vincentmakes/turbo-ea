@@ -1168,9 +1168,13 @@ export default function PortfolioReport({
   );
 
   // Resolve the active Color By into a descriptor + shared bucket labels.
+  // With nothing to colour by, a card wears the report's own card type's
+  // colour as the admin configured it (the default palette until the
+  // metamodel loads).
+  const cardTypeColor = metamodelTypes.find((tp) => tp.key === cardType)?.color;
   const colorRes = useMemo<ColorResolution>(
-    () => resolveColorBy(colorBy, selectFields, relSubtypes),
-    [colorBy, selectFields, relSubtypes],
+    () => resolveColorBy(colorBy, selectFields, relSubtypes, cardTypeColor),
+    [colorBy, selectFields, relSubtypes, cardTypeColor],
   );
   const colorLabels = useMemo<ColorLabels>(
     () => ({

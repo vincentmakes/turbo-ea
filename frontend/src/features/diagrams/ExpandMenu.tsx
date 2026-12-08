@@ -40,6 +40,9 @@ export interface HierarchyChildRef {
   id: string;
   name: string;
   type: string;
+  /** The card's subtype, when the endpoint sends it — decides the ArchiMate
+   *  element a subtype overrides. */
+  subtype?: string | null;
 }
 
 export interface ExpandMenuTarget {

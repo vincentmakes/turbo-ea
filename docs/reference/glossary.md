@@ -6,6 +6,7 @@
 | **ADR review outcome** | How the last review of a decision or a SoAW ended without a signature: **Changes requested** (sent back to an editable draft), **Rejected** or **Withdrawn** (both close the document, locked until it is reopened). Shown in place of *Draft* on the status. The set is fixed, not configurable |
 | **Closed (decision or SoAW)** | A rejected or withdrawn draft: kept on record, locked like one in review, hidden from the decisions register until **Show closed** is on, and made a plain draft again with **Reopen** |
 | **Approval Status** | The review state of a card: Draft, Approved, Broken, or Rejected. Approved cards change to Broken when edited |
+| **ArchiMate®** | The Open Group's modelling language for enterprise architecture. Turbo EA can draw a diagram in ArchiMate notation — cards as ArchiMate 4 elements and relations as ArchiMate relationships — using a mapping from card types and relation types that an administrator keeps in the metamodel. The notation is chosen per diagram; the Layered Dependency View and the reports keep Turbo EA's own notation. ArchiMate® is a registered trademark of The Open Group |
 | **Bookmark / Saved View** | A saved filter, column, and sort configuration in the Inventory that can be reloaded with one click |
 | **BPM** | Business Process Management — the discipline of modeling, analyzing, and improving business processes |
 | **BPM Row Order** | The display order of process type rows (Core, Support, Management) in the BPM process navigator, configurable by dragging rows |

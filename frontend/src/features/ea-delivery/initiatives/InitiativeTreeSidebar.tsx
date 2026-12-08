@@ -63,6 +63,9 @@ export default function InitiativeTreeSidebar({
 
   const initiativeType = metamodelTypes.find((mt) => mt.key === "Initiative");
   const subtypes = initiativeType?.subtypes ?? [];
+  // The type's colour as the admin set it; the default palette only until
+  // the metamodel has loaded.
+  const typeColor = initiativeType?.color || CARD_TYPE_COLORS.Initiative;
 
   // Expansion lives here, not per branch: the arrow keys walk the rows on
   // screen, so the sidebar has to know which branches are folded. Parents
@@ -269,6 +272,7 @@ export default function InitiativeTreeSidebar({
               onSelect={onSelect}
               favorites={favorites}
               onToggleFavorite={onToggleFavorite}
+              typeColor={typeColor}
             />
           ))}
         </Box>
@@ -304,6 +308,8 @@ interface BranchProps {
   onSelect: (id: string) => void;
   favorites: Set<string>;
   onToggleFavorite: (id: string) => void;
+  /** The Initiative card type's configured colour. */
+  typeColor: string;
 }
 
 function TreeBranch({
@@ -315,6 +321,7 @@ function TreeBranch({
   onSelect,
   favorites,
   onToggleFavorite,
+  typeColor,
 }: BranchProps) {
   const { t } = useTranslation(["delivery", "common"]);
   const statusLabel = useInitiativeStatusLabel();
@@ -346,7 +353,7 @@ function TreeBranch({
           position: "relative",
           bgcolor: isSelected ? "action.selected" : "transparent",
           borderLeft: isSelected
-            ? `3px solid ${CARD_TYPE_COLORS.Initiative}`
+            ? `3px solid ${typeColor}`
             : "3px solid transparent",
           "&:hover": { bgcolor: isSelected ? "action.selected" : "action.hover" },
         }}
@@ -401,7 +408,7 @@ function TreeBranch({
         <MaterialSymbol
           icon="rocket_launch"
           size={18}
-          color={isArchived ? STATUS_COLORS.neutral : CARD_TYPE_COLORS.Initiative}
+          color={isArchived ? STATUS_COLORS.neutral : typeColor}
         />
 
         <Typography
@@ -477,6 +484,7 @@ function TreeBranch({
               onSelect={onSelect}
               favorites={favorites}
               onToggleFavorite={onToggleFavorite}
+              typeColor={typeColor}
             />
           ))}
         </>

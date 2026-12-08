@@ -276,7 +276,10 @@ export function isAppAliveAtDate(app: AppData, dateMs: number): boolean {
 /* ------------------------------------------------------------------ */
 
 export type ColorResolution =
-  | { kind: "none" }
+  /** `color`: what a card wears when nothing colours it — the report's card
+   *  type's configured colour, threaded in by the caller that holds the
+   *  metamodel; `DEFAULT_APP_COLOR` when absent. */
+  | { kind: "none"; color?: string }
   | { kind: "field"; field: FieldDef }
   | { kind: "rel"; sub: RelSubtype };
 
@@ -297,19 +300,22 @@ export interface ColorBucket {
 }
 
 /** Resolve a Color By selection (own field key or `rel:<composite>`) into a
- * descriptor. Returns `{ kind: "none" }` for an empty/unknown selection. */
+ * descriptor. Returns `{ kind: "none" }` for an empty/unknown selection,
+ * carrying `defaultColor` when the caller passes one. */
 export function resolveColorBy(
   colorBy: string,
   selectFields: FieldDef[],
   relSubtypes: RelSubtype[],
+  defaultColor?: string,
 ): ColorResolution {
+  const none: ColorResolution = defaultColor ? { kind: "none", color: defaultColor } : { kind: "none" };
   if (colorBy.startsWith(REL_SUBTYPE_PREFIX)) {
     const composite = colorBy.slice(REL_SUBTYPE_PREFIX.length);
     const sub = relSubtypes.find((s) => s.composite === composite);
-    return sub ? { kind: "rel", sub } : { kind: "none" };
+    return sub ? { kind: "rel", sub } : none;
   }
   const field = selectFields.find((f) => f.key === colorBy);
-  return field ? { kind: "field", field } : { kind: "none" };
+  return field ? { kind: "field", field } : none;
 }
 
 /** Distinct, non-empty subtype values a card carries across its relations of
@@ -339,7 +345,7 @@ export function appColorBucket(
   memberId?: string,
 ): ColorBucket {
   if (res.kind === "none") {
-    return { key: "__none__", color: DEFAULT_APP_COLOR, label: "", isUnset: false };
+    return { key: "__none__", color: res.color || DEFAULT_APP_COLOR, label: "", isUnset: false };
   }
   if (res.kind === "field") {
     const b = facetBucket(res.field, (app.attributes || {})[res.field.key], labels);

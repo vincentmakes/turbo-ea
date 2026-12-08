@@ -39,6 +39,7 @@ Klik på **+ Ny type** for at oprette en brugerdefineret korttype. Konfigurer:
 | **Ikon** | Google Material Symbol-ikonnavn |
 | **Farve** | Brandfarve for typen (bruges i lager, rapporter og diagrammer) |
 | **Kategori** | Det arkitekturlag, typen grupperes under — vælg en eksisterende kategori, eller skriv et nyt navn for at oprette en (se [Kategorier](#kategorier-arkitekturlag)) |
+| **ArchiMate-element** | Valgfrit: det ArchiMate-element, som kort af denne type tegnes som i ArchiMate-diagrammer (se [ArchiMate®-tilknytning](#archimate-mapping)) |
 | **Har hierarki** | Hvorvidt kort af denne type kan have forælder/barn-relationer |
 
 ### Redigering af en type
@@ -47,7 +48,7 @@ Klik på en hvilken som helst type for at åbne **Typedetaljepanelet**. Her kan 
 
 #### Typefarve
 
-Hver korttype — inklusive de indbyggede — har en farve, der kan tilpasses, og som bruges i inventaret, rapporter, afhængighedsvisninger og diagrammer. Det gør det muligt at tilpasse Turbo EA til organisationens visuelle konventioner (for eksempel TOGAF/ArchiMate-paletter: forretningselementer i gul/orange, applikationer i blå).
+Hver korttype — også de indbyggede — har en farve, der kan tilpasses, og som bruges i inventaret, rapporter, afhængighedsvisninger og diagrammer. Det lader dig afstemme Turbo EA efter din organisations visuelle konventioner. Hvis du vil farve alle tilknyttede korttyper efter deres ArchiMate®-lag i ét trin, så brug **Anvend ArchiMate-farver** (se [ArchiMate-farver](#archimate-colours)).
 
 - Vælg en farve med farveprøven i panelet. Der vises et hint, når den valgte farve har meget lav kontrast mod lyse eller mørke baggrunde.
 - Indbyggede typer viser en **nulstil**-knap ved siden af farveprøven, når farven afviger fra Turbo EA-standarden, så du altid kan vende tilbage til standardpaletten.
@@ -281,6 +282,65 @@ Indbyggede værdier (Ejer, Bruger, Interessent, flowretningsværdierne …) er *
 ## Beregninger
 
 Beregnede felter bruger admin-definerede formler til automatisk at beregne værdier, når kort gemmes. Se [Beregninger](calculations.md) for den fulde vejledning.
+
+## ArchiMate®-tilknytning {: #archimate-mapping }
+
+Turbo EA kan tegne diagrammer i [ArchiMate-notation](../guide/diagrams.md#archimate-notation). Det, der afgør, hvordan et kort eller en relation tegnes dér, er den **tilknytning**, du vedligeholder i metamodellen: Hver korttype (og, hvis du vil, hver undertype) angiver det ArchiMate 4-element, den tegnes som, og hver relationstype angiver den ArchiMate-relation, den tegnes som. De indbyggede typer leveres tilknyttet; enhver værdi kan ændres eller ryddes, og brugerdefinerede typer kan tilknyttes på samme måde. En type uden tilknytning beholder Turbo EA's standardform eller standardpil i et ArchiMate-diagram.
+
+### Korttyper og undertyper
+
+En korttypes element angives inde i korttypen på tre steder, alle med den samme vælger **ArchiMate-element**. Listen er grupperet efter ArchiMate-lag (Motivation, Strategi, Forretning, Applikation, Teknologi, Implementering og migrering, Fælles) og kan søges i efter navn; ved siden af hvert element viser en lille tegning, hvordan det ser ud i et ArchiMate-diagram, i sit lags farve. Ryd feltet for at lade typen stå uden tilknytning.
+
+**Når du opretter typen.** Dialogen **Opret korttype**, som **+ Ny type** åbner, har et felt **ArchiMate-element** lige under farven. Det er valgfrit: lad det stå tomt og angiv det senere.
+**I typedetaljeskuffen.** Åbn en korttype: Feltet **ArchiMate-element** findes under **Typeegenskaber**, lige under **Farve** og over **Understøtter hierarki (forælder/barn)**, og det gemmes sammen med resten af typen.
+**Pr. undertype.** En undertype kan tegnes som et andet element end sin korttype — en *Hardware*-IT-komponent som en Enhed, en *SaaS*-komponent som en Teknologitjeneste. Når du tilføjer en undertype med **Tilføj undertype** i skuffen, kan du med et felt **ArchiMate-element** under nøgle og etiket vælge det med det samme. For en eksisterende undertype klikker du på dens chip for at åbne dialogen **Undertypeskabelon** og vælger det i feltet **ArchiMate-element** øverst. Hvis feltet er tomt (det viser *Samme som korttypen*), tegnes undertypen som korttypens element.
+
+Hvis en værdi er kommet med et importeret arbejdsområde, og denne version af Turbo EA ikke kender den, viser feltet den under **Findes ikke i denne ArchiMate-version**; den behandles som ikke tilknyttet, indtil du vælger et andet element.
+
+### Relationstyper
+
+Dialogerne til oprettelse og redigering af en relationstype har en liste **ArchiMate-relation** (vælg **Ikke tilknyttet** for at rydde den) og en kontakt **Går fra målet til kilden**.
+
+En ArchiMate-relation har sin egen retning, og den er ikke altid den retning, din relations verbum læses i. Kontakten angiver, hvordan de to passer sammen: Slået fra går ArchiMate-relationen fra relationens kildekorttype til dens mål; slået til går den fra målet til kilden. Sætningen under kontakten beskriver resultatet med dine egne ord, så du kan tjekke det, før du gemmer.
+
+For eksempel er den indbyggede relation **Organisation *bruger* Applikation** tilknyttet **Betjening** med kontakten slået til: I ArchiMate er det applikationen, der betjener organisationen, så linjen tegnes som *Applikation betjener Organisation* — pilespidsen for Betjening peger på Organisationen. **Applikation *understøtter* Forretningskapabilitet**, tilknyttet **Realisering** med kontakten slået fra, tegnes som *Applikation realiserer Forretningskapabilitet*.
+
+Kontakten har kun betydning, når en relation er valgt; når relationen ryddes, ryddes den også.
+
+### Standardtilknytningen
+
+De indbyggede korttyper er tilknyttet som følger. En undertype, der ikke er nævnt, tegnes som sin korttypes element.
+
+| Korttype | ArchiMate-element | Undertyper med eget element |
+|----------|-------------------|-----------------------------|
+| Mål | Mål | – |
+| Platform | Gruppering | – |
+| Initiativ | Arbejdspakke | – |
+| Organisation | Forretningsaktør | Region → Lokation |
+| Forretningskapabilitet | Kapabilitet | – |
+| Forretningskontekst | Forretningsfunktion | Proces → Forretningsproces; Værdistrøm og Kunderejse → Værdistrøm; Forretningsprodukt → Produkt; ESG-kapabilitet → Kapabilitet |
+| Forretningsproces | Forretningsproces | – |
+| Applikation | Applikationskomponent | – |
+| Grænseflade | Applikationsgrænseflade | – |
+| Dataobjekt | Dataobjekt | – |
+| IT-komponent | Node | Software → Systemsoftware; Hardware → Enhed; SaaS, PaaS og Tjeneste → Teknologitjeneste; AI-model → Artefakt |
+| Teknologikategori | Gruppering | – |
+| Leverandør | Forretningsaktør | – |
+
+De indbyggede relationstyper er også tilknyttet — til Realisering, Betjening, Adgang, Tildeling, Aggregering, Flow, Udløsning, Påvirkning eller Association, hver med sin retning angivet — og det samme gælder afstamningsrelationstyperne (forgænger / efterfølger), der tegnes som Udløsning fra forgængeren til efterfølgeren. Åbn en vilkårlig relationstype for at se eller ændre dens tilknytning. Ændringer af tilknytningen registreres i Sikkerhed og administration-loggen.
+
+### ArchiMate-farver {: #archimate-colours }
+
+To handlinger i menuen **Flere handlinger** (knappen **⋮** for enden af bjælken på fanen **Korttyper**, efter **+ Ny type**) ændrer korttypernes farver i ét trin:
+
+- **Anvend ArchiMate-farver** giver hver korttype, der er tilknyttet et ArchiMate-element, farven fra det elements lag — forretningstyper én farve, applikationstyper en anden og så videre. Korttyper uden element beholder deres farve. Markér **Nuancér typer, der deler et lag** for i stedet at give hver type i et lag sin egen lysere eller mørkere nuance af lagfarven, så for eksempel Organisation og Forretningsproces stadig kan skelnes.
+- **Gendan standardfarver** sætter hver indbygget korttype tilbage til den farve, den blev leveret med. Brugerdefinerede korttyper beholder deres farve; ændr en tilbage i hånden i dens skuffe, hvis du har brug for det.
+
+Hver handling åbner først en dialog, der viser hver korttype, der ville ændre sig, med nuværende og ny farve side om side, og gør intet, før du klikker på **Anvend på N typer** (eller **Gendan N typer**). Hvis alle typer allerede har farven, siger dialogen, at der intet er at ændre. Skjulte korttyper er med.
+
+Disse handlinger ændrer **selve korttypernes farver**, så de nye farver vises overalt, hvor en typefarve bruges — inventaret, rapporter, Layered Dependency View og diagrammer i standardnotation — for alle brugere. Lagfarverne er separate, mørkere toner af de samme nuancer som de lyse udfyldninger, ArchiMate-diagrammer bruger, så ikoner og tekst forbliver læselige på en hvid side; diagrammer tegnet i ArchiMate-notation bruger altid ArchiMate 4-bibliotekets egne lagudfyldninger (de farver, DrawIO's ArchiMate 4-bibliotek giver hvert lag), uanset korttypernes farver. Hver farveændring registreres i Sikkerhed og administration-loggen, og en enkelt indbygget type kan stadig nulstilles med nulstillingsknappen ved siden af dens farveprøve.
+
+ArchiMate® er et registreret varemærke tilhørende The Open Group.
 
 ## Tags
 

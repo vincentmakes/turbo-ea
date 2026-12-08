@@ -40,6 +40,7 @@ import { mockApi } from "@/test/apiMock";
 import { withMetamodel } from "@/test/hooks";
 import { CARD_TYPES, RELATION_TYPES } from "@/test/fixtures/metamodel";
 import { createTheme } from "@mui/material/styles";
+import { archimateCellLook } from "@/features/diagrams/notation";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
@@ -143,6 +144,10 @@ const T = {
   parents: "Reveal-parent mode: click a card to add its hierarchy parent",
   children: "Reveal-children mode: click a card to add its direct children",
   createDiagram: "Create diagram",
+  standardNotation: "Standard notation",
+  archimateNotation: "ArchiMate notation",
+  hintArchimate:
+    "Creates an editable diagram in ArchiMate notation in the Diagram module. Each shape stays linked to its inventory card; cards and relations with no ArchiMate mapping keep the standard look.",
   diagramName: "Diagram name",
   createSubmit: "Create",
   createError: "Could not create the diagram. Please try again.",
@@ -157,6 +162,9 @@ const T = {
 // The button carries a MaterialSymbol glyph, whose ligature text ("filter_alt_off")
 // joins its accessible name — so match the label at the end, not the whole name.
 const SHOW_ALL = new RegExp(`${T.showAll}$`);
+// Same for the Create-diagram menu's entries, which carry a glyph too.
+const STANDARD_ITEM = new RegExp(`${T.standardNotation}$`);
+const ARCHIMATE_ITEM = new RegExp(`${T.archimateNotation}$`);
 
 function LocationProbe() {
   const { pathname } = useLocation();
@@ -334,7 +342,11 @@ describe("LayeredDependencyView click dispatch", () => {
 /* ------------------------------------------------------------------ */
 
 describe("LayeredDependencyView create diagram", () => {
-  const openCreate = () => fireEvent.click(screen.getByRole("button", { name: T.createDiagram }));
+  /** The toolbar button, then the Standard notation entry of its menu. */
+  const openCreate = () => {
+    fireEvent.click(screen.getByRole("button", { name: T.createDiagram }));
+    fireEvent.click(screen.getByRole("menuitem", { name: STANDARD_ITEM }));
+  };
   const nameField = () => screen.getByLabelText(T.diagramName) as HTMLInputElement;
   const location = () => screen.getByTestId("location").textContent;
 
@@ -389,6 +401,18 @@ describe("LayeredDependencyView create diagram", () => {
     expect(body.data.cardLabels).toEqual(toCardLabels(getLdvSettings()));
   });
 
+  it("stamps the exported diagram as standard notation", async () => {
+    mockApi.on("post", "/diagrams", { id: "diag-9" });
+    renderView({ canCreateDiagram: true });
+    // The Standard choice of the Create-diagram menu (openCreate picks it).
+    openCreate();
+    fireEvent.change(nameField(), { target: { value: "Export" } });
+    fireEvent.keyDown(nameField(), { key: "Enter" });
+    await waitFor(() => expect(mockApi.callsOf("post", "/diagrams")).toHaveLength(1));
+    const body = mockApi.callsOf("post", "/diagrams")[0].body as { data: { notation?: string } };
+    expect(body.data.notation).toBe("standard");
+  });
+
   it("keeps the dialog open with the error when the request fails", async () => {
     mockApi.fail("post", "/diagrams", 500);
     renderView({ canCreateDiagram: true });
@@ -411,6 +435,168 @@ describe("LayeredDependencyView create diagram", () => {
 
     fireEvent.click(screen.getByRole("button", { name: T.aggregatedContinue }));
     expect(nameField().value).toBe("NexaCore ERP dependencies");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  b2) Create diagram — standard or ArchiMate notation                */
+/* ------------------------------------------------------------------ */
+
+describe("LayeredDependencyView create diagram — notation choice", () => {
+  // The metamodel with an ArchiMate mapping: Application is a component and
+  // its "microservice" subtype a service, Business Capability a capability;
+  // IT Component is unmapped. "supports" is realization, inverse; "uses" is
+  // unmapped.
+  const MAPPED_TYPES = CARD_TYPES.map((tp) =>
+    tp.key === "Application"
+      ? {
+          ...tp,
+          archimate_element: "application-component",
+          subtypes: (tp.subtypes ?? []).map((st) =>
+            st.key === "microservice" ? { ...st, archimate_element: "application-service" } : st,
+          ),
+        }
+      : tp.key === "BusinessCapability"
+        ? { ...tp, archimate_element: "capability" }
+        : tp,
+  );
+  const MAPPED_RELS = RELATION_TYPES.map((rt) =>
+    rt.key === "relAppToBC"
+      ? { ...rt, archimate_relationship: "realization", archimate_inverse: true }
+      : rt,
+  );
+
+  beforeEach(() => {
+    withMetamodel(MAPPED_TYPES, MAPPED_RELS);
+  });
+
+  const createButton = () => screen.getByRole("button", { name: T.createDiagram });
+  const nameField = () => screen.getByLabelText(T.diagramName) as HTMLInputElement;
+  const choose = (name: RegExp) => {
+    fireEvent.click(createButton());
+    fireEvent.click(screen.getByRole("menuitem", { name }));
+  };
+  const submit = async (name: string) => {
+    fireEvent.change(nameField(), { target: { value: name } });
+    fireEvent.keyDown(nameField(), { key: "Enter" });
+    await waitFor(() => expect(mockApi.callsOf("post", "/diagrams")).toHaveLength(1));
+    return mockApi.callsOf("post", "/diagrams")[0].body as {
+      data: { xml: string; notation: string };
+    };
+  };
+  const doc = (xml: string) => new DOMParser().parseFromString(xml, "text/xml");
+  const cardStyle = (xml: string, id: string) =>
+    doc(xml).querySelector(`object[cardId="${id}"] > mxCell`)!.getAttribute("style")!;
+  const edgeOf = (xml: string, type: string) =>
+    doc(xml).querySelector(`object[relationType="${type}"]`)!;
+  const edgeStyleOf = (xml: string, type: string) =>
+    edgeOf(xml, type).querySelector("mxCell")!.getAttribute("style")!;
+
+  it("opens a menu with exactly the two notations, every direct child a menu item", () => {
+    renderView({ canCreateDiagram: true, types: MAPPED_TYPES });
+    fireEvent.click(createButton());
+    const menu = screen.getByRole("menu");
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual([
+      expect.stringContaining(T.standardNotation),
+      expect.stringContaining(T.archimateNotation),
+    ]);
+    for (const child of Array.from(menu.children)) expect(child.tagName).toBe("LI");
+    // Nothing opened or posted yet.
+    expect(screen.queryByLabelText(T.diagramName)).toBeNull();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+
+  it("is driven from the keyboard: first item focused, arrow moves, Enter chooses", async () => {
+    renderView({ canCreateDiagram: true, types: MAPPED_TYPES });
+    fireEvent.click(createButton());
+    const [standard, archimate] = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    await waitFor(() => expect(standard).toHaveFocus());
+    fireEvent.keyDown(standard, { key: "ArrowDown" });
+    expect(archimate).toHaveFocus();
+    fireEvent.keyDown(archimate, { key: "Enter" });
+    expect(await screen.findByText(T.hintArchimate)).toBeInTheDocument();
+    expect(nameField().value).toBe("NexaCore ERP dependencies");
+  });
+
+  it("posts nothing when the menu is dismissed", async () => {
+    renderView({ canCreateDiagram: true, types: MAPPED_TYPES });
+    fireEvent.click(createButton());
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.queryByLabelText(T.diagramName)).toBeNull();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+
+  it("Standard posts standard notation and a diagram with no stencil and no relationship record", async () => {
+    mockApi.on("post", "/diagrams", { id: "diag-s" });
+    renderView({ canCreateDiagram: true, types: MAPPED_TYPES });
+    choose(STANDARD_ITEM);
+    expect(screen.queryByText(T.hintArchimate)).toBeNull();
+    const body = await submit("Standard");
+    expect(body.data.notation).toBe("standard");
+    expect(body.data.xml).not.toContain("mxgraph.archimate4");
+    expect(body.data.xml).not.toContain("turboArchimate");
+    expect(body.data.xml).not.toContain("noLabel");
+  });
+
+  it("ArchiMate posts archimate notation: mapped cards are stencils, mapped lines relationships", async () => {
+    mockApi.on("post", "/diagrams", { id: "diag-a" });
+    renderView({ canCreateDiagram: true, types: MAPPED_TYPES });
+    choose(ARCHIMATE_ITEM);
+    expect(screen.getByText(T.hintArchimate)).toBeInTheDocument();
+    const body = await submit("ArchiMate");
+    expect(body.data.notation).toBe("archimate");
+    const xml = body.data.xml;
+
+    // The subtype's own element wins over the type's.
+    const service = archimateCellLook("application-service")!;
+    expect(cardStyle(xml, "app-1")).toContain(service.style.split(";")[0]);
+    expect(cardStyle(xml, "app-1")).toContain(service.style);
+    expect(cardStyle(xml, "bc-1")).toContain(archimateCellLook("capability")!.style);
+    // An unmapped card keeps the standard box with its type icon.
+    expect(cardStyle(xml, "itc-1")).not.toContain("mxgraph.archimate4");
+    expect(cardStyle(xml, "itc-1")).toContain("rounded=1");
+
+    // A mapped line: the relationship, its record, no verb shown (kept as value).
+    const supports = edgeStyleOf(xml, "relAppToBC");
+    expect(supports).toContain("turboArchimate=realization");
+    expect(supports).toContain("turboArchimateInverse=1");
+    expect(supports).toContain("noLabel=1");
+    expect(edgeOf(xml, "relAppToBC").getAttribute("label")).toBe("supports");
+    // An unmapped line: the standard arrow and its verb.
+    const uses = edgeStyleOf(xml, "relAppToITC");
+    expect(uses).not.toContain("turboArchimate");
+    expect(uses).not.toContain("noLabel");
+    expect(edgeOf(xml, "relAppToITC").getAttribute("label")).toBe("uses");
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/diagrams/diag-a/edit"),
+    );
+  });
+
+  it("keeps the choice through the aggregated-view caveat", async () => {
+    mockApi.on("post", "/diagrams", { id: "diag-g" });
+    setLdvSettings({ aggregateBy: "type" });
+    renderView({ canCreateDiagram: true, types: MAPPED_TYPES });
+    choose(ARCHIMATE_ITEM);
+    expect(screen.getByText(T.aggregatedTitle)).toBeInTheDocument();
+    expect(screen.queryByLabelText(T.diagramName)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: T.aggregatedContinue }));
+    expect(screen.getByText(T.hintArchimate)).toBeInTheDocument();
+    const body = await submit("Grouped");
+    expect(body.data.notation).toBe("archimate");
+    expect(body.data.xml).toContain("mxgraph.archimate4");
+  });
+
+  it("keeps the ArchiMate dialog open with the error when the request fails", async () => {
+    mockApi.fail("post", "/diagrams", 500);
+    renderView({ canCreateDiagram: true, types: MAPPED_TYPES });
+    choose(ARCHIMATE_ITEM);
+    fireEvent.click(screen.getByRole("button", { name: T.createSubmit }));
+    expect(await screen.findByText(T.createError)).toBeInTheDocument();
+    expect(screen.getByText(T.hintArchimate)).toBeInTheDocument();
+    expect(nameField().value).toBe("NexaCore ERP dependencies");
+    expect(screen.getByTestId("location").textContent).toBe("/reports/dependencies");
   });
 });
 
@@ -777,6 +963,7 @@ describe("LayeredDependencyView lane growth", () => {
     dragTo("app-1", start);
 
     fireEvent.click(screen.getByRole("button", { name: T.createDiagram }));
+    fireEvent.click(screen.getByRole("menuitem", { name: STANDARD_ITEM }));
     fireEvent.change(screen.getByLabelText(T.diagramName), { target: { value: "Shrunk" } });
     fireEvent.keyDown(screen.getByLabelText(T.diagramName), { key: "Enter" });
     await waitFor(() => expect(mockApi.callsOf("post", "/diagrams")).toHaveLength(1));
@@ -800,6 +987,7 @@ describe("LayeredDependencyView lane growth", () => {
     const grownW = x + LDV_NODE_W + LANE_INSETS.right;
 
     fireEvent.click(screen.getByRole("button", { name: T.createDiagram }));
+    fireEvent.click(screen.getByRole("menuitem", { name: STANDARD_ITEM }));
     fireEvent.change(screen.getByLabelText(T.diagramName), { target: { value: "Grown" } });
     fireEvent.keyDown(screen.getByLabelText(T.diagramName), { key: "Enter" });
     await waitFor(() => expect(mockApi.callsOf("post", "/diagrams")).toHaveLength(1));

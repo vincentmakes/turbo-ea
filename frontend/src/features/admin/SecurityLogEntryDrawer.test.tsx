@@ -593,6 +593,36 @@ describe("SecurityLogEntryDrawer — change items", () => {
   });
 });
 
+describe("SecurityLogEntryDrawer — ArchiMate mapping", () => {
+  it("names ArchiMate elements and relationships by their ArchiMate names", () => {
+    renderDrawer(
+      entry({
+        category: "admin",
+        action: "admin.card_type.updated",
+        outcome: "success",
+        target_type: "card_type",
+        target_label: "Application",
+        details: {
+          changes: {
+            archimate_element: { old: "application-component", new: "application-collaboration" },
+            archimate_relationship: { old: "serving", new: "association-directed" },
+          },
+          items: [
+            { kind: "subtype.changed", label: "SaaS", property: "archimate_element", old: null, new: "technology-service" },
+          ],
+        },
+      }),
+    );
+    const table = screen.getByTestId("security-details-diff");
+    for (const name of ["Application Component", "Application Collaboration", "Serving"]) {
+      expect(within(table).getByText(name)).toBeInTheDocument();
+    }
+    expect(within(table).queryByText("application-component")).not.toBeInTheDocument();
+    expect(within(table).queryByText("association-directed")).not.toBeInTheDocument();
+    expect(items()[0]).toContain("Technology Service");
+  });
+});
+
 describe("SecurityLogEntryDrawer — formatted cells", () => {
   it("renders a nested value inside a change as JSON", () => {
     renderDrawer(entry({ details: { config: { old: { a: 1 }, new: null } } }));

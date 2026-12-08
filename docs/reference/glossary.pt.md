@@ -7,6 +7,7 @@
 | **Encerrado (decisão ou SoAW)** | Um rascunho rejeitado ou retirado: fica registado, bloqueado como um em revisão, oculto do registo de decisões até ativar **Mostrar encerradas**, e volta a ser um rascunho normal com **Reabrir** |
 | **Ano Fiscal** | O período de 12 meses usado para orçamento e relatórios financeiros. Configurável via Admin > Configurações — o mês de início (janeiro a dezembro) determina como as linhas de orçamento PPM são agrupadas |
 | **Status de Aprovação** | O estado de revisão de um card: Rascunho, Aprovado, Quebrado ou Rejeitado. Cards aprovados mudam para Quebrado quando editados |
+| **ArchiMate®** | A linguagem de modelação da The Open Group para a arquitetura empresarial. O Turbo EA pode desenhar um diagrama em notação ArchiMate — cards como elementos ArchiMate 4 e relações como relações ArchiMate — a partir de um mapeamento de tipos de card e tipos de relação que um administrador mantém no metamodelo. A notação é escolhida por diagrama; a Vista de Dependências em Camadas e os relatórios mantêm a notação própria do Turbo EA. ArchiMate® é uma marca registada da The Open Group |
 | **Favorito / Visualização Salva** | Uma configuração salva de filtros, colunas e ordenação no Inventário que pode ser recarregada com um clique |
 | **BPM** | Business Process Management (Gestão de Processos de Negócio) — a disciplina de modelar, analisar e melhorar processos de negócio |
 | **BPMN** | Business Process Model and Notation — a notação padrão para modelagem de processos de negócio (versão 2.0) |

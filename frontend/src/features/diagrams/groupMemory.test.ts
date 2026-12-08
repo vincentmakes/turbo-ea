@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ChildLayout, ExpandChildData } from "./drawio-shapes";
-import { applyMemory, hasDeletions, recordCollapse, recordExpansion } from "./groupMemory";
+import {
+  applyMemory,
+  forgetChildStyles,
+  hasDeletions,
+  recordCollapse,
+  recordExpansion,
+} from "./groupMemory";
 import type { GroupMemory } from "./groupMemory";
 
 const child = (id: string, extra: Partial<ExpandChildData> = {}): ExpandChildData => ({
@@ -191,5 +197,27 @@ describe("hasDeletions", () => {
     ["a removed relation", memory({ deletedRelationIds: new Set(["r"]) }), true],
   ])("%s → %s", (_name, mem, expected) => {
     expect(hasDeletions(mem)).toBe(expected);
+  });
+});
+
+describe("forgetChildStyles", () => {
+  it("drops each remembered style and keeps geometry, rows and the removed items", () => {
+    const before = memory({
+      deletedCardIds: new Set(["b"]),
+      deletedRelationIds: new Set(["r-c"]),
+      layouts: new Map([["a", { ...layout(40), detail: [{ label: "Owner", value: "Al" }] }]]),
+    });
+    const after = forgetChildStyles(before);
+    expect(after.layouts.get("a")).toEqual({ x: 40, y: 10, width: 180, height: 50, style: "", detail: [{ label: "Owner", value: "Al" }] });
+    expect(after.deletedCardIds).toEqual(new Set(["b"]));
+    expect(after.deletedRelationIds).toEqual(new Set(["r-c"]));
+    expect(after.drawn).toBe(before.drawn);
+    // The input is not mutated.
+    expect(before.layouts.get("a")!.style).toBe("fillColor=#40");
+  });
+
+  it("lets the next expansion draw a child in the current notation", () => {
+    const next = applyMemory([child("a")], forgetChildStyles(memory({ layouts: new Map([["a", layout(5)]]) })));
+    expect(next[0].layout).toMatchObject({ x: 5, style: "" });
   });
 });

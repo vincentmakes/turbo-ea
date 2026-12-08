@@ -9,6 +9,7 @@ import LinkifiedText from "@/components/LinkifiedText";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
+import { useMetamodel } from "@/hooks/useMetamodel";
 import { useDeliveryAccess, type DeliveryAccess } from "@/features/ea-delivery/deliveryAccess";
 import { CARD_TYPE_COLORS, FAVORITE_COLOR, STATUS_COLORS } from "@/theme/tokens";
 import { selectOnKey } from "./selectOnKey";
@@ -142,6 +143,10 @@ function InitiativeView({
   const subtypeLabel = useCardSubtypeLabel();
   const statusLabel = useInitiativeStatusLabel();
   const statusColor = useInitiativeStatusColor();
+  const { getType } = useMetamodel();
+  // The type's colour as the admin set it; the default palette only until
+  // the metamodel has loaded.
+  const typeColor = getType("Initiative")?.color || CARD_TYPE_COLORS.Initiative;
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const { initiative, children, soaws, diagrams, adrs } = node;
@@ -162,7 +167,7 @@ function InitiativeView({
         <MaterialSymbol
           icon="rocket_launch"
           size={32}
-          color={isArchived ? STATUS_COLORS.neutral : CARD_TYPE_COLORS.Initiative}
+          color={isArchived ? STATUS_COLORS.neutral : typeColor}
         />
         <Typography variant="h5" fontWeight={600} sx={{ flex: 1, minWidth: 0 }} noWrap>
           {initiative.name}
@@ -297,7 +302,7 @@ function InitiativeView({
                 <MaterialSymbol
                   icon="rocket_launch"
                   size={18}
-                  color={CARD_TYPE_COLORS.Initiative}
+                  color={typeColor}
                 />
                 <Typography sx={{ fontSize: "0.9rem", flex: 1 }} noWrap>
                   {c.initiative.name}

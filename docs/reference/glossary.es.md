@@ -7,6 +7,7 @@
 | **Cerrado (decisión o SoAW)** | Un borrador rechazado o retirado: se conserva, queda bloqueado como uno en revisión, se oculta del registro de decisiones hasta activar **Mostrar cerradas**, y vuelve a ser un borrador normal con **Reabrir** |
 | **Año Fiscal** | El período de 12 meses utilizado para la presupuestación y los informes financieros. Configurable en Administrador > Configuración — el mes de inicio (enero a diciembre) determina cómo se agrupan las líneas de presupuesto PPM |
 | **Estado de Aprobación** | El estado de revisión de una ficha: Borrador, Aprobado, Roto o Rechazado. Las fichas aprobadas cambian a Roto cuando se editan |
+| **ArchiMate®** | El lenguaje de modelado de The Open Group para la arquitectura empresarial. Turbo EA puede dibujar un diagrama en notación ArchiMate —fichas como elementos de ArchiMate 4 y relaciones como relaciones de ArchiMate— a partir de una asignación de tipos de ficha y tipos de relación que un administrador mantiene en el metamodelo. La notación se elige por diagrama; la Vista de Dependencias en Capas y los informes conservan la notación propia de Turbo EA. ArchiMate® es una marca registrada de The Open Group |
 | **Marcador / Vista Guardada** | Una configuración guardada de filtros, columnas y ordenamiento en el Inventario que se puede recargar con un clic |
 | **BPM** | Gestión de Procesos de Negocio — la disciplina de modelar, analizar y mejorar procesos de negocio |
 | **BPMN** | Notación de Modelado de Procesos de Negocio — la notación estándar para modelar procesos de negocio (versión 2.0) |

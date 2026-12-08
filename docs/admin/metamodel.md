@@ -39,6 +39,7 @@ Click **+ New Type** to create a custom card type. Configure:
 | **Icon** | Google Material Symbol icon name |
 | **Color** | Brand color for the type (used in inventory, reports, and diagrams) |
 | **Category** | The architecture layer the type is grouped under — pick an existing category or type a new name to create one (see [Categories](#categories-architecture-layers)) |
+| **ArchiMate element** | Optional: the ArchiMate element cards of this type are drawn as on ArchiMate diagrams (see [ArchiMate® mapping](#archimate-mapping)) |
 | **Has Hierarchy** | Whether cards of this type can have parent/child relationships |
 
 ### Editing a Type
@@ -47,7 +48,7 @@ Click any type to open the **Type Detail Drawer**. Here you can configure:
 
 #### Type Color
 
-Every card type — including the built-in ones — has a customizable color used across the inventory, reports, dependency views, and diagrams. This lets you align Turbo EA with your organization's visual conventions (for example TOGAF/ArchiMate palettes: business elements in yellow/orange, applications in blue).
+Every card type — including the built-in ones — has a customizable color used across the inventory, reports, dependency views, and diagrams. This lets you align Turbo EA with your organization's visual conventions. To colour every mapped card type by its ArchiMate® layer in one step, use **Apply ArchiMate colours** (see [ArchiMate colours](#archimate-colours)).
 
 - Pick a color with the color swatch in the drawer. A hint appears when the chosen color has very low contrast against light or dark backgrounds.
 - Built-in types show a **reset** button next to the color swatch whenever the color differs from the Turbo EA default, so you can always return to the standard palette.
@@ -279,6 +280,65 @@ Click the **Manage relation values** (tag) icon on any relation row to edit the 
 - **Add a brand-new type picker** to a relation that has none, using **Add type**, including on built-in relations.
 
 Built-in values (Owner, User, Stakeholder, the flow-direction values, …) are **locked**: they cannot be renamed, recoloured, or deleted. You can, however, **hide** a built-in value so it no longer appears in the picker on cards — an already-set value stays visible. Your own custom values are fully editable and can be removed.
+
+## ArchiMate® mapping
+
+Turbo EA can draw diagrams in [ArchiMate notation](../guide/diagrams.md#archimate-notation). What decides how a card or a relation is drawn there is the **mapping** you keep in the metamodel: each card type (and, if you want, each subtype) names the ArchiMate 4 element it is drawn as, and each relation type names the ArchiMate relationship it is drawn as. The built-in types come mapped; every value can be changed or cleared, and custom types can be mapped the same way. A type you leave unmapped keeps Turbo EA's standard shape or arrow on an ArchiMate diagram.
+
+### Card types and subtypes
+
+A card type's element is set inside the card type, in three places, all with the same **ArchiMate element** picker. The list is grouped by ArchiMate layer (Motivation, Strategy, Business, Application, Technology, Implementation and Migration, Common) and can be searched by name; next to each element a small drawing shows how it looks on an ArchiMate diagram, in its layer's colour. Clear the field to leave the type unmapped.
+
+- **When you create the type.** The **Create Card Type** dialog that **+ New Type** opens has an **ArchiMate element** field just below the colour. It is optional: leave it empty and set it later.
+- **In the Type Detail Drawer.** Open a card type: the **ArchiMate element** field sits under **Type Properties**, just below the **Color** and above **Supports Hierarchy (Parent / Child)**, and is saved with the rest of the type.
+- **Per subtype.** A subtype can be drawn as a different element than its card type — a *Hardware* IT Component as a Device, a *SaaS* one as a Technology Service. When you add a subtype with **Add Subtype** in the drawer, an **ArchiMate element** field under the key and label lets you pick it straight away. For an existing subtype, click its chip to open the **Subtype Template** dialog and pick it in the **ArchiMate element** field at the top. Left empty (the field reads *Same as the card type*), the subtype is drawn as the card type's element.
+
+If a value arrived with an imported workspace that this version of Turbo EA does not know, the field shows it under **Not in this ArchiMate version**; it is treated as unmapped until you pick another element.
+
+### Relation types
+
+The create and edit dialogs of a relation type have an **ArchiMate relationship** select (choose **Not mapped** to clear it) and a **Runs from the target to the source** switch.
+
+An ArchiMate relationship has its own direction, and it is not always the direction your relation's verb reads in. The switch says which way round the two fit: off, the ArchiMate relationship runs from the relation's source card type to its target; on, it runs from the target to the source. The sentence under the switch spells out the result in your own words, so you can check it before saving.
+
+For example, the built-in relation **Organization *uses* Application** is mapped to **Serving** with the switch on: in ArchiMate it is the application that serves the organization, so the line is drawn as *Application serving Organization* — the Serving arrowhead points at the Organization. **Application *supports* Business Capability**, mapped to **Realization** with the switch off, is drawn as *Application realizing Business Capability*.
+
+The switch only means something once a relationship is chosen; clearing the relationship clears it too.
+
+### The default mapping
+
+The built-in card types are mapped as follows. A subtype not listed is drawn as its card type's element.
+
+| Card type | ArchiMate element | Subtypes with their own element |
+|-----------|-------------------|---------------------------------|
+| Objective | Goal | – |
+| Platform | Grouping | – |
+| Initiative | Work Package | – |
+| Organization | Business Actor | Region → Location |
+| Business Capability | Capability | – |
+| Business Context | Business Function | Process → Business Process; Value Stream and Customer Journey → Value Stream; Business Product → Product; ESG Capability → Capability |
+| Business Process | Business Process | – |
+| Application | Application Component | – |
+| Interface | Application Interface | – |
+| Data Object | Data Object | – |
+| IT Component | Node | Software → System Software; Hardware → Device; SaaS, PaaS and Service → Technology Service; AI Model → Artifact |
+| Tech Category | Grouping | – |
+| Provider | Business Actor | – |
+
+The built-in relation types are mapped too — to Realization, Serving, Access, Assignment, Aggregation, Flow, Triggering, Influence or Association, each with its direction set — and so are the lineage (predecessor / successor) relation types, drawn as Triggering from the predecessor to the successor. Open any relation type to see or change its mapping. Changes to the mapping are recorded in the Security & admin log.
+
+### ArchiMate colours
+
+Two actions in the **More actions** menu (the **⋮** button at the end of the **Card Types** tab's bar, after **+ New Type**) change the colours of card types in one step:
+
+- **Apply ArchiMate colours** gives every card type that is mapped to an ArchiMate element the colour of that element's layer — Business types one colour, Application types another, and so on. Card types with no element keep their colour. Tick **Shade types that share a layer** to give each type in a layer its own lighter or darker shade of the layer colour instead, so that, for example, Organization and Business Process stay distinguishable.
+- **Restore default colours** puts every built-in card type back to the colour it shipped with. Custom card types keep their colour; change one back by hand in its drawer if you need to.
+
+Each action first opens a dialog listing every card type that would change, with its current and new colour side by side, and does nothing until you click **Apply to N types** (or **Restore N types**). If every type already has the colour, the dialog says there is nothing to change. Hidden card types are included.
+
+These actions change the **card type colours themselves**, so the new colours appear everywhere a type colour is used — the inventory, reports, the Layered Dependency View and standard-notation diagrams — for every user. The layer colours are separate, darker tones of the same hues as the pale fills ArchiMate diagrams use, so that icons and text stay readable on a white page; diagrams drawn in ArchiMate notation always use the ArchiMate 4 library's own layer fills (the colours DrawIO's ArchiMate 4 library gives each layer), whatever the card type colours are. Every colour change is recorded in the Security & admin log, and a single built-in type can still be reset with the reset button next to its colour swatch.
+
+ArchiMate® is a registered trademark of The Open Group.
 
 ## Calculations
 

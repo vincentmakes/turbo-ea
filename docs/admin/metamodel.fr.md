@@ -39,6 +39,7 @@ Cliquez sur **+ Nouveau type** pour créer un type de fiche personnalisé. Confi
 | **Icône** | Nom de l'icône Google Material Symbol |
 | **Couleur** | Couleur de marque pour le type (utilisée dans l'inventaire, les rapports et les diagrammes) |
 | **Catégorie** | La couche d'architecture sous laquelle le type est regroupé — choisissez une catégorie existante ou saisissez un nouveau nom pour en créer une (voir [Catégories](#categories-couches-darchitecture)) |
+| **Élément ArchiMate** | Facultatif : l'élément ArchiMate sous lequel les fiches de ce type sont dessinées dans les diagrammes ArchiMate (voir [Association ArchiMate®](#archimate-mapping)) |
 | **À une hiérarchie** | Si les fiches de ce type peuvent avoir des relations parent/enfant |
 | **Autoriser les logos personnalisés** | Si les éditeurs peuvent téléverser un logo par fiche, affiché à la place de l'icône du type (activé par défaut pour Application et Composant informatique) |
 
@@ -48,7 +49,7 @@ Cliquez sur n'importe quel type pour ouvrir le **Tiroir de détail du type**. Vo
 
 #### Couleur du type
 
-Chaque type de fiche — y compris les types intégrés — possède une couleur personnalisable utilisée dans l'inventaire, les rapports, les vues de dépendances et les diagrammes. Vous pouvez ainsi aligner Turbo EA sur les conventions visuelles de votre organisation (par exemple les palettes TOGAF/ArchiMate : éléments métier en jaune/orange, applications en bleu).
+Chaque type de fiche — y compris les types intégrés — a une couleur personnalisable, utilisée dans l'inventaire, les rapports, les vues de dépendances et les diagrammes. Cela permet d'aligner Turbo EA sur les conventions visuelles de votre organisation. Pour colorer en une seule étape tous les types de fiche associés selon leur couche ArchiMate®, utilisez **Appliquer les couleurs ArchiMate** (voir [Couleurs ArchiMate](#archimate-colours)).
 
 - Choisissez une couleur avec la pastille de couleur du panneau. Un avertissement apparaît lorsque la couleur choisie offre un contraste très faible sur fond clair ou sombre.
 - Les types intégrés affichent un bouton de **réinitialisation** à côté de la pastille dès que la couleur diffère de la valeur par défaut de Turbo EA, afin de toujours pouvoir revenir à la palette standard.
@@ -282,6 +283,65 @@ Les valeurs intégrées (Propriétaire, Utilisateur, Partie prenante, les valeur
 ## Calculs
 
 Les champs calculés utilisent des formules définies par l'administrateur pour calculer automatiquement des valeurs lorsque les fiches sont sauvegardées. Voir [Calculs](calculations.md) pour le guide complet.
+
+## Association ArchiMate® {: #archimate-mapping }
+
+Turbo EA peut dessiner des diagrammes en [notation ArchiMate](../guide/diagrams.md#archimate-notation). Ce qui détermine la façon dont une fiche ou une relation y est dessinée, c'est l'**association** que vous tenez à jour dans le métamodèle : chaque type de fiche (et, si vous le souhaitez, chaque sous-type) désigne l'élément ArchiMate 4 sous lequel il est dessiné, et chaque type de relation désigne la relation ArchiMate sous laquelle il est dessiné. Les types intégrés sont livrés associés ; chaque valeur peut être modifiée ou effacée, et les types personnalisés s'associent de la même manière. Un type laissé sans association conserve la forme ou la flèche standard de Turbo EA dans un diagramme ArchiMate.
+
+### Types de fiche et sous-types
+
+L'élément d'un type de fiche se définit dans le type de fiche lui-même, à trois endroits, tous avec le même sélecteur **Élément ArchiMate**. La liste est groupée par couche ArchiMate (Motivation, Stratégie, Métier, Application, Technologie, Implémentation et migration, Commun) et on peut y chercher par nom ; à côté de chaque élément, un petit dessin montre son aspect dans un diagramme ArchiMate, dans la couleur de sa couche. Effacez le champ pour laisser le type sans association.
+
+**À la création du type.** La boîte de dialogue **Créer un type de fiche** qu'ouvre **+ Nouveau type** comporte un champ **Élément ArchiMate** juste sous la couleur. Il est facultatif : laissez-le vide et définissez-le plus tard.
+**Dans le tiroir de détail du type.** Ouvrez un type de fiche : le champ **Élément ArchiMate** se trouve sous **Propriétés du type**, juste sous **Couleur** et au-dessus de **Supporte la hiérarchie (parent / enfant)**, et il est enregistré avec le reste du type.
+**Par sous-type.** Un sous-type peut être dessiné comme un autre élément que son type de fiche — un composant IT *Hardware* comme un Dispositif, un composant *SaaS* comme un Service technologique. Quand vous ajoutez un sous-type avec **Ajouter un sous-type** dans le tiroir, un champ **Élément ArchiMate** sous la clé et le libellé permet de le choisir tout de suite. Pour un sous-type existant, cliquez sur sa pastille pour ouvrir la boîte de dialogue **Modèle de sous-type** et choisissez l'élément dans le champ **Élément ArchiMate** en haut. Laissé vide (le champ indique *Comme le type de fiche*), le sous-type est dessiné comme l'élément du type de fiche.
+
+Si une valeur provient d'un espace de travail importé et que cette version de Turbo EA ne la connaît pas, le champ l'affiche sous **Absent de cette version d'ArchiMate** ; elle est traitée comme non associée tant que vous n'avez pas choisi un autre élément.
+
+### Types de relation
+
+Les boîtes de dialogue de création et de modification d'un type de relation comportent une liste **Relation ArchiMate** (choisissez **Non associé** pour l'effacer) et un interrupteur **Va de la cible vers la source**.
+
+Une relation ArchiMate a son propre sens, qui n'est pas toujours celui dans lequel se lit le verbe de votre relation. L'interrupteur indique comment les deux s'ajustent : désactivé, la relation ArchiMate va du type de fiche source de la relation vers sa cible ; activé, elle va de la cible vers la source. La phrase sous l'interrupteur énonce le résultat en clair, pour que vous puissiez le vérifier avant d'enregistrer.
+
+Par exemple, la relation intégrée **Organisation *utilise* Application** est associée à **Service rendu** avec l'interrupteur activé : en ArchiMate, c'est l'application qui sert l'organisation ; la ligne est donc dessinée comme *Application sert Organisation* — la pointe de flèche du service rendu est dirigée vers l'Organisation. **Application *supporte* Capacité métier**, associée à **Réalisation** avec l'interrupteur désactivé, est dessinée comme *Application réalise Capacité métier*.
+
+L'interrupteur n'a de sens que lorsqu'une relation est choisie ; effacer la relation l'efface aussi.
+
+### L'association par défaut
+
+Les types de fiche intégrés sont associés comme suit. Un sous-type non listé est dessiné comme l'élément de son type de fiche.
+
+| Type de fiche | Élément ArchiMate | Sous-types avec leur propre élément |
+|---------------|-------------------|-------------------------------------|
+| Objectif | Objectif | – |
+| Plateforme | Regroupement | – |
+| Initiative | Lot de travaux | – |
+| Organisation | Acteur métier | Région → Localisation |
+| Capacité métier | Capacité | – |
+| Contexte métier | Fonction métier | Processus → Processus métier ; Chaîne de valeur et Parcours client → Chaîne de valeur ; Produit métier → Produit ; Capacité ESG → Capacité |
+| Processus métier | Processus métier | – |
+| Application | Composant applicatif | – |
+| Interface | Interface applicative | – |
+| Objet de données | Objet de données | – |
+| Composant IT | Nœud | Logiciel → Logiciel système ; Matériel → Dispositif ; SaaS, PaaS et Service → Service technologique ; Modèle d'IA → Artefact |
+| Catégorie technique | Regroupement | – |
+| Fournisseur | Acteur métier | – |
+
+Les types de relation intégrés sont eux aussi associés — à Réalisation, Service rendu, Accès, Affectation, Agrégation, Flux, Déclenchement, Influence ou Association, chacun avec son sens défini — ainsi que les types de relation de filiation (prédécesseur / successeur), dessinés comme un Déclenchement du prédécesseur vers le successeur. Ouvrez un type de relation pour voir ou modifier son association. Les modifications de l'association sont consignées dans le journal Sécurité et administration.
+
+### Couleurs ArchiMate {: #archimate-colours }
+
+Deux actions du menu **Plus d’actions** (le bouton **⋮** à la fin de la barre de l'onglet **Types de fiches**, après **+ Nouveau type**) modifient en une seule étape les couleurs des types de fiche :
+
+- **Appliquer les couleurs ArchiMate** donne à chaque type de fiche associé à un élément ArchiMate la couleur de la couche de cet élément — une couleur pour les types métier, une autre pour les types applicatifs, etc. Les types de fiche sans élément gardent leur couleur. Cochez **Nuancer les types d'une même couche** pour donner à chaque type d'une couche sa propre nuance, plus claire ou plus foncée, de la couleur de la couche, afin que, par exemple, Organisation et Processus métier restent distinguables.
+- **Rétablir les couleurs par défaut** remet chaque type de fiche intégré à la couleur d'origine. Les types de fiche personnalisés gardent leur couleur ; rétablissez-en un à la main dans son tiroir si nécessaire.
+
+Chaque action ouvre d'abord une boîte de dialogue qui liste chaque type de fiche qui changerait, avec sa couleur actuelle et sa nouvelle couleur côte à côte, et ne fait rien tant que vous ne cliquez pas sur **Appliquer à N types** (ou **Rétablir N types**). Si tous les types ont déjà la couleur, la boîte de dialogue indique qu'il n'y a rien à modifier. Les types de fiche masqués sont inclus.
+
+Ces actions modifient les **couleurs des types de fiche elles-mêmes** : les nouvelles couleurs apparaissent donc partout où une couleur de type est utilisée — l'inventaire, les rapports, la Layered Dependency View et les diagrammes en notation standard — pour tous les utilisateurs. Les couleurs de couche sont des tons distincts, plus foncés, des mêmes teintes que les remplissages pâles utilisés par les diagrammes ArchiMate, afin que les icônes et le texte restent lisibles sur une page blanche ; les diagrammes dessinés en notation ArchiMate utilisent toujours les propres remplissages de couche de la bibliothèque ArchiMate 4 (les couleurs que la bibliothèque ArchiMate 4 de DrawIO donne à chaque couche), quelles que soient les couleurs des types de fiche. Chaque changement de couleur est consigné dans le journal Sécurité et administration, et un type intégré peut toujours être réinitialisé seul avec le bouton de réinitialisation à côté de son échantillon de couleur.
+
+ArchiMate® est une marque déposée de The Open Group.
 
 ## Tags
 

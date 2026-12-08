@@ -417,6 +417,7 @@ async def create_card_type(
         has_hierarchy=kwargs.get("has_hierarchy", False),
         hierarchy_labels=kwargs.get("hierarchy_labels", []),
         allow_card_logo=kwargs.get("allow_card_logo", False),
+        archimate_element=kwargs.get("archimate_element"),
         # Per-role overrides of the type-scoped inventory permissions.
         role_permissions=kwargs.get("role_permissions", {}),
         built_in=kwargs.get("built_in", False),
@@ -620,6 +621,8 @@ async def create_relation_type(
         sort_order=kwargs.get("sort_order", 0),
         translations=kwargs.get("translations", {}),
         lifecycle_enabled=kwargs.get("lifecycle_enabled", False),
+        archimate_relationship=kwargs.get("archimate_relationship"),
+        archimate_inverse=kwargs.get("archimate_inverse", False),
     )
     db.add(rt)
     await db.flush()

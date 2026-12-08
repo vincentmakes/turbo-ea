@@ -9,12 +9,13 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
-import type { Card } from "@/types";
+import type { Card, DiagramNotation } from "@/types";
 
 interface Props {
   open: boolean;
@@ -38,6 +39,10 @@ export default function CreateDiagramDialog({
   const navigate = useNavigate();
   const { types: metamodelTypes } = useMetamodel();
   const typeLabel = useTypeLabel();
+  // A new diagram starts in standard notation unless ArchiMate is picked here;
+  // the choice is stamped onto the diagram's `data.notation`, the only place a
+  // diagram's notation is read from.
+  const [notation, setNotation] = useState<DiagramNotation>("standard");
 
   const [allCards, setAllCards] = useState<Card[]>([]);
   const [name, setName] = useState("");
@@ -51,6 +56,7 @@ export default function CreateDiagramDialog({
       setName("");
       setDescription("");
       setCardIds(initialCardIds ?? []);
+      setNotation("standard");
     }
   }, [open, initialCardIds]);
 
@@ -84,6 +90,7 @@ export default function CreateDiagramDialog({
         name: name.trim(),
         description: description.trim() || undefined,
         card_ids: cardIds.length > 0 ? cardIds : undefined,
+        data: { notation },
       });
       onCreated?.(created.id);
       onClose();
@@ -119,6 +126,18 @@ export default function CreateDiagramDialog({
           rows={2}
           sx={{ mb: 2 }}
         />
+        <TextField
+          select
+          fullWidth
+          label={t("gallery.notation.label")}
+          value={notation}
+          onChange={(e) => setNotation(e.target.value as DiagramNotation)}
+          helperText={t("gallery.notation.helperText")}
+          sx={{ mb: 2 }}
+        >
+          <MenuItem value="standard">{t("gallery.notation.standard")}</MenuItem>
+          <MenuItem value="archimate">{t("gallery.notation.archimate")}</MenuItem>
+        </TextField>
         <Autocomplete
           multiple
           options={allCards}
