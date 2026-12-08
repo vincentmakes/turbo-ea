@@ -205,6 +205,32 @@ class TestUpdateDiagram:
         )
         assert resp.status_code == 200
 
+    async def test_notation_round_trips_through_patch_and_get(self, client, db, diagrams_env):
+        """``data.notation`` is opaque to the API: it is stored and returned as
+        sent, beside the other view settings."""
+        admin = diagrams_env["admin"]
+        create_resp = await client.post(
+            "/api/v1/diagrams",
+            json={"name": "ArchiMate", "data": {"notation": "standard"}},
+            headers=auth_headers(admin),
+        )
+        diagram_id = create_resp.json()["id"]
+        data = {
+            "xml": "<mxGraphModel><root/></mxGraphModel>",
+            "notation": "archimate",
+            "hideRelationLabels": True,
+        }
+        resp = await client.patch(
+            f"/api/v1/diagrams/{diagram_id}",
+            json={"data": data},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200, resp.text
+        fetched = await client.get(f"/api/v1/diagrams/{diagram_id}", headers=auth_headers(admin))
+        assert fetched.status_code == 200
+        assert fetched.json()["data"]["notation"] == "archimate"
+        assert fetched.json()["data"]["hideRelationLabels"] is True
+
     async def test_update_nonexistent_returns_404(self, client, db, diagrams_env):
         admin = diagrams_env["admin"]
         fake_id = str(uuid.uuid4())

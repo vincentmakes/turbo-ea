@@ -15,7 +15,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import i18n from "@/i18n";
 import RelationTypesPanel from "./RelationTypesPanel";
+import { ARCHIMATE_RELATIONSHIPS, ARCHIMATE_RELATIONSHIP_IDS } from "@/lib/archimate";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -489,6 +491,168 @@ describe("RelationTypesPanel — Track lifecycle in the list", () => {
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relHidden", {
         lifecycle_enabled: true,
+      }),
+    );
+  });
+});
+
+describe("RelationTypesPanel — ArchiMate relationship", () => {
+  const ta = (key: string, opts?: Record<string, unknown>) =>
+    i18n.t(`admin:${key}`, opts) as string;
+  const SERVING = {
+    ...(ORG_TO_APP as unknown as Record<string, unknown>),
+    archimate_relationship: "serving",
+    archimate_inverse: true,
+  } as never;
+
+  const relationshipSelect = (dialog: HTMLElement) =>
+    within(dialog).getByRole("combobox", { name: ta("metamodel.archimate.relationship") });
+  const inverseSwitch = (dialog: HTMLElement) =>
+    within(dialog).getByRole("checkbox", { name: ta("metamodel.archimate.inverse") });
+
+  it("creates with a relationship and the inverse flag, explained in the relation's verbs", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValue({} as never);
+    renderPanel({ scopeTypeKey: "Organization" });
+    await user.click(screen.getByRole("button", { name: /new relation/i }));
+    const dialog = await screen.findByRole("dialog");
+
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: /Application/ }));
+    await user.type(within(dialog).getByRole("textbox", { name: /^Label/ }), "runs");
+    await user.type(within(dialog).getByRole("textbox", { name: /^Reverse/ }), "is run by");
+
+    // No relationship yet: the switch cannot be used and says why.
+    expect(inverseSwitch(dialog)).toBeDisabled();
+    expect(inverseSwitch(dialog)).toHaveAccessibleDescription(
+      ta("metamodel.archimate.inverseNeedsRelationship"),
+    );
+
+    await user.click(relationshipSelect(dialog));
+    await user.click(await screen.findByRole("option", { name: "Serving" }));
+    expect(inverseSwitch(dialog)).toBeEnabled();
+    expect(inverseSwitch(dialog)).toHaveAccessibleDescription(
+      ta("metamodel.archimate.direction", {
+        relationship: "Serving",
+        from: "Organization",
+        to: "Application",
+        verb: "runs",
+      }),
+    );
+
+    await user.click(inverseSwitch(dialog));
+    expect(inverseSwitch(dialog)).toHaveAccessibleDescription(
+      ta("metamodel.archimate.direction", {
+        relationship: "Serving",
+        from: "Application",
+        to: "Organization",
+        verb: "is run by",
+      }),
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        "/metamodel/relation-types",
+        expect.objectContaining({ archimate_relationship: "serving", archimate_inverse: true }),
+      ),
+    );
+  });
+
+  it("offers every ArchiMate relationship, by its standard name, after Not mapped", async () => {
+    const user = userEvent.setup();
+    renderPanel({ scopeTypeKey: "Organization" });
+    await user.click(screen.getByRole("button", { name: /new relation/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(relationshipSelect(dialog));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      ta("metamodel.archimate.notMapped"),
+      ...ARCHIMATE_RELATIONSHIP_IDS.map((id) => i18n.t(ARCHIMATE_RELATIONSHIPS[id].labelKey)),
+    ]);
+    expect(options.map((o) => o.textContent)).toContain("Influence");
+  });
+
+  it("creates unmapped by default", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValue({} as never);
+    renderPanel({ scopeTypeKey: "Organization" });
+    await user.click(screen.getByRole("button", { name: /new relation/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: /Application/ }));
+    await user.type(within(dialog).getByRole("textbox", { name: /^Label/ }), "runs");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        "/metamodel/relation-types",
+        expect.objectContaining({ archimate_relationship: null, archimate_inverse: false }),
+      ),
+    );
+  });
+
+  it("reflects the stored mapping on edit and words the inverse with the reverse verb", async () => {
+    const user = userEvent.setup();
+    renderPanel({ scopeTypeKey: "Organization", relationTypes: [SERVING, ORG_TO_ORG] });
+    await user.click(within(rowFor("uses")).getByRole("button", { name: /^edit$/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(relationshipSelect(dialog)).toHaveTextContent("Serving");
+    expect(inverseSwitch(dialog)).toBeChecked();
+    expect(inverseSwitch(dialog)).toHaveAccessibleDescription(
+      ta("metamodel.archimate.direction", {
+        relationship: "Serving",
+        from: "Application",
+        to: "Organization",
+        verb: "is used by",
+      }),
+    );
+
+    await user.click(relationshipSelect(dialog));
+    await user.click(await screen.findByRole("option", { name: "Realization" }));
+    await user.click(inverseSwitch(dialog));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        "/metamodel/relation-types/relOrgToApp",
+        expect.objectContaining({ archimate_relationship: "realization", archimate_inverse: false }),
+      ),
+    );
+  });
+
+  it("clearing the relationship sends null and drops the inverse flag", async () => {
+    const user = userEvent.setup();
+    renderPanel({ scopeTypeKey: "Organization", relationTypes: [SERVING, ORG_TO_ORG] });
+    await user.click(within(rowFor("uses")).getByRole("button", { name: /^edit$/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(relationshipSelect(dialog));
+    await user.click(
+      await screen.findByRole("option", { name: ta("metamodel.archimate.notMapped") }),
+    );
+    expect(inverseSwitch(dialog)).toBeDisabled();
+    expect(inverseSwitch(dialog)).not.toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        "/metamodel/relation-types/relOrgToApp",
+        expect.objectContaining({ archimate_relationship: null, archimate_inverse: false }),
+      ),
+    );
+  });
+
+  it("falls back to wording without a verb when the reverse verb is missing", async () => {
+    const user = userEvent.setup();
+    const NO_REVERSE = {
+      ...(SERVING as unknown as Record<string, unknown>),
+      reverse_label: "",
+    } as never;
+    renderPanel({ scopeTypeKey: "Organization", relationTypes: [NO_REVERSE, ORG_TO_ORG] });
+    await user.click(within(rowFor("uses")).getByRole("button", { name: /^edit$/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(inverseSwitch(dialog)).toHaveAccessibleDescription(
+      ta("metamodel.archimate.directionNoVerb", {
+        relationship: "Serving",
+        from: "Application",
+        to: "Organization",
       }),
     );
   });

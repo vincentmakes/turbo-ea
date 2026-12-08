@@ -35,6 +35,7 @@ from app.schemas.principle import (
     PrincipleImportResult,
 )
 from app.services import (
+    archimate,
     audit_changes,
     audit_labels,
     audit_log,
@@ -54,6 +55,7 @@ from app.services.permission_service import PermissionService
 from app.services.relation_orientation import side_key
 from app.services.seed import (
     DEFAULT_TYPE_COLORS,
+    SUCCESSOR_ARCHIMATE,
     SUCCESSOR_LABEL,
     SUCCESSOR_REVERSE_LABEL,
     SUCCESSOR_TRANSLATIONS,
@@ -87,6 +89,7 @@ _TYPE_AUDIT_SCALARS = (
     "has_hierarchy",
     "has_successors",
     "allow_card_logo",
+    "archimate_element",
     "sort_order",
     "is_hidden",
 )
@@ -113,6 +116,8 @@ _RELATION_TYPE_AUDIT_SCALARS = (
     "target_visible",
     "target_mandatory",
     "lifecycle_enabled",
+    "archimate_relationship",
+    "archimate_inverse",
 )
 _RELATION_TYPE_AUDIT_JSON = (
     "source_type_key",
@@ -298,7 +303,7 @@ def _type_audit_changes(
                     before["subtypes"],
                     after["subtypes"],
                     noun="subtype",
-                    props=("color", "hidden_fields", "optional_relations"),
+                    props=("color", "hidden_fields", "optional_relations", "archimate_element"),
                 ),
                 _field_labels(after["fields_schema"], before["fields_schema"]),
             ),
@@ -610,6 +615,7 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
         "has_hierarchy": t.has_hierarchy,
         "has_successors": t.has_successors,
         "allow_card_logo": t.allow_card_logo,
+        "archimate_element": t.archimate_element,
         "subtypes": contribution_guard.flag_protected_subtypes(
             t.subtypes or [], contribution_guard.active_extension_keys()
         ),
@@ -651,7 +657,42 @@ def _serialize_relation_type(r: RelationType) -> dict:
         "target_visible": r.target_visible,
         "target_mandatory": r.target_mandatory,
         "lifecycle_enabled": bool(r.lifecycle_enabled),
+        "archimate_relationship": r.archimate_relationship,
+        "archimate_inverse": bool(r.archimate_inverse),
     }
+
+
+def _validate_type_archimate(body: dict, t: CardType | None = None) -> None:
+    """400 for an ``archimate_element`` — on the type or inside a subtype
+    object — that is not an ArchiMate element id (``services/archimate``).
+
+    ``None`` clears a mapping. Re-sending exactly what ``t`` already stores is
+    accepted, so a value that arrived another way (a workspace bundle) cannot
+    block an unrelated edit — the rule ``category`` follows."""
+    try:
+        if "archimate_element" in body and not (
+            t is not None and body["archimate_element"] == t.archimate_element
+        ):
+            archimate.validate_element(body["archimate_element"])
+        if "subtypes" in body:
+            archimate.validate_subtypes(body["subtypes"], None if t is None else t.subtypes)
+    except archimate.ArchimateMappingError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+def _validate_relation_archimate(body: dict, r: RelationType | None = None) -> None:
+    """400 for an ``archimate_relationship`` that is not an ArchiMate
+    relationship id, or an ``archimate_inverse`` that is not a boolean.
+    ``None`` clears the relationship; re-sending the stored value is accepted."""
+    if "archimate_relationship" in body and not (
+        r is not None and body["archimate_relationship"] == r.archimate_relationship
+    ):
+        try:
+            archimate.validate_relationship(body["archimate_relationship"])
+        except archimate.ArchimateMappingError as exc:
+            raise HTTPException(400, str(exc)) from exc
+    if "archimate_inverse" in body and not isinstance(body["archimate_inverse"], bool):
+        raise HTTPException(400, "archimate_inverse must be a boolean")
 
 
 def _validate_lifecycle_enabled(body: dict) -> None:
@@ -1302,6 +1343,7 @@ async def create_type(
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     _validate_color(body)
+    _validate_type_archimate(body)
     existing = await db.execute(select(CardType).where(CardType.key == body.get("key", "")))
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Type key already exists")
@@ -1341,6 +1383,7 @@ async def create_type(
         has_hierarchy=body.get("has_hierarchy", False),
         has_successors=body.get("has_successors", False),
         allow_card_logo=body.get("allow_card_logo", False),
+        archimate_element=body.get("archimate_element"),
         subtypes=subtypes,
         hierarchy_labels=body.get("hierarchy_labels", []),
         fields_schema=fields_schema,
@@ -1393,6 +1436,7 @@ async def update_type(
     t = result.scalar_one_or_none()
     if not t:
         raise HTTPException(404, "Type not found")
+    _validate_type_archimate(body, t)
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
@@ -1462,6 +1506,7 @@ async def update_type(
         "has_hierarchy",
         "has_successors",
         "allow_card_logo",
+        "archimate_element",
         "subtypes",
         "hierarchy_labels",
         "fields_schema",
@@ -1820,6 +1865,7 @@ async def _ensure_successor_relation_type(db: AsyncSession, card_type_key: str) 
             # Deep-copy: assigning the module constant by reference would let an
             # in-place edit of one row's translations corrupt it process-wide.
             translations=copy.deepcopy(_SUCCESSOR_TRANSLATIONS),
+            **SUCCESSOR_ARCHIMATE,
         )
     )
 
@@ -1872,6 +1918,7 @@ async def create_relation_type(
             raise HTTPException(400, f"Type '{type_key}' does not exist")
 
     _validate_lifecycle_enabled(body)
+    _validate_relation_archimate(body)
 
     max_order = await db.execute(select(func.max(RelationType.sort_order)))
     next_order = (max_order.scalar() or 0) + 1
@@ -1894,6 +1941,8 @@ async def create_relation_type(
         target_visible=body.get("target_visible", True),
         target_mandatory=body.get("target_mandatory", False),
         lifecycle_enabled=body.get("lifecycle_enabled", False),
+        archimate_relationship=body.get("archimate_relationship"),
+        archimate_inverse=body.get("archimate_inverse", False),
     )
     db.add(rt)
     labels = await audit_labels.card_type_labels(db, (rt.source_type_key, rt.target_type_key))
@@ -1963,8 +2012,11 @@ async def update_relation_type(
         "target_visible",
         "target_mandatory",
         "lifecycle_enabled",
+        "archimate_relationship",
+        "archimate_inverse",
     ]
     _validate_lifecycle_enabled(body)
+    _validate_relation_archimate(body, r)
     for field in updatable:
         if field not in body:
             continue

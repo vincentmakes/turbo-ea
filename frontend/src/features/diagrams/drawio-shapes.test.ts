@@ -48,13 +48,28 @@ import {
   fitMenuToBand,
   visibleBand,
   enableMenuTouchScroll,
+  applyDiagramNotation,
+  edgeDirectionFromMarkers,
+  readEdgeArchimate,
+  restyleRelationEdge,
+  withRelationLabelHidden,
+  type RelationFlowDirection,
 } from "./drawio-shapes";
+import {
+  archimateCellLook,
+  cardArchimateLook,
+  relationArchimate,
+  relationLabelHidden,
+} from "./notation";
+import { relationshipLineStyle } from "@/lib/archimate";
 import { LOGO_BOX_PX } from "./cardLogoImage";
 import { ICON_PATHS } from "./iconPaths";
 import {
   attrBag as xmlAttrBag,
   cardCell as kitCardCell,
+  edgeCell as kitEdgeCell,
   fakeIframe,
+  styleTokens,
   plainCell as kitPlainCell,
 } from "@/test/mxGraphFake";
 
@@ -3011,5 +3026,355 @@ describe("enableMenuTouchScroll", () => {
     row.dispatchEvent(touch("touchstart", 400));
     row.dispatchEvent(touch("touchmove", 350));
     expect(div.scrollTop).toBe(50);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  buildLdvDiagramXml — the ArchiMate choice of "Create diagram"     */
+/* ------------------------------------------------------------------ */
+
+describe("buildLdvDiagramXml — ArchiMate notation export", () => {
+  const ID = {
+    app: "a0000000-0000-0000-0000-000000000001",
+    svc: "a0000000-0000-0000-0000-000000000002",
+    bc: "a0000000-0000-0000-0000-000000000003",
+    prov: "a0000000-0000-0000-0000-000000000004",
+    itf: "a0000000-0000-0000-0000-000000000005",
+  };
+  // The loaded metamodel's mapping, as the view holds it.
+  const cardTypes = [
+    {
+      key: "Application",
+      archimate_element: "application-component",
+      subtypes: [{ key: "microservice", label: "Microservice", archimate_element: "application-service" }],
+    },
+    { key: "BusinessCapability", archimate_element: "capability" },
+    { key: "Interface", archimate_element: "application-interface" },
+    { key: "Provider", archimate_element: null },
+  ];
+  const relationTypes = [
+    { key: "relAppToApp", archimate_relationship: "serving" },
+    { key: "relAppToBC", archimate_relationship: "realization", archimate_inverse: true },
+    { key: "relAppToInterface", archimate_relationship: "flow" },
+    { key: "relAppToAssoc", archimate_relationship: "association" },
+    { key: "relProviderToApp", archimate_relationship: null },
+  ];
+  const card = (
+    cardId: string,
+    cardType: string,
+    x: number,
+    extra: Partial<DiagramCardInput> = {},
+  ): DiagramCardInput => ({
+    cardId,
+    cardType,
+    name: `${cardType} ${x}`,
+    color: "#0f7eb5",
+    icon: "apps",
+    x,
+    y: 40,
+    w: 200,
+    h: 72,
+    ...extra,
+  });
+  const cards: DiagramCardInput[] = [
+    card(ID.app, "Application", 0, {
+      detailLines: [
+        { label: "Type", value: "Application" },
+        { label: "Owner", value: "Ops" },
+        { label: "Criticality", value: "High" },
+      ],
+    }),
+    card(ID.svc, "Application", 300, { subtype: "microservice" }),
+    card(ID.bc, "BusinessCapability", 600),
+    card(ID.prov, "Provider", 900),
+    card(ID.itf, "Interface", 1200, { groupKey: "box" }),
+  ];
+  const rel = (
+    src: string,
+    tgt: string,
+    relationType: string,
+    label: string,
+    extra: Partial<DiagramRelInput> = {},
+  ): DiagramRelInput => ({ sourceCardId: src, targetCardId: tgt, relationType, label, ...extra });
+  const rels: DiagramRelInput[] = [
+    rel(ID.app, ID.svc, "relAppToApp", "uses", {
+      exit: { x: 1, y: 0.5 },
+      entry: { x: 0, y: 0.5 },
+      waypoints: [{ x: 250, y: 76 }],
+    }),
+    rel(ID.app, ID.bc, "relAppToBC", "supports"),
+    rel(ID.app, ID.itf, "relAppToInterface", "provides / consumes", { flow: "forward" }),
+    rel(ID.prov, ID.app, "relProviderToApp", "supplies"),
+    rel(ID.svc, ID.bc, "relAppToAssoc", "relates to"),
+  ];
+  const layers: DiagramLayerInput[] = [
+    { label: "Application & Data", color: "#0f7eb5", x: -20, y: 0, w: 1500, h: 200 },
+  ];
+  const groups: DiagramGroupInput[] = [
+    { key: "box", label: "Interfaces (1)", color: "#02afa4", x: 1180, y: 20, w: 260, h: 140 },
+  ];
+  const connectors: DiagramConnectorInput[] = [
+    { sourceKey: ID.app, targetKey: "box", label: "", count: 3, flow: "forward" },
+  ];
+
+  /** What the dependency view hands the builder for the ArchiMate choice. */
+  const archimateInputs = () => ({
+    cards: cards.map((c) => {
+      const archimate = cardArchimateLook(cardTypes, c.cardType, c.subtype);
+      return archimate ? { ...c, archimate } : c;
+    }),
+    rels: rels.map((r) => {
+      const archimate = relationArchimate(relationTypes, r.relationType);
+      return archimate ? { ...r, archimate } : r;
+    }),
+  });
+  const standardXml = () => buildLdvDiagramXml(cards, rels, layers, groups, connectors);
+  const archimateXml = () => {
+    const a = archimateInputs();
+    return buildLdvDiagramXml(a.cards, a.rels, layers, groups, connectors);
+  };
+
+  const parse = (xml: string) => new DOMParser().parseFromString(xml, "text/xml");
+  /** The style of the card cell with this card id. */
+  const cardStyle = (xml: string, cardId: string) =>
+    parse(xml).querySelector(`object[cardId="${cardId}"] > mxCell`)!.getAttribute("style")!;
+  const cardObject = (xml: string, cardId: string) =>
+    parse(xml).querySelector(`object[cardId="${cardId}"]`)!;
+  /** The relation edge object at position `i` of the rels input. */
+  const edgeObject = (xml: string, i: number) => parse(xml).querySelector(`object[id="edge-${i}"]`)!;
+  const edgeStyle = (xml: string, i: number) =>
+    edgeObject(xml, i).querySelector("mxCell")!.getAttribute("style")!;
+  const cellById = (xml: string, id: string) =>
+    new XMLSerializer().serializeToString(parse(xml).querySelector(`mxCell[id="${id}"]`)!);
+
+  it("is byte-identical to the standard export when no ArchiMate input is given", () => {
+    const plain = standardXml();
+    // The new optional fields, explicitly undefined, change nothing …
+    const explicit = buildLdvDiagramXml(
+      cards.map((c) => ({ ...c, archimate: undefined })),
+      rels.map((r) => ({ ...r, archimate: undefined })),
+      layers,
+      groups,
+      connectors,
+    );
+    expect(explicit).toBe(plain);
+    // … and neither does a subtype, which is carried for the resolver only.
+    const noSubtype = buildLdvDiagramXml(
+      cards.map(({ subtype: _drop, ...c }) => c),
+      rels,
+      layers,
+      groups,
+      connectors,
+    );
+    expect(noSubtype).toBe(plain);
+    expect(plain).not.toContain("mxgraph.archimate4");
+    expect(plain).not.toContain("turboArchimate");
+    expect(plain).not.toContain("noLabel");
+  });
+
+  it("draws a mapped card as its element's stencil in its layer fill, still linked", () => {
+    const xml = archimateXml();
+    const look = archimateCellLook("application-component")!;
+    const style = cardStyle(xml, ID.app);
+    for (const part of look.style.split(";").filter(Boolean)) expect(style).toContain(part);
+    expect(style).toContain(`fillColor=${look.fill}`);
+    expect(style).not.toContain("image=");
+    const obj = cardObject(xml, ID.app);
+    expect(obj.getAttribute("cardType")).toBe("Application");
+    // Same label, same rows, same height as the standard export.
+    expect(obj.getAttribute("label")).toBe(cardObject(standardXml(), ID.app).getAttribute("label"));
+    expect(obj.getAttribute("cardDetail")).toBe(
+      cardObject(standardXml(), ID.app).getAttribute("cardDetail"),
+    );
+    const geo = (x: string) =>
+      new XMLSerializer().serializeToString(
+        parse(x).querySelector(`object[cardId="${ID.app}"] mxGeometry`)!,
+      );
+    expect(geo(xml)).toBe(geo(standardXml()));
+  });
+
+  it("draws a card by its subtype's own element when the subtype names one", () => {
+    const style = cardStyle(archimateXml(), ID.svc);
+    const look = archimateCellLook("application-service")!;
+    for (const part of look.style.split(";").filter(Boolean)) expect(style).toContain(part);
+    expect(look.style).not.toBe(archimateCellLook("application-component")!.style);
+  });
+
+  it("keeps an unmapped card the standard box, byte for byte", () => {
+    expect(cardStyle(archimateXml(), ID.prov)).toBe(cardStyle(standardXml(), ID.prov));
+  });
+
+  it("keeps a card inside a group box the box's child", () => {
+    const obj = cardObject(archimateXml(), ID.itf);
+    expect(obj.getAttribute("groupChild")).toBe("1");
+    expect(obj.querySelector("mxCell")!.getAttribute("parent")).toBe("group-0");
+    expect(obj.querySelector("mxCell")!.getAttribute("style")).toContain("mxgraph.archimate4");
+  });
+
+  it("draws a mapped line as its relationship: builder markers, its record, no verb", () => {
+    const xml = archimateXml();
+    const style = edgeStyle(xml, 0);
+    expect(style).toBe(
+      `${relationEdgeStyle({
+        orthogonal: true,
+        exit: rels[0].exit,
+        entry: rels[0].entry,
+        archimate: { relationship: "serving", inverse: false },
+        hideLabel: true,
+      })}html=1;`,
+    );
+    expect(readEdgeArchimate(style)).toEqual({ relationship: "serving" });
+    expect(style).toContain("noLabel=1");
+    // The forward verb stays the label value, so standard notation can show it.
+    expect(edgeObject(xml, 0).getAttribute("label")).toBe("uses");
+    expect(edgeObject(xml, 0).getAttribute("relationType")).toBe("relAppToApp");
+    // Its route travels unchanged.
+    expect(edgeObject(xml, 0).querySelector("mxPoint")!.getAttribute("x")).toBe("250");
+  });
+
+  it("puts an inverse-mapped relationship's target marker at the drawn start, endpoints unflipped", () => {
+    const xml = archimateXml();
+    const style = edgeStyle(xml, 1);
+    expect(readEdgeArchimate(style)).toEqual({ relationship: "realization", inverse: true });
+    const reversed = relationshipLineStyle("realization", true)!;
+    const start = reversed.split(";").find((p) => p.startsWith("startArrow="))!;
+    expect(style).toContain(start);
+    expect(style).not.toBe(edgeStyle(standardXml(), 1));
+    const cell = edgeObject(xml, 1).querySelector("mxCell")!;
+    expect(cell.getAttribute("source")).toContain(ID.app.slice(0, 8));
+    expect(cell.getAttribute("target")).toContain(ID.bc.slice(0, 8));
+  });
+
+  it.each<[RelationFlowDirection | undefined]>([
+    [undefined],
+    ["forward"],
+    ["reverse"],
+    ["bidirectional"],
+  ])("draws a flow line with flow %s as the builder's flow relationship", (flow) => {
+    const line: DiagramRelInput = {
+      ...rels[2],
+      flow,
+      archimate: relationArchimate(relationTypes, "relAppToInterface"),
+    };
+    const xml = buildLdvDiagramXml(archimateInputs().cards, [line], layers, groups);
+    expect(edgeStyle(xml, 0)).toBe(
+      `${relationEdgeStyle({ flow, archimate: { relationship: "flow", inverse: false }, hideLabel: true })}html=1;`,
+    );
+    expect(readEdgeArchimate(edgeStyle(xml, 0))).toEqual({ relationship: "flow" });
+  });
+
+  it("keeps an unmapped line the standard arrow with its verb", () => {
+    expect(edgeStyle(archimateXml(), 3)).toBe(edgeStyle(standardXml(), 3));
+    expect(edgeStyle(archimateXml(), 3)).not.toContain("noLabel");
+    expect(edgeObject(archimateXml(), 3).getAttribute("label")).toBe("supplies");
+  });
+
+  it("leaves lanes, group boxes and merged connectors exactly as the standard export draws them", () => {
+    const a = archimateXml();
+    const s = standardXml();
+    expect(cellById(a, "layer-0")).toBe(cellById(s, "layer-0"));
+    expect(cellById(a, "group-0")).toBe(cellById(s, "group-0"));
+    expect(cellById(a, "connector-0")).toBe(cellById(s, "connector-0"));
+    expect(cellById(a, "connector-0")).not.toContain("turboArchimate");
+  });
+
+  /* ---- The editor's "Apply standard notation" on an ArchiMate export ---- */
+
+  describe("converted back to standard by the editor's notation action", () => {
+    const flowTyped = new Set(["relAppToInterface"]);
+    /**
+     * The editor's edge seam (`handleApplyNotation`) toward standard for an
+     * exported line: no `relationId`, `reversed` or `flowDirection`, so its
+     * direction is read from the markers it shows (`edgeDirectionFromMarkers`)
+     * against its own record; a line that cannot say is left, its verb shown.
+     */
+    const seamToStandard = ({ cell, style }: { cell: { value: Element }; style: string }) => {
+      const type = cell.value.getAttribute("relationType");
+      const drawnAs = readEdgeArchimate(style);
+      if (!drawnAs) return withRelationLabelHidden(style, false);
+      const direction = edgeDirectionFromMarkers(style, {
+        drawnAs,
+        next: undefined,
+        flow: undefined,
+        typeHasFlow: flowTyped.has(type ?? ""),
+      });
+      if (!direction) return withRelationLabelHidden(style, relationLabelHidden(false, false));
+      return restyleRelationEdge(style, {
+        ...direction,
+        pending: false,
+        hideLabel: relationLabelHidden(false, false),
+      });
+    };
+
+    /** Export `line` both ways, then convert the ArchiMate one to standard. */
+    const roundTrip = (line: DiagramRelInput, typeArchimate = relationArchimate(relationTypes, line.relationType)) => {
+      const standard = edgeStyle(buildLdvDiagramXml(cards, [line], layers), 0);
+      const exported = edgeStyle(
+        buildLdvDiagramXml(cards, [{ ...line, archimate: typeArchimate }], layers),
+        0,
+      );
+      const a = kitCardCell("a", { cardId: line.sourceCardId, cardType: "Application" });
+      const b = kitCardCell("b", { cardId: line.targetCardId, cardType: "Application" });
+      const e = kitEdgeCell("e", a, b, {
+        relationType: line.relationType,
+        label: line.label,
+        style: exported,
+      });
+      const f = fakeIframe({ cells: [a, b, e] });
+      const result = applyDiagramNotation(f.iframe, "standard", () => null, {
+        edgeStyle: seamToStandard,
+      });
+      return { standard, exported, converted: f.cells.e.style, result };
+    };
+
+    it("a forward routed line comes back as the standard export's arrow and verb", () => {
+      const r = roundTrip(rels[0]);
+      expect(r.exported).not.toBe(r.standard);
+      // Every key and value the standard export has, and no other. Not byte
+      // for byte: the seam redraws with the editor's default router, so the
+      // routed line's own `rounded=1` is kept but moves behind the markers.
+      expect(styleTokens(r.converted)).toEqual(styleTokens(r.standard));
+      expect(r.result.edges).toBe(1);
+    });
+
+    it("a forward line without a route comes back byte for byte", () => {
+      const r = roundTrip({ ...rels[0], exit: undefined, entry: undefined, waypoints: undefined });
+      expect(r.converted).toBe(r.standard);
+    });
+
+    it("an inverse-mapped line comes back with the arrowhead on the relation's target", () => {
+      const r = roundTrip(rels[1]);
+      expect(r.converted).toBe(r.standard);
+    });
+
+    it.each<[RelationFlowDirection | undefined]>([
+      [undefined],
+      ["forward"],
+      ["reverse"],
+      ["bidirectional"],
+    ])("a flow line with flow %s comes back as the standard flow arrow", (flow) => {
+      const r = roundTrip({ ...rels[2], flow });
+      expect(r.converted).toBe(r.standard);
+    });
+
+    it("an association line cannot say which way it runs: left as drawn, its verb shown", () => {
+      const r = roundTrip(rels[4]);
+      expect(r.converted).not.toBe(r.standard);
+      expect(r.converted).toBe(withRelationLabelHidden(r.exported, false));
+      expect(readEdgeArchimate(r.converted)).toEqual({ relationship: "association" });
+      expect(r.result.edges).toBe(0);
+    });
+
+    it("a flow-typed line mapped to a non-flow relationship is left: its markers hide the flow", () => {
+      // Not in the seeded metamodel (relAppToInterface maps to Flow), but an
+      // admin may map it so: serving ignores `flow`, so the markers cannot
+      // say which flow the standard arrow should show.
+      const r = roundTrip(
+        { ...rels[2], flow: "reverse" },
+        { relationship: "serving", inverse: false },
+      );
+      expect(r.converted).not.toBe(r.standard);
+      expect(r.converted).toBe(withRelationLabelHidden(r.exported, false));
+    });
   });
 });

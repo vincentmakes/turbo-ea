@@ -72,6 +72,20 @@ import {
   type ParentChangeEvent,
   type RemovedRelationTombstone,
 } from "./drawio-shapes";
+import {
+  applyCardLogos,
+  applyCardLogosToXml,
+  applyCardTypeIcons,
+  applyDiagramNotation,
+  convertShapeToContainer,
+  drillDownInto,
+  isArchimateStyle,
+  readCardCellBoxes,
+  rollUpInto,
+  type CardLook,
+} from "./drawio-shapes";
+import { archimateCellLook } from "./notation";
+import { ARCHIMATE_LAYER_FILL, ARCHIMATE_STENCIL_STROKE } from "@/theme/tokens";
 
 /** An iframe with no DrawIO behind it: every helper must answer its empty value. */
 const NO_GRAPH = { contentWindow: {} } as unknown as HTMLIFrameElement;
@@ -292,6 +306,43 @@ describe("insertPendingCard / markCellSynced", () => {
     expect(styleTokens(c.style).fillColor).toBe("#123456");
     expect(markCellSynced(f.iframe, "missing", "real", "#123456")).toBe(false);
     expect(markCellSynced(NO_GRAPH, "p", "real", "#123456")).toBe(false);
+  });
+});
+
+describe("markCellSynced — a pending ArchiMate stencil that syncs as a standard card", () => {
+  // Its type lost its element between drawing and Sync: markCellSynced gets no
+  // `archimate`, and the stencil's label gutter is not a standard icon's.
+  const pendingStencil = () => {
+    const f = fakeIframe();
+    const id = insertPendingCard(f.iframe, {
+      tempId: "pending-a",
+      type: "Application",
+      name: "Draft",
+      color: "#0f7eb5",
+      archimate: archimateCellLook("application-component"),
+      x: 0,
+      y: 0,
+    })!;
+    expect(f.model.getCell(id)!.style).toContain("spacingLeft=");
+    return { f, id };
+  };
+
+  it("ends exactly as a freshly inserted synced standard card of that colour", () => {
+    const { f, id } = pendingStencil();
+    expect(markCellSynced(f.iframe, id, "real-id", "#336699")).toBe(true);
+    const fresh = buildCardCellData({ cardId: "real-id", cardType: "Application", name: "Draft", color: "#336699", x: 0, y: 0 }).style;
+    expect(f.model.getCell(id)!.style).toBe(fresh);
+    expect(f.model.getCell(id)!.style).not.toContain("spacing");
+  });
+
+  it("carries none of the stencil's gutter or shape across as if they were a standard icon's", () => {
+    const { f, id } = pendingStencil();
+    markCellSynced(f.iframe, id, "real-id", "#336699");
+    const tokens = styleTokens(f.model.getCell(id)!.style);
+    expect(tokens.spacingLeft).toBeUndefined();
+    expect(tokens.spacingRight).toBeUndefined();
+    expect(tokens.spacing).toBeUndefined();
+    expect(tokens.shape).toBeUndefined();
   });
 });
 
@@ -1414,3 +1465,616 @@ describe("attachCardLabelEditListener", () => {
 // Type-level check that the fake cell satisfies what the helpers expect.
 const _typeCheck: FakeCell = cardCell("t", { cardId: "x", cardType: "y" });
 void _typeCheck;
+
+/* ---------------------------------------------------------------------- */
+/*  ArchiMate notation — card cells                                        */
+/* ---------------------------------------------------------------------- */
+
+const APP_COLOR = "#0f7eb5";
+const COMPONENT = archimateCellLook("application-component")!;
+const GOAL = archimateCellLook("goal")!;
+const NODE = archimateCellLook("node")!;
+const GROUPING = archimateCellLook("grouping")!;
+/** What the standard builder writes for an Application card with no icon. */
+const STANDARD_APP =
+  "rounded=1;whiteSpace=wrap;html=1;fillColor=#0f7eb5;fontColor=#ffffff;strokeColor=#0b5f88;" +
+  "fontSize=12;fontStyle=1;arcSize=12;shadow=1";
+
+const insertOpts = { cardId: "abcdefgh-1", cardType: "Application", name: "CRM", color: APP_COLOR, x: 0, y: 0 };
+
+describe("card cell style — ArchiMate notation", () => {
+  it("draws a mapped card as its ArchiMate 4 stencil in the layer's library fill", () => {
+    const style = buildCardCellData({ ...insertOpts, icon: "apps", archimate: COMPONENT }).style;
+    const tokens = styleTokens(style);
+    expect(tokens).toMatchObject({
+      shape: "mxgraph.archimate4.element",
+      appType: "comp",
+      archiType: "square",
+      archiDomain: "application",
+      fillColor: ARCHIMATE_LAYER_FILL.application,
+      strokeColor: ARCHIMATE_STENCIL_STROKE,
+      // Dark text: the pale library fill fails white (`readableTextColor` would pick it).
+      fontColor: ARCHIMATE_STENCIL_STROKE,
+      fontSize: "12",
+    });
+    // No card-type icon, no logo slot, no house box.
+    expect(style).not.toContain("image=");
+    expect(tokens.rounded).toBeUndefined();
+    expect(tokens.shadow).toBeUndefined();
+    expect(tokens.arcSize).toBeUndefined();
+    expect(isArchimateStyle(style)).toBe(true);
+  });
+
+  it("takes the stencil params of each element", () => {
+    expect(styleTokens(buildCardCellData({ ...insertOpts, archimate: GOAL }).style)).toMatchObject({
+      appType: "goal",
+      archiType: "oct",
+      archiDomain: "motivation",
+      fillColor: ARCHIMATE_LAYER_FILL.motivation,
+    });
+    expect(styleTokens(buildCardCellData({ ...insertOpts, archimate: NODE }).style)).toMatchObject({
+      appType: "node",
+      archiDomain: "technology",
+      fillColor: ARCHIMATE_LAYER_FILL.technology,
+    });
+  });
+
+  it("draws Grouping with no fill, dashed as the library draws it", () => {
+    const tokens = styleTokens(buildCardCellData({ ...insertOpts, archimate: GROUPING }).style);
+    expect(tokens.fillColor).toBe("none");
+    expect(tokens.dashed).toBe("1");
+    expect(tokens.fontColor).toBe(ARCHIMATE_STENCIL_STROKE);
+  });
+
+  it("falls back to the standard card, byte for byte, when there is no element", () => {
+    expect(buildCardCellData(insertOpts).style).toBe(STANDARD_APP);
+    expect(buildCardCellData({ ...insertOpts, archimate: undefined }).style).toBe(STANDARD_APP);
+    expect(archimateCellLook(null)).toBeUndefined();
+    expect(archimateCellLook("not-an-element")).toBeUndefined();
+  });
+
+  it("marks a pending ArchiMate card by opacity, not by dashes", () => {
+    const f = fakeIframe();
+    const cellId = insertPendingCard(f.iframe, { ...insertOpts, tempId: "pending-1", type: "Application", archimate: COMPONENT })!;
+    const tokens = styleTokens(f.model.getCell(cellId)!.style);
+    expect(tokens.opacity).toBe("50");
+    expect(tokens.dashed).toBeUndefined();
+    expect(tokens.dashPattern).toBeUndefined();
+    expect(tokens.shape).toBe("mxgraph.archimate4.element");
+  });
+
+  it("converts a hand-drawn shape into a pending ArchiMate card", () => {
+    const f = fakeIframe({ cells: [plainCell("s", { label: "x" })] });
+    convertShapeToPendingCard(f.iframe, "s", { tempId: "pending-2", type: "Application", name: "X", color: APP_COLOR, archimate: COMPONENT });
+    expect(styleTokens(f.cells.s.style)).toMatchObject({ appType: "comp", opacity: "50" });
+  });
+
+  it("markCellSynced keeps the stencil and clears the pending marker", () => {
+    const f = fakeIframe();
+    const cellId = insertPendingCard(f.iframe, { ...insertOpts, tempId: "pending-1", type: "Application", archimate: COMPONENT })!;
+    expect(markCellSynced(f.iframe, cellId, "real", APP_COLOR, COMPONENT)).toBe(true);
+    const cell = f.model.getCell(cellId)!;
+    expect(cell.style).toBe(buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style);
+    expect(styleTokens(cell.style).opacity).toBeUndefined();
+    expect(cell.value.getAttribute("pending")).toBeNull();
+  });
+
+  it("relinkCell gives an ArchiMate card cell the new card's element", () => {
+    const f = fakeIframe({
+      cells: [cardCell("c", { cardId: "old", cardType: "Application", name: "Old", style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style })],
+    });
+    relinkCell(f.iframe, "c", { cardId: "n", cardType: "ITComponent", name: "Srv", color: "#d29270", archimate: NODE });
+    expect(styleTokens(f.cells.c.style)).toMatchObject({ appType: "node", archiDomain: "technology" });
+    expect(f.cells.c.value.getAttribute("cardType")).toBe("ITComponent");
+  });
+
+  it("relinkCell keeps a user-drawn shape's own shape, ArchiMate library shapes included", () => {
+    const ellipse = plainCell("e", { label: "x", style: "ellipse;whiteSpace=wrap;html=1;" });
+    const library = plainCell("l", { label: "y", style: "shape=mxgraph.archimate4.element;appType=serv;archiDomain=business;fillColor=#EDD779;" });
+    const f = fakeIframe({ cells: [ellipse, library] });
+    relinkCell(f.iframe, "e", { cardId: "n", cardType: "Application", name: "A", color: APP_COLOR, archimate: COMPONENT });
+    relinkCell(f.iframe, "l", { cardId: "m", cardType: "Application", name: "B", color: APP_COLOR, archimate: COMPONENT });
+    expect(ellipse.style.startsWith("ellipse;")).toBe(true);
+    expect(styleTokens(ellipse.style).fillColor).toBe(APP_COLOR);
+    expect(styleTokens(library.style)).toMatchObject({ appType: "serv", fillColor: APP_COLOR });
+  });
+
+  it("draws expansion, drill-down and roll-up children as their element, at child size", () => {
+    const parent = cardCell("p", { cardId: "P", cardType: "Application", name: "P" });
+    const f = fakeIframe({ cells: [parent] });
+    const [info] = expandCardGroupAt(f.iframe, "p", [
+      { id: "child-1", name: "C", type: "ITComponent", color: "#d29270", archimate: NODE, relationType: "relAppToITC" },
+    ], "right");
+    expect(styleTokens(f.model.getCell(info.cellId)!.style)).toMatchObject({ appType: "node", fontSize: "11" });
+
+    const [dd] = drillDownInto(f.iframe, "p", [{ id: "child-2", name: "D", type: "Application", color: APP_COLOR, archimate: COMPONENT }]);
+    expect(styleTokens(f.model.getCell(dd.cellId)!.style)).toMatchObject({ appType: "comp", fontSize: "11" });
+
+    const g = fakeIframe({ cells: [cardCell("cur", { cardId: "Q", cardType: "Application", name: "Q" })] });
+    const res = rollUpInto(g.iframe, "cur", { id: "parent-1", name: "Par", type: "Application", color: APP_COLOR }, [
+      { cellId: null, card: { id: "sib-0001", name: "S", type: "Application", color: APP_COLOR, archimate: COMPONENT } },
+    ])!;
+    expect(styleTokens(g.model.getCell(res.insertedSiblings[0].cellId)!.style)).toMatchObject({ appType: "comp", fontSize: "11" });
+    // The container stays a swimlane in both notations.
+    expect(isSwimlaneStyle(g.model.getCell(res.parentCellId)!.style)).toBe(true);
+  });
+});
+
+describe("a card that becomes a container takes its card type's colour, not a stencil's fill", () => {
+  const TECH_CATEGORY = "#a6566d";
+  const CAPABILITY = archimateCellLook("capability")!;
+  const CAP_COLOR = "#003399";
+  const colorFor = (type: string) =>
+    ({ TechCategory: TECH_CATEGORY, BusinessCapability: CAP_COLOR })[type];
+  const stencilCard = (id: string, cardType: string, look: typeof GROUPING) =>
+    cardCell(id, {
+      cardId: `id-${id}`,
+      cardType,
+      name: id,
+      style: buildCardCellData({ ...insertOpts, cardType, archimate: look }).style,
+    });
+  const child = { id: "child-1", name: "C", type: "Application", color: APP_COLOR };
+  const noNaN = (style: string) => expect(style).not.toMatch(/NaN/);
+
+  it("drill-down on a Grouping stencil (fillColor=none) draws a visible header in the type colour", () => {
+    const f = fakeIframe({ cells: [stencilCard("g", "TechCategory", GROUPING)] });
+    drillDownInto(f.iframe, "g", [child], colorFor);
+    const style = f.cells.g.style;
+    noNaN(style);
+    expect(styleTokens(style)).toMatchObject({
+      shape: "swimlane",
+      fillColor: TECH_CATEGORY,
+      fontColor: "#ffffff",
+    });
+    expect(styleTokens(style).strokeColor).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("drill-down on a strategy-layer stencil does not put white text on the pale library fill", () => {
+    const f = fakeIframe({ cells: [stencilCard("c", "BusinessCapability", CAPABILITY)] });
+    drillDownInto(f.iframe, "c", [child], colorFor);
+    expect(styleTokens(f.cells.c.style)).toMatchObject({ fillColor: CAP_COLOR, fontColor: "#ffffff" });
+    expect(styleTokens(f.cells.c.style).fillColor).not.toBe(ARCHIMATE_LAYER_FILL.strategy);
+  });
+
+  it("convert-to-container on a stencil card takes the type colour too", () => {
+    const f = fakeIframe({ cells: [stencilCard("g", "TechCategory", GROUPING)] });
+    expect(convertShapeToContainer(f.iframe, "g", "Group", colorFor)).toBe(true);
+    noNaN(f.cells.g.style);
+    expect(styleTokens(f.cells.g.style).fillColor).toBe(TECH_CATEGORY);
+  });
+
+  it("without a type colour a stencil container falls back to the default, never #NaN", () => {
+    const f = fakeIframe({ cells: [stencilCard("g", "TechCategory", GROUPING)] });
+    drillDownInto(f.iframe, "g", [child]);
+    noNaN(f.cells.g.style);
+    expect(styleTokens(f.cells.g.style).fillColor).toBe(APP_COLOR);
+    const h = fakeIframe({ cells: [plainCell("s", { label: "x", style: "rounded=1;fillColor=none;" })] });
+    convertShapeToContainer(h.iframe, "s", "Group");
+    noNaN(h.cells.s.style);
+    expect(styleTokens(h.cells.s.style).fillColor).not.toBe("none");
+  });
+
+  it("a standard-notation cell keeps its own fill (a colour set by hand or by a view)", () => {
+    const recoloured = cardCell("p", {
+      cardId: "P",
+      cardType: "Application",
+      name: "P",
+      style: "rounded=1;whiteSpace=wrap;html=1;fillColor=#123456;",
+    });
+    const f = fakeIframe({ cells: [recoloured] });
+    drillDownInto(f.iframe, "p", [child], () => APP_COLOR);
+    expect(styleTokens(recoloured.style)).toMatchObject({ fillColor: "#123456", strokeColor: "#0e2741" });
+    const plain = plainCell("s", { label: "x", style: "rounded=1;fillColor=#123456;" });
+    const g = fakeIframe({ cells: [plain] });
+    convertShapeToContainer(g.iframe, "s", "Group", () => APP_COLOR);
+    expect(styleTokens(plain.style).fillColor).toBe("#123456");
+  });
+
+  it("a library ArchiMate shape that is not a card keeps the fill the user gave it", () => {
+    const shape = plainCell("lib", {
+      label: "Box",
+      style: "shape=mxgraph.archimate4.element;appType=node;archiDomain=technology;fillColor=#ffcc00;",
+    });
+    const f = fakeIframe({ cells: [shape] });
+    convertShapeToContainer(f.iframe, "lib", "Group", colorFor);
+    expect(styleTokens(shape.style).fillColor).toBe("#ffcc00");
+  });
+
+  it("a card colour that is not a hex never produces a #NaN stroke", () => {
+    const style = buildCardCellData({ ...insertOpts, color: "none" }).style;
+    noNaN(style);
+  });
+});
+
+describe("overlays on an ArchiMate stencil keep clear of its corner icon", () => {
+  // The stencil draws its element icon in the top-right ~20×20 px (to y ≈ 28 with
+  // its inset), right where a standard card's chevron sits.
+  const stencil = (id: string, height: number) =>
+    cardCell(id, {
+      cardId: `id-${id}`,
+      cardType: "Application",
+      name: id,
+      style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style,
+      geometry: { x: 0, y: 0, width: 210, height },
+    });
+  /** The overlay's box on the cell, from its right/middle alignment and offset. */
+  const boxOf = (o: { image: { height: number }; offset: { y: number } | null }, height: number) => {
+    const centre = height / 2 + (o.offset?.y ?? 0);
+    return { top: centre - o.image.height / 2, bottom: centre + o.image.height / 2 };
+  };
+
+  it.each([
+    ["a card", 60],
+    ["a drill-down child", 50],
+    ["an expansion child", 40],
+    ["a tall card", 120],
+  ])("puts the chevron and the collapse sign on the right edge below the icon on %s", (_what, height) => {
+    const c = stencil("s", height);
+    const f = fakeIframe({ cells: [c] });
+    for (const add of [
+      () => addChevronOverlay(f.iframe, "s", vi.fn()),
+      () => addExpandOverlay(f.iframe, "s", true, vi.fn()),
+    ]) {
+      add();
+      const [o] = f.graph.getCellOverlays(c)!;
+      expect([o.align, o.verticalAlign]).toEqual(["right", "middle"]);
+      const box = boxOf(o, height);
+      expect(box.top).toBeGreaterThanOrEqual(28);
+      // Centred when there is room, never lower than the cell's bottom edge.
+      expect(box.top + 12).toBe(Math.min(height, Math.max(height / 2, 40)));
+    }
+  });
+
+  it("leaves a standard card's overlay where it always was", () => {
+    const c = cardCell("c", { cardId: "id-c", cardType: "Application", style: STANDARD_APP, geometry: { x: 0, y: 0, width: 210, height: 60 } });
+    const f = fakeIframe({ cells: [c] });
+    addChevronOverlay(f.iframe, "c", vi.fn());
+    expect(f.graph.getCellOverlays(c)![0].offset).toEqual({ x: 0, y: -14 });
+  });
+
+  it("the resync sign stays top-left, clear of the icon and of the chevron", () => {
+    const c = stencil("s", 60);
+    const f = fakeIframe({ cells: [c] });
+    addChevronOverlay(f.iframe, "s", vi.fn());
+    addResyncOverlay(f.iframe, "s", vi.fn());
+    const [chevron, resync] = f.graph.getCellOverlays(c)!;
+    expect([resync.align, resync.verticalAlign]).toEqual(["left", "top"]);
+    expect(chevron.align).toBe("right");
+  });
+
+  it("applyDiagramNotation moves the overlays of the cells it converts, both ways", () => {
+    const c = cardCell("c", { cardId: "id-c", cardType: "Application", style: STANDARD_APP, geometry: { x: 0, y: 0, width: 210, height: 60 } });
+    const f = fakeIframe({ cells: [c] });
+    addChevronOverlay(f.iframe, "c", vi.fn());
+    addResyncOverlay(f.iframe, "c", vi.fn());
+    const look = () => ({ color: APP_COLOR, archimate: COMPONENT });
+    applyDiagramNotation(f.iframe, "archimate", look);
+    const [chevron, resync] = f.graph.getCellOverlays(c)!;
+    expect(chevron.offset).toEqual({ x: 0, y: 10 });
+    expect(resync.offset).toEqual({ x: 0, y: 0 });
+    expect(f.graph.refreshed).toContain(c);
+    applyDiagramNotation(f.iframe, "standard", look);
+    expect(f.graph.getCellOverlays(c)![0].offset).toEqual({ x: 0, y: -14 });
+    expect(f.graph.getCellOverlays(c)![1].offset).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe("icon and logo passes leave ArchiMate cells alone", () => {
+  const stencil = () =>
+    cardCell("a", { cardId: "card-a", cardType: "Application", name: "A", style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style });
+
+  it("applyCardTypeIcons skips a stencil cell", () => {
+    const cell = stencil();
+    const before = cell.style;
+    const f = fakeIframe({ cells: [cell] });
+    expect(applyCardTypeIcons(f.iframe, new Map([["Application", "apps"]]))).toBe(0);
+    expect(cell.style).toBe(before);
+  });
+
+  it("the live logo pass neither measures nor paints a stencil cell", () => {
+    const cell = stencil();
+    const before = cell.style;
+    const f = fakeIframe({ cells: [cell] });
+    expect(readCardCellBoxes(f.iframe)).toEqual([]);
+    expect(applyCardLogos(f.iframe, () => "data:image/png;base64,AAA", new Map())).toEqual({ painted: 0, restored: 0 });
+    expect(cell.style).toBe(before);
+  });
+
+  it("the viewer's XML logo pass returns an ArchiMate diagram byte for byte", () => {
+    const style = buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style;
+    const xml =
+      `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>` +
+      `<object label="A" cardId="card-a" cardType="Application" id="a"><mxCell style="${style}" vertex="1" parent="1">` +
+      `<mxGeometry width="210" height="60" as="geometry"/></mxCell></object></root></mxGraphModel>`;
+    expect(applyCardLogosToXml(xml, () => "data:image/png;base64,AAA")).toBe(xml);
+  });
+});
+
+describe("applyDiagramNotation", () => {
+  const look = (card: { cardType: string }): CardLook =>
+    card.cardType === "Application"
+      ? { color: APP_COLOR, archimate: COMPONENT }
+      : card.cardType === "ITComponent"
+        ? { color: "#d29270", icon: "dns", archimate: NODE }
+        : { color: "#777777" };
+
+  function canvas() {
+    const app1 = cardCell("app", { cardId: "A", cardType: "Application", name: "A", style: STANDARD_APP, geometry: { x: 10, y: 20, width: 300, height: 90 } });
+    const itc = cardCell("itc", {
+      cardId: "I",
+      cardType: "ITComponent",
+      name: "I",
+      style: buildCardCellData({ ...insertOpts, color: "#d29270", icon: "dns" }).style,
+    });
+    const unmapped = cardCell("org", { cardId: "O", cardType: "Organization", name: "O", style: "rounded=1;fillColor=#123456;" });
+    const container = containerCell("box", { cardId: "B", cardType: "Application", name: "B" });
+    const stub = cardCell("stub", { cardId: "x", cardType: "Application", name: "S", style: "rounded=1;fillColor=#f5f5f5;" });
+    stub.value.removeAttribute("cardId");
+    const userShape = cardCell("ell", { cardId: "E", cardType: "Application", name: "E", style: "ellipse;whiteSpace=wrap;fillColor=#ff0000;" });
+    const plain = plainCell("plain", { label: "note", style: "rounded=1;fillColor=#ffeeee;" });
+    const edge = edgeCell("edge", app1, itc, { relationType: "relAppToITC", relationId: "r1", style: "edgeStyle=x;" });
+    return fakeIframe({ cells: [app1, itc, unmapped, container, stub, userShape, plain, edge] });
+  }
+
+  it("redraws mapped card cells in one model update and reports counts", () => {
+    const f = canvas();
+    let changes = 0;
+    f.model.addListener(MX_EVENT.CHANGE, () => {
+      changes += 1;
+    });
+    const before = Object.fromEntries(Object.values(f.cells).map((c) => [c.id, c.style]));
+    const result = applyDiagramNotation(f.iframe, "archimate", look);
+
+    expect(changes).toBe(1);
+    expect(result).toEqual({ converted: 2, unchanged: 1, skipped: 3, edges: 0, leftUnloaded: 0 });
+    expect(styleTokens(f.cells.app.style)).toMatchObject({ appType: "comp", fillColor: ARCHIMATE_LAYER_FILL.application });
+    expect(styleTokens(f.cells.itc.style)).toMatchObject({ appType: "node" });
+    expect(f.cells.itc.style).not.toContain("image=");
+    // Untouched: the unmapped card, the container, the stub, the user's ellipse, plain shapes, edges.
+    for (const id of ["org", "box", "stub", "ell", "plain", "edge"]) expect(f.cells[id].style).toBe(before[id]);
+  });
+
+  it("keeps geometry, attributes and label", () => {
+    const f = canvas();
+    applyDiagramNotation(f.iframe, "archimate", look);
+    const cell = f.cells.app;
+    expect(cell.geometry).toMatchObject({ x: 10, y: 20, width: 300, height: 90 });
+    expect(cell.value.getAttribute("cardId")).toBe("A");
+    expect(cell.value.getAttribute("cardName")).toBe("A");
+    expect(cell.value.getAttribute("label")).toBe("A");
+  });
+
+  it("is idempotent", () => {
+    const f = canvas();
+    applyDiagramNotation(f.iframe, "archimate", look);
+    const once = Object.fromEntries(Object.values(f.cells).map((c) => [c.id, c.style]));
+    expect(applyDiagramNotation(f.iframe, "archimate", look).converted).toBe(0);
+    expect(Object.fromEntries(Object.values(f.cells).map((c) => [c.id, c.style]))).toEqual(once);
+  });
+
+  it("round-trips to exactly what a fresh standard insert draws", () => {
+    const f = canvas();
+    const freshItc = f.cells.itc.style;
+    applyDiagramNotation(f.iframe, "archimate", look);
+    const back = applyDiagramNotation(f.iframe, "standard", look);
+    expect(back.converted).toBe(2);
+    expect(f.cells.app.style).toBe(STANDARD_APP);
+    expect(f.cells.itc.style).toBe(freshItc);
+  });
+
+  it("keeps style keys the notation does not own", () => {
+    const cell = cardCell("c", { cardId: "A", cardType: "Application", name: "A", style: `${STANDARD_APP};fontSize=16;fontFamily=Courier;verticalAlign=top` });
+    const f = fakeIframe({ cells: [cell] });
+    applyDiagramNotation(f.iframe, "archimate", look);
+    expect(styleTokens(cell.style)).toMatchObject({ fontSize: "16", fontFamily: "Courier", verticalAlign: "top", appType: "comp" });
+  });
+
+  it("converts pending cells to the opacity marker and children at child size", () => {
+    const pending = cardCell("p", { cardId: "pending-1", cardType: "Application", name: "P", pending: true, style: `${STANDARD_APP.replace(";shadow=1", "")};dashed=1;dashPattern=5 3` });
+    const child = cardCell("k", { cardId: "K", cardType: "Application", name: "K", parentGroupCell: "x", style: "rounded=1;fillColor=#0f7eb5;" });
+    const f = fakeIframe({ cells: [pending, child] });
+    applyDiagramNotation(f.iframe, "archimate", look);
+    expect(styleTokens(pending.style)).toMatchObject({ opacity: "50", appType: "comp" });
+    expect(styleTokens(pending.style).dashed).toBeUndefined();
+    expect(styleTokens(child.style).fontSize).toBe("11");
+    applyDiagramNotation(f.iframe, "standard", look);
+    expect(styleTokens(pending.style)).toMatchObject({ dashed: "1", dashPattern: "5 3" });
+    expect(styleTokens(pending.style).opacity).toBeUndefined();
+  });
+
+  it("moves the view stamp to the new base and leaves the painted colours", () => {
+    const cell = cardCell("v", {
+      cardId: "A",
+      cardType: "Application",
+      name: "A",
+      style: `${STANDARD_APP.replace("fillColor=#0f7eb5", "fillColor=#ff0000").replace("strokeColor=#0b5f88", "strokeColor=#bf0000")};turboBaseFill=#0f7eb5;turboBaseStroke=#0b5f88`,
+    });
+    const f = fakeIframe({ cells: [cell] });
+    applyDiagramNotation(f.iframe, "archimate", look);
+    expect(styleTokens(cell.style)).toMatchObject({
+      fillColor: "#ff0000",
+      strokeColor: "#bf0000",
+      turboBaseFill: ARCHIMATE_LAYER_FILL.application,
+      turboBaseStroke: ARCHIMATE_STENCIL_STROKE,
+      appType: "comp",
+    });
+  });
+
+  it("to standard touches only stencil cells, so a hand-chosen fill on a standard card survives", () => {
+    const hand = cardCell("h", { cardId: "A", cardType: "Application", name: "A", style: "rounded=1;fillColor=#abcdef;" });
+    const f = fakeIframe({ cells: [hand] });
+    expect(applyDiagramNotation(f.iframe, "standard", look)).toMatchObject({ converted: 0, unchanged: 1 });
+    expect(hand.style).toBe("rounded=1;fillColor=#abcdef;");
+  });
+
+  it("re-applying ArchiMate leaves a cell already drawn to its mapping byte for byte, hand-set keys included", () => {
+    const style = `${buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style};fontFamily=Courier;labelPosition=left`;
+    const cell = cardCell("c", { cardId: "A", cardType: "Application", name: "A", style });
+    const f = fakeIframe({ cells: [cell] });
+    expect(applyDiagramNotation(f.iframe, "archimate", look)).toMatchObject({ converted: 0, unchanged: 1 });
+    expect(cell.style).toBe(style);
+  });
+
+  it("sends a stencil whose type is no longer mapped back to the standard card", () => {
+    const cell = cardCell("o", { cardId: "O", cardType: "Organization", name: "O", style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style });
+    const f = fakeIframe({ cells: [cell] });
+    applyDiagramNotation(f.iframe, "archimate", look);
+    expect(isArchimateStyle(cell.style)).toBe(false);
+    expect(styleTokens(cell.style).fillColor).toBe("#777777");
+  });
+
+  it("hands relation edges to the edge seam inside the same update", () => {
+    const f = canvas();
+    let changes = 0;
+    f.model.addListener(MX_EVENT.CHANGE, () => {
+      changes += 1;
+    });
+    const seen: string[] = [];
+    const result = applyDiagramNotation(f.iframe, "archimate", look, {
+      edgeStyle: ({ cell, style }) => {
+        seen.push(cell.id);
+        return `${style}dashed=1;`;
+      },
+    });
+    expect(seen).toEqual(["edge"]);
+    expect(result.edges).toBe(1);
+    expect(f.cells.edge.style).toBe("edgeStyle=x;dashed=1;");
+    expect(changes).toBe(1);
+  });
+
+  it("counts a card of a type it was not given a look for only where it would have redrawn it", () => {
+    const stencilCell = cardCell("s", { cardId: "S", cardType: "Hidden", name: "S", style: buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style });
+    const boxCell = cardCell("b", { cardId: "B", cardType: "Hidden", name: "B", style: STANDARD_APP });
+    const unknown = () => null;
+    const toStandard = fakeIframe({ cells: [stencilCell, boxCell] });
+    const before = [stencilCell.style, boxCell.style];
+    // Toward standard only a stencil would have been redrawn.
+    expect(applyDiagramNotation(toStandard.iframe, "standard", unknown)).toMatchObject({ converted: 0, skipped: 2, leftUnloaded: 1 });
+    // Toward ArchiMate whether either would be depends on a mapping it cannot read: both.
+    expect(applyDiagramNotation(toStandard.iframe, "archimate", unknown)).toMatchObject({ converted: 0, skipped: 2, leftUnloaded: 2 });
+    expect([stencilCell.style, boxCell.style]).toEqual(before);
+  });
+
+  it("does nothing without a graph", () => {
+    expect(applyDiagramNotation(NO_GRAPH, "archimate", look)).toEqual({ converted: 0, unchanged: 0, skipped: 0, edges: 0, leftUnloaded: 0 });
+  });
+});
+
+/* ---------------------------------------------------------------------- */
+/*  ArchiMate notation — the stencil label clears the corner icon           */
+/* ---------------------------------------------------------------------- */
+
+describe("stencil label gutter", () => {
+  /** The gutter an iconed standard card keeps beside its own icon. */
+  const iconedTokens = styleTokens(buildCardCellData({ ...insertOpts, icon: "apps" }).style);
+  const GUTTER = {
+    spacing: iconedTokens.spacing,
+    spacingLeft: iconedTokens.spacingLeft,
+    spacingRight: iconedTokens.spacingRight,
+  };
+  const stencilStyle = (archimate = COMPONENT, pending = false) =>
+    pending
+      ? (() => {
+          const f = fakeIframe();
+          const id = insertPendingCard(f.iframe, { ...insertOpts, tempId: "p-1", type: "Application", archimate })!;
+          return f.cells[id].style;
+        })()
+      : buildCardCellData({ ...insertOpts, archimate }).style;
+  const withoutGutter = (style: string) =>
+    style
+      .split(";")
+      .filter((p) => !p.startsWith("spacing"))
+      .join(";");
+
+  it("gives a stencil's label the iconed card's symmetric gutter, so a long name clears the icon", () => {
+    expect(GUTTER.spacingLeft).toBeDefined();
+    expect(GUTTER.spacingLeft).toBe(GUTTER.spacingRight);
+    for (const look of [COMPONENT, GOAL, NODE, GROUPING]) {
+      expect(styleTokens(stencilStyle(look))).toMatchObject(GUTTER);
+    }
+    expect(styleTokens(stencilStyle(COMPONENT, true))).toMatchObject({ ...GUTTER, opacity: "50" });
+  });
+
+  it("leaves the standard card byte for byte as it was", () => {
+    expect(buildCardCellData({ ...insertOpts }).style).toBe(STANDARD_APP);
+  });
+
+  const look = (card: { cardType: string }): CardLook =>
+    card.cardType === "ITComponent"
+      ? { color: "#d29270", icon: "dns", archimate: NODE }
+      : { color: APP_COLOR, archimate: COMPONENT };
+
+  it("round-trips ArchiMate → standard → ArchiMate byte for byte in both notations", () => {
+    const plain = cardCell("a", { cardId: "A", cardType: "Application", name: "A", style: STANDARD_APP });
+    const iconed = cardCell("i", {
+      cardId: "I",
+      cardType: "ITComponent",
+      name: "I",
+      style: buildCardCellData({ ...insertOpts, color: "#d29270", icon: "dns" }).style,
+    });
+    const f = fakeIframe({ cells: [plain, iconed] });
+    const standard = [plain.style, iconed.style];
+    applyDiagramNotation(f.iframe, "archimate", look);
+    const archimate = [plain.style, iconed.style];
+    expect(archimate).toEqual([stencilStyle(COMPONENT), stencilStyle(NODE)]);
+    applyDiagramNotation(f.iframe, "standard", look);
+    expect([plain.style, iconed.style]).toEqual(standard);
+    // The plain standard card gets no gutter back: it has no icon to clear.
+    expect(styleTokens(plain.style).spacingLeft).toBeUndefined();
+    applyDiagramNotation(f.iframe, "archimate", look);
+    expect([plain.style, iconed.style]).toEqual(archimate);
+  });
+
+  it("Update ArchiMate shapes adds the gutter to a stencil drawn before it, and counts it", () => {
+    const old = withoutGutter(stencilStyle(COMPONENT));
+    expect(old).not.toContain("spacing");
+    const cell = cardCell("s", { cardId: "S", cardType: "Application", name: "S", style: old });
+    const f = fakeIframe({ cells: [cell] });
+    expect(applyDiagramNotation(f.iframe, "archimate", look)).toMatchObject({ converted: 1, unchanged: 0 });
+    expect(cell.style).toBe(stencilStyle(COMPONENT));
+    expect(applyDiagramNotation(f.iframe, "archimate", look)).toMatchObject({ converted: 0, unchanged: 1 });
+  });
+});
+
+/* ---------------------------------------------------------------------- */
+/*  ArchiMate notation — a fill from before the palette change              */
+/* ---------------------------------------------------------------------- */
+
+describe("Update ArchiMate shapes repaints a stencil drawn with an earlier layer fill", () => {
+  const OLD_FILL = "#a1b2c3";
+  const look = (): CardLook => ({ color: APP_COLOR, archimate: COMPONENT });
+
+  it("takes the current fill and font colour, keeps geometry and the user's keys, and is stable", () => {
+    expect(COMPONENT.fill).not.toBe(OLD_FILL);
+    const fresh = buildCardCellData({ ...insertOpts, archimate: COMPONENT }).style;
+    const freshTokens = styleTokens(fresh);
+    // As drawn under the earlier palette: same element, old fill and font colour, plus hand-set keys.
+    const old = `${fresh
+      .replace(`fillColor=${COMPONENT.fill}`, `fillColor=${OLD_FILL}`)
+      .replace(`fontColor=${freshTokens.fontColor}`, "fontColor=#123123")};fontFamily=Courier;verticalAlign=top`;
+    expect(styleTokens(old).fillColor).toBe(OLD_FILL);
+    const cell = cardCell("s", {
+      cardId: "S",
+      cardType: "Application",
+      name: "S",
+      style: old,
+      geometry: { x: 40, y: 50, width: 260, height: 96 },
+    });
+    const f = fakeIframe({ cells: [cell] });
+
+    expect(applyDiagramNotation(f.iframe, "archimate", look)).toMatchObject({ converted: 1, unchanged: 0 });
+    expect(styleTokens(cell.style)).toMatchObject({
+      fillColor: COMPONENT.fill!,
+      fontColor: freshTokens.fontColor,
+      appType: freshTokens.appType,
+      fontFamily: "Courier",
+      verticalAlign: "top",
+    });
+    expect(cell.style).toBe(`${fresh};fontFamily=Courier;verticalAlign=top`);
+    expect(cell.geometry).toMatchObject({ x: 40, y: 50, width: 260, height: 96 });
+
+    const once = cell.style;
+    expect(applyDiagramNotation(f.iframe, "archimate", look)).toMatchObject({ converted: 0, unchanged: 1 });
+    expect(cell.style).toBe(once);
+  });
+});

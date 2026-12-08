@@ -72,6 +72,7 @@ import { useSavedReport } from "@/hooks/useSavedReport";
 import { useThumbnailCapture } from "@/hooks/useThumbnailCapture";
 import { useTimeline } from "@/hooks/useTimeline";
 import { createRef } from "react";
+import { CARD_TYPE_COLORS } from "@/theme/tokens";
 
 // ---------------------------------------------------------------------------
 // Test data
@@ -398,6 +399,63 @@ function mockSavedConfig(config: Record<string, unknown>) {
     reportType: "portfolio",
   });
 }
+
+describe("PortfolioReport — the card type's configured colour", () => {
+  // No select field, so the report has nothing to colour by and every chip
+  // wears the type colour.
+  const UNCOLOURED = { ...MOCK_API_RESPONSE, fields_schema: [] };
+
+  it("paints an uncoloured chip in the colour the Application metamodel row carries", async () => {
+    // Not the default palette's Application colour: an admin re-coloured it.
+    vi.mocked(useMetamodel).mockReturnValue({
+      types: [
+        { key: "Application", label: "Application", icon: "apps", color: "#c2185b" },
+        { key: "Organization", label: "Organization", icon: "corporate_fare", color: "#2889ff" },
+      ],
+      relationTypes: [],
+      loading: false,
+      getType: () => undefined,
+      getRelationsForType: () => [],
+      invalidateCache: vi.fn(),
+    } as unknown as ReturnType<typeof useMetamodel>);
+    vi.mocked(api.get).mockResolvedValue(UNCOLOURED);
+    renderPortfolio();
+
+    const chip = (await screen.findByText("SAP ERP")).closest(".MuiChip-root");
+    expect(chip).toHaveStyle({ backgroundColor: "#c2185b" });
+  });
+
+  it("paints an uncoloured chip in the report's own card type colour, not Application's", async () => {
+    vi.mocked(useMetamodel).mockReturnValue({
+      types: [
+        { key: "Application", label: "Application", icon: "apps", color: "#c2185b" },
+        { key: "ITComponent", label: "IT Component", icon: "memory", color: "#00897b" },
+      ],
+      relationTypes: [],
+      loading: false,
+      getType: () => undefined,
+      getRelationsForType: () => [],
+      invalidateCache: vi.fn(),
+    } as unknown as ReturnType<typeof useMetamodel>);
+    vi.mocked(api.get).mockResolvedValue(UNCOLOURED);
+    render(
+      <MemoryRouter>
+        <PortfolioReport initialCardType="ITComponent" />
+      </MemoryRouter>,
+    );
+
+    const chip = (await screen.findByText("SAP ERP")).closest(".MuiChip-root");
+    expect(chip).toHaveStyle({ backgroundColor: "#00897b" });
+  });
+
+  it("falls back to the default palette while the metamodel has no Application row", async () => {
+    vi.mocked(api.get).mockResolvedValue(UNCOLOURED);
+    renderPortfolio();
+
+    const chip = (await screen.findByText("SAP ERP")).closest(".MuiChip-root");
+    expect(chip).toHaveStyle({ backgroundColor: CARD_TYPE_COLORS.Application });
+  });
+});
 
 describe("PortfolioReport nested groups", () => {
   it("hides the toggle while grouping by an attribute", async () => {

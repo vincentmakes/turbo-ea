@@ -293,6 +293,12 @@ export interface SubtypeDef {
    * side neither blocks approval nor counts against data quality.
    */
   optional_relations?: string[];
+  /**
+   * The ArchiMate element this subtype is drawn as (an id of
+   * `ARCHIMATE_ELEMENTS`, `lib/archimate.ts`). Absent or null = the card
+   * type's `archimate_element`.
+   */
+  archimate_element?: string | null;
   // Stamped `<extension key>` on a subtype an extension manifest contributed.
   ext?: string;
   // Transient, set by `GET /metamodel/types` (never stored): an active
@@ -380,6 +386,10 @@ export interface CardType {
   /** Seed default color for built-in types (null for custom types) — powers
    * the admin "reset to default color" affordance (discussion #740). */
   default_color?: string | null;
+  /** The ArchiMate element cards of this type are drawn as (an id of
+   *  `ARCHIMATE_ELEMENTS`, `lib/archimate.ts`); null = unmapped. A subtype may
+   *  override it. Absent on a backend older than the ArchiMate mapping. */
+  archimate_element?: string | null;
 }
 
 /** One row of the card-type permission matrix (`GET /metamodel/types/{key}/permissions`).
@@ -436,7 +446,20 @@ export interface RelationType {
    * counted regardless.
    */
   lifecycle_enabled?: boolean;
+  /** The ArchiMate relationship relations of this type are drawn as (an id of
+   *  `ARCHIMATE_RELATIONSHIPS`, `lib/archimate.ts`); null = unmapped. */
+  archimate_relationship?: string | null;
+  /** True when the ArchiMate source is this relation's TARGET (the
+   *  relationship runs target → source). Not the diagram edge's `reversed`. */
+  archimate_inverse?: boolean;
 }
+
+/**
+ * How a diagram draws cards and relation lines: the house style, or ArchiMate
+ * shapes and relationship lines. Stored per diagram (`data.notation`, read as
+ * `"standard"` when absent).
+ */
+export type DiagramNotation = "standard" | "archimate";
 
 export interface TagRef {
   id: string;

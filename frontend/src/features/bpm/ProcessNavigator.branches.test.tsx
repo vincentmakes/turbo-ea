@@ -771,6 +771,26 @@ describe("ProcessNavigator drawer", () => {
     expect(d.getByText("No data objects linked to this process.")).toBeInTheDocument();
   });
 
+  it("Apps and Data tabs paint their icons in the types' configured colours", async () => {
+    // Neither is the default palette's colour: an admin re-coloured both types.
+    withMetamodel([
+      BP_TYPE,
+      { ...APP_TYPE, color: "#c2185b" },
+      makeCardType({ key: "DataObject", color: "#6a1b9a" }),
+    ]);
+    const { user, d } = await openDrawer();
+    await user.click(d.getByRole("tab", { name: /Apps \(2\)/ }));
+    // An app row is [icon, (name, subtype)]: the icon is the name box's sibling.
+    for (const name of ["SAP", "CRM"]) {
+      const row = (await d.findByText(name)).parentElement!.parentElement!;
+      expect(within(row).getByText("apps")).toHaveStyle({ color: "#c2185b" });
+    }
+
+    await user.click(d.getByRole("tab", { name: /Data \(1\)/ }));
+    const dataRow = (await d.findByText("Customer")).parentElement!;
+    expect(within(dataRow).getByText("database")).toHaveStyle({ color: "#6a1b9a" });
+  });
+
   it("drills from the drawer's chip", async () => {
     const { user, d } = await openDrawer();
     await user.click(d.getByRole("button", { name: /Drill down into this process/ }));

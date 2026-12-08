@@ -364,6 +364,30 @@ class TestGamificationEnabledSettings:
 
 
 # -------------------------------------------------------------------
+# The default diagram notation setting was removed: a new diagram starts in
+# standard notation unless ArchiMate is picked in the New Diagram dialog.
+# -------------------------------------------------------------------
+
+
+class TestNoDiagramNotationSetting:
+    async def test_the_endpoints_are_gone(self, client, db, settings_env):
+        admin = settings_env["admin"]
+        got = await client.get("/api/v1/settings/diagram-notation", headers=auth_headers(admin))
+        assert got.status_code == 404
+        patched = await client.patch(
+            "/api/v1/settings/diagram-notation",
+            json={"notation": "archimate"},
+            headers=auth_headers(admin),
+        )
+        assert patched.status_code == 404
+
+    async def test_bootstrap_carries_no_notation(self, client, db, settings_env):
+        boot = await client.get("/api/v1/settings/bootstrap")
+        assert boot.status_code == 200
+        assert "diagram_notation" not in boot.json()
+
+
+# -------------------------------------------------------------------
 # PATCH /settings/update-check-enabled
 # -------------------------------------------------------------------
 

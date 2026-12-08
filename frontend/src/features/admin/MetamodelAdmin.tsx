@@ -17,6 +17,10 @@ import Switch from "@mui/material/Switch";
 import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import ListItemText from "@mui/material/ListItemText";
 import Alert from "@mui/material/Alert";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import ColorPicker from "@/components/ColorPicker";
@@ -34,7 +38,9 @@ import { TypeDetailDrawer, MetamodelGraph } from "./metamodel";
 import RelationsTabContent from "./metamodel/RelationsTabContent";
 import LifecyclePhaseHelpPanel from "./metamodel/LifecyclePhaseHelpPanel";
 import CategoryCombobox from "./metamodel/CategoryCombobox";
+import ArchimateElementPicker from "./metamodel/ArchimateElementPicker";
 import ManageCategoriesDialog from "./metamodel/ManageCategoriesDialog";
+import PalettePresetDialog, { type PalettePreset } from "./metamodel/PalettePresetDialog";
 import { categoryErrorMessage } from "./metamodel/categoryErrors";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { categoryDisplayName, defaultNewTypeCategory } from "@/lib/cardTypeOrder";
@@ -51,6 +57,8 @@ type NewTypeDraft = {
   label: string;
   icon: string;
   color: string;
+  /** The ArchiMate element cards of the type are drawn as, or `null` for none. */
+  archimate_element: string | null;
   /** A category registry key, or `null` for uncategorized. */
   category: string | null;
   has_hierarchy: boolean;
@@ -64,6 +72,7 @@ function emptyNewType(category: string | null): NewTypeDraft {
     label: "",
     icon: "category",
     color: brand.primary,
+    archimate_element: null,
     category,
     has_hierarchy: false,
     has_successors: false,
@@ -94,6 +103,10 @@ export default function MetamodelAdmin() {
   const [createTypeOpen, setCreateTypeOpen] = useState(false);
   const [createTypeError, setCreateTypeError] = useState<string | null>(null);
   const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false);
+  /* --- Colour presets ("Apply ArchiMate colours" / "Restore default colours") --- */
+  const [palettePreset, setPalettePreset] = useState<PalettePreset | null>(null);
+  /* The bar's more-actions menu, where the two colour presets live. */
+  const [moreMenu, setMoreMenu] = useState<HTMLElement | null>(null);
   const [newType, setNewType] = useState<NewTypeDraft>(() => emptyNewType(null));
 
   /* ---- Data fetching ---- */
@@ -224,6 +237,41 @@ export default function MetamodelAdmin() {
               >
                 {t("metamodel.newType")}
               </Button>
+              <Tooltip title={t("metamodel.moreActions")}>
+                <IconButton
+                  aria-label={t("metamodel.moreActions")}
+                  aria-haspopup="menu"
+                  aria-expanded={moreMenu ? "true" : undefined}
+                  onClick={(e) => setMoreMenu(e.currentTarget)}
+                >
+                  <MaterialSymbol icon="more_vert" size={20} />
+                </IconButton>
+              </Tooltip>
+              {/* Every direct child is a MenuItem: a wrapper breaks the menu's keyboard focus. */}
+              <Menu anchorEl={moreMenu} open={!!moreMenu} onClose={() => setMoreMenu(null)}>
+                <MenuItem
+                  onClick={() => {
+                    setMoreMenu(null);
+                    setPalettePreset("archimate");
+                  }}
+                >
+                  <ListItemIcon>
+                    <MaterialSymbol icon="palette" size={18} />
+                  </ListItemIcon>
+                  <ListItemText>{t("metamodel.archimate.applyColours")}</ListItemText>
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    setMoreMenu(null);
+                    setPalettePreset("default");
+                  }}
+                >
+                  <ListItemIcon>
+                    <MaterialSymbol icon="restart_alt" size={18} />
+                  </ListItemIcon>
+                  <ListItemText>{t("metamodel.archimate.restoreColours")}</ListItemText>
+                </MenuItem>
+              </Menu>
             </Box>
           </Box>
 
@@ -468,6 +516,14 @@ export default function MetamodelAdmin() {
         types={types}
       />
 
+      {/* Hidden types are included: a preset recolours the whole metamodel. */}
+      <PalettePresetDialog
+        preset={palettePreset}
+        types={types}
+        onClose={() => setPalettePreset(null)}
+        onApplied={refresh}
+      />
+
       {/* ============================================================ */}
       {/*  Create Type Dialog                                          */}
       {/* ============================================================ */}
@@ -520,6 +576,14 @@ export default function MetamodelAdmin() {
               value={newType.color}
               onChange={(c) => setNewType({ ...newType, color: c })}
               label={t("tags.color")}
+            />
+          </Box>
+          <Box sx={{ mb: 2 }}>
+            <ArchimateElementPicker
+              value={newType.archimate_element}
+              onChange={(v) => setNewType({ ...newType, archimate_element: v })}
+              label={t("metamodel.archimate.element")}
+              helperText={t("metamodel.archimate.newTypeHelp")}
             />
           </Box>
           <Box sx={{ mb: 2 }}>

@@ -27,6 +27,7 @@ import {
 } from "@/test/fixtures/metamodel";
 import { withMetamodel } from "@/test/hooks";
 import { renderWithProviders } from "@/test/render";
+import { CARD_TYPE_COLORS } from "@/theme/tokens";
 import type { SurveyRespondForm } from "@/types";
 
 import SurveyRespond from "./SurveyRespond";
@@ -203,6 +204,28 @@ describe("SurveyRespond — loading", () => {
 
     expect(await screen.findByText("Mainframe System")).toBeInTheDocument();
     expect(screen.getByText("Batch Job")).toBeInTheDocument();
+  });
+
+  it("paints the card's icon in the Application type's configured colour", async () => {
+    // Not the default palette's Application colour: an admin re-coloured it.
+    withMetamodel(
+      CARD_TYPES.map((ct) => (ct.key === "Application" ? { ...ct, color: "#c2185b" } : ct)),
+      RELATION_TYPES,
+    );
+    mockApi.on("get", RESPOND_PATH, formWith([ALIAS]));
+    renderPage();
+
+    const cardInfo = (await screen.findByText("ERP Core")).closest(".MuiCard-root") as HTMLElement;
+    expect(within(cardInfo).getByText("apps")).toHaveStyle({ color: "#c2185b" });
+  });
+
+  it("falls back to the default palette's Application colour before the metamodel loads", async () => {
+    withMetamodel([], []);
+    mockApi.on("get", RESPOND_PATH, formWith([ALIAS]));
+    renderPage();
+
+    const cardInfo = (await screen.findByText("ERP Core")).closest(".MuiCard-root") as HTMLElement;
+    expect(within(cardInfo).getByText("apps")).toHaveStyle({ color: CARD_TYPE_COLORS.Application });
   });
 
   it("shows the load error in place of the form", async () => {

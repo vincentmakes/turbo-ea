@@ -41,7 +41,7 @@ Usate la finestra **Inserisci schede** (dalla barra strumenti o dal menu contest
 
 La stessa finestra si apre in modalità a selezione singola per **Cambia scheda collegata** e **Collega a scheda esistente**.
 
-Ogni scheda sull'area di lavoro mostra la sua **icona del tipo di scheda** come un piccolo glifo bianco nell'angolo in alto a sinistra, accanto al colore del tipo — così il tipo di una scheda è indicato sia dall'icona sia dal colore. Questo corrisponde alle icone usate in tutta l'applicazione e migliora la leggibilità per gli utenti daltonici. L'icona compare sulle schede inserite d'ora in poi. Per aggiungere le icone alle schede già presenti su un diagramma più vecchio, fai clic su **Applica icone del tipo di scheda** nella barra degli strumenti dell'editor. Se una scheda possiede un proprio **logo**, viene mostrato quello, mantenendo l'icona del tipo di scheda come piccolo badge nell'angolo: la forma indica così sia il prodotto sia il tipo di scheda. I logo compaiono all'apertura del diagramma e si aggiornano quando uno viene sostituito; una scheda senza logo, e ogni scheda di un tipo per cui un amministratore ha disattivato i logo, viene disegnata esattamente come prima. Una casella **Logo delle schede** nello stesso menu li disattiva se preferisci un diagramma essenziale; è attiva per impostazione predefinita.
+Nella notazione standard, ogni scheda sull'area di lavoro mostra la sua **icona del tipo di scheda** come un piccolo glifo bianco nell'angolo in alto a sinistra, accanto al colore del tipo — così il tipo di una scheda è indicato sia dall'icona sia dal colore. Questo corrisponde alle icone usate in tutta l'applicazione e migliora la leggibilità per gli utenti daltonici. L'icona compare sulle schede inserite d'ora in poi. Per aggiungere le icone alle schede già presenti su un diagramma più vecchio, fai clic su **Applica icone del tipo di scheda** nella barra degli strumenti dell'editor. Se una scheda possiede un proprio **logo**, viene mostrato quello, mantenendo l'icona del tipo di scheda come piccolo badge nell'angolo: la forma indica così sia il prodotto sia il tipo di scheda. I logo compaiono all'apertura del diagramma e si aggiornano quando uno viene sostituito; una scheda senza logo, e ogni scheda di un tipo per cui un amministratore ha disattivato i logo, viene disegnata esattamente come prima. Una casella **Logo delle schede** nello stesso menu li disattiva se preferisci un diagramma essenziale; è attiva per impostazione predefinita.
 
 ### Azioni del clic destro
 
@@ -129,6 +129,8 @@ Corrisponde a ciò che la [Layered Dependency View](reports.md) disegna già, co
 
 Ogni arco di relazione porta il proprio verbo — *fornisce*, *consuma*, *supporta*. In un panorama denso diventa presto più rumore che informazione, perciò il menu **⋮** offre **Nascondi le etichette delle relazioni** (e **Mostra** per riportarle).
 
+In un diagramma in [notazione ArchiMate](#archimate-notation) l'impostazione si applica alle relazioni che non sono disegnate come relazioni ArchiMate; quelle disegnate come tali non mostrano mai un verbo.
+
 Riguarda solo la visualizzazione: la relazione in sé non viene toccata, quindi nascondere è reversibile. L'impostazione viene salvata con il diagramma, così il visualizzatore in sola lettura, qualsiasi diagramma pubblicato e le esportazioni PNG/SVG corrispondono a ciò che hai preparato. Gli archi disegnati in seguito seguono l'impostazione corrente. Gli archi di annotazione che hai etichettato tu restano intatti: sono interessati solo quelli di relazione di Turbo EA.
 
 ### Pannello Sync
@@ -150,6 +152,40 @@ Il pulsante **Sync** della barra strumenti apre il pannello laterale con tutto c
 Turbo EA **controlla automaticamente le modifiche dell'inventario a ogni apertura di un diagramma** -- un badge blu sul pulsante Sync della barra strumenti conta le modifiche da rivedere. Nulla viene applicato senza la vostra conferma; il badge vi invita solo ad aprire il pannello. Il pulsante **Verifica aggiornamenti** nel pannello riesegue lo stesso controllo su richiesta.
 
 Il pulsante Sync della barra strumenti mostra una pillola pulsante «N non sincronizzate» finché esiste lavoro in sospeso. Lasciare la scheda con modifiche non sincronizzate attiva un avviso del browser, e la tela viene salvata automaticamente nello storage locale ogni cinque secondi per poter essere ripristinata dopo un aggiornamento accidentale.
+
+### Notazione ArchiMate® {: #archimate-notation }
+
+Un diagramma può essere disegnato nella notazione **standard** di Turbo EA — le card colorate con icone e le frecce grigie descritte sopra — oppure in **notazione ArchiMate**, in cui le card sono disegnate come forme ArchiMate 4 e le relazioni come linee di relazione ArchiMate. La notazione appartiene a ciascun diagramma, quindi un team può tenere entrambi i tipi affiancati.
+
+**Sceglierla.** La finestra **Nuovo diagramma** ha un elenco **Notazione** (**Standard** o **ArchiMate®**). Un nuovo diagramma parte in notazione standard a meno che non scegliate **ArchiMate®**, e la scelta viene salvata con il diagramma.
+
+**Cosa disegna un diagramma in notazione ArchiMate:**
+
+- **Card come elementi ArchiMate.** Ogni card è disegnata come l'elemento a cui è mappato il suo tipo di card — o il suo sottotipo — nel [metamodello](../admin/metamodel.md#archimate-mapping): un'Applicazione come Componente applicativo, un'Organizzazione come Attore di business, un componente IT Hardware come Dispositivo e così via. Il nome della card, il suo collegamento all'inventario e le sue righe **Mostra sulla scheda** funzionano come su qualsiasi altra card.
+- **Colori dei livelli.** Ogni forma è riempita con il colore del suo livello ArchiMate — i colori usati dalla libreria ArchiMate 4 di DrawIO, così una card corrisponde a una forma trascinata da quella libreria — qualunque sia il colore del tipo di card altrove in Turbo EA.
+- **Relazioni come relazioni ArchiMate.** Una relazione il cui tipo è mappato viene disegnata come quella relazione, con la propria linea e punta di freccia (Servizio, Realizzazione, Assegnazione, Accesso, Flusso, Innesco, …), orientata nel verso in cui va la relazione ArchiMate. Una relazione il cui tipo è mappato su Flusso — Applicazione verso Interfaccia, per impostazione predefinita — è orientata nel verso indicato dalla sua direzione di flusso (provider o consumer), come nella notazione standard.
+- **Nessun verbo sulle linee ArchiMate.** Una linea disegnata come relazione ArchiMate non mostra alcun verbo: è la linea stessa a dire che cos'è la relazione. Una linea che non è disegnata come relazione ArchiMate — di solito perché il suo tipo di relazione non ha una mappatura ArchiMate — mantiene la freccia standard e il suo verbo, e **Nascondi le etichette delle relazioni** continua a nasconderli.
+- **Metà opacità per ciò che non è ancora sincronizzato.** Diverse forme e linee ArchiMate sono tratteggiate per definizione; una card o una relazione non ancora inviata all'inventario viene quindi disegnata a metà opacità anziché tratteggiata.
+- **La libreria ArchiMate in DrawIO.** Anche il pannello delle forme di DrawIO apre la sua libreria ArchiMate 4, così potete trascinare elementi che non hanno un tipo di card in Turbo EA — una Giunzione, un Requisito — come semplici forme. Questo non modifica le librerie scelte per gli altri diagrammi.
+
+**Convertire un diagramma esistente.** Aprite il menu **⋮** (**Altre azioni**) nell'editor e scegliete **Applica la notazione ArchiMate** — oppure, su un diagramma ArchiMate, **Applica la notazione standard**. Una finestra indica cosa cambierà; non succede nulla finché non fate clic su **Applica**. Turbo EA carica prima dall'inventario le card e le relazioni presenti nell'area di lavoro; se il caricamento fallisce, lo segnala e non modifica nulla. Poi, in un solo passaggio:
+
+- **Verso la notazione ArchiMate**, ogni card il cui tipo di card (o sottotipo) ha un elemento viene ridisegnata come quell'elemento. Un **colore di riempimento scelto a mano su quelle card viene sostituito** dal colore del livello e i **loghi delle card vengono rimossi**. Le linee di relazione il cui tipo ha una relazione vengono ridisegnate come quella relazione e perdono il verbo.
+- **Verso la notazione standard**, ogni card disegnata come elemento ArchiMate torna a essere una card standard con il colore e l'icona del suo tipo di card — di nuovo sostituendo un riempimento scelto a mano — e i loghi delle card tornano se il diagramma li mostra. Le linee di relazione tornano frecce standard e i loro verbi riappaiono, a meno che il diagramma non nasconda le etichette delle relazioni.
+- **Lasciati invariati:** i contenitori (mantengono il loro aspetto; le card al loro interno vengono convertite), le forme non collegate a una card, le card che avete trasformato in un'altra forma (un'ellisse, una nuvola, …), le posizioni e le dimensioni delle card, la dimensione e lo stile del testo, il percorso e i punti intermedi delle linee, le linee di relazione il cui tipo non ha una relazione ArchiMate (comprese le punte di freccia o i tratteggi che avete impostato; solo il loro verbo segue l'impostazione delle etichette del diagramma), le card il cui tipo è stato nascosto da un amministratore e — quando si applica o si aggiorna la notazione ArchiMate — le linee il cui tipo è nascosto. Restano esattamente come sono, e il messaggio indica quante card e linee sono state lasciate invariate.
+
+Il ridisegno è **un unico passaggio di annullamento**: un solo Ctrl+Z (Cmd+Z su Mac) riporta ogni forma e linea com'era. Per riportare il diagramma all'altra notazione, eseguite l'azione opposta dallo stesso menu. Un messaggio indica quante card e quante linee di relazione sono state ridisegnate. Salvate il diagramma per conservare la modifica.
+
+**Aggiornare un diagramma ArchiMate.** In un diagramma ArchiMate lo stesso menu offre anche **Aggiorna forme e linee ArchiMate**. Ridisegna card e linee di relazione secondo la mappatura attuale, in un unico passaggio di annullamento come la conversione: le card e le linee già conformi restano esattamente come sono, una card il cui tipo ha perso il suo elemento torna a essere una card standard e una linea il cui tipo di relazione ha perso la sua relazione torna a essere una freccia standard con il suo verbo. Come per la conversione, un riempimento scelto a mano su una card ArchiMate viene sostituito; tutto ciò che la notazione non disegna viene conservato.
+
+**Limiti:**
+
+- I loghi delle card e le icone del tipo di card non sono mostrati sulle forme ArchiMate — la forma dice che genere di cosa è — quindi **Applica icone del tipo di scheda** non è disponibile in un diagramma ArchiMate (il menu ne indica il motivo sotto la voce).
+- Un tipo di card (o di relazione) senza mappatura ArchiMate mantiene la forma (o la freccia) standard in un diagramma ArchiMate. Un amministratore può mapparlo nel metamodello.
+- Cambiare in seguito una mappatura o il colore di un tipo di card non ridipinge i diagrammi già disegnati. Eseguite **Aggiorna forme e linee ArchiMate** per aggiornare un diagramma ArchiMate alla mappatura.
+- La [Layered Dependency View](reports.md#dependencies-report) e i report restano nella notazione propria di Turbo EA. Un diagramma creato dalla vista con il suo pulsante **Crea diagramma** può essere creato in entrambe le notazioni.
+
+ArchiMate® è un marchio registrato di The Open Group.
 
 ### Collegare diagrammi alle schede
 

@@ -39,6 +39,7 @@ Klicken Sie auf **+ Neuer Typ**, um einen benutzerdefinierten Kartentyp zu erste
 | **Symbol** | Google Material Symbol-Symbolname |
 | **Farbe** | Markenfarbe für den Typ (verwendet in Inventar, Berichten und Diagrammen) |
 | **Kategorie** | Die Architekturebene, unter der der Typ gruppiert wird — wählen Sie eine vorhandene Kategorie oder geben Sie einen neuen Namen ein, um eine zu erstellen (siehe [Kategorien](#kategorien-architekturebenen)) |
+| **ArchiMate-Element** | Optional: das ArchiMate-Element, als das Karten dieses Typs in ArchiMate-Diagrammen gezeichnet werden (siehe [ArchiMate®-Zuordnung](#archimate-mapping)) |
 | **Hat Hierarchie** | Ob Karten dieses Typs Eltern-/Kind-Beziehungen haben können |
 
 ### Einen Typ bearbeiten
@@ -47,7 +48,7 @@ Klicken Sie auf einen beliebigen Typ, um die **Typ-Detail-Schublade** zu öffnen
 
 #### Typfarbe
 
-Jeder Kartentyp — auch die vordefinierten — hat eine anpassbare Farbe, die im Inventar, in Berichten, Abhängigkeitsansichten und Diagrammen verwendet wird. So können Sie Turbo EA an die visuellen Konventionen Ihrer Organisation anpassen (z. B. TOGAF/ArchiMate-Paletten: Geschäftselemente in Gelb/Orange, Anwendungen in Blau).
+Jeder Kartentyp — auch die vordefinierten — hat eine anpassbare Farbe, die im Inventar, in Berichten, Abhängigkeitsansichten und Diagrammen verwendet wird. So können Sie Turbo EA an die visuellen Konventionen Ihrer Organisation anpassen. Um alle zugeordneten Kartentypen in einem Schritt nach ihrer ArchiMate®-Ebene einzufärben, verwenden Sie **ArchiMate-Farben anwenden** (siehe [ArchiMate-Farben](#archimate-colours)).
 
 - Wählen Sie eine Farbe über das Farbfeld im Drawer. Ein Hinweis erscheint, wenn die gewählte Farbe einen sehr geringen Kontrast zu hellen oder dunklen Hintergründen hat.
 - Vordefinierte Typen zeigen neben dem Farbfeld eine **Zurücksetzen**-Schaltfläche, sobald die Farbe vom Turbo-EA-Standard abweicht — Sie können also jederzeit zur Standardpalette zurückkehren.
@@ -281,6 +282,65 @@ Integrierte Werte (Eigentümer, Benutzer, Stakeholder, die Flussrichtungswerte �
 ## Berechnungen
 
 Berechnete Felder verwenden vom Administrator definierte Formeln, um Werte automatisch zu berechnen, wenn Karten gespeichert werden. Siehe [Berechnungen](calculations.md) für die vollständige Anleitung.
+
+## ArchiMate®-Zuordnung {: #archimate-mapping }
+
+Turbo EA kann Diagramme in [ArchiMate-Notation](../guide/diagrams.md#archimate-notation) zeichnen. Wie eine Karte oder eine Beziehung dort dargestellt wird, bestimmt die **Zuordnung**, die Sie im Metamodell pflegen: Jeder Kartentyp (und, wenn Sie möchten, jeder Untertyp) nennt das ArchiMate-4-Element, als das er gezeichnet wird, und jeder Beziehungstyp nennt die ArchiMate-Beziehung, als die er gezeichnet wird. Die vordefinierten Typen sind bereits zugeordnet; jeder Wert lässt sich ändern oder leeren, und benutzerdefinierte Typen lassen sich auf dieselbe Weise zuordnen. Ein Typ ohne Zuordnung behält in einem ArchiMate-Diagramm die Standardform bzw. den Standardpfeil von Turbo EA.
+
+### Kartentypen und Untertypen
+
+Das Element eines Kartentyps wird im Kartentyp selbst an drei Stellen festgelegt, überall mit derselben Auswahl **ArchiMate-Element**. Die Liste ist nach ArchiMate-Ebenen gruppiert (Motivation, Strategie, Geschäft, Anwendung, Technologie, Implementierung und Migration, Allgemein) und lässt sich nach Namen durchsuchen; neben jedem Element zeigt eine kleine Zeichnung, wie es in einem ArchiMate-Diagramm in der Farbe seiner Ebene aussieht. Leeren Sie das Feld, um den Typ nicht zuzuordnen.
+
+**Beim Erstellen des Typs.** Der Dialog **Kartentyp erstellen**, den **+ Neuer Typ** öffnet, hat direkt unter der Farbe ein Feld **ArchiMate-Element**. Es ist optional: Lassen Sie es leer und legen Sie es später fest.
+**Im Typ-Drawer.** Öffnen Sie einen Kartentyp: Das Feld **ArchiMate-Element** steht unter **Typ-Eigenschaften**, direkt unter **Farbe** und über **Unterstützt Hierarchie (Über-/Untergeordnet)** und wird mit dem Rest des Typs gespeichert.
+**Pro Untertyp.** Ein Untertyp kann als anderes Element gezeichnet werden als sein Kartentyp — eine IT-Komponente vom Untertyp *Hardware* als Gerät, eine vom Untertyp *SaaS* als Technologieservice. Wenn Sie im Drawer mit **Untertyp hinzufügen** einen Untertyp anlegen, können Sie in einem Feld **ArchiMate-Element** unter Schlüssel und Bezeichnung sofort eines wählen. Klicken Sie bei einem vorhandenen Untertyp auf seinen Chip, um den Dialog **Untertyp-Vorlage** zu öffnen, und wählen Sie das Element im Feld **ArchiMate-Element** oben. Bleibt das Feld leer (es zeigt *Wie der Kartentyp*), wird der Untertyp als Element des Kartentyps gezeichnet.
+
+Stammt ein Wert aus einem importierten Arbeitsbereich und ist dieser Turbo-EA-Version unbekannt, zeigt das Feld ihn unter **Nicht in dieser ArchiMate-Version** an; er wird als nicht zugeordnet behandelt, bis Sie ein anderes Element wählen.
+
+### Beziehungstypen
+
+Die Dialoge zum Erstellen und Bearbeiten eines Beziehungstyps enthalten eine Auswahl **ArchiMate-Beziehung** (wählen Sie **Nicht zugeordnet**, um sie zu leeren) und einen Schalter **Verläuft vom Ziel zur Quelle**.
+
+Eine ArchiMate-Beziehung hat ihre eigene Richtung, und sie entspricht nicht immer der Richtung, in der das Verb Ihrer Beziehung gelesen wird. Der Schalter legt fest, wie beides zusammenpasst: Ausgeschaltet verläuft die ArchiMate-Beziehung vom Quell-Kartentyp der Beziehung zu ihrem Ziel; eingeschaltet verläuft sie vom Ziel zur Quelle. Der Satz unter dem Schalter beschreibt das Ergebnis in Ihren eigenen Worten, sodass Sie es vor dem Speichern prüfen können.
+
+Beispiel: Die vordefinierte Beziehung **Organisation *nutzt* Anwendung** ist **Bedienung** zugeordnet, mit eingeschaltetem Schalter: In ArchiMate bedient die Anwendung die Organisation, daher wird die Linie als *Anwendung bedient Organisation* gezeichnet — die Pfeilspitze der Bedienung zeigt auf die Organisation. **Anwendung *unterstützt* Geschäftsfähigkeit**, zugeordnet zu **Realisierung** mit ausgeschaltetem Schalter, wird als *Anwendung realisiert Geschäftsfähigkeit* gezeichnet.
+
+Der Schalter hat nur Bedeutung, sobald eine Beziehung gewählt ist; wird die Beziehung geleert, wird auch er zurückgesetzt.
+
+### Die Standardzuordnung
+
+Die vordefinierten Kartentypen sind wie folgt zugeordnet. Ein nicht aufgeführter Untertyp wird als Element seines Kartentyps gezeichnet.
+
+| Kartentyp | ArchiMate-Element | Untertypen mit eigenem Element |
+|-----------|-------------------|--------------------------------|
+| Ziel | Ziel | – |
+| Plattform | Gruppierung | – |
+| Initiative | Arbeitspaket | – |
+| Organisation | Geschäftsakteur | Region → Standort |
+| Geschäftsfähigkeit | Fähigkeit | – |
+| Geschäftskontext | Geschäftsfunktion | Prozess → Geschäftsprozess; Wertstrom und Customer Journey → Wertstrom; Geschäftsprodukt → Produkt; ESG-Fähigkeit → Fähigkeit |
+| Geschäftsprozess | Geschäftsprozess | – |
+| Anwendung | Anwendungskomponente | – |
+| Schnittstelle | Anwendungsschnittstelle | – |
+| Datenobjekt | Datenobjekt | – |
+| IT-Komponente | Knoten | Software → Systemsoftware; Hardware → Gerät; SaaS, PaaS und Service → Technologieservice; KI-Modell → Artefakt |
+| Tech-Kategorie | Gruppierung | – |
+| Anbieter | Geschäftsakteur | – |
+
+Auch die vordefinierten Beziehungstypen sind zugeordnet — zu Realisierung, Bedienung, Zugriff, Zuordnung, Aggregation, Fluss, Auslösung, Einfluss oder Assoziation, jeweils mit gesetzter Richtung —, ebenso die Lineage-Beziehungstypen (Vorgänger / Nachfolger), die als Auslösung vom Vorgänger zum Nachfolger gezeichnet werden. Öffnen Sie einen beliebigen Beziehungstyp, um seine Zuordnung zu sehen oder zu ändern. Änderungen an der Zuordnung werden im Protokoll Sicherheit & Administration festgehalten.
+
+### ArchiMate-Farben {: #archimate-colours }
+
+Zwei Aktionen im Menü **Weitere Aktionen** (die Schaltfläche **⋮** am Ende der Leiste des Tabs **Kartentypen**, nach **+ Neuer Typ**) ändern die Farben von Kartentypen in einem Schritt:
+
+- **ArchiMate-Farben anwenden** gibt jedem Kartentyp, der einem ArchiMate-Element zugeordnet ist, die Farbe der Ebene dieses Elements — Geschäftstypen eine Farbe, Anwendungstypen eine andere usw. Kartentypen ohne Element behalten ihre Farbe. Aktivieren Sie **Typen derselben Ebene abstufen**, um stattdessen jedem Typ einer Ebene seine eigene hellere oder dunklere Abstufung der Ebenenfarbe zu geben, sodass sich z. B. Organisation und Geschäftsprozess weiterhin unterscheiden lassen.
+- **Standardfarben wiederherstellen** setzt jeden vordefinierten Kartentyp auf die Farbe zurück, mit der er ausgeliefert wurde. Benutzerdefinierte Kartentypen behalten ihre Farbe; setzen Sie einen bei Bedarf von Hand in seinem Drawer zurück.
+
+Jede Aktion öffnet zuerst einen Dialog, der jeden Kartentyp auflistet, der sich ändern würde, mit aktueller und neuer Farbe nebeneinander, und tut nichts, bis Sie auf **Auf N Typen anwenden** (bzw. **N Typen wiederherstellen**) klicken. Hat bereits jeder Typ die Farbe, sagt der Dialog, dass nichts zu ändern ist. Ausgeblendete Kartentypen sind eingeschlossen.
+
+Diese Aktionen ändern die **Kartentypfarben selbst**, die neuen Farben erscheinen also überall dort, wo eine Typfarbe verwendet wird — im Inventar, in Berichten, in der Layered Dependency View und in Diagrammen in Standardnotation — und zwar für alle Benutzer. Die Ebenenfarben sind getrennte, dunklere Töne derselben Farbtöne wie die hellen Füllungen, die ArchiMate-Diagramme verwenden, damit Symbole und Text auf einer weißen Seite lesbar bleiben; Diagramme in ArchiMate-Notation verwenden immer die eigenen Ebenenfüllungen der ArchiMate-4-Bibliothek (die Farben, die die ArchiMate-4-Bibliothek von DrawIO jeder Ebene gibt), unabhängig von den Kartentypfarben. Jede Farbänderung wird im Protokoll Sicherheit & Administration festgehalten, und ein einzelner vordefinierter Typ lässt sich weiterhin mit der Zurücksetzen-Schaltfläche neben seinem Farbfeld zurücksetzen.
+
+ArchiMate® ist eine eingetragene Marke von The Open Group.
 
 ## Tags
 

@@ -5,13 +5,26 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.233.0] - 2026-12-08
+## [2.234.0] - 2026-12-08
 
 ### Added
 - Duplicate a Statement of Architecture Work from its menu on the EA Delivery tab: the copy is a new draft with the same initiative, sections and document information, ready to be renamed.
 
 ### Fixed
 - The SoAW menu on the EA Delivery tab opened in the top-left corner of the screen instead of next to its button.
+
+## [2.233.0] - 2026-12-08
+
+### Added
+- Card types and their subtypes can be mapped to ArchiMate® 4 elements, and relation types to ArchiMate relationships, in the metamodel admin; the built-in types come mapped.
+- An ArchiMate element can be assigned when creating a card type and when adding a subtype, and the element picker shows a small drawing of each element.
+- An "Apply ArchiMate colours" action in the metamodel admin's More actions menu recolours mapped card types by ArchiMate layer, optionally in shades per type, and "Restore default colours" puts the built-in types back.
+- Diagrams can be drawn in ArchiMate notation, chosen per diagram when it is created (including from the dependency view's Create diagram): cards as ArchiMate 4 shapes filled in their ArchiMate layer's colour and relations as ArchiMate relationship lines.
+- The diagram editor's More actions menu converts an existing diagram to ArchiMate notation or back to standard notation in one undoable step, and "Update ArchiMate shapes and lines" redraws an ArchiMate diagram after its mapping changes.
+
+### Fixed
+- Initiative icons and the selection bar in EA Delivery, the Apps and Data tabs of the Process Navigator drawer, the card icon on the survey response page and the uncoloured cards in the Portfolio report now use the card type's configured colour instead of the default palette.
+- Updating a diagram's drawing through the MCP server no longer deletes the diagram's other settings (colour view, card labels, hidden relation labels and thumbnail).
 
 ## [2.232.0] - 2026-12-08
 
