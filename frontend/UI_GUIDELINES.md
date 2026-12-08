@@ -535,7 +535,7 @@ Skeleton loaders are not used today — that's a deliberate choice. If introduce
 
 ### 3.10 Layered Dependency View
 
-The **Layered Dependency View (LDV)** is Turbo EA's house notation for showing dependencies between cards. It is used in:
+The **Layered Dependency View (LDV)** shows dependencies between cards, drawn by default in Turbo EA's house notation (everything below), with ArchiMate notation as a per-user View option (see *ArchiMate notation (View option)*). It is used in:
 
 - The **Dependencies Report** (`/reports/dependencies`)
 - The **Card Detail** dependency section (the immediate neighbourhood of one card)
@@ -560,7 +560,7 @@ Layer order is invariant. Layer color = `LAYER_COLORS[layer]` from `theme/tokens
 
 | Property | Convention |
 | --- | --- |
-| Shape | Rounded rectangle, 200 × 72 px (`LDV_NODE_W`, `LDV_NODE_H` in `layeredDependencyLayout.ts`) |
+| Shape | Rounded rectangle, 200 × 80 px (`LDV_NODE_W`, `LDV_NODE_H` in `ldvHandles.ts`) |
 | Color | Card type color from the metamodel (`CARD_TYPE_COLORS` / type record) |
 | Label | Card name (top, semibold) + card-type label (bottom, italic) |
 | Type icon | The metamodel icon, 16 px in the type color, top-left — moved beside the lifecycle dot when a logo takes that corner. Class `ldv-type-icon`, which image export strips (the glyph is a font ligature `html-to-image` cannot embed) |
@@ -619,10 +619,23 @@ These are presentation/interaction concerns layered in the component — they do
 
 - It **is** an opinionated, layered EA dependency view, inspired by ArchiMate's layering principle and the C4 Model's "good defaults, fewer choices" philosophy.
 - It **is not** the [C4 Model](https://c4model.com) (Context / Container / Component / Code zoom levels of one system).
-- It **is not** ArchiMate — there are no fixed stencils, formal relationship semantics, or viewpoints. Element vocabulary is driven by the admin-configurable metamodel.
+- In its default house notation it **is not** ArchiMate — no fixed stencils, formal relationship semantics, or viewpoints; element vocabulary is driven by the admin-configurable metamodel. The **Notation** View option draws it in ArchiMate instead, for whatever the metamodel maps (below); it still has no viewpoints.
 
-That is a statement about this view only. DrawIO diagrams can be drawn in ArchiMate notation (a per-diagram setting, see `.claude/rules/diagrams.md`), using ArchiMate 4 stencils mapped from the metamodel; the layer colours for that live in `ARCHIMATE_LAYER_FILL` (the library fills used inside ArchiMate diagrams) and `ARCHIMATE_LAYER_ACCENT` (the readable mid-tones the "Apply ArchiMate colours" preset writes to card types) in `frontend/src/theme/tokens.ts`.
+DrawIO diagrams can be drawn in ArchiMate notation (a per-diagram setting, see `.claude/rules/diagrams.md`), using ArchiMate 4 stencils mapped from the metamodel; the layer colours for that live in `ARCHIMATE_LAYER_FILL` (the library fills used inside ArchiMate diagrams) and `ARCHIMATE_LAYER_ACCENT` (the readable mid-tones the "Apply ArchiMate colours" preset writes to card types) in `frontend/src/theme/tokens.ts`.
 - It **is not** UML, BPMN, or a deployment diagram.
+
+**ArchiMate notation (View option)**
+
+View options → **Notation**: *Standard notation* (default) or *ArchiMate notation* (`LdvNotationSelect`, first control in the popover; `settings.notation`, per user in `localStorage` with the other view options, never in a saved report). It applies wherever the LDV is mounted. The rules (`.claude/rules/diagrams.md` has the invariants and guard tests):
+
+| Element | In ArchiMate notation |
+| --- | --- |
+| Mapped card (type or subtype has an element) | Drawn as that ArchiMate 4 element at 200 × 80, in its layer fill (`ARCHIMATE_LAYER_FILL`) — the shape and colour a DrawIO ArchiMate diagram uses, generated from the pinned DrawIO into `lib/archimateNodeShapes.ts`. Name + text rows, element glyph top-right, lifecycle dot top-left; **no logo, no type icon**. Light fill with dark ink in the dark theme too |
+| Card state | The element's own outline takes the state: arriving solid, planned / retired long-dashed in the state colour, proposed long-dashed ink. Badges and fade unchanged |
+| Mapped relation | The relationship's own line ends and dash; **no verb on the line** (it is in the hover tooltip). The relationship dash always wins over Line style and over state dashes; planned / ended / severed show through colour and opacity. A type mapped to *Flow* follows the relation's flow direction |
+| Unmapped card or relation, parent/child lines, lanes, aggregate boxes, merged connectors | Exactly as in house notation, verbs included. Line style applies to unmapped lines only |
+
+Create diagram offers both notations whatever is on screen. Don't hand-draw a shape, marker or dash, and don't put a colour into the generated geometry: it names paint roles, filled from tokens at render time.
 
 **Rosetta stone**
 
