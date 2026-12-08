@@ -165,4 +165,38 @@ describe("markerOverhang", () => {
     expect(markerOverhang(shape(two, [1, 0]))).toBe(2);
     expect(markerOverhang(shape(two, [5, 0]))).toBe(0);
   });
+
+  it("reads every SVG number form, exponents and bare fractions included", () => {
+    const path = (d: string) => markerOverhang(shape([prim("path", { d })]));
+    expect(path("M -1e1 0 L .5 0")).toBe(0.5);
+    expect(path("M-4-7L2.5e-1,9Z")).toBe(0.25);
+    expect(path("M -4 0 L +1.5 0")).toBe(1.5);
+    expect(path("M -4 0 L 2. 0")).toBe(2);
+    expect(path("M -4 0 L 1E0 0")).toBe(1);
+    // An implicit lineto after the moveto's pair is still x, y pairs.
+    expect(path("M -9 0 -4 2 1.75 -2")).toBe(1.75);
+    expect(markerOverhang(shape([prim("polyline", { points: "-8,3 .5e1,9" })]))).toBe(5);
+  });
+
+  it("refuses geometry it cannot measure rather than measuring it wrong", () => {
+    const path = (d: string) => () => markerOverhang(shape([prim("path", { d })]));
+    expect(path("M 0 0 l 5 0")).toThrow(/unsupported path command "l"/);
+    expect(path("M 0 0 C 1 2 3 4 5 6")).toThrow(/unsupported path command "C"/);
+    expect(path("M 0 0 H 5")).toThrow(/unsupported path command "H"/);
+    expect(path("M 0 0 A 1 1 0 0 1 2 2")).toThrow(/unsupported path command "A"/);
+    expect(path("0 0 L 5 0")).toThrow(/must start with a command/);
+    expect(path("M 0 0 L 5")).toThrow(/odd coordinate count/);
+    expect(path("M 0 0 L")).toThrow(/L without coordinates/);
+    expect(path("M 0 0 Z 4 4")).toThrow(/Z takes no coordinates/);
+    expect(path("M 0 0 L 5 0 #")).toThrow(/unreadable ArchiMate marker geometry/);
+    const points = (p: string) => () => markerOverhang(shape([prim("polygon", { points: p })]));
+    expect(points("-8 3 1")).toThrow(/odd coordinate count/);
+    expect(points("-8 3 L 1 9")).toThrow(/numbers only/);
+    expect(points("-8 3; 1 9")).toThrow(/unreadable/);
+  });
+
+  it("measures a path without a d, and a shape without points, as reaching nothing", () => {
+    expect(markerOverhang(shape([prim("path", {})]))).toBe(0);
+    expect(markerOverhang(shape([prim("polygon", {})]))).toBe(0);
+  });
 });

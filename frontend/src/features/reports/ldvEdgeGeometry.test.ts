@@ -5,6 +5,8 @@ import {
   ANCHOR_TOLERANCE,
   markerAngle,
   markerPlacement,
+  outlinePoint,
+  extendPathToOutline,
   effectiveCenterY,
   effectiveOffset,
   liveWaypointPolyline,
@@ -315,5 +317,63 @@ describe("markerPlacement", () => {
     });
     const p = markerPlacement({ x: 0, y: 0 }, "end", null, Position.Top);
     expect(Object.is(p.x, 0)).toBe(true);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  outlinePoint / extendPathToOutline                                 */
+/* ------------------------------------------------------------------ */
+
+describe("outlinePoint", () => {
+  it("carries each side's end 2.5 px on into the card, where a marker's tip goes", () => {
+    const at = { x: 100, y: 50 };
+    expect(outlinePoint(at, "end", null, Position.Top)).toEqual({ x: 100, y: 52.5 });
+    expect(outlinePoint(at, "end", null, Position.Bottom)).toEqual({ x: 100, y: 47.5 });
+    expect(outlinePoint(at, "start", null, Position.Left)).toEqual({ x: 102.5, y: 50 });
+    expect(outlinePoint(at, "start", null, Position.Right)).toEqual({ x: 97.5, y: 50 });
+  });
+
+  it("follows the polyline's own end segment, exactly as the marker does", () => {
+    // The first segment runs left, so the source is entered moving right.
+    const pl = [{ x: 10, y: 0 }, { x: -40, y: 0 }, { x: -40, y: 90 }];
+    expect(outlinePoint(pl[0], "start", pl, Position.Top)).toEqual({ x: 12.5, y: 0 });
+    expect(outlinePoint(pl[2], "end", pl, Position.Left)).toEqual({ x: -40, y: 92.5 });
+    for (const [end, p] of [["start", pl[0]], ["end", pl[2]]] as const) {
+      const placed = markerPlacement(p, end, pl, Position.Top);
+      expect(outlinePoint(p, end, pl, Position.Top)).toEqual({ x: placed.x, y: placed.y });
+    }
+  });
+});
+
+describe("extendPathToOutline", () => {
+  const smooth = "M10 20L10 40Q10 48 18 48L60 48";
+  const rounded = "M 10 20 L 10 40 Q 10 48 18 48 L 60 48";
+
+  it("leaves a path with no end to extend exactly as given", () => {
+    expect(extendPathToOutline(smooth, null, null)).toBe(smooth);
+  });
+
+  it("opens with a lineto from the outline, in one subpath", () => {
+    expect(extendPathToOutline(smooth, { x: 10, y: 17.5 }, null)).toBe(
+      "M 10 17.5 L 10 20L10 40Q10 48 18 48L60 48",
+    );
+    expect(extendPathToOutline(rounded, { x: 10, y: 17.5 }, null)).toBe(
+      "M 10 17.5 L 10 20 L 10 40 Q 10 48 18 48 L 60 48",
+    );
+  });
+
+  it("closes with a lineto onto the outline", () => {
+    expect(extendPathToOutline(smooth, null, { x: 62.5, y: 48 })).toBe(`${smooth} L 62.5 48`);
+  });
+
+  it("extends both ends at once", () => {
+    expect(extendPathToOutline(rounded, { x: 10, y: 17.5 }, { x: 62.5, y: 48 })).toBe(
+      "M 10 17.5 L 10 20 L 10 40 Q 10 48 18 48 L 60 48 L 62.5 48",
+    );
+  });
+
+  it("returns an empty or moveto-less path untouched", () => {
+    expect(extendPathToOutline("", { x: 1, y: 2 }, { x: 3, y: 4 })).toBe("");
+    expect(extendPathToOutline("L 1 2", { x: 1, y: 2 }, { x: 3, y: 4 })).toBe("L 1 2");
   });
 });

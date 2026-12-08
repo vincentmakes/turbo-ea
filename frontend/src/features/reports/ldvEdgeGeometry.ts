@@ -184,3 +184,41 @@ export function markerPlacement(
   const angle = markerAngle(end, polyline, side);
   return { ...markerTip(point, angle, MARKER_HANDLE_INSET), angle };
 }
+
+/**
+ * The point on the card's outline that one end of a line reaches once it is
+ * carried on past React Flow's endpoint (the handle's outer edge): the same
+ * point a marker at that end puts its tip on ({@link markerPlacement}), so a
+ * line and its marker always meet the outline together.
+ */
+export function outlinePoint(
+  point: XY,
+  end: "start" | "end",
+  polyline: readonly XY[] | null,
+  side: Position,
+): XY {
+  const { x, y } = markerPlacement(point, end, polyline, side);
+  return { x, y };
+}
+
+/**
+ * A finished edge path carried on to the card outline at the ends given: a
+ * straight, collinear piece from `start` to the path's first point, and one
+ * from its last point to `end` (null leaves that end as it is).
+ *
+ * A house card bridges React Flow's half-handle gap with its used-handle dot;
+ * a stencil card draws none (the dot sat on every marker's tip), so without
+ * this a line stopped 2.5 px short of a stencil's outline. Only the drawn
+ * path is extended: the endpoints that route the edge and the path that
+ * places its label are left alone, so nothing moves but the last 2.5 px.
+ * The first moveto becomes a lineto from `start`, keeping one subpath so a
+ * dash pattern runs on unbroken. A path that is empty or does not open with a
+ * moveto is returned as given.
+ */
+export function extendPathToOutline(path: string, start: XY | null, end: XY | null): string {
+  if (!path.startsWith("M")) return path;
+  let d = path;
+  if (start) d = `M ${start.x} ${start.y} L ${d.slice(1).trimStart()}`;
+  if (end) d = `${d} L ${end.x} ${end.y}`;
+  return d;
+}

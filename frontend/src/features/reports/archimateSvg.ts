@@ -68,9 +68,65 @@ export function archimatePrimitive(
   return createElement(prim.tag, props);
 }
 
+/** The path commands {@link markerOverhang} can read: absolute moveto, lineto
+ *  and closepath, the only ones the generator writes into a marker. */
+export const MARKER_PATH_COMMANDS: ReadonlySet<string> = new Set(["M", "L", "Z"]);
+
+/** One SVG number: sign, digits with an optional fraction or a bare fraction,
+ *  optional exponent ("-1", "2.", ".5", "1e-3"). */
+const NUMBER = "[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?";
+const PATH_TOKEN = new RegExp(`[A-Za-z]|${NUMBER}`, "g");
+const NUMBER_TOKEN = new RegExp(`^${NUMBER}$`);
+
+/** Every token of path data or a point list (commands and numbers), or an
+ *  error naming the text when anything but separators is left between them. */
+function geometryTokens(text: string): string[] {
+  const rest = text.replace(PATH_TOKEN, " ").replace(/[\s,]/g, "");
+  if (rest) throw new Error(`unreadable ArchiMate marker geometry: "${text}"`);
+  return text.match(PATH_TOKEN) ?? [];
+}
+
+/** The x coordinates of a list of numbers read as (x, y) pairs. */
+function pairXs(nums: readonly string[], text: string): number[] {
+  if (nums.length % 2 !== 0) throw new Error(`odd coordinate count in "${text}"`);
+  return nums.filter((_, i) => i % 2 === 0).map(Number);
+}
+
+/** The x coordinates path data reaches, read command by command. Only
+ *  {@link MARKER_PATH_COMMANDS} are understood; any other command (relative,
+ *  curve, arc, H / V) throws, so geometry this cannot measure is never
+ *  measured wrong. */
+function pathXs(d: string): number[] {
+  const xs: number[] = [];
+  let command: string | null = null;
+  let args: string[] = [];
+  const flush = () => {
+    if (command === "Z") {
+      if (args.length) throw new Error(`Z takes no coordinates in "${d}"`);
+    } else if (command !== null) {
+      if (args.length === 0) throw new Error(`${command} without coordinates in "${d}"`);
+      xs.push(...pairXs(args, d));
+    }
+  };
+  for (const token of geometryTokens(d)) {
+    if (NUMBER_TOKEN.test(token)) {
+      if (command === null) throw new Error(`path data must start with a command: "${d}"`);
+      args.push(token);
+      continue;
+    }
+    if (!MARKER_PATH_COMMANDS.has(token)) {
+      throw new Error(`unsupported path command "${token}" in ArchiMate marker "${d}"`);
+    }
+    flush();
+    command = token;
+    args = [];
+  }
+  flush();
+  return xs;
+}
+
 /** The x coordinates a primitive reaches, read from its geometry: its box for
- *  the shapes with one, every other number of a path or point list (the
- *  generated data writes absolute coordinate pairs only). */
+ *  the shapes with one, the x of every point of a path or point list. */
 function primitiveXs(prim: ArchimateShapePrimitive): number[] {
   const n = (k: keyof ArchimateShapePrimitive["attrs"]) => Number(prim.attrs[k] ?? 0);
   switch (prim.tag) {
@@ -82,9 +138,15 @@ function primitiveXs(prim: ArchimateShapePrimitive): number[] {
       return [n("x"), n("x") + n("width")];
     case "line":
       return [n("x1"), n("x2")];
+    case "path":
+      return pathXs(String(prim.attrs.d ?? ""));
     default: {
-      const nums = String(prim.attrs.d ?? prim.attrs.points ?? "").match(/-?\d+(?:\.\d+)?/g) ?? [];
-      return nums.filter((_, i) => i % 2 === 0).map(Number);
+      const points = String(prim.attrs.points ?? "");
+      const tokens = geometryTokens(points);
+      if (!tokens.every((t) => NUMBER_TOKEN.test(t))) {
+        throw new Error(`a point list holds numbers only: "${points}"`);
+      }
+      return pairXs(tokens, points);
     }
   }
 }

@@ -80,6 +80,7 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useStore,
   useUpdateNodeInternals,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -133,9 +134,11 @@ import { exportImageSize, isAppleMobileDevice } from "./ldvExportSizing";
 import {
   effectiveCenterY,
   effectiveOffset,
+  extendPathToOutline,
   liveWaypointPolyline,
   markerPlacement,
   longestSegmentMidpoint,
+  outlinePoint,
 } from "./ldvEdgeGeometry";
 import LinkChangeIcon from "./LinkChangeIcon";
 import { isPresentAtDate } from "./timelineRange";
@@ -161,8 +164,9 @@ import {
   LOGO_INSET,
   LOGO_SIZE,
   movedBeyondClick,
-  stencilSignature,
-  cardNodeIds,
+  cardLooks,
+  flippedCardLooks,
+  isStencilCard,
   cardLineBudget,
   nameLineClamp,
   nextBackground,
@@ -180,9 +184,6 @@ import ArchimateNodeShape from "./ArchimateNodeShape";
    and shared with every edge through context. Previously each edge recomputed
    this from the full node list with a `.find()` inside the loop — O(E·N²) on
    every drag frame. */
-/** The used-handle set of a card that draws no handle dots (a stencil). */
-const NO_HANDLE_DOTS: ReadonlySet<string> = new Set();
-
 const LdvObstaclesContext = createContext<ObstacleBounds[]>([]);
 
 /* ------------------------------------------------------------------ */
@@ -193,6 +194,10 @@ const LP_CIRCUMFERENCE = 2 * Math.PI * 15; // ~94.25
 
 // The logo tile's size and inset, and the band the text hangs below
 // (`TEXT_TOP_WITH_LOGO`), live in ldvViewModel.ts beside `ldvCardLook`.
+
+/** The used-handle set of a card that draws no handle dots (a stencil): every
+ *  handle styled as unused, so no dot sits on the outline under a marker. */
+const NO_HANDLE_DOTS: ReadonlySet<string> = new Set();
 
 const HANDLE_POSITIONS = {
   top: Position.Top,
@@ -809,9 +814,13 @@ const LdvChevron = memo(({ dir, color }: { dir: "up" | "down"; color: string }) 
   </svg>
 ));
 LdvChevron.displayName = "LdvChevron";
-const LdvEdgeComponent = memo(
+// Exported for `LdvEdge.test.tsx` only, for the same reason as `LdvNode`: one
+// line renders on its own, the whole view does not under jsdom.
+export const LdvEdgeComponent = memo(
   ({
     id,
+    source,
+    target,
     sourceX,
     sourceY,
     targetX,
@@ -872,6 +881,25 @@ const LdvEdgeComponent = memo(
         ...(centerY !== undefined ? { centerY } : {}),
       });
     }
+
+    // React Flow ends a line on the outer edge of its handle; a house card's
+    // used-handle dot bridges that gap, a stencil card draws none. So at an end
+    // on a stencil the DRAWN line is carried on to the outline, to where a
+    // marker there puts its tip (and a built-in arrowhead now lands too). The
+    // routed path and the path that places the label stay as they are. Read
+    // from the store as a yes / no, so a drag elsewhere re-renders nothing and
+    // the edge data stays the Standard edge's own object.
+    const sourceOnStencil = useStore((s) => isStencilCard(s.nodeLookup.get(source)));
+    const targetOnStencil = useStore((s) => isStencilCard(s.nodeLookup.get(target)));
+    const drawnPath = extendPathToOutline(
+      path,
+      sourceOnStencil
+        ? outlinePoint({ x: sourceX, y: sourceY }, "start", polyline, sourcePosition)
+        : null,
+      targetOnStencil
+        ? outlinePoint({ x: targetX, y: targetY }, "end", polyline, targetPosition)
+        : null,
+    );
 
     const label = edgeData?.relLabel || "";
     const labelT = edgeData?.labelT ?? 0.5;
@@ -947,7 +975,7 @@ const LdvEdgeComponent = memo(
             where a portalled popper would be positioned against the wrong
             coordinate space. */}
         <path
-          d={path}
+          d={drawnPath}
           fill="none"
           stroke="transparent"
           strokeWidth={14}
@@ -959,7 +987,7 @@ const LdvEdgeComponent = memo(
         </path>
         <BaseEdge
           id={id}
-          path={path}
+          path={drawnPath}
           markerEnd={markerEnd}
           markerStart={markerStart}
           style={{
@@ -1776,23 +1804,21 @@ function LayeredDependencyInner({
     setNodes(buildNodesRef.current());
   }, [builtNodes, setNodes]);
 
-  // Re-measure the cards whose notation changed: a stencil has no CSS border,
-  // so its handles sit elsewhere, and React Flow measures handles only on
-  // mount and resize (`stencilSignature`). Keyed on the LIVE nodes, so it
-  // runs once the patched cards are on the page; the first value is measured
-  // by the mount itself.
+  // Re-measure the cards whose look flipped between stencil and house card (a
+  // notation switch, or a mapping change): a stencil has no CSS border, so its
+  // handles sit elsewhere, and React Flow measures handles only on mount and
+  // resize (`flippedCardLooks`). Keyed on the LIVE nodes, so it runs once the
+  // patched cards are on the page; a card that is new is measured by its own
+  // mount, so a rebuild that only brings cards or takes them away (navigating,
+  // expanding, filtering, Aggregate) re-measures nothing.
   const updateNodeInternals = useUpdateNodeInternals();
-  const stencils = useMemo(() => stencilSignature(flowNodes), [flowNodes]);
-  const measuredStencilsRef = useRef<string | null>(null);
+  const measuredLooksRef = useRef<ReadonlyMap<string, boolean> | null>(null);
   useEffect(() => {
-    if (flowNodes.length === 0) return;
-    const before = measuredStencilsRef.current;
-    measuredStencilsRef.current = stencils;
-    if (before === null || before === stencils) return;
-    updateNodeInternals(cardNodeIds(flowNodes));
-    // Runs on every live-node change (a drag), but only `stencils` changing
-    // gets past the guard above.
-  }, [stencils, flowNodes, updateNodeInternals]);
+    const looks = cardLooks(flowNodes);
+    const flipped = flippedCardLooks(measuredLooksRef.current, looks);
+    measuredLooksRef.current = looks;
+    if (flipped.length > 0) updateNodeInternals(flipped);
+  }, [flowNodes, updateNodeInternals]);
 
   // Patch display data onto the live nodes when display settings change, keeping
   // each node's current (possibly dragged) position and React Flow measurement.

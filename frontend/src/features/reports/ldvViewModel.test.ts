@@ -43,8 +43,9 @@ import {
   hidesCardsOnView,
   labelHitsObstacle,
   movedBeyondClick,
-  stencilSignature,
-  cardNodeIds,
+  cardLooks,
+  flippedCardLooks,
+  isStencilCard,
   cardLineBudget,
   nameLineClamp,
   nextBackground,
@@ -914,7 +915,7 @@ describe("ldvCardLook", () => {
   });
 });
 
-describe("stencilSignature / cardNodeIds", () => {
+describe("cardLooks / flippedCardLooks", () => {
   const nodes = [
     { id: "lane", type: "ldvGroup", data: { archimateElement: "capability" } },
     { id: "a", type: "ldvNode", data: { archimateElement: "capability" } },
@@ -923,14 +924,38 @@ describe("stencilSignature / cardNodeIds", () => {
     { id: "d", type: "ldvNode", data: { archimateElement: "application-component" } },
     { id: "box", type: "ldvCluster", data: {} },
   ];
+  const looks = (entries: [string, boolean][]) => new Map(entries);
 
-  it("names the cards drawn as stencils, in node order, and nothing else", () => {
-    expect(stencilSignature(nodes)).toBe("a,d");
-    expect(stencilSignature(nodes.filter((n) => n.id !== "a" && n.id !== "d"))).toBe("");
-    expect(stencilSignature([])).toBe("");
+  it("reads every card's look, stencil or house, and no lane or box", () => {
+    expect([...cardLooks(nodes)]).toEqual([
+      ["a", true],
+      ["b", false],
+      ["c", false],
+      ["d", true],
+    ]);
+    expect(cardLooks([]).size).toBe(0);
   });
 
-  it("lists every card, stencil or not, and no lane or box", () => {
-    expect(cardNodeIds(nodes)).toEqual(["a", "b", "c", "d"]);
+  it("calls only a card with an element a stencil", () => {
+    expect(nodes.map(isStencilCard)).toEqual([false, true, false, false, true, false]);
+    expect(isStencilCard(undefined)).toBe(false);
+  });
+
+  it("flips nothing on the first render", () => {
+    expect(flippedCardLooks(null, cardLooks(nodes))).toEqual([]);
+  });
+
+  it("names the cards whose look flipped, both ways, in the new order", () => {
+    const before = looks([["a", false], ["b", true], ["c", false], ["d", false]]);
+    expect(flippedCardLooks(before, cardLooks(nodes))).toEqual(["a", "b", "d"]);
+  });
+
+  it("flips nothing for a card that arrives, leaves or keeps its look", () => {
+    // Navigating, expanding or filtering in one notation: cards come and go,
+    // none changes its look, so none needs re-measuring.
+    const before = looks([["a", true], ["x", true], ["b", false]]);
+    const after = looks([["a", true], ["b", false], ["y", true], ["z", false]]);
+    expect(flippedCardLooks(before, after)).toEqual([]);
+    expect(flippedCardLooks(after, after)).toEqual([]);
   });
 });

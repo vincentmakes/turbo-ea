@@ -11,6 +11,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { handleAnchor, LDV_HANDLE_SPECS, LDV_NODE_H, LDV_NODE_W } from "@/features/reports/ldvHandles";
+import { MARKER_PATH_COMMANDS, markerOverhang } from "@/features/reports/archimateSvg";
 import {
   ARCHIMATE_ELEMENT_IDS,
   ARCHIMATE_ELEMENTS,
@@ -328,6 +329,23 @@ describe("ArchiMate line markers", () => {
     expect(ARCHIMATE_MARKERS["block-filled"].prims[0].attrs).not.toEqual(ARCHIMATE_MARKERS["open-filled"].prims[0].attrs);
     expect(ARCHIMATE_MARKERS["oval-filled"].prims[0].tag).toBe("ellipse");
   });
+
+  it.each(Object.keys(EXPECTED_FILLED))(
+    "%s is written in path commands the dependency view can measure",
+    (key) => {
+      // `markerOverhang` (archimateSvg.ts) reads absolute M / L / Z only and throws
+      // on anything else; a regenerated marker in other commands must fail here,
+      // not draw a marker shifted on every line.
+      for (const p of ARCHIMATE_MARKERS[key].prims) {
+        const d = p.attrs.d;
+        if (d === undefined) continue;
+        const commands = String(d).match(/[A-Za-z]/g) ?? [];
+        expect(commands.length).toBeGreaterThan(0);
+        for (const c of commands) expect([key, c, MARKER_PATH_COMMANDS.has(c)]).toEqual([key, c, true]);
+      }
+      expect(() => markerOverhang(ARCHIMATE_MARKERS[key])).not.toThrow();
+    },
+  );
 });
 
 describe("ArchiMate line dashes", () => {

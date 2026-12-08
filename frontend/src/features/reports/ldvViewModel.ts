@@ -408,28 +408,51 @@ export function handleOffset(spec: {
     : undefined;
 }
 
-/**
- * Which cards are drawn as stencils right now, as one comparable string (card
- * ids in node order). A stencil card has no CSS border and a house card a
- * 1.5–2px one, so its handles sit up to that much elsewhere — while React
- * Flow measures a card's handles only when the card mounts or resizes, and a
- * notation switch does neither. The view re-measures the cards whenever this
- * changes, or every line keeps ending where the previous notation's handles
- * were (lines off the card's edge, their verbs a pixel away from where a
- * fresh load puts them).
- */
-export function stencilSignature(
-  nodes: readonly { id: string; type?: string; data: Record<string, unknown> }[],
-): string {
-  return nodes
-    .filter((n) => n.type === "ldvNode" && n.data.archimateElement)
-    .map((n) => n.id)
-    .join(",");
+/** Whether a node is a card drawn as an ArchiMate stencil (no CSS border, no
+ *  handle dots); false for a house card, a lane, a box or no node at all. */
+export function isStencilCard(
+  node: { type?: string; data: Record<string, unknown> } | undefined,
+): boolean {
+  return node?.type === "ldvNode" && Boolean(node.data.archimateElement);
 }
 
-/** The card ids of a node list (lanes and aggregate boxes left out). */
-export function cardNodeIds(nodes: readonly { id: string; type?: string }[]): string[] {
-  return nodes.filter((n) => n.type === "ldvNode").map((n) => n.id);
+/**
+ * Each card's look right now, by id: `true` for a stencil, `false` for a house
+ * card (lanes and aggregate boxes left out). See {@link flippedCardLooks}.
+ */
+export function cardLooks(
+  nodes: readonly { id: string; type?: string; data: Record<string, unknown> }[],
+): ReadonlyMap<string, boolean> {
+  const looks = new Map<string, boolean>();
+  for (const n of nodes) {
+    if (n.type === "ldvNode") looks.set(n.id, isStencilCard(n));
+  }
+  return looks;
+}
+
+/**
+ * The cards on the canvas both before and after a change whose look flipped
+ * between stencil and house card, in the new order. A stencil has no CSS
+ * border and a house card a 1.5–2px one, so its handles sit up to that much
+ * elsewhere, while React Flow measures a card's handles only when the card
+ * mounts or resizes, and a notation switch (or a mapping-driven flip) does
+ * neither: the view re-measures exactly these cards, or their lines keep
+ * ending where the previous look's handles were. A card that is new is
+ * measured by its mount, and one whose look did not change needs nothing, so
+ * navigating, expanding, filtering or aggregating re-measures no card. Nothing
+ * before (the first render) flips nothing.
+ */
+export function flippedCardLooks(
+  before: ReadonlyMap<string, boolean> | null,
+  after: ReadonlyMap<string, boolean>,
+): string[] {
+  if (!before) return [];
+  const flipped: string[] = [];
+  for (const [id, stencil] of after) {
+    const was = before.get(id);
+    if (was !== undefined && was !== stencil) flipped.push(id);
+  }
+  return flipped;
 }
 
 /** Pixels a pointer may travel between down and up and still count as a click. */

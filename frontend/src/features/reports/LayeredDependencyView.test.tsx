@@ -893,13 +893,14 @@ describe("LayeredDependencyView ArchiMate notation", () => {
     expect(stencilOf("bc-1")).not.toBeNull();
   });
 
-  it("re-measures every card's handles once a switch has redrawn them, and only then", async () => {
+  it("re-measures the cards a switch flipped once it has redrawn them, and only then", async () => {
     renderView({ types: MAPPED_TYPES, nodes: LOGO_NODES });
     updateNodeInternals.mockClear();
     fireEvent.click(screen.getByRole("button", { name: T.viewOptions }));
     fireEvent.click(notationButton(T.archimateNotation));
     await waitFor(() => expect(updateNodeInternals).toHaveBeenCalledTimes(1));
-    expect(updateNodeInternals).toHaveBeenCalledWith(["bc-1", "app-1", "itc-1"]);
+    // The unmapped IT Component keeps its house look, so its handles stay put.
+    expect(updateNodeInternals).toHaveBeenCalledWith(["bc-1", "app-1"]);
     // Called after the cards carry their elements, not before.
     expect(dataOf("app-1").archimateElement).toBe("application-service");
     // A drag is not a notation change.
@@ -911,6 +912,63 @@ describe("LayeredDependencyView ArchiMate notation", () => {
     expect(updateNodeInternals).toHaveBeenCalledTimes(1);
     fireEvent.click(notationButton(T.standardNotation));
     await waitFor(() => expect(updateNodeInternals).toHaveBeenCalledTimes(2));
+  });
+
+  /** The view again, in place, with other props: a navigation or a metamodel edit. */
+  const viewWith = (overrides: Partial<ViewProps>) => (
+    <MemoryRouter initialEntries={["/reports/dependencies"]}>
+      <LayeredDependencyView
+        nodes={NODES}
+        edges={EDGES}
+        types={MAPPED_TYPES}
+        centerId="app-1"
+        centerName="NexaCore ERP"
+        onNodeClick={vi.fn()}
+        onNodeShiftClick={vi.fn()}
+        onNodeExpand={vi.fn()}
+        onExpandReset={vi.fn()}
+        onNodeReveal={vi.fn()}
+        onReset={vi.fn()}
+        onHome={vi.fn()}
+        {...overrides}
+      />
+    </MemoryRouter>
+  );
+
+  it("re-measures no card when a rebuild in ArchiMate only brings cards and takes them away", async () => {
+    setLdvSettings({ notation: "archimate" });
+    const { rerender } = render(viewWith({}));
+    expect(dataOf("bc-1").archimateElement).toBe("capability");
+    updateNodeInternals.mockClear();
+    // Navigating: a new mapped card arrives, the IT Component leaves; every
+    // card that stays keeps its look, and the new one is measured on mount.
+    const BC2: GNode = { id: "bc-2", name: "Invoicing", type: "BusinessCapability" };
+    rerender(
+      viewWith({
+        nodes: [APP, BC, BC2],
+        edges: [
+          EDGES[1],
+          { ...EDGES[1], source: "app-1", target: "bc-2" },
+        ],
+      }),
+    );
+    await waitFor(() => expect(dataOf("bc-2").archimateElement).toBe("capability"));
+    expect(live().nodes.some((n) => n.id === "itc-1")).toBe(false);
+    expect(updateNodeInternals).not.toHaveBeenCalled();
+  });
+
+  it("re-measures the card a mapping change flipped, and no other", async () => {
+    setLdvSettings({ notation: "archimate" });
+    const { rerender } = render(viewWith({}));
+    expect(dataOf("bc-1").archimateElement).toBe("capability");
+    updateNodeInternals.mockClear();
+    const UNMAPPED_BC = MAPPED_TYPES.map((tp) =>
+      tp.key === "BusinessCapability" ? { ...tp, archimate_element: null } : tp,
+    );
+    rerender(viewWith({ types: UNMAPPED_BC }));
+    await waitFor(() => expect(dataOf("bc-1").archimateElement).toBeNull());
+    await waitFor(() => expect(updateNodeInternals).toHaveBeenCalledTimes(1));
+    expect(updateNodeInternals).toHaveBeenCalledWith(["bc-1"]);
   });
 
   it("leaves the first measurement to the mount", () => {

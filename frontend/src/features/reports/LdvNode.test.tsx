@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { CSSProperties } from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
 import { LdvNode } from "./LayeredDependencyView";
+import { LDV_HANDLE_SPECS } from "./ldvHandles";
 import type { LdvNodeData } from "./layeredDependencyLayout";
 import {
   ARCHIMATE_LAYER_FILL,
@@ -31,7 +33,11 @@ import { rtlCache } from "@/theme/emotionCache";
  */
 vi.mock("@xyflow/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@xyflow/react")>()),
-  Handle: () => null,
+  // A bare element carrying the handle's id and style, so a test can read
+  // whether a used handle shows its dot; it reads nothing from the store.
+  Handle: ({ id, style }: { id?: string; style?: CSSProperties }) => (
+    <i data-handle-id={id} style={style} />
+  ),
 }));
 
 function makeData(overrides: Partial<LdvNodeData> = {}): LdvNodeData {
@@ -879,5 +885,27 @@ describe("LdvNode in ArchiMate notation", () => {
     expect(unmapped.innerHTML).toBe(standard);
     expect(stencil()).toBeNull();
     expect(document.querySelector("img")).not.toBeNull();
+  });
+
+  describe("used-handle dots", () => {
+    const [used, unused] = LDV_HANDLE_SPECS.map((spec) => spec.id);
+    const handle = (id: string) =>
+      document.querySelector(`[data-handle-id="${id}"]`) as HTMLElement;
+
+    it("shows a used handle's dot in the type colour on a house card", () => {
+      renderNode({ usedHandles: [used] });
+      expect(handle(used).style.opacity).toBe("1");
+      expect(handle(used).style.background).toBe("rgb(15, 126, 181)");
+      expect(handle(unused).style.opacity).toBe("0");
+    });
+
+    it("hides every handle on a stencil card, the used one included", () => {
+      renderNode({ archimateElement: "application-component", usedHandles: [used] });
+      expect(document.querySelectorAll("[data-handle-id]")).toHaveLength(LDV_HANDLE_SPECS.length);
+      for (const id of [used, unused]) {
+        expect(handle(id).style.opacity).toBe("0");
+        expect(handle(id).style.background).toBe("transparent");
+      }
+    });
   });
 });
