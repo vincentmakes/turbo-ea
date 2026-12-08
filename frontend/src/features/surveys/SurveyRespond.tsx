@@ -605,7 +605,11 @@ export default function SurveyRespond() {
 
       {/* Card info */}
       <Card variant="outlined" sx={{ p: 2, mb: 2, display: "flex", alignItems: "center", gap: 1 }}>
-        <MaterialSymbol icon="apps" size={22} color={CARD_TYPE_COLORS.Application} />
+        <MaterialSymbol
+          icon="apps"
+          size={22}
+          color={types.find((ct) => ct.key === "Application")?.color || CARD_TYPE_COLORS.Application}
+        />
         {form.card.can_view ? (
           // The card opens in the side panel, so a half-filled form stays
           // where it is while the respondent checks the card; the panel's own

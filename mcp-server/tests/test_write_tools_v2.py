@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from turbo_ea_mcp import server
@@ -758,13 +759,15 @@ class TestUpdateDiagramDryRun:
             "added_card_ids": [],
             "removed_card_ids": [],
         }
-        post, patch_, _get, calls = _route_writes_through_batch(
-            patch_responses={"/diagrams/D1": verified}
+        post, patch_, get, calls = _route_writes_through_batch(
+            patch_responses={"/diagrams/D1": verified},
+            get_responses={"/diagrams/D1": {"id": "D1", "data": {"xml": "<old/>"}}},
         )
         xml = '<mxGraphModel><object cardId="11111111-2222-3333-4444-555555555555"/></mxGraphModel>'
         with (
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
             patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get)),
         ):
             out = await server.update_diagram(diagram_id="D1", drawio_xml=xml, name="New name")
         assert calls["patch"] == [
@@ -833,18 +836,157 @@ class TestUpdateDiagramDryRun:
 
     @pytest.mark.asyncio
     async def test_commit_with_xml_records_it_changed(self, fake_token):
-        post, patch_, _get, calls = _route_writes_through_batch(
+        post, patch_, get, calls = _route_writes_through_batch(
             patch_responses={"/diagrams/D1": {"id": "D1"}}
         )
         with (
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
             patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get)),
         ):
             await server.update_diagram(diagram_id="D1", drawio_xml="<x/>", dry_run=False)
         assert calls["post"][-1] == (
             "/mutation-batches/B-001/commit",
             {"summary": {"diagram_id": "D1", "xml_sent": True}},
         )
+
+
+class TestUpdateDiagramKeepsItsSettings:
+    """`PATCH /diagrams/{id}` stores `data` whole, so an XML update must carry
+    the diagram's other settings over or the backend deletes them."""
+
+    _STORED = {
+        "id": "D1",
+        "data": {
+            "xml": "<old/>",
+            "card_refs": ["11111111-2222-3333-4444-555555555555"],
+            "view": {"kind": "ldv", "rootId": "r1"},
+            "cardLabels": {"fields": ["lifecycle"]},
+            "hideRelationLabels": True,
+            "notation": "archimate",
+            "thumbnail": "<svg>old</svg>",
+        },
+    }
+    _KEPT = {
+        "view": {"kind": "ldv", "rootId": "r1"},
+        "cardLabels": {"fields": ["lifecycle"]},
+        "hideRelationLabels": True,
+        "notation": "archimate",
+        "thumbnail": "<svg>old</svg>",
+    }
+
+    def _routes(self, stored, patch_response):
+        return _route_writes_through_batch(
+            patch_responses={"/diagrams/D1": patch_response},
+            get_responses={"/diagrams/D1": stored},
+        )
+
+    @pytest.mark.asyncio
+    async def test_commit_merges_the_new_xml_into_the_stored_data(self, fake_token):
+        post, patch_, get, calls = self._routes(self._STORED, {"id": "D1"})
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get)),
+        ):
+            out = await server.update_diagram(diagram_id="D1", drawio_xml="<new/>", dry_run=False)
+        assert _parse(out) == {"id": "D1", "batch_id": "B-001"}
+        assert calls["get"] == [("/diagrams/D1", None)]
+        # Every other key survives; `card_refs` is derived, the backend
+        # re-extracts it from the new XML.
+        assert calls["patch"] == [
+            ("/diagrams/D1", {"data": {**self._KEPT, "xml": "<new/>"}, "dry_run": False})
+        ]
+
+    @pytest.mark.asyncio
+    async def test_dry_run_sends_the_merged_data_as_a_backend_dry_run(self, fake_token):
+        verified = {"dry_run": True, "id": "D1", "xml_changed": True}
+        post, patch_, get, calls = self._routes(self._STORED, verified)
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get)),
+        ):
+            out = await server.update_diagram(diagram_id="D1", drawio_xml="<new/>")
+        # The only write is the backend's rolled-back dry run, inside a
+        # dry-run batch: nothing is persisted.
+        assert calls["patch"] == [
+            ("/diagrams/D1", {"data": {**self._KEPT, "xml": "<new/>"}, "dry_run": True})
+        ]
+        assert calls["post"][0] == (
+            "/mutation-batches?row_count=1",
+            {"tool_name": "update_diagram", "dry_run": True},
+        )
+        data = _parse(out)
+        assert data["dry_run"] is True
+        assert data["verified"] == verified
+        # The preview names what is kept rather than echoing a whole SVG.
+        assert data["would_update"] == {"data": {"xml": "<new/>"}}
+        assert data["kept_data_keys"] == [
+            "cardLabels",
+            "hideRelationLabels",
+            "notation",
+            "thumbnail",
+            "view",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_a_diagram_with_only_xml_is_sent_only_the_new_xml(self, fake_token):
+        stored = {"id": "D1", "data": {"xml": "<old/>", "card_refs": []}}
+        post, patch_, get, calls = self._routes(stored, {"dry_run": True, "id": "D1"})
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get)),
+        ):
+            out = await server.update_diagram(diagram_id="D1", drawio_xml="<new/>")
+        assert calls["patch"] == [("/diagrams/D1", {"data": {"xml": "<new/>"}, "dry_run": True})]
+        assert "kept_data_keys" not in _parse(out)
+
+    @pytest.mark.asyncio
+    async def test_a_stored_diagram_without_data_is_sent_only_the_new_xml(self, fake_token):
+        post, patch_, get, calls = self._routes({"id": "D1", "data": None}, {"id": "D1"})
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get)),
+        ):
+            await server.update_diagram(diagram_id="D1", drawio_xml="<new/>", dry_run=False)
+        assert calls["patch"] == [("/diagrams/D1", {"data": {"xml": "<new/>"}, "dry_run": False})]
+
+    @pytest.mark.asyncio
+    async def test_a_name_only_update_reads_nothing_and_sends_no_data(self, fake_token):
+        post, patch_, get, calls = self._routes(self._STORED, {"id": "D1"})
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get)),
+        ):
+            await server.update_diagram(diagram_id="D1", name="n", dry_run=False)
+        assert calls["get"] == []
+        assert calls["patch"] == [("/diagrams/D1", {"name": "n", "dry_run": False})]
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_diagram_is_refused_before_any_batch(self, fake_token):
+        request = httpx.Request("GET", "http://x/diagrams/D1")
+        response = httpx.Response(404, json={"detail": "Diagram not found"}, request=request)
+        missing = httpx.HTTPStatusError("404", request=request, response=response)
+        post, patch_, _get, calls = self._routes(self._STORED, {"id": "D1"})
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+            patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=missing)),
+        ):
+            out = await server.update_diagram(diagram_id="D1", drawio_xml="<new/>", dry_run=False)
+        assert _parse(out) == {
+            "error": "diagram_unavailable",
+            "diagram_id": "D1",
+            "status": "refused",
+            "http_status": 404,
+            "detail": "Diagram not found",
+        }
+        assert calls["post"] == []
+        assert calls["patch"] == []
 
 
 class TestAssignStakeholders:

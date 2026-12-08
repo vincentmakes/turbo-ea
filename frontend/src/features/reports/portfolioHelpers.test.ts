@@ -223,6 +223,19 @@ describe("appColorBucket (own field + none)", () => {
     expect(getAppColor(app("a"), { kind: "none" }, LABELS)).toBe(DEFAULT_APP_COLOR);
     expect(getAppColorLabel(app("a"), { kind: "none" }, LABELS)).toBeNull();
   });
+
+  it("returns the configured Application colour the resolution carries when nothing is selected", () => {
+    const res = resolveColorBy("", [], [], "#c2185b");
+    expect(res).toEqual({ kind: "none", color: "#c2185b" });
+    expect(getAppColor(app("a"), res, LABELS)).toBe("#c2185b");
+    expect(appColorBucket(app("a"), res, LABELS).color).toBe("#c2185b");
+    // An unknown selection resolves to the same carried colour.
+    expect(resolveColorBy("nope", [], [], "#c2185b")).toEqual({ kind: "none", color: "#c2185b" });
+    expect(resolveColorBy(`${REL_SUBTYPE_PREFIX}nope`, [], [], "#c2185b")).toEqual({
+      kind: "none",
+      color: "#c2185b",
+    });
+  });
 });
 
 /* ----- segments + legend ----- */
