@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.233.0] - 2026-12-08
+
+### Added
+- Duplicate a Statement of Architecture Work from its menu on the EA Delivery tab: the copy is a new draft with the same initiative, sections and document information, ready to be renamed.
+
+### Fixed
+- The SoAW menu on the EA Delivery tab opened in the top-left corner of the screen instead of next to its button.
+
 ## [2.232.0] - 2026-12-08
 
 ### Added

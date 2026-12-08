@@ -798,6 +798,23 @@ async def revise_soaw(
     return await _respond(db, new_revision, user)
 
 
+@router.post("/{soaw_id}/duplicate", status_code=201)
+async def duplicate_soaw(
+    soaw_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Duplicate a SoAW, whatever its status, as a new independent draft:
+    revision 1 with no parent, the same initiative, sections and document
+    information, no version history, signatories or review outcome."""
+    await PermissionService.require_permission(db, user, "soaw.manage")
+    s = await _get_soaw(db, soaw_id)
+    dup = await soaw_service.duplicate_soaw(db, s, created_by=user.id)
+    await db.commit()
+    await db.refresh(dup)
+    return await _respond(db, dup, user)
+
+
 # ---------------------------------------------------------------------------
 # Revision history
 # ---------------------------------------------------------------------------
