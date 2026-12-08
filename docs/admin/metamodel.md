@@ -283,7 +283,7 @@ Built-in values (Owner, User, Stakeholder, the flow-direction values, …) are *
 
 ## ArchiMate® mapping
 
-Turbo EA can draw diagrams in [ArchiMate notation](../guide/diagrams.md#archimate-notation). What decides how a card or a relation is drawn there is the **mapping** you keep in the metamodel: each card type (and, if you want, each subtype) names the ArchiMate 4 element it is drawn as, and each relation type names the ArchiMate relationship it is drawn as. The built-in types come mapped; every value can be changed or cleared, and custom types can be mapped the same way. A type you leave unmapped keeps Turbo EA's standard shape or arrow on an ArchiMate diagram.
+Turbo EA can draw diagrams in [ArchiMate notation](../guide/diagrams.md#archimate-notation), and the dependency view can be shown in [ArchiMate notation](../guide/reports.md#archimate-notation) on screen. What decides how a card or a relation is drawn there is the **mapping** you keep in the metamodel: each card type (and, if you want, each subtype) names the ArchiMate 4 element it is drawn as, and each relation type names the ArchiMate relationship it is drawn as. The built-in types come mapped; every value can be changed or cleared, and custom types can be mapped the same way. A type you leave unmapped keeps Turbo EA's standard shape or arrow on an ArchiMate diagram.
 
 ### Card types and subtypes
 
