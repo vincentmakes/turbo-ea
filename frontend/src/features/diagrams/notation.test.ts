@@ -48,6 +48,9 @@ describe("withNotationLib / stripNotationLib", () => {
     expect(withNotationLib("general;uml", "standard")).toBe("general;uml");
     expect(withNotationLib("general;uml", "archimate")).toBe("general;uml;archimate4");
     expect(withNotationLib("general;archimate4;uml", "archimate")).toBe("general;archimate4;uml");
+    // A user with no libraries (or a stray separator) gets no empty library id.
+    expect(withNotationLib("", "archimate")).toBe("archimate4");
+    expect(withNotationLib("general;;uml;", "archimate")).toBe("general;uml;archimate4");
   });
 
   it("takes back out only the library the notation added", () => {

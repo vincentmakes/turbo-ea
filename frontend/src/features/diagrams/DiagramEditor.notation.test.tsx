@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import type { CardType } from "@/types";
 
 vi.mock("@/api/client", async (importOriginal) => ({
@@ -73,7 +73,13 @@ vi.mock("@/components/CardDetailSidePanel", () => stub("side"));
 vi.mock("./ColorBySelector", () => stub("color-by"));
 vi.mock("@/components/cardDisplay/ShowOnCardSelector", () => stub("show-on-card"));
 vi.mock("./RelationPickerDialog", () => stub("rel-picker"));
-vi.mock("./DiagramSyncPanel", () => stub("sync"));
+vi.mock("./DiagramSyncPanel", () => ({
+  default: ({ onSyncFS }: { onSyncFS: (cellId: string) => void }) => (
+    <div data-testid="sync">
+      <button onClick={() => onSyncFS("p-cell")}>sync-fs</button>
+    </div>
+  ),
+}));
 vi.mock("./InsertCardsDialog", () => ({
   default: ({ onInsert }: { onInsert: (cards: unknown[], types: Map<string, CardType>) => void }) => (
     <button
@@ -104,13 +110,25 @@ vi.mock("./CreateOnDiagramDialog", () => ({
 vi.mock("./ExpandMenu", () => ({
   default: ({ target, onPick }: { target: unknown; onPick: (p: unknown, t: unknown) => void }) =>
     target ? (
-      <button
-        onClick={() =>
-          onPick({ mode: "show", entries: [{ relation_type_key: "rel", direction: "outgoing" }] }, target)
-        }
-      >
-        pick-show
-      </button>
+      <>
+        <button
+          onClick={() =>
+            onPick({ mode: "show", entries: [{ relation_type_key: "rel", direction: "outgoing" }] }, target)
+          }
+        >
+          pick-show
+        </button>
+        <button
+          onClick={() =>
+            onPick(
+              { mode: "drill_down", children: [{ id: "itc-7", name: "Child", type: "ITComponent" }] },
+              target,
+            )
+          }
+        >
+          pick-drill
+        </button>
+      </>
     ) : null,
 }));
 
@@ -603,5 +621,315 @@ describe("DiagramEditor libraries", () => {
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith("/users/me/ui-preferences", { diagram_libraries: ["general", "uml", "c4"] }),
     );
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  Guards, requests and dialogs of the notation action                */
+/* ------------------------------------------------------------------ */
+
+describe("DiagramEditor notation action — guards, requests and dialogs", () => {
+  // Only the notation action reads relations: the view's card lookups do not.
+  const relationRequests = () =>
+    vi.mocked(api.get).mock.calls.map((c) => String(c[0])).filter((p) => p.startsWith("/relations?card_ids="));
+  const requestedIds = () =>
+    relationRequests().flatMap((p) => decodeURIComponent(p.slice("/relations?card_ids=".length)).split(","));
+
+  function deferredCards() {
+    let resolve!: (v: unknown) => void;
+    const promise = new Promise((res) => {
+      resolve = res;
+    });
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "Landscape", type: "free", data: stored };
+      if (path.startsWith("/cards?ids=")) return promise;
+      return [];
+    });
+    return () => act(async () => resolve({ items: [] }));
+  }
+
+  async function chooseApply(entry: string, button = "Apply") {
+    fireEvent.click(within(await openMoreMenu()).getByText(entry));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: button }));
+  }
+
+  it("titles the ArchiMate confirm as an apply, and explains the standard one", async () => {
+    const view = renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Apply ArchiMate notation"));
+    expect(await screen.findByRole("heading", { name: "Apply ArchiMate notation?" })).toBeInTheDocument();
+    view.unmount();
+
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Apply standard notation"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("are redrawn as standard cards, in their card-type colour and icon");
+    expect(dialog).not.toHaveTextContent("current ArchiMate® mapping");
+  });
+
+  it("closes the confirm on Escape and changes nothing", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Apply ArchiMate notation"));
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(shapes.applyDiagramNotation).not.toHaveBeenCalled();
+  });
+
+  it("applies once when Apply is clicked twice before the dialog has gone", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Apply ArchiMate notation"));
+    const apply = within(await screen.findByRole("dialog")).getByRole("button", { name: "Apply" });
+    fireEvent.click(apply);
+    fireEvent.click(apply);
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText("ArchiMate notation applied. Cards redrawn: 2 · Lines redrawn: 0."),
+    ).toBeInTheDocument();
+    expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(shapes.applyDiagramNotation).mock.calls[0][1]).toBe("archimate");
+  });
+
+  it("explains neither the icons nor the labels entry in standard notation", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    const menu = await openMoreMenu();
+    expect(within(menu).getByText("Apply card-type icons").closest("li")).toHaveTextContent(
+      /^emoji_symbolsApply card-type icons$/,
+    );
+    expect(within(menu).getByText("Hide relation labels").closest("li")).not.toHaveTextContent(
+      "In ArchiMate notation",
+    );
+  });
+
+  it("asks the inventory for nothing when the metamodel is gone at confirm", async () => {
+    stored = { xml: "", notation: "archimate" };
+    const view = renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText("Update ArchiMate shapes and lines"));
+    const dialog = await screen.findByRole("dialog");
+    MM.noTypes = true;
+    view.rerender(editorTreeForRerender());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Update" }));
+    expect(
+      await screen.findByText("The card and relation types are not loaded. Nothing was changed."),
+    ).toBeInTheDocument();
+    expect(relationRequests()).toEqual([]);
+  });
+
+  it("refuses when the metamodel goes away while the cards are being read", async () => {
+    const resolve = deferredCards();
+    const view = renderEditor();
+    await screen.findByText("Landscape");
+    await chooseApply("Apply ArchiMate notation");
+    await waitFor(() => expect(relationRequests()).toHaveLength(1));
+    MM.noTypes = true;
+    view.rerender(editorTreeForRerender());
+    await resolve();
+    expect(
+      await screen.findByText("The card and relation types are not loaded. Nothing was changed."),
+    ).toBeInTheDocument();
+    expect(shapes.applyDiagramNotation).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing when the editor is closed while the cards are being read", async () => {
+    const resolve = deferredCards();
+    const view = renderEditor();
+    await screen.findByText("Landscape");
+    await chooseApply("Apply ArchiMate notation");
+    await waitFor(() => expect(relationRequests()).toHaveLength(1));
+    view.unmount();
+    await resolve();
+    expect(shapes.applyDiagramNotation).not.toHaveBeenCalled();
+  });
+
+  it("reads the cards on the canvas and at both ends of every synced line", async () => {
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([
+      { edgeCellId: "e1", relationId: "r1", relationType: "relAppToITC", edgeLabel: "", sourceCardId: "app-1", targetCardId: "x-9", sourceName: "CRM", targetName: "X" },
+    ] as never);
+    renderEditor();
+    await screen.findByText("Landscape");
+    await chooseApply("Apply ArchiMate notation");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(new Set(requestedIds())).toEqual(new Set(["itc-1", "app-1", "x-9"]));
+  });
+
+  it("going back to standard with no relation lines reads nothing from the inventory", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    await chooseApply("Apply standard notation");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(relationRequests()).toEqual([]);
+    expect(
+      await screen.findByText("Standard notation applied. Cards redrawn: 2 · Lines redrawn: 0."),
+    ).toBeInTheDocument();
+  });
+
+  it("marks the diagram modified in DrawIO and re-applies the view after a change", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    const postMessage = vi.fn();
+    Object.defineProperty(document.querySelector("iframe")!, "contentWindow", {
+      value: { postMessage },
+      configurable: true,
+    });
+    const viewsBefore = vi.mocked(shapes.applyViewToGraph).mock.calls.length;
+    await chooseApply("Apply ArchiMate notation");
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+    expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ action: "status", modified: true }), "*");
+    await waitFor(() =>
+      expect(vi.mocked(shapes.applyViewToGraph).mock.calls.length).toBeGreaterThan(viewsBefore),
+    );
+  });
+});
+
+describe("DiagramEditor builds cards in the diagram's notation on every path", () => {
+  it("syncs a pending card as its type's element, read from the cell, with the subtype the server gave it", async () => {
+    stored = { xml: "", notation: "archimate" };
+    const pending = (type: string) => ({
+      ...SCAN,
+      pendingCards: [{ cellId: "p-cell", tempId: "pending-1", type, name: "New", description: "" }],
+    });
+    vi.mocked(shapes.scanDiagramItems).mockReturnValue(pending("Application") as never);
+    vi.mocked(api.post).mockResolvedValue({ id: "itc-9", subtype: "saas" });
+    vi.mocked(shapes.insertPendingCard).mockReturnValue("new-cell");
+    renderEditor();
+    await screen.findByText("Landscape");
+    // A canvas refresh puts the pending card in the panel (as an Application).
+    fireEvent.click(screen.getByText("create-app"));
+    // The cell has since become an IT Component: the cell is the authority.
+    vi.mocked(shapes.scanDiagramItems).mockReturnValue(pending("ITComponent") as never);
+    fireEvent.click(screen.getByText("sync-fs"));
+    await waitFor(() => expect(shapes.markCellSynced).toHaveBeenCalledTimes(1));
+    const call = vi.mocked(shapes.markCellSynced).mock.calls[0];
+    expect(call.slice(1, 3)).toEqual(["p-cell", "itc-9"]);
+    expect(call[4]).toEqual(archimateCellLook("technology-service"));
+  });
+
+  it("falls back to the panel's own type when the cell is gone", async () => {
+    stored = { xml: "", notation: "archimate" };
+    vi.mocked(shapes.scanDiagramItems).mockReturnValue({
+      ...SCAN,
+      pendingCards: [{ cellId: "p-cell", tempId: "pending-1", type: "ITComponent", name: "New", description: "" }],
+    } as never);
+    vi.mocked(api.post).mockResolvedValue({ id: "itc-9", subtype: null });
+    vi.mocked(shapes.insertPendingCard).mockReturnValue("new-cell");
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(screen.getByText("create-app"));
+    vi.mocked(shapes.scanDiagramItems).mockReturnValue(SCAN as never);
+    fireEvent.click(screen.getByText("sync-fs"));
+    await waitFor(() => expect(shapes.markCellSynced).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(shapes.markCellSynced).mock.calls[0][4]).toEqual(archimateCellLook("node"));
+  });
+
+  it("relinks the cell DrawIO asked about, drawn as the picked card's element", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    post({ event: "relinkCell", cellId: "c9" });
+    fireEvent.click(screen.getByText("insert-cards"));
+    expect(shapes.relinkCell).toHaveBeenCalledTimes(1);
+    const [, cellId, opts] = vi.mocked(shapes.relinkCell).mock.calls[0];
+    expect(cellId).toBe("c9");
+    expect(opts).toMatchObject({ cardId: "itc-1", archimate: archimateCellLook("technology-service") });
+    expect(shapes.buildCardCellData).not.toHaveBeenCalled();
+  });
+
+  it("converts the shape DrawIO asked about into a pending card drawn as its element", async () => {
+    stored = { xml: "", notation: "archimate" };
+    renderEditor();
+    await screen.findByText("Landscape");
+    post({ event: "convertCell", cellId: "s9" });
+    fireEvent.click(screen.getByText("create-app"));
+    expect(shapes.convertShapeToPendingCard).toHaveBeenCalledTimes(1);
+    const [, cellId, opts] = vi.mocked(shapes.convertShapeToPendingCard).mock.calls[0];
+    expect(cellId).toBe("s9");
+    expect(opts.archimate).toEqual(archimateCellLook("application-component"));
+    expect(shapes.insertPendingCard).not.toHaveBeenCalled();
+  });
+
+  it("gives a drill-down container and a containerised card their card type's colour", async () => {
+    stored = { xml: "", notation: "archimate" };
+    vi.mocked(shapes.drillDownInto).mockReturnValue([]);
+    vi.mocked(shapes.convertShapeToContainer).mockReturnValue(true);
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(screen.getByText("insert-cards"));
+    const chevron = vi.mocked(shapes.addChevronOverlay).mock.calls[0][2];
+    act(() => chevron({ x: 0, y: 0 }));
+    fireEvent.click(await screen.findByText("pick-drill"));
+    await waitFor(() => expect(shapes.drillDownInto).toHaveBeenCalledTimes(1));
+    const drillColour = vi.mocked(shapes.drillDownInto).mock.calls[0][3]!;
+    expect(drillColour("ITComponent")).toBe("#d29270");
+
+    post({ event: "containerizeCell", cellId: "c1" });
+    expect(shapes.convertShapeToContainer).toHaveBeenCalledTimes(1);
+    const containerColour = vi.mocked(shapes.convertShapeToContainer).mock.calls[0][3]!;
+    expect(containerColour("Application")).toBe("#0f7eb5");
+  });
+});
+
+describe("DiagramEditor local draft — when it is offered", () => {
+  const KEY = "turbo-ea-diagram-draft-d1";
+  afterEach(() => localStorage.removeItem(KEY));
+  const setDraft = (draft: Record<string, unknown>) =>
+    localStorage.setItem(KEY, JSON.stringify({ savedAt: "2026-11-30T10:00:00Z", ...draft }));
+
+  it("drops a draft with no XML, even when its notation differs", async () => {
+    setDraft({ xml: "", notation: "archimate" });
+    renderEditor();
+    await screen.findByText("Landscape");
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("drops a draft identical to the saved diagram, notation included", async () => {
+    stored = { xml: "<same/>" };
+    setDraft({ xml: "<same/>", notation: "standard" });
+    renderEditor();
+    await screen.findByText("Landscape");
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("offers a draft for a diagram that has no saved data at all", async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) =>
+      path === "/diagrams/d1" ? { id: "d1", name: "Landscape", type: "free" } : [],
+    );
+    setDraft({ xml: "<draft/>" });
+    renderEditor();
+    expect(await screen.findByRole("button", { name: "Restore" })).toBeInTheDocument();
+  });
+});
+
+describe("DiagramEditor follows the route to another diagram", () => {
+  it("loads the diagram the route names when it changes", async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "Landscape", type: "free", data: { xml: "" } };
+      if (path === "/diagrams/d2") return { id: "d2", name: "Second", type: "free", data: { xml: "", notation: "archimate" } };
+      return [];
+    });
+    function GoTo() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate("/diagrams/d2/edit")}>go-d2</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
+        <AuthProvider user={admin} refreshUser={async () => {}}>
+          <GoTo />
+          <Routes>
+            <Route path="/diagrams/:id/edit" element={<DiagramEditor />} />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByText("Landscape");
+    fireEvent.click(screen.getByText("go-d2"));
+    expect(await screen.findByText("Second")).toBeInTheDocument();
   });
 });

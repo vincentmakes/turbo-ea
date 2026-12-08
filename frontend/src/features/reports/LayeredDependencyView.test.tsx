@@ -146,6 +146,7 @@ const T = {
   createDiagram: "Create diagram",
   standardNotation: "Standard notation",
   archimateNotation: "ArchiMate notation",
+  hint: "Creates an editable diagram in the Diagram module. Each shape stays linked to its inventory card.",
   hintArchimate:
     "Creates an editable diagram in ArchiMate notation in the Diagram module. Each shape stays linked to its inventory card; cards and relations with no ArchiMate mapping keep the standard look.",
   diagramName: "Diagram name",
@@ -423,6 +424,23 @@ describe("LayeredDependencyView create diagram", () => {
     expect(nameField()).toBeInTheDocument();
     expect(nameField().value).toBe("NexaCore ERP dependencies");
     expect(location()).toBe("/reports/dependencies");
+  });
+
+  it("closes the menu on a choice and explains the standard diagram it will make", async () => {
+    renderView({ canCreateDiagram: true });
+    openCreate();
+    expect(screen.getByText(T.hint)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("menu", { hidden: true })).toBeNull());
+  });
+
+  it("asks for confirmation when the view was aggregated after it was opened", () => {
+    renderView({ canCreateDiagram: true });
+    act(() => {
+      setLdvSettings({ aggregateBy: "type" });
+    });
+    openCreate();
+    expect(screen.getByText(T.aggregatedTitle)).toBeInTheDocument();
+    expect(screen.queryByLabelText(T.diagramName)).toBeNull();
   });
 
   it("asks for confirmation first when the view is aggregated", () => {

@@ -753,3 +753,30 @@ describe("ProcessNavigator link colours", () => {
     );
   });
 });
+
+describe("ProcessNavigator drawer lists without the metamodel's colours", () => {
+  it("lists a portal process's applications and data objects in the default colours", async () => {
+    const user = userEvent.setup();
+    // A portal source carries no typeColors.
+    renderBody(
+      bodySource({
+        loadMap: async () =>
+          mapPayload({
+            items: [
+              proc("p", "Portal Process", {
+                app_count: 1,
+                apps: [{ id: "app-1", name: "SAP" }],
+                data_objects: [{ id: "do-1", name: "Customer" }],
+              }),
+            ] as NavigatorMapPayload["items"],
+          }),
+      }),
+    );
+    await user.click(await screen.findByText("Portal Process"));
+    const d = await drawer();
+    await user.click(d.getByRole("tab", { name: /Apps/ }));
+    expect(await d.findByText("SAP")).toBeInTheDocument();
+    await user.click(d.getByRole("tab", { name: /Data/ }));
+    expect(await d.findByText("Customer")).toBeInTheDocument();
+  });
+});
