@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.235.0] - 2026-12-08
+
+### Added
+- The dependency view can be shown in ArchiMate® notation from View options: cards and relations whose types have an ArchiMate mapping are drawn as ArchiMate elements and relationships, and everything else stays as it is.
+
 ## [2.234.0] - 2026-12-08
 
 ### Added
