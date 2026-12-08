@@ -768,6 +768,100 @@ describe("LayeredDependencyView view options", () => {
   });
 });
 
+describe("LayeredDependencyView ArchiMate notation", () => {
+  // Application is a component and its "microservice" subtype a service,
+  // Business Capability a capability; IT Component is unmapped.
+  const MAPPED_TYPES = CARD_TYPES.map((tp) =>
+    tp.key === "Application"
+      ? {
+          ...tp,
+          archimate_element: "application-component",
+          subtypes: (tp.subtypes ?? []).map((st) =>
+            st.key === "microservice" ? { ...st, archimate_element: "application-service" } : st,
+          ),
+        }
+      : tp.key === "BusinessCapability"
+        ? { ...tp, archimate_element: "capability" }
+        : tp,
+  );
+  // Both an ArchiMate card and an unmapped one carry a logo.
+  const LOGO_NODES: GNode[] = [
+    { ...APP, logo_updated_at: "2024-01-01T00:00:00Z" },
+    { ...ITC, logo_updated_at: "2024-01-01T00:00:00Z" },
+    BC,
+  ];
+  type Live = { nodes: Node[]; props?: ComponentProps<typeof rf.ReactFlow> };
+  const live = () => (rf as unknown as { __live: Live }).__live;
+  const dataOf = (id: string) => live().nodes.find((n) => n.id === id)!.data;
+  const positionOf = (id: string) => live().nodes.find((n) => n.id === id)!.position;
+  const stencilOf = (id: string) =>
+    document.querySelector(`[data-id="${id}"] svg[data-archimate-element]`);
+  const notationButton = (name: string) => screen.getByRole("button", { name });
+
+  beforeEach(() => {
+    withMetamodel(MAPPED_TYPES, RELATION_TYPES);
+  });
+
+  it("draws every card as before while the notation is standard", () => {
+    renderView({ types: MAPPED_TYPES, nodes: LOGO_NODES });
+    for (const id of ["app-1", "itc-1", "bc-1"]) {
+      expect(dataOf(id).archimateElement).toBeNull();
+      expect(stencilOf(id)).toBeNull();
+    }
+    expect(dataOf("app-1").logoUrl).toBeTruthy();
+  });
+
+  it("switches live cards to their elements and back, keeping where they were dragged", async () => {
+    renderView({ types: MAPPED_TYPES, nodes: LOGO_NODES });
+    // A card the reader moved: a relayout would put it back.
+    const moved = { x: positionOf("itc-1").x + 37, y: positionOf("itc-1").y + 11 };
+    act(() => {
+      live().props!.onNodesChange!([{ id: "itc-1", type: "position", position: moved }]);
+    });
+    const before = Object.fromEntries(
+      ["app-1", "itc-1", "bc-1"].map((id) => [id, positionOf(id)]),
+    );
+    expect(before["itc-1"]).toEqual(moved);
+
+    fireEvent.click(screen.getByRole("button", { name: T.viewOptions }));
+    expect(notationButton(T.standardNotation)).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(notationButton(T.archimateNotation));
+    expect(getLdvSettings().notation).toBe("archimate");
+    expect(notationButton(T.archimateNotation)).toHaveAttribute("aria-pressed", "true");
+
+    // The subtype's own element wins over the type's.
+    await waitFor(() => expect(dataOf("app-1").archimateElement).toBe("application-service"));
+    expect(dataOf("bc-1").archimateElement).toBe("capability");
+    expect(dataOf("itc-1").archimateElement).toBeNull();
+    expect(stencilOf("app-1")?.getAttribute("data-archimate-element")).toBe(
+      "application-service",
+    );
+    expect(stencilOf("itc-1")).toBeNull();
+    // A stencil carries no logo; the unmapped card keeps its own.
+    expect(dataOf("app-1").logoUrl).toBeNull();
+    expect(dataOf("itc-1").logoUrl).toBeTruthy();
+    expect(document.querySelector('[data-id="itc-1"] img')).not.toBeNull();
+    expect(document.querySelector('[data-id="app-1"] img')).toBeNull();
+    for (const id of ["app-1", "itc-1", "bc-1"]) expect(positionOf(id)).toEqual(before[id]);
+
+    fireEvent.click(notationButton(T.standardNotation));
+    expect(getLdvSettings().notation).toBe("standard");
+    await waitFor(() => expect(dataOf("app-1").archimateElement).toBeNull());
+    expect(dataOf("bc-1").archimateElement).toBeNull();
+    expect(stencilOf("app-1")).toBeNull();
+    expect(dataOf("app-1").logoUrl).toBeTruthy();
+    for (const id of ["app-1", "itc-1", "bc-1"]) expect(positionOf(id)).toEqual(before[id]);
+  });
+
+  it("opens in ArchiMate when the reader left it there", () => {
+    setLdvSettings({ notation: "archimate" });
+    renderView({ types: MAPPED_TYPES });
+    expect(dataOf("bc-1").archimateElement).toBe("capability");
+    expect(dataOf("itc-1").archimateElement).toBeNull();
+    expect(stencilOf("bc-1")).not.toBeNull();
+  });
+});
+
 describe("LayeredDependencyView canvas colours", () => {
   const DIVIDER = createTheme().palette.divider;
 

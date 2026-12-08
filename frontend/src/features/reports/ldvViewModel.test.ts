@@ -6,8 +6,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ARCHIMATE_SOLID_DASH,
+  ARCHIMATE_STATE_DASH,
   CLICK_SLOP,
   DOT_BOX,
+  LOGO_INSET,
+  LOGO_SIZE,
+  TEXT_TOP_WITH_LOGO,
+  archimateOutline,
+  archimateOutlineFill,
+  archimatePaint,
+  crispOffset,
+  ldvCardLook,
   DOT_INSET,
   FALLBACK_TYPE_COLOR,
   PHASE_DOT,
@@ -690,5 +700,212 @@ describe("hover", () => {
   it("keeps the order when nothing is hovered", () => {
     const edges = [edge("e1", true), edge("e2")];
     expect(paintOrder(edges, null, null)).toBe(edges);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  ArchiMate notation                                                 */
+/* ------------------------------------------------------------------ */
+
+describe("card text band", () => {
+  it("hangs the text 23px down: a 22px logo tucked 4px in, less 3px of leading", () => {
+    expect(LOGO_SIZE).toBe(22);
+    expect(LOGO_INSET).toBe(4);
+    expect(TEXT_TOP_WITH_LOGO).toBe(23);
+  });
+});
+
+describe("archimateOutline", () => {
+  it("draws a card with no state as the stencil does: 1px ink, the stencil's own dash", () => {
+    expect(archimateOutline(null, true, false)).toEqual({
+      stroke: "#000000",
+      strokeWidth: 1,
+      dash: null,
+    });
+    // Present or not makes no difference without a change colour.
+    expect(archimateOutline(null, false, false)).toEqual({
+      stroke: "#000000",
+      strokeWidth: 1,
+      dash: null,
+    });
+  });
+
+  it("draws an arriving card solid in its change colour at 2px", () => {
+    expect(archimateOutline("#7c4dff", true, false)).toEqual({
+      stroke: "#7c4dff",
+      strokeWidth: 2,
+      dash: "none",
+    });
+  });
+
+  it("draws a planned or retired card (not present) in the long state dash", () => {
+    expect(archimateOutline("#7c4dff", false, false)).toEqual({
+      stroke: "#7c4dff",
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+    expect(archimateOutline("#f44336", false, false)).toEqual({
+      stroke: "#f44336",
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+  });
+
+  it("draws a proposed card in ink with the state dash, unless a change colour wins", () => {
+    expect(archimateOutline(null, true, true)).toEqual({
+      stroke: "#000000",
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+    expect(archimateOutline("#7c4dff", true, true)).toEqual({
+      stroke: "#7c4dff",
+      strokeWidth: 2,
+      dash: "none",
+    });
+  });
+
+  it("uses a state dash nobody can confuse with Grouping's own 3 3", () => {
+    expect(ARCHIMATE_STATE_DASH).toBe("8 4");
+    expect(ARCHIMATE_SOLID_DASH).toBe("none");
+  });
+});
+
+describe("archimatePaint", () => {
+  it("paints each role from the tokens", () => {
+    expect(archimatePaint("layer", "application-component")).toBe("#B0D0D9");
+    expect(archimatePaint("layer", "business-actor")).toBe("#EDD779");
+    expect(archimatePaint("layer", "capability")).toBe("#EFBD5D");
+    expect(archimatePaint("ink", "application-component")).toBe("#000000");
+    expect(archimatePaint("none", "application-component")).toBe("none");
+  });
+
+  it("reads the layer role as paper on an element drawn without a fill", () => {
+    expect(archimatePaint("layer", "grouping")).toBe("#ffffff");
+    expect(archimatePaint("ink", "grouping")).toBe("#000000");
+    expect(archimatePaint("none", "grouping")).toBe("none");
+  });
+
+  it("backs a no-fill element's outline with opaque paper, every other one with its role", () => {
+    expect(archimateOutlineFill("none", "grouping")).toBe("#ffffff");
+    expect(archimateOutlineFill("layer", "grouping")).toBe("#ffffff");
+    expect(archimateOutlineFill("layer", "node")).toBe("#BCD9AE");
+    expect(archimateOutlineFill("none", "node")).toBe("none");
+  });
+});
+
+describe("crispOffset", () => {
+  it("moves odd widths half a pixel and leaves even ones on the grid", () => {
+    expect(crispOffset(1)).toBe(0.5);
+    expect(crispOffset(3)).toBe(0.5);
+    expect(crispOffset(2)).toBe(0);
+    expect(crispOffset(0)).toBe(0);
+    expect(crispOffset(1.2)).toBe(0.5);
+    expect(crispOffset(1.6)).toBe(0);
+  });
+});
+
+describe("ldvCardLook", () => {
+  const base = {
+    archimateElement: null,
+    color: "#0f7eb5",
+    accent: "#123456",
+    isDark: false,
+    changeColor: null,
+    present: true,
+    proposed: false,
+    hasLogo: false,
+    hasDot: true,
+  };
+
+  it("draws a plain house card exactly as before", () => {
+    expect(ldvCardLook(base)).toEqual({
+      stencil: null,
+      border: "1.5px solid #123456",
+      background: "background.paper",
+      backgroundImage: "linear-gradient(rgba(15, 126, 181, 0.12), rgba(15, 126, 181, 0.12))",
+      justifyContent: "center",
+      textTop: 0,
+      nameColor: undefined,
+      typeCaptionColor: "#123456",
+      lineLabelColor: "#123456",
+      lineValueColor: "text.secondary",
+      markColor: "#123456",
+      handleColor: "#0f7eb5",
+      dot: { top: 6, right: 6 },
+      dotRing: "light",
+      showLogo: false,
+      typeIcon: { left: 6 },
+    });
+  });
+
+  it("hangs a house card's text below its logo and moves the type icon beside the dot", () => {
+    const look = ldvCardLook({ ...base, hasLogo: true });
+    expect(look.justifyContent).toBe("flex-start");
+    expect(look.textTop).toBe(23);
+    expect(look.showLogo).toBe(true);
+    expect(look.typeIcon).toEqual({ right: 21 });
+    expect(ldvCardLook({ ...base, hasLogo: true, hasDot: false }).typeIcon).toEqual({ right: 6 });
+  });
+
+  it("keeps the house card's dark-theme tint, ring and the state border", () => {
+    const look = ldvCardLook({
+      ...base,
+      isDark: true,
+      changeColor: "#f44336",
+      present: false,
+    });
+    expect(look.border).toBe("2px dashed #f44336");
+    expect(look.backgroundImage).toBe(
+      "linear-gradient(rgba(15, 126, 181, 0.22), rgba(15, 126, 181, 0.22))",
+    );
+    expect(look.dotRing).toBe("dark");
+    expect(ldvCardLook({ ...base, proposed: true }).backgroundImage).toBe(
+      "linear-gradient(rgba(15, 126, 181, 0.06), rgba(15, 126, 181, 0.06))",
+    );
+  });
+
+  it("draws a mapped card as its stencil, the same in both themes", () => {
+    const expected = {
+      stencil: {
+        element: "application-component",
+        outline: { stroke: "#000000", strokeWidth: 1, dash: null },
+      },
+      border: "none",
+      background: "transparent",
+      backgroundImage: "none",
+      justifyContent: "flex-start",
+      textTop: 23,
+      nameColor: "#333333",
+      typeCaptionColor: "#333333",
+      lineLabelColor: "#333333",
+      lineValueColor: "#333333",
+      markColor: "#000000",
+      handleColor: "#000000",
+      dot: { top: 6, left: 6 },
+      dotRing: "light",
+      showLogo: false,
+      typeIcon: null,
+    };
+    const stencil = { ...base, archimateElement: "application-component" as const };
+    expect(ldvCardLook(stencil)).toEqual(expected);
+    expect(ldvCardLook({ ...stencil, isDark: true })).toEqual(expected);
+    // A logo the card has is still not drawn on a stencil.
+    expect(ldvCardLook({ ...stencil, hasLogo: true })).toEqual(expected);
+  });
+
+  it("recolours a stencil's outline, chevrons and handle dots with the card's state", () => {
+    const look = ldvCardLook({
+      ...base,
+      archimateElement: "grouping",
+      changeColor: "#7c4dff",
+      present: false,
+    });
+    expect(look.stencil).toEqual({
+      element: "grouping",
+      outline: { stroke: "#7c4dff", strokeWidth: 2, dash: "8 4" },
+    });
+    expect(look.border).toBe("none");
+    expect(look.markColor).toBe("#7c4dff");
+    expect(look.handleColor).toBe("#7c4dff");
   });
 });

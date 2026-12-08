@@ -53,6 +53,7 @@ import LdvAggregateSelect from "./LdvAggregateSelect";
 import LdvCluster from "./LdvCluster";
 import LdvGroup from "./LdvGroup";
 import LdvLineStyleSelect from "./LdvLineStyleSelect";
+import LdvNotationSelect from "./LdvNotationSelect";
 import {
   ReactFlow,
   Background,
@@ -83,6 +84,7 @@ import type { CardType, DiagramNotation } from "@/types";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { buildLdvDiagramXml } from "@/features/diagrams/drawio-shapes";
 import { collectDiagramInputs, withArchimateInputs } from "./ldvDiagramExport";
+import { cardArchimateElement } from "@/features/diagrams/notation";
 import LdvExportAggregatedDialog from "./LdvExportAggregatedDialog";
 import { withRelationStates } from "./ldvLayoutShared";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -132,15 +134,12 @@ import { isPresentAtDate } from "./timelineRange";
 import type { TimelineChange } from "./timelineRange";
 import { STATUS_COLORS, TIMELINE_COLORS } from "@/theme/tokens";
 import {
-  cardBorder,
   cardClickAction,
-  cardTint as tintOf,
   changeAccent,
   changeBadge,
   countByType,
   countByRelationType,
   relationFallbackLabels,
-  DOT_INSET,
   edgeColors,
   edgeIsActive,
   edgeLabelHeight,
@@ -150,6 +149,9 @@ import {
   handleOffset,
   handleStyle,
   hidesCardsOnView,
+  ldvCardLook,
+  LOGO_INSET,
+  LOGO_SIZE,
   movedBeyondClick,
   cardLineBudget,
   nameLineClamp,
@@ -159,9 +161,9 @@ import {
   placeEdgeLabel,
   safeTypeColor,
   touchesHovered,
-  typeIconPlacement,
   type InteractionMode,
 } from "./ldvViewModel";
+import ArchimateNodeShape from "./ArchimateNodeShape";
 
 /* Obstacle boxes (cards + group-label strips) that edge labels must avoid.
    Computed once per render in the parent (`computeObstacles`, ldvObstacles.ts)
@@ -176,37 +178,8 @@ const LdvObstaclesContext = createContext<ObstacleBounds[]>([]);
 
 const LP_CIRCUMFERENCE = 2 * Math.PI * 15; // ~94.25
 
-// The logo tile in the card's top-left corner, and how far into that corner it
-// tucks. Small and close in: the mark is an aid to recognition, not the card's
-// subject — every pixel it takes is a pixel of name, since the text starts
-// under it (see TEXT_TOP_WITH_LOGO).
-const LOGO_SIZE = 22;
-const LOGO_INSET = 4;
-
-/**
- * Where the card's text starts when a logo is present: clear of the top band
- * the logo, the type icon and the lifecycle dot occupy.
- *
- * The alternative was the diagram's grammar — symmetric side gutters and a
- * wrapping label, keeping the name centred beside the mark. Measured on the
- * real card it makes long names WORSE: the gutters leave ~124px, which breaks
- * "Salesforce Customer Community" as "Salesforce / Customer…" — fewer
- * characters than the single cut line it replaced. A 200px card is too narrow
- * for a 14px name to share a line with anything. So the text takes the whole
- * width and starts under the band instead, which is what actually shows a long
- * name whole.
- *
- * A few pixels ABOVE the logo's bottom edge, not level with it: a line box is
- * taller than its glyphs, so half the difference sits above them as leading.
- * Offsetting by the box would push the letters visibly below the mark, where a
- * card with no logo has its name starting level with the bottom of the type
- * icon. This is the same relationship, measured in glyphs.
- *
- * 3 is the measured limit, not a guess: at 5 a full-width first line's
- * ascenders poked into the tile's bottom-left corner. The room comes out of
- * the logo instead — it is the mark that should shrink, not the name.
- */
-const TEXT_TOP_WITH_LOGO = LOGO_INSET + LOGO_SIZE - 3;
+// The logo tile's size and inset, and the band the text hangs below
+// (`TEXT_TOP_WITH_LOGO`), live in ldvViewModel.ts beside `ldvCardLook`.
 
 const HANDLE_POSITIONS = {
   top: Position.Top,
@@ -237,13 +210,6 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
   // card-type colors (BusinessCapability navy, DataObject purple, etc.)
   // readable against the dark-theme paper.
   const accent = readableTypeColor(color, isDark);
-
-  // The card's tint. In dark mode this used to BE the background — a 12% wash
-  // with nothing behind it, so the canvas grid and every edge crossing under a
-  // card showed straight through. The tint is now layered over an opaque
-  // `background.paper` (see `sx` below), which is what light mode already did
-  // by mixing toward white rather than going translucent.
-  const cardTint = tintOf(color, isDark, data.proposed === true);
 
   // The whole name. It used to be cut at 26 characters here, in JavaScript,
   // before CSS ever saw it \u2014 which is why a long name stayed truncated however
@@ -287,6 +253,28 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
   // The NEW badge owns the top-edge slot when both would render (TurboLens
   // proposed cards never carry changeState today, but precedence is explicit).
   const badge = changeBadge(changeState, present, data.proposed === true);
+
+  // Everything that differs between the house card and an ArchiMate stencil:
+  // border, tint, text colours, where the dot and the text go, whether the
+  // logo and type icon show (ldvViewModel.ts, where it is pinned per notation).
+  // The tint — in dark mode it used to BE the background, a 12% wash with
+  // nothing behind it, so the canvas grid and every edge crossing under a card
+  // showed straight through — is layered over an opaque `background.paper`,
+  // which is what light mode already did by mixing toward white.
+  const look = ldvCardLook({
+    archimateElement: (data.archimateElement as LdvNodeData["archimateElement"]) ?? null,
+    color,
+    accent,
+    isDark,
+    changeColor,
+    present,
+    proposed: data.proposed === true,
+    hasLogo: logoUrl !== null,
+    hasDot: dotColor !== null,
+  });
+  // A stencil card draws neither the logo nor the type icon, whatever the
+  // node data says.
+  const shownLogoUrl = look.showLogo ? logoUrl : null;
 
   const usedSet = useMemo(() => new Set(data.usedHandles ?? []), [data.usedHandles]);
 
@@ -397,13 +385,13 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         // An arriving card is here, so it keeps a solid border and wears the
         // future accent as its only cue — the quiet hint that it is new. Dashes
         // are reserved for cards that are NOT in this date's landscape.
-        border: cardBorder(changeColor, present, data.proposed === true, accent),
+        border: look.border,
         // Opaque base + the tint as a layer on top: a card is a solid object,
         // and anything showing through it reads as a rendering fault rather
         // than as depth. `background-image` composites over `background-color`,
         // so this needs no per-theme colour maths of its own.
-        bgcolor: "background.paper",
-        backgroundImage: `linear-gradient(${cardTint}, ${cardTint})`,
+        bgcolor: look.background,
+        backgroundImage: look.backgroundImage,
         // Ghost what isn't in this date's landscape: retired (already gone) and
         // planned (not here yet). The visual grammar: solid purple = here and
         // new, ghost-purple = coming later, ghost-red = gone.
@@ -413,7 +401,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         alignItems: "center",
         // Centred on a plain card, exactly as before logos existed. With a logo
         // the text hangs from the band instead, so it cannot drift up into it.
-        justifyContent: logoUrl ? "flex-start" : "center",
+        justifyContent: look.justifyContent,
         px: 1,
         // Cards are draggable: use the grab/grabbing cursor so it doesn't
         // flicker against React Flow's drag cursor (the previous "pointer" did).
@@ -425,6 +413,10 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         "&:hover": { boxShadow: 4 },
       }}
     >
+      {/* The card drawn as its ArchiMate element, behind everything else. */}
+      {look.stencil && (
+        <ArchimateNodeShape element={look.stencil.element} outline={look.stencil.outline} />
+      )}
       {/* The card's own logo, when it has one and the reader has logos on. It
           takes the top-left corner — where a card's mark belongs, and where the
           type icon sat before logos existed — and the NAME keeps out of its way
@@ -434,10 +426,10 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           Deliberately NOT tagged `ldv-type-icon`: that class is the export
           filter's drop list, and a real <img> is exactly what html-to-image
           CAN inline (it is same-origin), so a logo exports correctly. */}
-      {logoUrl && (
+      {shownLogoUrl && (
         <Box
           component="img"
-          src={logoUrl}
+          src={shownLogoUrl}
           alt=""
           aria-hidden
           onError={handleLogoError}
@@ -470,7 +462,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           Tagged `ldv-type-icon` so image export can drop it — it's a Material
           Symbols font ligature, which html-to-image can't rasterise (it would
           emit the raw icon name as text). */}
-      {data.typeIcon && (
+      {data.typeIcon && look.typeIcon && (
         <Box
           className="ldv-type-icon"
           sx={{
@@ -480,27 +472,27 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
             opacity: 0.9,
             pointerEvents: "none",
             top: 5,
-            ...typeIconPlacement(logoUrl !== null, dotColor !== null),
+            ...look.typeIcon,
           }}
         >
           <MaterialSymbol icon={data.typeIcon} size={16} color={accent} />
         </Box>
       )}
-      {/* Lifecycle status dot (top-right corner). Its size and inset are the
-          constants the type icon measures itself against, so moving one moves
-          the other. */}
+      {/* Lifecycle status dot: top-right on a house card, top-LEFT on an
+          ArchiMate card, whose top-right corner holds the element's glyph. Its
+          size and inset are the constants the type icon measures itself
+          against, so moving one moves the other. */}
       {dotColor && (
         <Box
           sx={{
             position: "absolute",
-            top: DOT_INSET,
-            right: DOT_INSET,
+            ...look.dot,
             width: 9,
             height: 9,
             borderRadius: "50%",
             bgcolor: dotColor,
             border: "1.5px solid",
-            borderColor: isDark
+            borderColor: look.dotRing === "dark"
               ? alpha(theme.palette.common.black, 0.4)
               : alpha(theme.palette.common.white, 0.85),
           }}
@@ -527,7 +519,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
             pointerEvents: "none",
           }}
         >
-          <LdvChevron dir="up" color={accent} />
+          <LdvChevron dir="up" color={look.markColor} />
         </Box>
       )}
       {hiddenChildren && (
@@ -545,7 +537,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
             pointerEvents: "none",
           }}
         >
-          <LdvChevron dir="down" color={accent} />
+          <LdvChevron dir="down" color={look.markColor} />
         </Box>
       )}
       {/* Proposed "NEW" badge */}
@@ -644,7 +636,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           type={spec.kind}
           position={HANDLE_POSITIONS[spec.side]}
           id={spec.id}
-          style={handleStyle(spec.id, usedSet, color, handleOffset(spec))}
+          style={handleStyle(spec.id, usedSet, look.handleColor, handleOffset(spec))}
         />
       ))}
       {/* The card's text, centred on the CARD and using its whole width — the
@@ -654,7 +646,9 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
       <Box
         sx={{
           width: "100%",
-          mt: logoUrl ? `${TEXT_TOP_WITH_LOGO}px` : 0,
+          mt: look.textTop ? `${look.textTop}px` : 0,
+          // Above the stencil's svg, which is absolutely placed before it.
+          ...(look.stencil && { position: "relative" }),
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -666,6 +660,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           sx={{
             fontWeight: 600,
             lineHeight: 1.3,
+            color: look.nameColor,
             textAlign: "center",
             width: "100%",
             // Wraps rather than running off: the clamp is what bounds a long
@@ -691,7 +686,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           <Typography
             variant="caption"
             sx={{
-              color: accent,
+              color: look.typeCaptionColor,
               fontStyle: "italic",
               lineHeight: 1.2,
               mt: 0.25,
@@ -714,10 +709,10 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
-              color: "text.secondary",
+              color: look.lineValueColor,
             }}
           >
-            <Box component="span" sx={{ color: accent, fontWeight: 600 }}>
+            <Box component="span" sx={{ color: look.lineLabelColor, fontWeight: 600 }}>
               {line.label}:
             </Box>{" "}
             {line.value}
@@ -1597,6 +1592,12 @@ function LayeredDependencyInner({
     [onNodeShiftClick],
   );
 
+  // The card types a card's ArchiMate element is resolved against — the same
+  // list, and the same resolver (`cardArchimateElement`), the Create-diagram
+  // export uses, so the screen and the diagram it exports cannot disagree. Null
+  // in the standard notation, so a new `types` array then re-patches nothing.
+  const archimateTypes = settings.notation === "archimate" ? types : null;
+
   // Per-card display data derived from the current display settings. Computed
   // here so it can be both baked into freshly-built nodes and patched onto
   // already-positioned nodes (see the patch effect below) without disturbing
@@ -1635,6 +1636,14 @@ function LayeredDependencyInner({
 
       const marker = hierarchyMarkers.get(n.id);
 
+      // Always a key, never omitted: the patch effect merges this over the
+      // node's data, so a key that was merely left out would never clear when
+      // the reader switches back to the standard notation.
+      const archimateElement = archimateTypes
+        ? (cardArchimateElement(archimateTypes, (n.data as LdvNodeData).typeKey, subtypeKey) ??
+          null)
+        : null;
+
       return {
         showType: settings.showType,
         lifecyclePhase: phase,
@@ -1650,13 +1659,17 @@ function LayeredDependencyInner({
         // re-patches already-positioned nodes without disturbing their drags.
         // A card with no logo, and every card of a type whose logos are off,
         // has no `logo_updated_at` at all — so this is simply null for them.
+        // A card drawn as its ArchiMate element carries no logo, as on an
+        // ArchiMate diagram: the element's glyph says what it is.
         logoUrl:
-          settings.showCardLogos && g?.logo_updated_at
+          !archimateElement && settings.showCardLogos && g?.logo_updated_at
             ? cardLogoUrl(n.id, g.logo_updated_at)
             : null,
+        archimateElement,
       };
     },
     [
+      archimateTypes,
       gnodeById,
       hierarchyMarkers,
       asOfMs,
@@ -2335,6 +2348,13 @@ function LayeredDependencyInner({
         <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
           {t("dependency.viewSettings")}
         </Typography>
+        {/* First: the notation decides what a card and a line ARE on screen,
+            and everything below says how they are drawn within it. A union,
+            so like Line style it cannot join the run of switch rows. */}
+        <LdvNotationSelect
+          value={settings.notation}
+          onChange={(notation) => updateSettings({ notation })}
+        />
         {(
           [
             {
