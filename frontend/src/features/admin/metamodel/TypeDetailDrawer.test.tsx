@@ -1838,3 +1838,63 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     expect(subtypes[0]).not.toHaveProperty("archimate_element");
   });
 });
+
+describe("TypeDetailDrawer — ArchiMate element fields are labelled and explained", () => {
+  const ELEMENT_FIELD = ta("metamodel.archimate.element");
+
+  it("explains the type's element under its picker", async () => {
+    renderDrawer("Application", [APPLICATION_TYPE]);
+    await screen.findByRole("dialog");
+    expect(screen.getByRole("combobox", { name: ELEMENT_FIELD })).toHaveAccessibleDescription(
+      ta("metamodel.archimate.elementHelp"),
+    );
+  });
+
+  it("names the inline add row's element picker", async () => {
+    const { user } = renderDrawer();
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) }));
+    expect(screen.getByPlaceholderText(ta("metamodel.archimate.sameAsType"))).toHaveAccessibleName(
+      ELEMENT_FIELD,
+    );
+  });
+
+  it("explains the subtype template's element picker", async () => {
+    const { user } = renderDrawer();
+    await screen.findByRole("dialog");
+    await user.click(screen.getByText("Business Application (businessApplication)"));
+    const dialog = await screen.findByRole("dialog", {
+      name: endsWith(ta("metamodel.typeDrawer.subtypeTemplate", { name: "Business Application" })),
+    });
+    expect(within(dialog).getByRole("combobox", { name: ELEMENT_FIELD })).toHaveAccessibleDescription(
+      ta("metamodel.archimate.subtypeElementHelp"),
+    );
+  });
+});
+
+describe("TypeDetailDrawer — the inline add row flags what is missing", () => {
+  it("flags a blank label, and the key only once a real label is typed", async () => {
+    const { user } = renderDrawer();
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: endsWith(ta("metamodel.typeDrawer.addSubtype")) }));
+    const keyField = screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") });
+    const labelField = screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") });
+
+    // A pristine row: the label is what is missing, the key is not flagged yet.
+    expect(labelField).toHaveAttribute("aria-invalid", "true");
+    expect(keyField).toHaveAttribute("aria-invalid", "false");
+
+    // Whitespace is still no label.
+    await user.type(labelField, "   ");
+    expect(labelField).toHaveAttribute("aria-invalid", "true");
+    expect(keyField).toHaveAttribute("aria-invalid", "false");
+
+    // A real label: the label is fine, and the empty key is now flagged.
+    await user.type(labelField, "SaaS");
+    expect(labelField).toHaveAttribute("aria-invalid", "false");
+    expect(keyField).toHaveAttribute("aria-invalid", "true");
+
+    await user.type(keyField, "saas");
+    expect(keyField).toHaveAttribute("aria-invalid", "false");
+  });
+});

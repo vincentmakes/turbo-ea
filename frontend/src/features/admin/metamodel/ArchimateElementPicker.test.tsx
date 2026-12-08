@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 
 import i18n from "@/i18n";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import { ARCHIMATE_ICONS } from "@/lib/archimateIcons";
 import ArchimateElementPicker from "./ArchimateElementPicker";
 
@@ -110,5 +110,36 @@ describe("ArchimateElementPicker", () => {
     renderWithProviders(<Harness initial="interaction" onChange={vi.fn()} />);
     const root = screen.getByRole("combobox", { name: "Element" }).closest(".MuiInputBase-root") as HTMLElement;
     expect(root.querySelector("img")).toBeNull();
+  });
+});
+
+describe("ArchimateElementPicker — size and outside changes", () => {
+  const fieldIcon = () =>
+    (screen.getByRole("combobox", { name: "Element" }).closest(".MuiInputBase-root") as HTMLElement)
+      .querySelector("img") as HTMLImageElement;
+
+  it("draws the chosen element at 20px in the default small field", () => {
+    renderWithProviders(<ArchimateElementPicker value="goal" onChange={vi.fn()} label="Element" />);
+    expect(getComputedStyle(fieldIcon()).height).toBe("20px");
+  });
+
+  it("draws the chosen element at 24px in a medium field", () => {
+    renderWithProviders(
+      <ArchimateElementPicker value="goal" onChange={vi.fn()} label="Element" size="medium" />,
+    );
+    expect(getComputedStyle(fieldIcon()).height).toBe("24px");
+  });
+
+  it("lists an unknown id that arrives after mount, under its raw id", async () => {
+    const { user, rerender } = renderWithProviders(
+      <ArchimateElementPicker value={null} onChange={vi.fn()} label="Element" />,
+    );
+    rerender(
+      wrapWithProviders(<ArchimateElementPicker value="interaction" onChange={vi.fn()} label="Element" />),
+    );
+    const field = screen.getByRole("combobox", { name: "Element" });
+    expect(field).toHaveValue("interaction");
+    await user.click(field);
+    expect(await screen.findByRole("option", { name: "interaction" })).toBeInTheDocument();
   });
 });

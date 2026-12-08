@@ -11,6 +11,7 @@ vi.mock("@/hooks/useMetamodel", () => ({
 }));
 
 import { api } from "@/api/client";
+import i18n from "@/i18n";
 import CreateDiagramDialog from "./CreateDiagramDialog";
 
 function renderDialog() {
@@ -42,7 +43,12 @@ function pickNotation(label: string) {
 describe("CreateDiagramDialog notation", () => {
   it("starts on standard and stamps it on the new diagram", async () => {
     renderDialog();
-    expect(await screen.findByRole("combobox", { name: "Notation" })).toHaveTextContent("Standard");
+    const select = await screen.findByRole("combobox", { name: "Notation" });
+    expect(select).toHaveTextContent("Standard");
+    // The choice explains itself under the field.
+    const helper = document.getElementById(select.getAttribute("aria-describedby")!.split(" ")[0])!;
+    expect(helper.textContent!.length).toBeGreaterThan(0);
+    expect(helper.textContent).toBe(i18n.t("diagrams:gallery.notation.helperText"));
     const body = await create("Landscape");
     expect(body).toMatchObject({ name: "Landscape", data: { notation: "standard" } });
   });

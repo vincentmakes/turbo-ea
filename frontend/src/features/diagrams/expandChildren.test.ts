@@ -240,6 +240,8 @@ describe("drawnEdgeIncoming — the stale check's and the notation conversion's 
 
   it("does not read an edge between other cards as reversed", () => {
     expect(drawnEdgeIncoming({ sourceCardId: "b", targetCardId: "c" }, relation, false)).toBe(false);
+    // Into the relation's source from a third card: not the relation drawn backwards.
+    expect(drawnEdgeIncoming({ sourceCardId: "c", targetCardId: "a" }, relation, false)).toBe(false);
   });
 });
 

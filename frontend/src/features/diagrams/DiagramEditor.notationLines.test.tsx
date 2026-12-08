@@ -1096,3 +1096,208 @@ describe("apply notation converts relation lines", () => {
     expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
   });
 });
+
+/* ------------------------------------------------------------------ */
+/*  Which way a line runs, and which lines are counted as left         */
+/* ------------------------------------------------------------------ */
+
+describe("apply notation — how each line's direction is read", () => {
+  const app = () => cardCell("a-cell", { cardId: "app-1", cardType: "Application", name: "CRM" });
+  const itc = () => cardCell("k-cell", { cardId: "itc-1", cardType: "ITComponent", name: "Server" });
+  const SERVING_F = { relationship: "serving", inverse: false } as const;
+
+  /** Run a More-menu notation action, with the REAL conversion on `f`. */
+  async function run(f: ReturnType<typeof fakeIframe>, entry: string, button: "Apply" | "Update") {
+    vi.mocked(shapes.applyDiagramNotation).mockImplementation((_frame, target, resolve, opts) =>
+      actual.applyDiagramNotation(f.iframe, target, resolve, opts),
+    );
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(within(await openMoreMenu()).getByText(entry));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: button }));
+    await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
+  }
+  const synced = (c: FakeCell) => ({
+    edgeCellId: c.id,
+    relationId: c.value.getAttribute("relationId"),
+    relationType: c.value.getAttribute("relationType"),
+    edgeLabel: "",
+    sourceCardId: c.source!.value.getAttribute("cardId"),
+    targetCardId: c.target!.value.getAttribute("cardId"),
+    sourceName: "?",
+    targetName: "?",
+  });
+  const withMarker = (style: string, key: "startArrow" | "endArrow") =>
+    style.replace(new RegExp(`${key}=[^;]*`), `${key}=oval`);
+
+  it("Update counts a line it cannot read only when the drawing it wants differs from the one it has", async () => {
+    stored = { xml: "", notation: "archimate" };
+    META.relationTypes = REL_TYPES.map((rt) =>
+      rt.key === "relAppToITC" ? { ...rt, archimate_relationship: "serving", archimate_inverse: false } : rt,
+    );
+    const a = app();
+    const k = itc();
+    // Drawn as the mapping wants, its arrowhead changed by hand: not counted.
+    const same = edgeCell("same", a, k, {
+      relationType: "relAppToITC",
+      style: withMarker(actual.relationEdgeStyle({ archimate: SERVING_F, hideLabel: true }), "endArrow"),
+    });
+    // The same, its other arrowhead changed: not counted either.
+    const same2 = edgeCell("same2", a, k, {
+      relationType: "relAppToITC",
+      style: withMarker(actual.relationEdgeStyle({ archimate: SERVING_F, hideLabel: true }), "startArrow"),
+    });
+    // Drawn inverse; the mapping is no longer inverse: counted.
+    const inverse = edgeCell("inverse", a, k, {
+      relationType: "relAppToITC",
+      style: withMarker(actual.relationEdgeStyle({ archimate: SERVING, hideLabel: true }), "startArrow"),
+    });
+    // Drawn as another relationship (with the same inverse flag): counted.
+    const other = edgeCell("other", a, k, {
+      relationType: "relAppToITC",
+      style: actual.relationEdgeStyle({ archimate: { relationship: "association" }, hideLabel: true }),
+    });
+    const before = [same.style, same2.style, inverse.style, other.style];
+    const f = fakeIframe({ cells: [a, k, same, same2, inverse, other] });
+    await run(f, "Update ArchiMate shapes and lines", "Update");
+    expect([same.style, same2.style, inverse.style, other.style]).toEqual(before);
+    expect(
+      await screen.findByText(
+        "ArchiMate shapes and lines updated. Cards redrawn: 2 · Lines redrawn: 0. Left as drawn, because their type is hidden or their direction cannot be read: 2.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("reads a lone arrowhead as a possible flow only for a relation type that declares one", async () => {
+    META.relationTypes = REL_TYPES.map((rt) =>
+      rt.key === "relAppToInterface"
+        ? // Keeps its flowDirection attribute, now drawn as serving.
+          { ...rt, archimate_relationship: "serving", archimate_inverse: false }
+        : rt.key === "relAppToITC"
+          ? { ...rt, attributes_schema: [{ key: "criticality", type: "single_select" }] }
+          : rt,
+    );
+    const a = app();
+    const k = itc();
+    const i = cardCell("i-cell", { cardId: "int-1", cardType: "Interface", name: "API" });
+    const ldv = `${actual.relationEdgeStyle({ orthogonal: true })}html=1;`;
+    const flowTyped = edgeCell("flowTyped", a, i, { relationType: "relAppToInterface", style: ldv });
+    const plain = edgeCell("plain", a, k, { relationType: "relAppToITC", style: ldv });
+    const f = fakeIframe({ cells: [a, k, i, flowTyped, plain] });
+    await run(f, "Apply ArchiMate notation", "Apply");
+    // A consumer drawn forward or a relation drawn against the line: cannot tell.
+    expect(flowTyped.style).toBe(ldv);
+    // An attribute that is not a flow says nothing about the arrowhead.
+    expect(plain.style).toBe(actual.restyleRelationEdge(ldv, { incoming: false, archimate: SERVING, hideLabel: true }));
+    expect(
+      await screen.findByText(
+        "ArchiMate notation applied. Cards redrawn: 3 · Lines redrawn: 1. Left as drawn, because their type is hidden or their direction cannot be read: 1.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("draws a pending line that runs the relation's own way with the target at its end", async () => {
+    const a = app();
+    const k = itc();
+    const line = edgeCell("p", a, k, { relationType: "relAppToITC", pending: true, style: actual.relationEdgeStyle({ pending: true }) });
+    const f = fakeIframe({ cells: [a, k, line] });
+    await run(f, "Apply ArchiMate notation", "Apply");
+    expect(line.style).toBe(actual.relationEdgeStyle({ pending: true, archimate: SERVING, hideLabel: true }));
+  });
+
+  it("reads a synced line whose relation is gone from its reversed stamp", async () => {
+    const a = app();
+    const k = itc();
+    const before = "edgeStyle=entityRelationEdgeStyle;strokeColor=#4a4a4a;startArrow=none;endArrow=none;";
+    const line = edgeCell("g", a, k, { relationType: "relAppToITC", relationId: "r-gone", reversed: true, style: before });
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([synced(line)] as never);
+    relations = [];
+    const f = fakeIframe({ cells: [a, k, line] });
+    await run(f, "Apply ArchiMate notation", "Apply");
+    expect(line.style).toBe(actual.restyleRelationEdge(before, { incoming: true, archimate: SERVING, hideLabel: true }));
+  });
+
+  it("reads a synced line's direction from its relation, on the relation type's axis", async () => {
+    // Listed after another type, so only a lookup by key finds it.
+    META.relationTypes = [REL_TYPES[1], REL_TYPES[0], REL_TYPES[2]];
+    const a = app();
+    const k = itc();
+    // No arrowhead to read: only the relation can say.
+    const before = "edgeStyle=entityRelationEdgeStyle;strokeColor=#4a4a4a;startArrow=none;endArrow=none;";
+    const line = edgeCell("s", a, k, { relationType: "relAppToITC", relationId: "r1", style: before });
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([synced(line)] as never);
+    // Stored against its type (IT Component → Application): drawn App → ITC it runs the type's way.
+    relations = [rel("r1", "relAppToITC", ["itc-1", "ITComponent"], ["app-1", "Application"])];
+    const f = fakeIframe({ cells: [a, k, line] });
+    await run(f, "Apply ArchiMate notation", "Apply");
+    expect(line.style).toBe(actual.restyleRelationEdge(before, { incoming: false, archimate: SERVING, hideLabel: true }));
+    expect(
+      await screen.findByText("ArchiMate notation applied. Cards redrawn: 2 · Lines redrawn: 1."),
+    ).toBeInTheDocument();
+  });
+
+  it("reads a relation that comes back without its endpoint cards", async () => {
+    const a = app();
+    const k = itc();
+    const before = "edgeStyle=entityRelationEdgeStyle;strokeColor=#4a4a4a;startArrow=none;endArrow=none;";
+    const line = edgeCell("s", a, k, { relationType: "relAppToITC", relationId: "r1", style: before });
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([synced(line)] as never);
+    relations = [{ id: "r1", type: "relAppToITC", source_id: "itc-1", target_id: "app-1" }] as never;
+    const f = fakeIframe({ cells: [a, k, line] });
+    await run(f, "Apply ArchiMate notation", "Apply");
+    // Without the endpoint types it is read on the relation's own axis: drawn against it.
+    expect(line.style).toBe(actual.restyleRelationEdge(before, { incoming: true, archimate: SERVING, hideLabel: true }));
+  });
+});
+
+describe("accepting a moved flow arrow keeps the right line's look", () => {
+  const flowEdge = {
+    edgeCellId: "e-flow",
+    relationId: "r-flow",
+    relationType: "relAppToInterface",
+    edgeLabel: "",
+    sourceCardId: "app-1",
+    targetCardId: "int-1",
+    sourceName: "CRM",
+    targetName: "API",
+    flowDirection: "forward",
+  };
+  const otherEdge = {
+    edgeCellId: "e-other",
+    relationId: "r-other",
+    relationType: "relUnmapped",
+    edgeLabel: "",
+    sourceCardId: "app-1",
+    targetCardId: "itc-1",
+    sourceName: "CRM",
+    targetName: "Server",
+  };
+
+  async function staleFlow() {
+    stored = { xml: "", notation: "archimate" };
+    relations = [
+      rel("r-flow", "relAppToInterface", ["app-1", "Application"], ["int-1", "Interface"], { flowDirection: "reverse" }),
+      rel("r-other", "relUnmapped", ["app-1", "Application"], ["itc-1", "ITComponent"]),
+    ];
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([otherEdge, flowEdge] as never);
+    renderEditor();
+    await screen.findByText("Landscape");
+    fireEvent.click(screen.getByText("check-updates"));
+    await waitFor(() => expect(screen.getByTestId("stale-count")).toHaveTextContent("1"));
+  }
+
+  it("styles the edge the stale item names, not the first synced edge", async () => {
+    await staleFlow();
+    fireEvent.click(screen.getByText("accept-flow"));
+    const call = vi.mocked(shapes.applyEdgeFlowDirection).mock.calls[0];
+    expect(call.slice(1)).toEqual(["e-flow", "reverse", false, true, FLOW]);
+  });
+
+  it("moves the arrow as a standard line when the edge has left the canvas scan", async () => {
+    await staleFlow();
+    vi.mocked(shapes.scanSyncedRelationEdges).mockReturnValue([]);
+    fireEvent.click(screen.getByText("accept-flow"));
+    const call = vi.mocked(shapes.applyEdgeFlowDirection).mock.calls[0];
+    expect(call.slice(1)).toEqual(["e-flow", "reverse", false, false, undefined]);
+  });
+});

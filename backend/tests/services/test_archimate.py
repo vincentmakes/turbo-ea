@@ -65,6 +65,12 @@ def test_validate_element():
         validate_element("x", where="here")
 
 
+def test_validate_element_names_archimate_element_when_no_where_is_given():
+    with pytest.raises(ArchimateMappingError) as exc:
+        validate_element("no-such-element")
+    assert str(exc.value) == "archimate_element: unknown ArchiMate element 'no-such-element'"
+
+
 def test_validate_relationship():
     assert validate_relationship("serving") == "serving"
     assert validate_relationship(None) is None
@@ -90,6 +96,35 @@ def test_validate_subtypes_checks_only_subtypes_that_carry_the_key():
         validate_subtypes(
             [{"key": "a", "archimate_element": "device"}, {"key": "b", "archimate_element": "x"}]
         )
+
+
+def test_validate_subtypes_checks_a_subtype_after_ones_without_the_key():
+    with pytest.raises(ArchimateMappingError, match="subtype 'b' archimate_element"):
+        validate_subtypes(
+            [{"key": "a"}, "not-an-object", {"key": "b", "archimate_element": "bogus"}]
+        )
+
+
+def test_validate_subtypes_checks_a_new_subtype_after_an_exempt_stored_pair():
+    stored = [{"key": "a", "archimate_element": "legacy-unknown"}]
+    with pytest.raises(ArchimateMappingError, match="subtype 'b' archimate_element"):
+        validate_subtypes(
+            [
+                {"key": "a", "archimate_element": "legacy-unknown"},
+                {"key": "b", "archimate_element": "bogus"},
+            ],
+            stored,
+        )
+
+
+def test_validate_subtypes_ignores_stored_entries_that_are_not_objects_with_the_key():
+    assert (
+        validate_subtypes(
+            [{"key": "a", "archimate_element": "application-component"}],
+            stored=[["archimate_element"], "archimate_element", {"key": "a"}],
+        )
+        is None
+    )
 
 
 def test_validate_subtypes_never_trips_over_a_key_that_is_not_a_string():
