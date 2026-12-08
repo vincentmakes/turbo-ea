@@ -10,6 +10,7 @@ import uuid
 import pytest
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
+from app.models.soaw import SoAW
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -670,12 +671,36 @@ class TestDuplicateSoAW:
         ).json()
         assert [e["kind"] for e in history["entries"]] == ["created"]
         assert history["entries"][0]["has_content"] is True
+        # The timeline names who made the copy, not the source's author.
+        assert history["entries"][0]["actor"]["id"] == str(member.id)
         comments = await client.get(
             f"/api/v1/soaw/{dup['id']}/comments", headers=auth_headers(admin)
         )
         assert comments.status_code == 200
         assert comments.json()["threads"] == []
         assert dup["open_thread_count"] == 0
+
+    async def test_the_copy_keeps_a_picture_a_fresh_save_would_drop(self, client, db, soaw_env):
+        # A copy's text is canonicalised, never re-checked: a picture whose stored
+        # row is gone stays in the copy as it stays in the source, where a fresh
+        # save of the same text would remove the tag.
+        admin = soaw_env["admin"]
+        picture = f'<img src="/api/v1/document-images/soaw/{uuid.uuid4()}">'
+        content = f"<p>Target state</p>{picture}"
+        source = SoAW(name="Pictured", sections={"1.1": {"content": content, "hidden": False}})
+        db.add(source)
+        await db.flush()
+
+        resp = await _duplicate(client, admin, source.id)
+
+        assert resp.status_code == 201
+        assert resp.json()["sections"]["1.1"]["content"] == content
+        fresh = await client.post(
+            "/api/v1/soaw",
+            json={"name": "Fresh", "sections": {"1.1": {"content": content, "hidden": False}}},
+            headers=auth_headers(admin),
+        )
+        assert fresh.json()["sections"]["1.1"]["content"] == "<p>Target state</p>"
 
     async def test_a_long_name_is_shortened_to_fit(self, client, db, soaw_env):
         admin = soaw_env["admin"]
