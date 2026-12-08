@@ -134,3 +134,56 @@ test("a layer box's left edge follows a card dragged out of it and back", async 
   const home = (await centre.boundingBox())!;
   expect(Math.abs(home.x - start.x)).toBeLessThan(3);
 });
+
+test("draws mapped cards and lines in ArchiMate notation from View options, and back", async ({ page, demo, request }) => {
+  // The element the centred card is drawn as is read from the metamodel, so
+  // the spec follows the demo mapping rather than restating it.
+  const sap = (await (await request.get(`/api/v1/cards/${demo.sapId}`)).json()) as { type: string; subtype?: string | null };
+  const types = (await (await request.get("/api/v1/metamodel/types")).json()) as {
+    key: string;
+    archimate_element?: string | null;
+    subtypes?: { key: string; archimate_element?: string | null }[];
+  }[];
+  const type = types.find((ct) => ct.key === sap.type)!;
+  const element = type.subtypes?.find((s) => s.key === sap.subtype)?.archimate_element ?? type.archimate_element;
+  expect(element, `the demo ${sap.type} type maps to an ArchiMate element`).toBeTruthy();
+
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  const centre = page.locator(`.react-flow__node[data-id="${demo.sapId}"]`);
+  await expect(centre).toBeVisible();
+  await expect.poll(() => page.locator(".react-flow__edge").count()).toBeGreaterThan(0);
+
+  const stencils = page.locator("svg[data-archimate-element]");
+  const markers = page.locator(".react-flow__edge [data-archimate-marker]");
+  // The verbs are drawn in React Flow's label layer, one box per labelled line.
+  const verbs = page.locator(".react-flow__edgelabel-renderer > div");
+  // Standard notation first: house cards with their type icon, verbs on the lines.
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
+  await expect(stencils).toHaveCount(0);
+  await expect(markers).toHaveCount(0);
+  await expect.poll(() => verbs.count()).toBeGreaterThan(0);
+
+  const notation = async (label: string) => {
+    await page.getByRole("button", { name: t("reports:dependency.viewSettings") }).click();
+    const group = page.getByRole("group", { name: t("reports:dependency.notation") });
+    await group.getByRole("button", { name: label, exact: true }).click();
+    await expect(group.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(group).toBeHidden();
+  };
+
+  await notation(t("reports:dependency.createDiagramArchimate"));
+  // The centred card is its ArchiMate element, without the card-type icon.
+  await expect(centre.locator(`svg[data-archimate-element="${element}"]`)).toHaveCount(1);
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(0);
+  // Mapped lines carry their relationship's ends and no verb: the demo
+  // metamodel maps every relation type, so no line keeps one.
+  await expect.poll(() => markers.count()).toBeGreaterThan(0);
+  await expect(verbs).toHaveCount(0);
+
+  await notation(t("reports:dependency.createDiagramStandard"));
+  await expect(stencils).toHaveCount(0);
+  await expect(markers).toHaveCount(0);
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
+  await expect.poll(() => verbs.count()).toBeGreaterThan(0);
+});
