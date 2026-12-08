@@ -55,6 +55,17 @@ O Turbo EA fornece um editor de SoAW integrado com templates de seções alinhad
 3. Insira o título do documento.
 4. O editor abre com **templates de seções pré-construídos** baseados no padrão TOGAF.
 
+### O menu do SoAW e a duplicação de um SoAW {: #soaw-duplicate }
+
+Cada linha de SoAW no espaço de trabalho tem um menu **⋮** com **Pré-visualização**, **Editar**, **Duplicar** e **Eliminar**. A pré-visualização é oferecida a quem pode ver SoAWs; Editar, Duplicar e Eliminar exigem **Criar e editar documentos SoAW** (`soaw.manage`), e Eliminar só é oferecido num rascunho que não esteja encerrado.
+
+**Duplicar** cria uma cópia independente, por exemplo para iniciar um SoAW por domínio a partir dos mesmos objetivos comuns. Funciona num SoAW em qualquer estado (assinado, em revisão ou encerrado) e abre a cópia no editor, pronta para ser renomeada:
+
+- **Mantido**: o nome seguido de *(copy)*, a iniciativa associada, todas as secções (texto, tabelas, imagens e secções ocultas) e as informações do documento (preparado por, revisto por, data de revisão).
+- **Não mantido**: a tabela do histórico de versões, os signatários e a data de assinatura, qualquer resultado de revisão, a discussão e a cronologia (a cópia inicia as suas). A cópia é um novo rascunho, revisão 1, sem ligação às revisões do original.
+
+O SoAW original permanece inalterado.
+
 ### O Editor de SoAW
 
 O editor oferece:

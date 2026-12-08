@@ -55,6 +55,17 @@ Turbo EA tilbyder en indbygget SoAW-editor med TOGAF-tilpassede sektions­skabel
 3. Indtast dokumentets titel.
 4. Editoren åbnes med **forudbyggede sektions­skabeloner** baseret på TOGAF-standarden.
 
+### SoAW-menuen og duplikering af en SoAW {: #soaw-duplicate }
+
+Hver SoAW-række i arbejdsområdet har en **⋮**-menu med **Preview**, **Rediger**, **Duplikér** og **Slet**. Preview er tilgængelig for alle, der kan se SoAW'er; Rediger, Duplikér og Slet kræver **Opret og rediger SoAW-dokumenter** (`soaw.manage`), og Slet tilbydes kun på en kladde, der ikke er lukket.
+
+**Duplikér** opretter en uafhængig kopi, for eksempel for at starte én SoAW pr. domæne ud fra de samme fælles mål. Den virker på en SoAW i enhver status (underskrevet, under gennemgang eller lukket) og åbner kopien i editoren, klar til at blive omdøbt:
+
+- **Bevares**: navnet efterfulgt af *(copy)*, den tilknyttede initiativ, alle sektioner (tekst, tabeller, billeder og skjulte sektioner) og dokumentoplysningerne (udarbejdet af, gennemgået af, gennemgangsdato).
+- **Bevares ikke**: versionshistoriktabellen, underskriverne og underskriftsdatoen, et eventuelt gennemgangsresultat, diskussionen og tidslinjen (kopien starter sin egen). Kopien er en ny kladde, revision 1, uden forbindelse til originalens revisioner.
+
+Den oprindelige SoAW forbliver uændret.
+
 ### SoAW-editoren
 
 Editoren tilbyder:

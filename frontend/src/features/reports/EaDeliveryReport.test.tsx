@@ -396,15 +396,55 @@ describe("EaDeliveryReport", () => {
       ]);
     });
 
-    it("offers Edit and Delete with soaw.manage", async () => {
+    it("offers Edit, Duplicate and Delete with soaw.manage", async () => {
       auth.permissions = { "soaw.view": true, "soaw.manage": true };
       renderPage();
       const menu = await openMenu("draft");
       expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
         "visibilityPreview",
         "editEdit",
+        "content_copyDuplicate",
         "deleteDelete",
       ]);
+    });
+
+    it("offers Duplicate on a signed SoAW, where Delete is not offered", async () => {
+      auth.permissions = { "soaw.view": true, "soaw.manage": true };
+      renderPage();
+      const menu = await openMenu("signed");
+      expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "visibilityPreview",
+        "editEdit",
+        "content_copyDuplicate",
+      ]);
+    });
+
+    it("duplicates, refreshes the workspace and opens the copy in the editor", async () => {
+      mockApi.on("post", "/soaw/soaw-1/duplicate", { id: "copy-1", name: "Plan (copy)" });
+      const user = userEvent.setup();
+      renderPage();
+      await openMenu("signed");
+      await user.click(screen.getByRole("menuitem", { name: /duplicate/i }));
+      await waitFor(() => expect(location()).toBe("/ea-delivery/soaw/copy-1"));
+      expect(mockApi.callsOf("post", "/soaw/soaw-1/duplicate")).toHaveLength(1);
+      expect(refetch).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    });
+
+    it("shows a failed duplicate, with a fallback for non-Error rejections", async () => {
+      mockApi.fail("post", "/soaw/soaw-1/duplicate", 500);
+      const user = userEvent.setup();
+      renderPage();
+      await openMenu();
+      await user.click(screen.getByRole("menuitem", { name: /duplicate/i }));
+      expect(await screen.findByText("POST /soaw/soaw-1/duplicate failed")).toBeInTheDocument();
+      expect(refetch).not.toHaveBeenCalled();
+      expect(location()).toBe("/reports/ea-delivery");
+
+      mockApi.on("post", "/soaw/soaw-1/duplicate", () => Promise.reject(null));
+      await openMenu();
+      await user.click(screen.getByRole("menuitem", { name: /duplicate/i }));
+      expect(await screen.findByText("Failed to duplicate")).toBeInTheDocument();
     });
 
     it("navigates to the preview", async () => {

@@ -55,6 +55,17 @@ Turbo EA provides a built-in SoAW editor with TOGAF-aligned section templates, r
 3. Enter the document title.
 4. The editor opens with **pre-built section templates** based on the TOGAF standard.
 
+### The SoAW menu and duplicating a SoAW {: #soaw-duplicate }
+
+Each SoAW row in the workspace has a **⋮** menu offering **Preview**, **Edit**, **Duplicate** and **Delete**. Preview is offered to anyone who can view SoAWs; Edit, Duplicate and Delete need **Create and edit SoAW documents** (`soaw.manage`), and Delete is offered only on a draft that is not closed.
+
+**Duplicate** makes an independent copy, for instance to start one SoAW per domain from the same common objectives. It works on a SoAW in any status (signed, in review or closed) and opens the copy in the editor, ready to be renamed:
+
+- **Kept**: the name followed by *(copy)*, the linked initiative, every section (text, tables, pictures and hidden sections) and the document information (prepared by, reviewed by, review date).
+- **Not kept**: the version-history table, the signatories and signature date, any review outcome, the discussion and the timeline (the copy starts its own). The copy is a new draft, revision 1, with no link to the original's revisions.
+
+The original SoAW is left unchanged.
+
 ### The SoAW Editor
 
 The editor provides:

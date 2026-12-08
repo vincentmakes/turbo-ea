@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { useLocation } from "react-router";
 
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import type { ArchitectureDecision, DiagramSummary, SoAW } from "@/types";
 import DeliverableSection from "./DeliverableSection";
 
@@ -111,6 +111,31 @@ describe("DeliverableSection — SoAW", () => {
     expect(screen.queryByText(/\(Rev/)).not.toBeInTheDocument();
     await user.click(screen.getByText("Migration SoAW"));
     expect(screen.getByTestId("location")).toHaveTextContent("/ea-delivery/soaw/s1");
+  });
+
+  it("keeps the context-menu anchor in the document when the section re-renders", async () => {
+    // The page stores the clicked button as the menu's anchor and re-renders. Rows
+    // declared inside the section's body remounted on that re-render, so the anchor
+    // was detached and MUI opened the menu in the top-left corner.
+    const onSoawContextMenu = vi.fn();
+    const items = [soaw({ id: "s1", name: "Migration SoAW" })];
+    const section = () => (
+      <DeliverableSection kind="soaw" items={items} onSoawContextMenu={onSoawContextMenu} />
+    );
+    const { user, rerender } = renderSection(section());
+
+    await user.click(screen.getByRole("button", { name: "more_vert" }));
+    const anchor = onSoawContextMenu.mock.calls[0][0] as HTMLElement;
+    expect(anchor.isConnected).toBe(true);
+
+    rerender(
+      wrapWithProviders(section(), {
+        route: "/",
+        routes: [{ path: "/" }, { path: "*", element: <Probe /> }],
+      }),
+    );
+    expect(anchor.isConnected).toBe(true);
+    expect(screen.getByRole("button", { name: "more_vert" })).toBe(anchor);
   });
 
   it("collapses an empty group to an Add stub when onAdd is given, else to the empty hint", async () => {

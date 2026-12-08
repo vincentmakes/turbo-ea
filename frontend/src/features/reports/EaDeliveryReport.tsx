@@ -188,6 +188,19 @@ export default function EaDeliveryReport() {
     setCtxMenu(null);
   };
 
+  // An independent draft copy (e.g. one SoAW per domain from common objectives),
+  // opened in the editor so it can be renamed straight away.
+  const handleDuplicateSoaw = async (soaw: SoAW) => {
+    setCtxMenu(null);
+    try {
+      const copy = await api.post<SoAW>(`/soaw/${soaw.id}/duplicate`);
+      dataRef.current?.refetch();
+      navigate(`/ea-delivery/soaw/${copy.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("error.duplicateSoaw"));
+    }
+  };
+
   const handleSoawContextMenu = useCallback((anchor: HTMLElement, soaw: SoAW) => {
     setCtxMenu({ anchor, soaw });
   }, []);
@@ -311,6 +324,14 @@ export default function EaDeliveryReport() {
               <MaterialSymbol icon="edit" size={18} />
             </ListItemIcon>
             <ListItemText>{t("menu.edit")}</ListItemText>
+          </MenuItem>
+        )}
+        {canManageSoaw && (
+          <MenuItem onClick={() => ctxMenu && handleDuplicateSoaw(ctxMenu.soaw)}>
+            <ListItemIcon>
+              <MaterialSymbol icon="content_copy" size={18} />
+            </ListItemIcon>
+            <ListItemText>{t("menu.duplicate")}</ListItemText>
           </MenuItem>
         )}
         {/* Only a draft can be deleted (the API refuses anything else); a

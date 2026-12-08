@@ -47489,6 +47489,47 @@
         ]
       }
     },
+    "/api/v1/soaw/{soaw_id}/duplicate": {
+      "post": {
+        "description": "Duplicate a SoAW, whatever its status, as a new independent draft:\nrevision 1 with no parent, the same initiative, sections and document\ninformation, no version history, signatories or review outcome.",
+        "operationId": "duplicate_soaw_api_v1_soaw__soaw_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "soaw_id",
+            "required": true,
+            "schema": {
+              "title": "Soaw Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Soaw",
+        "tags": [
+          "soaw"
+        ]
+      }
+    },
     "/api/v1/soaw/{soaw_id}/history": {
       "get": {
         "description": "The SoAW's timeline, newest first:\n``{can_view_versions, can_restore, total, entries}``.",

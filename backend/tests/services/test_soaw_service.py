@@ -416,6 +416,112 @@ class TestCreateRevision:
         assert source.version_history == [{"version": "1.0"}]
 
 
+class TestCopyName:
+    def test_suffix_added(self):
+        assert svc.copy_name("Doc") == "Doc (copy)"
+        assert svc.copy_name("") == " (copy)"
+
+    def test_shortened_to_fit_the_column(self):
+        assert (svc.NAME_MAX_LENGTH, svc.COPY_SUFFIX) == (500, " (copy)")
+        fits = "a" * 493
+        assert svc.copy_name(fits) == fits + " (copy)"
+        assert len(svc.copy_name(fits)) == 500
+        long = "b" * 600
+        assert svc.copy_name(long) == "b" * 493 + " (copy)"
+        assert svc.copy_name("c" * 494) == "c" * 493 + " (copy)"
+
+
+class TestDuplicateSoaw:
+    def _source(self) -> SoAW:
+        return SoAW(
+            id=uuid.UUID(int=4),
+            name="Doc",
+            initiative_id=uuid.UUID(int=7),
+            status="signed",
+            document_info={"prepared_by": "Ada", "meta": {"owner": "A"}},
+            version_history=[{"version": "1.0"}],
+            sections={"scope": {"content": "<p>v1</p>", "hidden": False}},
+            revision_number=3,
+            parent_id=uuid.UUID(int=2),
+            signatories=[{"user_id": "u", "status": "signed"}],
+            signed_at=SIGNED_AT,
+            outcome="rejected",
+            outcome_at=SIGNED_AT,
+            outcome_by=uuid.UUID(int=8),
+            outcome_by_name="Bob",
+            outcome_note="No",
+            created_by=uuid.UUID(int=9),
+        )
+
+    async def test_an_independent_draft_with_the_content_and_none_of_the_history(self):
+        source = self._source()
+        db = _Session()
+        author = uuid.UUID(int=5)
+
+        new = await svc.duplicate_soaw(db, source, created_by=author)
+
+        # The copy, then its timeline's first row (document_collab.on_workflow).
+        assert db.added[0] is new and len(db.added) == 2 and db.flushed == 2
+        entry = db.added[1]
+        assert isinstance(entry, DocumentHistoryEntry)
+        assert (entry.kind, entry.soaw_id, entry.architecture_decision_id) == (
+            "created",
+            new.id,
+            None,
+        )
+        assert new is not source
+        assert new.name == "Doc (copy)"
+        assert new.initiative_id == uuid.UUID(int=7)
+        assert new.status == "draft"
+        assert new.created_by == author
+        assert (new.revision_number, new.parent_id) == (1, None)
+        assert new.sections == {"scope": {"content": "<p>v1</p>", "hidden": False}}
+        assert new.document_info == {"prepared_by": "Ada", "meta": {"owner": "A"}}
+        assert new.version_history == []
+        assert (new.signatories, new.signed_at) == ([], None)
+        assert (
+            new.outcome,
+            new.outcome_at,
+            new.outcome_by,
+            new.outcome_by_name,
+            new.outcome_note,
+        ) == (None, None, None, None, None)
+
+    async def test_the_source_is_untouched_and_the_content_is_copied_deeply(self):
+        source = self._source()
+        new = await svc.duplicate_soaw(_Session(), source, created_by=None)
+        assert new.created_by is None
+
+        new.sections["scope"]["content"] = "<p>v2</p>"
+        new.document_info["meta"]["owner"] = "B"
+        new.version_history.append({"version": "x"})
+
+        assert source.name == "Doc"
+        assert source.sections == {"scope": {"content": "<p>v1</p>", "hidden": False}}
+        assert source.document_info == {"prepared_by": "Ada", "meta": {"owner": "A"}}
+        assert source.version_history == [{"version": "1.0"}]
+        assert (source.status, source.revision_number, source.signed_at) == (
+            "signed",
+            3,
+            SIGNED_AT,
+        )
+        assert source.signatories == [{"user_id": "u", "status": "signed"}]
+        assert source.outcome == "rejected"
+
+    async def test_empty_content_is_stored_as_empty(self):
+        source = self._source()
+        source.sections = None
+        source.document_info = None
+        new = await svc.duplicate_soaw(_Session(), source, created_by=None)
+        assert (new.sections, new.document_info) == ({}, {})
+
+    async def test_a_long_name_is_shortened_to_the_column(self):
+        source = self._source()
+        source.name = "n" * 500
+        new = await svc.duplicate_soaw(_Session(), source, created_by=None)
+        assert new.name == "n" * 493 + " (copy)"
+
+
 class TestForkOrder:
     def test_same_numbered_revisions_are_ordered_by_creation_before_id(self):
         chains = svc.build(

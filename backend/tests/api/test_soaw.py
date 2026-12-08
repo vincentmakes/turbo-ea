@@ -10,8 +10,11 @@ import uuid
 import pytest
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
+from app.models.soaw import SoAW
 from tests.conftest import (
     auth_headers,
+    create_card,
+    create_card_type,
     create_role,
     create_user,
 )
@@ -512,3 +515,204 @@ class TestReviseSoAW:
             headers=auth_headers(admin),
         )
         assert resp.status_code == 400
+
+
+# -------------------------------------------------------------------
+# POST /soaw/{id}/duplicate
+# -------------------------------------------------------------------
+
+SECTIONS = {
+    "1.1": {"content": "<p>Common objectives</p>", "hidden": False},
+    "2.1": {
+        "content": "",
+        "hidden": True,
+        "table_data": {"columns": ["A", "B"], "rows": [["x", "y"]]},
+    },
+}
+DOCUMENT_INFO = {"prepared_by": "Ada", "reviewed_by": "Bob", "review_date": "2026-12-01"}
+VERSION_HISTORY = [{"version": "1.0", "date": "", "revised_by": "Ada", "description": "First"}]
+
+
+async def _create_full(client, db, admin, name="Domain SoAW") -> dict:
+    await create_card_type(db, key="Initiative", label="Initiative")
+    initiative = await create_card(db, card_type="Initiative", name="Programme")
+    resp = await client.post(
+        "/api/v1/soaw",
+        json={
+            "name": name,
+            "initiative_id": str(initiative.id),
+            "document_info": DOCUMENT_INFO,
+            "version_history": VERSION_HISTORY,
+            "sections": SECTIONS,
+        },
+        headers=auth_headers(admin),
+    )
+    assert resp.status_code == 201
+    return resp.json()
+
+
+async def _duplicate(client, user, soaw_id) -> object:
+    return await client.post(f"/api/v1/soaw/{soaw_id}/duplicate", headers=auth_headers(user))
+
+
+class TestDuplicateSoAW:
+    async def test_copy_is_a_new_draft_with_the_content(self, client, db, soaw_env):
+        admin = soaw_env["admin"]
+        source = await _create_full(client, db, admin)
+
+        resp = await _duplicate(client, soaw_env["member"], source["id"])
+
+        assert resp.status_code == 201
+        dup = resp.json()
+        assert dup["id"] != source["id"]
+        assert dup["name"] == "Domain SoAW (copy)"
+        assert (dup["status"], dup["revision_number"], dup["parent_id"]) == ("draft", 1, None)
+        assert dup["initiative_id"] == source["initiative_id"]
+        assert dup["sections"] == SECTIONS
+        assert dup["document_info"] == DOCUMENT_INFO
+        assert (dup["version_history"], dup["signatories"], dup["signed_at"]) == ([], [], None)
+        assert dup["outcome"] is None
+        assert dup["created_by"] == str(soaw_env["member"].id)
+        assert dup["is_current"] is True
+
+    async def test_a_signed_soaw_gives_a_draft_and_stays_signed(self, client, db, soaw_env):
+        admin, member = soaw_env["admin"], soaw_env["member"]
+        source = await _create_full(client, db, admin)
+        await client.post(
+            f"/api/v1/soaw/{source['id']}/request-signatures",
+            json={"user_ids": [str(member.id)]},
+            headers=auth_headers(admin),
+        )
+        signed = await client.post(
+            f"/api/v1/soaw/{source['id']}/sign", headers=auth_headers(member)
+        )
+        assert signed.json()["status"] == "signed"
+
+        dup = (await _duplicate(client, admin, source["id"])).json()
+
+        assert (dup["status"], dup["signatories"], dup["signed_at"]) == ("draft", [], None)
+        assert (dup["revision_number"], dup["parent_id"]) == (1, None)
+        after = (
+            await client.get(f"/api/v1/soaw/{source['id']}", headers=auth_headers(admin))
+        ).json()
+        assert after["status"] == "signed"
+        assert after["signed_at"] == signed.json()["signed_at"]
+        assert [s["status"] for s in after["signatories"]] == ["signed"]
+        # The copy starts its own chain: the signed source is still its chain's tip.
+        assert after["open_revision"] is None
+
+    async def test_a_rejected_soaw_gives_a_draft_without_the_outcome(self, client, db, soaw_env):
+        admin, member = soaw_env["admin"], soaw_env["member"]
+        source = await _create_full(client, db, admin)
+        await client.post(
+            f"/api/v1/soaw/{source['id']}/request-signatures",
+            json={"user_ids": [str(member.id)]},
+            headers=auth_headers(admin),
+        )
+        rejected = await client.post(
+            f"/api/v1/soaw/{source['id']}/reject",
+            json={"comment": "Out of scope"},
+            headers=auth_headers(member),
+        )
+        assert rejected.json()["outcome"]["kind"] == "rejected"
+
+        resp = await _duplicate(client, admin, source["id"])
+
+        assert resp.status_code == 201
+        assert (resp.json()["status"], resp.json()["outcome"]) == ("draft", None)
+        after = (
+            await client.get(f"/api/v1/soaw/{source['id']}", headers=auth_headers(admin))
+        ).json()
+        assert after["outcome"]["kind"] == "rejected"
+
+    async def test_the_copy_is_independent(self, client, db, soaw_env):
+        admin = soaw_env["admin"]
+        source = await _create_full(client, db, admin)
+        dup = (await _duplicate(client, admin, source["id"])).json()
+
+        patched = await client.patch(
+            f"/api/v1/soaw/{dup['id']}",
+            json={
+                "name": "Finance SoAW",
+                "sections": {"1.1": {"content": "<p>Finance</p>", "hidden": False}},
+            },
+            headers=auth_headers(admin),
+        )
+        assert patched.status_code == 200
+
+        after = (
+            await client.get(f"/api/v1/soaw/{source['id']}", headers=auth_headers(admin))
+        ).json()
+        assert (after["name"], after["sections"]) == ("Domain SoAW", SECTIONS)
+
+        listed = (
+            await client.get("/api/v1/soaw?include_earlier=false", headers=auth_headers(admin))
+        ).json()
+        by_id = {s["id"]: s for s in listed}
+        assert set(by_id) == {source["id"], dup["id"]}
+        assert by_id[dup["id"]]["name"] == "Finance SoAW"
+        assert by_id[dup["id"]]["is_current"] is True
+        assert by_id[source["id"]]["is_current"] is True
+
+    async def test_the_copy_has_its_own_timeline_and_no_discussion(self, client, db, soaw_env):
+        admin, member = soaw_env["admin"], soaw_env["member"]
+        source = await _create_full(client, db, admin)
+        posted = await client.post(
+            f"/api/v1/soaw/{source['id']}/comments",
+            json={"body": "<p>A question on the source</p>"},
+            headers=auth_headers(admin),
+        )
+        assert posted.status_code == 201
+
+        dup = (await _duplicate(client, member, source["id"])).json()
+
+        history = (
+            await client.get(f"/api/v1/soaw/{dup['id']}/history", headers=auth_headers(admin))
+        ).json()
+        assert [e["kind"] for e in history["entries"]] == ["created"]
+        assert history["entries"][0]["has_content"] is True
+        # The timeline names who made the copy, not the source's author.
+        assert history["entries"][0]["actor"]["id"] == str(member.id)
+        comments = await client.get(
+            f"/api/v1/soaw/{dup['id']}/comments", headers=auth_headers(admin)
+        )
+        assert comments.status_code == 200
+        assert comments.json()["threads"] == []
+        assert dup["open_thread_count"] == 0
+
+    async def test_the_copy_keeps_a_picture_a_fresh_save_would_drop(self, client, db, soaw_env):
+        # A copy's text is canonicalised, never re-checked: a picture whose stored
+        # row is gone stays in the copy as it stays in the source, where a fresh
+        # save of the same text would remove the tag.
+        admin = soaw_env["admin"]
+        picture = f'<img src="/api/v1/document-images/soaw/{uuid.uuid4()}">'
+        content = f"<p>Target state</p>{picture}"
+        source = SoAW(name="Pictured", sections={"1.1": {"content": content, "hidden": False}})
+        db.add(source)
+        await db.flush()
+
+        resp = await _duplicate(client, admin, source.id)
+
+        assert resp.status_code == 201
+        assert resp.json()["sections"]["1.1"]["content"] == content
+        fresh = await client.post(
+            "/api/v1/soaw",
+            json={"name": "Fresh", "sections": {"1.1": {"content": content, "hidden": False}}},
+            headers=auth_headers(admin),
+        )
+        assert fresh.json()["sections"]["1.1"]["content"] == "<p>Target state</p>"
+
+    async def test_a_long_name_is_shortened_to_fit(self, client, db, soaw_env):
+        admin = soaw_env["admin"]
+        source = await _create_full(client, db, admin, name="n" * 500)
+        dup = (await _duplicate(client, admin, source["id"])).json()
+        assert dup["name"] == "n" * 493 + " (copy)"
+
+    async def test_viewer_cannot_duplicate(self, client, db, soaw_env):
+        source = await _create_full(client, db, soaw_env["admin"])
+        resp = await _duplicate(client, soaw_env["viewer"], source["id"])
+        assert resp.status_code == 403
+
+    async def test_unknown_soaw_is_404(self, client, db, soaw_env):
+        resp = await _duplicate(client, soaw_env["admin"], str(uuid.uuid4()))
+        assert resp.status_code == 404

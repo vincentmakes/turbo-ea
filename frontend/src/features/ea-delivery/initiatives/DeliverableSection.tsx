@@ -61,7 +61,6 @@ const KIND_META: Record<
  */
 export default function DeliverableSection(props: Props) {
   const { t } = useTranslation(["delivery", "common"]);
-  const navigate = useNavigate();
 
   const { kind, items, initiativeId, onAdd } = props;
   const meta = KIND_META[kind];
@@ -183,146 +182,155 @@ export default function DeliverableSection(props: Props) {
         )}
     </Box>
   );
+}
 
-  // ── Row sub-components ──────────────────────────────────────────────
+// ── Row sub-components ──────────────────────────────────────────────
+// Declared at module level, never inside DeliverableSection: a component
+// declared in a render body is a new type on every render, so React remounts
+// every row and the button anchoring the page's SoAW menu leaves the document.
 
-  function SoawRow({
-    soaw,
-    color,
-    onContextMenu,
-  }: {
-    soaw: SoAW;
-    color: string;
-    onContextMenu?: (a: HTMLElement, s: SoAW) => void;
-  }) {
-    const statusLabels: Record<string, string> = {
-      draft: t("status.draft"),
-      in_review: t("status.inReview"),
-      approved: t("status.approved"),
-      signed: t("status.signed"),
-    };
-    // A review outcome ("Rejected", …) stands in for "Draft".
-    const outcome = outcomeChipProps(soaw, t);
-    return (
-      <CompactRow
-        icon={<MaterialSymbol icon="description" size={18} color={color} />}
-        onClick={() => navigate(`/ea-delivery/soaw/${soaw.id}`)}
-      >
-        <Typography sx={{ fontSize: "0.9rem", flex: 1, minWidth: 0 }} noWrap>
-          {soaw.name}
-          {soaw.revision_number > 1 && (
-            <Typography
-              component="span"
-              sx={{ ml: 0.5, fontSize: "0.8rem", color: "text.secondary" }}
-            >
-              {t("soaw.revision", { number: soaw.revision_number })}
-            </Typography>
-          )}
-        </Typography>
-        <Chip
-          label={outcome?.label ?? statusLabels[soaw.status] ?? soaw.status}
-          size="small"
-          color={outcome?.color ?? SOAW_STATUS_COLORS[soaw.status] ?? "default"}
-          variant={outcome?.variant ?? "filled"}
-          sx={{ height: 22 }}
-        />
-        <Tooltip title={t("soaw.previewTooltip")}>
-          <IconButton
-            size="small"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(`/ea-delivery/soaw/${soaw.id}/preview`);
-            }}
+function SoawRow({
+  soaw,
+  color,
+  onContextMenu,
+}: {
+  soaw: SoAW;
+  color: string;
+  onContextMenu?: (a: HTMLElement, s: SoAW) => void;
+}) {
+  const { t } = useTranslation(["delivery", "common"]);
+  const navigate = useNavigate();
+  const statusLabels: Record<string, string> = {
+    draft: t("status.draft"),
+    in_review: t("status.inReview"),
+    approved: t("status.approved"),
+    signed: t("status.signed"),
+  };
+  // A review outcome ("Rejected", …) stands in for "Draft".
+  const outcome = outcomeChipProps(soaw, t);
+  return (
+    <CompactRow
+      icon={<MaterialSymbol icon="description" size={18} color={color} />}
+      onClick={() => navigate(`/ea-delivery/soaw/${soaw.id}`)}
+    >
+      <Typography sx={{ fontSize: "0.9rem", flex: 1, minWidth: 0 }} noWrap>
+        {soaw.name}
+        {soaw.revision_number > 1 && (
+          <Typography
+            component="span"
+            sx={{ ml: 0.5, fontSize: "0.8rem", color: "text.secondary" }}
           >
-            <MaterialSymbol icon="visibility" size={18} />
-          </IconButton>
-        </Tooltip>
-        {onContextMenu && (
-          <IconButton
-            size="small"
-            onClick={(e) => {
-              e.stopPropagation();
-              onContextMenu(e.currentTarget, soaw);
-            }}
-          >
-            <MaterialSymbol icon="more_vert" size={18} />
-          </IconButton>
+            {t("soaw.revision", { number: soaw.revision_number })}
+          </Typography>
         )}
-      </CompactRow>
-    );
-  }
+      </Typography>
+      <Chip
+        label={outcome?.label ?? statusLabels[soaw.status] ?? soaw.status}
+        size="small"
+        color={outcome?.color ?? SOAW_STATUS_COLORS[soaw.status] ?? "default"}
+        variant={outcome?.variant ?? "filled"}
+        sx={{ height: 22 }}
+      />
+      <Tooltip title={t("soaw.previewTooltip")}>
+        <IconButton
+          size="small"
+          onClick={(e) => {
+            e.stopPropagation();
+            navigate(`/ea-delivery/soaw/${soaw.id}/preview`);
+          }}
+        >
+          <MaterialSymbol icon="visibility" size={18} />
+        </IconButton>
+      </Tooltip>
+      {onContextMenu && (
+        <IconButton
+          size="small"
+          onClick={(e) => {
+            e.stopPropagation();
+            onContextMenu(e.currentTarget, soaw);
+          }}
+        >
+          <MaterialSymbol icon="more_vert" size={18} />
+        </IconButton>
+      )}
+    </CompactRow>
+  );
+}
 
-  function DiagramRow({
-    diagram,
-    color,
-    initiativeId,
-    onUnlink,
-  }: {
-    diagram: DiagramSummary;
-    color: string;
-    initiativeId?: string;
-    onUnlink?: (d: DiagramSummary, id: string) => void;
-  }) {
-    return (
-      <CompactRow
-        icon={<MaterialSymbol icon="schema" size={18} color={color} />}
-        onClick={() => navigate(`/diagrams/${diagram.id}`)}
-      >
-        <Typography sx={{ fontSize: "0.9rem", flex: 1, minWidth: 0 }} noWrap>
-          {diagram.name}
-        </Typography>
-        {diagram.card_ids.length > 1 && (
-          <Tooltip
-            title={t("diagram.linkedToCards", {
+function DiagramRow({
+  diagram,
+  color,
+  initiativeId,
+  onUnlink,
+}: {
+  diagram: DiagramSummary;
+  color: string;
+  initiativeId?: string;
+  onUnlink?: (d: DiagramSummary, id: string) => void;
+}) {
+  const { t } = useTranslation(["delivery", "common"]);
+  const navigate = useNavigate();
+  return (
+    <CompactRow
+      icon={<MaterialSymbol icon="schema" size={18} color={color} />}
+      onClick={() => navigate(`/diagrams/${diagram.id}`)}
+    >
+      <Typography sx={{ fontSize: "0.9rem", flex: 1, minWidth: 0 }} noWrap>
+        {diagram.name}
+      </Typography>
+      {diagram.card_ids.length > 1 && (
+        <Tooltip
+          title={t("diagram.linkedToCards", {
+            count: diagram.card_ids.length,
+          })}
+        >
+          <Chip
+            label={t("diagram.linkedToCards", {
               count: diagram.card_ids.length,
             })}
+            size="small"
+            variant="outlined"
+            sx={{ height: 22 }}
+          />
+        </Tooltip>
+      )}
+      {onUnlink && initiativeId && (
+        <Tooltip title={t("diagram.unlinkTooltip")}>
+          <IconButton
+            size="small"
+            onClick={(e) => {
+              e.stopPropagation();
+              onUnlink(diagram, initiativeId);
+            }}
           >
-            <Chip
-              label={t("diagram.linkedToCards", {
-                count: diagram.card_ids.length,
-              })}
-              size="small"
-              variant="outlined"
-              sx={{ height: 22 }}
-            />
-          </Tooltip>
-        )}
-        {onUnlink && initiativeId && (
-          <Tooltip title={t("diagram.unlinkTooltip")}>
-            <IconButton
-              size="small"
-              onClick={(e) => {
-                e.stopPropagation();
-                onUnlink(diagram, initiativeId);
-              }}
-            >
-              <MaterialSymbol icon="link_off" size={18} />
-            </IconButton>
-          </Tooltip>
-        )}
-      </CompactRow>
-    );
-  }
+            <MaterialSymbol icon="link_off" size={18} />
+          </IconButton>
+        </Tooltip>
+      )}
+    </CompactRow>
+  );
+}
 
-  function AdrRow({ adr, color }: { adr: ArchitectureDecision; color: string }) {
-    return (
-      <CompactRow
-        icon={<MaterialSymbol icon="gavel" size={18} color={color} />}
-        onClick={() => navigate(`/ea-delivery/adr/${adr.id}`)}
-      >
-        <Chip
-          label={decisionRefLabel(adr, t)}
-          size="small"
-          variant="outlined"
-          sx={{ fontFamily: "monospace", fontSize: "0.7rem", height: 22 }}
-        />
-        <Typography sx={{ fontSize: "0.9rem", flex: 1, minWidth: 0 }} noWrap>
-          {adr.title}
-        </Typography>
-        <DecisionStateChip adr={adr} sx={{ height: 22, flexShrink: 0 }} />
-      </CompactRow>
-    );
-  }
+function AdrRow({ adr, color }: { adr: ArchitectureDecision; color: string }) {
+  const { t } = useTranslation(["delivery", "common"]);
+  const navigate = useNavigate();
+  return (
+    <CompactRow
+      icon={<MaterialSymbol icon="gavel" size={18} color={color} />}
+      onClick={() => navigate(`/ea-delivery/adr/${adr.id}`)}
+    >
+      <Chip
+        label={decisionRefLabel(adr, t)}
+        size="small"
+        variant="outlined"
+        sx={{ fontFamily: "monospace", fontSize: "0.7rem", height: 22 }}
+      />
+      <Typography sx={{ fontSize: "0.9rem", flex: 1, minWidth: 0 }} noWrap>
+        {adr.title}
+      </Typography>
+      <DecisionStateChip adr={adr} sx={{ height: 22, flexShrink: 0 }} />
+    </CompactRow>
+  );
 }
 
 function CompactRow({

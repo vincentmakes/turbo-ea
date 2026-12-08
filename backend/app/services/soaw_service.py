@@ -322,3 +322,52 @@ async def create_revision(
         db, document_collab.SOAW, revision, "revised", user=created_by
     )
     return revision
+
+
+#: The ``name`` column's width (``String(500)``) and what a duplicate's name ends with.
+NAME_MAX_LENGTH = 500
+COPY_SUFFIX = " (copy)"
+
+
+def copy_name(name: str) -> str:
+    """``"Name (copy)"``, the name shortened so the whole still fits the column."""
+    return name[: NAME_MAX_LENGTH - len(COPY_SUFFIX)] + COPY_SUFFIX
+
+
+async def duplicate_soaw(db: AsyncSession, source: SoAW, *, created_by: uuid.UUID | None) -> SoAW:
+    """A new, independent draft SoAW copied from ``source``, whatever its status.
+
+    Carries the name (with ``" (copy)"``), the initiative, the sections (a
+    picture is shared by reference, as a revision shares it) and the document
+    information. Not carried: the version-history table (a new document has no
+    versions yet), the signatories and ``signed_at``, the review outcome and
+    the revision chain — the copy is revision 1 with no parent. Its timeline
+    opens with a ``created`` row. ``source`` is left as it is. Flushed, not
+    committed; publishes nothing, like a plain create.
+    """
+    text = await document_collab.before_save(
+        db,
+        document_collab.SOAW,
+        None,
+        {"sections": copy.deepcopy(source.sections or {})},
+        user=None,
+        read_scope=None,
+        copy=True,
+    )
+    dup = SoAW(
+        name=copy_name(source.name),
+        initiative_id=source.initiative_id,
+        status=DRAFT,
+        document_info=copy.deepcopy(source.document_info or {}),
+        version_history=[],
+        sections=text["sections"],
+        created_by=created_by,
+        revision_number=1,
+        parent_id=None,
+        signatories=[],
+        signed_at=None,
+    )
+    db.add(dup)
+    await db.flush()
+    await document_collab.on_workflow(db, document_collab.SOAW, dup, "created", user=created_by)
+    return dup

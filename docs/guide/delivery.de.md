@@ -55,6 +55,17 @@ Turbo EA bietet einen integrierten SoAW-Editor mit TOGAF-konformen Abschnittsvor
 3. Geben Sie den Dokumenttitel ein.
 4. Der Editor öffnet sich mit **vorgefertigten Abschnittsvorlagen** basierend auf dem TOGAF-Standard.
 
+### Das SoAW-Menü und ein SoAW duplizieren {: #soaw-duplicate }
+
+Jede SoAW-Zeile im Arbeitsbereich hat ein **⋮**-Menü mit **Vorschau**, **Bearbeiten**, **Duplizieren** und **Löschen**. Die Vorschau steht allen zur Verfügung, die SoAWs ansehen dürfen; Bearbeiten, Duplizieren und Löschen erfordern **SoAW-Dokumente erstellen und bearbeiten** (`soaw.manage`), und Löschen wird nur bei einem Entwurf angeboten, der nicht geschlossen ist.
+
+**Duplizieren** erstellt eine unabhängige Kopie, zum Beispiel um ein SoAW pro Domäne mit denselben gemeinsamen Zielen zu beginnen. Es funktioniert bei einem SoAW in jedem Status (unterzeichnet, in Überprüfung oder geschlossen) und öffnet die Kopie im Editor, bereit zum Umbenennen:
+
+- **Übernommen**: der Name mit dem Zusatz *(copy)*, die verknüpfte Initiative, alle Abschnitte (Text, Tabellen, Bilder und ausgeblendete Abschnitte) sowie die Dokumentinformationen (erstellt von, geprüft von, Prüfdatum).
+- **Nicht übernommen**: die Versionsverlaufstabelle, die Unterzeichner und das Unterschriftsdatum, ein etwaiges Überprüfungsergebnis, die Diskussion und der Verlauf (die Kopie beginnt ihren eigenen). Die Kopie ist ein neuer Entwurf, Revision 1, ohne Verbindung zu den Revisionen des Originals.
+
+Das ursprüngliche SoAW bleibt unverändert.
+
 ### Der SoAW-Editor
 
 Der Editor bietet:
