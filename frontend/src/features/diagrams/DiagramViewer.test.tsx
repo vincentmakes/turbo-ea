@@ -56,6 +56,7 @@ import type { User } from "@/types";
 import DiagramViewer from "./DiagramViewer";
 import { composeCardLogoImage } from "./cardLogoImage";
 import { DEFAULT_LAYER_COLOR } from "@/theme/tokens";
+import { relationEdgeStyle } from "./drawio-shapes";
 
 const mockGet = vi.mocked(api.get);
 
@@ -176,6 +177,26 @@ describe("DiagramViewer", () => {
     expect(src).not.toBe(d.data.xml);
   });
 
+  it("hands an ArchiMate-notation diagram to DrawIO untouched, even when its cards have logos", async () => {
+    // A stencil cell takes no logo: the viewer's XML pass must leave it as saved.
+    const stencil =
+      "shape=mxgraph.archimate4.element;appType=comp;archiType=square;archiDomain=application;" +
+      "outlineConnect=0;whiteSpace=wrap;html=1;fillColor=#B0D0D9;fontColor=#000000;strokeColor=#000000;fontSize=12;fontStyle=1";
+    const xml = diagramXml(["card-1"]).replace("rounded=1;fillColor=#0f7eb5", stencil);
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "ArchiMate view", type: "free", data: { xml, notation: "archimate" } };
+      if (path.startsWith("/cards?ids=")) {
+        return { items: [{ id: "card-1", name: "card-1", type: "Application", logo_updated_at: "2026-01-01" }] };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+    renderViewer();
+    await waitFor(() => expect(iframe()).not.toBeNull());
+    expect(mockGet.mock.calls.some(([p]) => String(p).startsWith("/cards?ids="))).toBe(true);
+    const src = decodeURIComponent(iframe()!.getAttribute("src")!.split("#R")[1]);
+    expect(src).toBe(xml);
+  });
+
   it("composes each logo on its type's colour, the default layer colour for an unknown type", async () => {
     vi.mocked(composeCardLogoImage).mockClear();
     mockGet.mockImplementation(async (path: string) => {
@@ -238,5 +259,41 @@ describe("DiagramViewer", () => {
       await waitFor(() => expect(iframe()).not.toBeNull());
       expect(screen.queryByText("Highly critical")).toBeNull();
     });
+  });
+});
+
+describe("DiagramViewer — relation verbs on an ArchiMate diagram", () => {
+  // The editor writes the verb's visibility into each relation edge's own
+  // style (`noLabel=1`); the viewer must hand that to DrawIO as saved, logo
+  // pass included, and the label value (the forward verb) stays on the edge.
+  const edgeStyle = relationEdgeStyle({ hideLabel: true, archimate: { relationship: "serving", inverse: true } });
+  const edge =
+    `<object label="uses" relationType="relAppToITC" relationId="r1" id="e1">` +
+    `<mxCell style="${edgeStyle}" edge="1" parent="1" source="c-card-1" target="c-card-2">` +
+    `<mxGeometry relative="1" as="geometry"/></mxCell></object>`;
+  const xml = diagramXml(["card-1", "card-2"]).replace("</root>", `${edge}</root>`);
+
+  it("keeps every relation edge's hidden verb, through the logo pass too", async () => {
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "ArchiMate view", type: "free", data: { xml, notation: "archimate" } };
+      if (path.startsWith("/cards?ids=")) {
+        // A standard card with a logo makes the viewer rewrite the document.
+        return { items: [{ id: "card-1", name: "card-1", type: "Application", logo_updated_at: "2026-01-01" }] };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+    renderViewer();
+    await waitFor(() => expect(iframe()).not.toBeNull());
+    await waitFor(() =>
+      expect(decodeURIComponent(iframe()!.getAttribute("src")!.split("#R")[1])).toContain("data:image/png"),
+    );
+    const doc = new DOMParser().parseFromString(
+      decodeURIComponent(iframe()!.getAttribute("src")!.split("#R")[1]),
+      "text/xml",
+    );
+    const obj = doc.querySelector('object[id="e1"]')!;
+    expect(obj.getAttribute("label")).toBe("uses");
+    expect(obj.querySelector("mxCell")!.getAttribute("style")).toBe(edgeStyle);
+    expect(edgeStyle.split(";")).toContain("noLabel=1");
   });
 });

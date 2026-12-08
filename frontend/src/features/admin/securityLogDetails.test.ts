@@ -10,6 +10,7 @@ import {
   formatBytes,
   formatTarget,
   hasPermissionValue,
+  codeLabelKey,
   hasValueLabel,
   humanise,
   isChangePair,
@@ -288,6 +289,20 @@ describe("classifyValue", () => {
     // The default lookup is this build's catalogue.
     expect(classifyValue("single_select", "type")).toBe("code");
     expect(classifyValue("no_such_code", "type")).toBe("text");
+  });
+
+  it("reads an ArchiMate id as a code through the ArchiMate names, only under its own field", () => {
+    expect(codeLabelKey("serving", "archimate_relationship")).toBe("common:archimate.relationships.serving");
+    expect(codeLabelKey("goal", "archimate_element")).toBe("common:archimate.elements.goal");
+    expect(codeLabelKey("1:n", "cardinality")).toBe("admin:securityLog.values.1_n");
+    // A field named like an Object.prototype member is just a field.
+    expect(codeLabelKey("single", "constructor")).toBe("admin:securityLog.values.single");
+    expect(codeLabelKey("single", "__proto__")).toBe("admin:securityLog.values.single");
+    expect(classifyValue("single", "constructor")).toBe("code");
+    expect(classifyValue("application-component", "archimate_element")).toBe("code");
+    expect(classifyValue("serving", "archimate_relationship")).toBe("code");
+    expect(classifyValue("not-an-element", "archimate_element")).toBe("text");
+    expect(classifyValue("application-component", "other")).toBe("text");
   });
 
   it("labels a portal's visitor filter items: the filter surface, the subtype filter", () => {

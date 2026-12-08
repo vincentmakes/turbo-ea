@@ -105,3 +105,18 @@ export function applyMemory(
 export function hasDeletions(memory: GroupMemory | undefined): boolean {
   return !!memory && (memory.deletedCardIds.size > 0 || memory.deletedRelationIds.size > 0);
 }
+
+/**
+ * The same memory with every remembered child's STYLE dropped — geometry,
+ * detail rows and the removed cards / relations are kept. Used after the
+ * diagram's notation changes: a child re-expanded later must be drawn in the
+ * new notation, not restored in the style it had under the old one.
+ */
+export function forgetChildStyles(memory: GroupMemory): GroupMemory {
+  return {
+    ...memory,
+    layouts: new Map(
+      Array.from(memory.layouts, ([id, layout]) => [id, { ...layout, style: "" }] as const),
+    ),
+  };
+}
