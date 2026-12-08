@@ -1,7 +1,7 @@
 import type { Edge } from "@xyflow/react";
 import { relationshipEnds, type ArchimateLineEnds } from "@/lib/archimate";
 import { relationArchimate, type ArchimateRelationTypeInput } from "@/features/diagrams/notation";
-import type { DiagramNotation } from "@/types";
+import type { DiagramNotation, FieldOption } from "@/types";
 import { HIERARCHY_EDGE_TYPE, type LdvEdgeData } from "./layeredDependencyLayout";
 
 /**
@@ -20,6 +20,34 @@ export interface LdvArchimateEdge extends ArchimateLineEnds {
    * like an ArchiMate diagram's; the hover title still offers it.
    */
   verb: string;
+  /**
+   * The relation's flow direction, in the metamodel's own words for it, when
+   * the line is drawn as a relationship other than Flow: those markers do not
+   * show it, and the blanked label took its little direction arrow with it.
+   * Absent when there is no value, or when the relationship is Flow (its
+   * markers are oriented by the value).
+   */
+  flow?: string;
+}
+
+/** A relation's flow on its relation type's source → target axis. */
+export type LdvFlowDirection = NonNullable<LdvEdgeData["flowDirection"]>;
+
+/**
+ * What the metamodel calls a flow direction value: the option of the relation
+ * type's `flowDirection` field (Source → Target, Target → Source,
+ * Bidirectional on the built-in types, translated as metamodel data), through
+ * the caller's option-label resolver. Undefined when the type, the field or
+ * the option is not there.
+ */
+export function flowDirectionOptionLabel<O extends FieldOption>(
+  relationType: { attributes_schema?: readonly { key: string; options?: readonly O[] }[] } | undefined,
+  flow: LdvFlowDirection,
+  resolve: (opt: O) => string,
+): string | undefined {
+  const field = relationType?.attributes_schema?.find((f) => f.key === "flowDirection");
+  const option = field?.options?.find((o) => o.key === flow);
+  return option ? resolve(option) : undefined;
 }
 
 /** The React Flow arrowheads an ArchiMate line replaces with its own markers. */
@@ -56,7 +84,11 @@ function withoutBuiltInMarkers(e: Edge): Edge {
 export function decorateArchimateEdges(
   edges: Edge[],
   relationTypes: readonly ArchimateRelationTypeInput[],
-  opts: { notation: DiagramNotation },
+  opts: {
+    notation: DiagramNotation;
+    /** The words for a relation's flow direction ({@link flowDirectionOptionLabel}). */
+    flowLabel?: (relType: string, flow: LdvFlowDirection) => string | undefined;
+  },
 ): Edge[] {
   if (opts.notation !== "archimate") return edges;
   return edges.map((e) => {
@@ -70,17 +102,24 @@ export function decorateArchimateEdges(
       incoming: false,
       flow: d.flowDirection,
     })!;
-    const archimate: LdvArchimateEdge = { ...ends, verb: d.relLabel };
+    const flow =
+      mapping.relationship !== "flow" && d.flowDirection
+        ? // Never undefined here: a mapping is found by the relation type's key.
+          opts.flowLabel?.(d.relType!, d.flowDirection)
+        : undefined;
+    const archimate: LdvArchimateEdge = { ...ends, verb: d.relLabel, ...(flow && { flow }) };
     return { ...withoutBuiltInMarkers(e), data: { ...d, relLabel: "", archimate } };
   });
 }
 
 /**
  * The hover title of a line: its description, and above it the verb a line
- * drawn as ArchiMate no longer shows. Undefined when there is nothing to say,
- * so an unmapped line's title is exactly its description, as before.
+ * drawn as ArchiMate no longer shows and, on a relationship other than Flow,
+ * its flow direction — each on its own line, never joined into a sentence.
+ * Undefined when there is nothing to say, so an unmapped line's title is
+ * exactly its description, as before.
  */
 export function ldvEdgeTitle(data: LdvEdgeData | undefined): string | undefined {
-  const parts = [data?.archimate?.verb, data?.description].filter(Boolean);
+  const parts = [data?.archimate?.verb, data?.archimate?.flow, data?.description].filter(Boolean);
   return parts.length > 0 ? parts.join("\n") : undefined;
 }

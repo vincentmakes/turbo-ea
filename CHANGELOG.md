@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - The dependency view can be shown in ArchiMate® notation from View options: cards and relations whose types have an ArchiMate mapping are drawn as ArchiMate elements and relationships, and everything else stays as it is.
 
+### Fixed
+- In the dependency view, a View option changed right after another one (for example Notation right after Show relationship values) could leave the cards showing the old setting until the page was reloaded.
+
 ## [2.234.0] - 2026-12-08
 
 ### Added

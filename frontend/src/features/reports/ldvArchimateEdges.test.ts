@@ -3,7 +3,11 @@ import type { Edge } from "@xyflow/react";
 import { ARCHIMATE_RELATIONSHIPS } from "@/lib/archimate";
 import type { ArchimateRelationTypeInput } from "@/features/diagrams/notation";
 import { HIERARCHY_EDGE_TYPE, type LdvEdgeData } from "./layeredDependencyLayout";
-import { decorateArchimateEdges, ldvEdgeTitle } from "./ldvArchimateEdges";
+import {
+  decorateArchimateEdges,
+  flowDirectionOptionLabel,
+  ldvEdgeTitle,
+} from "./ldvArchimateEdges";
 
 const ARROW = { type: "arrowclosed", color: "grey" } as const;
 
@@ -112,6 +116,46 @@ describe("decorateArchimateEdges", () => {
     expect(archimateOf(out)?.atStart).toBeNull();
   });
 
+  it("keeps a non-Flow line's flow direction for its hover title, in the metamodel's words", () => {
+    const flowLabel = (relType: string, flow: string) => `${relType}:${flow}`;
+    const [serves, plain] = decorateArchimateEdges(
+      [
+        edge("s", { relType: "relServes", flowDirection: "reverse" }),
+        edge("p", { relType: "relServes" }),
+      ],
+      RELATION_TYPES,
+      { notation: "archimate", flowLabel },
+    );
+    expect(archimateOf(serves)).toEqual({
+      atStart: null,
+      atEnd: ARCHIMATE_RELATIONSHIPS.serving.target,
+      line: ARCHIMATE_RELATIONSHIPS.serving.line,
+      verb: "verb",
+      flow: "relServes:reverse",
+    });
+    // No flow value, no line for it — the key is not even there.
+    expect(archimateOf(plain) && "flow" in archimateOf(plain)!).toBe(false);
+  });
+
+  it("leaves the flow out of a Flow line's title: its markers already show it", () => {
+    const flowLabel = (relType: string, flow: string) => `${relType}:${flow}`;
+    const [out] = decorateArchimateEdges(
+      [edge("f", { relType: "relFlow", flowDirection: "forward" })],
+      RELATION_TYPES,
+      { notation: "archimate", flowLabel },
+    );
+    expect("flow" in archimateOf(out)!).toBe(false);
+  });
+
+  it("adds no flow line when the metamodel has no words for the value", () => {
+    const [out] = decorateArchimateEdges(
+      [edge("s", { relType: "relServes", flowDirection: "forward" })],
+      RELATION_TYPES,
+      { notation: "archimate", flowLabel: () => undefined },
+    );
+    expect("flow" in archimateOf(out)!).toBe(false);
+  });
+
   it("returns unmapped, unknown, hierarchy, connector and data-less edges as the same objects", () => {
     const inputs = [
       edge("plain", { relType: "relPlain", relLabel: "uses" }),
@@ -164,10 +208,62 @@ describe("ldvEdgeTitle", () => {
     expect(ldvEdgeTitle(undefined)).toBeUndefined();
   });
 
+  it("adds a non-Flow line's flow direction on its own line, between verb and description", () => {
+    expect(
+      ldvEdgeTitle({
+        relLabel: "",
+        archimate: { ...archimate, flow: "Target → Source" },
+        description: "Nightly batch",
+      }),
+    ).toBe("serves\nTarget → Source\nNightly batch");
+    expect(ldvEdgeTitle({ relLabel: "", archimate: { ...archimate, flow: "Bidirectional" } })).toBe(
+      "serves\nBidirectional",
+    );
+  });
+
   it("names the verb a line drawn as ArchiMate no longer shows, above its description", () => {
     expect(ldvEdgeTitle({ relLabel: "", archimate })).toBe("serves");
     expect(ldvEdgeTitle({ relLabel: "", archimate, description: "Nightly batch" })).toBe(
       "serves\nNightly batch",
     );
+  });
+});
+
+describe("flowDirectionOptionLabel", () => {
+  const rt = {
+    attributes_schema: [
+      { key: "usageType", type: "single_select", options: [{ key: "forward", label: "Wrong field" }] },
+      {
+        key: "flowDirection",
+        type: "single_select",
+        options: [
+          { key: "bidirectional", label: "Bidirectional" },
+          { key: "forward", label: "Source → Target" },
+          { key: "reverse", label: "Target → Source" },
+        ],
+      },
+    ],
+  };
+  const resolve = (opt: { label: string }) => `«${opt.label}»`;
+
+  it("is the flowDirection field's own option, through the label resolver", () => {
+    expect(flowDirectionOptionLabel(rt, "forward", resolve)).toBe("«Source → Target»");
+    expect(flowDirectionOptionLabel(rt, "reverse", resolve)).toBe("«Target → Source»");
+    expect(flowDirectionOptionLabel(rt, "bidirectional", resolve)).toBe("«Bidirectional»");
+  });
+
+  it("is undefined for a type, a field or an option the metamodel does not have", () => {
+    expect(flowDirectionOptionLabel(undefined, "forward", resolve)).toBeUndefined();
+    expect(flowDirectionOptionLabel({}, "forward", resolve)).toBeUndefined();
+    expect(
+      flowDirectionOptionLabel({ attributes_schema: [rt.attributes_schema[0]] }, "forward", resolve),
+    ).toBeUndefined();
+    expect(
+      flowDirectionOptionLabel(
+        { attributes_schema: [{ key: "flowDirection", type: "single_select" }] },
+        "forward",
+        resolve,
+      ),
+    ).toBeUndefined();
   });
 });

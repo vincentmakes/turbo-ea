@@ -50,6 +50,8 @@ vi.mock("file-saver", () => ({ saveAs: vi.fn() }));
 /** The props each `<Background>` render received, newest last. */
 const backgroundProps = vi.hoisted(() => [] as Array<{ variant?: string; color?: string }>);
 
+const updateNodeInternals = vi.hoisted(() => vi.fn());
+
 vi.mock("@xyflow/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@xyflow/react")>();
   // The nodes the view last handed `<ReactFlow>`. A controlled flow's
@@ -100,6 +102,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
     },
     Handle: () => null,
     useReactFlow: () => instance,
+    useUpdateNodeInternals: () => updateNodeInternals,
     __live: live,
   };
 });
@@ -158,6 +161,7 @@ const T = {
   showHierarchyMarkers: "Show hierarchy markers",
   showRelationLabels: "Show relationship labels",
   showEndOfLife: "Show end-of-life cards",
+  showRelationValues: "Show relationship values",
 };
 
 // The button carries a MaterialSymbol glyph, whose ligature text ("filter_alt_off")
@@ -757,6 +761,28 @@ describe("LayeredDependencyView view options", () => {
     expect(getLdvSettings().showRelationLabels).toBe(true);
   });
 
+  it("applies a card option changed right after one that only relaid the view", async () => {
+    type Live = { nodes: Node[] };
+    const showTypeOf = (id: string) =>
+      (rf as unknown as { __live: Live }).__live.nodes.find((n) => n.id === id)!.data.showType;
+    renderView();
+    expect(showTypeOf("app-1")).toBe(true);
+    act(() => {
+      setLdvSettings({ showRelationValues: false });
+    });
+    act(() => {
+      setLdvSettings({ showType: false });
+    });
+    await waitFor(() => expect(showTypeOf("app-1")).toBe(false));
+    expect(showTypeOf("bc-1")).toBe(false);
+    // And no patch is lost the other way round: a rebuild still carries the
+    // option as it stands.
+    act(() => {
+      setLdvSettings({ showRelationValues: true });
+    });
+    expect(showTypeOf("itc-1")).toBe(false);
+  });
+
   it("follows a change made elsewhere — the card-detail section shares the store", () => {
     renderView();
     openOptions();
@@ -853,6 +879,47 @@ describe("LayeredDependencyView ArchiMate notation", () => {
     for (const id of ["app-1", "itc-1", "bc-1"]) expect(positionOf(id)).toEqual(before[id]);
   });
 
+  it("redraws the cards in ArchiMate right after an option that only relaid the view", async () => {
+    // Show relationship values rebuilds the layout but leaves the cards' own
+    // display data alone; the notation change right after it used to be
+    // swallowed, leaving every card in the old notation under decorated lines.
+    renderView({ types: MAPPED_TYPES, nodes: LOGO_NODES });
+    fireEvent.click(screen.getByRole("button", { name: T.viewOptions }));
+    fireEvent.click(screen.getByLabelText(T.showRelationValues));
+    expect(getLdvSettings().showRelationValues).toBe(false);
+    fireEvent.click(notationButton(T.archimateNotation));
+    await waitFor(() => expect(dataOf("app-1").archimateElement).toBe("application-service"));
+    expect(dataOf("bc-1").archimateElement).toBe("capability");
+    expect(stencilOf("bc-1")).not.toBeNull();
+  });
+
+  it("re-measures every card's handles once a switch has redrawn them, and only then", async () => {
+    renderView({ types: MAPPED_TYPES, nodes: LOGO_NODES });
+    updateNodeInternals.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: T.viewOptions }));
+    fireEvent.click(notationButton(T.archimateNotation));
+    await waitFor(() => expect(updateNodeInternals).toHaveBeenCalledTimes(1));
+    expect(updateNodeInternals).toHaveBeenCalledWith(["bc-1", "app-1", "itc-1"]);
+    // Called after the cards carry their elements, not before.
+    expect(dataOf("app-1").archimateElement).toBe("application-service");
+    // A drag is not a notation change.
+    act(() => {
+      live().props!.onNodesChange!([
+        { id: "itc-1", type: "position", position: { x: 5, y: 5 } },
+      ]);
+    });
+    expect(updateNodeInternals).toHaveBeenCalledTimes(1);
+    fireEvent.click(notationButton(T.standardNotation));
+    await waitFor(() => expect(updateNodeInternals).toHaveBeenCalledTimes(2));
+  });
+
+  it("leaves the first measurement to the mount", () => {
+    updateNodeInternals.mockClear();
+    setLdvSettings({ notation: "archimate" });
+    renderView({ types: MAPPED_TYPES });
+    expect(updateNodeInternals).not.toHaveBeenCalled();
+  });
+
   it("opens in ArchiMate when the reader left it there", () => {
     setLdvSettings({ notation: "archimate" });
     renderView({ types: MAPPED_TYPES });
@@ -925,6 +992,34 @@ describe("LayeredDependencyView ArchiMate notation — lines", () => {
     );
     // The unmapped line, arrowhead and verb included, is exactly the standard one.
     expect(archimate.relAppToITC).toStrictEqual(standard.relAppToITC);
+  });
+
+  it("keeps a non-Flow line's flow direction in its title, in the metamodel's words", () => {
+    const FLOW_FIELD = {
+      key: "flowDirection",
+      label: "Flow direction",
+      type: "single_select" as const,
+      options: [
+        { key: "forward", label: "Source → Target" },
+        { key: "reverse", label: "Target → Source", translations: { de: "Ziel → Quelle" } },
+      ],
+    };
+    withMetamodel(
+      CARD_TYPES,
+      MAPPED_RELS.map((rt) =>
+        rt.key === "relAppToBC" ? { ...rt, attributes_schema: [FLOW_FIELD] } : rt,
+      ),
+    );
+    setLdvSettings({ notation: "archimate" });
+    renderView({
+      edges: EDGES.map((e) =>
+        e.type === "relAppToBC" ? { ...e, attributes: { flowDirection: "reverse" } } : e,
+      ),
+    });
+    expect(edgesNow().relAppToBC.data.archimate).toMatchObject({
+      verb: "supports",
+      flow: "Target → Source",
+    });
   });
 
   it("switching the notation live decorates and restores the lines", async () => {

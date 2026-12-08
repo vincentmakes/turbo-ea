@@ -11,6 +11,8 @@ import {
   TIMELINE_COLORS,
 } from "@/theme";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
+import { CacheProvider } from "@emotion/react";
+import { rtlCache } from "@/theme/emotionCache";
 
 /**
  * The card's chrome, rendered for real.
@@ -731,18 +733,73 @@ describe("LdvNode in ArchiMate notation", () => {
     expect(cs.borderColor).toBe("rgba(255, 255, 255, 0.85)");
   });
 
+  function renderRtl(overrides: Partial<LdvNodeData>) {
+    const props = { data: makeData(overrides) } as Parameters<typeof LdvNode>[0];
+    return render(
+      <CacheProvider value={rtlCache}>
+        <ThemeProvider theme={createTheme({ direction: "rtl" })}>
+          <LdvNode {...props} />
+        </ThemeProvider>
+      </CacheProvider>,
+    );
+  }
+
+  it("keeps the dot physically top-left under a right-to-left locale, clear of the glyph", () => {
+    // The stencil is fixed geometry and is not mirrored, so its glyph stays
+    // top-right in Arabic; the RTL style cache flips `left` in `sx`, which put
+    // the dot on the glyph.
+    renderRtl({ archimateElement: "application-component", lifecyclePhase: "active" });
+    const cs = getComputedStyle(dot() as HTMLElement);
+    expect(cs.top).toBe("6px");
+    expect(cs.left).toBe("6px");
+    expect(isSet(cs.right)).toBe(false);
+  });
+
+  it("still mirrors a house card's dot under a right-to-left locale, as before", () => {
+    renderRtl({ lifecyclePhase: "active" });
+    const el = dot() as HTMLElement;
+    const cs = getComputedStyle(el);
+    expect(cs.top).toBe("6px");
+    expect(cs.left).toBe("6px");
+    expect(isSet(cs.right)).toBe(false);
+    // Placed through the (flipped) style sheet, not an inline style.
+    expect(el.getAttribute("style")).toBeNull();
+  });
+
   it("keeps the dot's light ring on the dark theme, where a house card's turns dark", () => {
     renderDark({ archimateElement: "application-component", lifecyclePhase: "active" });
     expect(getComputedStyle(dot() as HTMLElement).borderColor).toBe("rgba(255, 255, 255, 0.85)");
   });
 
-  it("hangs the text below the glyph's band, above the stencil", () => {
+  it("hangs the text below the glyph's band", () => {
     renderNode({ archimateElement: "application-component" });
     const block = (document.querySelector("p") as HTMLElement).parentElement as HTMLElement;
     const cs = getComputedStyle(block);
     expect(cs.marginTop).toBe("23px");
-    expect(cs.position).toBe("relative");
     expect(getComputedStyle(card()).justifyContent).toBe("flex-start");
+  });
+
+  it("puts the stencil behind the card's content, inside the card's own stacking context", () => {
+    // The text block stays unpositioned, so it cannot stack above the
+    // absolutely placed connection icons and steal their hover titles; the
+    // stencil goes behind instead, and the card isolates so "behind" stops at
+    // the card rather than dropping under React Flow's node wrapper.
+    renderNode({ archimateElement: "application-component", gainedLink: true, lostLink: true });
+    const block = (document.querySelector("p") as HTMLElement).parentElement as HTMLElement;
+    expect(getComputedStyle(block).position).not.toBe("relative");
+    expect((stencil() as SVGElement).style.zIndex).toBe("-1");
+    expect(getComputedStyle(card()).isolation).toBe("isolate");
+    // The icons are still the absolutely placed corner group, after the text
+    // block's siblings would not matter: nothing positioned is drawn after them.
+    const icons = marks(GAINED)[0].parentElement as HTMLElement;
+    expect(getComputedStyle(icons).position).toBe("absolute");
+  });
+
+  it("leaves a house card's stacking exactly as it was", () => {
+    renderNode({ gainedLink: true });
+    const block = (document.querySelector("p") as HTMLElement).parentElement as HTMLElement;
+    expect(getComputedStyle(block).position).not.toBe("relative");
+    expect(getComputedStyle(card()).isolation).not.toBe("isolate");
   });
 
   it("prints every line in the dark ink of a pale fill, in both themes", () => {

@@ -43,6 +43,8 @@ import {
   hidesCardsOnView,
   labelHitsObstacle,
   movedBeyondClick,
+  stencilSignature,
+  cardNodeIds,
   cardLineBudget,
   nameLineClamp,
   nextBackground,
@@ -832,6 +834,7 @@ describe("ldvCardLook", () => {
       markColor: "#123456",
       handleColor: "#0f7eb5",
       dot: { top: 6, right: 6 },
+      dotPhysical: false,
       dotRing: "light",
       showLogo: false,
       typeIcon: { left: 6 },
@@ -880,8 +883,9 @@ describe("ldvCardLook", () => {
       lineLabelColor: "#333333",
       lineValueColor: "#333333",
       markColor: "#000000",
-      handleColor: "#000000",
+      handleColor: null,
       dot: { top: 6, left: 6 },
+      dotPhysical: true,
       dotRing: "light",
       showLogo: false,
       typeIcon: null,
@@ -893,7 +897,7 @@ describe("ldvCardLook", () => {
     expect(ldvCardLook({ ...stencil, hasLogo: true })).toEqual(expected);
   });
 
-  it("recolours a stencil's outline, chevrons and handle dots with the card's state", () => {
+  it("recolours a stencil's outline and chevrons with the card's state, and draws no handle dots", () => {
     const look = ldvCardLook({
       ...base,
       archimateElement: "grouping",
@@ -906,6 +910,27 @@ describe("ldvCardLook", () => {
     });
     expect(look.border).toBe("none");
     expect(look.markColor).toBe("#7c4dff");
-    expect(look.handleColor).toBe("#7c4dff");
+    expect(look.handleColor).toBeNull();
+  });
+});
+
+describe("stencilSignature / cardNodeIds", () => {
+  const nodes = [
+    { id: "lane", type: "ldvGroup", data: { archimateElement: "capability" } },
+    { id: "a", type: "ldvNode", data: { archimateElement: "capability" } },
+    { id: "b", type: "ldvNode", data: { archimateElement: null } },
+    { id: "c", type: "ldvNode", data: {} },
+    { id: "d", type: "ldvNode", data: { archimateElement: "application-component" } },
+    { id: "box", type: "ldvCluster", data: {} },
+  ];
+
+  it("names the cards drawn as stencils, in node order, and nothing else", () => {
+    expect(stencilSignature(nodes)).toBe("a,d");
+    expect(stencilSignature(nodes.filter((n) => n.id !== "a" && n.id !== "d"))).toBe("");
+    expect(stencilSignature([])).toBe("");
+  });
+
+  it("lists every card, stencil or not, and no lane or box", () => {
+    expect(cardNodeIds(nodes)).toEqual(["a", "b", "c", "d"]);
   });
 });

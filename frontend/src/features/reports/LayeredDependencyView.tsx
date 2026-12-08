@@ -55,7 +55,11 @@ import LdvGroup from "./LdvGroup";
 import LdvLineStyleSelect from "./LdvLineStyleSelect";
 import LdvNotationSelect from "./LdvNotationSelect";
 import LdvArchimateMarkers from "./LdvArchimateMarkers";
-import { decorateArchimateEdges, ldvEdgeTitle } from "./ldvArchimateEdges";
+import {
+  decorateArchimateEdges,
+  flowDirectionOptionLabel,
+  ldvEdgeTitle,
+} from "./ldvArchimateEdges";
 import {
   ReactFlow,
   Background,
@@ -76,6 +80,7 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useUpdateNodeInternals,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useTypeLabel, useFieldLabel } from "@/hooks/useResolveLabel";
@@ -156,6 +161,8 @@ import {
   LOGO_INSET,
   LOGO_SIZE,
   movedBeyondClick,
+  stencilSignature,
+  cardNodeIds,
   cardLineBudget,
   nameLineClamp,
   nextBackground,
@@ -173,6 +180,9 @@ import ArchimateNodeShape from "./ArchimateNodeShape";
    and shared with every edge through context. Previously each edge recomputed
    this from the full node list with a `.find()` inside the loop — O(E·N²) on
    every drag frame. */
+/** The used-handle set of a card that draws no handle dots (a stencil). */
+const NO_HANDLE_DOTS: ReadonlySet<string> = new Set();
+
 const LdvObstaclesContext = createContext<ObstacleBounds[]>([]);
 
 /* ------------------------------------------------------------------ */
@@ -411,12 +421,19 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         cursor: "grab",
         "&:active": { cursor: "grabbing" },
         position: "relative",
+        // A stencil card is its own stacking context, so the stencil's
+        // negative z-index puts it behind the card's content but not behind
+        // the React Flow node wrapper.
+        ...(look.stencil && { isolation: "isolate" }),
         transition: "box-shadow 0.15s, opacity 0.15s",
         touchAction: "none",
         "&:hover": { boxShadow: 4 },
       }}
     >
-      {/* The card drawn as its ArchiMate element, behind everything else. */}
+      {/* The card drawn as its ArchiMate element, behind everything else: a
+          negative z-index inside the card's isolated stacking context, so the
+          text block needs no positioning of its own to paint over it (and so
+          cannot stack above the connection icons' hover titles). */}
       {look.stencil && (
         <ArchimateNodeShape element={look.stencil.element} outline={look.stencil.outline} />
       )}
@@ -487,9 +504,13 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           against, so moving one moves the other. */}
       {dotColor && (
         <Box
+          // A stencil's dot is placed inline, never through `sx`: the RTL
+          // style cache flips `left` there, and the stencil it sits on is not
+          // mirrored (ldvCardLook's `dotPhysical`).
+          style={look.dotPhysical ? look.dot : undefined}
           sx={{
             position: "absolute",
-            ...look.dot,
+            ...(look.dotPhysical ? {} : look.dot),
             width: 9,
             height: 9,
             borderRadius: "50%",
@@ -639,7 +660,11 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           type={spec.kind}
           position={HANDLE_POSITIONS[spec.side]}
           id={spec.id}
-          style={handleStyle(spec.id, usedSet, look.handleColor, handleOffset(spec))}
+          style={
+            look.handleColor === null
+              ? handleStyle(spec.id, NO_HANDLE_DOTS, "transparent", handleOffset(spec))
+              : handleStyle(spec.id, usedSet, look.handleColor, handleOffset(spec))
+          }
         />
       ))}
       {/* The card's text, centred on the CARD and using its whole width — the
@@ -650,8 +675,6 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         sx={{
           width: "100%",
           mt: look.textTop ? `${look.textTop}px` : 0,
-          // Above the stencil's svg, which is absolutely placed before it.
-          ...(look.stencil && { position: "relative" }),
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -1720,47 +1743,67 @@ function LayeredDependencyInner({
   // long-press callbacks and display data. Layer (group) boxes and aggregate
   // boxes are draggable so a whole layer or group can be moved; cards stay
   // clamped to their box via extent and ride along with it.
-  const buildDisplayNodes = useCallback(
-    (): Node[] =>
-      builtNodes.map((n) => {
-        if (n.type !== "ldvNode") {
-          if (n.type === "ldvGroup" || n.type === "ldvCluster") return { ...n, draggable: true };
-          return n;
-        }
-        return {
-          ...n,
-          draggable: true,
-          data: {
-            ...n.data,
-            nodeId: n.id,
-            onClick: handleLdvNodeClick,
-            ...(onNodeShiftClick && { onLongPress: handleLongPress }),
-            ...cardDisplayData(n),
-          },
-        };
-      }),
-    [builtNodes, handleLdvNodeClick, onNodeShiftClick, handleLongPress, cardDisplayData],
-  );
+  // The `cardDisplayData` the live nodes were last built or patched with (see
+  // the patch effect below).
+  const displayAppliedRef = useRef<typeof cardDisplayData | null>(null);
+  const buildDisplayNodes = useCallback((): Node[] => {
+    displayAppliedRef.current = cardDisplayData;
+    return builtNodes.map((n) => {
+      if (n.type !== "ldvNode") {
+        if (n.type === "ldvGroup" || n.type === "ldvCluster") return { ...n, draggable: true };
+        return n;
+      }
+      return {
+        ...n,
+        draggable: true,
+        data: {
+          ...n.data,
+          nodeId: n.id,
+          onClick: handleLdvNodeClick,
+          ...(onNodeShiftClick && { onLongPress: handleLongPress }),
+          ...cardDisplayData(n),
+        },
+      };
+    });
+  }, [builtNodes, handleLdvNodeClick, onNodeShiftClick, handleLongPress, cardDisplayData]);
   buildNodesRef.current = buildDisplayNodes;
 
   // Re-seed nodes whenever the layout changes (data / navigation / hierarchy /
   // expand). Manual drag positions reset here by design. Keyed on builtNodes
   // only — display-setting changes go through the patch effect so they don't
-  // wipe the user's drags. The freshly-built nodes already carry current
-  // display data, so suppress the patch effect for that same commit.
-  const skipPatchRef = useRef(false);
+  // wipe the user's drags.
   useEffect(() => {
-    skipPatchRef.current = true;
     setNodes(buildNodesRef.current());
   }, [builtNodes, setNodes]);
 
+  // Re-measure the cards whose notation changed: a stencil has no CSS border,
+  // so its handles sit elsewhere, and React Flow measures handles only on
+  // mount and resize (`stencilSignature`). Keyed on the LIVE nodes, so it
+  // runs once the patched cards are on the page; the first value is measured
+  // by the mount itself.
+  const updateNodeInternals = useUpdateNodeInternals();
+  const stencils = useMemo(() => stencilSignature(flowNodes), [flowNodes]);
+  const measuredStencilsRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (flowNodes.length === 0) return;
+    const before = measuredStencilsRef.current;
+    measuredStencilsRef.current = stencils;
+    if (before === null || before === stencils) return;
+    updateNodeInternals(cardNodeIds(flowNodes));
+    // Runs on every live-node change (a drag), but only `stencils` changing
+    // gets past the guard above.
+  }, [stencils, flowNodes, updateNodeInternals]);
+
   // Patch display data onto the live nodes when display settings change, keeping
   // each node's current (possibly dragged) position and React Flow measurement.
+  // Skipped only when the nodes already carry THIS `cardDisplayData` — a rebuild
+  // in the same commit baked it in. A one-shot "skip the next patch" flag, set
+  // on every rebuild, outlived a rebuild that changed the layout alone (Show
+  // relationship values, Aggregate relations) and swallowed the next display
+  // change: a Notation switch then redrew the lines but not the cards.
   useEffect(() => {
-    if (skipPatchRef.current) {
-      skipPatchRef.current = false;
-      return;
-    }
+    if (displayAppliedRef.current === cardDisplayData) return;
+    displayAppliedRef.current = cardDisplayData;
     setNodes((prev) =>
       prev.map((n) =>
         n.type === "ldvNode" ? { ...n, data: { ...n.data, ...cardDisplayData(n) } } : n,
@@ -1872,6 +1915,8 @@ function LayeredDependencyInner({
   const orderedEdges = useMemo(() => {
     const drawn = decorateArchimateEdges(rfEdges, relationTypes, {
       notation: settings.notation,
+      flowLabel: (relType, flow) =>
+        flowDirectionOptionLabel(relTypeByKey.get(relType), flow, (opt) => fieldLabel(opt)),
     });
     const base = settings.showRelationLabels ? drawn : stripEdgeLabels(drawn);
     const result = base.map((e) => {
@@ -1905,6 +1950,8 @@ function LayeredDependencyInner({
     settings.edgeLineStyle,
     settings.notation,
     relationTypes,
+    relTypeByKey,
+    fieldLabel,
   ]);
 
   // CSS-based dimming avoids recreating node objects (which causes flickering)

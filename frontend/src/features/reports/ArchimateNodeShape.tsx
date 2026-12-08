@@ -48,6 +48,8 @@ function ArchimateNodeShape({ element, outline }: Props) {
         position: "absolute",
         top: 0,
         left: 0,
+        // Behind the card's content; the card root isolates, so not behind the card.
+        zIndex: -1,
         overflow: "visible",
         pointerEvents: "none",
       }}

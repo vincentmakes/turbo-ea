@@ -257,10 +257,22 @@ export interface LdvCardLook {
   lineValueColor: string;
   /** The hierarchy chevrons. */
   markColor: string;
-  /** The dots on handles a line attaches to. */
-  handleColor: string;
+  /**
+   * The dots on handles a line attaches to, or null for none. A stencil card
+   * draws none, as on an ArchiMate diagram: its line ends are the
+   * relationship's markers, and a dot on the outline sat on every arrow's tip
+   * and on Assignment's ball.
+   */
+  handleColor: string | null;
   /** The lifecycle dot's corner. */
   dot: { top: number; right: number } | { top: number; left: number };
+  /**
+   * Whether the dot's corner is physical. A house card mirrors with the page
+   * (the right-to-left style cache flips its `sx`), but a stencil is fixed
+   * geometry that is not mirrored — its glyph stays top-right in Arabic — so
+   * its dot is placed with an inline style, which the cache never flips.
+   */
+  dotPhysical: boolean;
   /** The dot's ring: light on a pale card, dark on a dark-theme house card. */
   dotRing: "light" | "dark";
   showLogo: boolean;
@@ -275,7 +287,8 @@ export interface LdvCardLook {
  * tint (the stencil is both), all text in the dark ink of a pale fill in both
  * themes — the layer fills stay light on the dark theme, as in DrawIO — the
  * text hanging below the top band clear of the element's glyph, the lifecycle
- * dot moved to the free top-left corner, and no logo or type icon (the
+ * dot moved to the free top-left corner (physically: the stencil is not
+ * mirrored under a right-to-left locale, so neither is the dot), and no logo or type icon (the
  * element's glyph says what the card is, as on an ArchiMate diagram).
  */
 export function ldvCardLook(input: {
@@ -307,8 +320,9 @@ export function ldvCardLook(input: {
       lineLabelColor: SCREEN_INK.onLightFill,
       lineValueColor: SCREEN_INK.onLightFill,
       markColor: outline.stroke,
-      handleColor: outline.stroke,
+      handleColor: null,
       dot: { top: DOT_INSET, left: DOT_INSET },
+      dotPhysical: true,
       dotRing: "light",
       showLogo: false,
       typeIcon: null,
@@ -329,6 +343,7 @@ export function ldvCardLook(input: {
     markColor: accent,
     handleColor: color,
     dot: { top: DOT_INSET, right: DOT_INSET },
+    dotPhysical: false,
     dotRing: isDark ? "dark" : "light",
     showLogo: input.hasLogo,
     typeIcon: typeIconPlacement(input.hasLogo, input.hasDot),
@@ -391,6 +406,30 @@ export function handleOffset(spec: {
   return spec.side === "top" || spec.side === "bottom"
     ? { left: `${spec.frac * 100}%` }
     : undefined;
+}
+
+/**
+ * Which cards are drawn as stencils right now, as one comparable string (card
+ * ids in node order). A stencil card has no CSS border and a house card a
+ * 1.5–2px one, so its handles sit up to that much elsewhere — while React
+ * Flow measures a card's handles only when the card mounts or resizes, and a
+ * notation switch does neither. The view re-measures the cards whenever this
+ * changes, or every line keeps ending where the previous notation's handles
+ * were (lines off the card's edge, their verbs a pixel away from where a
+ * fresh load puts them).
+ */
+export function stencilSignature(
+  nodes: readonly { id: string; type?: string; data: Record<string, unknown> }[],
+): string {
+  return nodes
+    .filter((n) => n.type === "ldvNode" && n.data.archimateElement)
+    .map((n) => n.id)
+    .join(",");
+}
+
+/** The card ids of a node list (lanes and aggregate boxes left out). */
+export function cardNodeIds(nodes: readonly { id: string; type?: string }[]): string[] {
+  return nodes.filter((n) => n.type === "ldvNode").map((n) => n.id);
 }
 
 /** Pixels a pointer may travel between down and up and still count as a click. */
