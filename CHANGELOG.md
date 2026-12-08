@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.236.0] - 2026-12-09
+
+### Added
+- AI tools connected through the MCP server can read the files uploaded to Turbo EA: list a card's files, read the text of a PDF, Word, PowerPoint, Excel, OpenDocument or text file on a card or a decision page by page, and view uploaded pictures and the pictures in decision and SoAW text, within each user's own permissions (`MCP_FILE_CONTENT_ENABLED=false` turns it off).
+
+### Changed
+- The Helm chart's default memory limit for the MCP server is now 512 Mi, to leave room for reading uploaded files.
+
 ## [2.235.0] - 2026-12-08
 
 ### Added

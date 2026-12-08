@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "turbo-ea-mcp"
 version = "0.0.0"
-description = "MCP server for Turbo EA — AI tool access to EA data plus artifact upload (cards, relations, diagrams)"
+description = "MCP server for Turbo EA — AI tool access to EA data, uploaded files and artifact upload (cards, relations, diagrams)"
 license = "FSL-1.1-MIT"
 requires-python = ">=3.11"
 dependencies = [
@@ -35,6 +35,16 @@ dependencies = [
     # image installs unpinned at build time.
     "starlette>=0.45.0,<2",
     "uvicorn>=0.34.0",
+    # The file-reading tools (file_text.py). All three are pure Python, so the
+    # alpine image needs no compiler. They parse files people uploaded, which
+    # is why they live here and not in the backend: this container holds no
+    # database connection.
+    "pypdf>=6.0.0",
+    # Every XML part of an uploaded document goes through it (entity
+    # expansion refused), and openpyxl switches to it when it is installed.
+    "defusedxml>=0.7.1",
+    # Same floor as the backend.
+    "openpyxl>=3.1.0",
 ]
 
 [project.optional-dependencies]

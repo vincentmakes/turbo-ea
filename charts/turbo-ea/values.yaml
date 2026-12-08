@@ -284,6 +284,15 @@ mcp:
     # Comma-separated exact-match host allow-list; empty keeps the built-in
     # list of public icon CDNs.
     hosts: ""
+  # Reading uploaded files (read_card_file, read_adr_file,
+  # get_document_image). enabled: false keeps file content out of AI tools;
+  # names and sizes are still listed.
+  fileContent:
+    enabled: true
+    # Most characters of a file's text one call returns.
+    maxCharsPerCall: 50000
+    # Largest picture, in bytes, returned as an image.
+    maxImageBytes: 3145728
   # Comma-separated static redirect URIs for non-registering OAuth clients.
   oauthAllowedRedirectUris: ""
   extraEnv: []
@@ -292,7 +301,9 @@ mcp:
       cpu: 50m
       memory: 128Mi
     limits:
-      memory: 256Mi
+      # Two files are read at a time at most, each up to 20 MB plus its
+      # parser's working memory.
+      memory: 512Mi
   podAnnotations: {}
   podLabels: {}
   nodeSelector: {}

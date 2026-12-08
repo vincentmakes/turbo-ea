@@ -73,6 +73,14 @@ class RefreshUnavailableError(Exception):
     Distinct from a refusal: the session behind the token is still good."""
 
 
+class ResponseTooLargeError(Exception):
+    """A download was stopped because it passed the caller's ``max_bytes``."""
+
+    def __init__(self, max_bytes: int) -> None:
+        super().__init__(f"The response is larger than {max_bytes} bytes.")
+        self.max_bytes = max_bytes
+
+
 class TurboEAClient:
     """Thin wrapper around httpx for authenticated Turbo EA API calls."""
 
@@ -184,21 +192,37 @@ class TurboEAClient:
         """POST a single file as multipart/form-data."""
         return await self.post_multipart(path, file=(filename, content, mime), field=field)
 
-    async def get_bytes(self, path: str, params: dict | None = None) -> tuple[bytes, str]:
+    async def get_bytes(
+        self, path: str, params: dict | None = None, max_bytes: int | None = None
+    ) -> tuple[bytes, str]:
         """GET a binary artefact, returning ``(content, content_type)``.
 
-        ``get()`` JSON-decodes, which is wrong for the image endpoints. The
-        content type comes back with the bytes so a caller needs no second
-        request to learn what it received.
+        ``get()`` JSON-decodes, which is wrong for the image and file
+        endpoints. The content type comes back with the bytes so a caller
+        needs no second request to learn what it received.
+
+        The body is read as a stream, and with ``max_bytes`` the read stops
+        with ``ResponseTooLargeError`` at the first byte past it, so a caller
+        that will refuse a large answer never holds one.
         """
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.get(
+            async with client.stream(
+                "GET",
                 f"{self._base}{path}",
                 headers=self._headers(),
                 params=params,
-            )
-            _raise_for_status_with_detail(resp)
-            return resp.content, resp.headers.get(_CONTENT_TYPE, "").split(";")[0].strip()
+            ) as resp:
+                if not resp.is_success:
+                    await resp.aread()
+                _raise_for_status_with_detail(resp)
+                chunks: list[bytes] = []
+                received = 0
+                async for chunk in resp.aiter_bytes():
+                    received += len(chunk)
+                    if max_bytes is not None and received > max_bytes:
+                        raise ResponseTooLargeError(max_bytes)
+                    chunks.append(chunk)
+                return b"".join(chunks), resp.headers.get(_CONTENT_TYPE, "").split(";")[0].strip()
 
     async def put(self, path: str, json: dict | None = None) -> dict | list:
         async with httpx.AsyncClient(timeout=30.0) as client:

@@ -343,3 +343,50 @@ class TestDerivedKeys:
         finally:
             monkeypatch.undo()
             importlib.reload(config)
+
+
+_FILE_VARIABLES = (
+    "MCP_FILE_CONTENT_ENABLED",
+    "MCP_MAX_FILE_CHARS_PER_CALL",
+    "MCP_MAX_FILE_IMAGE_BYTES",
+)
+
+
+def test_file_reading_is_on_by_default_with_its_two_caps(monkeypatch):
+    """The file-reading tools are on, return at most 50 000 characters of
+    text and pictures of at most 3 MB, unless configured otherwise."""
+    import importlib
+
+    for name in _FILE_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    try:
+        reloaded = importlib.reload(config)
+        assert reloaded.MCP_FILE_CONTENT_ENABLED is True
+        assert reloaded.MCP_MAX_FILE_CHARS_PER_CALL == 50000
+        assert reloaded.MCP_MAX_FILE_IMAGE_BYTES == 3145728
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+
+
+def test_each_file_reading_setting_reads_its_own_variable(monkeypatch):
+    import importlib
+
+    for name in _FILE_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    try:
+        monkeypatch.setenv("MCP_FILE_CONTENT_ENABLED", "false")
+        reloaded = importlib.reload(config)
+        assert reloaded.MCP_FILE_CONTENT_ENABLED is False
+        assert reloaded.MCP_MAX_FILE_CHARS_PER_CALL == 50000
+        monkeypatch.setenv("MCP_MAX_FILE_CHARS_PER_CALL", "1234")
+        reloaded = importlib.reload(config)
+        assert reloaded.MCP_MAX_FILE_CHARS_PER_CALL == 1234
+        assert reloaded.MCP_MAX_FILE_IMAGE_BYTES == 3145728
+        monkeypatch.setenv("MCP_MAX_FILE_IMAGE_BYTES", "999")
+        reloaded = importlib.reload(config)
+        assert reloaded.MCP_MAX_FILE_IMAGE_BYTES == 999
+        assert reloaded.MCP_MAX_FILE_CHARS_PER_CALL == 1234
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)

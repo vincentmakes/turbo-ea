@@ -16,6 +16,7 @@ import pytest
 from turbo_ea_mcp import api_client
 from turbo_ea_mcp.api_client import (
     RefreshUnavailableError,
+    ResponseTooLargeError,
     TurboEAClient,
     _raise_for_status_with_detail,
     chunked,
@@ -208,6 +209,60 @@ class TestGetBytes:
         wire.reply = lambda request: httpx.Response(404, json={"detail": "no logo"})
         with pytest.raises(httpx.HTTPStatusError):
             await TurboEAClient("t").get_bytes("/x")
+
+    @pytest.mark.asyncio
+    async def test_a_body_of_exactly_max_bytes_is_returned(self, wire):
+        wire.reply = lambda request: httpx.Response(200, content=b"12345")
+        data, _ = await TurboEAClient("t").get_bytes("/x", max_bytes=5)
+        assert data == b"12345"
+
+    @pytest.mark.asyncio
+    async def test_one_byte_over_max_bytes_is_refused(self, wire):
+        wire.reply = lambda request: httpx.Response(200, content=b"123456")
+        with pytest.raises(ResponseTooLargeError) as caught:
+            await TurboEAClient("t").get_bytes("/x", max_bytes=5)
+        assert caught.value.max_bytes == 5
+        assert str(caught.value) == "The response is larger than 5 bytes."
+
+    @pytest.mark.asyncio
+    async def test_the_read_stops_at_the_first_chunk_past_the_cap(self, wire):
+        sent: list[int] = []
+
+        async def chunks():
+            for number in range(1, 6):
+                sent.append(number)
+                yield b"abcd"
+
+        wire.reply = lambda request: httpx.Response(200, content=chunks())
+        with pytest.raises(ResponseTooLargeError):
+            await TurboEAClient("t").get_bytes("/x", max_bytes=10)
+        assert sent == [1, 2, 3]
+
+    @pytest.mark.asyncio
+    async def test_every_chunk_is_joined_without_a_cap(self, wire):
+        async def chunks():
+            for piece in (b"ab", b"cd", b"ef"):
+                yield piece
+
+        wire.reply = lambda request: httpx.Response(
+            200, content=chunks(), headers={"content-type": "text/plain"}
+        )
+        data, mime = await TurboEAClient("t").get_bytes("/x", max_bytes=None)
+        assert (data, mime) == (b"abcdef", "text/plain")
+
+    @pytest.mark.asyncio
+    async def test_an_error_carries_the_streamed_backend_detail(self, wire):
+        async def error_body():
+            yield b'{"detail": '
+            yield b'"no such file"}'
+
+        wire.reply = lambda request: httpx.Response(
+            404, content=error_body(), headers={"content-type": "application/json"}
+        )
+        with pytest.raises(httpx.HTTPStatusError) as caught:
+            await TurboEAClient("t").get_bytes("/x", max_bytes=1)
+        assert caught.value.response.status_code == 404
+        assert 'Backend detail: "no such file"' in str(caught.value)
 
 
 class TestRefreshToken:

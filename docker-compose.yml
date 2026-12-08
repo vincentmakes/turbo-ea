@@ -159,6 +159,12 @@ services:
       # installed extension marks destructive (call_extension_write).
       MCP_ALLOW_RELATION_DELETE: ${MCP_ALLOW_RELATION_DELETE:-false}
       MCP_ALLOW_EXTENSION_DESTRUCTIVE: ${MCP_ALLOW_EXTENSION_DESTRUCTIVE:-false}
+      # Reading uploaded files (read_card_file, read_adr_file,
+      # get_document_image): the switch, the text one call may return, and
+      # the largest picture returned as an image.
+      MCP_FILE_CONTENT_ENABLED: ${MCP_FILE_CONTENT_ENABLED:-true}
+      MCP_MAX_FILE_CHARS_PER_CALL: ${MCP_MAX_FILE_CHARS_PER_CALL:-50000}
+      MCP_MAX_FILE_IMAGE_BYTES: ${MCP_MAX_FILE_IMAGE_BYTES:-3145728}
       # Strings submit_translations may send to a custom language in one call.
       MCP_MAX_TRANSLATIONS_PER_CALL: ${MCP_MAX_TRANSLATIONS_PER_CALL:-2000}
       # Rows one PPM write tool (work packages, tasks, status reports, project
