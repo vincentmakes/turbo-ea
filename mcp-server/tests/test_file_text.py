@@ -56,6 +56,20 @@ class TestExtensionOf:
         assert file_text.extension_of(name) == expected
 
 
+class TestLocalName:
+    @pytest.mark.parametrize(
+        ("tag", "expected"),
+        [
+            ("{urn:word}p", "p"),
+            ("p", "p"),
+            # A namespace may itself hold a brace: the name starts after the last.
+            ("{urn:a}b}p", "p"),
+        ],
+    )
+    def test_the_name_follows_the_last_closing_brace(self, tag, expected):
+        assert file_text._local(tag) == expected
+
+
 class TestFileKind:
     @pytest.mark.parametrize(
         ("name", "kind"),
