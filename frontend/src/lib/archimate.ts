@@ -339,6 +339,99 @@ export function relationshipLineStyle(id: string | null | undefined, reversed = 
   return `${markerTokens("start", atStart)}${markerTokens("end", atEnd)}${dash}`;
 }
 
+/**
+ * A relation's `flowDirection` value, on the relation TYPE's source → target
+ * axis. The same three values as `RelationFlowDirection` in
+ * `features/diagrams/drawio-shapes.ts`, spelled out so this module stays a leaf.
+ */
+export type ArchimateFlowDirection = "forward" | "reverse" | "bidirectional";
+
+/** What orients a relationship on a drawn line (see {@link archimateTargetEnds}). */
+export interface ArchimateEndsOptions {
+  /** The relation type runs against the ArchiMate relationship
+   *  (`RelationType.archimate_inverse`). */
+  inverse?: boolean;
+  /** The relation's target sits at the drawn line's START. */
+  incoming?: boolean;
+  /** The relation's `flowDirection`, when its type declares one and it is set. */
+  flow?: ArchimateFlowDirection;
+}
+
+/** Where a relationship's ArchiMate TARGET marker goes on a drawn line. */
+export type ArchimateTargetEnd = "end" | "start" | "both";
+
+/**
+ * Which drawn end carries the ArchiMate TARGET marker — the one orientation
+ * decision behind every ArchiMate line, on a diagram (`relationEdgeStyle`) and
+ * on screen alike.
+ *
+ * The `flow` relationship with a `flow` value is decided by the flow, exactly as
+ * the standard arrow reads it (`inverse` ignored): `forward` puts the target
+ * marker at the relation's target, `reverse` at its source, `bidirectional` at
+ * both ends. Every other relationship ignores `flow`: the target marker sits at
+ * the drawn END when `inverse === incoming` (inverse puts the ArchiMate source
+ * on the relation's target, incoming puts the relation's target at the drawn
+ * start, and the two cancel).
+ */
+export function archimateTargetEnds(
+  relationship: string,
+  { inverse, incoming, flow }: ArchimateEndsOptions = {},
+): ArchimateTargetEnd {
+  if (relationship === "flow" && flow) {
+    if (flow === "bidirectional") return "both";
+    return (flow === "forward") !== !!incoming ? "end" : "start";
+  }
+  return !!inverse === !!incoming ? "end" : "start";
+}
+
+/** A relationship's markers placed on a drawn line, plus its line pattern. */
+export interface ArchimateLineEnds {
+  /** The marker at the drawn line's START, or null for none. */
+  atStart: ArchimateMarker | null;
+  /** The marker at the drawn line's END, or null for none. */
+  atEnd: ArchimateMarker | null;
+  line: ArchimateRelationshipDef["line"];
+}
+
+/**
+ * The markers (objects of {@link ARCHIMATE_RELATIONSHIPS}) at each drawn end of
+ * a line drawn as `relationship`, oriented by {@link archimateTargetEnds}; a
+ * bidirectional flow carries the target marker at both ends. Null for an
+ * unknown id, like {@link relationshipLineStyle}.
+ */
+export function relationshipEnds(
+  relationship: string | null | undefined,
+  opts: ArchimateEndsOptions = {},
+): ArchimateLineEnds | null {
+  if (!isArchimateRelationship(relationship)) return null;
+  const def = ARCHIMATE_RELATIONSHIPS[relationship];
+  const ends = archimateTargetEnds(relationship, opts);
+  if (ends === "both") return { atStart: def.target, atEnd: def.target, line: def.line };
+  return ends === "end"
+    ? { atStart: def.source, atEnd: def.target, line: def.line }
+    : { atStart: def.target, atEnd: def.source, line: def.line };
+}
+
+/**
+ * The key of a marker's drawing in `ARCHIMATE_MARKERS` (`archimateNodeShapes.ts`):
+ * its DrawIO arrow, fill flag and size, e.g. `diamondThin-filled-10`,
+ * `block-hollow`. The fill named is the table's `endFill`, not what DrawIO paints
+ * (an `open` arrow is never filled, whatever `endFill` says).
+ */
+export function archimateMarkerKey(marker: ArchimateMarker): string {
+  const size = marker.size !== undefined ? `-${marker.size}` : "";
+  return `${marker.arrow}-${marker.fill ? "filled" : "hollow"}${size}`;
+}
+
+/**
+ * The key of a line pattern in `ARCHIMATE_LINE_DASHES` (`archimateNodeShapes.ts`):
+ * `solid`, `default` (dashed with DrawIO's own dash), or the `dashPattern` itself.
+ */
+export function archimateLinePatternKey(line: ArchimateRelationshipDef["line"]): string {
+  if (!line.dashed) return "solid";
+  return line.dashPattern ?? "default";
+}
+
 // ---------------------------------------------------------------------------
 // Palette preset
 // ---------------------------------------------------------------------------

@@ -15,6 +15,9 @@ import {
   ARCHIMATE_LIBRARY,
   ARCHIMATE_RELATIONSHIPS,
   ARCHIMATE_RELATIONSHIP_IDS,
+  archimateLinePatternKey,
+  archimateMarkerKey,
+  archimateTargetEnds,
   buildArchimatePalette,
   buildDefaultPalette,
   elementFor,
@@ -22,6 +25,7 @@ import {
   isReadableAccent,
   layerLabelKey,
   layerOf,
+  relationshipEnds,
   relationshipLineStyle,
   styleForElement,
 } from "./archimate";
@@ -166,6 +170,116 @@ describe("relationship table", () => {
   it("answers null for an unknown relationship", () => {
     expect(relationshipLineStyle("composed-of")).toBeNull();
     expect(relationshipLineStyle(null)).toBeNull();
+  });
+});
+
+describe("archimateTargetEnds", () => {
+  it("puts the target marker at the drawn end when inverse equals incoming", () => {
+    expect(archimateTargetEnds("serving")).toBe("end");
+    expect(archimateTargetEnds("serving", { inverse: false, incoming: false })).toBe("end");
+    expect(archimateTargetEnds("serving", { inverse: true, incoming: true })).toBe("end");
+    expect(archimateTargetEnds("serving", { inverse: true })).toBe("start");
+    expect(archimateTargetEnds("serving", { incoming: true })).toBe("start");
+  });
+
+  it("ignores a flow value on every relationship but flow", () => {
+    for (const flow of ["forward", "reverse", "bidirectional"] as const) {
+      expect(archimateTargetEnds("serving", { flow })).toBe("end");
+      expect(archimateTargetEnds("triggering", { flow, incoming: true })).toBe("start");
+      expect(archimateTargetEnds("composition", { flow, inverse: true })).toBe("start");
+    }
+  });
+
+  it("lets the flow decide a flow relationship, inverse ignored", () => {
+    expect(archimateTargetEnds("flow", { flow: "forward" })).toBe("end");
+    expect(archimateTargetEnds("flow", { flow: "forward", inverse: true })).toBe("end");
+    expect(archimateTargetEnds("flow", { flow: "forward", incoming: true })).toBe("start");
+    expect(archimateTargetEnds("flow", { flow: "reverse" })).toBe("start");
+    expect(archimateTargetEnds("flow", { flow: "reverse", inverse: true })).toBe("start");
+    expect(archimateTargetEnds("flow", { flow: "reverse", incoming: true })).toBe("end");
+    expect(archimateTargetEnds("flow", { flow: "bidirectional" })).toBe("both");
+    expect(archimateTargetEnds("flow", { flow: "bidirectional", incoming: true, inverse: true })).toBe(
+      "both",
+    );
+  });
+
+  it("reads a flow relationship with no flow value like any other", () => {
+    expect(archimateTargetEnds("flow")).toBe("end");
+    expect(archimateTargetEnds("flow", { inverse: true })).toBe("start");
+    expect(archimateTargetEnds("flow", { incoming: true })).toBe("start");
+    expect(archimateTargetEnds("flow", { inverse: true, incoming: true })).toBe("end");
+  });
+});
+
+describe("relationshipEnds", () => {
+  const { assignment, flow, serving, composition } = ARCHIMATE_RELATIONSHIPS;
+
+  it("gives the table's own marker objects, source at the start, target at the end", () => {
+    const ends = relationshipEnds("assignment")!;
+    expect(ends.atStart).toBe(assignment.source);
+    expect(ends.atEnd).toBe(assignment.target);
+    expect(ends.line).toBe(assignment.line);
+    expect(ends.atStart).toEqual({ arrow: "oval", fill: true });
+    expect(ends.atEnd).toEqual({ arrow: "block", fill: true });
+  });
+
+  it("swaps the markers, never the line, when the target belongs at the start", () => {
+    expect(relationshipEnds("assignment", { inverse: true })).toEqual({
+      atStart: assignment.target,
+      atEnd: assignment.source,
+      line: assignment.line,
+    });
+    expect(relationshipEnds("composition", { incoming: true })).toEqual({
+      atStart: null,
+      atEnd: composition.source,
+      line: composition.line,
+    });
+    expect(relationshipEnds("serving", { incoming: true, inverse: true })).toEqual({
+      atStart: null,
+      atEnd: serving.target,
+      line: serving.line,
+    });
+  });
+
+  it("puts a bidirectional flow's target marker at both ends", () => {
+    expect(relationshipEnds("flow", { flow: "bidirectional" })).toEqual({
+      atStart: flow.target,
+      atEnd: flow.target,
+      line: { dashed: true, dashPattern: "6 4" },
+    });
+    expect(relationshipEnds("flow", { flow: "reverse" })).toEqual({
+      atStart: flow.target,
+      atEnd: null,
+      line: flow.line,
+    });
+  });
+
+  it("answers null for an unknown relationship", () => {
+    expect(relationshipEnds("composed-of")).toBeNull();
+    expect(relationshipEnds(null)).toBeNull();
+    expect(relationshipEnds(undefined, { flow: "forward" })).toBeNull();
+  });
+});
+
+describe("archimateMarkerKey / archimateLinePatternKey", () => {
+  it("names a marker by arrow, the fill the table asks for and its size", () => {
+    expect(archimateMarkerKey({ arrow: "diamondThin", fill: true, size: 10 })).toBe(
+      "diamondThin-filled-10",
+    );
+    expect(archimateMarkerKey({ arrow: "diamondThin", fill: false, size: 10 })).toBe(
+      "diamondThin-hollow-10",
+    );
+    expect(archimateMarkerKey({ arrow: "block", fill: false })).toBe("block-hollow");
+    expect(archimateMarkerKey({ arrow: "open", fill: true })).toBe("open-filled");
+    expect(archimateMarkerKey({ arrow: "block", fill: true, size: 0 })).toBe("block-filled-0");
+  });
+
+  it("names a line pattern solid, default, or by its dash pattern", () => {
+    expect(archimateLinePatternKey({ dashed: false })).toBe("solid");
+    expect(archimateLinePatternKey({ dashed: false, dashPattern: "6 4" })).toBe("solid");
+    expect(archimateLinePatternKey({ dashed: true })).toBe("default");
+    expect(archimateLinePatternKey({ dashed: true, dashPattern: "1 4" })).toBe("1 4");
+    expect(archimateLinePatternKey(ARCHIMATE_RELATIONSHIPS.influence.line)).toBe("6 4");
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ARCHIMATE_LAYER_FILL } from "@/theme/tokens";
 import {
   archimateCellLook,
+  cardArchimateElement,
   cardArchimateLook,
   cardTypeArchimateLook,
   relationArchimate,
@@ -121,6 +122,57 @@ describe("cardArchimateLook / cardTypeArchimateLook", () => {
     );
     expect(cardTypeArchimateLook(undefined)).toBeUndefined();
     expect(cardTypeArchimateLook(types[1])).toBeUndefined();
+  });
+});
+
+describe("cardArchimateElement", () => {
+  const types = [
+    {
+      key: "Application",
+      archimate_element: "application-component",
+      subtypes: [
+        { key: "microservice", label: "Microservice", archimate_element: "application-service" },
+        { key: "plain", label: "Plain" },
+        { key: "odd", label: "Odd", archimate_element: "not-an-element" },
+      ],
+    },
+    { key: "Provider", archimate_element: null, subtypes: [] },
+    { key: "Odd", archimate_element: "not-an-element" },
+    { key: "Grouped", archimate_element: "grouping" },
+  ];
+
+  it("gives a mapped type's element id", () => {
+    expect(cardArchimateElement(types, "Application")).toBe("application-component");
+    expect(cardArchimateElement(types, "Grouped")).toBe("grouping");
+  });
+
+  it("lets a subtype's own known element win, else the type's", () => {
+    expect(cardArchimateElement(types, "Application", "microservice")).toBe("application-service");
+    expect(cardArchimateElement(types, "Application", "plain")).toBe("application-component");
+    expect(cardArchimateElement(types, "Application", "odd")).toBe("application-component");
+    expect(cardArchimateElement(types, "Application", "missing")).toBe("application-component");
+    expect(cardArchimateElement(types, "Application", null)).toBe("application-component");
+  });
+
+  it("is undefined — never null — for an unmapped type, an unknown id or an unknown key", () => {
+    expect(cardArchimateElement(types, "Provider")).toBeUndefined();
+    expect(cardArchimateElement(types, "Odd")).toBeUndefined();
+    expect(cardArchimateElement(types, "Missing")).toBeUndefined();
+    expect(cardArchimateElement(types, "")).toBeUndefined();
+    expect(cardArchimateElement(types, null)).toBeUndefined();
+    expect(cardArchimateElement([], "Application")).toBeUndefined();
+  });
+
+  it("is the element cardArchimateLook draws", () => {
+    for (const [key, sub] of [
+      ["Application", undefined],
+      ["Application", "microservice"],
+      ["Grouped", undefined],
+    ] as const) {
+      expect(cardArchimateLook(types, key, sub)).toEqual(
+        archimateCellLook(cardArchimateElement(types, key, sub)),
+      );
+    }
   });
 });
 
