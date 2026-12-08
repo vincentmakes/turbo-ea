@@ -37,6 +37,7 @@ import {
 } from "../widgets/leaderboardConfig";
 import {
   CHART_KINDS,
+  OPTIONAL_SECOND_DIMENSION_KINDS,
   PERCENT_SERIES,
   TWO_DIMENSION_KINDS,
   VALUE_LABEL_KINDS,
@@ -241,12 +242,35 @@ export function dimensionOptions(type: CardType | undefined, relationTypes: Rela
 }
 
 /**
- * The dimensions a chart kind can group by. A heatmap or stacked columns
- * never takes `card`: the backend does not fold a grid, so one row per card
- * would be unbounded (and `card` is never a second grouping).
+ * What a bubble chart can colour its cards by: a dimension that gives each
+ * card one value — never the card itself, a month or a related card (the
+ * backend's `points_color_dimension`).
+ */
+export const BUBBLE_COLOR_DIMENSIONS = [
+  "subtype",
+  "approval_status",
+  "lifecycle_phase",
+  "data_quality_bucket",
+  "eol_coverage",
+  "stakeholders",
+] as const;
+
+export function isBubbleColorDimension(dimension: string): boolean {
+  return (BUBBLE_COLOR_DIMENSIONS as readonly string[]).includes(dimension) || fieldOfDimension(dimension) !== null;
+}
+
+/**
+ * The dimensions a chart kind can group by. A heatmap, stacked columns or
+ * bars, or a radar never takes `card`: the backend does not fold a grid, so
+ * one row per card would be unbounded (and `card` is never a second
+ * grouping), and a radar's axes are categories, not cards. A bubble chart's
+ * only grouping is its colour (`BUBBLE_COLOR_DIMENSIONS` and fields).
  */
 export function chartDimensionOptions(dimensions: string[], chart: DashboardChartKind): string[] {
-  return TWO_DIMENSION_KINDS.includes(chart) ? dimensions.filter((d) => d !== CARD_DIMENSION) : dimensions;
+  if (chart === "bubble") return dimensions.filter(isBubbleColorDimension);
+  return TWO_DIMENSION_KINDS.includes(chart) || OPTIONAL_SECOND_DIMENSION_KINDS.includes(chart)
+    ? dimensions.filter((d) => d !== CARD_DIMENSION)
+    : dimensions;
 }
 
 /** What the second grouping of a heatmap or stacked columns can be: anything but the first, or `card`. */
@@ -341,10 +365,20 @@ export function availableChartKinds(hasRelationTypes: boolean): DashboardChartKi
   return CHART_KINDS.filter((k) => k !== "sankey" || hasRelationTypes);
 }
 
+/**
+ * The kinds a module series can never feed: those that read two dimensions
+ * or a relation, the bubble chart, which reads cards, and the calendar
+ * heatmap, which reads card updates (the backend's
+ * `SOURCE_EXCLUDED_CHARTS`, refused as `source_chart_kind`).
+ */
+export function isSourceExcludedKind(chart: DashboardChartKind): boolean {
+  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey" || chart === "bubble" || chart === "calendar";
+}
+
 /** The chart kinds a module series can be drawn as: one number on a gauge, rows on the rest. */
 export function sourceChartKinds(series: string): DashboardChartKind[] {
   if (seriesShape(series) === "single") return ["gauge"];
-  return CHART_KINDS.filter((k) => k !== "gauge" && k !== "sankey" && !TWO_DIMENSION_KINDS.includes(k));
+  return CHART_KINDS.filter((k) => k !== "gauge" && !isSourceExcludedKind(k));
 }
 
 // ── Draft ────────────────────────────────────────────────────────────────
@@ -394,6 +428,10 @@ export interface ConfigDraft {
   relationPresence: RelationPresence;
   sparkline: boolean;
   secondary: KpiSecondaryChoice;
+  /** A bubble chart's Y measure ("" = none chosen); its X is `query.metric_field`. */
+  yField: string;
+  /** A bubble chart's size measure ("" = every bubble one size). */
+  sizeField: string;
 }
 
 /** Split a query's flags into the plain list and the first relation-presence flag. */
@@ -457,6 +495,8 @@ export function draftFromWidget(widget: DashboardWidget): ConfigDraft {
     relationPresence,
     sparkline: config.sparkline === true,
     secondary: config.secondary === "share_of_total" || config.secondary === "base_count" ? config.secondary : "",
+    yField: chart.yField ?? "",
+    sizeField: chart.sizeField ?? "",
   };
 }
 
@@ -464,6 +504,9 @@ const blank = (v: unknown) => v === undefined || v === null || v === "";
 
 /** The keys a sankey keeps: its relation, its two sides and the filters that apply to both ends. */
 const SANKEY_KEYS = ["relation_type", "group_by", "group_by_2", "approval_status", "lifecycle_phase", "flags"] as const;
+
+/** A bubble chart's metric: one point per card (`CARD_DIMENSION`), its X measure summed over the card alone. */
+const BUBBLE_METRIC = "sum";
 
 /**
  * The query a draft saves, cleaned for its kind: empty values dropped, the
@@ -482,6 +525,18 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
     if (flags) q.flags = flags;
     else delete q.flags;
   }
+  if (kind === "chart" && chart === "calendar") {
+    // A calendar counts the cards updated each day, of one type or all.
+    return q.card_type ? { card_type: q.card_type } : {};
+  }
+  if (kind === "chart" && chart === "bubble") {
+    // One point per card of the type, its X measure the card's own value;
+    // `group_by_2` is the colour. The Y and size measures live beside the query.
+    delete q.relation_type;
+    q.group_by = CARD_DIMENSION;
+    q.metric = BUBBLE_METRIC;
+    return q;
+  }
   if (q.metric === "count") delete q.metric;
   if (!q.metric || q.metric === "share") delete q.metric_field;
   if (kind === "kpi" || chart === "gauge") {
@@ -498,7 +553,7 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
     return out.relation_type ? out : {};
   } else {
     delete q.relation_type;
-    if (!TWO_DIMENSION_KINDS.includes(chart)) delete q.group_by_2;
+    if (!TWO_DIMENSION_KINDS.includes(chart) && !OPTIONAL_SECOND_DIMENSION_KINDS.includes(chart)) delete q.group_by_2;
   }
   return q;
 }
@@ -710,6 +765,25 @@ function leaderboardProblem(draft: ConfigDraft): string | null {
   return null;
 }
 
+/** What a two-dimension kind says when its second grouping is missing. */
+const SECOND_DIMENSION_PROBLEM: Partial<Record<DashboardChartKind, string>> = {
+  heatmap: "secondDimensionRequired",
+  stacked_column: "stackedColumnNeedsTwoDimensions",
+  stacked_bar: "stackedBarNeedsTwoDimensions",
+};
+
+/**
+ * A bubble chart's own rules, ahead of the query's (the backend's
+ * `points_problem` and the `y_field` check): the cards of one type, an X and
+ * a Y measure, and a colour that gives each card one value.
+ */
+function bubbleProblem(q: DashboardQuery, draft: ConfigDraft): string | null {
+  if (!q.card_type) return "pointsNeedCardType";
+  if (!q.metric_field || draft.yField.trim() === "") return "bubbleNeedsTwoMeasures";
+  if (q.group_by_2 && !isBubbleColorDimension(q.group_by_2)) return "pointsColorDimension";
+  return null;
+}
+
 /** The i18n key (under `dashboard.config.problem.`) of the first rule a draft breaks, or null. */
 export function draftProblem(
   kind: ConfigKind,
@@ -729,14 +803,20 @@ export function draftProblem(
   if (kind === "source") {
     const series = typeof widget?.config?.series === "string" ? widget.config.series : "";
     if (widget?.type === "chart") {
-      if (TWO_DIMENSION_KINDS.includes(draft.chart) || draft.chart === "sankey") return "sourceChartKind";
+      if (isSourceExcludedKind(draft.chart)) return "sourceChartKind";
       if (!sourceChartKinds(series).includes(draft.chart)) return "seriesShapeMismatch";
       if (draft.chart === "gauge") return gaugeProblem(draft, gaugeIsPercent(kind, draft, ctx, widget));
     }
     return positiveMax(draft.max) ? null : "maxPositive";
   }
 
+  // A calendar's only setting is an optional card type, picked from a list.
+  if (kind === "chart" && draft.chart === "calendar") return null;
   const q = cleanQuery(draftQuery(draft), kind, draft.chart);
+  if (kind === "chart" && draft.chart === "bubble") {
+    const bubble = bubbleProblem(q, draft);
+    if (bubble) return bubble;
+  }
   const structural = queryProblem(q);
   if (structural) return structural;
   if (ctx) {
@@ -748,12 +828,8 @@ export function draftProblem(
       if (!q.relation_type) return "relationTypeRequired";
     } else if (draft.chart !== "gauge") {
       if (!q.group_by) return "dimensionRequired";
-      if (TWO_DIMENSION_KINDS.includes(draft.chart)) {
-        if (!q.group_by_2) {
-          return draft.chart === "heatmap" ? "secondDimensionRequired" : "stackedColumnNeedsTwoDimensions";
-        }
-        if (q.group_by_2 === q.group_by) return "sameDimension";
-      }
+      if (TWO_DIMENSION_KINDS.includes(draft.chart) && !q.group_by_2) return SECOND_DIMENSION_PROBLEM[draft.chart] ?? "secondDimensionRequired";
+      if (q.group_by_2 && q.group_by_2 === q.group_by) return "sameDimension";
     }
     if (draft.chart === "gauge") return gaugeProblem(draft, gaugeIsPercent(kind, draft, ctx));
     if (!positiveMax(draft.max)) return "maxPositive";
@@ -844,6 +920,8 @@ export function widgetFromDraft(
       const query = cleanQuery(draftQuery(draft), "chart", draft.chart);
       config = { query, chart: draft.chart, drill: draft.drill };
       if (draft.max.trim() !== "") config.max = Number(draft.max);
+      // A calendar has no limit and no click-through: it stores its query alone.
+      if (draft.chart === "calendar") config = { query, chart: draft.chart };
       applyGauge(config, draft, gaugeIsPercent(kind, draft, ctx));
       applyShowValues(config, draft);
       // A built-in chart names itself by an i18n key; keep it only while the
@@ -857,6 +935,11 @@ export function widgetFromDraft(
         config.title_key = base.title_key;
       }
       if (typeof base.series === "string") config.series = base.series;
+      // A bubble's Y and size measures are keys beside its query.
+      if (draft.chart === "bubble") {
+        config.y_field = draft.yField;
+        if (draft.sizeField !== "") config.size_field = draft.sizeField;
+      }
       break;
     }
   }

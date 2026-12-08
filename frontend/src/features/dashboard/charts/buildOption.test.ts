@@ -2,7 +2,36 @@ import { describe, expect, it } from "vitest";
 import { CHART_CATEGORICAL, CHART_SEQUENTIAL, STATUS_COLORS } from "@/theme/tokens";
 import type { DashboardChartKind, DashboardQueryRow } from "@/types";
 import {
+  AREA_OPACITY,
+  CALENDAR_DAY_LABEL_INSET,
+  CALENDAR_DAY_LABEL_GAP,
+  CALENDAR_DAY_LABEL_INSET_MAX,
+  calendarDayLabelInset,
+  calendarMonthOverhang,
+  CALENDAR_EDGE_INSET,
+  CALENDAR_FIRST_DAY,
+  CALENDAR_MONTH_LABEL_INSET,
+  CALENDAR_MONTH_NAME_WIDTH,
+  CALENDAR_SCALE_INSET,
   BAR_MAX_THICKNESS,
+  BUBBLE_FIXED_SIZE,
+  BUBBLE_MAX_SIZE,
+  BUBBLE_MIN_SIZE,
+  BUBBLE_X_NAME_WIDTH,
+  BUBBLE_Y_NAME_WIDTH,
+  RADAR_MAX_SERIES,
+  RADAR_MIN_AXES,
+  RADAR_NAME_WIDTH,
+  bubbleAxisRange,
+  bubbleSize,
+  isCellRow,
+  isPointRow,
+  radarAxes,
+  radarScale,
+  radarSeries,
+  RADAR_MISSING,
+  drawnKind,
+  truncateName,
   COLUMN_MAX_WIDTH,
   DEFAULT_GAUGE_THRESHOLDS,
   LEGEND_LABEL_WIDTH,
@@ -86,13 +115,32 @@ const ALL_KINDS: DashboardChartKind[] = [
   "treemap",
   "sankey",
   "stacked_column",
+  "stacked_bar",
+  "area",
+  "radar",
+  "bubble",
+  "calendar",
+];
+const DAYS: DashboardQueryRow[] = [
+  { key: "2026-10-01", value: 0 },
+  { key: "2026-10-02", value: 3 },
+  { key: "2026-10-03", value: 7 },
+];
+const POINTS: DashboardQueryRow[] = [
+  { card: "c1", x: 10, y: 80, size: 4, color: "P" },
+  { card: "c2", x: 60, y: 20, size: 16, color: "Q" },
+  { card: "c3", x: 30, y: 40, size: 0, color: "P" },
 ];
 const rowsOf = (kind: DashboardChartKind): DashboardQueryRow[] =>
-  kind === "heatmap" || kind === "stacked_column"
+  kind === "heatmap" || kind === "stacked_column" || kind === "stacked_bar"
     ? CELLS
     : kind === "sankey"
       ? [{ source: "A", target: "B", value: 2 }]
-      : ROWS;
+      : kind === "bubble"
+        ? POINTS
+        : kind === "calendar"
+          ? DAYS
+          : ROWS;
 
 describe("show values", () => {
   it("changes nothing on any kind while it is off", () => {
@@ -101,8 +149,8 @@ describe("show values", () => {
     }
   });
 
-  it("changes nothing on a line, pie, donut, gauge or sankey", () => {
-    for (const kind of ["line", "pie", "donut", "gauge", "sankey"] as const) {
+  it("changes nothing on a line, area, pie, donut, gauge, sankey, radar or bubble", () => {
+    for (const kind of ["line", "area", "pie", "donut", "gauge", "sankey", "radar", "bubble", "calendar"] as const) {
       expect(shape(opt(kind, rowsOf(kind), { showValues: true })), kind).toEqual(shape(opt(kind, rowsOf(kind))));
     }
   });
@@ -200,8 +248,8 @@ describe("show values", () => {
 
 describe("shared chrome", () => {
   it("is transparent, accessible and themed on every kind", () => {
-    for (const kind of ["bar", "column", "line", "pie", "donut", "gauge", "heatmap", "treemap", "sankey", "stacked_column"] as const) {
-      const o = opt(kind);
+    for (const kind of ALL_KINDS) {
+      const o = opt(kind, rowsOf(kind));
       expect(o.backgroundColor).toBe("transparent");
       expect(o.aria).toEqual({ enabled: true });
       expect(o.textStyle.color).toBe("#555555");
@@ -1004,5 +1052,653 @@ describe("column labels", () => {
   it("wraps column labels only: the other category axes keep their own label rules", () => {
     expect(opt("bar", ROWS, { wrapLabelsAt: 64 }).yAxis.axisLabel).not.toHaveProperty("formatter");
     expect(opt("line", ROWS, { wrapLabelsAt: 64 }).xAxis.axisLabel).not.toHaveProperty("formatter");
+  });
+});
+
+describe("stacked bars", () => {
+  const GRID: DashboardQueryRow[] = [
+    { x: "A", y: "active", value: 2 },
+    { x: "A", y: "plan", value: 1 },
+    { x: "C", y: "active", value: 4 },
+  ];
+  const stacked = (c: Partial<BuildContext> = {}) =>
+    opt("stacked_bar", GRID, { labels2: (k) => `Y:${k}`, colors2: (k) => `c2-${k}`, ...c });
+
+  it("stacks one horizontal series per second-dimension key, categories down the y axis, first at the top", () => {
+    const o = stacked();
+    expect(o.yAxis).toMatchObject({ type: "category", inverse: true, position: "left", data: ["L:A", "L:C"] });
+    expect(o.yAxis.axisLabel).toMatchObject({ width: 150, overflow: "truncate" });
+    expect(o.xAxis).toMatchObject({ type: "value", inverse: false, minInterval: 1 });
+    expect(o.series.map((x: any) => x.name)).toEqual(["Y:active", "Y:plan"]);
+    expect(o.series.every((x: any) => x.stack === "total" && x.type === "bar")).toBe(true);
+    expect(o.series[0].barMaxWidth).toBe(BAR_MAX_THICKNESS);
+    expect(o.series[0].data.map((d: any) => d.value)).toEqual([2, 4]);
+    expect(o.series[1].data.map((d: any) => d.value)).toEqual([1, 0]);
+    expect(o.series[1].data[0]).toEqual({ value: 1, key: "A", key2: "plan" });
+    expect(o.series.map((x: any) => x.itemStyle.color)).toEqual(["c2-active", "c2-plan"]);
+    expect(o.series[0].itemStyle).toMatchObject({ borderColor: chrome.surface, borderWidth: 1, borderRadius: 0 });
+    // The last segment ends rounded, on the right.
+    expect(o.series[1].itemStyle.borderRadius).toEqual([0, 4, 4, 0]);
+    expect(o.legend.data).toEqual(["Y:active", "Y:plan"]);
+    expect(o.grid).toMatchObject({ top: 8, bottom: 40 });
+    expect(o.tooltip.trigger).toBe("axis");
+    expect(o.series[0].cursor).toBe("default");
+    expect(stacked({ cursor: "pointer" }).series[0].cursor).toBe("pointer");
+  });
+
+  it("mirrors in RTL and falls back to the first resolver", () => {
+    const o = opt("stacked_bar", GRID, { isRtl: true });
+    expect(o.xAxis.inverse).toBe(true);
+    expect(o.yAxis.position).toBe("right");
+    expect(o.yAxis.inverse).toBe(true);
+    expect(o.series[1].itemStyle.borderRadius).toEqual([4, 0, 0, 4]);
+    expect(o.series[0].name).toBe("L:active");
+    expect(o.series[0].itemStyle.color).toBe("slot0");
+  });
+
+  it("prints each segment's figure inside it, and nothing on an empty one", () => {
+    const o = stacked({ showValues: true, valueFormatter: (v) => `${v}€` });
+    expect(o.series[0].label).toMatchObject({ show: true, position: "inside", color: chrome.surface });
+    expect(o.series[0].labelLayout).toEqual({ hideOverlap: true });
+    expect(o.series[0].label.formatter({ value: 0 })).toBe("");
+    expect(o.series[0].label.formatter({})).toBe("");
+    expect(o.series[0].label.formatter({ value: 4 })).toBe("4€");
+    expect(stacked().series[0].label).toBeUndefined();
+  });
+});
+
+describe("area", () => {
+  it("is the line with a faint fill in its own hue", () => {
+    const o = opt("area", ROWS, { seriesColor: "#2a78d6" });
+    const line = opt("line", ROWS, { seriesColor: "#2a78d6" });
+    expect(o.series[0].areaStyle).toEqual({ color: "#2a78d6", opacity: AREA_OPACITY });
+    expect(AREA_OPACITY).toBe(0.12);
+    const { areaStyle: _fill, ...rest } = o.series[0];
+    expect(shape(rest)).toEqual(shape(line.series[0]));
+    expect(shape({ ...o, series: [] })).toEqual(shape({ ...line, series: [] }));
+  });
+
+  it("mirrors in RTL like the line", () => {
+    const o = opt("area", ROWS, { isRtl: true });
+    expect(o.xAxis.inverse).toBe(true);
+    expect(o.yAxis.position).toBe("right");
+    expect(o.series[0].areaStyle.color).toBe(chrome.categorical[0]);
+  });
+});
+
+describe("radar", () => {
+  const GRID: DashboardQueryRow[] = [
+    { x: "A", y: "P", value: 1 },
+    { x: "B", y: "P", value: 2 },
+    { x: "C", y: "P", value: 3 },
+    { x: "A", y: "Q", value: 10 },
+    { x: "C", y: "Q", value: 20 },
+  ];
+
+  it("draws one polygon over the key rows, its axes in row order on one nice scale, clockwise from the top", () => {
+    const o = opt("radar", ROWS, { seriesName: "Cards", seriesColor: "#123456" });
+    expect(o.radar.indicator).toEqual([
+      { name: "L:A", min: 0, max: 5 },
+      { name: "L:B", min: 0, max: 5 },
+      { name: "L:C", min: 0, max: 5 },
+    ]);
+    expect(o.radar).toMatchObject({
+      center: ["50%", "50%"],
+      radius: "50%",
+      startAngle: 90,
+      clockwise: true,
+      splitNumber: 4,
+      shape: "polygon",
+      axisNameGap: 8,
+      splitArea: { show: false },
+    });
+    expect(o.radar.axisLine.lineStyle.color).toBe(chrome.divider);
+    expect(o.radar.splitLine.lineStyle).toEqual({ color: chrome.divider, type: "dashed" });
+    expect(o.radar.axisName).toMatchObject({ color: chrome.textSecondary, fontSize: 12 });
+    expect(o.legend).toBeUndefined();
+    const s = o.series[0];
+    expect(s).toMatchObject({ type: "radar", name: "Cards", symbol: "circle", symbolSize: 6, cursor: "default" });
+    expect(s.data).toEqual([
+      {
+        value: [3, 0, 5],
+        name: "Cards",
+        key: null,
+        lineStyle: { width: 2, color: "#123456" },
+        itemStyle: { color: "#123456", borderColor: chrome.surface, borderWidth: 1 },
+        areaStyle: { color: "#123456", opacity: AREA_OPACITY },
+      },
+    ]);
+    // Without a series name the polygon is unnamed; without a series colour it takes the first hue.
+    expect(opt("radar").series[0].data[0]).toMatchObject({ name: "", lineStyle: { color: chrome.categorical[0] } });
+  });
+
+  it("runs counter-clockwise in RTL, so the axes read the reading way", () => {
+    expect(opt("radar", ROWS, { isRtl: true }).radar.clockwise).toBe(false);
+    expect(opt("radar", ROWS, { isRtl: true }).tooltip.extraCssText).toContain("direction: rtl");
+  });
+
+  it("puts a % measure on 0–100 and anything else on a nice ceiling over every value", () => {
+    expect(opt("radar", ROWS, { unit: "%" }).radar.indicator[0].max).toBe(100);
+    expect(opt("radar", [{ key: "a", value: 42 }, { key: "b", value: 7 }, { key: "c", value: 1 }]).radar.indicator[0].max).toBe(50);
+    expect(opt("radar", GRID).radar.indicator.map((i: any) => i.max)).toEqual([20, 20, 20]);
+    // Nothing above zero still gives a usable scale.
+    expect(opt("radar", [{ key: "a", value: 0 }, { key: "b", value: 0 }, { key: "c", value: 0 }]).radar.indicator[0].max).toBe(1);
+  });
+
+  it("draws one polygon per second-dimension key, largest total first, in its own colour, with a legend", () => {
+    const o = opt("radar", GRID, { labels2: (k) => `Y:${k}`, colors2: (k, i) => `c2-${k}-${i}` });
+    expect(o.radar.indicator.map((i: any) => i.name)).toEqual(["L:A", "L:B", "L:C"]);
+    expect(o.radar.center).toEqual(["50%", "45%"]);
+    const data = o.series[0].data;
+    expect(data.map((d: any) => d.name)).toEqual(["Y:Q", "Y:P"]);
+    expect(data.map((d: any) => d.key)).toEqual(["Q", "P"]);
+    // A missing cell is drawn at 0, but it is no value: radarSeries keeps it null.
+    expect(data[0].value).toEqual([10, 0, 20]);
+    expect(radarSeries(GRID, ["A", "B", "C"])).toEqual([
+      { key: "Q", values: [10, null, 20] },
+      { key: "P", values: [1, 2, 3] },
+    ]);
+    expect(data[1].value).toEqual([1, 2, 3]);
+    expect(data[0].lineStyle.color).toBe("c2-Q-0");
+    expect(data[1].areaStyle).toEqual({ color: "c2-P-1", opacity: AREA_OPACITY });
+    expect(o.legend.data).toEqual(["Y:Q", "Y:P"]);
+    // Without a second resolver the first one names and colours them.
+    const plain = opt("radar", GRID).series[0].data;
+    expect(plain[0].name).toBe("L:Q");
+    expect(plain[0].itemStyle.color).toBe("slot0");
+  });
+
+  it("overlays at most six polygons, the largest, ties in row order", () => {
+    const many: DashboardQueryRow[] = ["a", "b", "c"].flatMap((x) =>
+      ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"].map((y, i) => ({ x, y, value: i === 7 ? 100 : i === 0 ? 0 : 5 })),
+    );
+    expect(RADAR_MAX_SERIES).toBe(6);
+    const keys = radarSeries(many, radarAxes(many)).map((p) => p.key);
+    expect(keys).toEqual(["s8", "s2", "s3", "s4", "s5", "s6"]);
+    expect(opt("radar", many).series[0].data).toHaveLength(6);
+  });
+
+  it("escapes the names in its HTML tooltip and lists every axis", () => {
+    const o = opt("radar", ROWS, { labels: (k) => `<b>${k}</b>`, valueFormatter: (v) => `${v}%` });
+    expect(o.tooltip.trigger).toBe("item");
+    expect(o.tooltip.formatter({ name: "<i>x</i>", dataIndex: 0 })).toBe(
+      "&lt;i&gt;x&lt;/i&gt;<br/>&lt;b&gt;A&lt;/b&gt;: 3%<br/>&lt;b&gt;B&lt;/b&gt;: 0%<br/>&lt;b&gt;C&lt;/b&gt;: 5%",
+    );
+    // An unnamed polygon starts with its first axis; without an index it is the first polygon.
+    expect(o.tooltip.formatter({})).toBe("&lt;b&gt;A&lt;/b&gt;: 3%<br/>&lt;b&gt;B&lt;/b&gt;: 0%<br/>&lt;b&gt;C&lt;/b&gt;: 5%");
+    // An index past the polygons lists every axis as missing.
+    expect(o.tooltip.formatter({ dataIndex: 9 })).toBe("&lt;b&gt;A&lt;/b&gt;: –<br/>&lt;b&gt;B&lt;/b&gt;: –<br/>&lt;b&gt;C&lt;/b&gt;: –");
+  });
+
+  it("writes a grid cell the answer does not carry as an en dash, not as a formatted 0", () => {
+    const o = opt("radar", GRID, { labels2: (k) => `Y:${k}`, valueFormatter: (v) => `${v}%` });
+    expect(RADAR_MISSING).toBe("\u2013");
+    // Q, the larger polygon, has no B cell; P has all three.
+    expect(o.tooltip.formatter({ name: "Y:Q", dataIndex: 0 })).toBe("Y:Q<br/>L:A: 10%<br/>L:B: \u2013<br/>L:C: 20%");
+    expect(o.tooltip.formatter({ name: "Y:P", dataIndex: 1 })).toBe("Y:P<br/>L:A: 1%<br/>L:B: 2%<br/>L:C: 3%");
+    // A real zero is still a zero.
+    expect(opt("radar", ROWS).tooltip.formatter({ dataIndex: 0 })).toContain("L:B: 0");
+  });
+
+  it("leaves missing cells out of the scale and floors it below a negative value", () => {
+    expect(radarScale([1, null, 3])).toEqual({ min: 0, max: 5 });
+    expect(radarScale([null, null])).toEqual({ min: 0, max: 1 });
+    expect(radarScale([])).toEqual({ min: 0, max: 1 });
+    expect(radarScale([0, 0])).toEqual({ min: 0, max: 1 });
+    expect(radarScale([-30, 12, null])).toEqual({ min: -50, max: 20 });
+    expect(radarScale([-3, -7])).toEqual({ min: -10, max: 0 });
+    expect(radarScale([Number.NaN, 4])).toEqual({ min: 0, max: 5 });
+    // A rate stays on 0–100, whatever its values.
+    expect(radarScale([-30, 240], "%")).toEqual({ min: 0, max: 100 });
+    const negative = opt("radar", [{ key: "a", value: -30 }, { key: "b", value: 12 }, { key: "c", value: 4 }]);
+    expect(negative.radar.indicator.map((i: any) => [i.min, i.max])).toEqual([
+      [-50, 20],
+      [-50, 20],
+      [-50, 20],
+    ]);
+  });
+
+  it("ellipsises a long axis name to its width", () => {
+    const format = opt("radar").radar.axisName.formatter;
+    expect(RADAR_NAME_WIDTH).toBe(96);
+    expect(format("short")).toBe("short");
+    expect(format("x".repeat(30))).toBe(`${"x".repeat(13)}…`);
+    expect(format(undefined)).toBe("");
+  });
+
+  it("reads its axes from key rows, else from a grid's first dimension", () => {
+    expect(radarAxes(ROWS)).toEqual(["A", "B", "C"]);
+    expect(radarAxes(GRID)).toEqual(["A", "B", "C"]);
+    expect(radarAxes([])).toEqual([]);
+    expect(radarSeries(ROWS, ["A", "B", "C"])).toEqual([{ key: null, values: [3, 0, 5] }]);
+  });
+});
+
+describe("drawnKind", () => {
+  const keys = (n: number): DashboardQueryRow[] => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, value: i + 1 }));
+  const cells = (n: number): DashboardQueryRow[] =>
+    Array.from({ length: n }, (_, i) => ({ x: `x${i}`, y: "P", value: i + 1 }));
+
+  it("draws a radar of one or two axes as bars, stacked for a grid", () => {
+    expect(drawnKind("radar", keys(1))).toBe("bar");
+    expect(drawnKind("radar", keys(2))).toBe("bar");
+    expect(drawnKind("radar", cells(1))).toBe("stacked_bar");
+    expect(drawnKind("radar", cells(2))).toBe("stacked_bar");
+  });
+
+  it("keeps a radar of three or more axes, or of none, a radar", () => {
+    expect(drawnKind("radar", keys(3))).toBe("radar");
+    expect(drawnKind("radar", cells(3))).toBe("radar");
+    expect(drawnKind("radar", [])).toBe("radar");
+  });
+
+  it("never touches another kind", () => {
+    for (const kind of ["bar", "stacked_bar", "heatmap", "donut", "line"] as const) {
+      expect(drawnKind(kind, keys(2))).toBe(kind);
+      expect(drawnKind(kind, cells(1))).toBe(kind);
+    }
+  });
+
+  it("draws the fallback's rows: the bars are drawable where the radar was not", () => {
+    expect(hasDrawableRows("radar", keys(2))).toBe(false);
+    expect(hasDrawableRows(drawnKind("radar", keys(2)), keys(2))).toBe(true);
+    expect(hasDrawableRows(drawnKind("radar", cells(2)), cells(2))).toBe(true);
+  });
+});
+
+describe("truncateName", () => {
+  it("keeps a name that fits and cuts a longer one to the width with an ellipsis", () => {
+    // 66 px holds ten 12 px characters.
+    expect(truncateName("abcdefghij", 66)).toBe("abcdefghij");
+    expect(truncateName("abcdefghijk", 66)).toBe("abcdefghi…");
+    expect(truncateName("abcdefghijk", 72)).toBe("abcdefghi…");
+    // Never narrower than one character.
+    expect(truncateName("abc", 1)).toBe("…");
+    expect(truncateName("a", 1)).toBe("a");
+  });
+});
+
+describe("bubble", () => {
+  const MEASURES = { x: "Cost", y: "Quality", size: "Users" };
+  const bubble = (c: Partial<BuildContext> = {}, rows: DashboardQueryRow[] = POINTS) =>
+    opt("bubble", rows, {
+      labels: (k) => `Card ${k}`,
+      labels2: (k) => `Y:${k}`,
+      colors2: (k, i) => `c2-${k}-${i}`,
+      measures: MEASURES,
+      ...c,
+    });
+
+  it("plots each card on two value axes named after the measures", () => {
+    const o = bubble();
+    expect(o.xAxis).toMatchObject({
+      type: "value",
+      inverse: false,
+      min: 0,
+      max: 100,
+      name: "Cost",
+      nameLocation: "middle",
+      nameGap: 28,
+      nameTextStyle: { color: chrome.textSecondary, fontSize: 12 },
+      splitLine: { show: false },
+    });
+    expect(o.yAxis).toMatchObject({
+      type: "value",
+      position: "left",
+      min: 0,
+      max: 100,
+      name: "Quality",
+      nameLocation: "middle",
+      nameGap: 40,
+      axisLine: { show: true, lineStyle: { color: chrome.divider } },
+    });
+    expect(o.grid).toMatchObject({ left: 8, right: 16, top: 16, bottom: 40, outerBoundsMode: "same", outerBoundsContain: "all" });
+    expect(o.grid.containLabel).toBeUndefined();
+    expect(o.series.every((s: any) => s.type === "scatter")).toBe(true);
+  });
+
+  it("colours by the colour dimension: one series per key, most cards first, with a legend", () => {
+    const o = bubble();
+    const colours = o.series.slice(0, -1);
+    expect(colours.map((s: any) => s.name)).toEqual(["Y:P", "Y:Q"]);
+    expect(colours.map((s: any) => s.itemStyle.color)).toEqual(["c2-P-0", "c2-Q-1"]);
+    expect(o.series[0].itemStyle).toMatchObject({ opacity: 0.8, borderColor: chrome.surface, borderWidth: 1 });
+    expect(o.legend.data).toEqual(["Y:P", "Y:Q"]);
+    expect(o.series[0].data.map((d: any) => d.card)).toEqual(["c1", "c3"]);
+    expect(o.series[1].data[0]).toEqual({
+      value: [60, 20, 16],
+      card: "c2",
+      name: "Card c2",
+      symbolSize: BUBBLE_MAX_SIZE,
+    });
+    // A card with no colour value goes under "none"; ties keep the order of first appearance.
+    const mixed = bubble({}, [
+      { card: "a", x: 1, y: 1, size: null, color: "P" },
+      { card: "b", x: 1, y: 1, size: null, color: null },
+      { card: "c", x: 1, y: 1, size: null, color: null },
+    ]);
+    expect(mixed.series.map((s: any) => s.name)).toEqual(["Y:none", "Y:P", undefined]);
+    expect(mixed.series[0].data.map((d: any) => d.card)).toEqual(["b", "c"]);
+  });
+
+  it("without a colour dimension draws one series in the series hue, and no legend", () => {
+    const plain = POINTS.map((p) => ({ ...(p as object), color: null })) as DashboardQueryRow[];
+    const o = bubble({ seriesColor: "#336699", seriesName: "Cards" }, plain);
+    // The bubbles, then the dividers' own series.
+    expect(o.series).toHaveLength(2);
+    expect(o.series[0].name).toBe("Cards");
+    expect(o.series[0].itemStyle.color).toBe("#336699");
+    expect(o.series[0].data).toHaveLength(3);
+    expect(o.legend).toBeUndefined();
+    expect(o.grid.bottom).toBe(8);
+    expect(bubble({}, plain).series[0]).toMatchObject({ name: "", itemStyle: { color: chrome.categorical[0] } });
+  });
+
+  it("sizes each bubble's area in proportion to its size measure, within the bounds", () => {
+    expect([BUBBLE_MIN_SIZE, BUBBLE_MAX_SIZE, BUBBLE_FIXED_SIZE]).toEqual([8, 40, 14]);
+    const sizes = bubble().series.flatMap((s: any) => s.data.map((d: any) => [d.card, d.symbolSize]));
+    // 4 of 16 is a quarter of the area, half the extra diameter.
+    expect(Object.fromEntries(sizes)).toEqual({ c1: 24, c3: 8, c2: 40 });
+    expect(bubbleSize(16, 16)).toBe(40);
+    expect(bubbleSize(4, 16)).toBe(24);
+    expect(bubbleSize(1, 16)).toBe(16);
+    expect(bubbleSize(32, 16)).toBe(40);
+    expect(bubbleSize(0, 16)).toBe(8);
+    expect(bubbleSize(-3, 16)).toBe(8);
+    expect(bubbleSize(5, 0)).toBe(8);
+    expect(bubbleSize(null, 16)).toBe(14);
+    expect(bubbleSize(undefined, 16)).toBe(14);
+    expect(bubbleSize(Number.NaN, 16)).toBe(14);
+  });
+
+  it("draws every bubble one size without a size measure", () => {
+    const fixed = POINTS.map((p) => ({ ...(p as object), size: null })) as DashboardQueryRow[];
+    const o = bubble({ measures: { x: "Cost", y: "Quality" } }, fixed);
+    expect(o.series.flatMap((s: any) => s.data.map((d: any) => d.symbolSize))).toEqual([14, 14, 14]);
+  });
+
+  it("draws a card with no size value at the smallest size when a size measure is set", () => {
+    const rows = [...POINTS, { card: "c4", x: 5, y: 5, size: null, color: "P" }] as DashboardQueryRow[];
+    const sizes = bubble({}, rows).series.flatMap((s: any) => s.data.map((d: any) => [d.card, d.symbolSize]));
+    expect(Object.fromEntries(sizes)).toEqual({ c1: 24, c2: 40, c3: 8, c4: BUBBLE_MIN_SIZE });
+    // Without a size measure every bubble is the fixed size, whatever sizes arrive.
+    const plain = bubble({ measures: { x: "Cost", y: "Quality" } });
+    expect(plain.series.flatMap((s: any) => s.data.map((d: any) => d.symbolSize))).toEqual([14, 14, 14]);
+  });
+
+  it("cuts the plot into quadrants with dashed dividers at each axis's midpoint", () => {
+    const o = bubble();
+    // The dividers are a series of their own: no data, no name, silent, last.
+    const dividers = o.series.at(-1);
+    expect(dividers).toEqual({
+      type: "scatter",
+      silent: true,
+      data: [],
+      markLine: {
+        silent: true,
+        symbol: "none",
+        label: { show: false },
+        lineStyle: { color: chrome.divider, type: "dashed", width: 1 },
+        data: [{ xAxis: 50 }, { yAxis: 50 }],
+      },
+    });
+    // No colour series carries them, so hiding any colour from the legend keeps them.
+    expect(o.series.slice(0, -1).every((s: any) => s.markLine === undefined)).toBe(true);
+    expect(o.legend.data).not.toContain(undefined);
+    expect(o.legend.data).toHaveLength(o.series.length - 1);
+    const pct = bubble({ measures: { ...MEASURES, xPercent: true, yPercent: true } }, [
+      { card: "a", x: 3, y: 240, size: 1, color: null },
+    ]);
+    // An ungrouped chart has them too.
+    expect(pct.legend).toBeUndefined();
+    expect(pct.series).toHaveLength(2);
+    expect(pct.xAxis).toMatchObject({ min: 0, max: 100 });
+    expect(pct.yAxis).toMatchObject({ min: 0, max: 100 });
+    expect(pct.series[1].markLine.data).toEqual([{ xAxis: 50 }, { yAxis: 50 }]);
+    const wide = bubble({}, [{ card: "a", x: 120, y: 7, size: 1, color: null }]);
+    expect(wide.xAxis).toMatchObject({ min: 0, max: 200 });
+    expect(wide.yAxis).toMatchObject({ min: 0, max: 10 });
+    expect(wide.series[1].markLine.data).toEqual([{ xAxis: 100 }, { yAxis: 5 }]);
+  });
+
+  it("ranges an axis from 0, or a nice floor below a negative value, to a nice ceiling", () => {
+    expect(bubbleAxisRange([3, 42], false)).toEqual({ min: 0, max: 50, mid: 25 });
+    expect(bubbleAxisRange([-30, 7], false)).toEqual({ min: -50, max: 10, mid: -20 });
+    expect(bubbleAxisRange([-30, -4], false)).toEqual({ min: -50, max: 0, mid: -25 });
+    expect(bubbleAxisRange([0, 0], false)).toEqual({ min: 0, max: 1, mid: 0.5 });
+    expect(bubbleAxisRange([], false)).toEqual({ min: 0, max: 1, mid: 0.5 });
+    expect(bubbleAxisRange([-30, 400], true)).toEqual({ min: 0, max: 100, mid: 50 });
+  });
+
+  it("names the card and its figures in an escaped tooltip", () => {
+    const o = bubble({
+      measures: { x: "<x>", y: "Y&", size: "\"s\"" },
+      valueFormatter: (v) => `${v}€`,
+    });
+    expect(o.tooltip.trigger).toBe("item");
+    expect(o.tooltip.formatter({ name: "<img>", value: [1, 2, 3] })).toBe(
+      "<b>&lt;img&gt;</b><br/>&lt;x&gt;: 1€<br/>Y&amp;: 2€<br/>&quot;s&quot;: 3€",
+    );
+    // No size line without a size measure, or without a size.
+    expect(o.tooltip.formatter({ name: "a", value: [1, 2, null] })).toBe("<b>a</b><br/>&lt;x&gt;: 1€<br/>Y&amp;: 2€");
+    const noSize = bubble({ measures: { x: "X", y: "Y" } });
+    expect(noSize.tooltip.formatter({ name: "a", value: [1, 2, 9] })).toBe("<b>a</b><br/>X: 1<br/>Y: 2");
+    expect(noSize.tooltip.formatter({})).toBe("<b></b><br/>X: 0<br/>Y: 0");
+  });
+
+  it("ellipsises long axis names", () => {
+    const long = "m".repeat(60);
+    const o = bubble({ measures: { x: long, y: long } });
+    expect(o.xAxis.name).toBe(truncateName(long, BUBBLE_X_NAME_WIDTH));
+    expect(o.yAxis.name).toBe(truncateName(long, BUBBLE_Y_NAME_WIDTH));
+    expect(o.xAxis.name.length).toBe(30);
+    expect(o.yAxis.name.length).toBe(18);
+    // Without measures the axes are unnamed.
+    expect(opt("bubble", POINTS).xAxis.name).toBe("");
+  });
+
+  it("mirrors in RTL and takes the drill cursor", () => {
+    const o = bubble({ isRtl: true, cursor: "pointer" });
+    expect(o.xAxis.inverse).toBe(true);
+    expect(o.yAxis.position).toBe("right");
+    expect(o.grid).toMatchObject({ left: 16, right: 8 });
+    expect(o.series[0].cursor).toBe("pointer");
+    expect(bubble().series[0].cursor).toBe("default");
+    expect(o.series[0].emphasis).toEqual({ focus: "series" });
+  });
+});
+
+describe("row kinds", () => {
+  it("never takes a bubble's point for a grid cell", () => {
+    expect(isCellRow({ x: "a", y: "b", value: 1 })).toBe(true);
+    expect(isCellRow({ card: "c", x: 1, y: 2, size: null, color: null })).toBe(false);
+    expect(isPointRow({ card: "c", x: 1, y: 2, size: null, color: null })).toBe(true);
+    expect(isPointRow({ x: "a", y: "b", value: 1 })).toBe(false);
+    // A heatmap or stacked chart given points draws no cell.
+    expect(opt("heatmap", POINTS).series[0].data).toEqual([]);
+    expect(hasDrawableRows("stacked_bar", POINTS)).toBe(false);
+  });
+});
+
+describe("hasDrawableRows — new kinds", () => {
+  it("needs three axes for a radar, a cell above zero for stacked bars, a point for a bubble", () => {
+    expect(RADAR_MIN_AXES).toBe(3);
+    expect(hasDrawableRows("radar", ROWS)).toBe(true);
+    expect(hasDrawableRows("radar", ROWS.slice(0, 2))).toBe(false);
+    expect(hasDrawableRows("radar", [])).toBe(false);
+    expect(
+      hasDrawableRows("radar", [
+        { x: "a", y: "p", value: 0 },
+        { x: "b", y: "p", value: 0 },
+        { x: "c", y: "p", value: 0 },
+      ]),
+    ).toBe(true);
+    expect(hasDrawableRows("radar", [{ x: "a", y: "p", value: 1 }, { x: "b", y: "q", value: 1 }])).toBe(false);
+    expect(hasDrawableRows("stacked_bar", [{ x: "a", y: "b", value: 0 }])).toBe(false);
+    expect(hasDrawableRows("stacked_bar", [{ x: "a", y: "b", value: 2 }])).toBe(true);
+    expect(hasDrawableRows("area", [{ key: "a", value: 0 }])).toBe(true);
+    expect(hasDrawableRows("area", [])).toBe(false);
+    expect(hasDrawableRows("bubble", POINTS)).toBe(true);
+    expect(hasDrawableRows("bubble", [])).toBe(false);
+    expect(hasDrawableRows("bubble", ROWS)).toBe(false);
+  });
+});
+
+describe("calendar", () => {
+  const cal = (c: Partial<BuildContext> = {}, rows: DashboardQueryRow[] = DAYS) =>
+    opt("calendar", rows, { labels: (k) => `D:${k}`, seriesName: "Cards", ...c });
+
+  it("lays one cell per day over the rows' range, sized from the container, Monday first", () => {
+    const o = cal();
+    expect([CALENDAR_DAY_LABEL_INSET, CALENDAR_MONTH_LABEL_INSET, CALENDAR_SCALE_INSET, CALENDAR_FIRST_DAY]).toEqual([
+      40, 24, 40, 1,
+    ]);
+    expect(o.calendar).toMatchObject({
+      range: ["2026-10-01", "2026-10-03"],
+      orient: "horizontal",
+      cellSize: ["auto", "auto"],
+      left: 40,
+      right: 8,
+      top: 24,
+      bottom: 40,
+      splitLine: { show: false },
+      yearLabel: { show: false },
+      itemStyle: { color: "transparent", borderColor: chrome.surface, borderWidth: 2, borderRadius: 2 },
+    });
+    expect(o.calendar.dayLabel).toEqual({ color: chrome.textSecondary, fontSize: 11, firstDay: 1, position: "start" });
+    expect(o.calendar.monthLabel).toEqual({ color: chrome.textSecondary, fontSize: 11 });
+    // One day is its own range.
+    expect(cal({}, [{ key: "2026-10-05", value: 1 }]).calendar.range).toEqual(["2026-10-05", "2026-10-05"]);
+    expect(cal({}, []).calendar.range).toEqual(["", ""]);
+  });
+
+  it("puts the busy days on the ramp from 0 to the busiest, and the empty days in the divider tone", () => {
+    const o = cal();
+    const [empty, busy] = o.series;
+    for (const s of o.series) {
+      expect(s).toMatchObject({ type: "heatmap", name: "Cards", coordinateSystem: "calendar", cursor: "default" });
+      expect(s.label).toEqual({ show: false });
+    }
+    expect(empty.data).toEqual([["2026-10-01", 0]]);
+    expect(busy.data).toEqual([
+      ["2026-10-02", 3],
+      ["2026-10-03", 7],
+    ]);
+    expect(empty.itemStyle).toEqual({ borderColor: chrome.surface, borderWidth: 2, borderRadius: 2 });
+    expect(busy.itemStyle).toEqual({ borderColor: chrome.surface, borderWidth: 2, borderRadius: 2 });
+    expect(busy.emphasis).toEqual({ itemStyle: { borderColor: chrome.textPrimary, borderWidth: 1 } });
+    expect(empty.emphasis).toBeUndefined();
+    const [ramp, blank] = o.visualMap;
+    expect(ramp).toEqual({
+      type: "continuous",
+      seriesIndex: 1,
+      min: 0,
+      max: 7,
+      calculable: false,
+      orient: "horizontal",
+      left: "center",
+      bottom: 0,
+      itemHeight: 120,
+      itemWidth: 10,
+      inRange: { color: [...CHART_SEQUENTIAL.light] },
+      textStyle: { color: chrome.textSecondary },
+    });
+    expect(blank).toEqual({ type: "piecewise", seriesIndex: 0, show: false, pieces: [{ lte: 0, color: chrome.divider }] });
+    expect(o.legend).toBeUndefined();
+  });
+
+  it("keeps a usable scale when every day is empty", () => {
+    const quiet = cal({}, [
+      { key: "2026-10-01", value: 0 },
+      { key: "2026-10-02", value: 0 },
+    ]);
+    expect(quiet.visualMap[0]).toMatchObject({ min: 0, max: 1 });
+    expect(quiet.series[1].data).toEqual([]);
+    expect(quiet.series[0].data).toHaveLength(2);
+    expect(cal({}, [{ key: "2026-10-01", value: 1 }]).visualMap[0].max).toBe(1);
+  });
+
+  it("names months and weekdays in the reader's language, ellipsised", () => {
+    const o = cal({
+      monthName: (m) => `M${m}`,
+      weekdayName: (d) => (d === 3 ? "Wednesday" : `W${d}`),
+    });
+    expect(o.calendar.monthLabel.nameMap).toEqual(Array.from({ length: 12 }, (_, m) => `M${m}`));
+    // The weekday column widens for "Wednesday" instead of cutting it.
+    expect(o.calendar.dayLabel.nameMap).toEqual(["W0", "W1", "W2", "Wednesday", "W4", "W5", "W6"]);
+    expect(o.calendar.left).toBe(calendarDayLabelInset(["Wednesday"]));
+    const months = cal({ monthName: () => "September-ish" }).calendar.monthLabel.nameMap;
+    expect(months[0]).toBe(truncateName("September-ish", CALENDAR_MONTH_NAME_WIDTH));
+    expect(months[0]).toBe("Septembe…");
+  });
+
+  it("sizes the weekday column from the names, between the floor and the cap", () => {
+    expect([CALENDAR_DAY_LABEL_INSET, CALENDAR_DAY_LABEL_INSET_MAX, CALENDAR_DAY_LABEL_GAP]).toEqual([40, 80, 10]);
+    // Short English names keep the floor.
+    expect(calendarDayLabelInset(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).toBe(40);
+    expect(calendarDayLabelInset([])).toBe(40);
+    // Arabic short weekday names need more: 8 letters at 6.6 px plus the gap.
+    const arabic = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+    expect(calendarDayLabelInset(arabic)).toBe(Math.ceil(8 * 6.6) + 10);
+    expect(calendarDayLabelInset(arabic)).toBe(63);
+    // A very long name stops at the cap.
+    expect(calendarDayLabelInset(["x".repeat(40)])).toBe(80);
+  });
+
+  it("keeps room after the last column for the widest month name", () => {
+    expect(CALENDAR_EDGE_INSET).toBe(8);
+    expect(calendarMonthOverhang([])).toBe(8);
+    expect(calendarMonthOverhang(["Jan", "Sept"])).toBe(Math.ceil(4 * 6.6));
+    expect(calendarMonthOverhang(["a"])).toBe(8);
+    // An ellipsised name needs only its cut length.
+    expect(calendarMonthOverhang(["September-ish"])).toBe(Math.ceil("Septembe…".length * 6.6));
+    const o = cal({ monthName: () => "Sept", weekdayName: () => "Mon" });
+    expect(o.calendar).toMatchObject({ left: 40, right: 27 });
+    // In RTL the weekday column on the right is the wider of the two.
+    expect(cal({ isRtl: true, monthName: () => "Sept" }).calendar).toMatchObject({ left: 8, right: 40 });
+    expect(cal({ isRtl: true, monthName: () => "x".repeat(20) }).calendar.right).toBe(60);
+  });
+
+  it("draws long weekday names whole, and ellipsises only past the cap", () => {
+    const arabic = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+    // weekdayName(0) is Sunday.
+    const o = cal({ weekdayName: (d) => arabic[d] });
+    expect(o.calendar.dayLabel.nameMap).toEqual(arabic);
+    expect(o.calendar).toMatchObject({ left: 63, right: 8 });
+    const rtl = cal({ isRtl: true, weekdayName: (d) => arabic[d] });
+    expect(rtl.calendar).toMatchObject({ left: 8, right: 63 });
+    expect(rtl.calendar.dayLabel.nameMap).toEqual(arabic);
+    // Past the cap a name is cut to the cap less the gap; a short one stays whole.
+    const long = cal({ weekdayName: (d) => (d === 0 ? "x".repeat(40) : "Mon") });
+    expect(long.calendar.left).toBe(80);
+    expect(long.calendar.dayLabel.nameMap[0]).toBe(truncateName("x".repeat(40), 70));
+    expect(long.calendar.dayLabel.nameMap[0].endsWith("…")).toBe(true);
+    expect(long.calendar.dayLabel.nameMap[1]).toBe("Mon");
+    // Without weekday names nothing changes.
+    const plain = cal();
+    expect(plain.calendar).toMatchObject({ left: 40, right: 8 });
+    expect(plain.calendar.dayLabel).not.toHaveProperty("nameMap");
+  });
+
+  it("keeps time running left to right in RTL, its weekday names on the right", () => {
+    const o = cal({ isRtl: true });
+    expect(o.calendar).toMatchObject({ left: 8, right: 40, range: ["2026-10-01", "2026-10-03"] });
+    expect(o.calendar.dayLabel.position).toBe("end");
+    expect(o.tooltip.extraCssText).toContain("direction: rtl");
+  });
+
+  it("names the day and its count in an escaped tooltip, after the series name", () => {
+    const o = cal({ labels: (k) => `<${k}>`, valueFormatter: (v) => `${v} cards` });
+    expect(o.tooltip.trigger).toBe("item");
+    expect(o.tooltip.formatter({ seriesName: "A&B", value: ["2026-10-02", 3] })).toBe(
+      "A&amp;B<br/>&lt;2026-10-02&gt;: 3 cards",
+    );
+    expect(o.tooltip.formatter({ value: ["2026-10-02", 0] })).toBe("&lt;2026-10-02&gt;: 0 cards");
+    expect(o.tooltip.formatter({})).toBe("&lt;&gt;: 0 cards");
+  });
+
+  it("is drawable whenever it has days, even all empty", () => {
+    expect(hasDrawableRows("calendar", [{ key: "2026-10-01", value: 0 }])).toBe(true);
+    expect(hasDrawableRows("calendar", [])).toBe(false);
   });
 });

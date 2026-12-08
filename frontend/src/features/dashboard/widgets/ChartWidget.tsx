@@ -8,7 +8,9 @@
  * drills to the card, inventory or report behind it when `drill` is on.
  *
  * A sankey names each side through its own end of the relation type — the
- * two ends are different types whose fields may share a key.
+ * two ends are different types whose fields may share a key. A bubble chart
+ * reads cards on two measures (`GET /dashboards/points`) and drills to the
+ * card a bubble is; a radar never drills (a click does not name an axis).
  */
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,25 +25,38 @@ import { useComplianceRegulations } from "@/hooks/useComplianceRegulations";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { fiscalYearLabel } from "@/lib/fiscalYear";
-import type { DashboardCellRow, DashboardKeyRow, DashboardQuery, DashboardQueryRow } from "@/types";
+import type { DashboardKeyRow, DashboardQuery, DashboardQueryRow } from "@/types";
 import EChart, { type EChartClickParams } from "@/components/charts/EChart";
 import {
   buildOption,
   defaultValueFormatter,
+  drawnKind,
   foldGrid,
   foldModeOf,
   foldRows,
   hasDrawableRows,
+  isCellRow,
   orderRows,
   OTHER_KEY,
+  type BubbleMeasures,
 } from "../charts/buildOption";
-import { dimensionResolver, sideTypes, type ResolverDeps } from "../charts/dimensions";
+import {
+  calendarMonthName,
+  calendarWeekdayName,
+  dimensionResolver,
+  sideTypes,
+  type ResolverDeps,
+} from "../charts/dimensions";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
+import { useConfigLabels } from "../customize/sections/useConfigLabels";
 import { useDashboardSource } from "../DashboardSources";
 import { drillUrl } from "../dashboardQuery";
 import { queryErrorMessage } from "../queryProblems";
 import {
+  CALENDAR_DAYS,
+  OPTIONAL_SECOND_DIMENSION_KINDS,
   PART_TO_WHOLE,
+  TWO_DIMENSION_KINDS,
   chartPath,
   isPercentMeasure,
   normalizeChartResult,
@@ -55,6 +70,7 @@ export default function ChartWidget({ widget }: WidgetProps) {
   const config = useMemo(() => readChartConfig(widget.config), [widget.config]);
   if (config.source === "compliance_overview") return <ComplianceSourceChart widget={widget} config={config} />;
   if (config.source) return <SourceChart widget={widget} config={config} />;
+  if (config.chart === "bubble") return <BubbleChart widget={widget} config={config} />;
   return <QueryChart widget={widget} config={config} />;
 }
 
@@ -151,10 +167,10 @@ function ChartBody({
 }
 
 function QueryChart({ widget, config }: ChartProps) {
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const navigate = useNavigate();
   const theme = useEChartsTheme();
-  const { relationTypes } = useMetamodel();
+  const { relationTypes, types } = useMetamodel();
   const title = widgetTitle(widget, t);
   const query = config.query;
   const isSankey = config.chart === "sankey";
@@ -184,14 +200,18 @@ function QueryChart({ widget, config }: ChartProps) {
     if (!result) return [];
     if (config.chart === "gauge") return [{ key: "total", value: result.total }];
     if (isSankey || config.chart === "heatmap") return result.rows;
-    if (config.chart === "stacked_column") {
-      return foldGrid(
-        result.rows.filter((r): r is DashboardCellRow => "x" in r && "y" in r),
-        config.max,
-        foldModeOf(query.metric),
-      );
+    // Stacked columns and bars fold their categories past `max`; so does a
+    // radar over two dimensions, only when the admin set one.
+    const cells = result.rows.filter(isCellRow);
+    if (
+      TWO_DIMENSION_KINDS.includes(config.chart) ||
+      (OPTIONAL_SECOND_DIMENSION_KINDS.includes(config.chart) && cells.length > 0)
+    ) {
+      return foldGrid(cells, config.max, foldModeOf(query.metric));
     }
     const keyed = result.rows.filter((r): r is DashboardKeyRow => "key" in r);
+    // A calendar shows every day of its window, oldest first, never folded.
+    if (config.chart === "calendar") return orderRows(result.dimension, keyed);
     // A part-to-whole chart without colours of its own folds past the palette.
     const max =
       config.max ??
@@ -200,16 +220,33 @@ function QueryChart({ widget, config }: ChartProps) {
   }, [result, config.chart, config.max, isSankey, dim.colorByCategory, theme.categorical.length, query.metric]);
 
   const metric = query.metric ?? "count";
-  const drillable = config.drill && !["gauge", "heatmap"].includes(config.chart);
+  // A radar with one or two categories is drawn as bars; it still never drills.
+  const kind = useMemo(() => drawnKind(config.chart, rows), [config.chart, rows]);
+  const drillable = config.drill && !["gauge", "heatmap", "radar", "calendar"].includes(config.chart);
+  const locale = i18n.language;
+  const calendarNames = useMemo(
+    () =>
+      config.chart === "calendar"
+        ? {
+            monthName: (m: number) => calendarMonthName(locale, m),
+            weekdayName: (d: number) => calendarWeekdayName(locale, d),
+          }
+        : {},
+    [config.chart, locale],
+  );
   const gauge = useGaugeContext(config);
+  // A radar's axes share one scale: 0–100 for a rate.
+  const radarUnit = config.chart === "radar" && isPercentMeasure(config, types) ? "%" : undefined;
+  const secondColours =
+    isSankey || config.chart === "stacked_column" || config.chart === "stacked_bar" || config.chart === "radar";
 
   const option = useMemo(
     () =>
-      buildOption(config.chart, rows, {
+      buildOption(kind, rows, {
         labels: dim.label,
         labels2: dim2.label,
         colors: dim.color,
-        colors2: isSankey || config.chart === "stacked_column" ? dim2.color : undefined,
+        colors2: secondColours ? dim2.color : undefined,
         colorByCategory: dim.colorByCategory,
         theme,
         isRtl: theme.isRtl,
@@ -218,9 +255,26 @@ function QueryChart({ widget, config }: ChartProps) {
         valueFormatter: metric === "share" ? percentFormatter : undefined,
         cursor: drillable ? "pointer" : "default",
         showValues: config.showValues,
+        ...(radarUnit && { unit: radarUnit }),
+        ...calendarNames,
         ...gauge,
       }),
-    [config.chart, config.max, config.showValues, rows, dim, dim2, isSankey, theme, metric, t, drillable, gauge],
+    [
+      kind,
+      config.max,
+      config.showValues,
+      rows,
+      dim,
+      dim2,
+      secondColours,
+      theme,
+      metric,
+      t,
+      drillable,
+      gauge,
+      radarUnit,
+      calendarNames,
+    ],
   );
 
   const handleClick = useCallback(
@@ -260,6 +314,106 @@ function QueryChart({ widget, config }: ChartProps) {
         top: folded.top,
       })
     : null;
+  // A calendar says how many cards were updated across its window.
+  const calendarLine =
+    config.chart === "calendar" && result
+      ? t("dashboard.chart.calendarTotal", { count: result.total, days: windowDays(raw) })
+      : null;
+  const caption = [fiscalLine, foldLine, calendarLine].filter(Boolean).join(" · ") || null;
+  const emptyText = result?.dimension === "type" ? t("dashboard.noCardsYet") : t("emptyStates.noData");
+
+  return (
+    <ChartBody
+      option={option}
+      onClick={handleClick}
+      title={title}
+      loading={loading && !raw}
+      error={error && !raw ? queryErrorMessage(error, t) : null}
+      drawable={hasDrawableRows(kind, rows)}
+      emptyText={emptyText}
+      caption={caption}
+    />
+  );
+}
+
+/**
+ * Cards on two measures (`GET /dashboards/points`): the X measure is the
+ * query's `metric_field`, the Y and size measures the config's `y_field` /
+ * `size_field`; the colour dimension is the query's `group_by_2`. Each axis is
+ * named after its measure, and a click opens the card when `drill` is on.
+ */
+function BubbleChart({ widget, config }: ChartProps) {
+  const { t } = useTranslation("common");
+  const navigate = useNavigate();
+  const theme = useEChartsTheme();
+  const { types } = useMetamodel();
+  const labels = useConfigLabels();
+  const title = widgetTitle(widget, t);
+  const query = config.query;
+
+  const { data: raw, loading, error } = useApiQuery<unknown>(chartPath(config));
+  const result = useMemo(() => normalizeChartResult(raw, config), [raw, config]);
+  const deps = useResolverDeps(result?.labels);
+  const cards = useMemo(() => dimensionResolver("card", query, deps), [query, deps]);
+  const colour = useMemo(
+    () => dimensionResolver(result?.dimension2 ?? null, query, deps),
+    [result?.dimension2, query, deps],
+  );
+
+  const measures = useMemo<BubbleMeasures>(() => {
+    const percent = (field: string | undefined) =>
+      !!field && isPercentMeasure({ query: { ...query, metric: "avg", metric_field: field } }, types);
+    const x = query.metric_field ?? "";
+    return {
+      x: x ? labels.measure(x, query.card_type) : "",
+      y: config.yField ? labels.measure(config.yField, query.card_type) : "",
+      size: config.sizeField ? labels.measure(config.sizeField, query.card_type) : undefined,
+      xPercent: percent(x),
+      yPercent: percent(config.yField),
+    };
+  }, [query, config.yField, config.sizeField, labels, types]);
+
+  const rows = result?.rows ?? [];
+  const drillable = config.drill;
+  const typeColour = types.find((ct) => ct.key === query.card_type)?.color;
+  const option = useMemo(
+    () =>
+      buildOption("bubble", rows, {
+        labels: cards.label,
+        labels2: colour.label,
+        colors2: colour.color,
+        theme,
+        isRtl: theme.isRtl,
+        seriesColor: typeColour || undefined,
+        seriesName: t("labels.cards"),
+        cursor: drillable ? "pointer" : "default",
+        measures,
+      }),
+    [rows, cards, colour, theme, typeColour, t, drillable, measures],
+  );
+
+  const handleClick = useCallback(
+    (params: EChartClickParams) => {
+      if (!drillable) return;
+      const card = (params.data as { card?: unknown } | undefined)?.card;
+      if (typeof card !== "string") return;
+      const url = drillUrl("card", card, query);
+      if (url) navigate(url);
+    },
+    [drillable, query, navigate],
+  );
+
+  const fiscalLine =
+    result?.fiscalYear != null
+      ? t("dashboard.config.fiscalYear", {
+          year: fiscalYearLabel(result.fiscalYear, result.fiscalYearStart ?? 1, t),
+        })
+      : null;
+  // `top` keeps the largest cards; the rest are not drawn.
+  const folded = result?.folded;
+  const foldLine = folded
+    ? t("dashboard.chart.foldedDropped", { count: folded.cards, top: folded.top })
+    : null;
   const caption = [fiscalLine, foldLine].filter(Boolean).join(" · ") || null;
 
   return (
@@ -269,11 +423,17 @@ function QueryChart({ widget, config }: ChartProps) {
       title={title}
       loading={loading && !raw}
       error={error && !raw ? queryErrorMessage(error, t) : null}
-      drawable={hasDrawableRows(config.chart, rows)}
-      emptyText={result?.dimension === "type" ? t("dashboard.noCardsYet") : t("emptyStates.noData")}
+      drawable={hasDrawableRows("bubble", rows)}
+      emptyText={t("dashboard.chart.noPoints")}
       caption={caption}
     />
   );
+}
+
+/** The window a calendar answer covers: its `days`, else the window asked for. */
+function windowDays(raw: unknown): number {
+  const days = (raw as { days?: unknown } | null)?.days;
+  return typeof days === "number" ? days : CALENDAR_DAYS;
 }
 
 function ComplianceSourceChart(props: ChartProps) {
@@ -316,9 +476,11 @@ function SourceChart({
     return foldRows(extracted.rows, max);
   }, [source, series, data, config.max, config.chart, resolver.colorByCategory, theme.categorical.length]);
 
+  // A radar of one or two keys is drawn as bars.
+  const kind = useMemo(() => drawnKind(config.chart, rows), [config.chart, rows]);
   const option = useMemo(
     () =>
-      buildOption(config.chart, rows, {
+      buildOption(kind, rows, {
         labels: resolver.label,
         colors: resolver.color,
         colorByCategory: resolver.colorByCategory,
@@ -329,7 +491,7 @@ function SourceChart({
         showValues: config.showValues,
         ...gauge,
       }),
-    [config.chart, config.max, config.showValues, rows, resolver, theme, t, source, series, gauge],
+    [kind, config.max, config.showValues, rows, resolver, theme, t, source, series, gauge],
   );
 
   return (
@@ -338,7 +500,7 @@ function SourceChart({
       title={title}
       loading={loading && !data}
       error={error && !data ? queryErrorMessage(error, t) : null}
-      drawable={hasDrawableRows(config.chart, rows)}
+      drawable={hasDrawableRows(kind, rows)}
       emptyText={t("emptyStates.noData")}
     />
   );

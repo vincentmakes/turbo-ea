@@ -1,6 +1,7 @@
 /**
  * The query of a KPI or a (non-sankey) chart: the card type, what it groups
- * by (and by what next, for a heatmap or stacked columns), and what it
+ * by (and by what next: required for a heatmap or stacked columns and bars,
+ * optional for a radar, where it draws one polygon per value), and what it
  * measures — a count, a share of the unfiltered count, or a sum / average of
  * a numeric field or a computed measure (`@relations:`, `@data_quality`).
  * Both menus are grouped under headings (`dimensionGroup`, `measureGroup`).
@@ -24,11 +25,22 @@ interface Props extends DraftProps {
   measures: string[];
   /** Show the grouping selects (a chart other than a gauge). */
   grouping: boolean;
-  /** Show the second grouping (heatmap, stacked columns). */
+  /** Show the second grouping (heatmap, stacked columns and bars, radar). */
   secondGrouping: boolean;
+  /** The second grouping may be left empty (a radar). */
+  secondOptional?: boolean;
 }
 
-export default function QuerySection({ draft, setQuery, cardTypes, dimensions, measures, grouping, secondGrouping }: Props) {
+export default function QuerySection({
+  draft,
+  setQuery,
+  cardTypes,
+  dimensions,
+  measures,
+  grouping,
+  secondGrouping,
+  secondOptional = false,
+}: Props) {
   const { t } = useTranslation("common");
   const typeLabel = useTypeLabel();
   const labels = useConfigLabels();
@@ -69,8 +81,12 @@ export default function QuerySection({ draft, setQuery, cardTypes, dimensions, m
           label={t("dashboard.config.secondDimension")}
           value={query.group_by_2 ?? NONE}
           onChange={(v) => setQuery({ group_by_2: v || null })}
-          options={secondDimensionOptions(dimensions, query.group_by).map(dimensionOption)}
-          required
+          options={[
+            ...(secondOptional ? [{ value: NONE, label: t("dashboard.config.optionNone") }] : []),
+            ...secondDimensionOptions(dimensions, query.group_by).map(dimensionOption),
+          ]}
+          required={!secondOptional}
+          helperText={secondOptional ? t("dashboard.config.radarSecondHelp") : undefined}
           testId="config-dimension-2"
         />
       )}

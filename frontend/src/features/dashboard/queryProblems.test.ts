@@ -22,6 +22,17 @@ describe("queryProblems", () => {
     expect(problemOfError(new Error("Value error, inventory_views_filter"))).toBe("inventoryViewsConfig");
     expect(problemOfError(new Error("Value error, inventory_views_unknown_key"))).toBe("inventoryViewsConfig");
     expect(problemOfError(new Error("Value error, inventory_views_query_only"))).toBe("inventoryViewsConfig");
+    expect(problemOfError(new Error("Value error, stacked_bar_needs_two_dimensions"))).toBe(
+      "stackedBarNeedsTwoDimensions",
+    );
+    expect(problemOfError(new Error("Value error, bubble_needs_two_measures"))).toBe("bubbleNeedsTwoMeasures");
+    expect(problemOfError(new Error("Value error, invalid_size_field"))).toBe("invalidSizeField");
+    expect(problemOfError({ message: "x", detail: { code: "points_color_dimension" } })).toBe("pointsColorDimension");
+    expect(problemOfError({ message: "", detail: "points_need_card_dimension" })).toBe("pointsNeedCardDimension");
+    expect(problemOfError({ message: "", detail: "points_need_card_type" })).toBe("pointsNeedCardType");
+    expect(problemOfError({ message: "", detail: "points_need_sum" })).toBe("pointsNeedSum");
+    expect(problemOfError({ message: "", detail: "points_relation_type" })).toBe("pointsRelationType");
+    expect(problemOfError({ message: "", detail: "calendar_takes_card_type_only" })).toBe("calendarTakesCardTypeOnly");
     // A code is matched whole, never inside a longer word.
     expect(problemOfError(new Error("my_unknown_flags"))).toBeNull();
     expect(problemOfError(null)).toBeNull();

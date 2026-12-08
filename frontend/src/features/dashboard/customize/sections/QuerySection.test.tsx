@@ -38,6 +38,8 @@ const base: ConfigDraft = {
   relationPresence: { rt: null, has: true },
   sparkline: false,
   secondary: "",
+  yField: "",
+  sizeField: "",
 };
 
 function Harness({

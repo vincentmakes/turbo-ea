@@ -2,8 +2,10 @@
  * How the widget is drawn. A chart: its kind, how many categories it shows
  * (for card-keyed groupings also how many cards the server keeps before
  * folding the rest into "Other") and whether a click opens the matching
- * cards, and — on a bar, column, stacked column, treemap or heatmap — whether
- * each mark prints its figure. A gauge instead reads against a scale — fixed 0–100 for a rate, or
+ * cards, and — on a bar, column, stacked column or bar, treemap or heatmap —
+ * whether each mark prints its figure. A bubble chart instead caps how many
+ * cards it draws (the largest are kept) and its click opens one card; a
+ * radar or heatmap has no click-through. A gauge instead reads against a scale — fixed 0–100 for a rate, or
  * the Target of a count or sum — with optional bands (`GaugeFields`). A KPI: whether a rise is good, how the number reads, a
  * 30-day sparkline and a secondary figure measured against the unfiltered
  * count.
@@ -16,11 +18,14 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { DEFAULT_GAUGE_THRESHOLDS } from "../../charts/buildOption";
-import { VALUE_LABEL_KINDS } from "../../widgets/chartConfig";
+import { DEFAULT_POINTS_TOP, MAX_POINTS_TOP, VALUE_LABEL_KINDS } from "../../widgets/chartConfig";
 import type { DashboardChartKind } from "@/types";
 import type { KpiSecondaryChoice } from "../widgetConfigModel";
 import SelectField from "./SelectField";
 import type { DraftProps } from "./types";
+
+/** Kinds whose marks open nothing: a heatmap cell, a radar (a click does not name an axis), a calendar day. */
+const NO_DRILL_KINDS: ReadonlySet<DashboardChartKind> = new Set<DashboardChartKind>(["heatmap", "radar", "calendar"]);
 
 interface Props extends DraftProps {
   kind: "kpi" | "chart";
@@ -156,6 +161,10 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
   }
 
   const isGauge = draft.chart === "gauge";
+  const isBubble = draft.chart === "bubble";
+  // A calendar shows every day of its window and opens nothing: its kind is its only setting.
+  const isCalendar = draft.chart === "calendar";
+  const drillable = !isGauge && !NO_DRILL_KINDS.has(draft.chart);
   return (
     <Stack spacing={2}>
       <SelectField
@@ -167,21 +176,24 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
       />
       {isGauge ? (
         <GaugeFields draft={draft} set={set} percent={percent} />
-      ) : (
+      ) : isCalendar ? null : (
         <TextField
           size="small"
           type="number"
           fullWidth
-          label={t("dashboard.config.limit")}
+          label={isBubble ? t("dashboard.config.maxBubbles") : t("dashboard.config.limit")}
           value={draft.max}
+          placeholder={isBubble ? String(DEFAULT_POINTS_TOP) : undefined}
+          helperText={isBubble ? t("dashboard.config.maxBubblesHelp", { max: MAX_POINTS_TOP }) : undefined}
           onChange={(e) => set("max", e.target.value)}
           slotProps={{ htmlInput: { min: 1, "data-testid": "config-max" } }}
         />
       )}
-      {!isGauge && draft.chart !== "heatmap" && (
+      {drillable && (
         <FormControlLabel
+          data-testid="config-drill"
           control={<Switch checked={draft.drill} onChange={(e) => set("drill", e.target.checked)} />}
-          label={t("dashboard.config.drill")}
+          label={isBubble ? t("dashboard.config.drillCard") : t("dashboard.config.drill")}
         />
       )}
       <ShowValuesSwitch draft={draft} set={set} />

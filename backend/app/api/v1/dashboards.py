@@ -1,7 +1,9 @@
 """Admin-editable homepage dashboards (``/dashboards``).
 
 Reads: the list of dashboards the caller sees, the generic aggregation the
-Chart / KPI widgets draw from (``/query``, ``/kpi``, ``/kpi-history``) and the
+Chart / KPI widgets draw from (``/query``, ``/kpi``, ``/kpi-history``), the
+bubble chart's cards on two measures (``/points``), the calendar chart's
+cards updated per day (``/calendar``) and the
 Data quality leaderboard (``/leaderboard``) — every count through the caller's
 ``CardReadScope`` in module mode. Writes need
 ``admin.dashboards`` and each records one Security & admin log row.
@@ -15,7 +17,8 @@ only wire them together, so the logic carries a mutation score.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Literal
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -36,12 +39,19 @@ from app.services import audit_log
 from app.services import dashboard_kpi_service as kpis
 from app.services import dashboard_service as svc
 from app.services.card_read_scope import CardReadScope
+from app.services.dashboard_calendar import (
+    CALENDAR_DAYS,
+    DEFAULT_CALENDAR_DAYS,
+    calendar_hidden_types,
+    run_calendar,
+)
 from app.services.dashboard_defaults import (
     DEFAULT_DASHBOARDS,
     LEADERBOARD_MIN_CARDS,
     default_widgets,
 )
 from app.services.dashboard_leaderboard import LeaderboardError, leaderboard
+from app.services.dashboard_points import DEFAULT_TOP, MAX_TOP, resolve_points, run_points
 from app.services.dashboard_query import (
     DashboardQuery,
     DashboardQueryError,
@@ -86,20 +96,33 @@ def _query_params(
     )
 
 
-async def _prepare(
-    db: AsyncSession, user: User, query: DashboardQuery
-) -> tuple[ResolvedQuery, CardReadScope]:
-    """Gate, resolve and scope a data query. A sum or average of a cost field
+_R = TypeVar("_R")
+
+
+async def _gate(
+    db: AsyncSession,
+    user: User,
+    resolve: Callable[[], Awaitable[_R]],
+    is_cost: Callable[[_R], bool],
+) -> tuple[_R, CardReadScope]:
+    """Gate, resolve and scope a data read. A sum or average of a cost field
     also needs ``costs.view`` — the figure is landscape-wide, so a per-card
     stakeholder grant cannot stand in for it (the portfolio-axes precedent)."""
     await PermissionService.require_permission(db, user, READ_DATA)
     try:
-        resolved = await resolve_query(db, query)
+        resolved = await resolve()
     except DashboardQueryError as exc:
         raise HTTPException(400, exc.code) from exc
-    if resolved.metric_is_cost:
+    if is_cost(resolved):
         await PermissionService.require_permission(db, user, "costs.view")
     return resolved, await CardReadScope.load(db, user)
+
+
+async def _prepare(
+    db: AsyncSession, user: User, query: DashboardQuery
+) -> tuple[ResolvedQuery, CardReadScope]:
+    """``_gate`` for one chart / KPI query."""
+    return await _gate(db, user, lambda: resolve_query(db, query), lambda r: r.metric_is_cost)
 
 
 async def _load(db: AsyncSession, dashboard_id: uuid.UUID) -> Dashboard:
@@ -183,6 +206,49 @@ async def dashboard_query(
     for a cost."""
     resolved, read_scope = await _prepare(db, user, query)
     return await run_query(db, resolved, read_scope, top=top)
+
+
+@router.get("/points")
+async def dashboard_points(
+    query: DashboardQuery = Depends(_query_params),
+    y: str = Query(..., min_length=1, max_length=100),
+    size: str | None = Query(None, max_length=100),
+    top: int = Query(DEFAULT_TOP, ge=1, le=MAX_TOP),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The bubble chart: one point per card of ``card_type`` (``group_by=card``,
+    ``metric=sum``) with a number on the query's ``metric_field`` (``x``) and
+    on ``y``, an optional ``size`` measure and a colour key on ``group_by_2``.
+    ``{dimension_2, points: [{card, x, y, size, color}], labels, total}``,
+    the ``top`` largest kept (``folded`` — ``{top, cards}`` — when any was
+    cut) and ``fiscal_year`` / ``fiscal_year_start`` when a measure is a cost,
+    which needs ``costs.view``."""
+    resolved, read_scope = await _gate(
+        db,
+        user,
+        lambda: resolve_points(db, query, y, size),
+        lambda r: r.metric_is_cost,
+    )
+    return await run_points(db, resolved, read_scope, top=top)
+
+
+@router.get("/calendar")
+async def dashboard_calendar(
+    card_type: str | None = Query(None, max_length=100),
+    days: int = Query(DEFAULT_CALENDAR_DAYS, ge=CALENDAR_DAYS[0], le=CALENDAR_DAYS[1]),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The calendar chart: how many distinct readable cards (of ``card_type``
+    when given) had an event on each UTC day of the last ``days`` days —
+    ``{dimension: "date", dimension_2: null, rows: [{key: "YYYY-MM-DD",
+    value}], total, days}``, every day zero-filled, oldest first; ``total``
+    counts distinct cards over the whole window."""
+    hidden, read_scope = await _gate(
+        db, user, lambda: calendar_hidden_types(db, card_type), lambda _: False
+    )
+    return await run_calendar(db, read_scope, hidden_types=hidden, card_type=card_type, days=days)
 
 
 @router.get("/kpi")
@@ -385,7 +451,8 @@ async def reset_dashboard(
     if widgets is None:
         raise HTTPException(409, "not_built_in")
     before = svc.audit_snapshot(dashboard)
-    dashboard.widgets = widgets
+    # A default naming a type or field this install no longer has is left out.
+    dashboard.widgets = await svc.resolvable_widgets(db, widgets)
     # Reset means the whole default: a built-in that states its access (the
     # Admin dashboard) gets the seeded roles back too.
     spec = DEFAULT_DASHBOARDS[dashboard.key]

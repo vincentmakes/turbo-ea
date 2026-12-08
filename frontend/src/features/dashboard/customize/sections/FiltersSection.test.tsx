@@ -37,6 +37,8 @@ const base: ConfigDraft = {
   relationPresence: { rt: null, has: true },
   sparkline: false,
   secondary: "",
+  yField: "",
+  sizeField: "",
 };
 
 const FLAGS = ["orphaned", "stale", "without_stakeholders", "eol_missing"];

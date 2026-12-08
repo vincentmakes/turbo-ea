@@ -9,7 +9,9 @@ import {
   CARD_TYPES,
   RELATION_TYPES,
   makeCardType,
+  makeField,
   makeRelationType,
+  makeSection,
 } from "@/test/fixtures/metamodel";
 import {
   CATALOGUE,
@@ -374,7 +376,10 @@ describe("presetsFor — metamodel-aware charts", () => {
   it("joins the catalogue after the built-in charts, single, and only for chart readers", () => {
     const meta = { types: TYPES, relationTypes: RELS };
     const all = catalogueFor(COSTS, undefined, meta).map((e) => e.id);
-    const at = all.indexOf("chart:lifecycle");
+    // The built-in charts end with the data quality radar, then the update calendar.
+    expect(all[all.indexOf("chart:lifecycle") + 1]).toBe("chart:quality_by_type");
+    expect(all[all.indexOf("chart:quality_by_type") + 1]).toBe("chart:update_calendar");
+    const at = all.indexOf("chart:update_calendar");
     expect(all.slice(at + 1, at + 7)).toEqual([
       "chart:applications_per_organization",
       "chart:end_of_life_calendar",
@@ -390,6 +395,84 @@ describe("presetsFor — metamodel-aware charts", () => {
     expect(catalogueFor({ "costs.view": true }, undefined, meta).filter((e) => e.type === "chart")).toEqual([]);
     // Without a metamodel, nothing extra.
     expect(catalogueFor(COSTS).map((e) => e.id)).not.toContain("chart:stale_by_type");
+  });
+
+  describe("the application assessment", () => {
+    const select = (key: string) => makeField({ key, type: "single_select" });
+    const assessed = (fields: ReturnType<typeof makeField>[], extra: Partial<typeof APPLICATION_TYPE> = {}) => [
+      ...TYPES.filter((t) => t.key !== "Application"),
+      { ...APPLICATION_TYPE, fields_schema: [...(APPLICATION_TYPE.fields_schema ?? []), makeSection({ fields })], ...extra },
+    ];
+    const ALL = assessed([select("timeModel"), select("technicalSuitability"), select("functionalSuitability")]);
+
+    it("charts the TIME model as the donut the Overview seeds, and the two fits as a heatmap", () => {
+      expect(preset("time_model", ALL)).toEqual({
+        query: { card_type: "Application", group_by: "field:timeModel" },
+        chart: "donut",
+        drill: true,
+        title_key: "dashboard.preset.timeModel",
+      });
+      expect(preset("application_fit", ALL)).toEqual({
+        query: {
+          card_type: "Application",
+          group_by: "field:technicalSuitability",
+          group_by_2: "field:functionalSuitability",
+        },
+        chart: "heatmap",
+        show_values: true,
+        title_key: "dashboard.preset.applicationFit",
+      });
+      expect(ids(presetsFor(ALL, RELS))).toEqual([
+        "applications_per_organization",
+        "end_of_life_calendar",
+        "stale_by_type",
+        "time_model",
+        "application_fit",
+        "organization_to_application",
+        "data_quality_gauge",
+        "approved_applications_gauge",
+      ]);
+    });
+
+    it("offers each only when Application has its single-select fields and is shown", () => {
+      expect(preset("time_model", assessed([select("timeModel")]))).toBeDefined();
+      expect(preset("application_fit", assessed([select("timeModel")]))).toBeUndefined();
+      expect(preset("time_model", assessed([makeField({ key: "timeModel", type: "text" })]))).toBeUndefined();
+      expect(preset("time_model", assessed([makeField({ key: "timeModel", type: "multiple_select" })]))).toBeUndefined();
+      // Both fits are needed for the heatmap.
+      expect(preset("application_fit", assessed([select("technicalSuitability")]))).toBeUndefined();
+      expect(preset("application_fit", assessed([select("functionalSuitability")]))).toBeUndefined();
+      expect(
+        preset("application_fit", assessed([select("technicalSuitability"), select("functionalSuitability")])),
+      ).toBeDefined();
+      // A hidden Application offers neither; nor does another type carrying the fields.
+      const hidden = assessed([select("timeModel"), select("technicalSuitability"), select("functionalSuitability")], {
+        is_hidden: true,
+      });
+      expect(preset("time_model", hidden)).toBeUndefined();
+      expect(preset("application_fit", hidden)).toBeUndefined();
+      const other = [
+        { ...BUSINESS_CAPABILITY_TYPE, fields_schema: [makeSection({ fields: [select("timeModel")] })] },
+      ];
+      expect(preset("time_model", other, [])).toBeUndefined();
+    });
+  });
+
+  it("names the radar and the update calendar among the built-in charts", () => {
+    expect(entry("chart:quality_by_type").config).toEqual({
+      query: { group_by: "type", metric: "avg", metric_field: "@data_quality" },
+      chart: "radar",
+      title_key: "dashboard.preset.qualityByType",
+    });
+    expect(entry("chart:update_calendar").config).toEqual({
+      query: {},
+      chart: "calendar",
+      title_key: "dashboard.preset.updateCalendar",
+    });
+    expect(CHART_PRESETS.at(-1)?.id).toBe("update_calendar");
+    for (const key of ["qualityByType", "updateCalendar", "timeModel", "applicationFit"]) {
+      expect(i18n.exists(`common:dashboard.preset.${key}`), key).toBe(true);
+    }
   });
 
   it("greys a preset already on the dashboard by its title key", () => {

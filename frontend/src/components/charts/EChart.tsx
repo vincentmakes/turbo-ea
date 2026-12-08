@@ -15,16 +15,19 @@ import {
   HeatmapChart,
   LineChart,
   PieChart,
+  RadarChart,
   SankeyChart,
   ScatterChart,
   TreemapChart,
 } from "echarts/charts";
 import {
   AriaComponent,
+  CalendarComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
   MarkLineComponent,
+  RadarComponent,
   TooltipComponent,
   VisualMapComponent,
 } from "echarts/components";
@@ -39,14 +42,23 @@ echarts.use([
   HeatmapChart,
   TreemapChart,
   SankeyChart,
-  // An extension's quadrant plot: discs over shaded reference areas.
+  // The dashboard's bubble chart (cards on two measures, `buildOption.ts`)
+  // and an extension's quadrant plot: discs over shaded reference areas.
   ScatterChart,
+  // The dashboard's radar chart: one polygon per series over the categories'
+  // axes, drawn on the radar coordinate system.
+  RadarChart,
+  RadarComponent,
+  // The dashboard's calendar heatmap: a heatmap series on the calendar
+  // coordinate system, one cell per day.
+  CalendarComponent,
   GridComponent,
   TooltipComponent,
   LegendComponent,
   VisualMapComponent,
   // Draws the PPM cost charts' dotted budget reference lines (a `markLine` on
-  // the first line series, `features/ppm/cumulativeChartOption.ts`).
+  // the first line series, `features/ppm/cumulativeChartOption.ts`) and the
+  // dashboard bubble chart's dashed quadrant dividers.
   MarkLineComponent,
   // The shaded reference areas behind that quadrant plot (a `markArea`).
   MarkAreaComponent,

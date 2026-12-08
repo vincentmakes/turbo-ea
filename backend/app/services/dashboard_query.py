@@ -1436,6 +1436,55 @@ async def fiscal_year_keys(
     return {"fiscal_year": fiscal_year_for(day, start_month), "fiscal_year_start": start_month}
 
 
+def window_for(day: date, fiscal: Mapping[str, int]) -> Window:
+    """The ``Window`` one resolved query runs in on ``day``: the fiscal year
+    only when ``fiscal`` (``fiscal_year_keys``) names one — a cost measure."""
+    return Window(
+        months=last_months(day),
+        phase_window=phase_months(day),
+        today=day,
+        fiscal=(fiscal["fiscal_year"], fiscal["fiscal_year_start"]) if fiscal else None,
+    )
+
+
+@dataclass
+class CardValues:
+    """One measure read card by card (``card_values``): the raw metric of each
+    card (``None`` when it has none — the caller decides what is a number),
+    the card's key on the query's second dimension, the readable cards' names
+    and the fiscal year a cost measure counts in."""
+
+    values: dict[str, Any]
+    colors: dict[str, str | None]
+    labels: dict[str, str]
+    fiscal: dict[str, int]
+
+
+async def card_values(
+    db: AsyncSession,
+    resolved: ResolvedQuery,
+    read_scope: CardReadScope,
+    *,
+    today: date | None = None,
+) -> CardValues:
+    """The per-card values of a resolved ``group_by="card"`` sum, read by the
+    very reader the charts use (``_card_records``): the same filters, read
+    scope, flags, ``@relations`` lifecycle, fiscal-year liveness for a cost
+    (in this query's own window — only a cost measure narrows to the cards
+    live in the fiscal year) and PPM fiscal costs. Card ids are keys of the
+    response only, every one through ``read_scope``. The query must not name
+    a ``related:`` dimension (one record per card is assumed), which
+    ``dashboard_points.points_problem`` guarantees."""
+    day = today or datetime.now(timezone.utc).date()
+    fiscal = await fiscal_year_keys(db, resolved, day)
+    read = await _card_records(db, resolved, read_scope, window_for(day, fiscal))
+    out = CardValues(values={}, colors={}, labels=read.labels, fiscal=fiscal)
+    for card, color, raw in read.records:
+        out.values[card] = raw
+        out.colors[card] = color
+    return out
+
+
 async def _compute(
     db: AsyncSession,
     resolved: ResolvedQuery,
@@ -1511,12 +1560,7 @@ async def run_query(
     """
     day = today or datetime.now(timezone.utc).date()
     fiscal = await fiscal_year_keys(db, resolved, day)
-    window = Window(
-        months=last_months(day),
-        phase_window=phase_months(day),
-        today=day,
-        fiscal=(fiscal["fiscal_year"], fiscal["fiscal_year_start"]) if fiscal else None,
-    )
+    window = window_for(day, fiscal)
     q = resolved.query
     if q.metric == "share":
         count = q.model_copy(update={"metric": "count"})

@@ -3,10 +3,20 @@ import type { CardType } from "@/types";
 import {
   CHART_KINDS,
   VALUE_LABEL_KINDS,
+  CALENDAR_DAYS,
+  CHART_KINDS,
+  DEFAULT_POINTS_TOP,
+  MAX_POINTS_TOP,
+  OPTIONAL_SECOND_DIMENSION_KINDS,
+  TREND_KINDS,
+  TWO_DIMENSION_KINDS,
   chartPath,
   chartTop,
+  isKpiHistory,
   isPercentMeasure,
   normalizeChartResult,
+  normalizePointsResult,
+  pointsTop,
   readChartConfig,
   readThresholds,
   usesCardKeys,
@@ -34,14 +44,20 @@ describe("readChartConfig", () => {
       showValues: false,
       max: undefined,
       series: undefined,
+      yField: undefined,
+      sizeField: undefined,
     });
-    expect(readChartConfig({ chart: "radar", drill: "yes", max: -1, query: "x", series: 3 })).toEqual({
+    expect(
+      readChartConfig({ chart: "spider", drill: "yes", max: -1, query: "x", series: 3, y_field: 4, size_field: "  " }),
+    ).toEqual({
       query: {},
       chart: "bar",
       drill: false,
       showValues: false,
       max: undefined,
       series: undefined,
+      yField: undefined,
+      sizeField: undefined,
     });
   });
 });
@@ -54,13 +70,14 @@ describe("show values", () => {
     expect(readChartConfig({ chart: "treemap" }).showValues).toBe(false);
   });
 
-  it("offers value labels on bars, columns, stacked columns, treemaps and heatmaps only", () => {
+  it("offers value labels on bars, columns, stacked columns and bars, treemaps and heatmaps only", () => {
     expect(CHART_KINDS.filter((kind) => VALUE_LABEL_KINDS.has(kind))).toEqual([
       "bar",
       "column",
       "heatmap",
       "treemap",
       "stacked_column",
+      "stacked_bar",
     ]);
   });
 });
@@ -271,5 +288,178 @@ describe("normalizeChartResult", () => {
   it("is null before data arrives", () => {
     expect(normalizeChartResult(undefined, cfg)).toBeNull();
     expect(normalizeChartResult(null, cfg)).toBeNull();
+  });
+});
+
+describe("new chart kinds", () => {
+  it("knows the four new kinds and their dimension rules", () => {
+    for (const kind of ["radar", "stacked_bar", "area", "bubble"] as const) expect(CHART_KINDS).toContain(kind);
+    expect(TWO_DIMENSION_KINDS).toEqual(["heatmap", "stacked_column", "stacked_bar"]);
+    expect(OPTIONAL_SECOND_DIMENSION_KINDS).toEqual(["radar"]);
+    expect(TREND_KINDS).toEqual(["line", "area"]);
+    expect(readChartConfig({ chart: "radar" }).chart).toBe("radar");
+    expect(readChartConfig({ chart: "bubble" }).chart).toBe("bubble");
+  });
+
+  it("draws a KPI's history as a line or an area, never as anything else", () => {
+    expect(isKpiHistory({ chart: "line", series: "kpi_history" })).toBe(true);
+    expect(isKpiHistory({ chart: "area", series: "kpi_history" })).toBe(true);
+    expect(isKpiHistory({ chart: "bar", series: "kpi_history" })).toBe(false);
+    expect(isKpiHistory({ chart: "area", series: undefined })).toBe(false);
+    const area = readChartConfig({ chart: "area", series: "kpi_history", query: { group_by: "type" } });
+    expect(chartPath(area)).toBe("/dashboards/kpi-history?group_by=type&days=90");
+    expect(normalizeChartResult({ points: [{ date: "2026-10-01", value: 3 }] }, area)).toMatchObject({
+      dimension: "date",
+      rows: [{ key: "2026-10-01", value: 3 }],
+      total: 3,
+    });
+  });
+
+  it("reads a bubble's Y and size measures", () => {
+    const c = readChartConfig({ chart: "bubble", y_field: "@data_quality", size_field: "costTotalAnnual" });
+    expect(c.yField).toBe("@data_quality");
+    expect(c.sizeField).toBe("costTotalAnnual");
+    expect(readChartConfig({ chart: "bubble", y_field: "", size_field: 3 })).toMatchObject({
+      yField: undefined,
+      sizeField: undefined,
+    });
+  });
+});
+
+describe("bubble path", () => {
+  const bubble = (over: Record<string, unknown> = {}) =>
+    readChartConfig({
+      chart: "bubble",
+      query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "costTotalAnnual" },
+      y_field: "@data_quality",
+      ...over,
+    });
+
+  it("asks the points endpoint for the stored query plus the measures and top, never in the query", () => {
+    expect(chartPath(bubble())).toBe(
+      "/dashboards/points?card_type=Application&group_by=card&metric=sum&metric_field=costTotalAnnual" +
+        "&y=%40data_quality&top=100",
+    );
+    expect(chartPath(bubble({ size_field: "userCount", max: 25 }))).toBe(
+      "/dashboards/points?card_type=Application&group_by=card&metric=sum&metric_field=costTotalAnnual" +
+        "&y=%40data_quality&size=userCount&top=25",
+    );
+    expect(chartPath(bubble({ query: { card_type: "A", group_by: "card", metric: "sum", metric_field: "f", group_by_2: "lifecycle_phase" } }))).toBe(
+      "/dashboards/points?card_type=A&group_by=card&group_by_2=lifecycle_phase&metric=sum&metric_field=f&y=%40data_quality&top=100",
+    );
+  });
+
+  it("asks for nothing without a Y measure", () => {
+    expect(chartPath(bubble({ y_field: undefined }))).toBeNull();
+  });
+
+  it("keeps top within 1–500, 100 by default", () => {
+    expect([DEFAULT_POINTS_TOP, MAX_POINTS_TOP]).toEqual([100, 500]);
+    expect(pointsTop({})).toBe(100);
+    expect(pointsTop({ max: 1 })).toBe(1);
+    expect(pointsTop({ max: 0.4 })).toBe(1);
+    expect(pointsTop({ max: 12.6 })).toBe(13);
+    expect(pointsTop({ max: 500 })).toBe(500);
+    expect(pointsTop({ max: 501 })).toBe(500);
+    expect(chartPath(bubble({ max: 9000 }))).toContain("&top=500");
+  });
+});
+
+describe("normalizePointsResult", () => {
+  const cfg = readChartConfig({ chart: "bubble", query: { group_by_2: "subtype" }, y_field: "y" });
+
+  it("reads the points as rows, the colour dimension, the names and the cards left out", () => {
+    const out = normalizeChartResult(
+      {
+        dimension_2: "lifecycle_phase",
+        points: [
+          { card: "c1", x: 1, y: 2, size: 3, color: "active" },
+          { card: "c2", x: 4, y: 5 },
+        ],
+        labels: { c1: "One", c2: "Two" },
+        total: 7,
+        folded: { top: 2, cards: 5 },
+        fiscal_year: 2026,
+        fiscal_year_start: 4,
+      },
+      cfg,
+    );
+    expect(out).toEqual({
+      dimension: "card",
+      dimension2: "lifecycle_phase",
+      rows: [
+        { card: "c1", x: 1, y: 2, size: 3, color: "active" },
+        { card: "c2", x: 4, y: 5, size: null, color: null },
+      ],
+      total: 7,
+      labels: { c1: "One", c2: "Two" },
+      fiscalYear: 2026,
+      fiscalYearStart: 4,
+      folded: { top: 2, cards: 5 },
+    });
+  });
+
+  it("drops a malformed point and defaults what is missing", () => {
+    const out = normalizePointsResult(
+      {
+        points: [
+          { card: "ok", x: 1, y: 2, size: null, color: null },
+          { card: 3, x: 1, y: 2 },
+          { card: "a", x: "1", y: 2 },
+          { card: "b", x: 1, y: "2" },
+          { card: "c", x: 1, y: 2, size: "big" },
+          { card: "d", x: 1, y: 2, color: 4 },
+          null,
+          "x",
+        ],
+        labels: "nope",
+        folded: { top: "2", cards: 1 },
+        fiscal_year: "2026",
+      },
+      cfg,
+    );
+    expect(out).toEqual({
+      dimension: "card",
+      dimension2: "subtype",
+      rows: [{ card: "ok", x: 1, y: 2, size: null, color: null }],
+      total: 1,
+      labels: {},
+      fiscalYear: null,
+      fiscalYearStart: null,
+      folded: null,
+    });
+    expect(normalizePointsResult({ points: "x" }, readChartConfig({ chart: "bubble" }))).toMatchObject({
+      rows: [],
+      total: 0,
+      dimension2: null,
+    });
+    expect(normalizePointsResult({ folded: { top: 2, cards: "1" } }, cfg)?.folded).toBeNull();
+    expect(normalizePointsResult(null, cfg)).toBeNull();
+    expect(normalizePointsResult("x", cfg)).toBeNull();
+  });
+});
+
+describe("calendar path", () => {
+  it("asks the calendar endpoint for about three months, of one type or all", () => {
+    expect(CALENDAR_DAYS).toBe(92);
+    expect(CHART_KINDS).toContain("calendar");
+    expect(chartPath(readChartConfig({ chart: "calendar", query: {} }))).toBe("/dashboards/calendar?days=92");
+    expect(chartPath(readChartConfig({ chart: "calendar", query: { card_type: "Application" } }))).toBe(
+      "/dashboards/calendar?card_type=Application&days=92",
+    );
+    // Only the card type is ever sent.
+    expect(
+      chartPath(readChartConfig({ chart: "calendar", query: { card_type: "A", group_by: "type", flags: "stale" } })),
+    ).toBe("/dashboards/calendar?card_type=A&days=92");
+  });
+
+  it("reads the days as keyed rows", () => {
+    const cfg = readChartConfig({ chart: "calendar", query: {} });
+    expect(
+      normalizeChartResult(
+        { dimension: "date", dimension_2: null, rows: [{ key: "2026-10-01", value: 2 }], total: 5, days: 92 },
+        cfg,
+      ),
+    ).toMatchObject({ dimension: "date", rows: [{ key: "2026-10-01", value: 2 }], total: 5 });
   });
 });

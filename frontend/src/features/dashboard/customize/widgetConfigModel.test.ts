@@ -48,6 +48,9 @@ import {
   keepsFlag,
   measureGroup,
   secondDimensionOptions,
+  BUBBLE_COLOR_DIMENSIONS,
+  isBubbleColorDimension,
+  isSourceExcludedKind,
   type ConfigDraft,
 } from "./widgetConfigModel";
 
@@ -78,6 +81,8 @@ const draft = (patch: Partial<ConfigDraft> = {}): ConfigDraft => ({
   relationPresence: { rt: null, has: true },
   sparkline: false,
   secondary: "",
+  yField: "",
+  sizeField: "",
   ...patch,
 });
 
@@ -203,8 +208,11 @@ describe("metamodel helpers", () => {
   it("drops sankey when there is no relation type to draw", () => {
     expect(availableChartKinds(true)).toContain("sankey");
     expect(availableChartKinds(false)).not.toContain("sankey");
-    expect(availableChartKinds(false)).toHaveLength(9);
+    expect(availableChartKinds(false)).toHaveLength(14);
     expect(availableChartKinds(false)).toContain("stacked_column");
+    for (const kind of ["radar", "stacked_bar", "area", "bubble"] as const) {
+      expect(availableChartKinds(false)).toContain(kind);
+    }
   });
 });
 
@@ -1190,5 +1198,165 @@ describe("KPI presentation", () => {
       secondary: "base_count",
     });
     expect(draftFromWidget(widget("kpi", { query: {}, secondary: "odd" }))).toMatchObject({ sparkline: false, secondary: "" });
+  });
+});
+
+describe("radar, stacked bars, area, bubble and calendar", () => {
+  const BUBBLE_QUERY = { card_type: "Application", metric_field: "costTotalAnnual" };
+  const bubble = (patch: Partial<ConfigDraft> = {}) =>
+    draft({ chart: "bubble", query: BUBBLE_QUERY, yField: "@data_quality", ...patch });
+
+  it("keeps module series off the kinds that read two dimensions, a relation, cards or card updates", () => {
+    const keyed = sourceChartKinds("by_level");
+    for (const kind of ["stacked_bar", "bubble", "calendar"] as const) {
+      expect(keyed).not.toContain(kind);
+      expect(isSourceExcludedKind(kind)).toBe(true);
+    }
+    for (const kind of ["radar", "area", "bar", "donut"] as const) {
+      expect(keyed).toContain(kind);
+      expect(isSourceExcludedKind(kind)).toBe(false);
+    }
+    expect(isSourceExcludedKind("heatmap")).toBe(true);
+    expect(isSourceExcludedKind("sankey")).toBe(true);
+    const chart = widget("chart", { source: "risks_metrics", series: "by_level", chart: "donut" });
+    for (const kind of ["stacked_bar", "bubble", "calendar"] as const) {
+      expect(draftProblem("source", draft({ chart: kind }), ctx, chart), kind).toBe("sourceChartKind");
+    }
+    expect(draftProblem("source", draft({ chart: "radar" }), ctx, chart)).toBeNull();
+    expect(draftProblem("source", draft({ chart: "area" }), ctx, chart)).toBeNull();
+  });
+
+  it("never groups a radar or stacked bars by card, and colours a bubble only by a value each card has once", () => {
+    const dims = dimensionOptions(APPLICATION_TYPE, RELATION_TYPES);
+    expect(dims).toContain("card");
+    expect(chartDimensionOptions(dims, "radar")).not.toContain("card");
+    expect(chartDimensionOptions(dims, "stacked_bar")).not.toContain("card");
+    expect(chartDimensionOptions(dims, "radar")).toHaveLength(dims.length - 1);
+    expect(chartDimensionOptions(dims, "area")).toEqual(dims);
+    const colours = chartDimensionOptions(dims, "bubble");
+    expect(colours).toEqual(dims.filter((d) => isBubbleColorDimension(d)));
+    expect(colours).toEqual(expect.arrayContaining(["subtype", "approval_status", "lifecycle_phase", "data_quality_bucket"]));
+    expect(colours).toContain("field:businessCriticality");
+    for (const d of ["card", "type", "created_month", "phase_month:active"]) expect(colours).not.toContain(d);
+    expect(colours.some((d) => d.startsWith("related:"))).toBe(false);
+    expect(BUBBLE_COLOR_DIMENSIONS).toEqual([
+      "subtype",
+      "approval_status",
+      "lifecycle_phase",
+      "data_quality_bucket",
+      "eol_coverage",
+      "stakeholders",
+    ]);
+    expect(isBubbleColorDimension("eol_coverage")).toBe(true);
+    expect(isBubbleColorDimension("stakeholders")).toBe(true);
+    expect(isBubbleColorDimension("field:x")).toBe(true);
+    expect(isBubbleColorDimension("field:")).toBe(false);
+    expect(isBubbleColorDimension("related:r")).toBe(false);
+  });
+
+  it("cleans each kind's query", () => {
+    const q = { card_type: "Application", group_by: "type", group_by_2: "lifecycle_phase", relation_type: "r", metric: "count" as const };
+    expect(cleanQuery(q, "chart", "radar")).toEqual({ card_type: "Application", group_by: "type", group_by_2: "lifecycle_phase" });
+    expect(cleanQuery(q, "chart", "stacked_bar")).toEqual({ card_type: "Application", group_by: "type", group_by_2: "lifecycle_phase" });
+    expect(cleanQuery(q, "chart", "area")).toEqual({ card_type: "Application", group_by: "type" });
+    // A bubble is one point per card, its X measure the card's own value.
+    expect(
+      cleanQuery(
+        { card_type: "Application", group_by: "type", group_by_2: "subtype", metric: "avg", metric_field: "costTotalAnnual", relation_type: "r", approval_status: "" },
+        "chart",
+        "bubble",
+      ),
+    ).toEqual({ card_type: "Application", group_by: "card", group_by_2: "subtype", metric: "sum", metric_field: "costTotalAnnual" });
+    // A KPI never becomes a bubble's query.
+    expect(cleanQuery({ card_type: "A", metric: "count" }, "kpi", "bubble")).toEqual({ card_type: "A" });
+    // A calendar keeps its card type and nothing else.
+    expect(cleanQuery({ ...q, flags: "stale", approval_status: "DRAFT" }, "chart", "calendar")).toEqual({ card_type: "Application" });
+    expect(cleanQuery({ group_by: "type" }, "chart", "calendar")).toEqual({});
+    expect(cleanQuery({ card_type: "A", group_by: "type" }, "kpi", "calendar")).toEqual({ card_type: "A" });
+  });
+
+  it("asks stacked bars for their second grouping and lets a radar go without one", () => {
+    expect(draftProblem("chart", draft({ chart: "stacked_bar", query: { group_by: "type" } }), ctx)).toBe(
+      "stackedBarNeedsTwoDimensions",
+    );
+    expect(draftProblem("chart", draft({ chart: "stacked_bar", query: { group_by: "type", group_by_2: "lifecycle_phase" } }), ctx)).toBeNull();
+    expect(draftProblem("chart", draft({ chart: "stacked_column", query: { group_by: "type" } }), ctx)).toBe(
+      "stackedColumnNeedsTwoDimensions",
+    );
+    expect(draftProblem("chart", draft({ chart: "heatmap", query: { group_by: "type" } }), ctx)).toBe("secondDimensionRequired");
+    expect(draftProblem("chart", draft({ chart: "radar", query: { group_by: "type" } }), ctx)).toBeNull();
+    expect(draftProblem("chart", draft({ chart: "radar", query: {} }), ctx)).toBe("dimensionRequired");
+    expect(draftProblem("chart", draft({ chart: "radar", query: { group_by: "type", group_by_2: "type" } }), ctx)).toBe("sameDimension");
+    expect(draftProblem("chart", draft({ chart: "radar", query: { group_by: "type", group_by_2: "lifecycle_phase" } }), ctx)).toBeNull();
+    expect(draftProblem("chart", draft({ chart: "area", query: { group_by: "created_month" } }), ctx)).toBeNull();
+  });
+
+  it("asks a bubble for a card type, two measures and a single-valued colour", () => {
+    expect(draftProblem("chart", bubble(), ctx)).toBeNull();
+    expect(draftProblem("chart", bubble({ query: { metric_field: "costTotalAnnual" } }), ctx)).toBe("pointsNeedCardType");
+    expect(draftProblem("chart", bubble({ query: { card_type: "Application" } }), ctx)).toBe("bubbleNeedsTwoMeasures");
+    expect(draftProblem("chart", bubble({ yField: "" }), ctx)).toBe("bubbleNeedsTwoMeasures");
+    expect(draftProblem("chart", bubble({ yField: "  " }), ctx)).toBe("bubbleNeedsTwoMeasures");
+    expect(draftProblem("chart", bubble({ query: { ...BUBBLE_QUERY, group_by_2: "created_month" } }), ctx)).toBe(
+      "pointsColorDimension",
+    );
+    expect(draftProblem("chart", bubble({ query: { ...BUBBLE_QUERY, group_by_2: "lifecycle_phase" } }), ctx)).toBeNull();
+    // The query's own rules still hold after the bubble's.
+    expect(draftProblem("chart", bubble({ flags: ["with_stakeholders", "without_stakeholders"] }), ctx)).toBe("flagsConflict");
+    expect(draftProblem("chart", bubble({ max: "0" }), ctx)).toBe("maxPositive");
+    expect(draftProblem("chart", bubble({ max: "250" }), ctx)).toBeNull();
+  });
+
+  it("has nothing to refuse on a calendar", () => {
+    expect(draftProblem("chart", draft({ chart: "calendar", query: {} }), ctx)).toBeNull();
+    expect(draftProblem("chart", draft({ chart: "calendar", query: { card_type: "Application" }, max: "-1" }), ctx)).toBeNull();
+    // The title rule still holds.
+    expect(draftProblem("chart", draft({ chart: "calendar", title: "x".repeat(121) }), ctx)).toBe("titleTooLong");
+  });
+
+  it("reads and saves a bubble's measures beside its query", () => {
+    const stored = widget("chart", {
+      query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "costTotalAnnual" },
+      chart: "bubble",
+      y_field: "@data_quality",
+      size_field: "vendorScore",
+      max: 40,
+      drill: true,
+    });
+    const d = draftFromWidget(stored);
+    expect(d).toMatchObject({ chart: "bubble", yField: "@data_quality", sizeField: "vendorScore", max: "40" });
+    expect(draftFromWidget(widget("chart", { chart: "bar" }))).toMatchObject({ yField: "", sizeField: "" });
+    expect(widgetFromDraft(stored, "chart", d).config).toEqual({
+      query: { card_type: "Application", group_by: "card", metric: "sum", metric_field: "costTotalAnnual" },
+      chart: "bubble",
+      drill: true,
+      max: 40,
+      y_field: "@data_quality",
+      size_field: "vendorScore",
+    });
+    // No size measure, no size key; no measures at all on another kind.
+    expect(widgetFromDraft(stored, "chart", { ...d, sizeField: "" }).config).not.toHaveProperty("size_field");
+    const bar = widgetFromDraft(stored, "chart", { ...d, chart: "bar", query: { group_by: "type" } }).config;
+    expect(bar).not.toHaveProperty("y_field");
+    expect(bar).not.toHaveProperty("size_field");
+  });
+
+  it("saves a calendar as its query and kind alone, keeping a preset's name", () => {
+    const preset = widget("chart", { query: {}, chart: "calendar", title_key: "dashboard.preset.updateCalendar" });
+    const d = draftFromWidget(preset);
+    expect(widgetFromDraft(preset, "chart", { ...d, drill: true, max: "5", showValues: true }).config).toEqual({
+      query: {},
+      chart: "calendar",
+      title_key: "dashboard.preset.updateCalendar",
+    });
+    expect(
+      widgetFromDraft(preset, "chart", { ...d, query: { card_type: "Application", group_by: "type" } }).config,
+    ).toEqual({ query: { card_type: "Application" }, chart: "calendar" });
+  });
+
+  it("offers every new kind", () => {
+    for (const kind of ["radar", "stacked_bar", "area", "bubble", "calendar"] as const) {
+      expect(availableChartKinds(true)).toContain(kind);
+    }
   });
 });
