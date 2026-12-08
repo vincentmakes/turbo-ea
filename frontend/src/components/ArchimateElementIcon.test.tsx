@@ -36,3 +36,10 @@ describe("ArchimateElementIcon", () => {
     expect(container.firstChild).toBeNull();
   });
 });
+
+describe("ArchimateElementIcon — layout", () => {
+  it("is a block, so no inline baseline gap sits under the drawing", () => {
+    const { container } = render(<ArchimateElementIcon elementId="goal" />);
+    expect(getComputedStyle(container.querySelector("img")!).display).toBe("block");
+  });
+});

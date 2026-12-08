@@ -469,3 +469,10 @@ describe("formatTarget / rawTarget", () => {
     expect(rawTarget(entry)).toBe(raw);
   });
 });
+
+describe("codeLabelKey / hasValueLabel without a field", () => {
+  it("reads the code as a plain enumeration value", () => {
+    expect(codeLabelKey("1:n")).toBe("admin:securityLog.values.1_n");
+    expect(hasValueLabel("1:n")).toBe(true);
+  });
+});

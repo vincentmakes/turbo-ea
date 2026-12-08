@@ -842,3 +842,79 @@ describe("MetamodelAdmin — ArchiMate element of a type", () => {
     }
   });
 });
+
+describe("MetamodelAdmin — the more-actions menu", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.includes("/metamodel/types"))
+        return Promise.resolve([
+          // Drifted from its shipped colour: Restore has exactly one type to change.
+          { ...MOCK_TYPES[0], color: "#000000", default_color: "#0f7eb5" },
+          { ...MOCK_TYPES[1], default_color: "#c7527d" },
+        ]);
+      if (path.includes("/metamodel/relation-types")) return Promise.resolve(MOCK_RELATION_TYPES);
+      return Promise.resolve({});
+    });
+  });
+
+  it("explains its button on hover", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await screen.findByText("Objective");
+    await user.hover(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("More actions");
+  });
+
+  it("reports itself expanded while open, and closes on Escape", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await screen.findByText("Objective");
+    const more = screen.getByRole("button", { name: "More actions" });
+    expect(more).not.toHaveAttribute("aria-expanded");
+    await user.click(more);
+    await screen.findByRole("menu");
+    expect(more).toHaveAttribute("aria-expanded", "true");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(more).not.toHaveAttribute("aria-expanded");
+  });
+
+  it.each([
+    ["Apply ArchiMate colours"],
+    ["Restore default colours"],
+  ])("closes the menu behind the dialog once %s is chosen", async (item) => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await screen.findByText("Objective");
+    await chooseFromMoreMenu(user, item);
+    await screen.findByRole("dialog");
+    // The open dialog hides the page from the accessibility tree: look past that.
+    await waitFor(() => expect(screen.queryByRole("menu", { hidden: true })).toBeNull());
+    expect(screen.getByRole("button", { name: "More actions", hidden: true })).not.toHaveAttribute(
+      "aria-expanded",
+    );
+  });
+
+  it("opens Restore default colours on the drifted types", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await screen.findByText("Objective");
+    await chooseFromMoreMenu(user, "Restore default colours");
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(dialog).getByRole("button", { name: "Restore 1 type" })).toBeEnabled();
+  });
+});
+
+describe("MetamodelAdmin — New type dialog's ArchiMate element", () => {
+  it("explains what the element is for and that it is optional", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await user.click(screen.getByRole("button", { name: /new type/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("combobox", { name: "ArchiMate element" })).toHaveAccessibleDescription(
+      "How cards of this type are drawn on ArchiMate diagrams. Optional: you can set it later on the type.",
+    );
+  });
+});
