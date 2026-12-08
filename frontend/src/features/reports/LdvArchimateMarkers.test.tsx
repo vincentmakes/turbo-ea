@@ -1,7 +1,9 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ARCHIMATE_RELATIONSHIPS } from "@/lib/archimate";
+import { ARCHIMATE_MARKERS, type ArchimateMarkerShape } from "@/lib/archimateNodeShapes";
 import LdvArchimateMarkers from "./LdvArchimateMarkers";
+import { markerOverhang } from "./archimateSvg";
 
 const R = ARCHIMATE_RELATIONSHIPS;
 const START = { x: 10, y: 20, angle: -90 };
@@ -36,14 +38,28 @@ describe("LdvArchimateMarkers", () => {
   it("places each end at its live point, rotated into the terminal, scaled 1.4", () => {
     const [start, end] = draw({ atStart: R.assignment.source, atEnd: R.assignment.target });
     expect(start.getAttribute("data-archimate-marker")).toBe("oval-filled");
+    // The ball is centred on its terminal, so it is drawn its radius back:
+    // its foremost point, not its centre, touches the card.
     expect(start.getAttribute("transform")).toBe(
-      "translate(10 20) rotate(-90) scale(1.4) translate(0 0)",
+      "translate(10 20) rotate(-90) scale(1.4) translate(-3 0)",
     );
     expect(end.getAttribute("data-archimate-marker")).toBe("block-filled");
     expect(end.getAttribute("transform")).toBe(
       "translate(110 220) rotate(90) scale(1.4) translate(0 0)",
     );
     expect(start.style.pointerEvents).toBe("none");
+  });
+
+  it("keeps Assignment's whole ball outside the card it touches", () => {
+    // A line entering a card's left side at (100, 50), running rightwards.
+    const [ball] = draw({ atStart: null, atEnd: R.assignment.source, end: { x: 100, y: 50, angle: 0 } });
+    expect(ball.getAttribute("transform")).toBe(
+      "translate(100 50) rotate(0) scale(1.4) translate(-3 0)",
+    );
+    // So, on the page: centre at 100 - 3 × 1.4 = 95.8, radius 4.2 — from
+    // 91.6 to exactly 100, the outline, and no further.
+    const disc = ball.querySelector("ellipse")!;
+    expect([disc.getAttribute("cx"), disc.getAttribute("rx")]).toEqual(["0", "3"]);
   });
 
   it("draws only the end that has a marker", () => {
@@ -115,5 +131,38 @@ describe("LdvArchimateMarkers", () => {
   it("adds no fade wrapper on a line at full strength", () => {
     const [g] = draw({ atEnd: R.triggering.target });
     expect(shapeOf(g).parentElement).toBe(g);
+  });
+});
+
+describe("markerOverhang", () => {
+  const shape = (prims: ArchimateMarkerShape["prims"], tip: [number, number] = [0, 0]) =>
+    ({ prims, tip, lineEnd: [0, 0], filled: true }) as ArchimateMarkerShape;
+  const prim = (tag: string, attrs: Record<string, number | string>) =>
+    ({ tag, attrs, fill: "ink", stroke: "ink" }) as ArchimateMarkerShape["prims"][number];
+
+  it("is the oval's radius and nothing for every marker that ends at its tip", () => {
+    expect(markerOverhang(ARCHIMATE_MARKERS["oval-filled"])).toBe(3);
+    for (const [key, m] of Object.entries(ARCHIMATE_MARKERS)) {
+      if (key !== "oval-filled") expect([key, markerOverhang(m)]).toEqual([key, 0]);
+    }
+  });
+
+  it("reads how far each kind of primitive reaches past the tip", () => {
+    expect(markerOverhang(shape([prim("ellipse", { cx: 1, cy: 0, rx: 2.5, ry: 9 })]))).toBe(3.5);
+    expect(markerOverhang(shape([prim("circle", { cx: -1, cy: 0, r: 4 })]))).toBe(3);
+    expect(markerOverhang(shape([prim("rect", { x: -6, y: -2, width: 8, height: 4 })]))).toBe(2);
+    expect(markerOverhang(shape([prim("line", { x1: -5, y1: 9, x2: 1.5, y2: -9 })]))).toBe(1.5);
+    expect(markerOverhang(shape([prim("line", { x1: 2.5, y1: 9, x2: -5, y2: -9 })]))).toBe(2.5);
+    // A path's x is every other number: the y of 7 is not a reach.
+    expect(markerOverhang(shape([prim("path", { d: "M -4 7 L 2.25 -7 L -4 0 Z" })]))).toBe(2.25);
+    expect(markerOverhang(shape([prim("polyline", { points: "-8 3 1 9 -8 -3" })]))).toBe(1);
+    expect(markerOverhang(shape([prim("polygon", { points: "-8,3 -1,9 -8,-3" })]))).toBe(0);
+  });
+
+  it("takes the farthest of several primitives, measured from the tip", () => {
+    const two = [prim("path", { d: "M -9 0 L -2 0" }), prim("ellipse", { cx: 0, cy: 0, rx: 3, ry: 3 })];
+    expect(markerOverhang(shape(two))).toBe(3);
+    expect(markerOverhang(shape(two, [1, 0]))).toBe(2);
+    expect(markerOverhang(shape(two, [5, 0]))).toBe(0);
   });
 });

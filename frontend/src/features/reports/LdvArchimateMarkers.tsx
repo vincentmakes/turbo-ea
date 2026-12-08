@@ -6,7 +6,7 @@ import {
   type ArchimatePaintRole,
   type ArchimateShapePrimitive,
 } from "@/lib/archimateNodeShapes";
-import { archimatePrimitive } from "./archimateSvg";
+import { archimatePrimitive, markerOverhang } from "./archimateSvg";
 
 /**
  * How much larger than DrawIO's 1px-line geometry a marker is drawn. The
@@ -73,11 +73,12 @@ function MarkerAt({
   // Every marker of the relationship table has a drawing (archimateNodeShapes.test.ts).
   const shape: ArchimateMarkerShape = ARCHIMATE_MARKERS[archimateMarkerKey(marker)];
   const [tx, ty] = shape.tip;
+  const back = markerOverhang(shape);
   const s = LDV_ARCHIMATE_MARKER_SCALE;
   return (
     <g
       data-archimate-marker={archimateMarkerKey(marker)}
-      transform={`translate(${at.x} ${at.y}) rotate(${at.angle}) scale(${s}) translate(${-tx} ${-ty})`}
+      transform={`translate(${at.x} ${at.y}) rotate(${at.angle}) scale(${s}) translate(${-tx - back} ${-ty})`}
       style={{ pointerEvents: "none" }}
     >
       {shape.prims.map((prim, i) => {
@@ -114,7 +115,8 @@ function MarkerAt({
  * markers recolour with the line on hover and come through PNG / SVG image
  * export as drawn. The geometry is the pinned DrawIO's
  * (`ARCHIMATE_MARKERS`, drawn for a line running along +x into its terminal),
- * placed with `translate · rotate · scale · translate(-tip)`.
+ * placed with `translate · rotate · scale · translate(-tip)`, moved back by
+ * {@link markerOverhang} so no marker reaches under the card it touches.
  */
 function LdvArchimateMarkers({ atStart, atEnd, start, end, ...paintProps }: Props) {
   return (
