@@ -505,9 +505,8 @@ const blank = (v: unknown) => v === undefined || v === null || v === "";
 /** The keys a sankey keeps: its relation, its two sides and the filters that apply to both ends. */
 const SANKEY_KEYS = ["relation_type", "group_by", "group_by_2", "approval_status", "lifecycle_phase", "flags"] as const;
 
-/** What a bubble chart's points are: one per card, its X measure summed over the card alone. */
-export const BUBBLE_GROUP_BY = CARD_DIMENSION;
-export const BUBBLE_METRIC = "sum";
+/** A bubble chart's metric: one point per card (`CARD_DIMENSION`), its X measure summed over the card alone. */
+const BUBBLE_METRIC = "sum";
 
 /**
  * The query a draft saves, cleaned for its kind: empty values dropped, the
@@ -534,7 +533,7 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
     // One point per card of the type, its X measure the card's own value;
     // `group_by_2` is the colour. The Y and size measures live beside the query.
     delete q.relation_type;
-    q.group_by = BUBBLE_GROUP_BY;
+    q.group_by = CARD_DIMENSION;
     q.metric = BUBBLE_METRIC;
     return q;
   }
