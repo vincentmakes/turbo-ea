@@ -148,7 +148,10 @@ class TestList:
         assert overview["built_in"] is True
         assert overview["can_manage"] is False
         assert "allowed_roles" not in overview
-        assert overview["widgets"] == DEFAULT_DASHBOARDS["overview"]["widgets"]
+        # Seeded before this install had an Application type: no TIME donut.
+        assert overview["widgets"] == [
+            w for w in DEFAULT_DASHBOARDS["overview"]["widgets"] if w["id"] != "chart-time-model"
+        ]
 
     async def test_admin_gets_allowed_roles_and_can_manage(self, client, env):
         rows = (await client.get(BASE, headers=auth_headers(env["admin"]))).json()
@@ -461,12 +464,45 @@ class TestReset:
         await db.flush()
         r = await client.post(f"{BASE}/{overview.id}/reset", headers=auth_headers(env["admin"]))
         assert r.status_code == 200
-        assert r.json()["widgets"] == DEFAULT_DASHBOARDS["overview"]["widgets"]
+        # This install's Application has no ``timeModel``: the TIME donut is
+        # left out, every other default is restored as shipped.
+        assert r.json()["widgets"] == [
+            w for w in DEFAULT_DASHBOARDS["overview"]["widgets"] if w["id"] != "chart-time-model"
+        ]
         (entry,) = await _audit(db, "admin.dashboard.reset")
-        assert entry.details["changes"] == {"widget_count": {"old": 1, "new": 11}}
+        assert entry.details["changes"] == {"widget_count": {"old": 1, "new": 12}}
         assert {"kind": "dashboard_widget.removed", "widget": "my_todos", "type": "my_todos"} in (
             entry.details["items"]
         )
+
+    async def test_reset_restores_the_time_donut_where_application_has_a_time_model(
+        self, client, db, env
+    ):
+        app_type = (
+            await db.execute(select(CardType).where(CardType.key == "Application"))
+        ).scalar_one()
+        app_type.fields_schema = [
+            *app_type.fields_schema,
+            {
+                "section": "Assessment",
+                "fields": [
+                    {"key": "timeModel", "type": "single_select", "options": [{"key": "invest"}]}
+                ],
+            },
+        ]
+        overview = await _by_key(db, "overview")
+        await db.flush()
+        r = await client.post(f"{BASE}/{overview.id}/reset", headers=auth_headers(env["admin"]))
+        assert r.status_code == 200
+        assert r.json()["widgets"] == DEFAULT_DASHBOARDS["overview"]["widgets"]
+        # Hidden, the type takes the donut away again on the next reset.
+        app_type.is_hidden = True
+        await db.flush()
+        r = await client.post(f"{BASE}/{overview.id}/reset", headers=auth_headers(env["admin"]))
+        assert r.status_code == 200
+        ids = [w["id"] for w in r.json()["widgets"]]
+        assert "chart-time-model" not in ids
+        assert ids[-2:] == ["quality-leaderboard", "chart-quality-by-type"]
 
     @pytest.mark.parametrize("restricted", [[], ["member"]])
     async def test_reset_restores_the_seeded_access(self, client, db, env, restricted):

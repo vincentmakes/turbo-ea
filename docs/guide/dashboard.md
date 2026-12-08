@@ -59,6 +59,10 @@ Below the tiles, the Overview dashboard shows:
 - **Browse by type**: Every card type with its count — click one to open the [Inventory](inventory.md) pre-filtered to that type
 - **Recent activity**: A feed of the latest changes — who edited what and when
 - **Data quality leaderboard**: The people who keep their cards complete (see below)
+- **Data quality by card type**: A radar of the average data quality of each card type, so the weakest types stand out
+- **Applications by TIME model**: A donut of the Applications by their TIME classification (Tolerate, Invest, Migrate, Eliminate) — click a slice to open those Applications in the Inventory
+
+The last two arrived in version 2.232.0. An existing installation keeps the Overview it has: add them from **Add widget**, or use **Reset to default** (see [Managing dashboards](#managing-dashboards)). Applications by TIME model is left out where the Application card type or its TIME model field no longer exists.
 
 **Recent activity** also lists what happens to decisions and Statements of Architecture Work — a decision created or linked to a card, signatures requested, signed, recalled or rejected, a comment posted — to readers who may open them: decision events need `adr.view` and SoAW events `soaw.view`. Review events are kept from version 2.200.0 on; earlier ones were never stored.
 
@@ -168,8 +172,13 @@ Besides an approval status and a lifecycle phase, a chart or KPI can be narrowed
 |-------|----------|
 | **Bar** / **Column** | Comparing groups, horizontally or vertically |
 | **Stacked column** | Two dimensions as stacked bars with a legend — card type by lifecycle phase, capability level by approval status |
+| **Stacked bars** | The horizontal form of stacked columns, for two dimensions where the first has long names — Applications per organization by lifecycle phase |
 | **Line** | A trend over time, such as cards created per month |
+| **Area** | A line with the area under it filled — a trend over time, including a KPI's history |
 | **Pie** / **Donut** | Shares of a whole |
+| **Radar** | Several categories compared on one shape — the average data quality of each card type; with a second dimension, one shape per value (see below) |
+| **Bubble** | The cards of one type placed on two measures, with an optional third for the size of each bubble (see below) |
+| **Calendar heatmap** | How many cards were changed on each day of the last three months (see below) |
 | **Gauge** | A rate against a target: a share (the approved Applications), the average data quality, a percentage field or a compliance score on a 0–100 dial, or a count or sum against a **Target**. Two thresholds (**Warn above**, **Good above**) split the dial into red, amber and green bands, reversed when a rise is bad; two ready-made gauges, **Data quality** and **Approved applications**, sit in the catalogue |
 | **Heatmap** | Two dimensions at once — for example lifecycle phase against approval status; **Show values on the chart** prints the figure in each cell |
 | **Treemap** | Shares when there are many groups; **Show values on the chart** prints the figure on each tile |
@@ -177,11 +186,30 @@ Besides an approval status and a lifecycle phase, a chart or KPI can be narrowed
 
 A sankey takes a relation type and groups **each end** on its own: by card type, subtype, approval status, lifecycle phase, data quality, a field of that end's type, or the **cards themselves** — Organization → Application shows which organizations use which applications, with the twenty largest cards on each end kept and the rest folded into *Other*; the widget says so under the chart when it happens, and **Categories shown (at most)** raises the limit. Clicking a card node opens the card.
 
-Charts can also draw a module report: risks by level or status, compliance scores by regulation, PPM schedule health and BPM maturity are in the catalogue when the module is enabled and you hold its permission. Tags cannot be used as a dimension or filter yet.
+A **radar** draws one shape over the values of its dimension, on a shared scale (0–100 for a percentage). **Then by** is optional: with a second dimension it draws one shape per value of it, the six largest at most, each in its own colour with a legend. With fewer than three categories it is drawn as bars instead — a radar over two dimensions as stacked bars. Clicking a radar opens nothing.
 
-Four ready-made charts sit in the **Charts** family of the catalogue, each offered when your metamodel has the pieces it needs: **Applications per organization**, **End-of-life calendar**, **Stale cards by type** and the **Organization → Application** sankey.
+A **bubble** chart shows each card of the chosen **Card type** as one bubble, so the card type is required:
 
-Turn on click-through to let readers open the [Inventory](inventory.md) or report behind a bar or slice (bar, column, stacked column, line, pie, donut and treemap charts, and the card nodes of a sankey). **Show values on the chart** prints the figure on each bar, column, tile or cell (bar, column, stacked column, treemap and heatmap charts). A preview in the dialog shows the chart as it will appear.
+- **Horizontal axis (X)** and **Vertical axis (Y)**: the two measures that place the bubble — a number, cost or percentage field, the number of relations of a type, or the data quality score. A card without a value for either is left out.
+- **Bubble size** (optional): a third measure; larger values draw larger bubbles. With none, every bubble is the same size.
+- **Color by** (optional): a value each card has once — subtype, approval status, lifecycle phase, data quality, EOL coverage or a single-select field — with a legend.
+- **Bubbles shown (at most)**: the cards with the largest values are kept, 100 by default and up to 500 — by size when there is a size measure, else by the horizontal measure; the widget says how many more are not shown.
+
+Dashed lines mark the middle of each axis (50 on a percentage), cutting the chart into four quadrants — technical against functional fit, cost against data quality. Hovering a bubble shows the card and its figures; with click-through on, clicking it opens the card. The chart's filters narrow the cards as for any chart. A cost measure is offered only to users who may see costs and counts only the cards live in the current fiscal year, as every cost chart does.
+
+A **calendar heatmap** has one cell per day of the last 92 days, shaded by how many distinct cards were changed that day; the caption under it gives the number of cards changed over the whole period. It is counted from the change history, so a card edited on three different days counts on each of them. A change is the card itself being created, edited, archived or restored, its approval status, its relations, tags, stakeholders or documents; a comment, a to-do or a survey sent about the card does not count. Its one setting is an optional **Card type**; it shows only the cards you may see, and clicking a day opens nothing.
+
+Charts can also draw a module report: risks by level or status, compliance scores by regulation, PPM schedule health and BPM maturity are in the catalogue when the module is enabled and you hold its permission. A module report can be drawn as any single-dimension chart, radar and area included, but not as a heatmap, stacked chart, sankey, bubble or calendar heatmap. Tags cannot be used as a dimension or filter yet.
+
+Ready-made charts sit in the **Charts** family of the catalogue, each offered when your metamodel has the pieces it needs:
+
+- **Applications per organization**, **End-of-life calendar**, **Stale cards by type** and the **Organization → Application** sankey
+- **Applications by TIME model**: a donut of the Applications by TIME model — offered when the Application type has its TIME model field
+- **Functional vs technical fit**: a heatmap of the Applications' technical suitability against their functional suitability, with the count in each cell — offered when the Application type has both fields
+- **Data quality by card type**: the radar of the Overview dashboard
+- **Cards updated per day**: a calendar heatmap of every card type
+
+Turn on click-through to let readers open the [Inventory](inventory.md) or report behind a bar or slice (bar, column, stacked column, stacked bar, line, area, pie, donut and treemap charts, the card nodes of a sankey and the bubbles of a bubble chart). **Show values on the chart** prints the figure on each bar, column, tile or cell (bar, column, stacked column, stacked bar, treemap and heatmap charts). A preview in the dialog shows the chart as it will appear.
 
 ### Managing dashboards
 
@@ -197,6 +225,6 @@ The **⋮** menu next to the tabs acts on the current dashboard:
 | **Reset to default** | Built-in dashboards only: restores the widgets and layout Turbo EA ships with — and, for the Admin dashboard, the roles its Access lists |
 | **Delete** | Custom dashboards only: deletes the dashboard for everyone |
 
-Upgrading Turbo EA never overwrites a dashboard you have changed. When a release improves a built-in dashboard, **Reset to default** brings in the new version.
+Upgrading Turbo EA never overwrites a dashboard you have changed. When a release improves a built-in dashboard, **Reset to default** brings in the new version. A default widget built on a card type or field your metamodel no longer has — Applications by TIME model without the Application type's TIME model field — is left out of the reset.
 
 Every change to a dashboard — created, edited, duplicated, reset or deleted, including which widgets were added or removed — is recorded in the [Audit log](../admin/audit-log.md#administrative-actions). Dashboards travel with a [workspace transfer](../admin/workspace-transfer.md).

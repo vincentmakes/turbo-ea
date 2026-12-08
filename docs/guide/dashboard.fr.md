@@ -59,6 +59,10 @@ Sous les tuiles, le tableau de bord « Vue d’ensemble » affiche :
 - **Parcourir par type** : chaque type de fiche avec son nombre — cliquez sur l’un d’eux pour ouvrir l’[Inventaire](inventory.md) pré-filtré sur ce type
 - **Activité récente** : un fil des dernières modifications — qui a modifié quoi et quand
 - **Classement de la qualité des données** : les personnes qui maintiennent leurs fiches complètes (voir ci-dessous)
+- **Qualité des données par type de fiche** : un radar de la qualité moyenne des données de chaque type de fiche, pour repérer les types les plus faibles
+- **Applications par modèle TIME** : un anneau des applications selon leur classification TIME (Tolerate, Invest, Migrate, Eliminate) — cliquez sur une portion pour ouvrir ces applications dans l’inventaire
+
+Les deux derniers sont arrivés avec la version 2.232.0. Une installation existante conserve la vue d’ensemble qu’elle a : ajoutez-les depuis **Ajouter un widget**, ou utilisez **Réinitialiser par défaut** (voir [Gérer les tableaux de bord](#gérer-les-tableaux-de-bord)). Applications par modèle TIME est omis lorsque le type de fiche Application ou son champ Modèle TIME n’existe plus.
 
 L'**Activité récente** répertorie aussi ce qui arrive aux décisions et aux Statements of Architecture Work — une décision créée ou liée à une fiche, des signatures demandées, signées, rappelées ou rejetées, un commentaire publié — pour les lecteurs autorisés à les ouvrir : les événements de décision exigent `adr.view` et ceux des SoAW `soaw.view`. Les événements de revue sont conservés à partir de la version 2.200.0 ; les précédents n'ont jamais été stockés.
 
@@ -168,8 +172,13 @@ Outre un statut d’approbation et une phase du cycle de vie, un graphique ou un
 |-----------|------------|
 | **Barres** / **Colonnes** | Comparer des groupes, horizontalement ou verticalement |
 | **Colonnes empilées** | Deux dimensions en barres empilées avec une légende — type de fiche par phase du cycle de vie, niveau de capacité par statut d’approbation |
+| **Barres empilées** | La forme horizontale des colonnes empilées, pour deux dimensions dont la première a des noms longs — applications par organisation selon la phase du cycle de vie |
 | **Courbe** | Une tendance dans le temps, comme les fiches créées par mois |
+| **Aires** | Une courbe dont la surface sous la ligne est remplie — une tendance dans le temps, y compris l’historique d’un indicateur |
 | **Secteurs** / **Anneau** | Les parts d’un tout |
+| **Radar** | Plusieurs catégories comparées sur une seule forme — la qualité moyenne des données de chaque type de fiche ; avec une seconde dimension, une forme par valeur (voir ci-dessous) |
+| **Bulles** | Les fiches d’un type placées sur deux mesures, avec une troisième facultative pour la taille de chaque bulle (voir ci-dessous) |
+| **Carte de chaleur calendaire** | Combien de fiches ont été modifiées chaque jour au cours des trois derniers mois (voir ci-dessous) |
 | **Jauge** | Un taux par rapport à une cible : une part (les applications approuvées), la qualité moyenne des données, un champ en pourcentage ou un score de conformité sur un cadran de 0 à 100, ou un nombre ou une somme par rapport à une **Cible**. Deux seuils (**Avertissement au-dessus de**, **Bon au-dessus de**) répartissent le cadran en zones rouge, orange et verte, inversées lorsqu’une hausse est mauvaise ; deux jauges prêtes à l’emploi, **Qualité des données** et **Applications approuvées**, figurent dans le catalogue |
 | **Carte de chaleur** | Deux dimensions à la fois — par exemple la phase du cycle de vie en fonction du statut d’approbation; **Afficher les valeurs sur le graphique** inscrit la valeur dans chaque cellule |
 | **Treemap** | Les parts lorsqu’il y a de nombreux groupes; **Afficher les valeurs sur le graphique** inscrit la valeur sur chaque tuile |
@@ -177,11 +186,30 @@ Outre un statut d’approbation et une phase du cycle de vie, un graphique ou un
 
 Un diagramme de Sankey prend un type de relation et regroupe **chaque extrémité** séparément : par type de fiche, sous-type, statut d’approbation, phase du cycle de vie, qualité des données, un champ du type de cette extrémité, ou les **fiches elles-mêmes** — Organisation → Application montre quelles organisations utilisent quelles applications, les vingt plus grandes fiches de chaque extrémité étant conservées et le reste regroupé sous *Autres* ; le widget l’indique alors sous le graphique, et **Catégories affichées (au maximum)** relève la limite. Cliquer sur un nœud de fiche ouvre la fiche.
 
-Les graphiques peuvent aussi représenter un rapport de module : risques par niveau ou statut, scores de conformité par réglementation, état du calendrier PPM et maturité BPM figurent au catalogue lorsque le module est activé et que vous en détenez la permission. Les tags ne peuvent pas encore servir de dimension ni de filtre.
+Un **radar** trace une forme sur les valeurs de sa dimension, sur une échelle commune (0–100 pour un pourcentage). **Puis par** est facultatif : avec une seconde dimension, il trace une forme par valeur de celle-ci, six au plus parmi les plus grandes, chacune de sa propre couleur avec une légende. Avec moins de trois catégories, il est tracé en barres à la place — un radar sur deux dimensions en barres empilées. Cliquer sur un radar n’ouvre rien.
 
-Quatre graphiques prêts à l’emploi figurent dans la famille **Graphiques** du catalogue, chacun proposé lorsque votre métamodèle contient les éléments nécessaires : **Applications par organisation**, **Calendrier de fin de vie**, **Fiches obsolètes par type** et le diagramme de Sankey **Organisation → Application**.
+Un graphique à **bulles** montre chaque fiche du **Type de fiche** choisi sous la forme d’une bulle ; le type de fiche est donc obligatoire :
 
-Activez le clic pour permettre aux lecteurs d’ouvrir l’[Inventaire](inventory.md) ou le rapport derrière une barre ou une portion (graphiques en barres, colonnes, colonnes empilées, courbe, secteurs, anneau et treemap, ainsi que les nœuds de fiche d’un diagramme de Sankey). **Afficher les valeurs sur le graphique** inscrit la valeur sur chaque barre, colonne, tuile ou cellule (graphiques en barres, colonnes, colonnes empilées, treemap et carte de chaleur). Un aperçu dans la boîte de dialogue montre le graphique tel qu’il apparaîtra.
+- **Axe horizontal (X)** et **Axe vertical (Y)** : les deux mesures qui placent la bulle — un champ numérique, de coût ou de pourcentage, le nombre de relations d’un type, ou le score de qualité des données. Une fiche sans valeur pour l’une des deux est écartée.
+- **Taille des bulles** (facultatif) : une troisième mesure ; plus la valeur est grande, plus la bulle l’est. Sans mesure, toutes les bulles ont la même taille.
+- **Colorer par** (facultatif) : une valeur que chaque fiche possède une seule fois — sous-type, statut d’approbation, phase du cycle de vie, qualité des données, couverture de fin de vie ou champ à sélection unique — avec une légende.
+- **Bulles affichées (au plus)** : les fiches aux valeurs les plus élevées sont conservées, 100 par défaut et jusqu’à 500 — selon la taille s’il y a une mesure de taille, sinon selon la mesure horizontale ; le widget indique combien d’autres ne sont pas affichées.
+
+Des lignes en pointillés marquent le milieu de chaque axe (50 pour un pourcentage) et découpent le graphique en quatre quadrants — adéquation technique contre fonctionnelle, coût contre qualité des données. Survoler une bulle affiche la fiche et ses chiffres ; avec le clic activé, cliquer dessus ouvre la fiche. Les filtres du graphique restreignent les fiches comme pour tout graphique. Une mesure de coût n’est proposée qu’aux utilisateurs autorisés à voir les coûts et ne compte que les fiches actives pendant l’exercice en cours, comme tout graphique de coûts.
+
+Une **carte de chaleur calendaire** comporte une cellule par jour des 92 derniers jours, nuancée selon le nombre de fiches distinctes modifiées ce jour-là ; la légende en dessous indique le nombre de fiches modifiées sur toute la période. Elle est calculée à partir de l’historique des modifications : une fiche modifiée trois jours différents compte chacun de ces jours. Une modification est la création, la modification, l’archivage ou la restauration de la fiche elle-même, son statut d’approbation, ses relations, ses tags, ses parties prenantes ou ses documents ; un commentaire, une tâche ou une enquête envoyée au sujet de la fiche ne compte pas. Son seul réglage est un **Type de fiche** facultatif ; elle ne montre que les fiches que vous pouvez voir, et cliquer sur un jour n’ouvre rien.
+
+Les graphiques peuvent aussi représenter un rapport de module : risques par niveau ou statut, scores de conformité par réglementation, état du calendrier PPM et maturité BPM figurent au catalogue lorsque le module est activé et que vous en détenez la permission. Un rapport de module peut être tracé comme tout graphique à une seule dimension, radar et aires compris, mais pas comme carte de chaleur, graphique empilé, diagramme de Sankey, graphique à bulles ou carte de chaleur calendaire. Les tags ne peuvent pas encore servir de dimension ni de filtre.
+
+Des graphiques prêts à l’emploi figurent dans la famille **Graphiques** du catalogue, chacun proposé lorsque votre métamodèle contient les éléments nécessaires :
+
+- **Applications par organisation**, **Calendrier de fin de vie**, **Fiches obsolètes par type** et le diagramme de Sankey **Organisation → Application**
+- **Applications par modèle TIME** : un anneau des applications par modèle TIME — proposé lorsque le type Application a son champ Modèle TIME
+- **Adéquation fonctionnelle vs technique** : une carte de chaleur de l’adéquation technique des applications contre leur adéquation fonctionnelle, avec le nombre dans chaque cellule — proposée lorsque le type Application a les deux champs
+- **Qualité des données par type de fiche** : le radar du tableau de bord Vue d’ensemble
+- **Fiches mises à jour par jour** : une carte de chaleur calendaire de tous les types de fiche
+
+Activez le clic pour permettre aux lecteurs d’ouvrir l’[Inventaire](inventory.md) ou le rapport derrière une barre ou une portion (graphiques en barres, colonnes, colonnes empilées, barres empilées, courbe, aires, secteurs, anneau et treemap, ainsi que les nœuds de fiche d’un diagramme de Sankey et les bulles d’un graphique à bulles). **Afficher les valeurs sur le graphique** inscrit la valeur sur chaque barre, colonne, tuile ou cellule (graphiques en barres, colonnes, colonnes empilées, barres empilées, treemap et carte de chaleur). Un aperçu dans la boîte de dialogue montre le graphique tel qu’il apparaîtra.
 
 ### Gérer les tableaux de bord
 
@@ -197,6 +225,6 @@ Le menu **⋮** à côté des onglets agit sur le tableau de bord actuel :
 | **Réinitialiser par défaut** | Tableaux de bord intégrés uniquement : restaure les widgets et la disposition livrés avec Turbo EA — et, pour le tableau de bord Admin, les rôles que liste son accès |
 | **Supprimer** | Tableaux de bord personnalisés uniquement : supprime le tableau de bord pour tout le monde |
 
-Une mise à niveau de Turbo EA n’écrase jamais un tableau de bord que vous avez modifié. Lorsqu’une version améliore un tableau de bord intégré, **Réinitialiser par défaut** apporte la nouvelle version.
+Une mise à niveau de Turbo EA n’écrase jamais un tableau de bord que vous avez modifié. Lorsqu’une version améliore un tableau de bord intégré, **Réinitialiser par défaut** apporte la nouvelle version. Un widget par défaut construit sur un type de fiche ou un champ que votre métamodèle n’a plus — Applications par modèle TIME sans le champ Modèle TIME du type Application — est omis lors de la réinitialisation.
 
 Chaque modification d’un tableau de bord — création, modification, duplication, réinitialisation ou suppression, y compris les widgets ajoutés ou retirés — est consignée dans le [Journal d’audit](../admin/audit-log.md#administrative-actions). Les tableaux de bord sont inclus dans un [transfert d’espace de travail](../admin/workspace-transfer.md).

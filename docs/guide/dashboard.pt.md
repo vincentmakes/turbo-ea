@@ -59,6 +59,10 @@ Abaixo dos blocos, o painel Visão geral mostra:
 - **Explorar por tipo**: cada tipo de card com a sua contagem — clique num para abrir o [Inventário](inventory.md) pré-filtrado por esse tipo
 - **Atividade recente**: um feed das últimas alterações — quem editou o quê e quando
 - **Classificação da qualidade dos dados**: as pessoas que mantêm os seus cards completos (ver abaixo)
+- **Qualidade dos dados por tipo de ficha**: um radar da qualidade média dos dados de cada tipo de ficha, para que os tipos mais fracos se destaquem
+- **Aplicações por modelo TIME**: uma rosca das aplicações pela sua classificação TIME (Tolerate, Invest, Migrate, Eliminate) — clique numa fatia para abrir essas aplicações no Inventário
+
+Os dois últimos chegaram com a versão 2.232.0. Uma instalação existente mantém a Visão geral que tem: adicione-os em **Adicionar widget** ou use **Repor o padrão** (ver [Gerir painéis](#gerir-painéis)). Aplicações por modelo TIME fica de fora quando o tipo de ficha Aplicação ou o seu campo Modelo TIME já não existe.
 
 **Atividade recente** também lista o que acontece às decisões e aos Statements of Architecture Work — uma decisão criada ou vinculada a um card, assinaturas solicitadas, assinadas, recolhidas ou rejeitadas, um comentário publicado — aos leitores que os podem abrir: os eventos de decisões exigem `adr.view` e os de SoAW `soaw.view`. Os eventos de revisão são guardados a partir da versão 2.200.0; os anteriores nunca foram armazenados.
 
@@ -168,8 +172,13 @@ Além de um status de aprovação e de uma fase do ciclo de vida, um gráfico ou
 |---------|------------|
 | **Barras** / **Colunas** | Comparar grupos, na horizontal ou na vertical |
 | **Colunas empilhadas** | Duas dimensões como barras empilhadas com legenda — tipo de card por fase do ciclo de vida, nível de capacidade por status de aprovação |
+| **Barras empilhadas** | A forma horizontal das colunas empilhadas, para duas dimensões cuja primeira tem nomes longos — aplicações por organização por fase do ciclo de vida |
 | **Linhas** | Uma tendência ao longo do tempo, como os cards criados por mês |
+| **Área** | Uma linha com a área por baixo preenchida — uma tendência ao longo do tempo, incluindo o histórico de um KPI |
 | **Pizza** / **Rosca** | Partes de um todo |
+| **Radar** | Várias categorias comparadas numa só forma — a qualidade média dos dados de cada tipo de ficha; com uma segunda dimensão, uma forma por valor (ver abaixo) |
+| **Bolhas** | As fichas de um tipo colocadas em duas medidas, com uma terceira opcional para o tamanho de cada bolha (ver abaixo) |
+| **Mapa de calor de calendário** | Quantas fichas foram alteradas em cada dia dos últimos três meses (ver abaixo) |
 | **Indicador** | Uma taxa face a uma meta: uma proporção (as aplicações aprovadas), a qualidade média dos dados, um campo de percentagem ou uma pontuação de conformidade num mostrador de 0–100, ou uma contagem ou soma face a uma **Meta**. Dois limiares (**Aviso acima de**, **Bom acima de**) dividem o mostrador em faixas vermelha, âmbar e verde, invertidas quando um aumento é mau; dois indicadores prontos a usar, **Qualidade dos dados** e **Aplicações aprovadas**, estão no catálogo |
 | **Mapa de calor** | Duas dimensões em simultâneo — por exemplo, a fase do ciclo de vida face ao status de aprovação; **Mostrar os valores no gráfico** imprime o valor em cada célula |
 | **Treemap** | Partes quando há muitos grupos; **Mostrar os valores no gráfico** imprime o valor em cada bloco |
@@ -177,11 +186,30 @@ Além de um status de aprovação e de uma fase do ciclo de vida, um gráfico ou
 
 Um diagrama Sankey recebe um tipo de relação e agrupa **cada extremidade** separadamente: por tipo de card, subtipo, status de aprovação, fase do ciclo de vida, qualidade dos dados, um campo do tipo dessa extremidade ou os **próprios cards** — Organização → Aplicação mostra que organizações usam que aplicações, mantendo os vinte maiores cards de cada extremidade e agrupando o resto em *Outros*; o widget indica-o sob o gráfico quando isso acontece, e **Categorias apresentadas (no máximo)** aumenta o limite. Clicar num nó de card abre o card.
 
-Os gráficos também podem representar um relatório de módulo: riscos por nível ou estado, pontuações de conformidade por regulamento, estado do calendário do PPM e maturidade do BPM constam do catálogo quando o módulo está ativado e tem a respetiva permissão. As etiquetas ainda não podem ser usadas como dimensão ou filtro.
+Um **radar** desenha uma forma sobre os valores da sua dimensão, numa escala partilhada (0–100 para uma percentagem). **Depois por** é opcional: com uma segunda dimensão, desenha uma forma por valor dessa dimensão, no máximo as seis maiores, cada uma com a sua cor e uma legenda. Com menos de três categorias, é desenhado em barras: um radar sobre duas dimensões, em barras empilhadas. Clicar num radar não abre nada.
 
-Quatro gráficos prontos a usar estão na família **Gráficos** do catálogo, cada um oferecido quando o seu metamodelo tem os elementos necessários: **Aplicações por organização**, **Calendário de fim de vida**, **Fichas desatualizadas por tipo** e o diagrama Sankey **Organização → Aplicação**.
+Um gráfico de **bolhas** mostra cada ficha do **Tipo de ficha** escolhido como uma bolha, pelo que o tipo de ficha é obrigatório:
 
-Ative o clique para permitir que os leitores abram o [Inventário](inventory.md) ou o relatório por trás de uma barra ou fatia (gráficos de barras, colunas, colunas empilhadas, linhas, pizza, rosca e treemap, e os nós de card de um Sankey). **Mostrar os valores no gráfico** imprime o valor em cada barra, coluna, bloco ou célula (gráficos de barras, colunas, colunas empilhadas, treemap e mapa de calor). Uma pré-visualização na caixa de diálogo mostra o gráfico tal como vai aparecer.
+- **Eixo horizontal (X)** e **Eixo vertical (Y)**: as duas medidas que colocam a bolha — um campo numérico, de custo ou de percentagem, o número de relações de um tipo ou a pontuação de qualidade dos dados. Uma ficha sem valor para qualquer uma delas é deixada de fora.
+- **Tamanho da bolha** (opcional): uma terceira medida; valores maiores desenham bolhas maiores. Sem medida, todas as bolhas têm o mesmo tamanho.
+- **Colorir por** (opcional): um valor que cada ficha tem uma única vez — subtipo, estado de aprovação, fase do ciclo de vida, qualidade dos dados, cobertura de fim de vida ou um campo de seleção única — com uma legenda.
+- **Bolhas mostradas (no máximo)**: as fichas com os valores mais altos são mantidas, 100 por predefinição e até 500 — por tamanho quando há uma medida de tamanho, caso contrário pela medida horizontal; o widget indica quantas mais não são mostradas.
+
+Linhas tracejadas marcam o meio de cada eixo (50 numa percentagem), dividindo o gráfico em quatro quadrantes — adequação técnica contra funcional, custo contra qualidade dos dados. Ao passar o cursor sobre uma bolha, vê a ficha e os seus valores; com o clique ativado, clicar abre a ficha. Os filtros do gráfico restringem as fichas como em qualquer gráfico. Uma medida de custo só é oferecida aos utilizadores que podem ver custos e conta apenas as fichas ativas no ano fiscal em curso, como todos os gráficos de custos.
+
+Um **mapa de calor de calendário** tem uma célula por dia dos últimos 92 dias, sombreada conforme o número de fichas distintas alteradas nesse dia; a legenda por baixo indica o número de fichas alteradas em todo o período. É contado a partir do histórico de alterações, pelo que uma ficha editada em três dias diferentes conta em cada um deles. Uma alteração é a própria ficha ser criada, editada, arquivada ou restaurada, o seu estado de aprovação, as suas relações, etiquetas, partes interessadas ou documentos; um comentário, uma tarefa ou um inquérito enviado sobre a ficha não conta. A sua única definição é um **Tipo de ficha** opcional; mostra apenas as fichas que pode ver, e clicar num dia não abre nada.
+
+Os gráficos também podem representar um relatório de módulo: riscos por nível ou estado, pontuações de conformidade por regulamento, estado do calendário do PPM e maturidade do BPM constam do catálogo quando o módulo está ativado e tem a respetiva permissão. Um relatório de módulo pode ser desenhado como qualquer gráfico de uma só dimensão, incluindo radar e área, mas não como mapa de calor, gráfico empilhado, Sankey, bolhas ou mapa de calor de calendário. As etiquetas ainda não podem ser usadas como dimensão ou filtro.
+
+Os gráficos prontos a usar estão na família **Gráficos** do catálogo, cada um oferecido quando o seu metamodelo tem os elementos necessários:
+
+- **Aplicações por organização**, **Calendário de fim de vida**, **Fichas desatualizadas por tipo** e o diagrama Sankey **Organização → Aplicação**
+- **Aplicações por modelo TIME**: uma rosca das aplicações por modelo TIME — oferecido quando o tipo Aplicação tem o seu campo Modelo TIME
+- **Adequação funcional vs técnica**: um mapa de calor da adequação técnica das aplicações contra a sua adequação funcional, com a contagem em cada célula — oferecido quando o tipo Aplicação tem ambos os campos
+- **Qualidade dos dados por tipo de ficha**: o radar do painel Visão geral
+- **Fichas atualizadas por dia**: um mapa de calor de calendário de todos os tipos de ficha
+
+Ative o clique para permitir que os leitores abram o [Inventário](inventory.md) ou o relatório por trás de uma barra ou fatia (gráficos de barras, colunas, colunas empilhadas, barras empilhadas, linhas, área, pizza, rosca e treemap, os nós de ficha de um Sankey e as bolhas de um gráfico de bolhas). **Mostrar os valores no gráfico** imprime o valor em cada barra, coluna, bloco ou célula (gráficos de barras, colunas, colunas empilhadas, barras empilhadas, treemap e mapa de calor). Uma pré-visualização na caixa de diálogo mostra o gráfico tal como vai aparecer.
 
 ### Gerir painéis
 
@@ -197,6 +225,6 @@ O menu **⋮** junto às abas atua sobre o painel atual:
 | **Repor o padrão** | Apenas painéis integrados: restaura os widgets e o esquema com que o Turbo EA é fornecido e, no painel Admin, as funções que o seu acesso lista |
 | **Eliminar** | Apenas painéis personalizados: elimina o painel para todos |
 
-Atualizar o Turbo EA nunca substitui um painel que tenha alterado. Quando uma versão melhora um painel integrado, **Repor o padrão** traz a nova versão.
+Atualizar o Turbo EA nunca substitui um painel que tenha alterado. Quando uma versão melhora um painel integrado, **Repor o padrão** traz a nova versão. Um widget predefinido assente num tipo de ficha ou num campo que o seu metamodelo já não tem — Aplicações por modelo TIME sem o campo Modelo TIME do tipo Aplicação — fica de fora da reposição.
 
 Cada alteração a um painel — criado, editado, duplicado, reposto ou eliminado, incluindo os widgets adicionados ou removidos — fica registada no [Registo de auditoria](../admin/audit-log.md#administrative-actions). Os painéis acompanham uma [transferência de workspace](../admin/workspace-transfer.md).

@@ -22,7 +22,9 @@ import {
   STATUS_COLORS,
 } from "@/theme/tokens";
 import { OTHER_KEY } from "./buildOption";
-import { LIFECYCLE_COLORS, dimensionResolver, sideTypes, type ResolverDeps } from "./dimensions";
+import {
+  calendarMonthName,
+  calendarWeekdayName, LIFECYCLE_COLORS, dimensionResolver, sideTypes, type ResolverDeps } from "./dimensions";
 
 const deps: ResolverDeps = {
   types: CARD_TYPES,
@@ -267,5 +269,17 @@ describe("dimensionResolver — per side and new dimensions", () => {
   it("keeps the search over every type when no type is known", () => {
     expect(dimensionResolver("field:businessCriticality", {}, deps).label("missionCritical")).toBe("Mission Critical");
     expect(APPLICATION_TYPE.key).toBe("Application");
+  });
+});
+
+describe("calendar names", () => {
+  it("names months from January and weekdays from Sunday, in the reader's locale", () => {
+    expect(calendarMonthName("en", 0)).toBe("Jan");
+    expect(calendarMonthName("en", 11)).toBe("Dec");
+    expect(calendarMonthName("de", 2)).toMatch(/^Mär/);
+    expect(calendarWeekdayName("en", 0)).toBe("Sun");
+    expect(calendarWeekdayName("en", 1)).toBe("Mon");
+    expect(calendarWeekdayName("en", 6)).toBe("Sat");
+    expect(calendarWeekdayName("fr", 1)).toBe("lun.");
   });
 });

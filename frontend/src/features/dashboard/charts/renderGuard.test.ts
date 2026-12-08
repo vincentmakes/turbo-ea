@@ -10,6 +10,7 @@
  * reserved room for the text it draws.
  */
 import { afterEach, describe, expect, it } from "vitest";
+import { toIsoDate } from "@/lib/dates";
 import * as echarts from "echarts/core";
 import {
   BarChart,
@@ -17,13 +18,18 @@ import {
   HeatmapChart,
   LineChart,
   PieChart,
+  RadarChart,
   SankeyChart,
+  ScatterChart,
   TreemapChart,
 } from "echarts/charts";
 import {
   AriaComponent,
+  CalendarComponent,
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
+  RadarComponent,
   TooltipComponent,
   VisualMapComponent,
 } from "echarts/components";
@@ -41,6 +47,11 @@ echarts.use([
   HeatmapChart,
   TreemapChart,
   SankeyChart,
+  ScatterChart,
+  RadarChart,
+  RadarComponent,
+  CalendarComponent,
+  MarkLineComponent,
   GridComponent,
   TooltipComponent,
   LegendComponent,
@@ -88,8 +99,24 @@ function rowsFor(kind: DashboardChartKind): DashboardQueryRow[] {
   switch (kind) {
     case "gauge":
       return [{ key: "total", value: 73 }];
+    case "calendar":
+      // 92 days, oldest first, some of them empty.
+      return Array.from({ length: 92 }, (_, i) => ({
+        key: toIsoDate(new Date(2026, 8, 7 + i)),
+        value: (i * 7) % 5,
+      }));
+    case "bubble":
+      // Cards coloured by a dimension: the legend carries the long names.
+      return CATEGORIES.map((card, i) => ({
+        card,
+        x: 5 + ((i * 37) % 90),
+        y: 3 + ((i * 53) % 95),
+        size: 1 + i * 4,
+        color: SERIES[i % SERIES.length],
+      }));
     case "heatmap":
     case "stacked_column":
+    case "stacked_bar":
       return CATEGORIES.flatMap((x, xi) => SERIES.map((y, yi) => ({ x, y, value: 1 + ((xi * 7 + yi * 3) % 11) })));
     case "sankey":
       return SOURCES.flatMap((source, si) =>
@@ -113,6 +140,11 @@ function ctxFor(kind: DashboardChartKind, isRtl: boolean, showValues = false): B
     // with a decimal and a unit): the plot must keep room for it.
     ...(showValues ? { valueFormatter: (v: number) => `${v.toFixed(1)}%` } : {}),
     ...(kind === "gauge" ? { unit: "%", valueFormatter: (v: number) => `${v}%` } : {}),
+    // A calendar draws no category name: its long names are its months and weekdays.
+    ...(kind === "calendar"
+      ? { monthName: (m: number) => longName("Month", m), weekdayName: (d: number) => longName("Day", d) }
+      : {}),
+    ...(kind === "bubble" ? { measures: { x: longName("Measure", 1), y: longName("Measure", 2) } } : {}),
   };
 }
 
@@ -299,15 +331,17 @@ function overflowing(
   height: number,
   isRtl: boolean,
   showValues = false,
+  rows: DashboardQueryRow[] = rowsFor(kind),
 ): string[] {
   const div = document.createElement("div");
   document.body.appendChild(div);
   chart = echarts.init(div, null, { renderer: "svg", width, height });
-  const option = buildOption(kind, rowsFor(kind), ctxFor(kind, isRtl, showValues)) as Record<string, unknown>;
+  const option = buildOption(kind, rows, ctxFor(kind, isRtl, showValues)) as Record<string, unknown>;
   chart.setOption({ ...option, animation: false });
   const boxes = textBoxes(div);
-  // The guard must see the text it guards: the long names, or the gauge's reading.
-  const drawn = kind === "gauge" ? /^73%$/ : /^(Category|Series|Source|Target) \d/;
+  // The guard must see the text it guards: the long names (a calendar's month
+  // names, ellipsised), or the gauge's reading.
+  const drawn = kind === "gauge" ? /^73%$/ : kind === "calendar" ? /^Month \d/ : /^(Category|Series|Source|Target) \d/;
   expect(boxes.some((b) => drawn.test(b.text))).toBe(true);
   return problemsOf(boxes, width, height);
 }
@@ -320,6 +354,18 @@ describe("every chart keeps its text inside the canvas", () => {
           expect(overflowing(kind, width, height, isRtl)).toEqual([]);
         });
       }
+    }
+  }
+});
+
+describe("a radar over two dimensions keeps its text inside the canvas", () => {
+  // One polygon per second-dimension key, with a legend of their long names.
+  const grid = rowsFor("stacked_column");
+  for (const { width, height } of SIZES) {
+    for (const isRtl of [false, true]) {
+      it(`at ${width}×${height}${isRtl ? " (RTL)" : ""}`, () => {
+        expect(overflowing("radar", width, height, isRtl, false, grid)).toEqual([]);
+      });
     }
   }
 });

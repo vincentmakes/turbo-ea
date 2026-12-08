@@ -59,6 +59,10 @@ Unterhalb der Kacheln zeigt das Dashboard «Übersicht»:
 - **Nach Typ durchsuchen**: Jeder Kartentyp mit seiner Anzahl — ein Klick öffnet das [Inventar](inventory.md), vorgefiltert nach diesem Typ
 - **Letzte Aktivitäten**: Ein Feed der neuesten Änderungen — wer hat was wann bearbeitet
 - **Rangliste der Datenqualität**: Die Personen, die ihre Karten vollständig pflegen (siehe unten)
+- **Datenqualität nach Kartentyp**: Ein Radar der durchschnittlichen Datenqualität jedes Kartentyps, damit die schwächsten Typen auffallen
+- **Anwendungen nach TIME-Modell**: Ein Ring der Anwendungen nach ihrer TIME-Klassifizierung (Tolerate, Invest, Migrate, Eliminate) — ein Klick auf ein Segment öffnet diese Anwendungen im Inventar
+
+Die letzten beiden kamen mit Version 2.232.0. Eine bestehende Installation behält die Übersicht, die sie hat: Fügen Sie sie über **Widget hinzufügen** hinzu oder verwenden Sie **Auf Standard zurücksetzen** (siehe [Dashboards verwalten](#dashboards-verwalten)). Anwendungen nach TIME-Modell entfällt, wenn der Kartentyp Anwendung oder sein Feld TIME-Modell nicht mehr existiert.
 
 **Letzte Aktivitäten** listet auch, was mit Entscheidungen und Statements of Architecture Work geschieht — eine Entscheidung erstellt oder mit einer Karte verknüpft, Unterschriften angefordert, unterzeichnet, zurückgerufen oder abgelehnt, ein Kommentar gepostet —, und zwar für Leser, die sie öffnen dürfen: Entscheidungsereignisse erfordern `adr.view`, SoAW-Ereignisse `soaw.view`. Prüfungsereignisse werden ab Version 2.200.0 aufbewahrt; frühere wurden nie gespeichert.
 
@@ -168,8 +172,13 @@ Neben einem Genehmigungsstatus und einer Lebenszyklusphase kann ein Diagramm ode
 |----------|---------------|
 | **Balken** / **Säulen** | Gruppen vergleichen, horizontal oder vertikal |
 | **Gestapelte Säulen** | Zwei Dimensionen als gestapelte Balken mit Legende — Kartentyp nach Lebenszyklusphase, Fähigkeitsebene nach Genehmigungsstatus |
+| **Gestapelte Balken** | Die horizontale Form gestapelter Säulen, für zwei Dimensionen, deren erste lange Namen hat — Anwendungen pro Organisation nach Lebenszyklusphase |
 | **Linie** | Einen Verlauf über die Zeit, etwa pro Monat erstellte Karten |
+| **Fläche** | Eine Linie mit gefüllter Fläche darunter — ein Verlauf über die Zeit, auch der Verlauf einer KPI |
 | **Kreis** / **Ring** | Anteile an einem Ganzen |
+| **Radar** | Mehrere Kategorien auf einer Form verglichen — die durchschnittliche Datenqualität jedes Kartentyps; mit einer zweiten Dimension eine Form pro Wert (siehe unten) |
+| **Blasen** | Die Karten eines Typs, platziert auf zwei Kennzahlen, mit einer optionalen dritten für die Größe jeder Blase (siehe unten) |
+| **Kalender-Heatmap** | Wie viele Karten an jedem Tag der letzten drei Monate geändert wurden (siehe unten) |
 | **Tachometer** | Eine Rate gegenüber einem Ziel: ein Anteil (die genehmigten Anwendungen), die durchschnittliche Datenqualität, ein Prozentfeld oder ein Compliance-Wert auf einer Skala von 0–100, oder eine Anzahl bzw. Summe gegenüber einem **Ziel**. Zwei Schwellenwerte (**Warnung ab**, **Gut ab**) teilen die Skala in rote, gelbe und grüne Bereiche, umgekehrt, wenn ein Anstieg schlecht ist; zwei vorgefertigte Tachometer, **Datenqualität** und **Genehmigte Anwendungen**, stehen im Katalog bereit |
 | **Heatmap** | Zwei Dimensionen gleichzeitig — zum Beispiel Lebenszyklusphase gegen Genehmigungsstatus; **Werte im Diagramm anzeigen** gibt den Wert in jeder Zelle aus |
 | **Treemap** | Anteile bei vielen Gruppen; **Werte im Diagramm anzeigen** gibt den Wert auf jeder Kachel aus |
@@ -177,11 +186,30 @@ Neben einem Genehmigungsstatus und einer Lebenszyklusphase kann ein Diagramm ode
 
 Ein Sankey nimmt einen Beziehungstyp und gruppiert **jedes Ende** für sich: nach Kartentyp, Untertyp, Genehmigungsstatus, Lebenszyklusphase, Datenqualität, einem Feld des Typs dieses Endes oder den **Karten selbst** — Organisation → Anwendung zeigt, welche Organisationen welche Anwendungen nutzen, wobei die zwanzig größten Karten an jedem Ende erhalten bleiben und der Rest unter *Sonstige* zusammengefasst wird; das Widget weist dann unter dem Diagramm darauf hin, und **Angezeigte Kategorien (höchstens)** hebt die Grenze an. Ein Klick auf einen Kartenknoten öffnet die Karte.
 
-Diagramme können auch einen Modulbericht darstellen: Risiken nach Stufe oder Status, Compliance-Scores nach Regulierung, Terminplan-Status im PPM und BPM-Reifegrad stehen im Katalog, wenn das Modul aktiviert ist und Sie dessen Berechtigung besitzen. Tags können noch nicht als Dimension oder Filter verwendet werden.
+Ein **Radar** zeichnet eine Form über die Werte seiner Dimension auf einer gemeinsamen Skala (0–100 bei einem Prozentwert). **Dann nach** ist optional: Mit einer zweiten Dimension zeichnet es eine Form pro Wert davon, höchstens die sechs größten, jeweils in eigener Farbe mit Legende. Bei weniger als drei Kategorien wird es stattdessen als Balken gezeichnet — ein Radar über zwei Dimensionen als gestapelte Balken. Ein Klick auf ein Radar öffnet nichts.
 
-Vier vorgefertigte Diagramme stehen in der Familie **Diagramme** des Katalogs, jeweils angeboten, wenn Ihr Metamodell die nötigen Bausteine enthält: **Anwendungen pro Organisation**, **Lebensende-Kalender**, **Veraltete Karten nach Typ** und das Sankey **Organisation → Anwendung**.
+Ein **Blasen**diagramm zeigt jede Karte des gewählten **Kartentyps** als eine Blase, daher ist der Kartentyp erforderlich:
 
-Aktivieren Sie den Klick-Durchgriff, damit Leser das [Inventar](inventory.md) oder den Bericht hinter einem Balken oder Segment öffnen können (Balken-, Säulen-, gestapelte Säulen-, Linien-, Kreis-, Ring- und Treemap-Diagramme sowie die Kartenknoten eines Sankey). **Werte im Diagramm anzeigen** gibt den Wert auf jedem Balken, jeder Säule, Kachel oder Zelle aus (Balken-, Säulen-, gestapelte Säulen-, Treemap- und Heatmap-Diagramme). Eine Vorschau im Dialog zeigt das Diagramm so, wie es erscheinen wird.
+- **Horizontale Achse (X)** und **Vertikale Achse (Y)**: die beiden Kennzahlen, die die Blase platzieren — ein Zahl-, Kosten- oder Prozentfeld, die Anzahl der Beziehungen eines Typs oder der Datenqualitätswert. Eine Karte ohne Wert für eine von beiden wird ausgelassen.
+- **Blasengröße** (optional): eine dritte Kennzahl; größere Werte ergeben größere Blasen. Ohne Angabe sind alle Blasen gleich groß.
+- **Einfärben nach** (optional): ein Wert, den jede Karte genau einmal hat — Untertyp, Genehmigungsstatus, Lebenszyklusphase, Datenqualität, EOL-Abdeckung oder ein Einfachauswahlfeld — mit Legende.
+- **Angezeigte Blasen (höchstens)**: Die Karten mit den größten Werten bleiben erhalten, standardmäßig 100 und bis zu 500 — nach Größe, wenn es eine Größenkennzahl gibt, sonst nach der horizontalen Kennzahl; das Widget nennt, wie viele weitere nicht angezeigt werden.
+
+Gestrichelte Linien markieren die Mitte jeder Achse (50 bei einem Prozentwert) und teilen das Diagramm in vier Quadranten — technische gegen funktionale Eignung, Kosten gegen Datenqualität. Beim Überfahren einer Blase erscheinen die Karte und ihre Werte; ist der Klick-Durchgriff aktiv, öffnet ein Klick die Karte. Die Filter des Diagramms grenzen die Karten wie bei jedem Diagramm ein. Eine Kostenkennzahl wird nur Benutzern angeboten, die Kosten sehen dürfen, und zählt nur Karten, die im aktuellen Geschäftsjahr aktiv sind, wie jedes Kostendiagramm.
+
+Eine **Kalender-Heatmap** hat eine Zelle pro Tag der letzten 92 Tage, schattiert danach, wie viele verschiedene Karten an diesem Tag geändert wurden; die Beschriftung darunter nennt die Zahl der im gesamten Zeitraum geänderten Karten. Sie wird aus dem Änderungsverlauf gezählt, sodass eine an drei verschiedenen Tagen bearbeitete Karte an jedem davon zählt. Als Änderung gilt, dass die Karte selbst erstellt, bearbeitet, archiviert oder wiederhergestellt wird, ihr Genehmigungsstatus, ihre Beziehungen, Tags, Stakeholder oder Dokumente; ein Kommentar, eine Aufgabe oder eine zur Karte versendete Umfrage zählt nicht. Ihre einzige Einstellung ist ein optionaler **Kartentyp**; sie zeigt nur Karten, die Sie sehen dürfen, und ein Klick auf einen Tag öffnet nichts.
+
+Diagramme können auch einen Modulbericht darstellen: Risiken nach Stufe oder Status, Compliance-Scores nach Regulierung, Terminplan-Status im PPM und BPM-Reifegrad stehen im Katalog, wenn das Modul aktiviert ist und Sie dessen Berechtigung besitzen. Ein Modulbericht kann als jedes Diagramm mit einer Dimension dargestellt werden, auch als Radar und Fläche, aber nicht als Heatmap, gestapeltes Diagramm, Sankey, Blasen- oder Kalender-Heatmap. Tags können noch nicht als Dimension oder Filter verwendet werden.
+
+Vorgefertigte Diagramme stehen in der Familie **Diagramme** des Katalogs, jeweils angeboten, wenn Ihr Metamodell die nötigen Bausteine enthält:
+
+- **Anwendungen pro Organisation**, **Lebensende-Kalender**, **Veraltete Karten nach Typ** und das Sankey **Organisation → Anwendung**
+- **Anwendungen nach TIME-Modell**: ein Ring der Anwendungen nach TIME-Modell — angeboten, wenn der Typ Anwendung sein Feld TIME-Modell hat
+- **Funktionale vs. technische Eignung**: eine Heatmap der technischen gegen die funktionale Eignung der Anwendungen, mit der Anzahl in jeder Zelle — angeboten, wenn der Typ Anwendung beide Felder hat
+- **Datenqualität nach Kartentyp**: das Radar des Übersichts-Dashboards
+- **Karten pro Tag aktualisiert**: eine Kalender-Heatmap aller Kartentypen
+
+Aktivieren Sie den Klick-Durchgriff, damit Leser das [Inventar](inventory.md) oder den Bericht hinter einem Balken oder Segment öffnen können (Balken-, Säulen-, gestapelte Säulen-, gestapelte Balken-, Linien-, Flächen-, Kreis-, Ring- und Treemap-Diagramme, die Kartenknoten eines Sankey und die Blasen eines Blasendiagramms). **Werte im Diagramm anzeigen** gibt den Wert auf jedem Balken, jeder Säule, Kachel oder Zelle aus (Balken-, Säulen-, gestapelte Säulen-, gestapelte Balken-, Treemap- und Heatmap-Diagramme). Eine Vorschau im Dialog zeigt das Diagramm so, wie es erscheinen wird.
 
 ### Dashboards verwalten
 
@@ -197,6 +225,6 @@ Das Menü **⋮** neben den Tabs wirkt auf das aktuelle Dashboard:
 | **Auf Standard zurücksetzen** | Nur integrierte Dashboards: stellt die Widgets und das Layout wieder her, die Turbo EA mitliefert — und beim Admin-Dashboard die Rollen, die sein Zugriff auflistet |
 | **Löschen** | Nur benutzerdefinierte Dashboards: löscht das Dashboard für alle |
 
-Ein Upgrade von Turbo EA überschreibt nie ein von Ihnen geändertes Dashboard. Wenn ein Release ein integriertes Dashboard verbessert, bringt **Auf Standard zurücksetzen** die neue Version ein.
+Ein Upgrade von Turbo EA überschreibt nie ein von Ihnen geändertes Dashboard. Wenn ein Release ein integriertes Dashboard verbessert, bringt **Auf Standard zurücksetzen** die neue Version ein. Ein Standard-Widget, das auf einem Kartentyp oder Feld beruht, das Ihr Metamodell nicht mehr hat — Anwendungen nach TIME-Modell ohne das Feld TIME-Modell des Typs Anwendung —, bleibt beim Zurücksetzen außen vor.
 
 Jede Änderung an einem Dashboard — erstellt, bearbeitet, dupliziert, zurückgesetzt oder gelöscht, einschließlich der hinzugefügten oder entfernten Widgets — wird im [Audit-Log](../admin/audit-log.md#administrative-actions) aufgezeichnet. Dashboards werden bei einem [Workspace-Transfer](../admin/workspace-transfer.md) mitgenommen.

@@ -35,7 +35,11 @@ export interface CatalogueEntry {
   single: boolean;
 }
 
-/** The homepage's four historical charts, offered ready-made. */
+/**
+ * The Overview's built-in charts, offered ready-made: the homepage's four
+ * historical charts, the data quality radar across card types and the
+ * calendar of card updates per day.
+ */
 export const CHART_PRESETS: ChartPreset[] = [
   {
     id: "cards_by_type",
@@ -67,6 +71,18 @@ export const CHART_PRESETS: ChartPreset[] = [
       drill: true,
       title_key: "dashboard.lifecycleOverview",
     },
+  },
+  {
+    id: "quality_by_type",
+    config: {
+      query: { group_by: "type", metric: "avg", metric_field: "@data_quality" },
+      chart: "radar",
+      title_key: "dashboard.preset.qualityByType",
+    },
+  },
+  {
+    id: "update_calendar",
+    config: { query: {}, chart: "calendar", title_key: "dashboard.preset.updateCalendar" },
   },
 ];
 
@@ -122,6 +138,17 @@ const NO_METAMODEL: CatalogueMetamodel = { types: [], relationTypes: [] };
 
 const APPLICATION = "Application";
 const ORGANIZATION = "Organization";
+/** The Application fields the TIME and fit presets group by. */
+const TIME_MODEL = "timeModel";
+const TECHNICAL_SUITABILITY = "technicalSuitability";
+const FUNCTIONAL_SUITABILITY = "functionalSuitability";
+
+/** Whether a card type has a single-select field with this key (a preset groups by it). */
+function hasSingleSelect(type: CardType | undefined, key: string): boolean {
+  return (type?.fields_schema ?? []).some((section) =>
+    (section.fields ?? []).some((f) => f.key === key && f.type === "single_select"),
+  );
+}
 
 /**
  * The relation type joining Organizations to Applications: the first one
@@ -139,7 +166,7 @@ function organizationApplicationRelation(relationTypes: RelationType[]): Relatio
 }
 
 /**
- * Four charts and two gauges that answer common EA questions, each offered
+ * Six charts and two gauges that answer common EA questions, each offered
  * only when the metamodel has what it needs. Every one names itself by a
  * `title_key`, so it is titled in the reader's language and `isAlreadyAdded`
  * recognises it like the Overview presets. Keys only — never an id
@@ -181,6 +208,35 @@ export function presetsFor(types: CardType[], relationTypes: RelationType[]): Ch
         chart: "bar",
         drill: true,
         title_key: "dashboard.preset.staleByType",
+      },
+    });
+  }
+  // The application assessment: TIME (Tolerate / Invest / Migrate /
+  // Eliminate) as a donut — the same tile the Overview seeds — and the
+  // functional against the technical fit as a heatmap.
+  if (hasSingleSelect(application, TIME_MODEL)) {
+    out.push({
+      id: "time_model",
+      config: {
+        query: { card_type: APPLICATION, group_by: `field:${TIME_MODEL}` },
+        chart: "donut",
+        drill: true,
+        title_key: "dashboard.preset.timeModel",
+      },
+    });
+  }
+  if (hasSingleSelect(application, TECHNICAL_SUITABILITY) && hasSingleSelect(application, FUNCTIONAL_SUITABILITY)) {
+    out.push({
+      id: "application_fit",
+      config: {
+        query: {
+          card_type: APPLICATION,
+          group_by: `field:${TECHNICAL_SUITABILITY}`,
+          group_by_2: `field:${FUNCTIONAL_SUITABILITY}`,
+        },
+        chart: "heatmap",
+        show_values: true,
+        title_key: "dashboard.preset.applicationFit",
       },
     });
   }

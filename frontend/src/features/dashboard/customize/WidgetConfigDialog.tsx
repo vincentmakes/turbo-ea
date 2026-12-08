@@ -27,9 +27,12 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { useReadableCardTypes } from "@/hooks/useReadableCardTypes";
 import type { DashboardQuery, DashboardWidget } from "@/types";
 import { DashboardSourcesProvider } from "../DashboardSources";
+import { OPTIONAL_SECOND_DIMENSION_KINDS, TWO_DIMENSION_KINDS } from "../widgets/chartConfig";
 import { useDashboardModules } from "../useDashboardModules";
 import { WIDGET_REGISTRY } from "../widgets/registry";
 import WidgetFrame from "../widgets/WidgetFrame";
+import BubbleSection from "./sections/BubbleSection";
+import CalendarSection from "./sections/CalendarSection";
 import FiltersSection from "./sections/FiltersSection";
 import LeaderboardSection from "./sections/LeaderboardSection";
 import PresentationSection from "./sections/PresentationSection";
@@ -116,6 +119,8 @@ function ConfigForm({
   const isChart = kind === "chart";
   const isSankey = isChart && draft.chart === "sankey";
   const isGauge = isChart && draft.chart === "gauge";
+  const isBubble = isChart && draft.chart === "bubble";
+  const isCalendar = isChart && draft.chart === "calendar";
   const selectedType = cardTypes.find((ct) => ct.key === query.card_type);
   const dimensions = chartDimensionOptions(dimensionOptions(selectedType, relations), draft.chart);
   // A gauge measures a rate or a total against a target, never any average.
@@ -145,6 +150,16 @@ function ConfigForm({
         if (q.group_by_2 && !dimensions.includes(q.group_by_2)) clear("group_by_2");
       }
       if (q.metric_field && !measures.includes(q.metric_field)) clear("metric_field");
+      // A bubble's Y and size measures sit beside the query.
+      let { yField, sizeField } = d;
+      if (yField && !measures.includes(yField)) {
+        yField = "";
+        changed = true;
+      }
+      if (sizeField && !measures.includes(sizeField)) {
+        sizeField = "";
+        changed = true;
+      }
       if (q.subtype && !(selectedType?.subtypes ?? []).some((s) => s.key === q.subtype)) clear("subtype");
       let { flags, relationPresence } = d;
       // A flag no longer on the menu but still accepted stays (never dropped
@@ -158,7 +173,7 @@ function ConfigForm({
         relationPresence = { rt: null, has: true };
         changed = true;
       }
-      return changed ? { ...d, query: q, flags, relationPresence } : d;
+      return changed ? { ...d, query: q, flags, relationPresence, yField, sizeField } : d;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on the inputs the option lists derive from
   }, [query.card_type, query.relation_type, query.metric, draft.chart, canViewCosts, relations, types]);
@@ -210,18 +225,32 @@ function ConfigForm({
 
             {isSankey && <SankeySection {...draftProps} relations={relations} types={types} />}
 
-            {showQuery && !isSankey && (
+            {isBubble && (
+              <BubbleSection
+                {...draftProps}
+                cardTypes={cardTypes}
+                measures={measures}
+                colorDimensions={dimensions}
+              />
+            )}
+
+            {isCalendar && <CalendarSection {...draftProps} cardTypes={cardTypes} />}
+
+            {showQuery && !isSankey && !isBubble && !isCalendar && (
               <QuerySection
                 {...draftProps}
                 cardTypes={cardTypes}
                 dimensions={dimensions}
                 measures={measures}
                 grouping={isChart && !isGauge}
-                secondGrouping={draft.chart === "heatmap" || draft.chart === "stacked_column"}
+                secondGrouping={
+                  TWO_DIMENSION_KINDS.includes(draft.chart) || OPTIONAL_SECOND_DIMENSION_KINDS.includes(draft.chart)
+                }
+                secondOptional={OPTIONAL_SECOND_DIMENSION_KINDS.includes(draft.chart)}
               />
             )}
 
-            {showQuery && (
+            {showQuery && !isCalendar && (
               <FiltersSection
                 {...draftProps}
                 flagOptions={isSankey ? sankeyFlags : flagsOffered}

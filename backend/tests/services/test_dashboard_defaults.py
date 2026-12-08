@@ -19,14 +19,28 @@ from app.services.dashboard_defaults import (
     LEADERBOARD_MIN_CARDS,
     LEADERBOARD_RANKINGS,
     SERIES_SHAPES,
+    SOURCE_EXCLUDED_CHARTS,
     SOURCE_SERIES,
     TWO_DIMENSION_CHARTS,
     WIDGET_TYPES,
     default_widgets,
 )
-from app.services.dashboard_service import seed_dashboards
+from app.services.dashboard_service import seed_dashboards, widget_config_problem
 from app.services.seed import DASHBOARD_NAMES
-from tests.conftest import create_role
+from tests.conftest import create_card_type, create_role
+
+TIME_SCHEMA = [
+    {
+        "section": "Assessment",
+        "fields": [
+            {
+                "key": "timeModel",
+                "type": "single_select",
+                "options": [{"key": "tolerate"}, {"key": "invest"}],
+            }
+        ],
+    }
+]
 
 ALL_WIDGETS = [
     pytest.param(key, w, id=f"{key}:{w['id']}")
@@ -60,9 +74,25 @@ def test_the_chart_kinds():
         "heatmap",
         "treemap",
         "sankey",
+        "radar",
+        "stacked_bar",
+        "area",
+        "bubble",
+        "calendar",
     }
-    assert TWO_DIMENSION_CHARTS == {"heatmap", "sankey", "stacked_column"}
+    assert TWO_DIMENSION_CHARTS == {"heatmap", "sankey", "stacked_column", "stacked_bar"}
     assert TWO_DIMENSION_CHARTS <= CHART_KINDS
+    # A module series feeds neither a two-dimension chart, a bubble nor a
+    # calendar; a radar and an area take a keyed series like a bar and a line.
+    assert SOURCE_EXCLUDED_CHARTS == {
+        "heatmap",
+        "sankey",
+        "stacked_column",
+        "stacked_bar",
+        "bubble",
+        "calendar",
+    }
+    assert SOURCE_EXCLUDED_CHARTS <= CHART_KINDS
 
 
 def test_the_source_series_the_frontend_mirrors():
@@ -143,7 +173,50 @@ def test_the_overview_reproduces_the_old_tab():
         "counting_roles_only": True,
         "max_rows": 10,
     }
-    assert widgets["quality-leaderboard"]["layout"] == {"x": 0, "y": 18, "w": 6, "h": 6}
+    assert widgets["quality-leaderboard"]["layout"] == {"x": 0, "y": 18, "w": 4, "h": 6}
+
+
+def test_the_overview_last_row_holds_the_quality_radar_and_the_time_donut():
+    overview = DEFAULT_DASHBOARDS["overview"]["widgets"]
+    assert [w["id"] for w in overview[-3:]] == [
+        "quality-leaderboard",
+        "chart-quality-by-type",
+        "chart-time-model",
+    ]
+    assert len(overview) == 13
+    widgets = {w["id"]: w for w in overview}
+    radar = widgets["chart-quality-by-type"]
+    assert radar["type"] == "chart"
+    assert radar["title"] is None
+    assert radar["layout"] == {"x": 4, "y": 18, "w": 4, "h": 6}
+    assert radar["config"] == {
+        "query": {"group_by": "type", "metric": "avg", "metric_field": "@data_quality"},
+        "chart": "radar",
+        "title_key": "dashboard.preset.qualityByType",
+    }
+    donut = widgets["chart-time-model"]
+    assert donut["type"] == "chart"
+    assert donut["title"] is None
+    assert donut["layout"] == {"x": 8, "y": 18, "w": 4, "h": 6}
+    assert donut["config"] == {
+        "query": {"card_type": "Application", "group_by": "field:timeModel"},
+        "chart": "donut",
+        "drill": True,
+        "title_key": "dashboard.preset.timeModel",
+    }
+    # The three fill the row edge to edge.
+    row = [widgets[k]["layout"] for k in ("quality-leaderboard", "chart-quality-by-type")]
+    assert row[0]["x"] + row[0]["w"] == row[1]["x"]
+    assert row[1]["x"] + row[1]["w"] == donut["layout"]["x"]
+    assert donut["layout"]["x"] + donut["layout"]["w"] == GRID_COLUMNS
+    # The calendar is an Add-widget preset, never seeded.
+    for spec in DEFAULT_DASHBOARDS.values():
+        assert "calendar" not in [w["config"].get("chart") for w in spec["widgets"]]
+
+
+@pytest.mark.parametrize(("key", "widget"), ALL_WIDGETS)
+def test_every_default_widget_passes_the_save_rules(key, widget):
+    assert widget_config_problem(widget["type"], widget["config"]) is None
 
 
 def test_the_leaderboard_vocabulary():
@@ -228,7 +301,30 @@ async def test_seed_inserts_the_three_built_ins_once(db):
         ("admin", "Admin", True, False, ["admin", "ops"]),
     ]
     assert rows[0].icon == "dashboard"
-    assert rows[0].widgets == DEFAULT_DASHBOARDS["overview"]["widgets"]
+    # No Application type here, so the TIME model donut is left out and
+    # every other default is seeded as shipped.
+    assert rows[0].widgets == [
+        w for w in DEFAULT_DASHBOARDS["overview"]["widgets"] if w["id"] != "chart-time-model"
+    ]
+    assert rows[1].widgets == DEFAULT_DASHBOARDS["workspace"]["widgets"]
+    assert rows[2].widgets == DEFAULT_DASHBOARDS["admin"]["widgets"]
+
+
+async def test_seed_keeps_the_time_donut_when_application_has_a_time_model(db):
+    await create_card_type(db, key="Application", label="Application", fields_schema=TIME_SCHEMA)
+    await seed_dashboards(db)
+    overview = (await db.execute(select(Dashboard).where(Dashboard.key == "overview"))).scalar_one()
+    assert overview.widgets == DEFAULT_DASHBOARDS["overview"]["widgets"]
+
+
+async def test_seed_runs_after_the_built_in_metamodel_is_visible(db):
+    """``seed_metamodel`` seeds the dashboards last, so the real Application
+    type and its ``timeModel`` are there and the donut ships."""
+    from app.services.seed import seed_metamodel
+
+    await seed_metamodel(db)
+    overview = (await db.execute(select(Dashboard).where(Dashboard.key == "overview"))).scalar_one()
+    assert "chart-time-model" in [w["id"] for w in overview.widgets]
 
 
 async def test_seed_is_insert_only(db):

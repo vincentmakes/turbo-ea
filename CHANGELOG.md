@@ -5,6 +5,15 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.232.0] - 2026-12-08
+
+### Added
+- **New chart kinds on homepage dashboards**: Radar (one shape per grouping, or one per value of an optional second grouping), Stacked bars (the horizontal form of stacked columns, for long names such as organizations) and Area (a line with its area filled, also for a KPI's history).
+- **Bubble charts** place the cards of one type on two measures, with an optional third for the bubble size and an optional grouping for the colour; dashed lines split the chart into quadrants and clicking a bubble opens the card. A cost measure needs the permission to view costs and counts the current fiscal year.
+- **Calendar heatmaps** show how many cards were changed on each day of the last three months, counted from the change history and limited to the cards you may see, optionally for one card type.
+- **Ready-made widgets** in **Add widget**: Applications by TIME model, Functional vs technical fit (offered when the Application type has those fields), Data quality by card type and Cards updated per day.
+- **The default Overview dashboard shows Data quality by card type and Applications by TIME model** next to the Data quality leaderboard. Existing dashboards keep their layout: add the two tiles from **Add widget** or use **Reset to default**, which leaves out a default tile whose card type or field no longer exists.
+
 ## [2.231.0] - 2026-12-04
 
 ### Added

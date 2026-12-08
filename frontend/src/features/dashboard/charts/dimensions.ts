@@ -115,6 +115,17 @@ function dayLabel(key: string, locale: string): string {
   return date.toLocaleDateString(locale, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
+/** A month's short name in `locale` (0 = January) — a calendar heatmap's month labels. */
+export function calendarMonthName(locale: string, month: number): string {
+  return new Date(Date.UTC(2026, month, 1)).toLocaleDateString(locale, { month: "short", timeZone: "UTC" });
+}
+
+/** A weekday's short name in `locale` (0 = Sunday) — a calendar heatmap's day labels. */
+export function calendarWeekdayName(locale: string, day: number): string {
+  // 4 January 2026 is a Sunday.
+  return new Date(Date.UTC(2026, 0, 4 + day)).toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
+}
+
 /** The resolver for one dimension (`null` = no grouping). */
 export function dimensionResolver(
   dimension: string | null | undefined,
