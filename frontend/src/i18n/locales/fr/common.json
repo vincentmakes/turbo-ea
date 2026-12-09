@@ -554,6 +554,7 @@
   "dashboard.config.dotSizeHelp": "Les fiches situées au même endroit partagent un point. Sa taille additionne ce champ sur les fiches sous lesquelles aucune autre fiche placée ne se trouve, de sorte que le total d'un parent n'est pas compté deux fois.",
   "dashboard.config.beneath": "Uniquement sous",
   "dashboard.config.beneathHelp": "Affiche cette fiche et tout ce qui se trouve en dessous dans sa hiérarchie. Elle est enregistrée par son nom, de sorte que le widget fonctionne toujours après un transfert d'espace de travail.",
+  "dashboard.config.beneathVisible": "Ce nom est enregistré avec le widget : toute personne pouvant ouvrir le tableau de bord peut le lire, y compris celles qui ne peuvent pas voir la fiche.",
   "dashboard.config.beneathPlaceholder": "Toutes les fiches",
   "dashboard.config.beneathClear": "Afficher toutes les fiches",
   "dashboard.config.showValues": "Afficher les valeurs sur le graphique",

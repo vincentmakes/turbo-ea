@@ -554,6 +554,7 @@
   "dashboard.config.dotSizeHelp": "同一地点的卡片共用一个圆点。圆点大小是对其下方没有其他已放置卡片的卡片汇总此字段，因此上级的合计不会被重复计算。",
   "dashboard.config.beneath": "仅显示其下",
   "dashboard.config.beneathHelp": "显示此卡片及其层级中位于其下的所有内容。它按名称保存，因此工作区迁移后该小组件仍可正常使用。",
+  "dashboard.config.beneathVisible": "此名称会随小组件一同保存：所有能打开该仪表板的人都可以看到它，包括无权查看该卡片的人。",
   "dashboard.config.beneathPlaceholder": "所有卡片",
   "dashboard.config.beneathClear": "显示所有卡片",
   "dashboard.config.showValues": "在图表上显示数值",

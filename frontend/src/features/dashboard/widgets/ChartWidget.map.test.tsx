@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { useState } from "react";
+import { act, screen } from "@testing-library/react";
 import i18n from "@/i18n";
 import type { CardType, DashboardWidget } from "@/types";
 
@@ -191,10 +192,14 @@ describe("ChartWidget — map", () => {
   });
 
   it("waits for the world outline, and says when it would not load", async () => {
-    mockApi.on("get", PATH, PLACES);
+    let answer: (places: unknown) => void = () => {};
+    mockApi.on("get", PATH, () => new Promise((resolve) => (answer = resolve)));
     world.ready = false;
     const { unmount } = renderChart(chart());
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    // The places are in; without the outline there is still nothing to draw them on.
+    await act(async () => answer(PLACES));
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
     expect(screen.queryByTestId("echart")).not.toBeInTheDocument();
     unmount();
     world.error = true;
@@ -206,6 +211,26 @@ describe("ChartWidget — map", () => {
     mockApi.on("get", PATH, () => Promise.reject(new Error("places_parent_not_found")));
     renderChart(chart());
     expect(await screen.findByText(tc("dashboard.config.problem.placesParentNotFound"))).toBeInTheDocument();
+  });
+
+  it("replaces the map with the server's reason when a later answer is a refusal", async () => {
+    const NARROWED = `${PATH}&beneath=Twins`;
+    mockApi.on("get", PATH, PLACES);
+    mockApi.on("get", NARROWED, () => Promise.reject(new Error("places_parent_ambiguous")));
+    function Narrowing() {
+      const [widget, setWidget] = useState(chart());
+      return (
+        <>
+          <button onClick={() => setWidget(chart({ beneath: "Twins" }))}>narrow</button>
+          <ChartWidget widget={widget} />
+        </>
+      );
+    }
+    const { user } = renderWithProviders(<Narrowing />);
+    expect(await screen.findByTestId("echart")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "narrow" }));
+    expect(await screen.findByText(tc("dashboard.config.problem.placesParentAmbiguous"))).toBeInTheDocument();
+    expect(screen.queryByTestId("echart")).not.toBeInTheDocument();
   });
 
   it("asks for nothing without a location field", async () => {

@@ -174,14 +174,11 @@ export function useWorldMap(load?: WorldLoader): { ready: boolean; error: boolea
   const [state, setState] = useState(() => ({ ready: isWorldMapReady(), error: false }));
   useEffect(() => {
     if (state.ready) return;
-    let live = true;
+    // No unmount guard: a state update on an unmounted component is a no-op.
     ensureWorldMap(load).then(
-      () => live && setState({ ready: true, error: false }),
-      () => live && setState({ ready: false, error: true }),
+      () => setState({ ready: true, error: false }),
+      () => setState({ ready: false, error: true }),
     );
-    return () => {
-      live = false;
-    };
   }, [state.ready, load]);
   return state;
 }

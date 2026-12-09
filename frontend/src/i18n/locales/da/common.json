@@ -340,6 +340,7 @@
   "dashboard.config.dotSizeHelp": "Kort på samme sted deler ét punkt. Dets størrelse lægger dette felt sammen over de kort, som ingen andre placerede kort ligger under, så et overordnet korts total ikke tælles to gange.",
   "dashboard.config.beneath": "Kun nedenunder",
   "dashboard.config.beneathHelp": "Viser dette kort og alt under det i dets hierarki. Det gemmes med navn, så widgetten stadig virker efter en overførsel af arbejdsområdet.",
+  "dashboard.config.beneathVisible": "Dette navn gemmes sammen med widgetten: alle, der kan åbne dashboardet, kan læse det, også personer, der ikke kan se kortet.",
   "dashboard.config.beneathPlaceholder": "Alle kort",
   "dashboard.config.beneathClear": "Vis alle kort",
   "dashboard.config.showValues": "Vis værdier på diagrammet",

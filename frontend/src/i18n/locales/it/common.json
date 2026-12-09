@@ -554,6 +554,7 @@
   "dashboard.config.dotSizeHelp": "Le card nello stesso luogo condividono un punto. La sua dimensione somma questo campo sulle card sotto le quali non c'è nessun'altra card posizionata, così il totale di un elemento padre non viene contato due volte.",
   "dashboard.config.beneath": "Solo sotto",
   "dashboard.config.beneathHelp": "Mostra questa card e tutto ciò che si trova sotto di essa nella gerarchia. Viene salvata per nome, quindi il widget continua a funzionare dopo un trasferimento di workspace.",
+  "dashboard.config.beneathVisible": "Questo nome viene salvato con il widget: chiunque possa aprire la dashboard può leggerlo, comprese le persone che non possono vedere la scheda.",
   "dashboard.config.beneathPlaceholder": "Tutte le card",
   "dashboard.config.beneathClear": "Mostra tutte le card",
   "dashboard.config.showValues": "Mostra i valori nel grafico",

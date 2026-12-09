@@ -26,12 +26,26 @@ How a text is read (``place_for``):
   when the last segment means no country. A segment naming several cities
   ("Munich & Berlin", "Paris / Lyon") is read as its FIRST city: one dot
   per card.
-- With no city found, a last segment that means exactly ONE country gives
-  that country's label point (``precision="country"``); one that could mean
-  several gives nothing, since either point could be an ocean away. With no
-  country in the last segment, a segment that names a country gives its
-  point.
+- A last segment of ``CODE_MAX`` letters or fewer that no city confirms
+  has confirmed nothing — a canton, Land, province or state is written
+  with the same two letters as some country ("Genève, GE" is not Georgia,
+  "Bern, BE" not Belgium, "Milano, MI" not Michigan) — so a city not found
+  in those countries is read as if the code were absent: the most populous
+  of that name anywhere. A spelled-out country is never set aside this way
+  ("Frankfurt, France" is France).
+- A leading "St" is also tried spelled out ("St. Gallen" is the list's
+  "Sankt Gallen", "St-Étienne" its "Saint-Étienne").
+- With no city found at all, a last segment that means exactly ONE country
+  gives that country's label point (``precision="country"``); one that
+  could mean several gives nothing, since either point could be an ocean
+  away. With no country in the last segment, a segment that names a country
+  gives its point.
 - Otherwise the text is not placed (``None``) and the chart says so.
+
+Three things are never read: a text longer than ``LOCATION_MAX`` (an
+address is a line, not a page — and the cap bounds what the matching costs),
+a whole text in ``NOT_A_PLACE`` ("NA" is "not applicable" long before it is
+Namibia, "APAC" a region and not Apac in Uganda), and nothing at all.
 
 Matching is on ``normalize``d names: case-folded, accents stripped,
 punctuation as spaces — so "MÜNCHEN", "Muenchen" and "munchen" agree.
@@ -45,8 +59,9 @@ from __future__ import annotations
 
 import gzip
 import re
+import threading
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -57,6 +72,19 @@ DATA_FILE = Path(__file__).parent / "data" / "gazetteer.tsv.gz"
 # "Paris / Lyon", "Rome; Milan", "Oslo and Bergen", "Basel + Zurich".
 _CITY_SPLIT = re.compile(r"\s*(?:&|/|;|\+|\|)\s*|\s+and\s+", re.IGNORECASE)
 _NOT_WORD = re.compile(r"[\W_]+")
+# The commas a location is written with: ASCII, fullwidth and ideographic
+# (Chinese, Japanese) and Arabic.
+_SEGMENT_SPLIT = re.compile("[,\uff0c\u3001\u060c]")
+
+# A location is one line. A longer text is not read at all.
+LOCATION_MAX = 200
+# The longest last segment that is a code and not a name: ISO 3166-1 has
+# two- and three-letter codes, and no country's name is that short.
+CODE_MAX = 3
+# Whole texts (normalised) that fill a location field without naming a
+# place, each of which the list would otherwise place: Namibia's and
+# Norway's codes, a town in Uganda, one in the Philippines, one in Louisiana.
+NOT_A_PLACE: frozenset[str] = frozenset({"na", "no", "apac", "asia", "central"})
 
 # The states, provinces and nations a location's last segment names more
 # often than its country: "Austin, TX", "London, Ontario", "Perth, Scotland".
@@ -115,7 +143,16 @@ def normalize(text: str) -> str:
 
 def segments(text: str) -> list[str]:
     """The comma-separated parts of ``text`` that hold anything."""
-    return [part.strip() for part in text.split(",") if part.strip()]
+    return [part.strip() for part in _SEGMENT_SPLIT.split(text) if part.strip()]
+
+
+def spellings(key: str) -> tuple[str, ...]:
+    """A normalised city name as written, then with a leading "St" spelled
+    out: the list holds "Sankt Gallen" and "Saint-Étienne", people write
+    "St. Gallen" and "St-Étienne"."""
+    if key.startswith("st "):
+        return (key, "sankt " + key[3:], "saint " + key[3:])
+    return (key,)
 
 
 def first_city(segment: str) -> str:
@@ -211,9 +248,10 @@ class Gazetteer:
     def city(self, text: str, country: str | None = None) -> _City | None:
         """The city ``text`` names — within ``country`` (ISO 3166-1 alpha-2)
         when given, else the most populous of that name — or ``None``."""
-        for city in self._cities.get(normalize(text), ()):
-            if country is None or city.country == country:
-                return city
+        for spelled in spellings(normalize(text)):
+            for city in self._cities.get(spelled, ()):
+                if country is None or city.country == country:
+                    return city
         return None
 
     def readings(self, segment: str) -> list[str]:
@@ -231,7 +269,10 @@ class Gazetteer:
 
     def place_for(self, text: str | None) -> Place | None:
         """Where ``text`` lands (see the module docstring), or ``None``."""
-        parts = segments(text) if text else []
+        line = " ".join((text or "").split())
+        if len(line) > LOCATION_MAX or normalize(line) in NOT_A_PLACE:
+            return None
+        parts = segments(line)
         if not parts:
             return None
         whole = self.country(parts[0]) if len(parts) == 1 else None
@@ -239,19 +280,28 @@ class Gazetteer:
             city = self.city(parts[0], whole.iso2)
             return _city_place(city) if city is not None else _country_place(whole)
         readings = self.readings(parts[-1]) if len(parts) > 1 else []
-        cities = parts[:-1] if readings else parts
-        within: list[str | None] = [*readings] if readings else [None]
-        for part in cities:
-            name = first_city(part)
-            for iso2 in within:
-                city = self.city(name, iso2)
-                if city is not None:
-                    return _city_place(city)
+        names = [first_city(part) for part in (parts[:-1] if readings else parts)]
+        within: list[str | None] = [*readings]
+        if not readings or len(normalize(parts[-1])) <= CODE_MAX:
+            within.append(None)
+        city = self._first_city(names, within)
+        if city is not None:
+            return _city_place(city)
         if readings:
             only = self._by_iso2.get(readings[0]) if len(readings) == 1 else None
             return _country_place(only) if only is not None else None
         named = next(filter(None, (self.country(p) for p in parts)), None)
         return _country_place(named) if named is not None else None
+
+    def _first_city(self, names: list[str], within: Sequence[str | None]) -> _City | None:
+        """The first of ``names`` that is a city in one of the ``within``
+        countries (``None``: anywhere), names before countries."""
+        for name in names:
+            for iso2 in within:
+                city = self.city(name, iso2)
+                if city is not None:
+                    return city
+        return None
 
 
 def _city_place(city: _City) -> Place:
@@ -277,7 +327,17 @@ def _country_place(country: _Country) -> Place:
 
 
 @lru_cache(maxsize=1)
-def default_gazetteer() -> Gazetteer:
-    """The bundled gazetteer, read once per process on first use."""
+def _load() -> Gazetteer:
     with gzip.open(DATA_FILE, "rt", encoding="utf-8") as handle:
         return Gazetteer.from_lines(handle)
+
+
+_LOAD_LOCK = threading.Lock()
+
+
+def default_gazetteer() -> Gazetteer:
+    """The bundled gazetteer, read once per process on first use. The lock
+    makes two first callers (two maps on one dashboard, each on its own
+    thread) share one read instead of parsing the file twice."""
+    with _LOAD_LOCK:
+        return _load()

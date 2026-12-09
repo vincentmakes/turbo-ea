@@ -554,6 +554,7 @@
   "dashboard.config.dotSizeHelp": "Karten an einem Ort teilen sich einen Punkt. Seine Größe summiert dieses Feld über die Karten, unter denen keine weitere platzierte Karte liegt, sodass die Summe eines übergeordneten Elements nicht doppelt gezählt wird.",
   "dashboard.config.beneath": "Nur darunter",
   "dashboard.config.beneathHelp": "Zeigt diese Karte und alles darunter in ihrer Hierarchie. Sie wird über den Namen gespeichert, sodass das Widget auch nach einer Arbeitsbereich-Übertragung funktioniert.",
+  "dashboard.config.beneathVisible": "Dieser Name wird mit dem Widget gespeichert: Alle, die das Dashboard öffnen können, können ihn lesen, auch Personen, die die Karte nicht sehen können.",
   "dashboard.config.beneathPlaceholder": "Alle Karten",
   "dashboard.config.beneathClear": "Alle Karten anzeigen",
   "dashboard.config.showValues": "Werte im Diagramm anzeigen",

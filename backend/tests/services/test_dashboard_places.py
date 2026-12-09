@@ -236,6 +236,19 @@ class TestPlaceCards:
         placed, _, _ = dp.place_cards({"a": "x"}, None, lambda _t: MUNICH)
         assert placed == [dp.PlacedCard("a", MUNICH, None)]
 
+    def test_a_long_unplaced_text_is_named_by_its_start(self):
+        long = "Building 7 " + "x" * 200
+        _, unplaced, _ = dp.place_cards({"a": long, "b": long}, None, lambda _t: None)
+        (sample,) = unplaced["samples"]
+        assert unplaced["count"] == 2
+        assert sample == long[:79] + "…" and len(sample) == dp.SAMPLE_MAX == 80
+
+    def test_a_sample_is_cut_only_past_the_limit(self):
+        assert dp.sample_text("x" * 80) == "x" * 80
+        assert dp.sample_text("x" * 81) == "x" * 79 + "…"
+        # A cut that lands after a space does not leave it before the ellipsis.
+        assert dp.sample_text("x" * 78 + " yyy") == "x" * 78 + "…"
+
     def test_at_most_ten_samples(self):
         texts = {str(i): f"t{i:02}" for i in range(15)}
         _, unplaced, _ = dp.place_cards(texts, None, lambda _t: None)

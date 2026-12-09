@@ -9,7 +9,7 @@
  * dashboard will show. Save is offered only for a draft the backend accepts
  * (`widgetConfigModel.draftProblem`).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -34,7 +34,7 @@ import WidgetFrame from "../widgets/WidgetFrame";
 import BubbleSection from "./sections/BubbleSection";
 import CalendarSection from "./sections/CalendarSection";
 import FiltersSection from "./sections/FiltersSection";
-import MapSection from "./sections/MapSection";
+import MapSection, { defaultLocationField } from "./sections/MapSection";
 import LeaderboardSection from "./sections/LeaderboardSection";
 import PresentationSection from "./sections/PresentationSection";
 import QuerySection from "./sections/QuerySection";
@@ -135,7 +135,13 @@ function ConfigForm({
   const sankeyRt = isSankey ? relations.find((rt) => rt.key === query.relation_type) : undefined;
 
   // Drop a choice the new card type, relation or chart kind no longer offers.
+  const typeBefore = useRef(query.card_type);
+  const chartBefore = useRef(draft.chart);
   useEffect(() => {
+    const typeChanged = typeBefore.current !== query.card_type;
+    typeBefore.current = query.card_type;
+    const becameMap = isMap && chartBefore.current !== draft.chart;
+    chartBefore.current = draft.chart;
     setDraft((d) => {
       const q = { ...d.query };
       let changed = false;
@@ -169,6 +175,19 @@ function ConfigForm({
         locationField = "";
         changed = true;
       }
+      // Switching to a map from another kind starts on the type's location
+      // field; a stored map whose field is gone says so instead.
+      const usualLocation = becameMap && !locationField ? defaultLocationField(selectedType) : "";
+      if (usualLocation) {
+        locationField = usualLocation;
+        changed = true;
+      }
+      // A map's parent is a card of its type, by name: another type has no such card.
+      let { beneath } = d;
+      if (typeChanged && beneath) {
+        beneath = "";
+        changed = true;
+      }
       if (q.subtype && !(selectedType?.subtypes ?? []).some((s) => s.key === q.subtype)) clear("subtype");
       let { flags, relationPresence } = d;
       // A flag no longer on the menu but still accepted stays (never dropped
@@ -182,7 +201,7 @@ function ConfigForm({
         relationPresence = { rt: null, has: true };
         changed = true;
       }
-      return changed ? { ...d, query: q, flags, relationPresence, yField, sizeField, locationField } : d;
+      return changed ? { ...d, query: q, flags, relationPresence, yField, sizeField, locationField, beneath } : d;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on the inputs the option lists derive from
   }, [query.card_type, query.relation_type, query.metric, draft.chart, canViewCosts, relations, types]);

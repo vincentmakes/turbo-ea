@@ -340,6 +340,7 @@
   "dashboard.config.dotSizeHelp": "Cards in one place share one dot. Its size adds up this field over the cards with nothing else placed beneath them, so a parent's total is not counted twice.",
   "dashboard.config.beneath": "Only beneath",
   "dashboard.config.beneathHelp": "Shows this card and everything beneath it in its hierarchy. It is stored by name, so the widget still works after a workspace transfer.",
+  "dashboard.config.beneathVisible": "This name is saved with the widget: everyone who can open the dashboard can read it, including people who cannot see the card.",
   "dashboard.config.beneathPlaceholder": "All cards",
   "dashboard.config.beneathClear": "Show all cards",
   "dashboard.config.showValues": "Show values on the chart",

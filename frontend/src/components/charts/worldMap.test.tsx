@@ -199,15 +199,15 @@ describe("useWorldMap", () => {
     expect(await screen.findByText("error")).toBeInTheDocument();
   });
 
-  it("drops an answer that lands after unmount", async () => {
+  it("keeps a load its first asker did not wait for: the next map starts ready", async () => {
     let resolve: (w: WorldGeoJson) => void = () => {};
     const load = vi.fn(() => new Promise<WorldGeoJson>((r) => (resolve = r)));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { unmount } = render(<Probe load={load} />);
     unmount();
     resolve(WORLD);
     await ensureWorldMap(load);
-    expect(spy).not.toHaveBeenCalled();
-    spy.mockRestore();
+    render(<Probe load={load} />);
+    expect(screen.getByTestId("state")).toHaveTextContent("ready");
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });

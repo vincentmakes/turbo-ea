@@ -568,9 +568,9 @@ function MapChart({ widget, config }: ChartProps) {
       onClick={handleClick}
       title={title}
       loading={(loading && !raw) || (!world.ready && !world.error)}
-      error={
-        error && !raw ? queryErrorMessage(error, t) : world.error ? t("dashboard.chart.mapLoadFailed") : null
-      }
+      // The last answer's map is never left standing under a refusal: a
+      // parent the server cannot match would read as "matched" on the old dots.
+      error={error ? queryErrorMessage(error, t) : world.error ? t("dashboard.chart.mapLoadFailed") : null}
       drawable={hasDrawableRows("map", rows)}
       emptyText={t("dashboard.chart.noPlaces")}
       caption={fiscalLine}

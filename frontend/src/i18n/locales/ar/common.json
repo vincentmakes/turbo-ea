@@ -376,6 +376,7 @@
   "dashboard.config.dotSizeHelp": "تشترك البطاقات في المكان نفسه في نقطة واحدة. ويجمع حجمها هذا الحقل عبر البطاقات التي لا توجد تحتها بطاقة أخرى موضوعة، فلا يُحسب إجمالي العنصر الأب مرتين.",
   "dashboard.config.beneath": "تحت فقط",
   "dashboard.config.beneathHelp": "يعرض هذه البطاقة وكل ما تحتها في تسلسلها الهرمي. تُحفظ بالاسم، لذلك يستمر عمل الأداة بعد نقل مساحة العمل.",
+  "dashboard.config.beneathVisible": "يُحفظ هذا الاسم مع الأداة: يمكن لكل من يستطيع فتح لوحة المعلومات قراءته، بما في ذلك من لا يستطيع رؤية البطاقة.",
   "dashboard.config.beneathPlaceholder": "كل البطاقات",
   "dashboard.config.beneathClear": "عرض كل البطاقات",
   "dashboard.config.showValues": "إظهار القيم على المخطط",

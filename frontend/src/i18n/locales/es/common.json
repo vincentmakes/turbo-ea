@@ -554,6 +554,7 @@
   "dashboard.config.dotSizeHelp": "Las fichas de un mismo lugar comparten un punto. Su tamaño suma este campo de las fichas que no tienen ninguna otra ficha colocada por debajo, de modo que el total de un elemento superior no se cuenta dos veces.",
   "dashboard.config.beneath": "Solo por debajo de",
   "dashboard.config.beneathHelp": "Muestra esta ficha y todo lo que está por debajo de ella en su jerarquía. Se guarda por nombre, por lo que el widget sigue funcionando tras una transferencia de espacio de trabajo.",
+  "dashboard.config.beneathVisible": "Este nombre se guarda con el widget: todas las personas que pueden abrir el panel pueden leerlo, incluidas las que no pueden ver la ficha.",
   "dashboard.config.beneathPlaceholder": "Todas las fichas",
   "dashboard.config.beneathClear": "Mostrar todas las fichas",
   "dashboard.config.showValues": "Mostrar los valores en el gráfico",

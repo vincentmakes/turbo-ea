@@ -148,6 +148,16 @@ export default function MapSection({ draft, set, setQuery, cardTypes, measures }
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5, mx: 1.75 }}>
           {t("dashboard.config.beneathHelp")}
         </Typography>
+        {draft.beneath && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            data-testid="config-beneath-visible"
+            sx={{ display: "block", mt: 0.5, mx: 1.75 }}
+          >
+            {t("dashboard.config.beneathVisible")}
+          </Typography>
+        )}
         {pickError && (
           <Alert severity="error" variant="outlined" sx={{ mt: 1, py: 0 }}>
             {t("errors.generic")}

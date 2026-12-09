@@ -81,6 +81,9 @@ from app.services.geo_gazetteer import Place, default_gazetteer
 LOCATION_FIELD_TYPES: frozenset[str] = frozenset({"text"})
 CARDS_PER_PLACE = 10
 SAMPLE_LIMIT = 10
+# A sample is shown in a tooltip: a text the list would not read is named by
+# its start, never returned whole (a text field holds up to 50 000 characters).
+SAMPLE_MAX = 80
 BENEATH_MAX = 300
 
 
@@ -134,6 +137,14 @@ def location_text(raw: Any) -> str | None:
     if not isinstance(raw, str):
         return None
     return raw.strip() or None
+
+
+def sample_text(text: str) -> str:
+    """``text`` as an unplaced sample: whole up to ``SAMPLE_MAX`` characters,
+    else its start and an ellipsis, ``SAMPLE_MAX`` characters in all."""
+    if len(text) <= SAMPLE_MAX:
+        return text
+    return text[: SAMPLE_MAX - 1].rstrip() + "…"
 
 
 def ancestors(card: str, parent_of: Mapping[str, str | None]) -> Iterable[str]:
@@ -216,7 +227,8 @@ def place_cards(
 ) -> tuple[list[PlacedCard], dict[str, Any], int]:
     """Read each card's location text once per distinct text: the placed
     cards, ``unplaced`` (``{count, samples}`` — the first ``SAMPLE_LIMIT``
-    distinct texts, sorted) and how many cards hold no text at all."""
+    distinct texts, sorted, each cut to ``SAMPLE_MAX``) and how many cards
+    hold no text at all."""
     cache: dict[str, Place | None] = {}
     placed: list[PlacedCard] = []
     unplaced_texts: list[str] = []
@@ -234,7 +246,7 @@ def place_cards(
             continue
         size = numeric_value(sizes.get(card)) if sizes is not None else None
         placed.append(PlacedCard(card, place, size))
-    samples = sorted(set(unplaced_texts), key=str.casefold)[:SAMPLE_LIMIT]
+    samples = sorted({sample_text(t) for t in unplaced_texts}, key=str.casefold)[:SAMPLE_LIMIT]
     return placed, {"count": len(unplaced_texts), "samples": samples}, no_location
 
 

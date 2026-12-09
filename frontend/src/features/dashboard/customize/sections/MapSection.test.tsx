@@ -186,6 +186,14 @@ describe("MapSection", () => {
     expect(screen.getByTestId("card-picker")).toHaveAttribute("data-disabled", "false");
   });
 
+  it("says a picked parent's name is readable by everyone who can open the dashboard", () => {
+    const { unmount } = renderSection(base);
+    expect(screen.queryByTestId("config-beneath-visible")).not.toBeInTheDocument();
+    unmount();
+    renderSection({ ...base, beneath: "Group" });
+    expect(screen.getByTestId("config-beneath-visible")).toHaveTextContent(tc("dashboard.config.beneathVisible"));
+  });
+
   it("picking another type takes its default location field and drops the subtree", async () => {
     const { user, set, setQuery } = renderSection({ ...base, beneath: "Group" });
     await choose(user, tc("dashboard.config.cardType"), "IT Component");

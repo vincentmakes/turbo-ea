@@ -3,7 +3,7 @@ title: "Dashboard maps match a parent only on the ancestors the reader can see, 
 author: Claude
 date: 2026-12-09
 branch: claude/busy-hypatia-wezt4w
-cost: { minutes: 23, tokens: 152121 }
+cost: { minutes: 64, tokens: 443604 }
 id: l-4271c919
 scope: repo
 status: active
@@ -14,6 +14,11 @@ touches:
   - backend/app/services/geo_gazetteer.py
   - frontend/scripts/gen-gazetteer.mjs
   - frontend/src/features/dashboard/charts/buildOption.ts
+  - backend/tests/api/test_dashboards_places.py
+  - backend/tests/services/test_dashboard_places.py
+  - backend/tests/services/test_dashboard_service.py
+  - backend/tests/services/test_geo_gazetteer.py
+  - frontend/src/features/dashboard/customize/sections/MapSection.tsx
 ---
 
 ## Decided
@@ -22,6 +27,12 @@ touches:
 - A dot's size is a leaf sum over placed cards that carry a size: a child with no head count, or a cost outside the fiscal year, does not cancel its parent's.
 - The last comma segment is read for every country it can mean, a country first and then the states, provinces and nations in `REGIONS` ("CA" is Canada and California, "GA" Gabon and Georgia, "Georgia" the country and the state); the city decides. Without a city, a country point only when the segment means exactly one country. A whole text that is a country ("Trinidad and Tobago") is that country, not its first "and" city.
 - The world map's countries are kept quiet with `silent: true` (plus `emphasis` / `select` disabled) on the `geo` component, never with `tooltip: { show: false }`.
+- A last part of three letters or fewer ("GE", "BE", "MI", "FRA") names a country only when the city before it is found in that country. When it is not, the code is set aside and the city is read on its own (most populous of that name). A canton, Land, province or state is written with the same letters as some country: the final review found "Genève, GE" drawn in Georgia, "Bern, BE" in Belgium, "Milano, MI" in the US, "Mumbai, MH" on the Marshall Islands.
+- A spelled-out country is never set aside: "Frankfurt, France" stays on France's point.
+- An unknown town with a code ("Smallville, FR") still lands on the code's country. That keeps the ISO style working for towns under 15,000 people; the cost is that a small Swiss village with a canton code that is a country ("Satigny, GE") still lands on that country. Accepted, the tooltip names the country.
+- Whole-text placeholders that the list would place are refused by a short stop list (NA, no, APAC, Asia, Central). Each entry must be something the bundled list really places; a test checks that.
+- A location text over 200 characters is not read, and runs of spaces are collapsed first. The city splitter's regex backtracked quadratically over a run of spaces: 20 s for a 50,000-character field, on the event loop, for every map request of that type.
+- The parent stored by name ("Only beneath") is served to everyone who can open the dashboard, like a widget title. The owner chose name over id; the editor and the guide now say so. Serving it only to managers would mean the endpoint reading the stored widget instead of taking the name as a parameter.
 
 ## Tried and ruled out
 - `CardResolver` for the parent (the first version, flagged by the Opus review): its paths are the full ancestor chain, so a reader could confirm a hidden ancestor's name by probing "Hidden / Child", and the editor's path, built from the hierarchy the reader sees, did not match for anyone with a hidden ancestor. Its literal fallback also made a root's bare name ambiguous with a nested namesake.
@@ -29,6 +40,9 @@ touches:
 - A country label point from the first ring of the first feature: Fiji (across the antimeridian) and Russia averaged to the wrong hemisphere and Australia landed on an island. The generator now unwraps rings across the antimeridian and keeps the largest ring across every feature sharing a numeric id.
 - A CDN or a geocoding API (CSP `connect-src 'self'`, fails offline); the 1:110m outline (too coarse when zoomed to one country); every GeoNames alternate name (2.8 MB gzipped, pruned to 1.3 MB).
 - `geo.tooltip.show: false` to stop countries raising a tooltip: ECharts builds a scatter item's tooltip model from the item, the series AND the coordinate system's model, so the geo's switch-off hid every dot's tooltip. The dots still highlighted on hover, which made it look like the tooltip was merely slow; option-shape unit tests passed because they pinned the bad key.
+- Adding more region tables (Swiss cantons, German Länder, Italian provinces, Indian and Brazilian states): endless, and GeoNames' own admin codes are numeric for most of those countries, so they cannot be generated from the data.
+- Counting "City, XX" as not placed when the city is known elsewhere: honest, but it would reject every Swiss and Italian address written the local way, while a trailing code that is no country at all ("Winterthur, ZH") was already read as the city alone. Same rule for both now.
+- Loading the city list before the permission check so no database connection is held during the first parse: the sign-in dependency has already used the session by then, so it changes nothing. A lock makes two first maps share one parse instead.
 
 ## Watch out
 - Kiribati's and Greenland's label points are far from their cities. That is geography (islands spread over an ocean, an ice sheet), not a generator bug.
@@ -39,3 +53,7 @@ In the code: `match_beneath`, `visible_path`, `subtree`, `_load_tree` and `leaf_
 - Only a real ECharts instance catches this: the render guard drives `showTip` on a dot (SVG renderer in jsdom) and reads the tooltip text. A check of the option object alone cannot.
 
 In the code: `buildMap` in frontend/src/features/dashboard/charts/buildOption.ts (geo block); test "a map dot explains itself on hover" in frontend/src/features/dashboard/charts/renderGuard.test.ts.
+- "Georgetown, UK" now reads as Georgetown, Guyana (no Georgetown in the UK list). Any "known city + short code of a country it is not in" goes to the city.
+- React 19 ignores a state update after unmount, so a "live" flag in an effect that only guards setState is dead code and a test that asserts "no console error" proves nothing.
+
+In the code: backend/app/services/geo_gazetteer.py (CODE_MAX, NOT_A_PLACE, LOCATION_MAX, spellings, _first_city, _SEGMENT_SPLIT), backend/app/services/dashboard_places.py (SAMPLE_MAX, sample_text), frontend/src/features/dashboard/customize/sections/MapSection.tsx (beneathVisible), .claude/rules/dashboards.md.
