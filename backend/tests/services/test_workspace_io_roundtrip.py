@@ -4732,3 +4732,182 @@ async def test_an_unknown_archimate_relationship_is_ignored_with_an_error_line(d
     await db.refresh(rt)
     assert rt.label == "feeds into"
     assert (rt.archimate_relationship, rt.archimate_inverse) == ("serving", True)
+
+
+# ---------------------------------------------------------------------------
+# Approval requirements per card type (#1494)
+# ---------------------------------------------------------------------------
+
+
+def _policy_type_row(columns, **overrides):
+    return {c: None for c in columns} | {
+        "key": "Widget",
+        "label": "Widget",
+        "icon": "widgets",
+        "color": "#123456",
+        "has_hierarchy": False,
+        "has_successors": False,
+        "allow_card_logo": False,
+        "subtypes": [],
+        "hierarchy_labels": [],
+        "fields_schema": [],
+        "stakeholder_roles": [],
+        "section_config": {},
+        "built_in": False,
+        "is_hidden": False,
+        "sort_order": 0,
+        "translations": {},
+        **overrides,
+    }
+
+
+def _card_type_errors(result) -> list[str]:
+    [section] = [s for s in result.sections if s.sheet == schema.SHEET_CARD_TYPES]
+    return section.errors
+
+
+async def test_the_approval_policy_roundtrips(db):
+    """Export → change on the target → re-import restores both columns; a
+    second import of the same bundle is all-skip."""
+    user = await create_user(db, email="policy@test.com", role="admin")
+    await create_card_type(
+        db,
+        key="Application",
+        label="Application",
+        approval_requires_fields=True,
+        approval_min_data_quality=70,
+    )
+    raw = await build_bundle(db)
+
+    ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+    ct.approval_requires_fields = False
+    ct.approval_min_data_quality = None
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert _card_type_errors(result) == []
+    await db.refresh(ct)
+    assert ct.approval_requires_fields is True
+    assert ct.approval_min_data_quality == 70
+
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    [section] = [s for s in again.sections if s.sheet == schema.SHEET_CARD_TYPES]
+    assert section.updated == 0 and section.created == 0
+
+
+async def test_a_bundle_without_the_policy_columns_keeps_the_target_s(db):
+    """An export from before #1494 says nothing about approval: a new type is
+    off, an existing type keeps its policy."""
+    user = await create_user(db, email="legacy-policy@test.com", role="admin")
+    await create_card_type(
+        db,
+        key="Gadget",
+        label="Gadget",
+        approval_requires_fields=True,
+        approval_min_data_quality=55,
+    )
+    legacy = tuple(
+        c
+        for c in exp.CARD_TYPE_COLUMNS
+        if c not in ("approval_requires_fields", "approval_min_data_quality")
+    )
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (
+                legacy,
+                exp.CARD_TYPE_JSON,
+                [_policy_type_row(legacy), _policy_type_row(legacy, key="Gadget", label="G")],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    widget = (await db.execute(select(CardType).where(CardType.key == "Widget"))).scalar_one()
+    assert widget.approval_requires_fields is False
+    assert widget.approval_min_data_quality is None
+    gadget = (await db.execute(select(CardType).where(CardType.key == "Gadget"))).scalar_one()
+    await db.refresh(gadget)
+    assert gadget.label == "G"
+    assert gadget.approval_requires_fields is True
+    assert gadget.approval_min_data_quality == 55
+
+
+async def test_blank_policy_cells_never_write_null_into_the_switch(db):
+    user = await create_user(db, email="blank-policy@test.com", role="admin")
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (
+                exp.CARD_TYPE_COLUMNS,
+                exp.CARD_TYPE_JSON,
+                [_policy_type_row(exp.CARD_TYPE_COLUMNS)],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert _card_type_errors(result) == []
+    widget = (await db.execute(select(CardType).where(CardType.key == "Widget"))).scalar_one()
+    assert widget.approval_requires_fields is False
+    assert widget.approval_min_data_quality is None
+
+
+async def test_spreadsheet_spellings_of_the_policy_are_read(db):
+    user = await create_user(db, email="spelled-policy@test.com", role="admin")
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (
+                exp.CARD_TYPE_COLUMNS,
+                exp.CARD_TYPE_JSON,
+                [
+                    _policy_type_row(
+                        exp.CARD_TYPE_COLUMNS,
+                        approval_requires_fields="TRUE",
+                        approval_min_data_quality=80.0,
+                    )
+                ],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    widget = (await db.execute(select(CardType).where(CardType.key == "Widget"))).scalar_one()
+    assert widget.approval_requires_fields is True
+    assert widget.approval_min_data_quality == 80
+
+
+async def test_an_invalid_policy_value_is_dropped_with_a_report_line(db):
+    user = await create_user(db, email="bad-policy@test.com", role="admin")
+    await create_card_type(
+        db,
+        key="Widget",
+        label="Widget",
+        approval_requires_fields=True,
+        approval_min_data_quality=60,
+    )
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARD_TYPES: (
+                exp.CARD_TYPE_COLUMNS,
+                exp.CARD_TYPE_JSON,
+                [
+                    _policy_type_row(
+                        exp.CARD_TYPE_COLUMNS,
+                        approval_requires_fields="perhaps",
+                        approval_min_data_quality=250,
+                    )
+                ],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert _card_type_errors(result) == [
+        "card type 'Widget': approval_requires_fields 'perhaps' is not a boolean; ignored",
+        "card type 'Widget': approval_min_data_quality 250 is not a whole number "
+        "from 1 to 100; ignored",
+    ]
+    widget = (await db.execute(select(CardType).where(CardType.key == "Widget"))).scalar_one()
+    await db.refresh(widget)
+    assert widget.approval_requires_fields is True
+    assert widget.approval_min_data_quality == 60

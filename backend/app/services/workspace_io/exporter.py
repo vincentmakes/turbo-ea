@@ -61,6 +61,8 @@ CARD_TYPE_COLUMNS = (
     "has_successors",
     "allow_card_logo",
     "archimate_element",
+    "approval_requires_fields",
+    "approval_min_data_quality",
     "subtypes",
     "hierarchy_labels",
     "fields_schema",

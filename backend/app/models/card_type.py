@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Boolean, Integer, String, Text
+from sqlalchemy import Boolean, Integer, SmallInteger, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,6 +31,15 @@ class CardType(Base, UUIDMixin, TimestampMixin):
     # unmapped. A subtype may override it with its own ``archimate_element``
     # prop inside ``subtypes`` (absent = inherit). Migration 186.
     archimate_element: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # Approval requirements (discussion #1494), checked only at the moment a
+    # card of this type is approved (``services/approval_gate.py``): every
+    # visible required field filled, and a minimum data-quality score as
+    # displayed (1-100, NULL = none). Both off by default. Never part of the
+    # scoring signature, so editing them rescores nothing. Migration 187.
+    approval_requires_fields: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    approval_min_data_quality: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     subtypes: Mapped[list | None] = mapped_column(
         JSONB, default=list
     )  # [{key, label, …, archimate_element?}]
