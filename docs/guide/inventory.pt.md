@@ -145,6 +145,8 @@ Quando escolhe **Adicionar vínculo** para um tipo de relação com detalhes —
 
 O controlo de valor adapta-se ao tipo de campo: um campo de seleção múltipla mostra as suas opções com caixas de verificação, um campo sim/não uma lista Sim / Não e um campo de data um seletor de data. Deixar o valor vazio — **Nenhum** num campo sim/não — limpa o campo em todos os cartões selecionados. Os campos calculados por uma fórmula, e os campos de custo que não tem permissão para ver, não são disponibilizados.
 
+Definir o status de aprovação como **Aprovado** aplica as mesmas verificações que aprovar um único card (ver [O que pode bloquear a aprovação](card-details.md#what-can-block-approval)). Os cards que as cumprem são aprovados. Para cada card que não as cumpre, a caixa de diálogo permanece aberta e lista o que o bloqueou: relações em falta, grupos de tags em falta, campos obrigatórios vazios ou uma pontuação de qualidade dos dados abaixo do mínimo do tipo de card.
+
 ### Reestruturar a hierarquia { #mass-edit-parent }
 
 O campo **Pai** aparece quando a grelha está filtrada por um único tipo de cartão com suporte a hierarquia. Um cartão tem exatamente um pai, por isso este único campo cobre os dois sentidos de uma reestruturação:

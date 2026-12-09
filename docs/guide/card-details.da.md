@@ -69,6 +69,19 @@ Kort kan gå gennem en godkendelses­cyklus:
 
 Når et godkendt kort redigeres, ændres dets status automatisk til **Broken** for at angive, at det kræver gen-gennemgang. Arkivering af et korts overordnede kort har samme virkning på de godkendte underordnede kort, det flytter i hierarkiet. Alle med en interessentrolle på kortet får besked — bortset fra den, der foretog ændringen — og skiftet registreres på kortets fane **Historik**. Én handling, der bryder flere kort, for eksempel en masseredigering, sender hver person én samlet besked i stedet for én pr. kort.
 
+#### Hvad der kan blokere godkendelse { #what-can-block-approval }
+
+Et kort kan kun godkendes, når det er komplet nok for sin korttype:
+
+- **Obligatoriske relationer** og **obligatoriske tag-grupper** skal altid være på plads.
+- Hvor din administrator har slået dem til for korttypen (se [Godkendelseskrav](../admin/metamodel.md#approval-requirements)), skal hvert **påkrævet felt** være udfyldt, og **datakvalitetsscoren** skal nå en minimumsprocent.
+
+Når noget mangler, er handlingen **Godkend** i menuen for godkendelsesstatus deaktiveret, og menuen viser, hvad der mangler: en relation, en tag-gruppe, et påkrævet felt, eller hvor langt scoren ligger under minimummet. Hvert punkt fører dig derhen, hvor det udfyldes — feltet i redigeringstilstand, dialogen **Tilføj relation**, tag-editoren eller datakvalitetsoversigten. Når alt er på plads, er **Godkend** tilgængelig igen. **Afvis** og **Nulstil til kladde** blokeres aldrig.
+
+Når korttypen har en minimumsscore, og kortet ligger under den, viser [datakvalitetsoversigten](#kortets-sidehoved) en ekstra linje, der angiver, hvad godkendelsen kræver, og hvor mange point der stadig mangler (for eksempel *Godkendelse kræver 70 % (12 point mangler)*).
+
+Disse krav kontrolleres kun i det øjeblik, kortet godkendes. Et godkendt kort forbliver godkendt, hvis dets score senere falder, eller administratoren skærper kravene. Redigering af et godkendt kort ændrer det stadig til **Brudt**, som beskrevet ovenfor, og det skal derefter opfylde kravene for at blive godkendt igen.
+
 ## Detalje-fane (hoved)
 
 Detalje-fanen er organiseret i **sektioner**, der kan omarrangeres og konfigureres af en administrator pr. korttype (se [Kortlayout-editor](../admin/metamodel.md#card-layout-editor)).

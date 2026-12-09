@@ -72,6 +72,19 @@ Le card possono attraversare un ciclo di approvazione:
 
 Quando una card approvata viene modificata, il suo stato cambia automaticamente in **Broken** per indicare che necessita una nuova revisione. L'archiviazione della card padre ha lo stesso effetto sulle card figlie approvate che vengono spostate nella gerarchia. Tutte le persone con un ruolo di stakeholder sulla card vengono avvisate — tranne chi ha effettuato la modifica — e il cambiamento viene registrato nella scheda **Cronologia** della card. Un'azione che interrompe più card, come una modifica di massa, invia a ciascuno un unico riepilogo anziché una notifica per card.
 
+#### Cosa può bloccare l'approvazione { #what-can-block-approval }
+
+Una card può essere approvata solo quando è sufficientemente completa per il suo tipo di card:
+
+- Le **relazioni obbligatorie** e i **gruppi di tag obbligatori** devono essere sempre presenti.
+- Se l'amministratore le ha attivate per il tipo di card (vedi [Requisiti di approvazione](../admin/metamodel.md#approval-requirements)), ogni **campo obbligatorio** deve essere compilato e il **punteggio di qualità dei dati** deve raggiungere una percentuale minima.
+
+Quando manca qualcosa, l'azione **Approva** nel menu dello stato di approvazione è disattivata e il menu elenca ciò che manca: una relazione, un gruppo di tag, un campo obbligatorio, oppure di quanto il punteggio è sotto il minimo. Ogni voce vi porta dove si compila — il campo in modalità di modifica, la finestra **Aggiungi relazione**, l'editor dei tag o il dettaglio della qualità dei dati. Quando tutto è a posto, **Approva** torna disponibile. **Rifiuta** e **Ripristina a bozza** non sono mai bloccati.
+
+Quando il tipo di card ha un punteggio minimo e la card è al di sotto, il [dettaglio della qualità dei dati](#intestazione-della-card) mostra una riga in più che indica cosa richiede l'approvazione e quanti punti mancano ancora (ad esempio *L'approvazione richiede 70% (mancano 12 punti)*).
+
+Questi requisiti vengono verificati solo al momento dell'approvazione. Una card approvata resta approvata se il suo punteggio in seguito scende o se l'amministratore rende i requisiti più severi. Modificare una card approvata la porta comunque a **Broken**, come descritto sopra, e la card deve allora soddisfare i requisiti per essere approvata di nuovo.
+
 ## Scheda Dettaglio (Principale)
 
 La scheda dettaglio è organizzata in **sezioni** che possono essere riordinate e configurate da un amministratore per ogni tipo di card (vedi [Editor layout card](../admin/metamodel.md#card-layout-editor)).

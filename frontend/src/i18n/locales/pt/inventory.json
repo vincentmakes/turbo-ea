@@ -92,6 +92,8 @@
   "massEdit.partialSummary": "{{succeeded}} atualizados, {{blocked}} bloqueados. Resolva os itens abaixo e tente novamente.",
   "massEdit.missingRelations": "relação ausente: {{items}}",
   "massEdit.missingTagGroups": "grupo de etiquetas ausente: {{items}}",
+  "massEdit.missingRequiredFields": "campo obrigatório vazio: {{items}}",
+  "massEdit.dataQualityBelow": "qualidade dos dados {{score}}%, mínimo {{minimum}}%",
   "massEdit.andMore": "…e mais {{count}}",
   "massEdit.groupCore": "Geral",
   "massEdit.groupAttributes": "Atributos",

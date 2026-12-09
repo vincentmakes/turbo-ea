@@ -92,6 +92,8 @@
   "massEdit.partialSummary": "已更新 {{succeeded}} 项，{{blocked}} 项被阻止。请解决下列条目后重试。",
   "massEdit.missingRelations": "缺少关系：{{items}}",
   "massEdit.missingTagGroups": "缺少标签组：{{items}}",
+  "massEdit.missingRequiredFields": "必填字段为空：{{items}}",
+  "massEdit.dataQualityBelow": "数据质量 {{score}}%，最低 {{minimum}}%",
   "massEdit.andMore": "…还有 {{count}} 项",
   "massEdit.groupCore": "常规",
   "massEdit.groupAttributes": "属性",

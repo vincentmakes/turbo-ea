@@ -74,6 +74,19 @@ Karten können einen Genehmigungszyklus durchlaufen:
 
 Wenn eine genehmigte Karte bearbeitet wird, ändert sich ihr Status automatisch auf **Ungültig**, um anzuzeigen, dass eine erneute Überprüfung erforderlich ist. Das Archivieren einer übergeordneten Karte hat dieselbe Wirkung auf alle genehmigten untergeordneten Karten, die dabei in der Hierarchie verschoben werden. Alle Personen mit einer Stakeholder-Rolle auf der Karte werden benachrichtigt — mit Ausnahme derjenigen, die die Änderung vorgenommen hat — und der Wechsel wird auf dem Tab **Verlauf** der Karte festgehalten. Eine Aktion, die mehrere Karten betrifft, etwa eine Massenbearbeitung, sendet jeder Person eine einzige Zusammenfassung statt einer Benachrichtigung pro Karte.
 
+#### Was die Genehmigung blockieren kann { #what-can-block-approval }
+
+Eine Karte kann erst genehmigt werden, wenn sie für ihren Kartentyp vollständig genug ist:
+
+- **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** müssen immer vorhanden sein.
+- Wo Ihr Administrator sie für den Kartentyp eingeschaltet hat (siehe [Genehmigungsanforderungen](../admin/metamodel.md#approval-requirements)), muss jedes **Pflichtfeld** ausgefüllt sein und der **Datenqualitätsscore** einen Mindestprozentsatz erreichen.
+
+Fehlt etwas, ist die Aktion **Genehmigen** im Menü des Genehmigungsstatus deaktiviert, und das Menü listet auf, was fehlt: eine Beziehung, eine Tag-Gruppe, ein Pflichtfeld oder wie weit der Score unter dem Minimum liegt. Jeder Eintrag führt Sie dorthin, wo er ergänzt wird — zum Feld im Bearbeitungsmodus, zum Dialog **Beziehung hinzufügen**, zum Tag-Editor oder zur Aufschlüsselung der Datenqualität. Sobald alles vorhanden ist, ist **Genehmigen** wieder verfügbar. **Ablehnen** und **Auf Entwurf zurücksetzen** werden nie blockiert.
+
+Hat der Kartentyp einen Mindestscore und liegt die Karte darunter, zeigt die [Aufschlüsselung der Datenqualität](#kartenkopf) eine zusätzliche Zeile, die angibt, was die Genehmigung erfordert und wie viele Punkte noch fehlen (zum Beispiel *Genehmigung erfordert 70% (noch 12 Punkte)*).
+
+Diese Anforderungen werden nur im Moment der Genehmigung geprüft. Eine genehmigte Karte bleibt genehmigt, wenn ihr Score später sinkt oder ihr Administrator die Anforderungen verschärft. Das Bearbeiten einer genehmigten Karte setzt sie weiterhin auf **Ungültig**, wie oben beschrieben, und sie muss die Anforderungen dann erfüllen, um erneut genehmigt zu werden.
+
 ## Detail-Tab (Hauptansicht)
 
 Der Detail-Tab ist in **Abschnitte** gegliedert, die pro Kartentyp von einem Administrator neu angeordnet und konfiguriert werden können (siehe [Karten-Layout-Editor](../admin/metamodel.md#card-layout-editor)).

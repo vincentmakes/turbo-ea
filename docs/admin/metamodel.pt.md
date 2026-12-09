@@ -98,6 +98,24 @@ O **número é sempre gerado automaticamente**; você só controla o **prefixo**
 
 Os IDs são **globalmente únicos, somente leitura e nunca reutilizados ou alterados**. A sequência numérica é mantida **por prefixo em todo o workspace**, portanto dois tipos que partilham um prefixo formam uma única série contínua e sem colisões. Assim que um cartão deste tipo tem um ID, todo o formato — prefixo, início e dígitos mín. — fica bloqueado (os campos ficam somente leitura); ainda pode desativar a geração. Salvar nunca atribui IDs aos cartões existentes; use o botão dedicado **Gerar IDs** para preencher o backlog sob demanda (com barra de progresso e confirmação).
 
+#### Requisitos de aprovação { #approval-requirements }
+
+Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** da aba **Geral** do editor do tipo de card, logo abaixo das definições do ID do cartão. Ambas estão **desativadas por omissão** e são guardadas com o botão **Guardar** do editor, como o resto do tipo.
+
+- **Os campos obrigatórios têm de estar preenchidos** — um card não pode ser aprovado enquanto algum dos seus campos obrigatórios estiver vazio. Obrigatório refere-se à definição **Obrigatório** do campo (ver [Campos](#campos)); os campos ocultos para o subtipo do card, os campos sim/não e os campos só de leitura nunca contam. Um campo obrigatório vazio já fixa a pontuação de qualidade dos dados do card em **0**, pelo que também falha qualquer pontuação mínima descrita abaixo.
+- **Qualidade dos dados mínima** — um card não pode ser aprovado enquanto a sua pontuação estiver abaixo da percentagem definida (1–100). A comparação usa a pontuação tal como os utilizadores a veem no card, arredondada à percentagem inteira: com um mínimo de 70, um card que mostra 70% passa e um que mostra 69% não.
+
+As regras aplicam-se **apenas no momento em que um card é aprovado**:
+
+- Os cards já aprovados continuam aprovados. Ativar uma regra, subir o mínimo ou uma pontuação que desça mais tarde não revoga nenhuma aprovação. Editar um card aprovado continua a mudá-lo para **Quebrado**, como antes, e ele tem então de cumprir as regras para voltar a ser aprovado.
+- **Rejeitar** e **Redefinir para rascunho** nunca são bloqueados.
+- A mesma verificação aplica-se em todo o lado onde um card pode ser aprovado: a ação **Aprovar** no card, a aprovação de vários cards com a [Edição em massa](../guide/inventory.md#mass-edit), a criação de cards em lote através da API e o [servidor MCP](mcp.md). Quando falta algo, os utilizadores veem a ação **Aprovar** desativada com uma lista do que falta, e cada entrada leva-os ao sítio onde se preenche (ver [Fluxo de aprovação](../guide/card-details.md#fluxo-de-aprovacao)).
+
+**Escolher entre as duas regras.** Use os **campos obrigatórios** para as poucas coisas que têm de ser conhecidas antes de alguém aprovar — um responsável, uma criticidade de negócio, um tipo de alojamento. Use uma **pontuação mínima** quando o que importa é que o card esteja completo no geral, sem insistir num campo em particular. Podem ser combinadas. Um mínimo só faz sentido se todos os cards do tipo o puderem atingir: um elemento que não se aplica a alguns cards não deve contar contra eles. Dê-lhe a importância *Ignorar* (ver [Pontuação de qualidade dos dados](#pontuacao-de-qualidade-dos-dados)), oculte o campo para os subtipos a que não se aplica, ou marque uma relação obrigatória como não exigida para um subtipo (ver [Subtipos](#subtipos-sub-modelos)).
+
+!!! warning "Não torne obrigatório um campo que ninguém pode preencher à mão"
+    Um campo que não é só de leitura, mas que só é definido por uma extensão instalada ou pelo módulo PPM, não pode ser preenchido a partir do card. Se um campo assim estiver marcado como **Obrigatório** enquanto **Os campos obrigatórios têm de estar preenchidos** estiver ativo, os cards cujo campo ainda esteja vazio não podem ser aprovados até que a extensão ou o PPM o preencha. Deixe esses campos opcionais.
+
 #### Pontuação de qualidade dos dados
 
 A pontuação de **qualidade dos dados** de um card mede de forma ponderada o quão completo ele está. Cada fator que contribui — cada campo e cinco fatores integrados — é gerido em um único lugar: a aba **Qualidade dos dados** do editor de tipo de card. (O editor é organizado em abas — Geral, Relações, Papéis das partes interessadas e Qualidade dos dados — as traduções estão disponíveis no ícone do cabeçalho.)

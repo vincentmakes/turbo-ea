@@ -72,6 +72,19 @@ Les fiches peuvent passer par un cycle d'approbation :
 
 Lorsqu'une fiche approuvée est modifiée, son statut passe automatiquement à **Cassé** pour indiquer qu'elle nécessite un réexamen. L'archivage d'une fiche parente produit le même effet sur les fiches enfants approuvées qu'il déplace dans la hiérarchie. Toutes les personnes ayant un rôle de partie prenante sur la fiche sont averties — sauf celle qui a fait la modification — et le changement est consigné dans l'onglet **Historique** de la fiche. Une action qui casse plusieurs fiches, comme une modification en masse, envoie à chacun un récapitulatif unique plutôt qu'une notification par fiche.
 
+#### Ce qui peut bloquer l'approbation { #what-can-block-approval }
+
+Une fiche ne peut être approuvée que lorsqu'elle est suffisamment complète pour son type de fiche :
+
+- Les **relations obligatoires** et les **groupes de tags obligatoires** doivent toujours être en place.
+- Lorsque votre administrateur les a activés pour le type de fiche (voir [Exigences d'approbation](../admin/metamodel.md#approval-requirements)), chaque **champ obligatoire** doit être rempli et le **score de qualité des données** doit atteindre un pourcentage minimal.
+
+Lorsqu'il manque quelque chose, l'action **Approuver** du menu du statut d'approbation est désactivée et le menu liste ce qui manque : une relation, un groupe de tags, un champ obligatoire, ou l'écart entre le score et le minimum. Chaque entrée vous mène à l'endroit où le compléter — le champ en mode édition, la boîte de dialogue **Ajouter une relation**, l'éditeur de tags ou le détail de la qualité des données. Une fois tout en place, **Approuver** est de nouveau disponible. **Rejeter** et **Remettre en brouillon** ne sont jamais bloqués.
+
+Lorsque le type de fiche a un score minimal et que la fiche est en dessous, le [détail de la qualité des données](#en-tete-de-la-fiche) affiche une ligne supplémentaire indiquant ce qu'exige l'approbation et combien de points manquent encore (par exemple *L'approbation exige 70 % (encore 12 points)*).
+
+Ces exigences ne sont vérifiées qu'au moment de l'approbation. Une fiche approuvée le reste si son score baisse ensuite ou si son administrateur durcit les exigences. Modifier une fiche approuvée la fait toujours passer à **Cassé**, comme décrit ci-dessus, et elle doit alors respecter les exigences pour être de nouveau approuvée.
+
 ## Onglet Détail (Principal)
 
 L'onglet détail est organisé en **sections** qui peuvent être réorganisées et configurées par un administrateur par type de fiche (voir [Éditeur de mise en page des fiches](../admin/metamodel.md#card-layout-editor)).
