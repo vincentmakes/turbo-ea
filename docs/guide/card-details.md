@@ -184,6 +184,17 @@ The **Resources** tab consolidates all supporting materials for a card:
 - **Document Links** — URL-based document references. When adding a link, select a **link type** from: Documentation, Security, Compliance, Architecture, Operations, Support, or Other. The link type appears as a chip next to each link, and the icon changes based on the selected type. Use the pencil icon next to a link to change its name, URL or link type; the URL must start with `http://`, `https://` or `mailto:`, and every change is recorded in the card's History tab.
 - **Diagrams** — Link existing [diagrams](diagrams.md) to this card. Linked diagrams appear as thumbnail previews that you can click to open in the diagram editor. Use the **Link Diagram** button to search for and attach an existing diagram, or click the unlink icon to remove the association.
 
+#### Previewing files {: #file-preview }
+
+Click a file's name, or the eye icon next to it, to look at the file without downloading it. The preview opens in a dialog with a **Download** button:
+
+- **Pictures** — PNG, JPEG, GIF, WebP and SVG.
+- **PDF** — every page in one scrolling view, with zoom in, zoom out and **Fit to width**. Password-protected PDFs cannot be previewed.
+- **Text** — TXT, Markdown, JSON and XML, shown as written (Markdown is not rendered; JSON is re-indented). Only the first megabyte of a long file is shown.
+- **Spreadsheets** — CSV, XLSX, XLS and ODS as a read-only grid, one tab per sheet, limited to the first 1,000 rows and 100 columns of each sheet.
+
+Every other format — Word, PowerPoint, OpenDocument text, archives, e-mail messages — has no eye icon, and clicking its name downloads it. A preview needs the same permission as a download, and the file never leaves Turbo EA: it is drawn in your browser.
+
 ### EOL Section
 
 Shown on Applications and IT Components by default, and on any other card type whose administrator [turned it on](../admin/eol.md#end-of-life-on-other-card-types). If the card is linked to an [endoflife.date](https://endoflife.date/) product (via [EOL Administration](../admin/eol.md)):

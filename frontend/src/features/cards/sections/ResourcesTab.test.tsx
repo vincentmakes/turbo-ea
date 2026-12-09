@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
@@ -9,9 +9,22 @@ vi.mock("react-router", async () => {
   const actual = await vi.importActual("react-router");
   return { ...actual, useNavigate: () => navigateMock };
 });
+// The dialog has its own tests; here it only says which file it was given.
+vi.mock("@/components/filePreview/FilePreviewDialog", () => ({
+  default: ({ file, onClose }: { file: unknown; onClose: () => void }) =>
+    file ? (
+      <div data-testid="file-preview">
+        <span data-testid="file-preview-file">{JSON.stringify(file)}</span>
+        <button type="button" onClick={onClose}>
+          close preview
+        </button>
+      </div>
+    ) : null,
+}));
 vi.mock("@/api/client", () => ({
   api: {
     get: vi.fn(),
+    getRaw: vi.fn(),
     post: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn(),
@@ -94,6 +107,107 @@ beforeEach(() => {
     if (url === `/cards/${CARD_ID}/documents`) return Promise.resolve(mockDocs);
     if (url === `/diagrams?card_id=${CARD_ID}`) return Promise.resolve(mockDiagrams);
     return Promise.reject(new Error(`no mock for ${url}`));
+  });
+});
+
+describe("ResourcesTab — file preview", () => {
+  const DECK = {
+    id: "file-2",
+    card_id: CARD_ID,
+    name: "roadmap.pptx",
+    mime_type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    size: 4096,
+    category: null,
+    created_by: "user-1",
+    creator_name: "Admin",
+    created_at: "2025-10-02T08:00:00Z",
+  };
+  const row = (name: string) => screen.getByText(name).closest("li") as HTMLElement;
+  const shown = () => JSON.parse(screen.getByTestId("file-preview-file").textContent ?? "null");
+  const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  let saved: string[];
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === `/cards/${CARD_ID}/file-attachments`) return Promise.resolve([...mockFiles, DECK]);
+      if (url === `/cards/${CARD_ID}/documents`) return Promise.resolve(mockDocs);
+      if (url === `/diagrams?card_id=${CARD_ID}`) return Promise.resolve(mockDiagrams);
+      return Promise.reject(new Error(`no mock for ${url}`));
+    });
+    vi.mocked(api.getRaw).mockResolvedValue({ blob: async () => new Blob(["x"]) } as never);
+    saved = [];
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:1"), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.assign(URL, { createObjectURL: original.create, revokeObjectURL: original.revoke });
+  });
+
+  it("offers a preview only for a file the app can show", async () => {
+    renderTab({ canManageDocuments: false });
+    await screen.findByText("roadmap.pptx");
+    expect(
+      within(row("architecture.pdf")).getByRole("button", { name: "Preview" }),
+    ).toBeInTheDocument();
+    expect(within(row("roadmap.pptx")).queryByRole("button", { name: "Preview" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Download" })).toHaveLength(2);
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+  });
+
+  it("opens the preview from the eye button, on the file's download route", async () => {
+    renderTab();
+    await screen.findByText("roadmap.pptx");
+    fireEvent.click(within(row("architecture.pdf")).getByRole("button", { name: "Preview" }));
+    expect(shown()).toEqual({
+      name: "architecture.pdf",
+      mimeType: "application/pdf",
+      size: 204800,
+      downloadPath: "/file-attachments/file-1/download",
+    });
+    // Opening the preview is not a download.
+    expect(api.getRaw).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "close preview" }));
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+  });
+
+  it("opens the preview from the file's name", async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: "architecture.pdf" }));
+    expect(shown().downloadPath).toBe("/file-attachments/file-1/download");
+    expect(api.getRaw).not.toHaveBeenCalled();
+  });
+
+  it("downloads from the name of a file it cannot show", async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: "roadmap.pptx" }));
+    await waitFor(() => expect(saved).toEqual(["roadmap.pptx"]));
+    expect(api.getRaw).toHaveBeenCalledWith("/file-attachments/file-2/download");
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+  });
+
+  it("downloads a previewable file from its download button", async () => {
+    renderTab();
+    await screen.findByText("roadmap.pptx");
+    fireEvent.click(within(row("architecture.pdf")).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(saved).toEqual(["architecture.pdf"]));
+    expect(api.getRaw).toHaveBeenCalledWith("/file-attachments/file-1/download");
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+  });
+
+  it("stays quiet when a download fails", async () => {
+    vi.mocked(api.getRaw).mockRejectedValue(new Error("gone"));
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: "roadmap.pptx" }));
+    await waitFor(() => expect(api.getRaw).toHaveBeenCalledTimes(1));
+    expect(saved).toEqual([]);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

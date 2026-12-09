@@ -6,6 +6,18 @@ vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), getRaw: vi.fn(), upload: vi.fn(), delete: vi.fn() },
   isAbortError: () => false,
 }));
+// The dialog has its own tests; here it only says which file it was given.
+vi.mock("@/components/filePreview/FilePreviewDialog", () => ({
+  default: ({ file, onClose }: { file: unknown; onClose: () => void }) =>
+    file ? (
+      <div data-testid="file-preview">
+        <span data-testid="file-preview-file">{JSON.stringify(file)}</span>
+        <button type="button" onClick={onClose}>
+          close preview
+        </button>
+      </div>
+    ) : null,
+}));
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
 vi.mock("@/hooks/useFileUploadsEnabled", () =>
   import("@/test/hooks").then((m) => m.useFileUploadsEnabledModule()),
@@ -68,6 +80,98 @@ describe("helpers", () => {
     expect(uploadRefusal({ name: "evil.exe", size: MAX_ATTACHMENT_BYTES + 1 })).toBe("type");
     expect(uploadRefusal({ name: "a.pdf", size: MAX_ATTACHMENT_BYTES + 1 })).toBe("size");
     expect(uploadRefusal({ name: "a.pdf", size: MAX_ATTACHMENT_BYTES })).toBeNull();
+  });
+});
+
+const PPTX: DecisionFile = {
+  id: "f3",
+  name: "deck.pptx",
+  mime_type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  size: 4096,
+  created_at: "2026-06-03T10:00:00Z",
+  created_by: null,
+};
+
+describe("DecisionFilesSection — preview", () => {
+  const row = (name: string) => screen.getByText(name).closest("li") as HTMLElement;
+  const shown = () => JSON.parse(screen.getByTestId("file-preview-file").textContent ?? "null");
+
+  beforeEach(() => {
+    served = [PDF, PNG, PPTX];
+  });
+
+  it("offers a preview only for a file the app can show", async () => {
+    render(<DecisionFilesSection adrId="a1" editable={false} />);
+    await screen.findByText("deck.pptx");
+    expect(within(row("board-minutes.pdf")).getByRole("button", { name: "Preview" })).toBeInTheDocument();
+    expect(within(row("diagram.png")).getByRole("button", { name: "Preview" })).toBeInTheDocument();
+    expect(within(row("deck.pptx")).queryByRole("button", { name: "Preview" })).toBeNull();
+    // Every file can still be downloaded.
+    expect(screen.getAllByRole("button", { name: "Download" })).toHaveLength(3);
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+  });
+
+  it("opens the preview from the eye button, on the file's own download route", async () => {
+    render(<DecisionFilesSection adrId="a1" editable={false} />);
+    await screen.findByText("deck.pptx");
+    await userEvent.click(within(row("diagram.png")).getByRole("button", { name: "Preview" }));
+    expect(shown()).toEqual({
+      name: "diagram.png",
+      mimeType: "image/png",
+      size: 10,
+      downloadPath: "/adr/a1/files/f2/download",
+    });
+    // Opening the preview is not a download.
+    expect(api.getRaw).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "close preview" }));
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+  });
+
+  it("opens the preview from the file's name", async () => {
+    render(<DecisionFilesSection adrId="a1" editable={false} />);
+    await userEvent.click(await screen.findByRole("button", { name: "board-minutes.pdf" }));
+    expect(shown()).toEqual({
+      name: "board-minutes.pdf",
+      mimeType: "application/pdf",
+      size: 2048,
+      downloadPath: "/adr/a1/files/f1/download",
+    });
+    expect(api.getRaw).not.toHaveBeenCalled();
+  });
+
+  it("downloads from the name of a file it cannot show", async () => {
+    const blob = new Blob(["x"]);
+    vi.mocked(api.getRaw).mockResolvedValue({ blob: async () => blob } as never);
+    const createUrl = vi.fn(() => "blob:2");
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() });
+    const saved: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+
+    render(<DecisionFilesSection adrId="a1" editable={false} />);
+    await userEvent.click(await screen.findByRole("button", { name: "deck.pptx" }));
+    await waitFor(() => expect(saved).toEqual(["deck.pptx"]));
+    expect(api.getRaw).toHaveBeenCalledWith("/adr/a1/files/f3/download");
+    expect(createUrl).toHaveBeenCalledWith(blob);
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+    click.mockRestore();
+  });
+
+  it("reports a failed download started from a name", async () => {
+    vi.mocked(api.getRaw).mockImplementation(rejecting(new Error("x")));
+    render(<DecisionFilesSection adrId="a1" editable={false} />);
+    await userEvent.click(await screen.findByRole("button", { name: "deck.pptx" }));
+    expect(await screen.findByText("Failed to download the file")).toBeInTheDocument();
+  });
+
+  it("previews in a locked, non-live list too", async () => {
+    render(<DecisionFilesSection adrId="a1" files={[PNG]} editable={false} locked live={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(shown().downloadPath).toBe("/adr/a1/files/f2/download");
   });
 });
 

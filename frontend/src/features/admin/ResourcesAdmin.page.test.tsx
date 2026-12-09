@@ -18,6 +18,18 @@ import type { ColDef } from "ag-grid-community";
 import type { RepositoryResource, ResourceStats, ResourceType } from "@/types";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
+// The dialog has its own tests; here it only says which file it was given.
+vi.mock("@/components/filePreview/FilePreviewDialog", () => ({
+  default: ({ file, onClose }: { file: unknown; onClose: () => void }) =>
+    file ? (
+      <div data-testid="file-preview">
+        <span data-testid="file-preview-file">{JSON.stringify(file)}</span>
+        <button type="button" onClick={onClose}>
+          close preview
+        </button>
+      </div>
+    ) : null,
+}));
 vi.mock("ag-grid-react", () => import("@/test/agGridStub").then((m) => m.agGridReactModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
@@ -151,6 +163,13 @@ const FILE_ROW: RepositoryResource = {
   created_by: "u1",
   creator_name: "Dana Lee",
   created_at: "2026-04-01T10:00:00Z",
+};
+
+const DOCX_ROW: RepositoryResource = {
+  ...FILE_ROW,
+  id: "f2",
+  name: "Minutes.docx",
+  mime_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
 const LINK_ROW: RepositoryResource = {
@@ -543,7 +562,8 @@ describe("ResourcesAdmin — columns", () => {
       "created_at",
       "actions",
     ]);
-    expect(colDef("actions")).toMatchObject({ sortable: false, suppressMovable: true });
+    // Wide enough for preview, download and delete side by side.
+    expect(colDef("actions")).toMatchObject({ sortable: false, suppressMovable: true, width: 140 });
     expect(colDef("created_at").sort).toBe("desc");
     expect(gridStub.lastProps().defaultColDef).toMatchObject({ sortable: true, filter: false });
   });
@@ -567,7 +587,7 @@ describe("ResourcesAdmin — columns", () => {
     const objectUrl = installObjectUrl();
     restores.push(objectUrl);
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    mockApi.on("getRaw", "/file-attachments/f1/download", { blob: async () => new Blob(["pdf"]) });
+    mockApi.on("getRaw", "/file-attachments/f2/download", { blob: async () => new Blob(["doc"]) });
     const { user } = await renderPage();
 
     const kind = renderCell("kind", FILE_ROW);
@@ -578,12 +598,14 @@ describe("ResourcesAdmin — columns", () => {
     expect(link.getByRole("link", { name: "Runbook" })).toHaveAttribute("href", LINK_ROW.url);
     link.unmount();
 
-    const file = renderCell("name", FILE_ROW);
-    await user.click(file.getByRole("button", { name: "Architecture.pdf" }));
+    // A file the app cannot show: its name downloads it.
+    const file = renderCell("name", DOCX_ROW);
+    await user.click(file.getByRole("button", { name: "Minutes.docx" }));
     await waitFor(() => expect(objectUrl.created).toHaveLength(1));
-    expect(mockApi.callsOf("getRaw", "/file-attachments/f1/download")).toHaveLength(1);
+    expect(mockApi.callsOf("getRaw", "/file-attachments/f2/download")).toHaveLength(1);
     expect(anchorClick).toHaveBeenCalled();
     expect(objectUrl.revoked).toEqual(["blob:test/1"]);
+    expect(screen.queryByTestId("file-preview")).toBeNull();
     file.unmount();
 
     const card = renderCell("card_name", LINK_ROW);
@@ -593,6 +615,60 @@ describe("ResourcesAdmin — columns", () => {
 
     const active = renderCell("card_name", FILE_ROW);
     expect(active.queryByText(t("resources.archived"))).toBeNull();
+  });
+
+  it("opens the preview from the name of a file the app can show", async () => {
+    const { user } = await renderPage();
+    const file = renderCell("name", FILE_ROW);
+    await user.click(file.getByRole("button", { name: "Architecture.pdf" }));
+    expect(JSON.parse((await screen.findByTestId("file-preview-file")).textContent ?? "null")).toEqual({
+      name: "Architecture.pdf",
+      mimeType: "application/pdf",
+      size: 2048,
+      downloadPath: "/file-attachments/f1/download",
+    });
+    // Opening the preview is not a download.
+    expect(mockApi.callsOf("getRaw")).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "close preview" }));
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+    file.unmount();
+  });
+
+  it("offers a preview in the actions column only for a file the app can show", async () => {
+    const { user } = await renderPage();
+    const preview = i18n.t("common:filePreview.preview") as string;
+
+    const docx = renderCell("actions", DOCX_ROW);
+    expect(docx.queryByRole("button", { name: preview })).toBeNull();
+    expect(docx.getByRole("button", { name: t("resources.actions.download") })).toBeInTheDocument();
+    docx.unmount();
+
+    // A link has no bytes to show, whatever type it claims.
+    const link = renderCell("actions", { ...LINK_ROW, mime_type: "application/pdf" });
+    expect(link.queryByRole("button", { name: preview })).toBeNull();
+    link.unmount();
+
+    const pdf = renderCell("actions", FILE_ROW);
+    await user.click(pdf.getByRole("button", { name: preview }));
+    expect(
+      JSON.parse((await screen.findByTestId("file-preview-file")).textContent ?? "null"),
+    ).toMatchObject({ name: "Architecture.pdf", downloadPath: "/file-attachments/f1/download" });
+    expect(mockApi.callsOf("getRaw")).toHaveLength(0);
+    pdf.unmount();
+  });
+
+  it("stays quiet when a download fails", async () => {
+    const objectUrl = installObjectUrl();
+    restores.push(objectUrl);
+    mockApi.fail("getRaw", "/file-attachments/f2/download", 404, "gone");
+    const { user } = await renderPage();
+    const file = renderCell("name", DOCX_ROW);
+    await user.click(file.getByRole("button", { name: "Minutes.docx" }));
+    await waitFor(() => expect(mockApi.callsOf("getRaw")).toHaveLength(1));
+    expect(objectUrl.created).toHaveLength(0);
+    expect(screen.queryByTestId("file-preview")).toBeNull();
+    file.unmount();
   });
 
   it("offers download, open and delete in the actions column for an admin", async () => {
