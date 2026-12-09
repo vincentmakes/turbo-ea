@@ -3248,7 +3248,7 @@
   "metamodel.typeDrawer.approval.requiresFields": "يجب تعبئة الحقول المطلوبة",
   "metamodel.typeDrawer.approval.minQuality": "الحد الأدنى لجودة البيانات",
   "metamodel.typeDrawer.approval.minQualityValue": "الحد الأدنى للدرجة",
-  "metamodel.typeDrawer.approval.minQualityHelp": "عدد صحيح من 1 إلى 100",
+  "metamodel.typeDrawer.approval.minQualityHelp": "عدد صحيح من 1 إلى 100. الحقل المطلوب الفارغ يجعل الدرجة 0، لذا فهو يمنع الموافقة أيضًا.",
   "metamodel.typeDrawer.approval.minQualityInvalid": "أدخل عددًا صحيحًا من 1 إلى 100",
   "metamodel.typeDrawer.cardId.label": "توليد معرّف البطاقة",
   "metamodel.typeDrawer.cardId.help": "امنح بطاقات هذا النوع معرّفًا ثابتًا وقابلًا للقراءة. يُولَّد الرقم دائمًا تلقائيًا.",

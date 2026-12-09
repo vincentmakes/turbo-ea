@@ -2988,7 +2988,7 @@
   "metamodel.typeDrawer.approval.requiresFields": "Required fields must be filled",
   "metamodel.typeDrawer.approval.minQuality": "Minimum data quality",
   "metamodel.typeDrawer.approval.minQualityValue": "Minimum score",
-  "metamodel.typeDrawer.approval.minQualityHelp": "A whole number from 1 to 100",
+  "metamodel.typeDrawer.approval.minQualityHelp": "A whole number from 1 to 100. An empty required field sets the score to 0, so it also blocks approval.",
   "metamodel.typeDrawer.approval.minQualityInvalid": "Enter a whole number from 1 to 100",
   "metamodel.typeDrawer.cardId.label": "Card ID generation",
   "metamodel.typeDrawer.cardId.help": "Give cards of this type a stable, human-readable ID. The number is always auto-generated.",

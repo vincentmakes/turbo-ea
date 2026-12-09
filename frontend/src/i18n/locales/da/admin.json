@@ -2988,7 +2988,7 @@
   "metamodel.typeDrawer.approval.requiresFields": "Påkrævede felter skal være udfyldt",
   "metamodel.typeDrawer.approval.minQuality": "Mindste datakvalitet",
   "metamodel.typeDrawer.approval.minQualityValue": "Minimumsscore",
-  "metamodel.typeDrawer.approval.minQualityHelp": "Et heltal fra 1 til 100",
+  "metamodel.typeDrawer.approval.minQualityHelp": "Et heltal fra 1 til 100. Et tomt påkrævet felt sætter scoren til 0, så det blokerer også godkendelsen.",
   "metamodel.typeDrawer.approval.minQualityInvalid": "Indtast et heltal fra 1 til 100",
   "metamodel.typeDrawer.cardId.label": "Generering af kort-ID",
   "metamodel.typeDrawer.cardId.help": "Giv kort af denne type et stabilt, læsbart ID. Nummeret genereres altid automatisk.",

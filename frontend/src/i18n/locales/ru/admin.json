@@ -3118,7 +3118,7 @@
   "metamodel.typeDrawer.approval.requiresFields": "Обязательные поля должны быть заполнены",
   "metamodel.typeDrawer.approval.minQuality": "Минимальное качество данных",
   "metamodel.typeDrawer.approval.minQualityValue": "Минимальная оценка",
-  "metamodel.typeDrawer.approval.minQualityHelp": "Целое число от 1 до 100",
+  "metamodel.typeDrawer.approval.minQualityHelp": "Целое число от 1 до 100. Незаполненное обязательное поле обнуляет оценку, поэтому тоже блокирует утверждение.",
   "metamodel.typeDrawer.approval.minQualityInvalid": "Введите целое число от 1 до 100",
   "metamodel.typeDrawer.cardId.label": "Генерация ID карточки",
   "metamodel.typeDrawer.cardId.help": "Присвоить карточкам этого типа стабильный, читаемый ID. Номер всегда генерируется автоматически.",

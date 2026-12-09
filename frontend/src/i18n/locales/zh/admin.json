@@ -2988,7 +2988,7 @@
   "metamodel.typeDrawer.approval.requiresFields": "必须填写必填字段",
   "metamodel.typeDrawer.approval.minQuality": "最低数据质量",
   "metamodel.typeDrawer.approval.minQualityValue": "最低评分",
-  "metamodel.typeDrawer.approval.minQualityHelp": "1 到 100 之间的整数",
+  "metamodel.typeDrawer.approval.minQualityHelp": "1 到 100 之间的整数。必填字段为空时评分为 0，因此也会阻止审批。",
   "metamodel.typeDrawer.approval.minQualityInvalid": "请输入 1 到 100 之间的整数",
   "metamodel.typeDrawer.cardId.label": "卡片 ID 生成",
   "metamodel.typeDrawer.cardId.help": "为此类型的卡片提供稳定、易读的 ID。编号始终自动生成。",

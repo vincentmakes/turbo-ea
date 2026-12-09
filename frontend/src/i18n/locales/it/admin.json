@@ -2988,7 +2988,7 @@
   "metamodel.typeDrawer.approval.requiresFields": "I campi obbligatori devono essere compilati",
   "metamodel.typeDrawer.approval.minQuality": "Qualità dei dati minima",
   "metamodel.typeDrawer.approval.minQualityValue": "Punteggio minimo",
-  "metamodel.typeDrawer.approval.minQualityHelp": "Un numero intero da 1 a 100",
+  "metamodel.typeDrawer.approval.minQualityHelp": "Un numero intero da 1 a 100. Un campo obbligatorio vuoto porta il punteggio a 0, quindi blocca anche l’approvazione.",
   "metamodel.typeDrawer.approval.minQualityInvalid": "Inserisci un numero intero da 1 a 100",
   "metamodel.typeDrawer.cardId.label": "Generazione ID scheda",
   "metamodel.typeDrawer.cardId.help": "Assegna alle schede di questo tipo un ID stabile e leggibile. Il numero è sempre generato automaticamente.",

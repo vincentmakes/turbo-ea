@@ -1076,7 +1076,7 @@ export default function TypeDetailDrawer({
                     input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
                     htmlInput: { min: 1, max: 100, step: 1 },
                   }}
-                  sx={{ width: 220, ml: 6 }}
+                  sx={{ width: 320, ml: 6 }}
                 />
               )}
             </Box>

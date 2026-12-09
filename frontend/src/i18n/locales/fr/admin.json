@@ -2988,7 +2988,7 @@
   "metamodel.typeDrawer.approval.requiresFields": "Les champs obligatoires doivent être remplis",
   "metamodel.typeDrawer.approval.minQuality": "Qualité des données minimale",
   "metamodel.typeDrawer.approval.minQualityValue": "Score minimal",
-  "metamodel.typeDrawer.approval.minQualityHelp": "Un nombre entier de 1 à 100",
+  "metamodel.typeDrawer.approval.minQualityHelp": "Un nombre entier de 1 à 100. Un champ obligatoire vide ramène le score à 0 et bloque donc aussi l’approbation.",
   "metamodel.typeDrawer.approval.minQualityInvalid": "Saisissez un nombre entier de 1 à 100",
   "metamodel.typeDrawer.cardId.label": "Génération d'ID de fiche",
   "metamodel.typeDrawer.cardId.help": "Attribuer aux fiches de ce type un ID stable et lisible. Le numéro est toujours généré automatiquement.",
