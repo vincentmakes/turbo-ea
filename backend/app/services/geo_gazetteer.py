@@ -240,9 +240,10 @@ class Gazetteer:
             return _city_place(city) if city is not None else _country_place(whole)
         readings = self.readings(parts[-1]) if len(parts) > 1 else []
         cities = parts[:-1] if readings else parts
+        within: list[str | None] = [*readings] if readings else [None]
         for part in cities:
             name = first_city(part)
-            for iso2 in readings or [None]:
+            for iso2 in within:
                 city = self.city(name, iso2)
                 if city is not None:
                     return _city_place(city)
