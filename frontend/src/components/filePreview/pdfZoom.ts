@@ -24,3 +24,28 @@ export function fitWidthScale(containerWidth: number, pageWidth: number): number
 export function openingScale(containerWidth: number, pageWidth: number): number {
   return Math.min(fitWidthScale(containerWidth, pageWidth), MAX_OPENING_SCALE);
 }
+
+/** Canvas pixels per CSS pixel are capped: a 3x phone gains nothing a reader can see. */
+export const MAX_PIXEL_RATIO = 2;
+/** The most pixels one page's canvas may hold (iOS Safari refuses a canvas past about 16.7 million). */
+export const MAX_CANVAS_PIXELS = 16_000_000;
+/** The longest side a canvas may have (Chrome's limit is 16,384). */
+export const MAX_CANVAS_SIDE = 16_000;
+
+/**
+ * Canvas pixels per CSS pixel for a page drawn `cssWidth` by `cssHeight`.
+ *
+ * The device's own ratio, lowered until the canvas fits the browser's limits:
+ * an A1 drawing at 400% on a 2x screen would otherwise ask for 257 million
+ * pixels and come out blank. The canvas is stretched to its CSS size, so a
+ * lower ratio only softens the page.
+ */
+export function backingRatio(cssWidth: number, cssHeight: number, devicePixelRatio: number): number {
+  const device = Math.min(devicePixelRatio > 0 ? devicePixelRatio : 1, MAX_PIXEL_RATIO);
+  if (cssWidth <= 0 || cssHeight <= 0) return device;
+  return Math.min(
+    device,
+    Math.sqrt(MAX_CANVAS_PIXELS / (cssWidth * cssHeight)),
+    MAX_CANVAS_SIDE / Math.max(cssWidth, cssHeight),
+  );
+}

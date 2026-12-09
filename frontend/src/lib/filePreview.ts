@@ -76,14 +76,48 @@ export function decodeText(buffer: ArrayBuffer, maxBytes = MAX_TEXT_PREVIEW_BYTE
   return { text: new TextDecoder(encoding).decode(bytes), truncated };
 }
 
+const JSON_WHITESPACE = new Set([" ", "\t", "\n", "\r"]);
+
 /**
  * JSON re-indented for reading; anything that does not parse (or was cut
  * short) comes back unchanged.
+ *
+ * Only the whitespace between tokens changes. The text is not rebuilt from the
+ * parsed value: that would round an integer past 2^53, turn `1.0` into `1` and
+ * drop a repeated key, and a preview must show what the file says.
  */
 export function prettyJson(text: string): string {
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    JSON.parse(text);
   } catch {
     return text;
   }
+  let out = "";
+  let depth = 0;
+  const newline = () => `\n${"  ".repeat(depth)}`;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      const from = i;
+      for (i++; text[i] !== '"'; i++) if (text[i] === "\\") i++;
+      out += text.slice(from, i + 1);
+    } else if (ch === "{" || ch === "[") {
+      let next = i + 1;
+      while (JSON_WHITESPACE.has(text[next])) next++;
+      if (text[next] === "}" || text[next] === "]") {
+        // An empty object or array stays on one line.
+        out += ch + text[next];
+        i = next;
+      } else {
+        depth++;
+        out += ch + newline();
+      }
+    } else if (ch === "}" || ch === "]") {
+      depth--;
+      out += newline() + ch;
+    } else if (ch === ",") out += ch + newline();
+    else if (ch === ":") out += ": ";
+    else if (!JSON_WHITESPACE.has(ch)) out += ch;
+  }
+  return out;
 }

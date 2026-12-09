@@ -28,7 +28,6 @@ import {
 
 interface Props {
   blob: Blob;
-  mimeType: string;
 }
 
 function SheetTable({ sheet }: { sheet: PreviewSheet }) {
@@ -92,7 +91,7 @@ function SheetTable({ sheet }: { sheet: PreviewSheet }) {
   );
 }
 
-export default function SheetPreview({ blob, mimeType }: Props) {
+export default function SheetPreview({ blob }: Props) {
   const { t, i18n } = useTranslation("common");
   const [sheets, setSheets] = useState<PreviewSheet[] | "failed" | null>(null);
   const [active, setActive] = useState(0);
@@ -100,7 +99,7 @@ export default function SheetPreview({ blob, mimeType }: Props) {
   useAbortableEffect(
     async ({ isCurrent }) => {
       try {
-        const read = readSheets(await blob.arrayBuffer(), mimeType);
+        const read = readSheets(await blob.arrayBuffer());
         if (!isCurrent()) return;
         setSheets(read);
         setActive(0);
@@ -108,7 +107,7 @@ export default function SheetPreview({ blob, mimeType }: Props) {
         if (isCurrent()) setSheets("failed");
       }
     },
-    [blob, mimeType],
+    [blob],
   );
 
   if (sheets === "failed") return <PreviewUnavailable />;

@@ -269,6 +269,43 @@ describe("PdfPreview — zoom", () => {
     expect(screen.getByRole("button", { name: "Fit to width" })).toBeDisabled();
   });
 
+  it("keeps the reader's place when the scale changes", async () => {
+    const user = userEvent.setup();
+    layOut(632);
+    vi.mocked(openPdf).mockResolvedValue(fakeDoc(40));
+    render(<PdfPreview blob={blob} />);
+    await screen.findByText("40 pages");
+    await waitFor(() => expect(zoom()).toBe("100%"));
+    const scrollBox = pages()[0].parentElement as HTMLElement;
+    scrollBox.scrollTop = 8000;
+    scrollBox.scrollLeft = 40;
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(zoom()).toBe("125%");
+    expect(scrollBox.scrollTop).toBe(10000);
+    expect(scrollBox.scrollLeft).toBe(50);
+
+    await user.click(screen.getByRole("button", { name: "Zoom out" }));
+    await user.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(zoom()).toBe("80%");
+    expect(scrollBox.scrollTop).toBe(6400);
+    expect(scrollBox.scrollLeft).toBe(32);
+  });
+
+  it("leaves the scroll position alone when nothing about the scale changed", async () => {
+    layOut(632);
+    const doc = fakeDoc(3);
+    vi.mocked(openPdf).mockResolvedValue(doc);
+    const { rerender } = render(<PdfPreview blob={blob} />);
+    await screen.findByText("3 pages");
+    await waitFor(() => expect(zoom()).toBe("100%"));
+    const scrollBox = pages()[0].parentElement as HTMLElement;
+    const setTop = vi.fn();
+    Object.defineProperty(scrollBox, "scrollTop", { get: () => 500, set: setTop, configurable: true });
+    rerender(<PdfPreview blob={blob} />);
+    expect(setTop).not.toHaveBeenCalled();
+  });
+
   it("follows the container when it is resized, while fitted", async () => {
     const user = userEvent.setup();
     let resized: (() => void) | null = null;
@@ -339,7 +376,11 @@ describe("PdfPreview — drawing only what is near", () => {
     await screen.findByText("3 pages");
     // Every page is watched, a screen ahead; none is drawn yet.
     expect(observers.map((o) => o.el)).toEqual(pages());
-    expect(observers[0].options).toEqual({ rootMargin: "800px 0px" });
+    // The margin is measured from the box the pages scroll in, not the window.
+    const scrollBox = pages()[0].parentElement;
+    for (const observer of observers) {
+      expect(observer.options).toEqual({ root: scrollBox, rootMargin: "800px 0px" });
+    }
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(doc.renders).toHaveLength(0);
     // A page keeps its place while it is not drawn.

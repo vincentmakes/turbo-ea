@@ -16,11 +16,15 @@
  *
  * Pages are drawn to a canvas only: no text layer, no annotation layer, and
  * the scripting sandbox is never loaded, so nothing in a PDF runs or links out.
+ *
+ * Both imports are pdf.js' `legacy` build. Its default build calls functions
+ * only the newest browsers have (`Map.prototype.getOrInsertComputed`,
+ * `Math.sumPrecise`, `Promise.try`) and carries no polyfill for them, so a
+ * browser a year old would draw no page while the rest of the app works.
  */
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?worker&url";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&url";
 
-/** Canvas pixels per CSS pixel are capped: a 3x phone at 300% zoom is too much canvas. */
-const MAX_PIXEL_RATIO = 2;
+import { backingRatio } from "./pdfZoom";
 
 export interface PdfRender {
   /** Settles when the page is drawn, or when the render was cancelled. */
@@ -51,7 +55,7 @@ export function pdfAssetBase(version: string): string {
 
 /** Open a PDF from its bytes. Rejects when it cannot be read (damaged, password-protected). */
 export async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
-  const pdfjs = await import("pdfjs-dist");
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
   const base = pdfAssetBase(pdfjs.version);
   const task = pdfjs.getDocument({
@@ -73,7 +77,11 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
         width: base1.width,
         height: base1.height,
         render: (canvas, scale) => {
-          const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+          const ratio = backingRatio(
+            base1.width * scale,
+            base1.height * scale,
+            window.devicePixelRatio,
+          );
           const viewport = page.getViewport({ scale: scale * ratio });
           canvas.width = Math.floor(viewport.width);
           canvas.height = Math.floor(viewport.height);

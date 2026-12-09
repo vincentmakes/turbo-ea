@@ -2,16 +2,21 @@
  * Reads the start of a spreadsheet (CSV, XLSX, XLS, ODS) for the preview.
  *
  * Cells come back as the text the spreadsheet shows (a date as its formatted
- * date, not a serial number). Only the first rows and columns are read: a
- * preview is for recognising a file, and a 20 MB workbook parsed whole on the
- * main thread freezes the tab.
+ * date, not a serial number). Only the first rows and columns are kept: a
+ * preview is for recognising a file. A CSV is read no further than the cap;
+ * a workbook is still unpacked whole by SheetJS before the cap applies, so a
+ * very large one takes a few seconds to open.
  */
 import * as XLSX from "xlsx";
 
 import { decodeText } from "@/lib/filePreview";
 
+import { parseDelimited } from "./delimitedText";
+
 export const MAX_SHEET_ROWS = 1000;
 export const MAX_SHEET_COLUMNS = 100;
+/** A CSV is decoded this far; 1,000 rows that need more are cut as "more rows". */
+export const MAX_DELIMITED_BYTES = 8 * 1024 * 1024;
 
 export interface PreviewSheet {
   name: string;
@@ -24,19 +29,40 @@ export interface PreviewSheet {
   moreColumns: boolean;
 }
 
-function readWorkbook(buffer: ArrayBuffer, mimeType: string): XLSX.WorkBook {
-  // One row past the cap, so "there is more" needs no second read.
-  const sheetRows = MAX_SHEET_ROWS + 1;
-  if (mimeType === "text/csv") {
-    // SheetJS reads CSV bytes as Latin-1 unless told otherwise; decode first.
-    // `raw` keeps every field as typed ("007" stays "007").
-    return XLSX.read(decodeText(buffer, buffer.byteLength).text, {
-      type: "string",
-      raw: true,
-      sheetRows,
-    });
-  }
-  return XLSX.read(buffer, { type: "array", sheetRows });
+/** Leading bytes of the two workbook containers: zip (XLSX, ODS) and OLE2 (XLS). */
+const ZIP_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
+const OLE2_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+function startsWith(bytes: Uint8Array, signature: number[]): boolean {
+  return bytes.length >= signature.length && signature.every((byte, i) => bytes[i] === byte);
+}
+
+/**
+ * Whether the bytes are a workbook container rather than delimited text.
+ *
+ * Decided from the bytes, not the stored MIME type: a `.csv` uploaded before
+ * MIME types were canonical can be stored as `application/vnd.ms-excel` (what
+ * Windows calls it), and SheetJS reads CSV bytes as Latin-1.
+ */
+export function isWorkbookContainer(buffer: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, OLE2_SIGNATURE.length));
+  return startsWith(bytes, ZIP_SIGNATURE) || startsWith(bytes, OLE2_SIGNATURE);
+}
+
+function readDelimited(buffer: ArrayBuffer): PreviewSheet {
+  const { text, truncated } = decodeText(buffer, MAX_DELIMITED_BYTES);
+  const parsed = parseDelimited(text, MAX_SHEET_ROWS);
+  // Cut mid-file, the last row read may be half a row.
+  const rows = truncated && !parsed.more ? parsed.rows.slice(0, -1) : parsed.rows;
+  const widest = rows.reduce((max, row) => Math.max(max, row.length), 0);
+  const columnCount = Math.min(widest, MAX_SHEET_COLUMNS);
+  return {
+    name: "",
+    rows: rows.map((row) => Array.from({ length: columnCount }, (_, c) => row[c] ?? "")),
+    columnCount,
+    moreRows: parsed.more || truncated,
+    moreColumns: widest > MAX_SHEET_COLUMNS,
+  };
 }
 
 function readSheet(name: string, ws: XLSX.WorkSheet | undefined): PreviewSheet {
@@ -68,8 +94,10 @@ function readSheet(name: string, ws: XLSX.WorkSheet | undefined): PreviewSheet {
 }
 
 /** Every sheet of the file, in workbook order. Throws when the file cannot be read. */
-export function readSheets(buffer: ArrayBuffer, mimeType: string): PreviewSheet[] {
-  const wb = readWorkbook(buffer, mimeType);
+export function readSheets(buffer: ArrayBuffer): PreviewSheet[] {
+  if (!isWorkbookContainer(buffer)) return [readDelimited(buffer)];
+  // One row past the cap, so "there is more" needs no second read.
+  const wb = XLSX.read(buffer, { type: "array", sheetRows: MAX_SHEET_ROWS + 1 });
   return wb.SheetNames.map((name) => readSheet(name, wb.Sheets[name]));
 }
 

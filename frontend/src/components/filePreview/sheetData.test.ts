@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 
-import { MAX_SHEET_COLUMNS, MAX_SHEET_ROWS, columnLetter, readSheets } from "./sheetData";
-
-const CSV = "text/csv";
-const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const XLS_MIME = "application/vnd.ms-excel";
-const ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet";
+import {
+  MAX_DELIMITED_BYTES,
+  MAX_SHEET_COLUMNS,
+  MAX_SHEET_ROWS,
+  columnLetter,
+  isWorkbookContainer,
+  readSheets,
+} from "./sheetData";
 
 const utf8 = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
 
@@ -20,7 +22,7 @@ function workbook(sheets: Record<string, unknown[][]>, bookType: XLSX.BookType =
 
 describe("readSheets — CSV", () => {
   it("reads the rows as text, in order", () => {
-    const [sheet, ...rest] = readSheets(utf8('id,name\n1,"Müller, A"\n2,Zoë\n'), CSV);
+    const [sheet, ...rest] = readSheets(utf8('id,name\n1,"Müller, A"\n2,Zoë\n'));
     expect(rest).toEqual([]);
     expect(sheet.rows).toEqual([
       ["id", "name"],
@@ -33,7 +35,7 @@ describe("readSheets — CSV", () => {
   });
 
   it("keeps a field as typed: no number, date or leading-zero conversion", () => {
-    const [sheet] = readSheets(utf8("007,2026-01-02,1e5,TRUE\n"), CSV);
+    const [sheet] = readSheets(utf8("007,2026-01-02,1e5,TRUE\n"));
     expect(sheet.rows).toEqual([["007", "2026-01-02", "1e5", "TRUE"]]);
   });
 
@@ -42,7 +44,7 @@ describe("readSheets — CSV", () => {
     const buf = new Uint8Array(2 + text.length * 2);
     buf.set([0xff, 0xfe]);
     for (let i = 0; i < text.length; i++) buf[2 + i * 2] = text.charCodeAt(i);
-    expect(readSheets(buf.buffer, CSV)[0].rows).toEqual([
+    expect(readSheets(buf.buffer)[0].rows).toEqual([
       ["a", "b"],
       ["é", "ü"],
     ]);
@@ -51,17 +53,118 @@ describe("readSheets — CSV", () => {
   it("reads the whole file, not just the first megabyte of text", () => {
     // 200 rows of ~6 KB each: past the text preview's cut, still under the row cap.
     const line = `${"x".repeat(6000)},end\n`;
-    const [sheet] = readSheets(utf8(line.repeat(200)), CSV);
+    const [sheet] = readSheets(utf8(line.repeat(200)));
     expect(sheet.rows).toHaveLength(200);
     expect(sheet.rows[199][1]).toBe("end");
   });
 
   it("pads a short row to the sheet's width", () => {
-    const [sheet] = readSheets(utf8("a,b,c\n1\n"), CSV);
+    const [sheet] = readSheets(utf8("a,b,c\n1\n"));
     expect(sheet.rows).toEqual([
       ["a", "b", "c"],
       ["1", "", ""],
     ]);
+    expect(sheet.columnCount).toBe(3);
+  });
+
+  it("takes the widest row as the sheet's width, wherever it is", () => {
+    const [sheet] = readSheets(utf8("a\n1,2,3\nx,y\n"));
+    expect(sheet.columnCount).toBe(3);
+    expect(sheet.rows).toEqual([
+      ["a", "", ""],
+      ["1", "2", "3"],
+      ["x", "y", ""],
+    ]);
+  });
+
+  // SheetJS guesses a format from the opening characters of text it is given:
+  // "TABL" is a DIF file (read as empty), "<" is HTML. A CSV is never handed to it.
+  it.each([
+    ["TABLE_NAME,COLUMN_NAME\norders,id\n", [["TABLE_NAME", "COLUMN_NAME"], ["orders", "id"]]],
+    ["<tag>,b\n1,2\n", [["<tag>", "b"], ["1", "2"]]],
+    ["ID,name\n1,x\n", [["ID", "name"], ["1", "x"]]],
+  ])("reads a CSV whose first cell looks like another format: %j", (text, rows) => {
+    expect(readSheets(utf8(text))[0].rows).toEqual(rows);
+  });
+
+  it("is one unnamed sheet", () => {
+    const sheets = readSheets(utf8("a\n"));
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0].name).toBe("");
+  });
+
+  it("reads an empty file as no rows", () => {
+    expect(readSheets(new ArrayBuffer(0))).toEqual([
+      { name: "", rows: [], columnCount: 0, moreRows: false, moreColumns: false },
+    ]);
+  });
+
+  it("cuts a CSV wider than the column cap and says so", () => {
+    const wide = (n: number) => Array.from({ length: n }, (_, i) => `c${i + 1}`).join(",");
+    const [atCap] = readSheets(utf8(wide(MAX_SHEET_COLUMNS)));
+    expect(atCap.columnCount).toBe(MAX_SHEET_COLUMNS);
+    expect(atCap.moreColumns).toBe(false);
+
+    const [past] = readSheets(utf8(wide(MAX_SHEET_COLUMNS + 1)));
+    expect(past.columnCount).toBe(MAX_SHEET_COLUMNS);
+    expect(past.rows[0]).toHaveLength(MAX_SHEET_COLUMNS);
+    expect(past.rows[0][MAX_SHEET_COLUMNS - 1]).toBe(`c${MAX_SHEET_COLUMNS}`);
+    expect(past.moreColumns).toBe(true);
+  });
+
+  it("stops decoding at the byte cap, drops the half row there and says there is more", () => {
+    expect(MAX_DELIMITED_BYTES).toBe(8 * 1024 * 1024);
+    // Three rows of 3 MB each: the cap falls inside the third.
+    const line = `${"x".repeat(3 * 1024 * 1024 - 5)},end\n`;
+    const [sheet] = readSheets(utf8(line.repeat(3)));
+    expect(sheet.rows).toHaveLength(2);
+    expect(sheet.rows[1][1]).toBe("end");
+    expect(sheet.moreRows).toBe(true);
+  });
+
+  it("keeps the last row of a file exactly at the byte cap", () => {
+    const line = `${"x".repeat(4 * 1024 * 1024 - 5)},end\n`;
+    const [sheet] = readSheets(utf8(line.repeat(2)));
+    expect(sheet.rows).toHaveLength(2);
+    expect(sheet.moreRows).toBe(false);
+  });
+});
+
+describe("readSheets — a CSV stored under a workbook type", () => {
+  // A .csv uploaded before MIME types were canonical can be stored as
+  // application/vnd.ms-excel. The bytes decide, so its accents survive.
+  it("reads text as delimited text whatever the file was called", () => {
+    const [sheet] = readSheets(utf8("Größe;Ort\n12;München\n"));
+    expect(sheet.rows).toEqual([
+      ["Größe", "Ort"],
+      ["12", "München"],
+    ]);
+  });
+});
+
+describe("isWorkbookContainer", () => {
+  const bytes = (...values: number[]) => new Uint8Array(values).buffer as ArrayBuffer;
+
+  it("recognises a zip (XLSX, ODS) and an OLE2 file (XLS) by their leading bytes", () => {
+    expect(isWorkbookContainer(bytes(0x50, 0x4b, 0x03, 0x04, 0x14))).toBe(true);
+    expect(isWorkbookContainer(bytes(0x50, 0x4b, 0x03, 0x04))).toBe(true);
+    expect(isWorkbookContainer(bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00))).toBe(
+      true,
+    );
+    expect(isWorkbookContainer(workbook({ A: [["a"]] }))).toBe(true);
+    expect(isWorkbookContainer(workbook({ A: [["a"]] }, "xls"))).toBe(true);
+    expect(isWorkbookContainer(workbook({ A: [["a"]] }, "ods"))).toBe(true);
+  });
+
+  it("takes anything else for text", () => {
+    expect(isWorkbookContainer(new ArrayBuffer(0))).toBe(false);
+    expect(isWorkbookContainer(utf8("PK,price\n"))).toBe(false);
+    // Every byte of the signature counts, and a cut-off one is not a match.
+    expect(isWorkbookContainer(bytes(0x50, 0x4b, 0x03))).toBe(false);
+    expect(isWorkbookContainer(bytes(0x50, 0x4b, 0x03, 0x05))).toBe(false);
+    expect(isWorkbookContainer(bytes(0x51, 0x4b, 0x03, 0x04))).toBe(false);
+    expect(isWorkbookContainer(bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a))).toBe(false);
+    expect(isWorkbookContainer(bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe2))).toBe(false);
   });
 });
 
@@ -69,14 +172,14 @@ describe("readSheets — row and column caps", () => {
   const csvRows = (n: number) => Array.from({ length: n }, (_, i) => `r${i + 1}`).join("\n");
 
   it("keeps a sheet exactly at the row cap whole", () => {
-    const [sheet] = readSheets(utf8(csvRows(MAX_SHEET_ROWS)), CSV);
+    const [sheet] = readSheets(utf8(csvRows(MAX_SHEET_ROWS)));
     expect(sheet.rows).toHaveLength(MAX_SHEET_ROWS);
     expect(sheet.rows[MAX_SHEET_ROWS - 1]).toEqual([`r${MAX_SHEET_ROWS}`]);
     expect(sheet.moreRows).toBe(false);
   });
 
   it("cuts a sheet one row past the cap and says so", () => {
-    const [sheet] = readSheets(utf8(csvRows(MAX_SHEET_ROWS + 1)), CSV);
+    const [sheet] = readSheets(utf8(csvRows(MAX_SHEET_ROWS + 1)));
     expect(sheet.rows).toHaveLength(MAX_SHEET_ROWS);
     expect(sheet.rows[MAX_SHEET_ROWS - 1]).toEqual([`r${MAX_SHEET_ROWS}`]);
     expect(sheet.moreRows).toBe(true);
@@ -84,7 +187,7 @@ describe("readSheets — row and column caps", () => {
 
   it("cuts a long workbook sheet too", () => {
     const rows = Array.from({ length: MAX_SHEET_ROWS + 500 }, (_, i) => [i + 1]);
-    const [sheet] = readSheets(workbook({ Long: rows }), XLSX_MIME);
+    const [sheet] = readSheets(workbook({ Long: rows }));
     expect(sheet.rows).toHaveLength(MAX_SHEET_ROWS);
     expect(sheet.rows[0]).toEqual(["1"]);
     expect(sheet.moreRows).toBe(true);
@@ -92,7 +195,7 @@ describe("readSheets — row and column caps", () => {
 
   it("keeps a sheet exactly at the column cap whole", () => {
     const header = Array.from({ length: MAX_SHEET_COLUMNS }, (_, i) => `c${i + 1}`);
-    const [sheet] = readSheets(workbook({ Wide: [header] }), XLSX_MIME);
+    const [sheet] = readSheets(workbook({ Wide: [header] }));
     expect(sheet.columnCount).toBe(MAX_SHEET_COLUMNS);
     expect(sheet.rows[0]).toHaveLength(MAX_SHEET_COLUMNS);
     expect(sheet.rows[0][MAX_SHEET_COLUMNS - 1]).toBe(`c${MAX_SHEET_COLUMNS}`);
@@ -101,7 +204,7 @@ describe("readSheets — row and column caps", () => {
 
   it("cuts a sheet one column past the cap and says so", () => {
     const header = Array.from({ length: MAX_SHEET_COLUMNS + 1 }, (_, i) => `c${i + 1}`);
-    const [sheet] = readSheets(workbook({ Wide: [header] }), XLSX_MIME);
+    const [sheet] = readSheets(workbook({ Wide: [header] }));
     expect(sheet.columnCount).toBe(MAX_SHEET_COLUMNS);
     expect(sheet.rows[0]).toHaveLength(MAX_SHEET_COLUMNS);
     expect(sheet.rows[0][MAX_SHEET_COLUMNS - 1]).toBe(`c${MAX_SHEET_COLUMNS}`);
@@ -124,7 +227,6 @@ describe("readSheets — workbooks", () => {
         ],
         Second: [["only"]],
       }),
-      XLSX_MIME,
     );
     expect(sheets.map((s) => s.name)).toEqual(["People", "Second"]);
     expect(sheets[0].rows).toEqual([
@@ -140,7 +242,7 @@ describe("readSheets — workbooks", () => {
     const ws = XLSX.utils.aoa_to_sheet([[new Date(Date.UTC(2026, 2, 5))]], { dateNF: "yyyy-mm-dd" });
     XLSX.utils.book_append_sheet(wb, ws, "Dates");
     const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-    expect(readSheets(buf, XLSX_MIME)[0].rows).toEqual([["2026-03-05"]]);
+    expect(readSheets(buf)[0].rows).toEqual([["2026-03-05"]]);
   });
 
   it("starts at the sheet's first row and column even when the data does not", () => {
@@ -148,7 +250,7 @@ describe("readSheets — workbooks", () => {
     const ws = XLSX.utils.aoa_to_sheet([["x"]], { origin: "B3" });
     XLSX.utils.book_append_sheet(wb, ws, "Offset");
     const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-    const [sheet] = readSheets(buf, XLSX_MIME);
+    const [sheet] = readSheets(buf);
     // Row 3, column B: the grid's own numbering stays the spreadsheet's.
     expect(sheet.rows).toEqual([
       ["", ""],
@@ -159,7 +261,7 @@ describe("readSheets — workbooks", () => {
   });
 
   it("reads an empty sheet as no rows", () => {
-    const [sheet] = readSheets(workbook({ Empty: [] }), XLSX_MIME);
+    const [sheet] = readSheets(workbook({ Empty: [] }));
     expect(sheet).toEqual({
       name: "Empty",
       rows: [],
@@ -169,11 +271,8 @@ describe("readSheets — workbooks", () => {
     });
   });
 
-  it.each([
-    ["xls", XLS_MIME],
-    ["ods", ODS_MIME],
-  ] as const)("reads a legacy .%s workbook", (bookType, mime) => {
-    const sheets = readSheets(workbook({ Old: [["a", 1]], Two: [["b"]] }, bookType), mime);
+  it.each(["xls", "ods"] as const)("reads a .%s workbook", (bookType) => {
+    const sheets = readSheets(workbook({ Old: [["a", 1]], Two: [["b"]] }, bookType));
     expect(sheets.map((s) => s.name)).toEqual(["Old", "Two"]);
     expect(sheets[0].rows).toEqual([["a", "1"]]);
   });

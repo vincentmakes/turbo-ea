@@ -5,8 +5,8 @@ import userEvent from "@testing-library/user-event";
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 // The heavy renderers have their own tests; here they only say what they were given.
 vi.mock("./SheetPreview", () => ({
-  default: ({ blob, mimeType }: { blob: Blob; mimeType: string }) => (
-    <div data-testid="sheet-stub">{`${mimeType}|${blob.type}|${blob.size}`}</div>
+  default: ({ blob }: { blob: Blob }) => (
+    <div data-testid="sheet-stub">{`${blob.type}|${blob.size}`}</div>
   ),
 }));
 vi.mock("./PdfPreview", () => ({
@@ -255,7 +255,7 @@ describe("FilePreviewDialog — what it shows", () => {
     render(
       <FilePreviewDialog file={file({ name: "d.csv", mimeType: "text/csv" })} onClose={vi.fn()} />,
     );
-    expect(await screen.findByTestId("sheet-stub")).toHaveTextContent("text/csv|text/csv|3");
+    expect(await screen.findByTestId("sheet-stub")).toHaveTextContent("text/csv|3");
     expect(screen.queryByTestId("pdf-stub")).not.toBeInTheDocument();
   });
 

@@ -5,8 +5,9 @@ const pdfjs = vi.hoisted(() => ({
   GlobalWorkerOptions: { workerSrc: "" },
   getDocument: vi.fn(),
 }));
-vi.mock("pdfjs-dist", () => pdfjs);
-vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?worker&url", () => ({
+// The legacy build: the default one needs functions only the newest browsers have.
+vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => pdfjs);
+vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&url", () => ({
   default: "/assets/pdf.worker.js",
 }));
 
@@ -102,6 +103,20 @@ describe("openPdf", () => {
     Object.defineProperty(window, "devicePixelRatio", { value: 1.5, configurable: true });
     first.render(canvas, 1);
     expect(page.getViewport).toHaveBeenLastCalledWith({ scale: 1.5 });
+  });
+
+  it("draws a very large page with fewer canvas pixels rather than none", async () => {
+    const { page } = fakeDocument();
+    const pdf = await openPdf(new ArrayBuffer(1));
+    const canvas = document.createElement("canvas");
+    Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
+    // 600.6 x 800.4 at 1000%: 6006 x 8004 CSS pixels, 192 million canvas pixels at 2x.
+    (await pdf.page(1)).render(canvas, 10);
+    const { scale } = page.getViewport.mock.calls.at(-1)![0];
+    expect(scale).toBeLessThan(10);
+    expect(scale).toBeCloseTo(5.769, 3);
+    expect(canvas.width * canvas.height).toBeLessThanOrEqual(16_000_000);
+    expect(canvas.width * canvas.height).toBeGreaterThan(15_900_000);
   });
 
   it("treats a missing pixel ratio as 1", async () => {

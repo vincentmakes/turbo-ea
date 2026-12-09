@@ -6,7 +6,7 @@
  * canvas is dropped again once it scrolls away: a 300-page document would
  * otherwise hold gigabytes of canvas.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
@@ -40,9 +40,14 @@ interface PageProps {
   scale: number;
   /** The first page's size, used until this page's own size is known. */
   estimate: PageSize;
+  /** The box the pages scroll in. */
+  scrollRef: RefObject<HTMLDivElement | null>;
 }
 
-function PdfPageView({ doc, pageNumber, scale, estimate }: PageProps) {
+/** How far outside the scroll box a page starts being drawn: about a screen. */
+const DRAW_AHEAD = "800px 0px";
+
+function PdfPageView({ doc, pageNumber, scale, estimate, scrollRef }: PageProps) {
   const { t } = useTranslation("common");
   const holderRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -56,12 +61,14 @@ function PdfPageView({ doc, pageNumber, scale, estimate }: PageProps) {
     if (!holder || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => setNear(entries[entries.length - 1].isIntersecting),
-      // Start a page a screen early, so scrolling rarely shows a blank one.
-      { rootMargin: "800px 0px" },
+      // Start a page a screen early, so scrolling rarely shows a blank one. The
+      // root must be the scroll box: against the viewport, that box clips a page
+      // before the margin applies and every page would arrive blank.
+      { root: scrollRef.current, rootMargin: DRAW_AHEAD },
     );
     observer.observe(holder);
     return () => observer.disconnect();
-  }, []);
+  }, [scrollRef]);
 
   useEffect(() => {
     if (!near) return;
@@ -169,13 +176,25 @@ export default function PdfPreview({ blob }: Props) {
     return () => observer.disconnect();
   }, [ready]);
 
+  const pageWidth = ready ? opened.firstPage.width : 0;
+  const fit = fitWidthScale(containerWidth, pageWidth);
+  const scale = zoom === "fit" ? fit : (zoom ?? openingScale(containerWidth, pageWidth));
+
+  // A new scale resizes every page: keep the reader where they were.
+  const drawnScale = useRef(scale);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const previous = drawnScale.current;
+    drawnScale.current = scale;
+    if (!el || previous === scale) return;
+    el.scrollTop = (el.scrollTop * scale) / previous;
+    el.scrollLeft = (el.scrollLeft * scale) / previous;
+  }, [scale]);
+
   if (opened === "failed") return <PreviewUnavailable />;
   if (!opened) return <PreviewLoading />;
 
   const { doc, firstPage } = opened;
-  const fit = fitWidthScale(containerWidth, firstPage.width);
-  const scale =
-    zoom === "fit" ? fit : (zoom ?? openingScale(containerWidth, firstPage.width));
   const pages = Array.from({ length: doc.pageCount }, (_, i) => i + 1);
 
   return (
@@ -245,6 +264,10 @@ export default function PdfPreview({ blob }: Props) {
           flex: 1,
           minHeight: 0,
           overflow: "auto",
+          // The scale follows this box's width. Without a reserved gutter, a
+          // page that just fits makes the scrollbar come and go, each time
+          // changing the width and so the scale, on every frame.
+          scrollbarGutter: "stable",
           bgcolor: "action.hover",
           display: "flex",
           flexDirection: "column",
@@ -261,6 +284,7 @@ export default function PdfPreview({ blob }: Props) {
             pageNumber={pageNumber}
             scale={scale}
             estimate={firstPage}
+            scrollRef={scrollRef}
           />
         ))}
       </Box>

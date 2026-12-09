@@ -127,4 +127,35 @@ describe("prettyJson", () => {
     expect(prettyJson('{"a": ')).toBe('{"a": ');
     expect(prettyJson("")).toBe("");
   });
+
+  it("matches JSON.stringify's layout for a value it would not change", () => {
+    const value = { list: [1, [2, { deep: null }]], empty: {}, none: [], text: "a, b: {c} [d]" };
+    expect(prettyJson(JSON.stringify(value))).toBe(JSON.stringify(value, null, 2));
+    // Already indented, with tabs, CRLF and spaces between the tokens.
+    const spaced = '{\r\n\t"a" :  [ 1 ,\t2 ] ,\n "b":{ }\n,"c":[\n]}';
+    expect(prettyJson(spaced)).toBe('{\n  "a": [\n    1,\n    2\n  ],\n  "b": {},\n  "c": []\n}');
+  });
+
+  it("leaves every literal as the file wrote it", () => {
+    // Rebuilding from the parsed value would give 12345678901234567000, 1 and 100.
+    expect(prettyJson('{"id":12345678901234567890,"v":1.0,"e":1e2}')).toBe(
+      '{\n  "id": 12345678901234567890,\n  "v": 1.0,\n  "e": 1e2\n}',
+    );
+    // A repeated key is kept, both times.
+    expect(prettyJson('{"k":1,"k":2}')).toBe('{\n  "k": 1,\n  "k": 2\n}');
+  });
+
+  it("leaves the inside of a string alone", () => {
+    const text = '{"s":"a , b : c { } [ ]  \\" x \\\\","t":"\\u00e9\\n"}';
+    expect(prettyJson(text)).toBe(
+      '{\n  "s": "a , b : c { } [ ]  \\" x \\\\",\n  "t": "\\u00e9\\n"\n}',
+    );
+  });
+
+  it("handles a bare value", () => {
+    expect(prettyJson(" 42 ")).toBe("42");
+    expect(prettyJson('"x y"')).toBe('"x y"');
+    expect(prettyJson("[]")).toBe("[]");
+    expect(prettyJson("[ [ ] ]")).toBe("[\n  []\n]");
+  });
 });

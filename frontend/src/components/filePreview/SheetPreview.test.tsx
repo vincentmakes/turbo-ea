@@ -6,8 +6,6 @@ import * as XLSX from "xlsx";
 import SheetPreview from "./SheetPreview";
 import { MAX_SHEET_COLUMNS, MAX_SHEET_ROWS } from "./sheetData";
 
-const CSV = "text/csv";
-const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 function workbookBlob(sheets: Record<string, unknown[][]>): Blob {
   const wb = XLSX.utils.book_new();
@@ -27,7 +25,7 @@ function gridText(): string[][] {
 
 describe("SheetPreview", () => {
   it("shows a CSV as a grid with the sheet's column letters and row numbers", async () => {
-    render(<SheetPreview blob={new Blob(["id,name\n7,Ann\n"])} mimeType={CSV} />);
+    render(<SheetPreview blob={new Blob(["id,name\n7,Ann\n"])} />);
     expect(screen.getByRole("progressbar", { name: "Loading preview" })).toBeInTheDocument();
     await screen.findByTestId("file-preview-sheet");
     expect(gridText()).toEqual([
@@ -42,7 +40,7 @@ describe("SheetPreview", () => {
   });
 
   it("marks the letters as column headers and the numbers as row headers", async () => {
-    render(<SheetPreview blob={new Blob(["a\n"])} mimeType={CSV} />);
+    render(<SheetPreview blob={new Blob(["a\n"])} />);
     const table = await screen.findByTestId("file-preview-sheet");
     expect(within(table).getByRole("columnheader", { name: "A" })).toHaveAttribute("scope", "col");
     expect(within(table).getByRole("rowheader", { name: "1" })).toHaveAttribute("scope", "row");
@@ -50,14 +48,14 @@ describe("SheetPreview", () => {
   });
 
   it("gives an empty cell no tooltip", async () => {
-    render(<SheetPreview blob={new Blob(["a,,c\n"])} mimeType={CSV} />);
+    render(<SheetPreview blob={new Blob(["a,,c\n"])} />);
     const table = await screen.findByTestId("file-preview-sheet");
     const cells = within(table).getAllByRole("cell");
     expect(cells.map((c) => c.getAttribute("title"))).toEqual(["a", null, "c"]);
   });
 
   it("keeps the grid left-to-right whatever the page's direction", async () => {
-    render(<SheetPreview blob={new Blob(["a\n"])} mimeType={CSV} />);
+    render(<SheetPreview blob={new Blob(["a\n"])} />);
     expect(await screen.findByTestId("file-preview-sheet")).toHaveAttribute("dir", "ltr");
   });
 
@@ -66,7 +64,7 @@ describe("SheetPreview", () => {
     render(
       <SheetPreview
         blob={workbookBlob({ People: [["Ann"]], Costs: [["Total", 42]] })}
-        mimeType={XLSX_MIME}
+       
       />,
     );
     const tabs = await screen.findByRole("tablist", { name: "Sheets" });
@@ -94,7 +92,7 @@ describe("SheetPreview", () => {
   it("says a sheet is empty instead of drawing an empty grid", async () => {
     const user = userEvent.setup();
     render(
-      <SheetPreview blob={workbookBlob({ Data: [["x"]], Blank: [] })} mimeType={XLSX_MIME} />,
+      <SheetPreview blob={workbookBlob({ Data: [["x"]], Blank: [] })} />,
     );
     await user.click(await screen.findByRole("tab", { name: "Blank" }));
     expect(screen.getByText("This sheet is empty.")).toBeInTheDocument();
@@ -103,7 +101,7 @@ describe("SheetPreview", () => {
 
   it("says when rows were cut", async () => {
     const csv = Array.from({ length: MAX_SHEET_ROWS + 1 }, (_, i) => `r${i}`).join("\n");
-    render(<SheetPreview blob={new Blob([csv])} mimeType={CSV} />);
+    render(<SheetPreview blob={new Blob([csv])} />);
     await screen.findByTestId("file-preview-sheet");
     expect(screen.getByRole("alert").textContent).toBe("Only the first 1,000 rows are shown.");
     expect(gridText()).toHaveLength(MAX_SHEET_ROWS + 1);
@@ -111,7 +109,7 @@ describe("SheetPreview", () => {
 
   it("says when columns were cut", async () => {
     const header = Array.from({ length: MAX_SHEET_COLUMNS + 1 }, (_, i) => `c${i}`);
-    render(<SheetPreview blob={workbookBlob({ Wide: [header] })} mimeType={XLSX_MIME} />);
+    render(<SheetPreview blob={workbookBlob({ Wide: [header] })} />);
     await screen.findByTestId("file-preview-sheet");
     expect(screen.getByRole("alert").textContent).toBe("Only the first 100 columns are shown.");
     expect(gridText()[0]).toHaveLength(MAX_SHEET_COLUMNS + 1);
@@ -121,7 +119,7 @@ describe("SheetPreview", () => {
     const rows = Array.from({ length: MAX_SHEET_ROWS + 1 }, () =>
       Array.from({ length: MAX_SHEET_COLUMNS + 1 }, () => 1),
     );
-    render(<SheetPreview blob={workbookBlob({ Big: rows })} mimeType={XLSX_MIME} />);
+    render(<SheetPreview blob={workbookBlob({ Big: rows })} />);
     await screen.findByTestId("file-preview-sheet", undefined, { timeout: 10_000 });
     expect(screen.getByRole("alert").textContent).toBe(
       "Only the first 1,000 rows are shown. Only the first 100 columns are shown.",
@@ -131,11 +129,11 @@ describe("SheetPreview", () => {
   it("goes back to the first sheet when another file is shown", async () => {
     const user = userEvent.setup();
     const { rerender } = render(
-      <SheetPreview blob={workbookBlob({ One: [["a"]], Two: [["b"]] })} mimeType={XLSX_MIME} />,
+      <SheetPreview blob={workbookBlob({ One: [["a"]], Two: [["b"]] })} />,
     );
     await user.click(await screen.findByRole("tab", { name: "Two" }));
     rerender(
-      <SheetPreview blob={workbookBlob({ First: [["c"]], Last: [["d"]] })} mimeType={XLSX_MIME} />,
+      <SheetPreview blob={workbookBlob({ First: [["c"]], Last: [["d"]] })} />,
     );
     expect(await screen.findByRole("tab", { name: "First" })).toHaveAttribute(
       "aria-selected",
@@ -147,7 +145,7 @@ describe("SheetPreview", () => {
   it("says the file cannot be shown when it is not a spreadsheet after all", async () => {
     // A zip signature with nothing behind it: SheetJS refuses it.
     const notAWorkbook = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0])]);
-    render(<SheetPreview blob={notAWorkbook} mimeType={XLSX_MIME} />);
+    render(<SheetPreview blob={notAWorkbook} />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "This file cannot be shown here. Download it to open it.",
     );

@@ -57,7 +57,7 @@ function PreviewBody({ file, blob }: { file: PreviewFile; blob: Blob }) {
     case "text":
       return <TextPreview blob={blob} mimeType={file.mimeType} />;
     case "sheet":
-      return <SheetPreview blob={blob} mimeType={file.mimeType} />;
+      return <SheetPreview blob={blob} />;
     case "pdf":
       return <PdfPreview blob={blob} />;
     default:

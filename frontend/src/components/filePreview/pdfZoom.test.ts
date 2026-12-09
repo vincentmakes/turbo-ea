@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MAX_CANVAS_PIXELS,
+  MAX_CANVAS_SIDE,
   MAX_OPENING_SCALE,
   MAX_PDF_SCALE,
+  MAX_PIXEL_RATIO,
   MIN_PDF_SCALE,
   PAGE_GUTTER,
   PDF_ZOOM_STEP,
+  backingRatio,
   clampScale,
   fitWidthScale,
   openingScale,
@@ -74,5 +78,52 @@ describe("openingScale", () => {
 
   it("is the fit scale just under the cap", () => {
     expect(openingScale(632, 500)).toBe(1.2);
+  });
+});
+
+describe("backingRatio", () => {
+  it("has the limits browsers hold a canvas to", () => {
+    expect(MAX_PIXEL_RATIO).toBe(2);
+    expect(MAX_CANVAS_PIXELS).toBe(16_000_000);
+    expect(MAX_CANVAS_SIDE).toBe(16_000);
+  });
+
+  it("is the device's ratio for an ordinary page, up to 2", () => {
+    expect(backingRatio(600, 800, 1)).toBe(1);
+    expect(backingRatio(600, 800, 1.5)).toBe(1.5);
+    expect(backingRatio(600, 800, 2)).toBe(2);
+    expect(backingRatio(600, 800, 3)).toBe(2);
+  });
+
+  it("is 1 when the device gives no usable ratio", () => {
+    expect(backingRatio(600, 800, 0)).toBe(1);
+    expect(backingRatio(600, 800, -2)).toBe(1);
+    expect(backingRatio(600, 800, Number.NaN)).toBe(1);
+  });
+
+  it("drops below the device's ratio so the canvas holds at most 16 million pixels", () => {
+    // 4000 x 4000 CSS pixels is the budget at a ratio of exactly 1.
+    expect(backingRatio(4000, 4000, 2)).toBe(1);
+    expect(backingRatio(4000, 4000, 1)).toBe(1);
+    // An A1 drawing at 400%: 257 million pixels at the device's ratio.
+    const ratio = backingRatio(6736, 9536, 2);
+    expect(ratio).toBeCloseTo(0.4991, 4);
+    expect(6736 * ratio * 9536 * ratio).toBeCloseTo(MAX_CANVAS_PIXELS, 0);
+    // Even a ratio of 1 can be too much.
+    expect(backingRatio(8000, 8000, 1)).toBe(0.5);
+  });
+
+  it("keeps the longest side within 16,000 pixels", () => {
+    // A long strip: few pixels in all, but 20,000 of them in a row.
+    expect(backingRatio(100, 20_000, 2)).toBe(0.8);
+    expect(backingRatio(20_000, 100, 2)).toBe(0.8);
+    expect(backingRatio(100, 8000, 2)).toBe(2);
+  });
+
+  it("is the device's ratio for a page with no size", () => {
+    expect(backingRatio(0, 800, 2)).toBe(2);
+    expect(backingRatio(600, 0, 1.5)).toBe(1.5);
+    expect(backingRatio(-1, 800, 2)).toBe(2);
+    expect(backingRatio(600, -1, 2)).toBe(2);
   });
 });
