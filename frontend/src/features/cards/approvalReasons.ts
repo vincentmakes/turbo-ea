@@ -19,11 +19,8 @@ import {
 } from "@/features/cards/dataQualityJump";
 import type { ApprovalBlockers, FieldDef } from "@/types";
 
-export type ApprovalReasonKind = "field" | "relation" | "tag_group" | "data_quality";
-
 export interface ApprovalReason {
   key: string;
-  kind: ApprovalReasonKind;
   label: string;
   /** Where it is fixed on the card page; the data quality shortfall has none
    * (it opens the breakdown instead). */
@@ -44,7 +41,9 @@ export function useApprovalReasons(
   return useCallback(
     (b: ApprovalBlockers) => {
       const fields = new Map<string, FieldDef>();
+      // Stryker disable next-line ArrayDeclaration: equivalent, a string in place of a section has no fields, so nothing is added
       for (const section of (cardType && getType(cardType)?.fields_schema) || []) {
+        // Stryker disable next-line ArrayDeclaration: equivalent, a string in place of a field adds an undefined key, and a blocker's key is always a string
         for (const f of section.fields || []) fields.set(f.key, f);
       }
       const out: ApprovalReason[] = [];
@@ -52,7 +51,6 @@ export function useApprovalReasons(
         const def = fields.get(f.key);
         out.push({
           key: `field:${f.key}`,
-          kind: "field",
           label: t("approval.missingRequiredField", {
             field: (def && fieldLabel(def)) || f.label || f.key,
           }),
@@ -62,7 +60,6 @@ export function useApprovalReasons(
       for (const r of b.missing_relations) {
         out.push({
           key: `relation:${r.key}:${r.side}`,
-          kind: "relation",
           label: t("approval.missingRelation", {
             // The backend's verb is the untranslated label; the metamodel's
             // type says it in the user's language.
@@ -79,7 +76,6 @@ export function useApprovalReasons(
       for (const g of b.missing_tag_groups) {
         out.push({
           key: `tag_group:${g.id}`,
-          kind: "tag_group",
           label: t("approval.missingTagGroup", { name: g.name }),
           jump: { ...sectionJumpTarget("tags"), tagGroupId: g.id },
         });
@@ -87,7 +83,6 @@ export function useApprovalReasons(
       if (b.data_quality) {
         out.push({
           key: "data_quality",
-          kind: "data_quality",
           label: t("approval.dataQualityBelow", {
             score: b.data_quality.score,
             minimum: b.data_quality.minimum,

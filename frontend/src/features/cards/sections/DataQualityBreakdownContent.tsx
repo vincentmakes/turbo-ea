@@ -78,6 +78,7 @@ export function DataQualityBreakdownContent({
           variant="body2"
           color="text.secondary"
           data-testid="data-quality-approval-minimum"
+          // Stryker disable next-line ObjectLiteral: presentation only
           sx={{ mb: 1 }}
         >
           {t("dataQuality.approvalNeeds", { minimum, count: shortBy })}

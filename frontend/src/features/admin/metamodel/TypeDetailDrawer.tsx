@@ -65,10 +65,11 @@ function formatIdExample(prefix: string, start: number, padding: number): string
 const DEFAULT_APPROVAL_MIN = 70;
 
 /** The approval minimum typed in the drawer, or null when it is not a whole
- * number from 1 to 100 (the server refuses anything else). */
+ * number from 1 to 100 (the server refuses anything else). The text comes from
+ * a number input, whose value the browser has already sanitised (no spaces). */
 function parseApprovalMin(text: string): number | null {
-  if (!/^\d+$/.test(text.trim())) return null;
-  const n = Number(text.trim());
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
   return n >= 1 && n <= 100 ? n : null;
 }
 
@@ -129,7 +130,9 @@ export default function TypeDetailDrawer({
   // start / min-digits) is then frozen so generated IDs stay stable & unique.
   const [idLocked, setIdLocked] = useState(false);
   /* --- Approval requirements (#1494) --- */
+  // Stryker disable next-line BooleanLiteral: equivalent, the drawer renders nothing without a type and the load effect sets this from the type in the same act as the first render
   const [approvalRequiresFields, setApprovalRequiresFields] = useState(false);
+  // Stryker disable next-line BooleanLiteral: equivalent, the drawer renders nothing without a type and the load effect sets this from the type in the same act as the first render
   const [approvalMinOn, setApprovalMinOn] = useState(false);
   const [approvalMinText, setApprovalMinText] = useState(String(DEFAULT_APPROVAL_MIN));
   const [idMissing, setIdMissing] = useState(0); // cards of this type with no ID yet
@@ -318,8 +321,8 @@ export default function TypeDetailDrawer({
   };
 
   /* --- Save header --- */
+  // Save is disabled while the approval minimum is invalid (see the button).
   const handleSaveHeader = async () => {
-    if (approvalMinInvalid) return;
     setSaving(true);
     try {
       // `false` means the role form is invalid or its save failed; its error is
@@ -1027,12 +1030,18 @@ export default function TypeDetailDrawer({
             {/* -- Approval requirements (#1494) -- */}
             <Box
               data-testid="type-approval-requirements"
+              // Stryker disable next-line ObjectLiteral,StringLiteral: presentation only
               sx={{ display: "flex", flexDirection: "column", gap: 1 }}
             >
               <Typography variant="subtitle2" fontWeight={700}>
                 {t("metamodel.typeDrawer.approval.title")}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ mt: -0.5 }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                // Stryker disable next-line ObjectLiteral,UnaryOperator: presentation only
+                sx={{ mt: -0.5 }}
+              >
                 {t("metamodel.typeDrawer.approval.help")}
               </Typography>
               <FormControlLabel
@@ -1076,6 +1085,7 @@ export default function TypeDetailDrawer({
                     input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
                     htmlInput: { min: 1, max: 100, step: 1 },
                   }}
+                  // Stryker disable next-line ObjectLiteral: presentation only
                   sx={{ width: 320, ml: 6 }}
                 />
               )}

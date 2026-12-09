@@ -11,7 +11,9 @@
  */
 import type { ApprovalBlockCode, ApprovalBlockers } from "@/types";
 
-const CODES: readonly string[] = [
+// Typed `unknown` so a payload's code of any type is looked up as it is: a
+// non-string is simply not one of them.
+const CODES: readonly unknown[] = [
   "approval_blocked_mandatory_missing",
   "approval_blocked_policy",
 ] satisfies ApprovalBlockCode[];
@@ -30,7 +32,7 @@ function score(value: unknown): ApprovalBlockers["data_quality"] {
 export function parseApprovalBlock(detail: unknown): ApprovalBlockers | null {
   if (typeof detail !== "object" || detail === null) return null;
   const d = detail as Record<string, unknown>;
-  if (typeof d.code !== "string" || !CODES.includes(d.code)) return null;
+  if (!CODES.includes(d.code)) return null;
   return normaliseBlockers(d);
 }
 

@@ -2022,4 +2022,31 @@ describe("TypeDetailDrawer — approval requirements", () => {
     await user.click(MIN_ON());
     expect(save()).toBeEnabled();
   });
+
+  it("names the section and bounds the minimum input to whole numbers from 1 to 100", async () => {
+    const t = makeCardType({ ...APPLICATION_TYPE, approval_min_data_quality: 55 });
+    renderDrawer("Application", [t]);
+    const section = await screen.findByTestId("type-approval-requirements");
+    expect(
+      within(section).getByText(ta("metamodel.typeDrawer.approval.title")),
+    ).toBeInTheDocument();
+    const input = MIN_VALUE()!;
+    expect(input).toHaveAttribute("min", "1");
+    expect(input).toHaveAttribute("max", "100");
+    expect(input).toHaveAttribute("step", "1");
+  });
+
+  it("keeps a valid minimum when switched off and back on", async () => {
+    const t = makeCardType({ ...APPLICATION_TYPE, approval_min_data_quality: 85 });
+    const { user } = renderDrawer("Application", [t]);
+    await screen.findByRole("dialog");
+    expect(MIN_VALUE()).toHaveValue(85);
+    await user.click(MIN_ON());
+    expect(MIN_VALUE()).toBeNull();
+    await user.click(MIN_ON());
+    expect(MIN_VALUE()).toHaveValue(85);
+    await user.click(save());
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(lastPatchBody().approval_min_data_quality).toBe(85);
+  });
 });

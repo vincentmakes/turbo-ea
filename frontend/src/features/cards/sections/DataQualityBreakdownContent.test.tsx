@@ -471,5 +471,9 @@ describe("DataQualityBreakdownContent — the approval minimum (#1494)", () => {
     expect(line()).toBeNull();
     rerender(<DataQualityBreakdownContent value={10} breakdown={state()} />);
     expect(line()).toBeNull();
+    // A type the metamodel does not describe (e.g. just deleted) reads as no minimum.
+    rerender(<DataQualityBreakdownContent value={10} cardType="Gone" breakdown={state()} />);
+    expect(line()).toBeNull();
+    expect(screen.getByText("10% data quality")).toBeInTheDocument();
   });
 });

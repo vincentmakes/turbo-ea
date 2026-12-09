@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ApprovalStatusBadge from "./ApprovalStatusBadge";
 
@@ -191,5 +191,73 @@ describe("ApprovalStatusBadge — menu", () => {
     expect(document.activeElement?.textContent).toContain("Tag group: Criticality");
     await user.keyboard("{Enter}");
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens from the keyboard with Delete or Backspace on the focused chip", async () => {
+    const user = userEvent.setup();
+    const onMenuOpen = vi.fn();
+    render(
+      <ApprovalStatusBadge status="DRAFT" canChange onAction={vi.fn()} onMenuOpen={onMenuOpen} />,
+    );
+    // MUI routes Delete / Backspace on a focused chip to onDelete; the menu
+    // must open, anchored on the chip.
+    const chip = screen.getByText("Draft").closest(".MuiChip-root") as HTMLElement;
+    chip.focus();
+    await user.keyboard("{Delete}");
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    expect(onMenuOpen).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    chip.focus();
+    await user.keyboard("{Backspace}");
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    expect(onMenuOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes on 'N more' without an onMoreReasons handler", async () => {
+    const user = userEvent.setup();
+    const errors = vi.fn();
+    window.addEventListener("error", errors);
+    const reasons = Array.from({ length: 7 }, (_, i) => ({ key: `k${i}`, label: `Reason ${i}` }));
+    try {
+      render(
+        <ApprovalStatusBadge
+          status="DRAFT"
+          canChange
+          onAction={vi.fn()}
+          approveDisabled
+          blockedReasons={reasons}
+        />,
+      );
+      await user.click(screen.getByText("Draft"));
+      await user.click(await screen.findByText("1 more"));
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("error", errors);
+    }
+  });
+
+  it("separates the reasons from Reject with a divider, and has none without reasons", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <ApprovalStatusBadge
+        status="DRAFT"
+        canChange
+        onAction={vi.fn()}
+        approveDisabled
+        blockedReasons={[{ key: "a", label: "Tag group: Criticality" }]}
+      />,
+    );
+    await user.click(screen.getByText("Draft"));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("separator")).toHaveLength(1);
+    unmount();
+
+    render(<ApprovalStatusBadge status="DRAFT" canChange onAction={vi.fn()} />);
+    await user.click(screen.getByText("Draft"));
+    const plain = await screen.findByRole("menu");
+    expect(within(plain).getAllByRole("menuitem")).toHaveLength(3);
+    expect(within(plain).queryByRole("separator")).not.toBeInTheDocument();
   });
 });

@@ -887,6 +887,7 @@ export default function CardDetail() {
               canChange={perms.can_approval_status}
               onAction={handleApprovalAction}
               onMenuOpen={() =>
+                // Stryker disable next-line ArithmeticOperator: the nonce only has to differ from the last one, so counting down re-runs the readiness query identically
                 setReadinessAsk((prev) => ({ cardId: card.id, nonce: (prev?.nonce ?? 0) + 1 }))
               }
               approveDisabled={!!blockedReasons}
