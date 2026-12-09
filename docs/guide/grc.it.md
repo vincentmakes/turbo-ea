@@ -259,7 +259,7 @@ Una decisione modificata da un'altra resta in vigore, e la sua pagina elenca le 
 
 #### File allegati {: #decision-files }
 
-La sezione **File allegati** allega documenti a una decisione — un verbale firmato, un'analisi di supporto. I file accettano gli stessi formati degli [allegati delle card](card-details.md#resources-tab), fino a 20 MB ciascuno, e possono essere caricati solo mentre il caricamento di file è abilitato (eliminarne uno è sempre possibile). Possono essere aggiunti ed eliminati solo su una bozza salvata: una volta che la decisione è inviata per la revisione, sono bloccati insieme a essa. Una revisione riprende i file della sua decisione.
+La sezione **File allegati** allega documenti a una decisione — un verbale firmato, un'analisi di supporto. I file accettano gli stessi formati degli [allegati delle card](card-details.md#resources-tab), fino a 20 MB ciascuno, e possono essere caricati solo mentre il caricamento di file è abilitato (eliminarne uno è sempre possibile). Possono essere aggiunti ed eliminati solo su una bozza salvata: una volta che la decisione è inviata per la revisione, sono bloccati insieme a essa. Una revisione riprende i file della sua decisione. Cliccate sul nome di un file o sulla sua icona a forma di occhio per vedere l'[anteprima](card-details.md#file-preview) di un'immagine, di un PDF, di un file di testo o di un foglio di calcolo senza scaricarlo; funziona anche nell'anteprima della decisione e su una decisione firmata.
 
 #### Diagrammi {: #decision-diagrams }
 

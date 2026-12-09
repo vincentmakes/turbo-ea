@@ -186,6 +186,17 @@ La pestaña de **Recursos** consolida todos los materiales de apoyo de una ficha
 - **Enlaces de Documentos** — Referencias de documentos basadas en URL. Al agregar un enlace, seleccione un **tipo de enlace** entre: Documentación, Seguridad, Compliance, Arquitectura, Operaciones, Soporte u Otro. El tipo de enlace aparece como un chip junto a cada enlace, y el icono cambia según el tipo seleccionado. Use el icono de lápiz junto a un enlace para cambiar su nombre, URL o tipo de enlace; la URL debe comenzar por `http://`, `https://` o `mailto:`, y cada cambio queda registrado en la pestaña Historial de la tarjeta.
 - **Diagramas** — Vincule [diagramas](diagrams.es.md) existentes a esta ficha. Los diagramas vinculados se muestran como vistas previas en miniatura que puede hacer clic para abrir en el editor de diagramas. Use el botón **Vincular Diagrama** para buscar y adjuntar un diagrama existente, o haga clic en el icono de desvincular para eliminar la asociación.
 
+#### Vista previa de archivos {: #file-preview }
+
+Haga clic en el nombre de un archivo, o en el icono de ojo junto a él, para verlo sin descargarlo. La vista previa se abre en un cuadro de diálogo con un botón **Descargar**:
+
+- **Imágenes** — PNG, JPEG, GIF, WebP y SVG.
+- **PDF** — todas las páginas en una vista con desplazamiento, con acercar, alejar y **Ajustar al ancho**. Los PDF protegidos con contraseña no se pueden previsualizar.
+- **Texto** — TXT, Markdown, JSON y XML, mostrados tal como están escritos (el Markdown no se interpreta; el JSON se vuelve a sangrar). De un archivo largo solo se muestra el primer megabyte.
+- **Hojas de cálculo** — CSV, XLSX, XLS y ODS como una cuadrícula de solo lectura, una pestaña por hoja, limitada a las primeras 1000 filas y 100 columnas de cada hoja.
+
+Cualquier otro formato — Word, PowerPoint, texto OpenDocument, archivos comprimidos, mensajes de correo — no tiene icono de ojo, y al hacer clic en su nombre se descarga. Una vista previa requiere el mismo permiso que una descarga, y el archivo nunca sale de Turbo EA: se dibuja en su navegador.
+
 ### Sección EOL
 
 Se muestra por defecto en Aplicaciones y Componentes TI, y en cualquier otro tipo de ficha cuyo administrador la [haya activado](../admin/eol.md#fin-de-vida-en-otros-tipos-de-ficha). Si la ficha está vinculada a un producto de [endoflife.date](https://endoflife.date/) (a través de la [Administración de EOL](../admin/eol.es.md)):

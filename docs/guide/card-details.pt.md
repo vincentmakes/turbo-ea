@@ -183,6 +183,17 @@ A aba de **Recursos** consolida todos os materiais de apoio de um card:
 - **Links de Documentos** — Referências de documentos baseadas em URL. Ao adicionar um link, selecione um **tipo de link** entre: Documentação, Segurança, Conformidade, Arquitetura, Operações, Suporte ou Outro. O tipo de link aparece como um chip ao lado de cada link, e o ícone muda de acordo com o tipo selecionado. Use o ícone de lápis ao lado de um link para alterar o seu nome, URL ou tipo de link; a URL deve começar por `http://`, `https://` ou `mailto:`, e cada alteração fica registada na aba Histórico do card.
 - **Diagramas** — Vincule [diagramas](diagrams.pt.md) existentes a este card. Os diagramas vinculados são exibidos como pré-visualizações em miniatura que você pode clicar para abrir no editor de diagramas. Use o botão **Vincular Diagrama** para pesquisar e anexar um diagrama existente, ou clique no ícone de desvincular para remover a associação.
 
+#### Pré-visualizar ficheiros {: #file-preview }
+
+Clique no nome de um ficheiro, ou no ícone de olho junto a ele, para o ver sem o transferir. A pré-visualização abre-se numa caixa de diálogo com um botão **Transferir**:
+
+- **Imagens** — PNG, JPEG, GIF, WebP e SVG.
+- **PDF** — todas as páginas numa só vista com deslocação, com ampliar, reduzir e **Ajustar à largura**. Os PDF protegidos por palavra-passe não podem ser pré-visualizados.
+- **Texto** — TXT, Markdown, JSON e XML, apresentados tal como estão escritos (o Markdown não é interpretado; o JSON é novamente indentado). De um ficheiro longo só é apresentado o primeiro megabyte.
+- **Folhas de cálculo** — CSV, XLSX, XLS e ODS como uma grelha só de leitura, um separador por folha, limitada às primeiras 1000 linhas e 100 colunas de cada folha.
+
+Qualquer outro formato — Word, PowerPoint, texto OpenDocument, arquivos comprimidos, mensagens de correio eletrónico — não tem ícone de olho, e clicar no seu nome transfere-o. Uma pré-visualização requer a mesma permissão que uma transferência, e o ficheiro nunca sai do Turbo EA: é desenhado no seu navegador.
+
 ### Seção EOL
 
 Exibida por padrão em Aplicações e Componentes de TI, e em qualquer outro tipo de card cujo administrador a tenha [ativado](../admin/eol.md#fim-de-vida-em-outros-tipos-de-card). Se o card estiver vinculado a um produto do [endoflife.date](https://endoflife.date/) (via [Administração de EOL](../admin/eol.md)):

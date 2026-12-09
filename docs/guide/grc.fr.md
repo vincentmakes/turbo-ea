@@ -259,7 +259,7 @@ Une décision modifiée par une autre reste en vigueur, et sa page liste les dé
 
 #### Fichiers {: #decision-files }
 
-La section **Fichiers** joint des documents à une décision — un procès-verbal signé, une analyse à l'appui. Les fichiers acceptent les mêmes formats que les [pièces jointes des fiches](card-details.md#onglet-ressources), jusqu'à 20 Mo chacun, et ne peuvent être téléversés que tant que le téléversement de fichiers est activé (la suppression reste toujours possible). Ils ne peuvent être ajoutés et supprimés que sur un brouillon enregistré : une fois la décision envoyée pour revue, ils sont verrouillés avec elle. Une révision reprend les fichiers de sa décision.
+La section **Fichiers** joint des documents à une décision — un procès-verbal signé, une analyse à l'appui. Les fichiers acceptent les mêmes formats que les [pièces jointes des fiches](card-details.md#onglet-ressources), jusqu'à 20 Mo chacun, et ne peuvent être téléversés que tant que le téléversement de fichiers est activé (la suppression reste toujours possible). Ils ne peuvent être ajoutés et supprimés que sur un brouillon enregistré : une fois la décision envoyée pour revue, ils sont verrouillés avec elle. Une révision reprend les fichiers de sa décision. Cliquez sur le nom d’un fichier ou sur son icône en forme d’œil pour afficher un [aperçu](card-details.md#file-preview) d’une image, d’un PDF, d’un fichier texte ou d’un tableur sans le télécharger ; cela fonctionne aussi dans l’aperçu de la décision et sur une décision signée.
 
 #### Diagrammes {: #decision-diagrams }
 
