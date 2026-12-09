@@ -50,13 +50,11 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import any_, literal, select
-from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy import any_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -344,12 +342,6 @@ async def resolve_places(
     )
 
 
-def _uuids(ids: Sequence[str]) -> Any:
-    """``ids`` as ONE ``uuid[]`` parameter — asyncpg caps a statement at
-    32 767 binds (``card_query_matches._ids_param``)."""
-    return literal([uuid.UUID(i) for i in ids], ARRAY(PG_UUID(as_uuid=True)))
-
-
 @dataclass
 class _Tree:
     """The type's cards and every ancestor above them: parent, name, type,
@@ -365,6 +357,10 @@ class _Tree:
 async def _load_tree(db: AsyncSession, card_type: str | None, location: str) -> _Tree:
     """Every card of ``card_type``, then — level by level — any ancestor of
     another type, so a path can be read to the root."""
+    # Imported here: card_query_matches → card_query → dashboard_service →
+    # this module is a cycle at import time.
+    from app.services.card_query_matches import _ids_param
+
     tree = _Tree({}, {}, {}, set(), {})
     statement = select(
         Card.id,
@@ -385,11 +381,11 @@ async def _load_tree(db: AsyncSession, card_type: str | None, location: str) -> 
             if status == "ACTIVE":
                 tree.active.add(key)
         missing = sorted({p for p in tree.parent_of.values() if p and p not in tree.names})
-        rows = (
-            (await db.execute(statement.where(Card.id == any_(_uuids(missing))))).all()
-            if missing
-            else []
-        )
+        if not missing:
+            break
+        # ONE uuid[] parameter: asyncpg caps a statement at 32 767 binds.
+        parents = _ids_param([uuid.UUID(p) for p in missing])
+        rows = (await db.execute(statement.where(Card.id == any_(parents)))).all()
     return tree
 
 
