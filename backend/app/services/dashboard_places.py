@@ -18,15 +18,22 @@ Rules every result obeys:
   fiscal year, exactly as in a bubble.
 - ``beneath`` names ONE card of ``card_type`` by name or ``Root / Child``
   path (never an id: a widget config stores no id — the dashboards rule) and
-  keeps that card and every card beneath it. It is resolved through the
-  caller's read scope, so a parent the caller cannot read answers exactly as
-  one that does not exist (``places_parent_not_found``); several readable
-  matches answer ``places_parent_ambiguous`` with no candidate named.
+  keeps that card and every card beneath it (``match_beneath``). A card's
+  path is the names of the ancestors the CALLER can read, as the card's
+  Hierarchy section shows them (``GET /cards/{id}/hierarchy``), so the
+  widget editor's path and this one agree, and a hidden ancestor's name
+  neither matches nor can be probed for. A parent the caller cannot read
+  answers exactly as one that does not exist (``places_parent_not_found``);
+  several readable matches answer ``places_parent_ambiguous`` with no
+  candidate named. An exact path wins over a bare name, so a root named
+  "Sales" is not ambiguous with a "Europe / Sales" beneath another root.
 - A dot's ``value`` is the number of cards there, or — with ``size_field``
-  — the sum of the size of the cards there that have NO other placed card
-  beneath them (``leaf_ids``): an organization's head count usually already
-  includes its units', so summing a parent with its children would count
-  the same people twice. ``count`` is always the number of cards there.
+  — the sum of the size of the cards there that have NO other SIZED placed
+  card beneath them (``leaf_ids``): an organization's head count usually
+  already includes its units', so summing a parent with its children would
+  count the same people twice; but a unit with no head count (or, for a
+  cost, none in the fiscal year) carries nothing, so it does not cancel its
+  parent's. ``count`` is always the number of cards there.
 - A card whose text the gazetteer cannot read is ``unplaced`` (counted, up to
   ``SAMPLE_LIMIT`` distinct texts named); one with no text at all is
   ``no_location``. Neither is drawn.
@@ -41,19 +48,22 @@ to them.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import any_, literal, select
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.services.card_read_scope import CardReadScope
-from app.services.card_resolver import CardResolver
+from app.services.card_resolver import decode_ref, unescape_whole
 from app.services.dashboard_query import (
     CARD_DIMENSION,
     DashboardQuery,
@@ -67,7 +77,6 @@ from app.services.dashboard_query import (
     tidy_number,
 )
 from app.services.geo_gazetteer import Place, default_gazetteer
-from app.services.portal_card_filters import descendant_ids
 
 # A location is read from a one-line text field; a long text is a description.
 LOCATION_FIELD_TYPES: frozenset[str] = frozenset({"text"})
@@ -230,17 +239,53 @@ def place_cards(
     return placed, {"count": len(unplaced_texts), "samples": samples}, no_location
 
 
-def resolve_beneath(resolver: CardResolver, card_type: str, beneath: str) -> uuid.UUID:
-    """The one card ``beneath`` names among the cards ``resolver`` may
-    resolve (the caller's readable cards of ``card_type``). Raises
-    ``places_parent_not_found`` for none — a hidden card is none — and
-    ``places_parent_ambiguous`` for several."""
-    found = resolver.resolve(card_type, beneath, literal_fallback=True)
-    if found.status == "ambiguous":
+def _fold(name: str) -> str:
+    return name.strip().casefold()
+
+
+def visible_path(
+    card: str,
+    names: Mapping[str, str],
+    parent_of: Mapping[str, str | None],
+    visible: set[str],
+) -> tuple[str, ...]:
+    """``card``'s path, root first and folded: the names of its ancestors
+    in ``visible`` (the cards the caller can read), then its own. A hidden
+    ancestor is skipped, exactly as the card's Hierarchy section skips it."""
+    above = [a for a in ancestors(card, parent_of) if a in visible]
+    return (*(_fold(names.get(a, "")) for a in reversed(above)), _fold(names.get(card, "")))
+
+
+def match_beneath(
+    ref: str,
+    candidates: Iterable[str],
+    names: Mapping[str, str],
+    parent_of: Mapping[str, str | None],
+    visible: set[str],
+) -> str:
+    """The one card of ``candidates`` (the caller's readable, active cards
+    of the type) that ``ref`` names: the card whose ``visible_path`` is
+    ``ref``'s segments; else, for one segment, the card of that name at any
+    depth; else, for several, the card named the whole ``ref`` read as one
+    literal name ("R&D / Ops" typed by hand). Raises
+    ``places_parent_ambiguous`` for several and ``places_parent_not_found``
+    for none."""
+    segments = tuple(_fold(s) for s in decode_ref(ref))
+    pool = sorted(set(candidates))
+    found = [c for c in pool if segments and visible_path(c, names, parent_of, visible) == segments]
+    if not found:
+        name = segments[0] if len(segments) == 1 else _fold(unescape_whole(ref))
+        found = [c for c in pool if name and _fold(names.get(c, "")) == name]
+    if len(found) > 1:
         raise DashboardQueryError("places_parent_ambiguous")
-    if found.status != "resolved" or found.card_id is None:
+    if not found:
         raise DashboardQueryError("places_parent_not_found")
-    return found.card_id
+    return found[0]
+
+
+def subtree(root: str, cards: Iterable[str], parent_of: Mapping[str, str | None]) -> set[str]:
+    """``root`` and every card of ``cards`` with ``root`` above it."""
+    return {root, *(c for c in cards if root in ancestors(c, parent_of))}
 
 
 @dataclass
@@ -288,17 +333,67 @@ async def resolve_places(
     )
 
 
-async def _kept_beneath(
-    db: AsyncSession, resolved: ResolvedPlaces, read_scope: CardReadScope
+def _uuids(ids: Sequence[str]) -> Any:
+    """``ids`` as ONE ``uuid[]`` parameter — asyncpg caps a statement at
+    32 767 binds (``card_query_matches._ids_param``)."""
+    return literal([uuid.UUID(i) for i in ids], ARRAY(PG_UUID(as_uuid=True)))
+
+
+@dataclass
+class _Tree:
+    """The type's cards and every ancestor above them: parent, name, type,
+    status and location text by card id."""
+
+    parent_of: dict[str, str | None]
+    names: dict[str, str]
+    types: dict[str, str]
+    active: set[str]
+    texts: dict[str, str | None]
+
+
+async def _load_tree(db: AsyncSession, card_type: str, location: str) -> _Tree:
+    """Every card of ``card_type``, then — level by level — any ancestor of
+    another type, so a path can be read to the root."""
+    tree = _Tree({}, {}, {}, set(), {})
+    statement = select(
+        Card.id,
+        Card.parent_id,
+        Card.name,
+        Card.type,
+        Card.status,
+        Card.attributes[location].astext,
+    )
+    rows = (await db.execute(statement.where(Card.type == card_type))).all()
+    while rows:
+        for card_id, parent_id, name, type_key, status, text in rows:
+            key = str(card_id)
+            tree.parent_of[key] = str(parent_id) if parent_id is not None else None
+            tree.names[key] = name or ""
+            tree.types[key] = type_key
+            tree.texts[key] = text
+            if status == "ACTIVE":
+                tree.active.add(key)
+        missing = sorted({p for p in tree.parent_of.values() if p and p not in tree.names})
+        rows = (
+            (await db.execute(statement.where(Card.id == any_(_uuids(missing))))).all()
+            if missing
+            else []
+        )
+    return tree
+
+
+def _kept_beneath(
+    tree: _Tree, resolved: ResolvedPlaces, read_scope: CardReadScope
 ) -> set[str] | None:
     """The ids of the ``beneath`` card and every card under it (``None``
     without ``beneath``)."""
     if resolved.beneath is None:
         return None
-    card_type = resolved.cards.query.card_type or ""
-    resolver = await CardResolver.load(db, {card_type}, read_scope=read_scope, mode="module")
-    root = resolve_beneath(resolver, card_type, resolved.beneath)
-    return {str(root), *(str(i) for i in await descendant_ids(db, [root]))}
+    card_type = resolved.cards.query.card_type
+    visible = {c for c, t in tree.types.items() if read_scope.readable(c, t, mode="module")}
+    candidates = [c for c in visible if tree.types[c] == card_type and c in tree.active]
+    root = match_beneath(resolved.beneath, candidates, tree.names, tree.parent_of, visible)
+    return subtree(root, tree.parent_of, tree.parent_of)
 
 
 async def run_places(
@@ -313,35 +408,27 @@ async def run_places(
     size measure is a cost. Raises ``DashboardQueryError`` for a
     ``beneath`` that names no readable card, or several."""
     day = today or datetime.now(timezone.utc).date()
+    # The bundled list is read once per process (about half a second): off
+    # the event loop, so the first map does not stall every other request.
+    gazetteer = await asyncio.to_thread(default_gazetteer)
     counted = await card_values(db, resolved.cards, read_scope, today=day)
     sizes = (
         await card_values(db, resolved.size, read_scope, today=day)
         if resolved.size is not None
         else None
     )
-    kept = await _kept_beneath(db, resolved, read_scope)
+    tree = await _load_tree(db, resolved.cards.query.card_type or "", resolved.location)
+    kept = _kept_beneath(tree, resolved, read_scope)
     ids = [card for card in counted.values if kept is None or card in kept]
-    texts: dict[str, Any] = {}
-    parent_of: dict[str, str | None] = {}
-    if ids:
-        rows = await db.execute(
-            select(Card.id, Card.attributes[resolved.location].astext).where(
-                Card.id.in_([uuid.UUID(card) for card in ids])
-            )
-        )
-        texts = {str(card_id): text for card_id, text in rows.all()}
-        tree = await db.execute(
-            select(Card.id, Card.parent_id).where(Card.type == resolved.cards.query.card_type)
-        )
-        parent_of = {str(c): str(p) if p is not None else None for c, p in tree.all()}
     placed, unplaced, no_location = place_cards(
-        {card: texts.get(card) for card in ids},
+        {card: tree.texts.get(card) for card in ids},
         sizes.values if sizes is not None else None,
-        default_gazetteer().place_for,
+        gazetteer.place_for,
     )
-    leaves = leaf_ids((p.card for p in placed), parent_of)
+    sized = sizes is not None
+    leaves = leaf_ids((p.card for p in placed if not sized or p.size is not None), tree.parent_of)
     out: dict[str, Any] = {
-        "places": aggregate_places(placed, leaves, counted.labels, sized=sizes is not None),
+        "places": aggregate_places(placed, leaves, counted.labels, sized=sized),
         "unplaced": unplaced,
         "no_location": no_location,
         "total": len(ids),

@@ -106,6 +106,17 @@ function countryNames(c) {
   return [...names];
 }
 
+// A ring that crosses the antimeridian (Russia's Chukotka, Fiji) jumps from
+// +180 to -180; shift its western half by 360 so the ring is continuous and
+// its centroid lands on land, then wrap the result back into -180..180.
+function unwrapRing(ring) {
+  const lngs = ring.map(([x]) => x);
+  if (Math.max(...lngs) - Math.min(...lngs) <= 180) return ring;
+  return ring.map(([x, y]) => [x < 0 ? x + 360 : x, y]);
+}
+
+const wrapLng = (x) => (x > 180 ? x - 360 : x < -180 ? x + 360 : x);
+
 // Planar centroid of a ring (lon/lat), with its signed area.
 function ringCentroid(ring) {
   let a = 0;
@@ -126,16 +137,20 @@ function ringCentroid(ring) {
 
 const geo = feature(topology, topology.objects.countries);
 const labelByNumeric = new Map();
+const bestRingById = new Map();
 for (const f of geo.features) {
   if (f.id == null || !f.geometry) continue;
   const polygons = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
-  let best = null;
+  // Several features can share a numeric id (a country and its outlying
+  // territories): the largest ring across all of them wins, never the last.
+  let best = bestRingById.get(Number(f.id)) ?? null;
   for (const poly of polygons) {
-    const c = ringCentroid(poly[0]);
+    const c = ringCentroid(unwrapRing(poly[0]));
     if (c && (!best || c.area > best.area)) best = c;
   }
-  if (best) labelByNumeric.set(Number(f.id), [best.y, best.x]);
+  if (best) bestRingById.set(Number(f.id), best);
 }
+for (const [id, best] of bestRingById) labelByNumeric.set(id, [best.y, wrapLng(best.x)]);
 
 const citiesByCountry = new Map();
 for (const c of cities) {

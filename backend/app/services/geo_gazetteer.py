@@ -13,14 +13,24 @@ THIRD-PARTY-NOTICES.md).
 
 How a text is read (``place_for``):
 
-- It is split on commas. The LAST segment is read as a country when there
-  are two or more ("Munich, Germany"; "Austin, Texas, USA").
-- Each other segment, in order, is read as a city — within that country
-  when one was named, else the most populous city of that name anywhere.
-  A segment naming several cities ("Munich & Berlin", "Paris / Lyon") is
-  read as its FIRST city: one dot per card.
-- With no city found, a segment that names a country (or the named country
-  itself) gives that country's label point (``precision="country"``).
+- A text that is one country name as a whole ("Trinidad and Tobago",
+  "Singapore") is that country: its city of the same name when it has one,
+  else its label point.
+- It is split on commas. The LAST segment is read for the countries it can
+  mean when there are two or more: a country ("Munich, Germany"), a state,
+  province or nation of a country ("Austin, TX"; "London, Ontario";
+  "Perth, Scotland"), or both ("Atlanta, GA" — Gabon or Georgia, US;
+  "Toronto, CA" — Canada or California). ``REGIONS`` lists the regions.
+- Each other segment, in order, is read as a city — within each of those
+  countries in turn, else the most populous city of that name anywhere
+  when the last segment means no country. A segment naming several cities
+  ("Munich & Berlin", "Paris / Lyon") is read as its FIRST city: one dot
+  per card.
+- With no city found, a last segment that means exactly ONE country gives
+  that country's label point (``precision="country"``); one that could mean
+  several gives nothing, since either point could be an ocean away. With no
+  country in the last segment, a segment that names a country gives its
+  point.
 - Otherwise the text is not placed (``None``) and the chart says so.
 
 Matching is on ``normalize``d names: case-folded, accents stripped,
@@ -47,6 +57,51 @@ DATA_FILE = Path(__file__).parent / "data" / "gazetteer.tsv.gz"
 # "Paris / Lyon", "Rome; Milan", "Oslo and Bergen", "Basel + Zurich".
 _CITY_SPLIT = re.compile(r"\s*(?:&|/|;|\+|\|)\s*|\s+and\s+", re.IGNORECASE)
 _NOT_WORD = re.compile(r"[\W_]+")
+
+# The states, provinces and nations a location's last segment names more
+# often than its country: "Austin, TX", "London, Ontario", "Perth, Scotland".
+# Codes and names, ``|``-separated, per ISO 3166-1 alpha-2 country. A code
+# that is also a country's ("CA", "IL", "GA", "DE", "IN") is read both ways
+# and the city decides ("Toronto, CA" is Canada, "Los Angeles, CA" the US).
+REGIONS: dict[str, str] = {
+    "US": (
+        "AL|Alabama|AK|Alaska|AZ|Arizona|AR|Arkansas|CA|California|CO|Colorado|"
+        "CT|Connecticut|DE|Delaware|DC|District of Columbia|Washington DC|"
+        "Washington D.C.|FL|Florida|GA|Georgia|HI|Hawaii|ID|Idaho|IL|Illinois|"
+        "IN|Indiana|IA|Iowa|KS|Kansas|KY|Kentucky|LA|Louisiana|ME|Maine|MD|"
+        "Maryland|MA|Massachusetts|MI|Michigan|MN|Minnesota|MS|Mississippi|MO|"
+        "Missouri|MT|Montana|NE|Nebraska|NV|Nevada|NH|New Hampshire|NJ|"
+        "New Jersey|NM|New Mexico|NY|New York|NC|North Carolina|ND|North Dakota|"
+        "OH|Ohio|OK|Oklahoma|OR|Oregon|PA|Pennsylvania|RI|Rhode Island|SC|"
+        "South Carolina|SD|South Dakota|TN|Tennessee|TX|Texas|UT|Utah|VT|Vermont|"
+        "VA|Virginia|WA|Washington|WV|West Virginia|WI|Wisconsin|WY|Wyoming|"
+        "PR|Puerto Rico"
+    ),
+    "CA": (
+        "AB|Alberta|BC|British Columbia|MB|Manitoba|NB|New Brunswick|NL|"
+        "Newfoundland and Labrador|Newfoundland|NS|Nova Scotia|NT|"
+        "Northwest Territories|NU|Nunavut|ON|Ontario|PE|PEI|Prince Edward Island|"
+        "QC|Quebec|SK|Saskatchewan|YT|Yukon"
+    ),
+    "AU": (
+        "ACT|Australian Capital Territory|NSW|New South Wales|NT|"
+        "Northern Territory|QLD|Queensland|SA|South Australia|TAS|Tasmania|"
+        "VIC|Victoria|WA|Western Australia"
+    ),
+    "GB": "England|Scotland|Wales|Northern Ireland",
+}
+
+
+def _region_index(regions: dict[str, str]) -> dict[str, tuple[str, ...]]:
+    """Normalised region name or code → the countries it is in, in
+    ``regions`` order ("WA" → Washington, US, then Western Australia)."""
+    index: dict[str, tuple[str, ...]] = {}
+    for iso2, names in regions.items():
+        for name in names.split("|"):
+            key = normalize(name)
+            if iso2 not in index.get(key, ()):
+                index[key] = (*index.get(key, ()), iso2)
+    return index
 
 
 def normalize(text: str) -> str:
@@ -110,6 +165,8 @@ class Gazetteer:
     def __init__(self) -> None:
         self._cities: dict[str, list[_City]] = {}
         self._countries: dict[str, _Country] = {}
+        self._by_iso2: dict[str, _Country] = {}
+        self._regions = _region_index(REGIONS)
 
     @classmethod
     def from_lines(cls, lines: Iterable[str]) -> Gazetteer:
@@ -132,6 +189,7 @@ class Gazetteer:
         _, iso2, _iso3, lat, lng, names = fields
         all_names = [n for n in names.split("|") if n]
         country = _Country(iso2, all_names[0] if all_names else iso2, float(lat), float(lng))
+        self._by_iso2.setdefault(iso2, country)
         for name in all_names:
             key = normalize(name)
             if key:
@@ -158,36 +216,63 @@ class Gazetteer:
                 return city
         return None
 
+    def readings(self, segment: str) -> list[str]:
+        """Every country ``segment`` can mean (ISO 3166-1 alpha-2): the
+        country it names first, then the countries of the regions it names,
+        each once — "GA" is Gabon then the US, "Ontario" Canada."""
+        found: list[str] = []
+        named = self.country(segment)
+        if named is not None:
+            found.append(named.iso2)
+        for iso2 in self._regions.get(normalize(segment), ()):
+            if iso2 not in found:
+                found.append(iso2)
+        return found
+
     def place_for(self, text: str | None) -> Place | None:
         """Where ``text`` lands (see the module docstring), or ``None``."""
         parts = segments(text or "")
         if not parts:
             return None
-        named = self.country(parts[-1]) if len(parts) > 1 else None
-        cities = parts[:-1] if named is not None else parts
+        whole = self.country(parts[0]) if len(parts) == 1 else None
+        if whole is not None:
+            city = self.city(parts[0], whole.iso2)
+            return _city_place(city) if city is not None else _country_place(whole)
+        readings = self.readings(parts[-1]) if len(parts) > 1 else []
+        cities = parts[:-1] if readings else parts
         for part in cities:
-            city = self.city(first_city(part), named.iso2 if named else None)
-            if city is not None:
-                return Place(
-                    key=f"city:{city.geonameid}",
-                    name=city.name,
-                    country=city.country,
-                    lat=city.lat,
-                    lng=city.lng,
-                    precision="city",
-                )
-        if named is None:
-            named = next(filter(None, (self.country(p) for p in parts)), None)
-        if named is None:
-            return None
-        return Place(
-            key=f"country:{named.iso2}",
-            name=named.name,
-            country=named.iso2,
-            lat=named.lat,
-            lng=named.lng,
-            precision="country",
-        )
+            name = first_city(part)
+            for iso2 in readings or [None]:
+                city = self.city(name, iso2)
+                if city is not None:
+                    return _city_place(city)
+        if readings:
+            only = self._by_iso2.get(readings[0]) if len(readings) == 1 else None
+            return _country_place(only) if only is not None else None
+        named = next(filter(None, (self.country(p) for p in parts)), None)
+        return _country_place(named) if named is not None else None
+
+
+def _city_place(city: _City) -> Place:
+    return Place(
+        key=f"city:{city.geonameid}",
+        name=city.name,
+        country=city.country,
+        lat=city.lat,
+        lng=city.lng,
+        precision="city",
+    )
+
+
+def _country_place(country: _Country) -> Place:
+    return Place(
+        key=f"country:{country.iso2}",
+        name=country.name,
+        country=country.iso2,
+        lat=country.lat,
+        lng=country.lng,
+        precision="country",
+    )
 
 
 @lru_cache(maxsize=1)

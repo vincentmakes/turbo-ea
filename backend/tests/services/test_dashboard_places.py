@@ -4,12 +4,9 @@ unplaced, and how ``beneath`` resolves."""
 
 from __future__ import annotations
 
-import uuid
-
 import pytest
 
 from app.services import dashboard_places as dp
-from app.services.card_resolver import Candidate, CardResolver
 from app.services.dashboard_query import DashboardQuery, DashboardQueryError
 from app.services.geo_gazetteer import Place
 
@@ -241,42 +238,98 @@ class TestPlaceCards:
         assert unplaced["samples"] == [f"t{i:02}" for i in range(10)]
 
 
-class TestResolveBeneath:
-    ROOT = uuid.uuid4()
-    OTHER = uuid.uuid4()
+class TestMatchBeneath:
+    """A tree: Group ─ Sales ─ Europe ─ Sales (a nested namesake), Group ─
+    Secret (a card the caller cannot read) ─ Ops, and a second root named
+    "Sales"'s cousin "R/D"."""
 
-    def _resolver(self, *cands: Candidate) -> CardResolver:
-        by_name: dict = {}
-        for cand in cands:
-            by_name.setdefault(("Organization", cand.name.lower()), []).append(cand)
-        return CardResolver({}, by_name, {})
+    NAMES = {
+        "g": "Group",
+        "s": "Sales",
+        "e": "Europe",
+        "es": "Sales",
+        "x": "Secret",
+        "o": "Ops",
+        "rd": "R/D",
+    }
+    PARENTS = {"g": None, "s": "g", "e": "s", "es": "e", "x": "g", "o": "x", "rd": None}
+    VISIBLE = {"g", "s", "e", "es", "o", "rd"}
 
-    def test_resolves_by_name_and_by_path(self):
-        resolver = self._resolver(Candidate(self.ROOT, ("Group",), "Sales"))
-        assert dp.resolve_beneath(resolver, "Organization", "Sales") == self.ROOT
-        assert dp.resolve_beneath(resolver, "Organization", "group / sales") == self.ROOT
-
-    def test_a_hand_typed_slash_in_a_name_still_resolves(self):
-        resolver = self._resolver(Candidate(self.ROOT, (), "R/D"))
-        assert dp.resolve_beneath(resolver, "Organization", "R/D") == self.ROOT
-
-    def test_missing(self):
-        resolver = self._resolver(Candidate(self.ROOT, (), "Sales"))
-        with pytest.raises(DashboardQueryError) as exc:
-            dp.resolve_beneath(resolver, "Organization", "Nope")
-        assert exc.value.code == "places_parent_not_found"
-        with pytest.raises(DashboardQueryError) as exc:
-            dp.resolve_beneath(resolver, "Application", "Sales")
-        assert exc.value.code == "places_parent_not_found"
-
-    def test_ambiguous(self):
-        resolver = self._resolver(
-            Candidate(self.ROOT, ("A",), "Sales"), Candidate(self.OTHER, ("B",), "Sales")
+    def match(self, ref, candidates=None, visible=None):
+        return dp.match_beneath(
+            ref,
+            self.VISIBLE if candidates is None else candidates,
+            self.NAMES,
+            self.PARENTS,
+            self.VISIBLE if visible is None else visible,
         )
+
+    def code(self, ref, **kw):
         with pytest.raises(DashboardQueryError) as exc:
-            dp.resolve_beneath(resolver, "Organization", "Sales")
-        assert exc.value.code == "places_parent_ambiguous"
-        assert dp.resolve_beneath(resolver, "Organization", "B / Sales") == self.OTHER
+            self.match(ref, **kw)
+        return exc.value.code
+
+    def test_a_path_names_its_card(self):
+        assert self.match("Group / Sales") == "s"
+        assert self.match(" group /  SALES ") == "s"
+        assert self.match("Group / Sales / Europe / Sales") == "es"
+
+    def test_an_exact_path_wins_over_a_namesake_at_another_depth(self):
+        """The root "Group" is its bare name; nothing else is called Group."""
+        assert self.match("Group") == "g"
+        names = {**self.NAMES, "e": "Group"}
+        found = dp.match_beneath("Group", self.VISIBLE, names, self.PARENTS, self.VISIBLE)
+        assert found == "g"
+
+    def test_a_bare_name_at_two_depths_is_ambiguous(self):
+        assert self.code("Sales") == "places_parent_ambiguous"
+
+    def test_a_bare_name_found_once_at_any_depth(self):
+        assert self.match("Europe") == "e"
+
+    def test_a_hidden_ancestor_is_skipped_in_the_path(self):
+        """Ops's path is Group / Ops for a caller who cannot read Secret, as
+        the Hierarchy section shows it — and naming Secret matches nothing."""
+        assert self.match("Group / Ops") == "o"
+        assert self.code("Group / Secret / Ops") == "places_parent_not_found"
+
+    def test_a_hidden_card_answers_as_a_missing_one(self):
+        candidates = self.VISIBLE - {"e"}
+        assert self.code("Europe", candidates=candidates) == "places_parent_not_found"
+        assert self.code("Nope") == "places_parent_not_found"
+        assert self.code("Secret") == "places_parent_not_found"
+
+    def test_a_hand_typed_slash_in_a_name_reads_literally(self):
+        assert self.match("R/D") == "rd"
+        assert self.match("R\\/D") == "rd"
+
+    def test_the_editor_s_encoded_path_reads_back(self):
+        """The same strings as ``encodeNamePath``'s test in the frontend's
+        ``widgetConfigModel.test.ts``: a name holding ``/`` or ``\\`` is
+        escaped there and read back here."""
+        names = {"a": "A/B", "c": "C\\D"}
+        parents = {"a": None, "c": "a"}
+        found = dp.match_beneath("A\\/B / C\\\\D", {"a", "c"}, names, parents, {"a", "c"})
+        assert found == "c"
+        assert dp.match_beneath("A\\/B", {"a", "c"}, names, parents, {"a", "c"}) == "a"
+
+    def test_no_segments_is_not_found(self):
+        assert self.code(" / ") == "places_parent_not_found"
+        assert self.code("") == "places_parent_not_found"
+
+    def test_the_visible_path_skips_what_the_caller_cannot_read(self):
+        assert dp.visible_path("o", self.NAMES, self.PARENTS, self.VISIBLE) == ("group", "ops")
+        assert dp.visible_path("o", self.NAMES, self.PARENTS, self.VISIBLE | {"x"}) == (
+            "group",
+            "secret",
+            "ops",
+        )
+        assert dp.visible_path("g", self.NAMES, self.PARENTS, self.VISIBLE) == ("group",)
+
+    def test_a_subtree_is_its_root_and_every_card_beneath(self):
+        assert dp.subtree("s", self.PARENTS, self.PARENTS) == {"s", "e", "es"}
+        assert dp.subtree("x", self.PARENTS, self.PARENTS) == {"x", "o"}
+        assert dp.subtree("rd", self.PARENTS, self.PARENTS) == {"rd"}
 
 
 def test_the_cost_gate_follows_the_size_measure():

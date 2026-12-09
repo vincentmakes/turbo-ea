@@ -217,6 +217,89 @@ class TestPlaces:
         assert "fiscal_year" in body
         assert body["places"][0]["name"] == "Munich"
 
+    async def test_a_cost_size_sums_only_what_is_live_this_fiscal_year(self, client, db, env):
+        """Group's budget is the one cost at Munich (its children carry none,
+        so they do not cancel it), and a Berlin unit retired in 2000 counts
+        nothing: the dot is placed, with no value."""
+        await create_card(
+            db,
+            card_type="Organization",
+            name="Retired",
+            attributes={"location": "Berlin, Germany", "budget": 999},
+            lifecycle={"endOfLife": "2000-01-01"},
+            parent_id=env["cards"]["Eng"].id,
+        )
+        r = await client.get(
+            URL, params={**MAP, "size": "budget"}, headers=auth_headers(env["member"])
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert ("Munich", 50, 3) in _summary(body)
+        assert ("Berlin", 0, 2) in _summary(body)
+        assert "999" not in r.text
+
+    async def test_a_child_without_a_size_does_not_cancel_its_parent(self, client, db, env):
+        await create_card(
+            db,
+            card_type="Organization",
+            name="Sales CN Ops",
+            attributes={"location": "Shanghai, China"},
+            parent_id=env["cards"]["Sales CN"].id,
+        )
+        r = await client.get(URL, params=SIZED, headers=auth_headers(env["viewer"]))
+        assert r.status_code == 200, r.text
+        assert ("Shanghai", 50, 2) in _summary(r.json())
+
+    async def test_a_root_is_its_bare_name_beside_a_nested_namesake(self, client, db, env):
+        await create_card(
+            db,
+            card_type="Organization",
+            name="Group",
+            attributes={"location": "Paris, France"},
+            parent_id=env["cards"]["Sales"].id,
+        )
+        headers = auth_headers(env["viewer"])
+        r = await client.get(URL, params={**MAP, "beneath": "Group"}, headers=headers)
+        assert r.status_code == 200, r.text
+        assert r.json()["total"] == 10
+        r = await client.get(
+            URL, params={**MAP, "beneath": "Group / Sales / Group"}, headers=headers
+        )
+        assert r.status_code == 200, r.text
+        assert _summary(r.json()) == [("Paris", 1, 1)]
+
+    async def test_a_path_skips_an_ancestor_the_reader_cannot_see(self, client, db, env):
+        """The viewer reads Group and Eng Berlin through stakeholder roles,
+        not Eng between them: Eng Berlin's path is "Group / Eng Berlin", as
+        its Hierarchy section shows it, and a path through the hidden Eng
+        matches nothing — so its name cannot be probed for."""
+        await create_stakeholder_role_def(
+            db, card_type_key="Organization", key="responsible", permissions={"card.view": True}
+        )
+        for name in ("Group", "Eng Berlin"):
+            db.add(
+                Stakeholder(
+                    card_id=env["cards"][name].id, user_id=env["viewer"].id, role="responsible"
+                )
+            )
+        ct = (await db.execute(select(CardType).where(CardType.key == "Organization"))).scalar_one()
+        ct.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        headers = auth_headers(env["viewer"])
+
+        r = await client.get(URL, params={**MAP, "beneath": "Group / Eng Berlin"}, headers=headers)
+        assert r.status_code == 200, r.text
+        assert _summary(r.json()) == [("Berlin", 1, 1)]
+        r = await client.get(
+            URL, params={**MAP, "beneath": "Group / Eng / Eng Berlin"}, headers=headers
+        )
+        assert (r.status_code, r.json()["detail"]) == (400, "places_parent_not_found")
+        r = await client.get(URL, params={**MAP, "beneath": "Group"}, headers=headers)
+        assert r.status_code == 200, r.text
+        assert _summary(r.json()) == [("Berlin", 1, 1), ("Munich", 1, 1)]
+        assert _id(env, "Eng") not in r.text
+
     async def test_needs_the_dashboard_permission(self, client, env):
         r = await client.get(URL, params=MAP, headers=auth_headers(env["nobody"]))
         assert r.status_code == 403
