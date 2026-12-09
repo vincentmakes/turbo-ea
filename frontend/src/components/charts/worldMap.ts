@@ -38,7 +38,7 @@ async function loadBundledWorld(): Promise<WorldGeoJson> {
 
 /** The outline without Antarctica. Pure. */
 export function withoutAntarctica(world: WorldGeoJson): WorldGeoJson {
-  return { ...world, features: world.features.filter((f) => String(f.id ?? "") !== ANTARCTICA_ID) };
+  return { ...world, features: world.features.filter((f) => String(f.id) !== ANTARCTICA_ID) };
 }
 
 type Point = number[];
@@ -57,7 +57,9 @@ function unwrap(ring: Ring): Ring {
   for (const [x, y] of ring) {
     let lng = x;
     const prev = out.length ? out[out.length - 1][0] : lng;
+    // Stryker disable next-line EqualityOperator: a step of exactly 180° is as short one way round as the other
     while (lng - prev > 180) lng -= 360;
+    // Stryker disable next-line EqualityOperator: a step of exactly 180° is as short one way round as the other
     while (prev - lng > 180) lng += 360;
     out.push([lng, y]);
   }
@@ -67,6 +69,7 @@ function unwrap(ring: Ring): Ring {
 /** The part of `ring` on one side of the meridian `edge` (Sutherland–Hodgman):
  *  `east` keeps longitudes at or above it, else at or below. */
 function clipAt(ring: Ring, edge: number, east: boolean): Ring {
+  // Stryker disable next-line EqualityOperator: a point on the meridian is on both sides, and its crossing is the point itself
   const inside = (pt: Point) => (east ? pt[0] >= edge : pt[0] <= edge);
   const cross = (a: Point, b: Point): Point => [edge, a[1] + ((edge - a[0]) / (b[0] - a[0])) * (b[1] - a[1])];
   const out: Ring = [];
@@ -173,12 +176,12 @@ export function resetWorldMap(): void {
 export function useWorldMap(load?: WorldLoader): { ready: boolean; error: boolean } {
   const [state, setState] = useState(() => ({ ready: isWorldMapReady(), error: false }));
   useEffect(() => {
-    if (state.ready) return;
     // No unmount guard: a state update on an unmounted component is a no-op.
+    // Asked again once registered, the outline answers at once.
     ensureWorldMap(load).then(
       () => setState({ ready: true, error: false }),
       () => setState({ ready: false, error: true }),
     );
-  }, [state.ready, load]);
+  }, [load]);
   return state;
 }

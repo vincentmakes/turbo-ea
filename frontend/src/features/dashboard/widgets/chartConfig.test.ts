@@ -575,6 +575,11 @@ describe("normalizePlacesResult", () => {
     const counted = normalizePlacesResult({ places: [{ ...sparse, count: 4 }, { ...sparse, key: "y", count: 2 }] });
     expect(counted?.total).toBe(6);
     expect(normalizePlacesResult({ unplaced: "x" })?.unplaced).toEqual({ count: 0, samples: [] });
+    expect(normalizePlacesResult({ unplaced: null })?.unplaced).toEqual({ count: 0, samples: [] });
+    // Only a card with both an id and a name is listed.
+    const full = { id: "a", name: "A" };
+    const mixed = normalizePlacesResult({ places: [{ ...sparse, cards: [null, "x", { id: "b" }, { name: "C" }, full] }] });
+    expect(mixed?.rows[0].cards).toEqual([full]);
     expect(normalizePlacesResult({ unplaced: { count: "2", samples: "a" } })?.unplaced).toEqual({ count: 0, samples: [] });
   });
 

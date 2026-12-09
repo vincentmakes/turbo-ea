@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import i18n from "@/i18n";
 import type { CardType, DashboardQuery } from "@/types";
-import type { ConfigDraft } from "../widgetConfigModel";
+import { measureGroup, type ConfigDraft } from "../widgetConfigModel";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
@@ -15,12 +15,22 @@ vi.mock("@/components/CardPicker", () => ({
     onChange,
     types,
     disabled,
+    label,
+    placeholder,
   }: {
     onChange: (v: { id: string; name: string; type: string } | null) => void;
     types?: string;
     disabled?: boolean;
+    label?: string;
+    placeholder?: string;
   }) => (
-    <div data-testid="card-picker" data-types={types ?? ""} data-disabled={String(Boolean(disabled))}>
+    <div
+      data-testid="card-picker"
+      data-types={types ?? ""}
+      data-disabled={String(Boolean(disabled))}
+      data-label={label ?? ""}
+      data-placeholder={placeholder ?? ""}
+    >
       <button onClick={() => onChange({ id: "c-sales", name: "Sales", type: "Organization" })}>pick-sales</button>
       <button onClick={() => onChange({ id: "c-slash", name: "R/D", type: "Organization" })}>pick-slash</button>
       <button onClick={() => onChange(null)}>pick-none</button>
@@ -43,6 +53,19 @@ const ORGANIZATION: CardType = makeCardType({
       fields: [
         makeField({ key: "location", label: "Location", type: "text" }),
         makeField({ key: "headCount", label: "Head Count", type: "number" }),
+      ],
+    }),
+  ],
+});
+// Two text fields, neither keyed `location`: nothing to prefer.
+const SITE: CardType = makeCardType({
+  key: "Site",
+  label: "Site",
+  fields_schema: [
+    makeSection({
+      fields: [
+        makeField({ key: "address", label: "Address", type: "text" }),
+        makeField({ key: "city", label: "City", type: "text" }),
       ],
     }),
   ],
@@ -113,7 +136,7 @@ beforeEach(() => {
   withMetamodel([...CARD_TYPES, ORGANIZATION, NO_TEXT], RELATION_TYPES);
 });
 
-function renderSection(initial: ConfigDraft = base) {
+function renderSection(initial: ConfigDraft = base, extraTypes: CardType[] = []) {
   const set = vi.fn();
   const setQuery = vi.fn();
   function Harness() {
@@ -129,7 +152,7 @@ function renderSection(initial: ConfigDraft = base) {
           setQuery(patch);
           setDraft((d) => ({ ...d, query: { ...d.query, ...patch } }));
         }}
-        cardTypes={[APPLICATION_TYPE, IT_COMPONENT_TYPE, ORGANIZATION, NO_TEXT]}
+        cardTypes={[APPLICATION_TYPE, IT_COMPONENT_TYPE, ORGANIZATION, NO_TEXT, ...extraTypes]}
         measures={["headCount"]}
       />
     );
@@ -147,6 +170,17 @@ describe("defaultLocationField", () => {
       fields_schema: [makeSection({ fields: [makeField({ key: "a" }), makeField({ key: "b" })] })],
     });
     expect(defaultLocationField(two)).toBe("");
+    expect(defaultLocationField(SITE)).toBe("");
+    // Among several text fields, the one keyed `location` — wherever it sits.
+    const hq = makeCardType({
+      key: "Hq",
+      fields_schema: [
+        makeSection({
+          fields: [makeField({ key: "address", type: "text" }), makeField({ key: "location", type: "text" })],
+        }),
+      ],
+    });
+    expect(defaultLocationField(hq)).toBe("location");
     expect(defaultLocationField(NO_TEXT)).toBe("");
     expect(defaultLocationField(undefined)).toBe("");
   });
@@ -155,7 +189,7 @@ describe("defaultLocationField", () => {
 describe("namePathOf", () => {
   it("builds the path from the hierarchy's ancestors, root first, escaping slashes", async () => {
     mockApi.on("get", "/cards/c-slash/hierarchy", {
-      ancestors: [{ name: "Group" }, { name: "" }, { name: 7 }, { name: "A/B" }],
+      ancestors: [{ name: "Group" }, { name: "" }, { name: "   " }, { name: 7 }, { name: "A/B" }],
     });
     expect(await namePathOf({ id: "c-slash", name: "R/D", type: "Organization" })).toBe("Group / A\\/B / R\\/D");
   });
@@ -163,6 +197,9 @@ describe("namePathOf", () => {
   it("is the bare name for a root card", async () => {
     mockApi.on("get", "/cards/c-sales/hierarchy", {});
     expect(await namePathOf({ id: "c-sales", name: "Sales", type: "Organization" })).toBe("Sales");
+    // An empty answer is a root too.
+    mockApi.on("get", "/cards/c-slash/hierarchy", null);
+    expect(await namePathOf({ id: "c-slash", name: "R/D", type: "Organization" })).toBe("R\\/D");
   });
 });
 
@@ -173,6 +210,9 @@ describe("MapSection", () => {
     expect(screen.getByText(tc("dashboard.config.mapCardTypeHelp"))).toBeInTheDocument();
     expect(screen.getByText(tc("dashboard.config.dotSizeHelp"))).toBeInTheDocument();
     expect(screen.getByText(tc("dashboard.config.beneathHelp"))).toBeInTheDocument();
+    expect(screen.getByText(tc("dashboard.config.locationFieldHelp"))).toBeInTheDocument();
+    expect(screen.queryByText(tc("errors.generic"))).not.toBeInTheDocument();
+    expect(combo(tc("dashboard.config.cardType"))).toHaveTextContent("Organization");
     expect(await options(user, tc("dashboard.config.cardType"))).toEqual(["Application", "IT Component", "Organization"]);
     expect(await options(user, tc("dashboard.config.locationField"))).toEqual(["Location"]);
     expect(screen.getByTestId("config-card-type")).toBeRequired();
@@ -184,6 +224,25 @@ describe("MapSection", () => {
     // The subtree picker searches the chosen type.
     expect(screen.getByTestId("card-picker")).toHaveAttribute("data-types", "Organization");
     expect(screen.getByTestId("card-picker")).toHaveAttribute("data-disabled", "false");
+    expect(screen.getByTestId("card-picker")).toHaveAttribute("data-label", tc("dashboard.config.beneath"));
+    expect(screen.getByTestId("card-picker")).toHaveAttribute(
+      "data-placeholder",
+      tc("dashboard.config.beneathPlaceholder"),
+    );
+    // The measures are grouped under their kind.
+    await user.click(combo(tc("dashboard.config.dotSize")));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getByText(tc(`dashboard.config.group.${measureGroup("headCount")}`))).toBeInTheDocument();
+  });
+
+  it("stores another of the type's text fields as the location", async () => {
+    const { user, set } = renderSection(
+      { ...base, query: { card_type: "Site", group_by: "card" }, locationField: "address" },
+      [SITE],
+    );
+    expect(await options(user, tc("dashboard.config.locationField"))).toEqual(["Address", "City"]);
+    await choose(user, tc("dashboard.config.locationField"), "City");
+    expect(set).toHaveBeenLastCalledWith("locationField", "city");
   });
 
   it("says a picked parent's name is readable by everyone who can open the dashboard", () => {
@@ -217,6 +276,10 @@ describe("MapSection", () => {
     const chip = await screen.findByTestId("config-beneath-chip");
     expect(set).toHaveBeenLastCalledWith("beneath", "Group / Sales");
     expect(chip).toHaveTextContent("Group › Sales");
+    expect(chip).toHaveAttribute("title", tc("dashboard.config.beneathClear"));
+    expect(within(screen.getByTestId("config-beneath")).getByText(tc("dashboard.config.beneath"))).toBeInTheDocument();
+    // A pick that worked leaves no error behind.
+    expect(screen.queryByText(tc("errors.generic"))).not.toBeInTheDocument();
     expect(screen.queryByTestId("card-picker")).not.toBeInTheDocument();
     await user.click(within(chip).getByTestId("CancelIcon"));
     expect(set).toHaveBeenLastCalledWith("beneath", "");
@@ -227,7 +290,9 @@ describe("MapSection", () => {
     mockApi.on("get", "/cards/c-sales/hierarchy", () => Promise.reject(new Error("boom")));
     const { user, set } = renderSection();
     await user.click(screen.getByText("pick-none"));
+    await act(async () => {});
     expect(set).not.toHaveBeenCalled();
+    expect(screen.queryByText(tc("errors.generic"))).not.toBeInTheDocument();
     await user.click(screen.getByText("pick-sales"));
     expect(await screen.findByText(tc("errors.generic"))).toBeInTheDocument();
     expect(set).not.toHaveBeenCalledWith("beneath", expect.anything());
@@ -244,6 +309,19 @@ describe("MapSection", () => {
     release({ ancestors: [{ name: "Group" }] });
     await waitFor(() => expect(set).toHaveBeenCalledWith("beneath", "R\\/D"));
     expect(set).not.toHaveBeenCalledWith("beneath", "Group / Sales");
+    expect(screen.getByTestId("config-beneath-chip")).toHaveTextContent("R/D");
+  });
+
+  it("drops the failure of an earlier pick that lands after a later one worked", async () => {
+    let fail: (reason: Error) => void = () => {};
+    mockApi.on("get", "/cards/c-sales/hierarchy", () => new Promise((_resolve, reject) => (fail = reject)));
+    mockApi.on("get", "/cards/c-slash/hierarchy", { ancestors: [] });
+    const { user } = renderSection();
+    await user.click(screen.getByText("pick-sales"));
+    await user.click(screen.getByText("pick-slash"));
+    await screen.findByTestId("config-beneath-chip");
+    await act(async () => fail(new Error("late")));
+    expect(screen.queryByText(tc("errors.generic"))).not.toBeInTheDocument();
     expect(screen.getByTestId("config-beneath-chip")).toHaveTextContent("R/D");
   });
 

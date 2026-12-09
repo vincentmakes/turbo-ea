@@ -131,7 +131,7 @@ export interface MapLabels {
   /** The line under a list of names cut short: "and N more". */
   more: (n: number) => string;
   /** A country's name from its ISO 3166-1 alpha-2 code; the code itself without it. */
-  region?: (iso2: string) => string;
+  region?: (iso2: string) => string | undefined;
 }
 
 /** What a bubble chart's axes and tooltip name, and which axis reads 0–100. */
@@ -1388,8 +1388,8 @@ export const MAP_DOT_FIXED = 12;
 export function mapDotSize(value: number, smallest: number, largest: number): number {
   if (!(largest > 0) || !Number.isFinite(value)) return MAP_DOT_MIN;
   if (smallest === largest) return MAP_DOT_FIXED;
-  if (value <= 0) return MAP_DOT_MIN;
-  return MAP_DOT_MIN + (MAP_DOT_MAX - MAP_DOT_MIN) * Math.sqrt(Math.min(value, largest) / largest);
+  const share = Math.min(Math.max(value, 0), largest) / largest;
+  return MAP_DOT_MIN + (MAP_DOT_MAX - MAP_DOT_MIN) * Math.sqrt(share);
 }
 
 /** The world the outline spans (without Antarctica), in degrees: what zoom 1 shows. */
@@ -1457,13 +1457,13 @@ function buildMap(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOpti
     tooltip: tooltip(ctx, {
       trigger: "item",
       formatter: (params: { data?: { place?: string } }) => {
-        const p = byPlace.get(params.data?.place ?? "");
+        const p = byPlace.get(params.data?.place as string);
         if (!p) return "";
         const lines = [`<b>${escapeHtml(placeName(p))}</b>`];
         if (labels.size) lines.push(`${escapeHtml(labels.size)}: ${valueOf(p.value)}`);
         lines.push(`${escapeHtml(labels.cards)}: ${valueOf(p.count)}`);
         const names = p.cards.slice(0, MAP_TOOLTIP_NAMES).map((c) => `• ${escapeHtml(c.name)}`);
-        if (names.length) lines.push(...names);
+        lines.push(...names);
         const rest = p.count - names.length;
         if (rest > 0) lines.push(escapeHtml(labels.more(rest)));
         return lines.join("<br/>");

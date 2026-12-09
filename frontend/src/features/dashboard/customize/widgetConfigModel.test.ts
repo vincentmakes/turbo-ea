@@ -1430,6 +1430,32 @@ describe("map", () => {
     expect(draftProblem("chart", mapDraft(), mapCtx)).toBeNull();
   });
 
+  it("takes any one of a type's several text fields", () => {
+    const sites = makeCardType({
+      key: "Site",
+      fields_schema: [
+        makeSection({
+          fields: [makeField({ key: "address", type: "text" }), makeField({ key: "city", type: "text" })],
+        }),
+      ],
+    });
+    const ctx = { types: [sites], relationTypes: RELATION_TYPES };
+    const siteDraft = (locationField: string) => mapDraft({ query: { card_type: "Site" }, locationField });
+    expect(draftProblem("chart", siteDraft("city"), ctx)).toBeNull();
+    expect(draftProblem("chart", siteDraft("address"), ctx)).toBeNull();
+    expect(draftProblem("chart", siteDraft("zip"), ctx)).toBe("unknownLocationField");
+  });
+
+  it("leaves another widget kind alone when its draft still says map", () => {
+    // A KPI keeps its measure, and is not asked for a card type or a location.
+    const kpiQuery = { metric: "sum", metric_field: "field:headCount", card_type: "Organization" } as const;
+    expect(cleanQuery({ ...kpiQuery }, "kpi", "map")).toEqual(cleanQuery({ ...kpiQuery }, "kpi", "bar"));
+    expect(cleanQuery({ ...kpiQuery }, "kpi", "map")).toMatchObject({ metric: "sum" });
+    const kpiDraft = draft({ chart: "map", query: {}, locationField: "" });
+    expect(draftProblem("kpi", kpiDraft)).toBe(draftProblem("kpi", { ...kpiDraft, chart: "bar" }));
+    expect(draftProblem("kpi", kpiDraft)).not.toBe("placesNeedCardType");
+  });
+
   it("still checks the query: a flag it does not know", () => {
     expect(draftProblem("chart", mapDraft({ flags: ["bogus"] }), mapCtx)).not.toBeNull();
   });

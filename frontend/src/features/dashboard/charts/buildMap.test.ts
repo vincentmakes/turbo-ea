@@ -142,6 +142,27 @@ describe("mapView", () => {
     );
   });
 
+  it("pads the north-south span like the east-west one", () => {
+    // Same longitude, 50° apart: 50 × (1 + 2 × padding) = 70° of the world's 140°.
+    const view = mapView([
+      { lat: 0, lng: 10 },
+      { lat: 50, lng: 10 },
+    ]);
+    expect(view.zoom).toBeCloseTo((MAP_WORLD.north - MAP_WORLD.south) / (50 * (1 + 2 * MAP_PADDING)));
+    expect(view.zoom).toBeCloseTo(2);
+    expect(view.center).toEqual([10, 25]);
+  });
+
+  it("shows the whole world, uncentred, when the padded box is exactly the world", () => {
+    // 100° north to south, padded to 140°: zoom 1 on the nose.
+    expect(
+      mapView([
+        { lat: -30, lng: 0 },
+        { lat: 70, lng: 0 },
+      ]),
+    ).toEqual({ zoom: 1 });
+  });
+
   it("shows the whole world when the places span it", () => {
     expect(
       mapView([
@@ -194,6 +215,12 @@ describe("map", () => {
     expect(s.data[2].name).toBe("France");
   });
 
+  it("gives every dot the fixed size when all weigh the same, and grows one on hover", () => {
+    const s = map([place({ value: 5 }), place({ place: "city:2", value: 5 })]).series[0];
+    expect(s.data.map((d: any) => d.symbolSize)).toEqual([MAP_DOT_FIXED, MAP_DOT_FIXED]);
+    expect(s.emphasis).toEqual({ scale: 1.15, itemStyle: { opacity: 1 } });
+  });
+
   it("defaults to the first categorical hue and a plain cursor", () => {
     const s = map().series[0];
     expect(s.itemStyle.color).toBe(CHART_CATEGORICAL.light[0]);
@@ -207,6 +234,8 @@ describe("map", () => {
     // A dot counting more cards than it names opens none.
     const partial = place({ count: 3, cards: [{ id: "x", name: "X" }] });
     expect(map([partial]).series[0].data[0]).not.toHaveProperty("card");
+    // Nor does one that names no card at all.
+    expect(map([place({ count: 1, cards: [] })]).series[0].data[0]).not.toHaveProperty("card");
   });
 
   it("draws a country's label point fainter than a city", () => {
@@ -244,6 +273,15 @@ describe("map", () => {
     expect(text).toContain("Cards: 15");
     expect(text.split("• ")).toHaveLength(MAP_TOOLTIP_NAMES + 1);
     expect(text.endsWith(`and ${15 - MAP_TOOLTIP_NAMES} more`)).toBe(true);
+  });
+
+  it("still explains a dot when the widget hands it no labels", () => {
+    const names = Array.from({ length: 12 }, (_, i) => ({ id: `c${i}`, name: `Org ${i}` }));
+    const o = map([place({ count: 12, cards: names })], { map: undefined });
+    const lines = tip(o, "city:1").split("<br/>");
+    expect(lines[0]).toBe("<b>Munich, DE</b>");
+    expect(lines[1]).toBe(": 12");
+    expect(lines.at(-1)).toBe("+2");
   });
 
   it("falls back to the ISO code, then to the server's name, without a region namer", () => {

@@ -14,7 +14,7 @@ vi.mock("@/components/charts/EChart", () => ({
 }));
 
 import { mockApi } from "@/test/apiMock";
-import { CARD_TYPES, RELATION_TYPES } from "@/test/fixtures/metamodel";
+import { CARD_TYPES, RELATION_TYPES, makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { adminUser, renderWithProviders, userWith } from "@/test/render";
 import WidgetConfigDialog from "./WidgetConfigDialog";
@@ -470,6 +470,35 @@ describe("WidgetConfigDialog — radar, bubble and calendar", () => {
     const saved = onSave.mock.calls[0][0].config;
     expect(saved.query.card_type).toBe("ITComponent");
     expect(saved).not.toHaveProperty("beneath");
+  });
+
+  it("keeps a stored location field that is one of the type's several text fields", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const site = makeCardType({
+      key: "Site",
+      label: "Site",
+      fields_schema: [
+        makeSection({
+          fields: [
+            makeField({ key: "address", label: "Address", type: "text" }),
+            makeField({ key: "city", label: "City", type: "text" }),
+          ],
+        }),
+      ],
+    });
+    withMetamodel([...CARD_TYPES, site], RELATION_TYPES);
+    const stored = widget("chart", {
+      chart: "map",
+      query: { card_type: "Site", group_by: "card" },
+      location_field: "city",
+    });
+    const { user, onSave } = renderDialog(stored, { mode: "edit" });
+    await waitFor(() =>
+      expect(mockApi.callsOf("get", "/dashboards/places?card_type=Site&group_by=card&location=city")).not.toHaveLength(0),
+    );
+    expect(problem()).toBeNull();
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config.location_field).toBe("city");
   });
 
   it("drops a stored location field the card type no longer has as text", async () => {

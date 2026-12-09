@@ -65,6 +65,7 @@ export default function MapSection({ draft, set, setQuery, cardTypes, measures }
 
   const pick = (card: CardOption | null) => {
     if (!card) return;
+    // Stryker disable next-line UpdateOperator: the number only has to differ from the last pick's
     const seq = ++pickSeq.current;
     setPickError(false);
     namePathOf(card).then(

@@ -444,21 +444,24 @@ function BubbleChart({ widget, config }: ChartProps) {
   );
 }
 
-/** A country's name in the reader's language from its ISO code; the code when the browser has none. */
-function regionNamer(locale: string): (iso2: string) => string {
-  let names: Intl.DisplayNames | null = null;
+/**
+ * A country's name in the reader's language from its ISO code. Nothing when
+ * the browser has no region names, cannot read the locale or refuses the
+ * code: the builder then shows the code as it came.
+ */
+function regionNamer(locale: string): MapLabels["region"] {
   try {
-    names = new Intl.DisplayNames([locale, "en"], { type: "region" });
+    const names = new Intl.DisplayNames([locale, "en"], { type: "region" });
+    return (iso2) => {
+      try {
+        return names.of(iso2.toUpperCase());
+      } catch {
+        // A code the browser refuses has no name.
+      }
+    };
   } catch {
-    names = null;
+    // No region names here, or a locale the browser cannot read.
   }
-  return (iso2) => {
-    try {
-      return names?.of(iso2.toUpperCase()) ?? iso2;
-    } catch {
-      return iso2;
-    }
-  };
 }
 
 /**
@@ -498,6 +501,7 @@ function MapChart({ widget, config }: ChartProps) {
     () =>
       world.ready
         ? buildOption("map", rows, {
+            // Stryker disable next-line ArrowFunction: a map names its dots itself and never calls this
             labels: (k) => k,
             theme,
             isRtl: theme.isRtl,

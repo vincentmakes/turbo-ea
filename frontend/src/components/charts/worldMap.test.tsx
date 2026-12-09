@@ -73,6 +73,83 @@ describe("splitAtAntimeridian", () => {
     }
   });
 
+  it("keeps each piece's corners in order round the ring", () => {
+    const pieces = round(geometryOf(splitAtAntimeridian(shaped({ type: "Polygon", coordinates: [WRAPPING] }))).coordinates);
+    expect(pieces).toEqual([
+      [
+        [
+          [170, 60],
+          [180, 60],
+          [180, 70],
+          [170, 70],
+          [170, 60],
+        ],
+      ],
+      [
+        [
+          [-180, 60],
+          [-170, 60],
+          [-170, 70],
+          [-180, 70],
+        ],
+      ],
+    ]);
+  });
+
+  it("keeps a piece, and a hole, that the cut leaves as a triangle", () => {
+    const outer = [
+      [170, 0],
+      [-170, 5],
+      [170, 10],
+      [170, 0],
+    ];
+    const hole = [
+      [175, 4],
+      [-175, 5],
+      [175, 6],
+      [175, 4],
+    ];
+    const pieces = round(
+      geometryOf(splitAtAntimeridian(shaped({ type: "Polygon", coordinates: [outer, hole] }))).coordinates,
+    ) as number[][][][];
+    expect(pieces).toHaveLength(2);
+    expect(pieces[1]).toEqual([
+      [
+        [-180, 2.5],
+        [-170, 5],
+        [-180, 7.5],
+      ],
+      [
+        [-180, 4.5],
+        [-175, 5],
+        [-180, 5.5],
+      ],
+    ]);
+  });
+
+  it("hands back a ring that does not wrap untouched, however wide or far east", () => {
+    // Half the world wide (a step of exactly 180°), and far enough east that
+    // two longitudes add up past 180.
+    const wide = [
+      [-90, 0],
+      [90, 0],
+      [90, 10],
+      [-90, 0],
+    ];
+    const far = [
+      [100, 0],
+      [110, 0],
+      [110, 10],
+      [100, 0],
+    ];
+    for (const ring of [wide, far]) {
+      const coordinates = [ring];
+      const out = geometryOf(splitAtAntimeridian(shaped({ type: "Polygon", coordinates })));
+      expect(out.type).toBe("Polygon");
+      expect(out.coordinates).toBe(coordinates);
+    }
+  });
+
   it("puts the crossing on the right latitude", () => {
     const slanted = [
       [170, 60],
@@ -175,28 +252,28 @@ describe("ensureWorldMap", () => {
 
 function Probe({ load }: { load: () => Promise<WorldGeoJson> }) {
   const { ready, error } = useWorldMap(load);
-  return <span data-testid="state">{error ? "error" : ready ? "ready" : "loading"}</span>;
+  return <span data-testid="state">{`${error ? "error" : "ok"}/${ready ? "ready" : "loading"}`}</span>;
 }
 
 describe("useWorldMap", () => {
   it("loads on first use and reports ready", async () => {
     const load = vi.fn().mockResolvedValue(WORLD);
     render(<Probe load={load} />);
-    expect(screen.getByTestId("state")).toHaveTextContent("loading");
-    expect(await screen.findByText("ready")).toBeInTheDocument();
+    expect(screen.getByTestId("state")).toHaveTextContent("ok/loading");
+    expect(await screen.findByText("ok/ready")).toBeInTheDocument();
   });
 
   it("starts ready once the outline is registered, without loading again", async () => {
     await ensureWorldMap(vi.fn().mockResolvedValue(WORLD));
     const load = vi.fn();
     render(<Probe load={load} />);
-    expect(screen.getByTestId("state")).toHaveTextContent("ready");
+    expect(screen.getByTestId("state")).toHaveTextContent("ok/ready");
     expect(load).not.toHaveBeenCalled();
   });
 
   it("reports an outline that would not load", async () => {
     render(<Probe load={vi.fn().mockRejectedValue(new Error("offline"))} />);
-    expect(await screen.findByText("error")).toBeInTheDocument();
+    expect(await screen.findByText("error/loading")).toBeInTheDocument();
   });
 
   it("keeps a load its first asker did not wait for: the next map starts ready", async () => {
@@ -207,7 +284,7 @@ describe("useWorldMap", () => {
     resolve(WORLD);
     await ensureWorldMap(load);
     render(<Probe load={load} />);
-    expect(screen.getByTestId("state")).toHaveTextContent("ready");
+    expect(screen.getByTestId("state")).toHaveTextContent("ok/ready");
     expect(load).toHaveBeenCalledTimes(1);
   });
 });

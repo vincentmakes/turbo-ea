@@ -904,9 +904,9 @@ export function draftProblem(
     const meta = metamodelProblem(q, ctx);
     if (meta) return meta;
   }
-  // A map has no limit: its query is all there is to check.
-  if (kind === "chart" && draft.chart === "map") return null;
   if (kind === "chart") {
+    // A map has no limit: its query is all there is to check.
+    if (draft.chart === "map") return null;
     if (draft.chart === "sankey") {
       if (!q.relation_type) return "relationTypeRequired";
     } else if (draft.chart !== "gauge") {

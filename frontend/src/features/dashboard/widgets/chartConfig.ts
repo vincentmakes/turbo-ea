@@ -326,19 +326,19 @@ export interface NormalizedPlacesResult extends NormalizedChartResult {
   noLocation: number;
 }
 
-const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** `Number.isFinite` is already false for anything that is not a number. */
+const isFiniteNumber = (v: unknown): v is number => Number.isFinite(v);
 
 /** A place row as the server sends it (`key`), read defensively; else null. */
 function readPlace(p: unknown): DashboardPlaceRow | null {
-  if (!p || typeof p !== "object") return null;
+  // A string or a number has no `key` either: the next line turns it away.
+  if (!p) return null;
   const r = p as Record<string, unknown>;
   if (typeof r.key !== "string" || typeof r.name !== "string") return null;
   if (!isFiniteNumber(r.lat) || !isFiniteNumber(r.lng) || !isFiniteNumber(r.value)) return null;
   const cards = Array.isArray(r.cards)
-    ? r.cards.filter(
-        (c): c is { id: string; name: string } =>
-          !!c && typeof c === "object" && typeof (c as { id?: unknown }).id === "string" &&
-          typeof (c as { name?: unknown }).name === "string",
+    ? (r.cards as ({ id?: unknown; name?: unknown } | null)[]).filter(
+        (c): c is { id: string; name: string } => typeof c?.id === "string" && typeof c?.name === "string",
       )
     : [];
   return {
@@ -365,7 +365,7 @@ export function normalizePlacesResult(raw: unknown): NormalizedPlacesResult | nu
   const rows = Array.isArray(r.places)
     ? r.places.map(readPlace).filter((p): p is DashboardPlaceRow => p !== null)
     : [];
-  const unplaced = r.unplaced && typeof r.unplaced === "object" ? r.unplaced : undefined;
+  const unplaced = r.unplaced as { count?: unknown; samples?: unknown } | null | undefined;
   return {
     dimension: "place",
     dimension2: null,
