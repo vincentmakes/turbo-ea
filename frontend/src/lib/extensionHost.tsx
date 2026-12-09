@@ -94,6 +94,10 @@
  * beside 1.19's field and option resolvers), and applies core's "in effect on
  * a date" rule — `isAliveAtDate` on the UTC day `todayLifecycleMs` returns —
  * plus `isPpmCostField`, which says whether a cost field is fed by PPM lines.
+ * Since SDK 1.46 an extension report can leave an opened saved report the way
+ * a core report does: `useSavedReport` also returns `resetSavedReport`, which
+ * drops `?saved_report_id` and returns the viewer to their own auto-saved
+ * layout without deleting it (what `ReportShell`'s `onResetSavedReport` takes).
  *
  * Since SDK 1.12 the preferred way to add a plug point is the GENERIC SLOT
  * registry, not a new named extension point. An extension declares
@@ -231,7 +235,9 @@ import type {
 // `subtypeLabel`; `isAliveAtDate(lifecycle, dateMs)` (end of life inclusive)
 // with `todayLifecycleMs()`, the UTC day the server counts on; and
 // `isPpmCostField(typeKey, fieldKey)`.
-export const UI_SDK_VERSION = "1.45";
+// SDK 1.46 — `useSavedReport` also returns `resetSavedReport`, which leaves an
+// opened saved report without deleting the viewer's localStorage auto-save.
+export const UI_SDK_VERSION = "1.46";
 
 /**
  * Core nav groups an extension route may request placement into (instead of the
@@ -902,6 +908,15 @@ export function ExtensionCreateCardDialog(props: {
  * `persistConfig(config)` on every change to auto-save, and `resetAll()` clears
  * both localStorage and the URL saved report. See any core report
  * (`CostReport.tsx`) for the canonical usage.
+ *
+ * SDK 1.46 additionally returns `resetSavedReport()`: it removes
+ * `?saved_report_id` from the URL and clears `config` / `savedReportId` /
+ * `name`, returning the report to the viewer's own auto-saved state — the
+ * localStorage auto-save is left untouched. It is what `ReportShell`'s
+ * `onResetSavedReport` (the banner shown while a saved report is open) should
+ * receive, as in every core report. `resetAll()` differs in that it ALSO
+ * deletes the auto-save, so it belongs on a report's own reset control, not on
+ * the leave-saved-report banner.
  */
 export function useExtensionSavedReport(reportType: string): {
   config: Record<string, unknown> | null;
@@ -909,6 +924,7 @@ export function useExtensionSavedReport(reportType: string): {
   name: string | null;
   consumeConfig: () => Record<string, unknown> | null;
   persistConfig: (config: Record<string, unknown>) => void;
+  resetSavedReport: () => void;
   resetAll: () => void;
 } {
   const saved = useCoreSavedReport(reportType);
@@ -918,6 +934,7 @@ export function useExtensionSavedReport(reportType: string): {
     name: saved.savedReportName,
     consumeConfig: saved.consumeConfig,
     persistConfig: saved.persistConfig,
+    resetSavedReport: saved.resetSavedReport,
     resetAll: saved.resetAll,
   };
 }
