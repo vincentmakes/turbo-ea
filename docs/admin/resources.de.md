@@ -57,7 +57,8 @@ Der Reiter **Spalten** der Seitenleiste blendet Grid-Spalten ein und aus. Ihre F
 
 ## Arbeiten mit Ressourcen
 
-- **Eine Datei herunterladen** — klicken Sie auf ihren Namen oder nutzen Sie die Download-Schaltfläche in der Spalte Aktionen.
+- **Eine Datei in der Vorschau ansehen** — klicken Sie auf ihren Namen oder auf die Augen-Schaltfläche in der Spalte Aktionen. Bilder, PDFs, Textdateien und Tabellen öffnen sich in einem Dialog; Formate und Grenzen siehe [Dateien in der Vorschau ansehen](../guide/card-details.md#file-preview).
+- **Eine Datei herunterladen** — nutzen Sie die Download-Schaltfläche in der Spalte Aktionen oder **Herunterladen** in der Vorschau. Ein Klick auf den Namen einer Datei, die sich nicht in der Vorschau ansehen lässt, lädt sie herunter.
 - **Einen Link öffnen** — klicken Sie auf seinen Namen, um die URL in einem neuen Tab zu öffnen.
 - **Zur Karte springen** — klicken Sie auf den Kartennamen, um sie auf ihrem Ressourcen-Reiter zu öffnen.
 - **Eine einzelne Ressource löschen** — die Löschen-Schaltfläche in der Spalte Aktionen, mit Bestätigung.
@@ -73,7 +74,7 @@ Die Seite verwendet dieselben Berechtigungen wie der Ressourcen-Reiter einer Kar
 | Aktion | Erfordert |
 |--------|-----------|
 | Den Reiter erreichen | `admin.settings` (er liegt innerhalb von Admin → Einstellungen) |
-| Liste und Statistik ansehen sowie herunterladen | `documents.view` |
+| Liste und Statistik ansehen, Vorschau und Download | `documents.view` |
 | Löschen, einzeln oder als Massenaktion | `documents.manage` **oder** die kartenbezogene Berechtigung `card.manage_documents` auf genau dieser Karte |
 
 Das Massenlöschen wird **pro Zeile** geprüft. Enthält Ihre Auswahl Ressourcen auf Karten, die Sie nicht verwalten dürfen, werden diese Zeilen übersprungen, statt den gesamten Vorgang scheitern zu lassen, und eine Warnung listet genau auf, welche und warum.

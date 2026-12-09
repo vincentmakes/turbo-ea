@@ -57,7 +57,8 @@ A aba **Colunas** da barra lateral exibe e oculta colunas da grade. Os seus filt
 
 ## Trabalhando com recursos
 
-- **Baixar um arquivo** — clique no seu nome, ou use o botão de download na coluna Ações.
+- **Pré-visualizar um arquivo** — clique no seu nome, ou no botão em forma de olho na coluna Ações. As imagens, os PDF, os arquivos de texto e as planilhas abrem-se numa caixa de diálogo; consulte [Pré-visualizar ficheiros](../guide/card-details.md#file-preview) para os formatos e os seus limites.
+- **Baixar um arquivo** — use o botão de download na coluna Ações, ou **Transferir** na pré-visualização. Clicar no nome de um arquivo que não pode ser pré-visualizado faz o download dele.
 - **Abrir um link** — clique no seu nome para abrir a URL em uma nova aba do navegador.
 - **Ir para o cartão** — clique no nome do cartão para abri-lo na sua aba Recursos.
 - **Excluir um recurso** — o botão de exclusão na coluna Ações, com uma confirmação.
@@ -73,7 +74,7 @@ A página reutiliza as mesmas permissões da aba Recursos de um cartão — ela 
 | Ação | Requer |
 |--------|----------|
 | Chegar à aba | `admin.settings` (ela fica dentro de Admin → Configurações) |
-| Ver a lista e as estatísticas, e baixar | `documents.view` |
+| Ver a lista, as estatísticas, a pré-visualização e baixar | `documents.view` |
 | Excluir, individualmente ou em massa | `documents.manage`, **ou** a permissão de nível de cartão `card.manage_documents` naquele cartão específico |
 
 A exclusão em massa é verificada **por linha**. Se a sua seleção incluir recursos em cartões que você não pode gerenciar, essas linhas são ignoradas em vez de fazer a operação inteira falhar, e um aviso lista exatamente quais e por quê.

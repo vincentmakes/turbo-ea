@@ -184,6 +184,17 @@ L'onglet **Ressources** regroupe tous les documents de support d'une fiche :
 - **Liens de documents** -- Références de documents basées sur des URL. Lors de l'ajout d'un lien, sélectionnez un **type de lien** parmi : Documentation, Sécurité, Conformité, Architecture, Opérations, Support ou Autre. Le type de lien s'affiche sous forme de puce à côté de chaque lien, et l'icône change en fonction du type sélectionné. Utilisez l'icône crayon à côté d'un lien pour modifier son nom, son URL ou son type de lien ; l'URL doit commencer par `http://`, `https://` ou `mailto:`, et chaque modification est consignée dans l'onglet Historique de la fiche.
 - **Diagrammes** -- Liez des [diagrammes](diagrams.fr.md) existants à cette fiche. Les diagrammes liés s'affichent sous forme de miniatures que vous pouvez cliquer pour ouvrir dans l'éditeur de diagrammes. Utilisez le bouton **Lier un diagramme** pour rechercher et attacher un diagramme existant, ou cliquez sur l'icône de déliaison pour supprimer l'association.
 
+#### Aperçu des fichiers {: #file-preview }
+
+Cliquez sur le nom d’un fichier, ou sur l’icône en forme d’œil à côté, pour le consulter sans le télécharger. L’aperçu s’ouvre dans une boîte de dialogue avec un bouton **Télécharger** :
+
+- **Images** — PNG, JPEG, GIF, WebP et SVG.
+- **PDF** — toutes les pages dans une vue défilante, avec zoom avant, zoom arrière et **Ajuster à la largeur**. Les PDF protégés par mot de passe ne peuvent pas être prévisualisés.
+- **Texte** — TXT, Markdown, JSON et XML, affichés tels qu’écrits (le Markdown n’est pas interprété ; le JSON est ré-indenté). Seul le premier mégaoctet d’un long fichier est affiché.
+- **Tableurs** — CSV, XLSX, XLS et ODS sous forme de grille en lecture seule, un onglet par feuille, limitée aux 1 000 premières lignes et 100 premières colonnes de chaque feuille.
+
+Tous les autres formats — Word, PowerPoint, texte OpenDocument, archives, messages e-mail — n’ont pas d’icône en forme d’œil, et un clic sur leur nom les télécharge. Un aperçu exige la même permission qu’un téléchargement, et le fichier ne quitte jamais Turbo EA : il est affiché dans votre navigateur.
+
 ### Section EOL
 
 Affichée par défaut sur les Applications et les Composants IT, et sur tout autre type de fiche pour lequel l'administrateur l'a [activée](../admin/eol.md#fin-de-vie-sur-dautres-types-de-fiches). Si la fiche est liée à un produit [endoflife.date](https://endoflife.date/) (via [Administration EOL](../admin/eol.md)) :

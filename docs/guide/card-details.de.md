@@ -186,6 +186,17 @@ Die **Ressourcen**-Registerkarte bündelt alle unterstützenden Materialien eine
 - **Dokumentenlinks** — URL-basierte Dokumentenverweise. Beim Hinzufügen eines Links wählen Sie einen **Linktyp** aus: Dokumentation, Sicherheit, Compliance, Architektur, Betrieb, Support oder Sonstiges. Der Linktyp wird als Chip neben jedem Link angezeigt, und das Symbol ändert sich je nach ausgewähltem Typ. Über das Stiftsymbol neben einem Link ändern Sie dessen Namen, URL oder Linktyp; die URL muss mit `http://`, `https://` oder `mailto:` beginnen, und jede Änderung wird im Verlauf-Tab der Karte festgehalten.
 - **Diagramme** — Verknüpfen Sie bestehende [Diagramme](diagrams.de.md) mit dieser Karte. Verknüpfte Diagramme werden als Miniaturvorschauen angezeigt, die Sie anklicken können, um sie im Diagramm-Editor zu öffnen. Verwenden Sie die Schaltfläche **Diagramm verknüpfen**, um ein vorhandenes Diagramm zu suchen und anzuhängen, oder klicken Sie auf das Entknüpfungssymbol, um die Zuordnung zu entfernen.
 
+#### Dateien in der Vorschau ansehen {: #file-preview }
+
+Klicken Sie auf den Namen einer Datei oder auf das Augen-Symbol daneben, um die Datei anzusehen, ohne sie herunterzuladen. Die Vorschau öffnet sich in einem Dialog mit einer Schaltfläche **Herunterladen**:
+
+- **Bilder** — PNG, JPEG, GIF, WebP und SVG.
+- **PDF** — alle Seiten in einer scrollbaren Ansicht, mit Vergrößern, Verkleinern und **An Breite anpassen**. Passwortgeschützte PDFs lassen sich nicht in der Vorschau ansehen.
+- **Text** — TXT, Markdown, JSON und XML, wie geschrieben angezeigt (Markdown wird nicht gerendert; JSON wird neu eingerückt). Von einer langen Datei wird nur das erste Megabyte angezeigt.
+- **Tabellen** — CSV, XLSX, XLS und ODS als schreibgeschütztes Raster, ein Tab pro Blatt, begrenzt auf die ersten 1.000 Zeilen und 100 Spalten jedes Blatts.
+
+Jedes andere Format — Word, PowerPoint, OpenDocument-Text, Archive, E-Mail-Nachrichten — hat kein Augen-Symbol; ein Klick auf den Namen lädt es herunter. Für eine Vorschau ist dieselbe Berechtigung nötig wie für einen Download, und die Datei verlässt Turbo EA nie: Sie wird in Ihrem Browser dargestellt.
+
 ### EOL-Abschnitt
 
 Standardmäßig bei Anwendungen und IT-Komponenten angezeigt, außerdem bei jedem anderen Kartentyp, bei dem der Administrator ihn [aktiviert hat](../admin/eol.md#lebensende-bei-anderen-kartentypen). Wenn die Karte mit einem [endoflife.date](https://endoflife.date/)-Produkt verknüpft ist (über die [EOL-Administration](../admin/eol.md)):

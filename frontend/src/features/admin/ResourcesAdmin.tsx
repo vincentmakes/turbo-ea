@@ -42,6 +42,7 @@ import { api, isAbortError } from "@/api/client";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import BulkSelectionBar, { BulkSelectionAction } from "@/components/BulkSelectionBar";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import FilePreviewDialog from "@/components/filePreview/FilePreviewDialog";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
@@ -59,6 +60,8 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { useResourceTypes } from "@/hooks/useResourceTypes";
 import { useFieldLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { useThemeMode } from "@/hooks/useThemeMode";
+import { downloadFile as saveFile } from "@/lib/fileDownload";
+import { previewKindFor, type PreviewFile } from "@/lib/filePreview";
 import { formatBytes, type ByteUnitKey } from "@/lib/formatBytes";
 import type {
   RepositoryResource,
@@ -158,6 +161,7 @@ function savePrefs(p: ResourcePrefs) {
 
 /** Rows come from two tables, so the id alone is not unique. */
 const rowKey = (r: { kind: string; id: string }) => `${r.kind}:${r.id}`;
+const fileDownloadPath = (id: string) => `/file-attachments/${id}/download`;
 
 /**
  * Cell-menu "Show matching" bindings onto the sidebar's server-side facets
@@ -296,6 +300,7 @@ export default function ResourcesAdmin() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
   const [selected, setSelected] = useState<RepositoryResource[]>([]);
+  const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -460,19 +465,25 @@ export default function ResourcesAdmin() {
 
   // ── Actions ───────────────────────────────────────────────────────────
   const downloadFile = useCallback((id: string, name: string) => {
-    api
-      .getRaw(`/file-attachments/${id}/download`)
-      .then(async (res) => {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = name;
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch(() => {});
+    saveFile(fileDownloadPath(id), name).catch(() => {});
   }, []);
+
+  /** A file's name opens its preview when it has one, and downloads it otherwise. */
+  const openFile = useCallback(
+    (row: RepositoryResource) => {
+      if (previewKindFor(row.mime_type)) {
+        setPreviewFile({
+          name: row.name,
+          mimeType: row.mime_type ?? "",
+          size: row.size,
+          downloadPath: fileDownloadPath(row.id),
+        });
+      } else {
+        downloadFile(row.id, row.name);
+      }
+    },
+    [downloadFile],
+  );
 
   const clearSelection = useCallback(() => {
     gridApiRef.current?.deselectAll();
@@ -588,7 +599,7 @@ export default function ResourcesAdmin() {
               component="button"
               type="button"
               underline="hover"
-              onClick={() => downloadFile(row.id, row.name)}
+              onClick={() => openFile(row)}
               sx={{ fontSize: "inherit" }}
             >
               {row.name}
@@ -685,7 +696,7 @@ export default function ResourcesAdmin() {
       {
         colId: "actions",
         headerName: t("resources.columns.actions"),
-        width: 110,
+        width: 140,
         sortable: false,
         filter: false,
         suppressMovable: true,
@@ -694,6 +705,17 @@ export default function ResourcesAdmin() {
           if (!row) return null;
           return (
             <Stack direction="row" spacing={0.5}>
+              {row.kind === "file" && previewKindFor(row.mime_type) && (
+                <Tooltip title={t("common:filePreview.preview")}>
+                  <IconButton
+                    size="small"
+                    aria-label={t("common:filePreview.preview")}
+                    onClick={() => openFile(row)}
+                  >
+                    <MaterialSymbol icon="visibility" size={18} />
+                  </IconButton>
+                </Tooltip>
+              )}
               {row.kind === "file" ? (
                 <Tooltip title={t("resources.actions.download")}>
                   <IconButton size="small" onClick={() => downloadFile(row.id, row.name)}>
@@ -732,6 +754,7 @@ export default function ResourcesAdmin() {
       cardTypeLabelFor,
       categoryLabelFor,
       downloadFile,
+      openFile,
       deleteOne,
       canManage,
     ],
@@ -991,6 +1014,7 @@ export default function ResourcesAdmin() {
           </Button>
         </DialogActions>
       </Dialog>
+      <FilePreviewDialog file={previewFile} onClose={() => setPreviewFile(null)} />
     </Box>
   );
 }

@@ -20,12 +20,14 @@ import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
+import Link from "@mui/material/Link";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
 
 import { api } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import FilePreviewDialog from "@/components/filePreview/FilePreviewDialog";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useFileUploadsEnabled } from "@/hooks/useFileUploadsEnabled";
@@ -36,6 +38,8 @@ import {
   MAX_ATTACHMENT_MB,
   hasAcceptedExtension,
 } from "@/lib/attachmentFormats";
+import { downloadFile } from "@/lib/fileDownload";
+import { previewKindFor, type PreviewFile } from "@/lib/filePreview";
 import { formatBytes } from "@/lib/formatBytes";
 import type { DecisionFile } from "@/types";
 
@@ -77,6 +81,7 @@ export default function DecisionFilesSection({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<DecisionFile | null>(null);
+  const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null);
 
   const list = Array.isArray(data) ? data : (files ?? []);
   const canUpload = editable && fileUploadsEnabled;
@@ -123,18 +128,23 @@ export default function DecisionFilesSection({
   };
 
   const handleDownload = (f: DecisionFile) => {
-    api
-      .getRaw(fileDownloadPath(adrId, f.id))
-      .then(async (res) => {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = f.name;
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch(() => setError(t("adr.files.downloadFailed")));
+    downloadFile(fileDownloadPath(adrId, f.id), f.name).catch(() =>
+      setError(t("adr.files.downloadFailed")),
+    );
+  };
+
+  /** A file's name opens its preview when it has one, and downloads it otherwise. */
+  const openFile = (f: DecisionFile) => {
+    if (previewKindFor(f.mime_type)) {
+      setPreviewFile({
+        name: f.name,
+        mimeType: f.mime_type,
+        size: f.size,
+        downloadPath: fileDownloadPath(adrId, f.id),
+      });
+    } else {
+      handleDownload(f);
+    }
   };
 
   return (
@@ -161,6 +171,17 @@ export default function DecisionFilesSection({
               disableGutters
               secondaryAction={
                 <Box sx={{ display: "flex", gap: 0.5 }}>
+                  {previewKindFor(f.mime_type) && (
+                    <Tooltip title={t("common:filePreview.preview")}>
+                      <IconButton
+                        size="small"
+                        aria-label={t("common:filePreview.preview")}
+                        onClick={() => openFile(f)}
+                      >
+                        <MaterialSymbol icon="visibility" size={18} />
+                      </IconButton>
+                    </Tooltip>
+                  )}
                   <Tooltip title={t("cards:resources.downloadFile")}>
                     <IconButton
                       size="small"
@@ -188,7 +209,18 @@ export default function DecisionFilesSection({
                 <MaterialSymbol icon={ATTACHMENT_MIME_ICONS[f.mime_type] ?? "description"} size={20} />
               </ListItemIcon>
               <ListItemText
-                primary={f.name}
+                primary={
+                  <Link
+                    component="button"
+                    type="button"
+                    underline="hover"
+                    color="inherit"
+                    onClick={() => openFile(f)}
+                    sx={{ font: "inherit", textAlign: "start", overflowWrap: "anywhere" }}
+                  >
+                    {f.name}
+                  </Link>
+                }
                 secondary={[
                   formatBytes(f.size, unit),
                   f.created_by?.display_name
@@ -248,6 +280,7 @@ export default function DecisionFilesSection({
           </Button>
         </DialogActions>
       </Dialog>
+      <FilePreviewDialog file={previewFile} onClose={() => setPreviewFile(null)} />
     </Box>
   );
 }

@@ -42,3 +42,13 @@ declare module "bpmn-js-properties-panel" {
 declare module "@bpmn-io/properties-panel" {
   export function Group(props: unknown): unknown;
 }
+
+/**
+ * Vite's `?worker&url` import: the module is bundled as a web worker and the
+ * import is the URL of that bundle. Used for pdf.js' worker
+ * (`components/filePreview/pdfjs.ts`), which must be a same-origin file.
+ */
+declare module "*?worker&url" {
+  const workerUrl: string;
+  export default workerUrl;
+}

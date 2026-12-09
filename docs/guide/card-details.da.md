@@ -181,6 +181,17 @@ Anvend tags fra de konfigurerede [tag-grupper](../admin/tags.md). Afhængigt af 
 - **Dokumentlinks** — URL-baserede dokumentreferencer. Når du tilføjer et link, skal du vælge en **linktype** fra: Documentation, Security, Compliance, Architecture, Operations, Support eller Other. Linktypen vises som en chip ved siden af hvert link, og ikonet skifter baseret på den valgte type. Brug blyantikonet ved siden af et link til at ændre dets navn, URL eller linktype; URL'en skal begynde med `http://`, `https://` eller `mailto:`, og hver ændring registreres under kortets fane Historik.
 - **Diagrams** — Link eksisterende [diagrammer](diagrams.md) til dette kort. Linkede diagrammer vises som miniature-forhåndsvisninger, som du kan klikke på for at åbne i diagramredaktøren. Brug knappen **Link Diagram** til at søge efter og vedhæfte et eksisterende diagram, eller klik på afkoblingsikonet for at fjerne tilknytningen.
 
+#### Forhåndsvisning af filer {: #file-preview }
+
+Klik på en fils navn eller på øje-ikonet ved siden af for at se filen uden at downloade den. Forhåndsvisningen åbnes i en dialog med en knap **Download**:
+
+- **Billeder** — PNG, JPEG, GIF, WebP og SVG.
+- **PDF** — alle sider i én rullende visning med zoom ind, zoom ud og **Tilpas til bredde**. Adgangskodebeskyttede PDF-filer kan ikke forhåndsvises.
+- **Tekst** — TXT, Markdown, JSON og XML, vist som skrevet (Markdown gengives ikke; JSON indrykkes påny). Kun det første megabyte af en lang fil vises.
+- **Regneark** — CSV, XLSX, XLS og ODS som et skrivebeskyttet gitter, én fane pr. ark, begrænset til de første 1.000 rækker og 100 kolonner i hvert ark.
+
+Alle andre formater — Word, PowerPoint, OpenDocument-tekst, arkiver, e-mails — har intet øje-ikon, og et klik på deres navn downloader dem. En forhåndsvisning kræver samme tilladelse som en download, og filen forlader aldrig Turbo EA: den tegnes i din browser.
+
 ### EOL-sektion
 
 Vises som standard på Applications og IT Components og på enhver anden korttype, hvor administratoren har [slået den til](../admin/eol.md#end-of-life-pa-andre-korttyper). Hvis kortet er linket til et [endoflife.date](https://endoflife.date/)-produkt (via [EOL-administration](../admin/eol.md)):

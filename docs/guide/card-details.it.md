@@ -184,6 +184,17 @@ La scheda **Risorse** consolida tutti i materiali di supporto per una card:
 - **Link ai documenti** — Riferimenti a documenti basati su URL. Quando aggiungete un link, selezionate un **tipo di link** tra: Documentazione, Sicurezza, Conformità, Architettura, Operazioni, Supporto o Altro. Il tipo di link viene visualizzato come chip accanto a ogni link e l'icona cambia in base al tipo selezionato. Usate l'icona a matita accanto a un link per modificarne nome, URL o tipo di link; l'URL deve iniziare con `http://`, `https://` o `mailto:` e ogni modifica viene registrata nella scheda Cronologia della card.
 - **Diagrammi** — Collegate [diagrammi](diagrams.it.md) esistenti a questa card. I diagrammi collegati vengono visualizzati come anteprime in miniatura che potete cliccare per aprire nell'editor di diagrammi. Usate il pulsante **Collega diagramma** per cercare e allegare un diagramma esistente, oppure cliccate sull'icona di scollegamento per rimuovere l'associazione.
 
+#### Anteprima dei file {: #file-preview }
+
+Cliccate sul nome di un file, o sull'icona a forma di occhio accanto, per vederlo senza scaricarlo. L'anteprima si apre in una finestra di dialogo con un pulsante **Scarica**:
+
+- **Immagini** — PNG, JPEG, GIF, WebP e SVG.
+- **PDF** — tutte le pagine in un'unica vista scorrevole, con ingrandimento, riduzione e **Adatta alla larghezza**. I PDF protetti da password non possono essere visualizzati in anteprima.
+- **Testo** — TXT, Markdown, JSON e XML, mostrati così come sono scritti (il Markdown non viene interpretato; il JSON viene re-indentato). Di un file lungo viene mostrato solo il primo megabyte.
+- **Fogli di calcolo** — CSV, XLSX, XLS e ODS come griglia di sola lettura, una scheda per foglio, limitata alle prime 1.000 righe e 100 colonne di ciascun foglio.
+
+Ogni altro formato — Word, PowerPoint, testo OpenDocument, archivi, messaggi e-mail — non ha l'icona a forma di occhio, e cliccando sul suo nome viene scaricato. Un'anteprima richiede lo stesso permesso di un download, e il file non lascia mai Turbo EA: viene disegnato nel vostro browser.
+
 ### Sezione EOL
 
 Mostrata per impostazione predefinita su Application e IT Component, e su qualsiasi altro tipo di card per cui l'amministratore l'ha [attivata](../admin/eol.md#fine-vita-su-altri-tipi-di-card). Se la card è collegata a un prodotto [endoflife.date](https://endoflife.date/) (tramite [Amministrazione EOL](../admin/eol.md)):

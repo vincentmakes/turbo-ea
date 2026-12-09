@@ -57,7 +57,8 @@ La pestaña **Columnas** de la barra lateral muestra y oculta columnas de la cua
 
 ## Trabajar con los recursos
 
-- **Descargar un archivo** — haga clic en su nombre, o use el botón de descarga de la columna Acciones.
+- **Previsualizar un archivo** — haga clic en su nombre, o en el botón con forma de ojo de la columna Acciones. Las imágenes, los PDF, los archivos de texto y las hojas de cálculo se abren en un cuadro de diálogo; consulte [Vista previa de archivos](../guide/card-details.md#file-preview) para ver los formatos y sus límites.
+- **Descargar un archivo** — use el botón de descarga de la columna Acciones, o **Descargar** en la vista previa. Al hacer clic en el nombre de un archivo que no se puede previsualizar, se descarga.
 - **Abrir un enlace** — haga clic en su nombre para abrir la URL en una pestaña nueva.
 - **Ir a la tarjeta** — haga clic en el nombre de la tarjeta para abrirla en su pestaña Recursos.
 - **Eliminar un recurso** — el botón de eliminar de la columna Acciones, con confirmación.
@@ -73,7 +74,7 @@ La página reutiliza los mismos permisos que la pestaña Recursos de una tarjeta
 | Acción | Requiere |
 |--------|----------|
 | Llegar a la pestaña | `admin.settings` (está dentro de Administración → Configuración) |
-| Ver la lista, las estadísticas y descargar | `documents.view` |
+| Ver la lista, las estadísticas, la vista previa y descargar | `documents.view` |
 | Eliminar, individual o masivamente | `documents.manage`, **o** el permiso a nivel de tarjeta `card.manage_documents` sobre esa tarjeta concreta |
 
 La eliminación masiva se comprueba **fila por fila**. Si su selección incluye recursos de tarjetas que no puede gestionar, esas filas se omiten en lugar de hacer fallar toda la operación, y una advertencia enumera exactamente cuáles y por qué.

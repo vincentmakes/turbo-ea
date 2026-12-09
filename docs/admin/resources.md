@@ -57,7 +57,8 @@ The **Columns** tab of the sidebar shows and hides grid columns. Your filters, c
 
 ## Working with resources
 
-- **Download a file** — click its name, or use the download button in the Actions column.
+- **Preview a file** — click its name, or the eye button in the Actions column. Pictures, PDFs, text files and spreadsheets open in a dialog; see [Previewing files](../guide/card-details.md#file-preview) for the formats and their limits.
+- **Download a file** — use the download button in the Actions column, or **Download** in the preview. Clicking the name of a file that cannot be previewed downloads it.
 - **Open a link** — click its name to open the URL in a new tab.
 - **Go to the card** — click the card name to open it on its Resources tab.
 - **Delete one resource** — the delete button in the Actions column, with a confirmation.
@@ -73,7 +74,7 @@ The page reuses the same permissions as a card's Resources tab — it exposes no
 | Action | Requires |
 |--------|----------|
 | Reach the tab | `admin.settings` (it lives inside Admin → Settings) |
-| View the list, statistics, and download | `documents.view` |
+| View the list, statistics, preview and download | `documents.view` |
 | Delete, single or bulk | `documents.manage`, **or** the card-level `card.manage_documents` on that particular card |
 
 Bulk delete is checked **per row**. If your selection includes resources on cards you may not manage, those rows are skipped rather than failing the whole operation, and a warning lists exactly which ones and why.

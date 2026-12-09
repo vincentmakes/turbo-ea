@@ -57,7 +57,8 @@ Sidepanelets faneblad **Kolonner** viser og skjuler kolonner i gitteret. Dine fi
 
 ## Arbejde med ressourcer
 
-- **Download en fil** — klik på dens navn, eller brug download-knappen i Handlinger-kolonnen.
+- **Forhåndsvis en fil** — klik på dens navn eller på øje-knappen i Handlinger-kolonnen. Billeder, PDF-filer, tekstfiler og regneark åbnes i en dialog; se [Forhåndsvisning af filer](../guide/card-details.md#file-preview) for formater og begrænsninger.
+- **Download en fil** — brug download-knappen i Handlinger-kolonnen, eller **Download** i forhåndsvisningen. Et klik på navnet på en fil, der ikke kan forhåndsvises, downloader den.
 - **Åbn et link** — klik på dets navn for at åbne URL'en i et nyt faneblad.
 - **Gå til kortet** — klik på kortets navn for at åbne det på dets Ressourcer-faneblad.
 - **Slet én ressource** — slet-knappen i Handlinger-kolonnen, med en bekræftelse.
@@ -73,7 +74,7 @@ Siden genbruger de samme tilladelser som et korts Ressourcer-faneblad — den bl
 | Handling | Kræver |
 |----------|--------|
 | Nå frem til fanebladet | `admin.settings` (det ligger inde under Admin → Indstillinger) |
-| Se listen og statistikken samt downloade | `documents.view` |
+| Se listen, statistikken og forhåndsvisning samt downloade | `documents.view` |
 | Slette, enkeltvis eller i massevis | `documents.manage`, **eller** kortniveau-tilladelsen `card.manage_documents` på netop det kort |
 
 Massesletning kontrolleres **pr. række**. Hvis din markering omfatter ressourcer på kort, du ikke må administrere, springes disse rækker over i stedet for at få hele handlingen til at fejle, og en advarsel angiver præcis hvilke og hvorfor.

@@ -23,6 +23,7 @@ import Link from "@mui/material/Link";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import FilePreviewDialog from "@/components/filePreview/FilePreviewDialog";
 import { useFileUploadsEnabled } from "@/hooks/useFileUploadsEnabled";
 import { useResourceTypes } from "@/hooks/useResourceTypes";
 import { fieldLabel } from "@/hooks/useResolveLabel";
@@ -37,6 +38,8 @@ import {
   hasAcceptedExtension,
   keepsStoredFormat,
 } from "@/lib/attachmentFormats";
+import { downloadFile } from "@/lib/fileDownload";
+import { previewKindFor, type PreviewFile } from "@/lib/filePreview";
 import type { DiagramSummary, FileAttachment } from "@/types";
 import { STATUS_COLORS } from "@/theme/tokens";
 
@@ -128,6 +131,7 @@ function ResourcesTab({
 
   // File edit dialog (name + category; the bytes stay — that is Replace).
   const [editingFile, setEditingFile] = useState<FileAttachment | null>(null);
+  const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null);
   const [editFileName, setEditFileName] = useState("");
   const [editFileCategory, setEditFileCategory] = useState("");
   const [editFileError, setEditFileError] = useState("");
@@ -294,19 +298,24 @@ function ResourcesTab({
     loadFiles();
   };
 
+  const filePath = (fileId: string) => `/file-attachments/${fileId}/download`;
+
   const handleDownload = (fileId: string, fileName: string) => {
-    api
-      .getRaw(`/file-attachments/${fileId}/download`)
-      .then(async (res) => {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = fileName;
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch(() => {});
+    downloadFile(filePath(fileId), fileName).catch(() => {});
+  };
+
+  /** A file's name opens its preview when it has one, and downloads it otherwise. */
+  const openFile = (f: FileAttachment) => {
+    if (previewKindFor(f.mime_type)) {
+      setPreviewFile({
+        name: f.name,
+        mimeType: f.mime_type,
+        size: f.size,
+        downloadPath: filePath(f.id),
+      });
+    } else {
+      handleDownload(f.id, f.name);
+    }
   };
 
   // ── Document Links ──
@@ -469,9 +478,21 @@ function ResourcesTab({
                 key={f.id}
                 secondaryAction={
                   <Box>
+                    {previewKindFor(f.mime_type) && (
+                      <Tooltip title={t("common:filePreview.preview")}>
+                        <IconButton
+                          size="small"
+                          aria-label={t("common:filePreview.preview")}
+                          onClick={() => openFile(f)}
+                        >
+                          <MaterialSymbol icon="visibility" size={18} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                     <Tooltip title={t("resources.downloadFile")}>
                       <IconButton
                         size="small"
+                        aria-label={t("resources.downloadFile")}
                         onClick={() => handleDownload(f.id, f.name)}
                       >
                         <MaterialSymbol icon="download" size={18} />
@@ -511,7 +532,18 @@ function ResourcesTab({
                   />
                 </ListItemIcon>
                 <ListItemText
-                  primary={f.name}
+                  primary={
+                    <Link
+                      component="button"
+                      type="button"
+                      underline="hover"
+                      color="inherit"
+                      onClick={() => openFile(f)}
+                      sx={{ font: "inherit", textAlign: "start", overflowWrap: "anywhere" }}
+                    >
+                      {f.name}
+                    </Link>
+                  }
                   secondary={
                     <Box
                       component="span"
@@ -1032,6 +1064,7 @@ function ResourcesTab({
           </Button>
         </DialogActions>
       </Dialog>
+      <FilePreviewDialog file={previewFile} onClose={() => setPreviewFile(null)} />
     </Box>
   );
 }

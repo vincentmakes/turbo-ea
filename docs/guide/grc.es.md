@@ -259,7 +259,7 @@ Una decisión modificada por otra sigue vigente, y su página lista las decision
 
 #### Archivos {: #decision-files }
 
-La sección **Archivos** adjunta documentos a una decisión — un acta firmada, un análisis de apoyo. Los archivos admiten los mismos formatos que los [adjuntos de las fichas](card-details.md#pestana-de-recursos), hasta 20 MB cada uno, y solo se pueden subir mientras la subida de archivos esté activada (eliminarlos siempre es posible). Solo se pueden añadir y eliminar en un borrador guardado: una vez que la decisión se envía a revisión, quedan bloqueados con ella. Una revisión conserva los archivos de su decisión.
+La sección **Archivos** adjunta documentos a una decisión — un acta firmada, un análisis de apoyo. Los archivos admiten los mismos formatos que los [adjuntos de las fichas](card-details.md#pestana-de-recursos), hasta 20 MB cada uno, y solo se pueden subir mientras la subida de archivos esté activada (eliminarlos siempre es posible). Solo se pueden añadir y eliminar en un borrador guardado: una vez que la decisión se envía a revisión, quedan bloqueados con ella. Una revisión conserva los archivos de su decisión. Haga clic en el nombre de un archivo o en su icono de ojo para ver una [vista previa](card-details.md#file-preview) de una imagen, un PDF, un archivo de texto o una hoja de cálculo sin descargarlo; también funciona en la vista previa de la decisión y en una decisión firmada.
 
 #### Diagramas {: #decision-diagrams }
 

@@ -263,7 +263,7 @@ En beslutning, som en anden ændrer, forbliver gældende, og dens side viser de 
 
 #### Filer {: #decision-files }
 
-Sektionen **Filer** vedhæfter dokumenter til en beslutning — et underskrevet referat, en understøttende analyse. Filer accepterer de samme formater som [kortvedhæftninger](card-details.md#resources-tab), op til 20 MB hver, og kan kun uploades, mens filupload er aktiveret (det er altid muligt at slette en). De kan kun tilføjes og slettes på en gemt kladde: når beslutningen er sendt til gennemgang, låses de sammen med den. En revision overtager sin beslutnings filer.
+Sektionen **Filer** vedhæfter dokumenter til en beslutning — et underskrevet referat, en understøttende analyse. Filer accepterer de samme formater som [kortvedhæftninger](card-details.md#resources-tab), op til 20 MB hver, og kan kun uploades, mens filupload er aktiveret (det er altid muligt at slette en). De kan kun tilføjes og slettes på en gemt kladde: når beslutningen er sendt til gennemgang, låses de sammen med den. En revision overtager sin beslutnings filer. Klik på en fils navn eller dens øje-ikon for at [forhåndsvise](card-details.md#file-preview) et billede, en PDF, en tekstfil eller et regneark uden at downloade det; det virker også i beslutningens forhåndsvisning og på en underskrevet beslutning.
 
 #### Diagrammer {: #decision-diagrams }
 

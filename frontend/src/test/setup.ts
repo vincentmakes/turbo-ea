@@ -17,6 +17,18 @@ if (hasDom) {
   // measurement instead of re-probing `document` from a timer that can outlive
   // the test environment. See the module for the full account.
   installAgGridScrollbarProbe();
+  // jsdom's Blob has no `arrayBuffer()`; every browser the app supports does,
+  // and the file preview reads an uploaded file's bytes through it.
+  if (typeof Blob.prototype.arrayBuffer !== "function") {
+    Blob.prototype.arrayBuffer = function arrayBuffer(this: Blob) {
+      return new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(this);
+      });
+    };
+  }
 }
 
 // Provide a minimal sessionStorage for tests (jsdom includes one, but

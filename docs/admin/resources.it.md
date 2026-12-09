@@ -57,7 +57,8 @@ Il tab **Colonne** della barra laterale mostra e nasconde le colonne della grigl
 
 ## Lavorare con le risorse
 
-- **Scaricare un file** — cliccate sul suo nome, oppure usate il pulsante di download nella colonna Azioni.
+- **Visualizzare l'anteprima di un file** — cliccate sul suo nome, oppure sul pulsante a forma di occhio nella colonna Azioni. Immagini, PDF, file di testo e fogli di calcolo si aprono in una finestra di dialogo; per i formati e i relativi limiti vedere [Anteprima dei file](../guide/card-details.md#file-preview).
+- **Scaricare un file** — usate il pulsante di download nella colonna Azioni, oppure **Scarica** nell'anteprima. Cliccando sul nome di un file che non può essere visualizzato in anteprima, questo viene scaricato.
 - **Aprire un collegamento** — cliccate sul suo nome per aprire l'URL in una nuova scheda del browser.
 - **Andare alla scheda** — cliccate sul nome della scheda per aprirla sul suo tab Risorse.
 - **Eliminare una risorsa** — il pulsante di eliminazione nella colonna Azioni, con una conferma.
@@ -73,7 +74,7 @@ La pagina riutilizza gli stessi permessi del tab Risorse di una scheda — non e
 | Azione | Richiede |
 |--------|----------|
 | Raggiungere il tab | `admin.settings` (si trova dentro Admin → Impostazioni) |
-| Visualizzare l'elenco e le statistiche, e scaricare | `documents.view` |
+| Visualizzare l'elenco, le statistiche, l'anteprima e scaricare | `documents.view` |
 | Eliminare, singolarmente o in blocco | `documents.manage`, **oppure** il permesso a livello di scheda `card.manage_documents` su quella specifica scheda |
 
 L'eliminazione in blocco viene verificata **riga per riga**. Se la vostra selezione include risorse su schede che non potete gestire, quelle righe vengono saltate anziché far fallire l'intera operazione, e un avviso elenca esattamente quali e perché.

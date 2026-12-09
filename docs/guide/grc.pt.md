@@ -259,7 +259,7 @@ Uma decisão alterada por outra continua em vigor, e a sua página lista as deci
 
 #### Ficheiros {: #decision-files }
 
-A secção **Ficheiros** anexa documentos a uma decisão — uma ata assinada, uma análise de suporte. Os ficheiros aceitam os mesmos formatos que os [anexos dos cards](card-details.md#resources-tab), até 20 MB cada, e só podem ser carregados enquanto o carregamento de ficheiros estiver ativado (eliminar um é sempre possível). Só podem ser adicionados e eliminados num rascunho guardado: assim que a decisão é enviada para revisão, ficam bloqueados com ela. Uma revisão transporta os ficheiros da sua decisão.
+A secção **Ficheiros** anexa documentos a uma decisão — uma ata assinada, uma análise de suporte. Os ficheiros aceitam os mesmos formatos que os [anexos dos cards](card-details.md#resources-tab), até 20 MB cada, e só podem ser carregados enquanto o carregamento de ficheiros estiver ativado (eliminar um é sempre possível). Só podem ser adicionados e eliminados num rascunho guardado: assim que a decisão é enviada para revisão, ficam bloqueados com ela. Uma revisão transporta os ficheiros da sua decisão. Clique no nome de um ficheiro ou no seu ícone de olho para [pré-visualizar](card-details.md#file-preview) uma imagem, um PDF, um ficheiro de texto ou uma folha de cálculo sem o transferir; isto também funciona na pré-visualização da decisão e numa decisão assinada.
 
 #### Diagramas {: #decision-diagrams }
 

@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.237.0] - 2026-12-09
+
+### Added
+- Uploaded files can be previewed without downloading them: pictures, PDFs, text files (TXT, Markdown, JSON, XML) and spreadsheets (CSV, XLSX, XLS, ODS) open in a dialog from a card's Resources tab, the Resources page in Admin → Settings and a decision's Files section. Click the file's name or its eye icon; other formats download as before.
+
+### Changed
+- On the Resources page in Admin → Settings, clicking the name of a file that can be previewed now opens the preview instead of downloading it. The download button in the Actions column is unchanged.
+
 ## [2.236.0] - 2026-12-09
 
 ### Added
