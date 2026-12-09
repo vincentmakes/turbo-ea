@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.239.0] - 2026-12-09
+
+### Added
+- UI SDK 1.46 for extensions: an extension report can leave an opened saved report and return to the viewer's own layout, as core reports do, without discarding that layout.
+
 ## [2.238.0] - 2026-12-09
 
 ### Added
