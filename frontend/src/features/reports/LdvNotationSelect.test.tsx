@@ -25,6 +25,13 @@ describe("LdvNotationSelect", () => {
     );
   });
 
+  it("writes the notation names as they are, not in MUI's upper-case button text", () => {
+    render(<LdvNotationSelect value="standard" onChange={vi.fn()} />);
+    for (const name of ["Standard notation", "ArchiMate notation"]) {
+      expect(getComputedStyle(screen.getByRole("button", { name })).textTransform).toBe("none");
+    }
+  });
+
   it("reports the notation that was picked", async () => {
     const onChange = vi.fn();
     render(<LdvNotationSelect value="standard" onChange={onChange} />);

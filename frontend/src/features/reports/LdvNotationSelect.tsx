@@ -20,7 +20,7 @@ const NOTATIONS: readonly { value: DiagramNotation; labelKey: string }[] = [
 const SX = {
   root: { py: 0.5 },
   label: { mb: 0.75 },
-  button: { py: 0.5, textTransform: "none" },
+  button: { py: 0.5 },
   hint: { display: "block", lineHeight: 1.35, mt: 0.5 },
 } as const;
 // Stryker restore all
@@ -57,7 +57,7 @@ export default function LdvNotationSelect({ value, onChange }: Props) {
         aria-label={t("dependency.notation")}
       >
         {NOTATIONS.map((n) => (
-          <ToggleButton key={n.value} value={n.value} sx={SX.button}>
+          <ToggleButton key={n.value} value={n.value} sx={{ ...SX.button, textTransform: "none" }}>
             {t(n.labelKey)}
           </ToggleButton>
         ))}
