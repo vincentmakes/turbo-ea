@@ -160,7 +160,8 @@ def portable_general_settings(general_settings: dict[str, Any] | None) -> dict[s
         if portable:
             general[AI_BLOCK] = portable
 
-    return _scrub_encrypted(general)
+    scrubbed: dict[str, Any] = _scrub_encrypted(general)
+    return scrubbed
 
 
 def is_secret_settings_key(blob_name: str, dotted: tuple[str, ...]) -> bool:
