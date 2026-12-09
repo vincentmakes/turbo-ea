@@ -285,7 +285,7 @@ Beregnede felter bruger admin-definerede formler til automatisk at beregne værd
 
 ## ArchiMate®-tilknytning {: #archimate-mapping }
 
-Turbo EA kan tegne diagrammer i [ArchiMate-notation](../guide/diagrams.md#archimate-notation). Det, der afgør, hvordan et kort eller en relation tegnes dér, er den **tilknytning**, du vedligeholder i metamodellen: Hver korttype (og, hvis du vil, hver undertype) angiver det ArchiMate 4-element, den tegnes som, og hver relationstype angiver den ArchiMate-relation, den tegnes som. De indbyggede typer leveres tilknyttet; enhver værdi kan ændres eller ryddes, og brugerdefinerede typer kan tilknyttes på samme måde. En type uden tilknytning beholder Turbo EA's standardform eller standardpil i et ArchiMate-diagram.
+Turbo EA kan tegne diagrammer i [ArchiMate-notation](../guide/diagrams.md#archimate-notation), og afhængighedsvisningen kan vises i [ArchiMate-notation](../guide/reports.md#archimate-notation) på skærmen. Det, der afgør, hvordan et kort eller en relation tegnes dér, er den **tilknytning**, du vedligeholder i metamodellen: Hver korttype (og, hvis du vil, hver undertype) angiver det ArchiMate 4-element, den tegnes som, og hver relationstype angiver den ArchiMate-relation, den tegnes som. De indbyggede typer leveres tilknyttet; enhver værdi kan ændres eller ryddes, og brugerdefinerede typer kan tilknyttes på samme måde. En type uden tilknytning beholder Turbo EA's standardform eller standardpil i et ArchiMate-diagram.
 
 ### Korttyper og undertyper
 

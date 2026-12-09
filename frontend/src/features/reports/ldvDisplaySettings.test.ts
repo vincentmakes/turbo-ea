@@ -176,6 +176,30 @@ describe("LDV display settings", () => {
   });
 });
 
+describe("LDV notation", () => {
+  it("draws the house notation by default", async () => {
+    // ArchiMate is opt-in: a view nobody configured must look as it always did.
+    const { LDV_DEFAULT_SETTINGS, getLdvSettings } = await freshStore();
+    expect(LDV_DEFAULT_SETTINGS.notation).toBe("standard");
+    expect(getLdvSettings().notation).toBe("standard");
+  });
+
+  it("reads a blob stored before the option existed as the standard notation", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ showType: false, edgeLineStyle: "solid" }));
+    const { getLdvSettings } = await freshStore();
+    expect(getLdvSettings().notation).toBe("standard");
+    expect(getLdvSettings().showType).toBe(false);
+  });
+
+  it("keeps the ArchiMate choice across a reload", async () => {
+    const first = await freshStore();
+    first.setLdvSettings({ notation: "archimate" });
+    expect(JSON.parse(localStorage.getItem(KEY) as string).notation).toBe("archimate");
+    const second = await freshStore();
+    expect(second.getLdvSettings().notation).toBe("archimate");
+  });
+});
+
 describe("toCardLabels", () => {
   // The projection the "Show on card" picker reads and Create-diagram seeds a
   // new DrawIO diagram's `cardLabels` with — so a row shown on the report is

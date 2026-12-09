@@ -1,10 +1,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { CSSProperties } from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
 import { LdvNode } from "./LayeredDependencyView";
+import { LDV_HANDLE_SPECS } from "./ldvHandles";
 import type { LdvNodeData } from "./layeredDependencyLayout";
-import { STATUS_COLORS, TIMELINE_COLORS } from "@/theme";
-import { createTheme } from "@mui/material/styles";
+import {
+  ARCHIMATE_LAYER_FILL,
+  ARCHIMATE_STENCIL_STROKE,
+  SCREEN_INK,
+  STATUS_COLORS,
+  TIMELINE_COLORS,
+} from "@/theme";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
+import { CacheProvider } from "@emotion/react";
+import { rtlCache } from "@/theme/emotionCache";
+import { readableTypeColor } from "@/lib/color";
 
 /**
  * The card's chrome, rendered for real.
@@ -23,7 +34,11 @@ import { createTheme } from "@mui/material/styles";
  */
 vi.mock("@xyflow/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@xyflow/react")>()),
-  Handle: () => null,
+  // A bare element carrying the handle's id and style, so a test can read
+  // whether a used handle shows its dot; it reads nothing from the store.
+  Handle: ({ id, style }: { id?: string; style?: CSSProperties }) => (
+    <i data-handle-id={id} style={style} />
+  ),
 }));
 
 function makeData(overrides: Partial<LdvNodeData> = {}): LdvNodeData {
@@ -658,5 +673,265 @@ describe("LdvNode hierarchy markers", () => {
     renderNode({ hiddenParent: true });
     const svg = screen.getByTitle(PARENT).querySelector("svg");
     expect(svg?.getAttribute("stroke")).toBe("#0f7eb5");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  ArchiMate notation                                                 */
+/* ------------------------------------------------------------------ */
+
+describe("LdvNode in ArchiMate notation", () => {
+  const LOGO = "/api/v1/cards/app-1/logo?v=1";
+  const stencil = () => document.querySelector("svg[data-archimate-element]");
+  const outlineOf = () => stencil()?.firstElementChild as SVGElement;
+  const card = () => cardEl();
+  // The lifecycle dot: the card's only 9px round box.
+  const dot = () =>
+    Array.from(document.querySelectorAll("div")).find((el) => {
+      const cs = getComputedStyle(el);
+      return cs.borderRadius === "50%" && cs.width === "9px";
+    }) as HTMLElement | undefined;
+  const isSet = (v: string) => v !== "" && v !== "auto";
+
+  function renderDark(overrides: Partial<LdvNodeData>) {
+    const props = { data: makeData(overrides) } as Parameters<typeof LdvNode>[0];
+    return render(
+      <ThemeProvider theme={createTheme({ palette: { mode: "dark" } })}>
+        <LdvNode {...props} />
+      </ThemeProvider>,
+    );
+  }
+
+  it("draws the element's stencil as the card's first child", () => {
+    renderNode({ archimateElement: "application-component" });
+    const svg = stencil();
+    expect(svg).not.toBeNull();
+    expect(svg?.getAttribute("data-archimate-element")).toBe("application-component");
+    expect(card().firstElementChild).toBe(svg);
+    expect(outlineOf().getAttribute("fill")).toBe(ARCHIMATE_LAYER_FILL.application);
+  });
+
+  it("takes off the CSS border and the tint but keeps the rounded box", () => {
+    // The same card in the house notation wears a 1.5px solid border.
+    const { unmount } = renderNode();
+    expect(getComputedStyle(card()).border).toContain("solid");
+    unmount();
+    renderNode({ archimateElement: "application-component" });
+    const cs = getComputedStyle(card());
+    expect(cs.border).not.toMatch(/solid|dashed|px/);
+    expect(cs.backgroundImage).toBe("none");
+    expect(cs.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(cs.borderRadius).toBe("8px");
+  });
+
+  it("draws no logo, even when the view handed one down, and no type icon", () => {
+    renderNode({ archimateElement: "application-component", logoUrl: LOGO });
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector(".ldv-type-icon")).toBeNull();
+    expect(screen.queryByText("apps")).toBeNull();
+  });
+
+  it("moves the lifecycle dot to the top-left corner, with its light ring", () => {
+    renderNode({ archimateElement: "application-component", lifecyclePhase: "active" });
+    const cs = getComputedStyle(dot() as HTMLElement);
+    expect(cs.top).toBe("6px");
+    expect(cs.left).toBe("6px");
+    expect(isSet(cs.right)).toBe(false);
+    expect(cs.borderColor).toBe("rgba(255, 255, 255, 0.85)");
+  });
+
+  function renderRtl(overrides: Partial<LdvNodeData>) {
+    const props = { data: makeData(overrides) } as Parameters<typeof LdvNode>[0];
+    return render(
+      <CacheProvider value={rtlCache}>
+        <ThemeProvider theme={createTheme({ direction: "rtl" })}>
+          <LdvNode {...props} />
+        </ThemeProvider>
+      </CacheProvider>,
+    );
+  }
+
+  it("keeps the dot physically top-left under a right-to-left locale, clear of the glyph", () => {
+    // The stencil is fixed geometry and is not mirrored, so its glyph stays
+    // top-right in Arabic; the RTL style cache flips `left` in `sx`, which put
+    // the dot on the glyph.
+    renderRtl({ archimateElement: "application-component", lifecyclePhase: "active" });
+    const cs = getComputedStyle(dot() as HTMLElement);
+    expect(cs.top).toBe("6px");
+    expect(cs.left).toBe("6px");
+    expect(isSet(cs.right)).toBe(false);
+  });
+
+  it("still mirrors a house card's dot under a right-to-left locale, as before", () => {
+    renderRtl({ lifecyclePhase: "active" });
+    const el = dot() as HTMLElement;
+    const cs = getComputedStyle(el);
+    expect(cs.top).toBe("6px");
+    expect(cs.left).toBe("6px");
+    expect(isSet(cs.right)).toBe(false);
+    // Placed through the (flipped) style sheet, not an inline style.
+    expect(el.getAttribute("style")).toBeNull();
+  });
+
+  it("keeps the dot's light ring on the dark theme, where a house card's turns dark", () => {
+    renderDark({ archimateElement: "application-component", lifecyclePhase: "active" });
+    expect(getComputedStyle(dot() as HTMLElement).borderColor).toBe("rgba(255, 255, 255, 0.85)");
+  });
+
+  it("rings a house card's dot dark on the dark theme", () => {
+    renderDark({ lifecyclePhase: "active" });
+    expect(getComputedStyle(dot() as HTMLElement).borderColor).toBe("rgba(0, 0, 0, 0.4)");
+  });
+
+  it("prints a detail line's label in bold, in the card's ink on a stencil and its accent on a house card", () => {
+    // jsdom reports a colour as the browser would: rgb(), whatever it was written as.
+    const rgb = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      return `rgb(${r}, ${g}, ${b})`;
+    };
+    const { unmount } = renderNode({
+      archimateElement: "application-component",
+      extraLines: [{ label: "Alias", value: "CRM-v2" }],
+    });
+    const onStencil = getComputedStyle(screen.getByText("Alias:"));
+    expect(onStencil.fontWeight).toBe("600");
+    expect(onStencil.color).toBe(rgb(SCREEN_INK.onLightFill));
+    unmount();
+    renderNode({ extraLines: [{ label: "Alias", value: "CRM-v2" }] });
+    const onHouse = getComputedStyle(screen.getByText("Alias:"));
+    expect(onHouse.fontWeight).toBe("600");
+    expect(onHouse.color).toBe(rgb(readableTypeColor("#0f7eb5", false)));
+  });
+
+  it("hangs the text below the glyph's band", () => {
+    renderNode({ archimateElement: "application-component" });
+    const block = (document.querySelector("p") as HTMLElement).parentElement as HTMLElement;
+    const cs = getComputedStyle(block);
+    expect(cs.marginTop).toBe("23px");
+    expect(getComputedStyle(card()).justifyContent).toBe("flex-start");
+  });
+
+  it("puts the stencil behind the card's content, inside the card's own stacking context", () => {
+    // The text block stays unpositioned, so it cannot stack above the
+    // absolutely placed connection icons and steal their hover titles; the
+    // stencil goes behind instead, and the card isolates so "behind" stops at
+    // the card rather than dropping under React Flow's node wrapper.
+    renderNode({ archimateElement: "application-component", gainedLink: true, lostLink: true });
+    const block = (document.querySelector("p") as HTMLElement).parentElement as HTMLElement;
+    expect(getComputedStyle(block).position).not.toBe("relative");
+    expect((stencil() as SVGElement).style.zIndex).toBe("-1");
+    expect(getComputedStyle(card()).isolation).toBe("isolate");
+    // The icons are still the absolutely placed corner group, after the text
+    // block's siblings would not matter: nothing positioned is drawn after them.
+    const icons = marks(GAINED)[0].parentElement as HTMLElement;
+    expect(getComputedStyle(icons).position).toBe("absolute");
+  });
+
+  it("leaves a house card's stacking exactly as it was", () => {
+    renderNode({ gainedLink: true });
+    const block = (document.querySelector("p") as HTMLElement).parentElement as HTMLElement;
+    expect(getComputedStyle(block).position).not.toBe("relative");
+    expect(getComputedStyle(card()).isolation).not.toBe("isolate");
+  });
+
+  it("prints every line in the dark ink of a pale fill, in both themes", () => {
+    const lines = [{ label: "Owner", value: "A. Someone" }];
+    for (const draw of [renderNode, renderDark]) {
+      const { unmount } = draw({ archimateElement: "application-component", extraLines: lines });
+      expect(document.querySelector("p")).toHaveStyle({ color: SCREEN_INK.onLightFill });
+      expect(screen.getByText("[Application]")).toHaveStyle({ color: SCREEN_INK.onLightFill });
+      expect(screen.getByText("Owner:")).toHaveStyle({ color: SCREEN_INK.onLightFill });
+      expect(screen.getByText("Owner:").parentElement).toHaveStyle({
+        color: SCREEN_INK.onLightFill,
+      });
+      unmount();
+    }
+  });
+
+  it("strokes the hierarchy chevrons in the outline's ink, not the type accent", () => {
+    renderNode({ archimateElement: "application-component", hiddenParent: true });
+    const svg = screen.getByTitle("Has a parent not shown — use Reveal parent").querySelector("svg");
+    expect(svg?.getAttribute("stroke")).toBe(ARCHIMATE_STENCIL_STROKE);
+  });
+
+  it("draws an ordinary card's outline as the stencil does", () => {
+    renderNode({ archimateElement: "application-component" });
+    expect(outlineOf().getAttribute("stroke")).toBe(ARCHIMATE_STENCIL_STROKE);
+    expect(outlineOf().getAttribute("stroke-width")).toBe("1");
+    expect(outlineOf().getAttribute("stroke-dasharray")).toBeNull();
+  });
+
+  it("draws an arriving card's outline solid in the future accent", () => {
+    renderNode({ archimateElement: "application-component", changeState: "arriving" });
+    expect(outlineOf().getAttribute("stroke")).toBe(TIMELINE_COLORS.future);
+    expect(outlineOf().getAttribute("stroke-width")).toBe("2");
+    expect(outlineOf().getAttribute("stroke-dasharray")).toBe("none");
+    expect(getComputedStyle(card()).opacity).toBe("1");
+  });
+
+  it("draws a planned card's outline long-dashed in the future accent, ghosted", () => {
+    renderNode({ archimateElement: "application-component", changeState: "planned" });
+    expect(outlineOf().getAttribute("stroke")).toBe(TIMELINE_COLORS.future);
+    expect(outlineOf().getAttribute("stroke-dasharray")).toBe("8 4");
+    expect(getComputedStyle(card()).opacity).toBe("0.55");
+    expect(screen.getByText("UPCOMING")).toBeInTheDocument();
+  });
+
+  it("draws a retired card's outline long-dashed in red", () => {
+    renderNode({ archimateElement: "application-component", changeState: "retired" });
+    expect(outlineOf().getAttribute("stroke")).toBe(STATUS_COLORS.error);
+    expect(outlineOf().getAttribute("stroke-width")).toBe("2");
+    expect(outlineOf().getAttribute("stroke-dasharray")).toBe("8 4");
+  });
+
+  it("draws a proposed card's outline long-dashed in ink and keeps its NEW badge", () => {
+    renderNode({ archimateElement: "application-component", proposed: true });
+    expect(outlineOf().getAttribute("stroke")).toBe(ARCHIMATE_STENCIL_STROKE);
+    expect(outlineOf().getAttribute("stroke-width")).toBe("2");
+    expect(outlineOf().getAttribute("stroke-dasharray")).toBe("8 4");
+    expect(screen.getByText("NEW")).toBeInTheDocument();
+  });
+
+  it("keeps the focus ring in the card type's colour", () => {
+    renderNode({ archimateElement: "application-component", isCenter: true });
+    expect(getComputedStyle(card()).outline).toContain("#0f7eb5");
+  });
+
+  it("draws a card that maps to nothing exactly as the standard notation does", () => {
+    const data = {
+      logoUrl: LOGO,
+      lifecyclePhase: "active",
+      hiddenParent: true,
+      extraLines: [{ label: "Owner", value: "A. Someone" }],
+    };
+    const { container: plain } = renderNode(data);
+    const standard = plain.innerHTML;
+    plain.remove();
+    const { container: unmapped } = renderNode({ ...data, archimateElement: null });
+    expect(unmapped.innerHTML).toBe(standard);
+    expect(stencil()).toBeNull();
+    expect(document.querySelector("img")).not.toBeNull();
+  });
+
+  describe("used-handle dots", () => {
+    const [used, unused] = LDV_HANDLE_SPECS.map((spec) => spec.id);
+    const handle = (id: string) =>
+      document.querySelector(`[data-handle-id="${id}"]`) as HTMLElement;
+
+    it("shows a used handle's dot in the type colour on a house card", () => {
+      renderNode({ usedHandles: [used] });
+      expect(handle(used).style.opacity).toBe("1");
+      expect(handle(used).style.background).toBe("rgb(15, 126, 181)");
+      expect(handle(unused).style.opacity).toBe("0");
+    });
+
+    it("hides every handle on a stencil card, the used one included", () => {
+      renderNode({ archimateElement: "application-component", usedHandles: [used] });
+      expect(document.querySelectorAll("[data-handle-id]")).toHaveLength(LDV_HANDLE_SPECS.length);
+      for (const id of [used, unused]) {
+        expect(handle(id).style.opacity).toBe("0");
+        expect(handle(id).style.background).toBe("transparent");
+      }
+    });
   });
 });

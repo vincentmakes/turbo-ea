@@ -285,7 +285,7 @@ Berechnete Felder verwenden vom Administrator definierte Formeln, um Werte autom
 
 ## ArchiMate®-Zuordnung {: #archimate-mapping }
 
-Turbo EA kann Diagramme in [ArchiMate-Notation](../guide/diagrams.md#archimate-notation) zeichnen. Wie eine Karte oder eine Beziehung dort dargestellt wird, bestimmt die **Zuordnung**, die Sie im Metamodell pflegen: Jeder Kartentyp (und, wenn Sie möchten, jeder Untertyp) nennt das ArchiMate-4-Element, als das er gezeichnet wird, und jeder Beziehungstyp nennt die ArchiMate-Beziehung, als die er gezeichnet wird. Die vordefinierten Typen sind bereits zugeordnet; jeder Wert lässt sich ändern oder leeren, und benutzerdefinierte Typen lassen sich auf dieselbe Weise zuordnen. Ein Typ ohne Zuordnung behält in einem ArchiMate-Diagramm die Standardform bzw. den Standardpfeil von Turbo EA.
+Turbo EA kann Diagramme in [ArchiMate-Notation](../guide/diagrams.md#archimate-notation) zeichnen, und die Abhängigkeitsansicht lässt sich auf dem Bildschirm in [ArchiMate-Notation](../guide/reports.md#archimate-notation) anzeigen. Wie eine Karte oder eine Beziehung dort dargestellt wird, bestimmt die **Zuordnung**, die Sie im Metamodell pflegen: Jeder Kartentyp (und, wenn Sie möchten, jeder Untertyp) nennt das ArchiMate-4-Element, als das er gezeichnet wird, und jeder Beziehungstyp nennt die ArchiMate-Beziehung, als die er gezeichnet wird. Die vordefinierten Typen sind bereits zugeordnet; jeder Wert lässt sich ändern oder leeren, und benutzerdefinierte Typen lassen sich auf dieselbe Weise zuordnen. Ein Typ ohne Zuordnung behält in einem ArchiMate-Diagramm die Standardform bzw. den Standardpfeil von Turbo EA.
 
 ### Kartentypen und Untertypen
 

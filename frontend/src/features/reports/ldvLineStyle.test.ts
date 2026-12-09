@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { LDV_LINE_STYLES, ldvEdgeStroke } from "./ldvLineStyle";
 
 describe("ldvEdgeStroke", () => {
@@ -64,5 +64,65 @@ describe("ldvEdgeStroke", () => {
     expect(ldvEdgeStroke(undefined).strokeDasharray).toBe("5 3");
     // A value from a hand-edited localStorage blob must not blank the lines.
     expect(ldvEdgeStroke("bogus" as never).strokeDasharray).toBe("5 3");
+  });
+});
+
+describe("ldvEdgeStroke — a line drawn as an ArchiMate relationship", () => {
+  const SOLID = { dashed: false };
+  const DEFAULT_DASH = { dashed: true };
+  const ACCESS = { dashed: true, dashPattern: "1 4" };
+  const FLOW = { dashed: true, dashPattern: "6 4" };
+  const STATES = [
+    {},
+    { active: true },
+    { severed: true },
+    { severed: true, active: true },
+  ] as const;
+
+  it("draws each relationship's own pattern, whatever the idle style, hover or severed", () => {
+    for (const style of [...LDV_LINE_STYLES, undefined]) {
+      for (const state of STATES) {
+        expect(ldvEdgeStroke(style, { ...state, archimateLine: SOLID })).toEqual({});
+        expect(ldvEdgeStroke(style, { ...state, archimateLine: DEFAULT_DASH })).toEqual({
+          strokeDasharray: "3 3",
+        });
+        expect(ldvEdgeStroke(style, { ...state, archimateLine: ACCESS })).toEqual({
+          strokeDasharray: "1 4",
+          strokeLinecap: "round",
+        });
+        expect(ldvEdgeStroke(style, { ...state, archimateLine: FLOW })).toEqual({
+          strokeDasharray: "6 4",
+        });
+      }
+    }
+  });
+
+  it("gives only Access's dotted 1 4 a round cap, in a freshly loaded module", async () => {
+    // Loaded inside the test, so the module's own set of round-capped patterns
+    // is the one evaluated here, not a copy imported before the test ran.
+    vi.resetModules();
+    const fresh = await import("./ldvLineStyle");
+    const cap = (line: { dashed: boolean; dashPattern?: string }) =>
+      fresh.ldvEdgeStroke("solid", { archimateLine: line }).strokeLinecap;
+    expect([SOLID, DEFAULT_DASH, ACCESS, FLOW].map(cap)).toEqual([
+      undefined,
+      undefined,
+      "round",
+      undefined,
+    ]);
+  });
+
+  it("shows a relation's own state by the fade alone, never a different dash", () => {
+    for (const state of STATES) {
+      expect(
+        ldvEdgeStroke("dotted", { ...state, relationState: "planned", archimateLine: SOLID }),
+      ).toEqual({ strokeOpacity: 0.7 });
+      expect(
+        ldvEdgeStroke("dotted", { ...state, relationState: "ended", archimateLine: FLOW }),
+      ).toEqual({ strokeDasharray: "6 4", strokeOpacity: 0.5 });
+      expect(
+        ldvEdgeStroke("solid", { ...state, relationState: "ended", archimateLine: ACCESS }),
+      ).toEqual({ strokeDasharray: "1 4", strokeLinecap: "round", strokeOpacity: 0.5 });
+    }
   });
 });

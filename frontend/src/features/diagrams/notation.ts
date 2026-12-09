@@ -14,6 +14,7 @@ import {
   fillForElement,
   isArchimateElement,
   isArchimateRelationship,
+  type ArchimateElementId,
   type ArchimateRelationshipId,
 } from "@/lib/archimate";
 import type { CardType, DiagramNotation, RelationType } from "@/types";
@@ -76,21 +77,41 @@ export function cardTypeArchimateLook(
 }
 
 /**
+ * The ArchiMate element a card is drawn as, by its type KEY among the loaded
+ * card types (and its subtype): the subtype's own element when it names one,
+ * else the type's. Undefined for an unknown key or an unmapped type. The one
+ * resolver behind {@link cardArchimateLook} (the dependency view's ArchiMate
+ * export) and the dependency view's own ArchiMate notation, so the screen and
+ * the diagram it exports cannot pick different elements.
+ */
+export function cardArchimateElement(
+  cardTypes: readonly ArchimateCardTypeInput[],
+  typeKey: string | null | undefined,
+  subtype?: string | null,
+): ArchimateElementId | undefined {
+  // No type key finds no type: every key is a string, never null or undefined.
+  return (
+    elementFor(
+      cardTypes.find((x) => x.key === typeKey),
+      subtype,
+    ) ?? undefined
+  );
+}
+
+/**
  * The ArchiMate look of a card, by its type KEY among the loaded card types
  * (and its subtype). Undefined for an unknown key or an unmapped type. The
- * resolver the dependency view's ArchiMate export draws cards with; it shares
- * {@link cardTypeArchimateLook} with the editor.
+ * resolver the dependency view's ArchiMate export draws cards with; it resolves
+ * the element with {@link cardArchimateElement} and draws it with
+ * {@link archimateCellLook}, the same pair {@link cardTypeArchimateLook} (the
+ * editor's) goes through.
  */
 export function cardArchimateLook(
   cardTypes: readonly ArchimateCardTypeInput[],
   typeKey: string | null | undefined,
   subtype?: string | null,
 ): ArchimateCellLook | undefined {
-  if (!typeKey) return undefined;
-  return cardTypeArchimateLook(
-    cardTypes.find((x) => x.key === typeKey),
-    subtype,
-  );
+  return archimateCellLook(cardArchimateElement(cardTypes, typeKey, subtype));
 }
 
 /**

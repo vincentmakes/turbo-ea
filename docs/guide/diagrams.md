@@ -138,7 +138,7 @@ This is display-only: the relation itself is untouched, so hiding is free to und
 
 A diagram can be drawn in Turbo EA's **standard** notation — the coloured, iconed cards and grey arrows described above — or in **ArchiMate notation**, where cards are drawn as ArchiMate 4 shapes and relations as ArchiMate relationship lines. The notation belongs to each diagram, so a team can keep both kinds side by side.
 
-**Choosing it.** The **New Diagram** dialog has a **Notation** select (**Standard** or **ArchiMate®**). A new diagram starts in standard notation unless you choose **ArchiMate®**, and the choice is saved with the diagram.
+**Choosing it.** The **New Diagram** dialog has a **Notation** select (**Standard** or **ArchiMate®**). A new diagram starts in standard notation unless you choose **ArchiMate®**, and the choice is saved with the diagram. The [Layered Dependency View](reports.md#archimate-notation) can also be shown in ArchiMate notation on screen, from its **View options** menu.
 
 **What an ArchiMate-notation diagram draws:**
 

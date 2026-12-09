@@ -12,6 +12,7 @@
 import type { Node, Edge } from "@xyflow/react";
 import { getCurrentPhase } from "@/components/LifecycleBadge";
 import type { CardType, RelationType, FieldOption } from "@/types";
+import type { ArchimateElementId } from "@/lib/archimate";
 import type { RelationTimelineState, TimelineChange } from "./timelineRange";
 import { relationAttributeSuffix } from "@/lib/relationAttributeBadges";
 import type { BoxBase } from "./ldvLaneSizing";
@@ -36,6 +37,7 @@ import {
   type LdvLayers,
 } from "./ldvLayoutShared";
 import type { LdvEdgeLineStyle } from "./ldvLineStyle";
+import type { LdvArchimateEdge } from "./ldvArchimateEdges";
 import {
   routeLdvEdges,
   type OrientedEdge,
@@ -312,6 +314,10 @@ export interface LdvNodeData {
   isCenter?: boolean;
   /** A card the reader expanded, pulling its relations onto the canvas. */
   isExpanded?: boolean;
+  /** The ArchiMate element the card is drawn as — injected by the view while
+   *  the reader has the ArchiMate notation on and the card's type or subtype
+   *  is mapped; null (or absent) draws the house card. */
+  archimateElement?: ArchimateElementId | null;
   [key: string]: unknown;
 }
 
@@ -365,6 +371,9 @@ export interface LdvEdgeData {
   highlightMode?: boolean;
   /** Idle line style, injected by the view from the shared display settings. */
   lineStyle?: LdvEdgeLineStyle;
+  /** Set on screen only, in ArchiMate notation, on a line drawn as its
+   *  relation type's ArchiMate relationship (`decorateArchimateEdges`). */
+  archimate?: LdvArchimateEdge;
   pathOffset?: number;
   minOffset?: number; // minimum offset to clear obstructing nodes
   labelT?: number;

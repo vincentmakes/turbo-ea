@@ -93,6 +93,24 @@ describe("relationEdgeStyle — ArchiMate relationships", () => {
     expect(ends(true, true)).toEqual(["oval", "block"]);
   });
 
+  it("draws a relationship id the table does not know with no ArchiMate marker or dash, at either end", () => {
+    // A stamp written by a newer table, or a hand-edited diagram: the line must
+    // still draw, as the plain line its other parts make.
+    const unknown = "not-in-the-table" as ArchimateRelationshipId;
+    for (const inverse of [false, true]) {
+      for (const incoming of [false, true]) {
+        for (const flow of [undefined, "bidirectional"] as const) {
+          const style = relationEdgeStyle({ incoming, flow, archimate: am(unknown, inverse) });
+          expect(pick(style, [...MARKER_KEYS, ...DASH_KEYS])).toEqual([]);
+          expect(rest(style)).toEqual(rest(relationEdgeStyle({ incoming })));
+          expect(pick(style, STAMP_KEYS)).toEqual(
+            inverse ? [`turboArchimate=${unknown}`, "turboArchimateInverse=1"] : [`turboArchimate=${unknown}`],
+          );
+        }
+      }
+    }
+  });
+
   describe("flowDirection", () => {
     const flowEnds = (flow: RelationFlowDirection, incoming: boolean, inverse = false) => {
       const t = styleTokens(relationEdgeStyle({ flow, incoming, archimate: am("flow", inverse) }));

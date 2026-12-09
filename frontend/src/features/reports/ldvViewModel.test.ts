@@ -3,11 +3,21 @@
  * expectation is a literal: comparing against the module's own constants
  * would move with a mutated constant and prove nothing.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  ARCHIMATE_SOLID_DASH,
+  ARCHIMATE_STATE_DASH,
   CLICK_SLOP,
   DOT_BOX,
+  LOGO_INSET,
+  LOGO_SIZE,
+  TEXT_TOP_WITH_LOGO,
+  archimateOutline,
+  archimateOutlineFill,
+  archimatePaint,
+  crispOffset,
+  ldvCardLook,
   DOT_INSET,
   FALLBACK_TYPE_COLOR,
   PHASE_DOT,
@@ -33,6 +43,9 @@ import {
   hidesCardsOnView,
   labelHitsObstacle,
   movedBeyondClick,
+  cardLooks,
+  flippedCardLooks,
+  isStencilCard,
   cardLineBudget,
   nameLineClamp,
   nextBackground,
@@ -690,5 +703,276 @@ describe("hover", () => {
   it("keeps the order when nothing is hovered", () => {
     const edges = [edge("e1", true), edge("e2")];
     expect(paintOrder(edges, null, null)).toBe(edges);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  ArchiMate notation                                                 */
+/* ------------------------------------------------------------------ */
+
+describe("card text band", () => {
+  it("hangs the text 23px down: a 22px logo tucked 4px in, less 3px of leading", () => {
+    expect(LOGO_SIZE).toBe(22);
+    expect(LOGO_INSET).toBe(4);
+    expect(TEXT_TOP_WITH_LOGO).toBe(23);
+  });
+});
+
+describe("archimateOutline", () => {
+  it("draws a card with no state as the stencil does: 1px ink, the stencil's own dash", () => {
+    expect(archimateOutline(null, true, false)).toEqual({
+      stroke: "#000000",
+      strokeWidth: 1,
+      dash: null,
+    });
+    // Present or not makes no difference without a change colour.
+    expect(archimateOutline(null, false, false)).toEqual({
+      stroke: "#000000",
+      strokeWidth: 1,
+      dash: null,
+    });
+  });
+
+  it("draws an arriving card solid in its change colour at 2px", () => {
+    expect(archimateOutline("#7c4dff", true, false)).toEqual({
+      stroke: "#7c4dff",
+      strokeWidth: 2,
+      dash: "none",
+    });
+  });
+
+  it("draws a planned or retired card (not present) in the long state dash", () => {
+    expect(archimateOutline("#7c4dff", false, false)).toEqual({
+      stroke: "#7c4dff",
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+    expect(archimateOutline("#f44336", false, false)).toEqual({
+      stroke: "#f44336",
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+  });
+
+  it("draws a proposed card in ink with the state dash, unless a change colour wins", () => {
+    expect(archimateOutline(null, true, true)).toEqual({
+      stroke: "#000000",
+      strokeWidth: 2,
+      dash: "8 4",
+    });
+    expect(archimateOutline("#7c4dff", true, true)).toEqual({
+      stroke: "#7c4dff",
+      strokeWidth: 2,
+      dash: "none",
+    });
+  });
+
+  it("uses a state dash nobody can confuse with Grouping's own 3 3", () => {
+    expect(ARCHIMATE_STATE_DASH).toBe("8 4");
+    expect(ARCHIMATE_SOLID_DASH).toBe("none");
+  });
+});
+
+describe("archimatePaint", () => {
+  it("paints each role from the tokens", () => {
+    expect(archimatePaint("layer", "application-component")).toBe("#B0D0D9");
+    expect(archimatePaint("layer", "business-actor")).toBe("#EDD779");
+    expect(archimatePaint("layer", "capability")).toBe("#EFBD5D");
+    expect(archimatePaint("ink", "application-component")).toBe("#000000");
+    expect(archimatePaint("none", "application-component")).toBe("none");
+  });
+
+  it("reads the layer role as paper on an element drawn without a fill", () => {
+    expect(archimatePaint("layer", "grouping")).toBe("#ffffff");
+    expect(archimatePaint("ink", "grouping")).toBe("#000000");
+    expect(archimatePaint("none", "grouping")).toBe("none");
+  });
+
+  it("backs a no-fill element's outline with opaque paper, every other one with its role", () => {
+    expect(archimateOutlineFill("none", "grouping")).toBe("#ffffff");
+    expect(archimateOutlineFill("layer", "grouping")).toBe("#ffffff");
+    expect(archimateOutlineFill("layer", "node")).toBe("#BCD9AE");
+    expect(archimateOutlineFill("none", "node")).toBe("none");
+  });
+});
+
+describe("crispOffset", () => {
+  it("moves odd widths half a pixel and leaves even ones on the grid", () => {
+    expect(crispOffset(1)).toBe(0.5);
+    expect(crispOffset(3)).toBe(0.5);
+    expect(crispOffset(2)).toBe(0);
+    expect(crispOffset(0)).toBe(0);
+    expect(crispOffset(1.2)).toBe(0.5);
+    expect(crispOffset(1.6)).toBe(0);
+  });
+});
+
+describe("ldvCardLook", () => {
+  const base = {
+    archimateElement: null,
+    color: "#0f7eb5",
+    accent: "#123456",
+    isDark: false,
+    changeColor: null,
+    present: true,
+    proposed: false,
+    hasLogo: false,
+    hasDot: true,
+  };
+
+  it("hangs the text under the logo band and dashes a stencil by state, in a freshly loaded module", async () => {
+    // Loaded inside the test, so the module's own text offset and dashes are the
+    // ones evaluated here, not copies imported before the test ran.
+    vi.resetModules();
+    const fresh = await import("./ldvViewModel");
+    expect(fresh.ldvCardLook({ ...base, hasLogo: true }).textTop).toBe(23);
+    expect(fresh.ldvCardLook({ ...base, hasLogo: false }).textTop).toBe(0);
+    const stencil = { ...base, archimateElement: "application-component" as const };
+    expect(fresh.ldvCardLook(stencil).textTop).toBe(23);
+    const dash = (changeColor: string | null, present: boolean, proposed: boolean) =>
+      fresh.ldvCardLook({ ...stencil, changeColor, present, proposed }).stencil?.outline.dash;
+    expect(dash("#7c4dff", true, false)).toBe("none");
+    expect(dash("#7c4dff", false, false)).toBe("8 4");
+    expect(dash(null, true, true)).toBe("8 4");
+    expect(dash(null, true, false)).toBeNull();
+  });
+
+  it("draws a plain house card exactly as before", () => {
+    expect(ldvCardLook(base)).toEqual({
+      stencil: null,
+      border: "1.5px solid #123456",
+      background: "background.paper",
+      backgroundImage: "linear-gradient(rgba(15, 126, 181, 0.12), rgba(15, 126, 181, 0.12))",
+      justifyContent: "center",
+      textTop: 0,
+      nameColor: undefined,
+      typeCaptionColor: "#123456",
+      lineLabelColor: "#123456",
+      lineValueColor: "text.secondary",
+      markColor: "#123456",
+      handleColor: "#0f7eb5",
+      dot: { top: 6, right: 6 },
+      dotPhysical: false,
+      dotRing: "light",
+      showLogo: false,
+      typeIcon: { left: 6 },
+    });
+  });
+
+  it("hangs a house card's text below its logo and moves the type icon beside the dot", () => {
+    const look = ldvCardLook({ ...base, hasLogo: true });
+    expect(look.justifyContent).toBe("flex-start");
+    expect(look.textTop).toBe(23);
+    expect(look.showLogo).toBe(true);
+    expect(look.typeIcon).toEqual({ right: 21 });
+    expect(ldvCardLook({ ...base, hasLogo: true, hasDot: false }).typeIcon).toEqual({ right: 6 });
+  });
+
+  it("keeps the house card's dark-theme tint, ring and the state border", () => {
+    const look = ldvCardLook({
+      ...base,
+      isDark: true,
+      changeColor: "#f44336",
+      present: false,
+    });
+    expect(look.border).toBe("2px dashed #f44336");
+    expect(look.backgroundImage).toBe(
+      "linear-gradient(rgba(15, 126, 181, 0.22), rgba(15, 126, 181, 0.22))",
+    );
+    expect(look.dotRing).toBe("dark");
+    expect(ldvCardLook({ ...base, proposed: true }).backgroundImage).toBe(
+      "linear-gradient(rgba(15, 126, 181, 0.06), rgba(15, 126, 181, 0.06))",
+    );
+  });
+
+  it("draws a mapped card as its stencil, the same in both themes", () => {
+    const expected = {
+      stencil: {
+        element: "application-component",
+        outline: { stroke: "#000000", strokeWidth: 1, dash: null },
+      },
+      border: "none",
+      background: "transparent",
+      backgroundImage: "none",
+      justifyContent: "flex-start",
+      textTop: 23,
+      nameColor: "#333333",
+      typeCaptionColor: "#333333",
+      lineLabelColor: "#333333",
+      lineValueColor: "#333333",
+      markColor: "#000000",
+      handleColor: null,
+      dot: { top: 6, left: 6 },
+      dotPhysical: true,
+      dotRing: "light",
+      showLogo: false,
+      typeIcon: null,
+    };
+    const stencil = { ...base, archimateElement: "application-component" as const };
+    expect(ldvCardLook(stencil)).toEqual(expected);
+    expect(ldvCardLook({ ...stencil, isDark: true })).toEqual(expected);
+    // A logo the card has is still not drawn on a stencil.
+    expect(ldvCardLook({ ...stencil, hasLogo: true })).toEqual(expected);
+  });
+
+  it("recolours a stencil's outline and chevrons with the card's state, and draws no handle dots", () => {
+    const look = ldvCardLook({
+      ...base,
+      archimateElement: "grouping",
+      changeColor: "#7c4dff",
+      present: false,
+    });
+    expect(look.stencil).toEqual({
+      element: "grouping",
+      outline: { stroke: "#7c4dff", strokeWidth: 2, dash: "8 4" },
+    });
+    expect(look.border).toBe("none");
+    expect(look.markColor).toBe("#7c4dff");
+    expect(look.handleColor).toBeNull();
+  });
+});
+
+describe("cardLooks / flippedCardLooks", () => {
+  const nodes = [
+    { id: "lane", type: "ldvGroup", data: { archimateElement: "capability" } },
+    { id: "a", type: "ldvNode", data: { archimateElement: "capability" } },
+    { id: "b", type: "ldvNode", data: { archimateElement: null } },
+    { id: "c", type: "ldvNode", data: {} },
+    { id: "d", type: "ldvNode", data: { archimateElement: "application-component" } },
+    { id: "box", type: "ldvCluster", data: {} },
+  ];
+  const looks = (entries: [string, boolean][]) => new Map(entries);
+
+  it("reads every card's look, stencil or house, and no lane or box", () => {
+    expect([...cardLooks(nodes)]).toEqual([
+      ["a", true],
+      ["b", false],
+      ["c", false],
+      ["d", true],
+    ]);
+    expect(cardLooks([]).size).toBe(0);
+  });
+
+  it("calls only a card with an element a stencil", () => {
+    expect(nodes.map(isStencilCard)).toEqual([false, true, false, false, true, false]);
+    expect(isStencilCard(undefined)).toBe(false);
+  });
+
+  it("flips nothing on the first render", () => {
+    expect(flippedCardLooks(null, cardLooks(nodes))).toEqual([]);
+  });
+
+  it("names the cards whose look flipped, both ways, in the new order", () => {
+    const before = looks([["a", false], ["b", true], ["c", false], ["d", false]]);
+    expect(flippedCardLooks(before, cardLooks(nodes))).toEqual(["a", "b", "d"]);
+  });
+
+  it("flips nothing for a card that arrives, leaves or keeps its look", () => {
+    // Navigating, expanding or filtering in one notation: cards come and go,
+    // none changes its look, so none needs re-measuring.
+    const before = looks([["a", true], ["x", true], ["b", false]]);
+    const after = looks([["a", true], ["b", false], ["y", true], ["z", false]]);
+    expect(flippedCardLooks(before, after)).toEqual([]);
+    expect(flippedCardLooks(after, after)).toEqual([]);
   });
 });

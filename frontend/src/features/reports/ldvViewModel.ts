@@ -10,6 +10,7 @@
 import type { CSSProperties } from "react";
 import { alpha } from "@mui/material/styles";
 import {
+  ARCHIMATE_STENCIL_STROKE,
   LIFECYCLE_PHASE_COLORS,
   SCREEN_INK,
   STATUS_COLORS,
@@ -18,6 +19,8 @@ import {
   surface,
 } from "@/theme/tokens";
 import { MAX_CARD_LINES } from "@/lib/cardDisplayFields";
+import { ARCHIMATE_ELEMENTS, fillForElement, type ArchimateElementId } from "@/lib/archimate";
+import type { ArchimatePaintRole } from "@/lib/archimateNodeShapes";
 import type { CardType, RelationType } from "@/types";
 import type { ObstacleBounds } from "./ldvObstacles";
 import type { LdvBackgroundStyle } from "./ldvDisplaySettings";
@@ -117,6 +120,236 @@ export function typeIconPlacement(
   return { right: hasDot ? TYPE_ICON_RIGHT_BESIDE_DOT : DOT_INSET };
 }
 
+// The logo tile in the card's top-left corner, and how far into that corner it
+// tucks. Small and close in: the mark is an aid to recognition, not the card's
+// subject — every pixel it takes is a pixel of name, since the text starts
+// under it (see TEXT_TOP_WITH_LOGO).
+export const LOGO_SIZE = 22;
+export const LOGO_INSET = 4;
+
+/**
+ * Where the card's text starts when a logo is present: clear of the top band
+ * the logo, the type icon and the lifecycle dot occupy. An ArchiMate card
+ * hangs its text from the same band, which clears the element's glyph in the
+ * top-right corner (drawn down to y = 20) at the card's full width.
+ *
+ * The alternative was the diagram's grammar — symmetric side gutters and a
+ * wrapping label, keeping the name centred beside the mark. Measured on the
+ * real card it makes long names WORSE: the gutters leave ~124px, which breaks
+ * "Salesforce Customer Community" as "Salesforce / Customer…" — fewer
+ * characters than the single cut line it replaced. A 200px card is too narrow
+ * for a 14px name to share a line with anything. So the text takes the whole
+ * width and starts under the band instead, which is what actually shows a long
+ * name whole.
+ *
+ * A few pixels ABOVE the logo's bottom edge, not level with it: a line box is
+ * taller than its glyphs, so half the difference sits above them as leading.
+ * Offsetting by the box would push the letters visibly below the mark, where a
+ * card with no logo has its name starting level with the bottom of the type
+ * icon. This is the same relationship, measured in glyphs.
+ *
+ * 3 is the measured limit, not a guess: at 5 a full-width first line's
+ * ascenders poked into the tile's bottom-left corner. The room comes out of
+ * the logo instead — it is the mark that should shrink, not the name.
+ */
+export const TEXT_TOP_WITH_LOGO = LOGO_INSET + LOGO_SIZE - 3;
+
+/* ------------------------------------------------------------------ */
+/*  Card in ArchiMate notation                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The one dash a changing or proposed ArchiMate card's outline wears. Long, so
+ * it can never be mistaken for Grouping's own `3 3`: Grouping is dashed by
+ * definition, and two built-in card types are drawn as it.
+ */
+export const ARCHIMATE_STATE_DASH = "8 4";
+
+/** A stroke-dasharray that draws the outline solid, whatever the stencil says. */
+export const ARCHIMATE_SOLID_DASH = "none";
+
+/** How an ArchiMate card's outline is stroked. */
+export interface ArchimateOutline {
+  stroke: string;
+  strokeWidth: number;
+  /**
+   * The outline's dash: `null` keeps the stencil's own (none on most
+   * elements, `3 3` on Grouping); a string replaces it —
+   * `ARCHIMATE_SOLID_DASH` or `ARCHIMATE_STATE_DASH`.
+   */
+  dash: string | null;
+}
+
+/**
+ * The outline of a card drawn as an ArchiMate element. It mirrors
+ * {@link cardBorder}: a changing card wears its change colour at 2px — solid
+ * when it is in the viewed date's landscape (arriving), the long state dash
+ * when it is not (planned, retired) — and a proposed card the state dash in
+ * ink. Anything else is the stencil as DrawIO draws it: 1px ink, its own dash.
+ */
+export function archimateOutline(
+  changeColor: string | null,
+  present: boolean,
+  proposed: boolean,
+): ArchimateOutline {
+  if (changeColor) {
+    return {
+      stroke: changeColor,
+      strokeWidth: 2,
+      dash: present ? ARCHIMATE_SOLID_DASH : ARCHIMATE_STATE_DASH,
+    };
+  }
+  if (proposed) {
+    return { stroke: ARCHIMATE_STENCIL_STROKE, strokeWidth: 2, dash: ARCHIMATE_STATE_DASH };
+  }
+  return { stroke: ARCHIMATE_STENCIL_STROKE, strokeWidth: 1, dash: null };
+}
+
+/**
+ * The colour a stencil primitive's paint role stands for on `element`: its
+ * layer's fill, the ink, or nothing. An element drawn without a fill
+ * (Grouping) has no layer fill to give, so `layer` reads as paper there.
+ */
+export function archimatePaint(role: ArchimatePaintRole, element: ArchimateElementId): string {
+  if (role === "ink") return ARCHIMATE_STENCIL_STROKE;
+  if (role === "none") return "none";
+  if (ARCHIMATE_ELEMENTS[element].noFill) return SCREEN_INK.paper;
+  return fillForElement(element) ?? SCREEN_INK.paper;
+}
+
+/**
+ * The outline's fill. An element drawn without a fill (Grouping) gets an
+ * opaque paper backdrop instead of none: on the canvas a card is a solid
+ * object — lines and the lane grid must not show through it — and its black
+ * ink must stay visible on the dark theme.
+ */
+export function archimateOutlineFill(role: ArchimatePaintRole, element: ArchimateElementId): string {
+  if (ARCHIMATE_ELEMENTS[element].noFill) return SCREEN_INK.paper;
+  return archimatePaint(role, element);
+}
+
+/**
+ * The offset that puts a stroke of `width` on whole device pixels at 100 %
+ * zoom: an odd width centred on a whole coordinate straddles two pixels and
+ * blurs, so it moves by half a pixel (DrawIO's own `translate(0.5,0.5)`); an
+ * even width already covers whole pixels.
+ */
+export function crispOffset(width: number): number {
+  return Math.round(width) % 2 === 1 ? 0.5 : 0;
+}
+
+/** Everything that differs between a house card and an ArchiMate card. */
+export interface LdvCardLook {
+  /** The element drawn behind the card, with its outline, or null on a house card. */
+  stencil: { element: ArchimateElementId; outline: ArchimateOutline } | null;
+  /** CSS `border` of the card's root. */
+  border: string;
+  /** Background colour (an MUI palette path or a CSS colour) and the tint over it. */
+  background: string;
+  backgroundImage: string;
+  justifyContent: "center" | "flex-start";
+  /** Where the text block starts, in px from the top; 0 centres it. */
+  textTop: number;
+  /** The name's colour; undefined inherits the theme's text colour. */
+  nameColor: string | undefined;
+  typeCaptionColor: string;
+  lineLabelColor: string;
+  lineValueColor: string;
+  /** The hierarchy chevrons. */
+  markColor: string;
+  /**
+   * The dots on handles a line attaches to, or null for none. A stencil card
+   * draws none, as on an ArchiMate diagram: its line ends are the
+   * relationship's markers, and a dot on the outline sat on every arrow's tip
+   * and on Assignment's ball.
+   */
+  handleColor: string | null;
+  /** The lifecycle dot's corner. */
+  dot: { top: number; right: number } | { top: number; left: number };
+  /**
+   * Whether the dot's corner is physical. A house card mirrors with the page
+   * (the right-to-left style cache flips its `sx`), but a stencil is fixed
+   * geometry that is not mirrored — its glyph stays top-right in Arabic — so
+   * its dot is placed with an inline style, which the cache never flips.
+   */
+  dotPhysical: boolean;
+  /** The dot's ring: light on a pale card, dark on a dark-theme house card. */
+  dotRing: "light" | "dark";
+  showLogo: boolean;
+  /** Where the card-type icon goes, or null when it is not drawn. */
+  typeIcon: { left: number } | { right: number } | null;
+}
+
+/**
+ * How a card is drawn. A card with no element (the standard notation, or a
+ * type and subtype that map to nothing) is the house card exactly as it has
+ * always been. A card with one is the ArchiMate stencil: no CSS border or
+ * tint (the stencil is both), all text in the dark ink of a pale fill in both
+ * themes — the layer fills stay light on the dark theme, as in DrawIO — the
+ * text hanging below the top band clear of the element's glyph, the lifecycle
+ * dot moved to the free top-left corner (physically: the stencil is not
+ * mirrored under a right-to-left locale, so neither is the dot), and no logo or type icon (the
+ * element's glyph says what the card is, as on an ArchiMate diagram).
+ */
+export function ldvCardLook(input: {
+  archimateElement: ArchimateElementId | null | undefined;
+  /** The type colour, already through {@link safeTypeColor}. */
+  color: string;
+  /** The readable accent of the type colour for this theme. */
+  accent: string;
+  isDark: boolean;
+  changeColor: string | null;
+  present: boolean;
+  proposed: boolean;
+  hasLogo: boolean;
+  hasDot: boolean;
+}): LdvCardLook {
+  const { archimateElement: element, color, accent, isDark, changeColor, present, proposed } =
+    input;
+  if (element) {
+    const outline = archimateOutline(changeColor, present, proposed);
+    return {
+      stencil: { element, outline },
+      border: "none",
+      background: "transparent",
+      backgroundImage: "none",
+      justifyContent: "flex-start",
+      textTop: TEXT_TOP_WITH_LOGO,
+      nameColor: SCREEN_INK.onLightFill,
+      typeCaptionColor: SCREEN_INK.onLightFill,
+      lineLabelColor: SCREEN_INK.onLightFill,
+      lineValueColor: SCREEN_INK.onLightFill,
+      markColor: outline.stroke,
+      handleColor: null,
+      dot: { top: DOT_INSET, left: DOT_INSET },
+      dotPhysical: true,
+      dotRing: "light",
+      showLogo: false,
+      typeIcon: null,
+    };
+  }
+  const tint = cardTint(color, isDark, proposed);
+  return {
+    stencil: null,
+    border: cardBorder(changeColor, present, proposed, accent),
+    background: "background.paper",
+    backgroundImage: `linear-gradient(${tint}, ${tint})`,
+    justifyContent: input.hasLogo ? "flex-start" : "center",
+    textTop: input.hasLogo ? TEXT_TOP_WITH_LOGO : 0,
+    nameColor: undefined,
+    typeCaptionColor: accent,
+    lineLabelColor: accent,
+    lineValueColor: "text.secondary",
+    markColor: accent,
+    handleColor: color,
+    dot: { top: DOT_INSET, right: DOT_INSET },
+    dotPhysical: false,
+    dotRing: isDark ? "dark" : "light",
+    showLogo: input.hasLogo,
+    typeIcon: typeIconPlacement(input.hasLogo, input.hasDot),
+  };
+}
+
 /**
  * How a card's caption lines are shared out under its name.
  *
@@ -173,6 +406,53 @@ export function handleOffset(spec: {
   return spec.side === "top" || spec.side === "bottom"
     ? { left: `${spec.frac * 100}%` }
     : undefined;
+}
+
+/** Whether a node is a card drawn as an ArchiMate stencil (no CSS border, no
+ *  handle dots); false for a house card, a lane, a box or no node at all. */
+export function isStencilCard(
+  node: { type?: string; data: Record<string, unknown> } | undefined,
+): boolean {
+  return node?.type === "ldvNode" && Boolean(node.data.archimateElement);
+}
+
+/**
+ * Each card's look right now, by id: `true` for a stencil, `false` for a house
+ * card (lanes and aggregate boxes left out). See {@link flippedCardLooks}.
+ */
+export function cardLooks(
+  nodes: readonly { id: string; type?: string; data: Record<string, unknown> }[],
+): ReadonlyMap<string, boolean> {
+  const looks = new Map<string, boolean>();
+  for (const n of nodes) {
+    if (n.type === "ldvNode") looks.set(n.id, isStencilCard(n));
+  }
+  return looks;
+}
+
+/**
+ * The cards on the canvas both before and after a change whose look flipped
+ * between stencil and house card, in the new order. A stencil has no CSS
+ * border and a house card a 1.5–2px one, so its handles sit up to that much
+ * elsewhere, while React Flow measures a card's handles only when the card
+ * mounts or resizes, and a notation switch (or a mapping-driven flip) does
+ * neither: the view re-measures exactly these cards, or their lines keep
+ * ending where the previous look's handles were. A card that is new is
+ * measured by its mount, and one whose look did not change needs nothing, so
+ * navigating, expanding, filtering or aggregating re-measures no card. Nothing
+ * before (the first render) flips nothing.
+ */
+export function flippedCardLooks(
+  before: ReadonlyMap<string, boolean> | null,
+  after: ReadonlyMap<string, boolean>,
+): string[] {
+  if (!before) return [];
+  const flipped: string[] = [];
+  for (const [id, stencil] of after) {
+    const was = before.get(id);
+    if (was !== undefined && was !== stencil) flipped.push(id);
+  }
+  return flipped;
 }
 
 /** Pixels a pointer may travel between down and up and still count as a click. */

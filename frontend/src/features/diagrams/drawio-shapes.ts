@@ -12,6 +12,7 @@ import { ICON_PATHS } from "./iconPaths";
 import { contrastRatio, isHexColor, readableTextColor, tint } from "@/lib/color";
 import {
   ARCHIMATE_SHAPE_PREFIX,
+  archimateTargetEnds,
   isArchimateRelationship,
   relationshipLineStyle,
   type ArchimateRelationshipId,
@@ -200,7 +201,8 @@ function splitLineStyle(fragment: string): { markers: string[]; dash: string[] }
 /**
  * The marker and dash slots of an ArchiMate-notation relation edge. Every
  * token comes from `relationshipLineStyle` (`lib/archimate.ts`), the one table
- * of how each relationship is drawn; this only decides its orientation.
+ * of how each relationship is drawn, and the orientation from
+ * `archimateTargetEnds` (same module), which the dependency view reads too.
  *
  * The ArchiMate TARGET marker sits at the drawn edge's END when
  * `inverse === incoming` — `inverse` puts the ArchiMate source on the
@@ -218,21 +220,23 @@ function archimateLineParts(
 ): { arrow: string; dash: string } {
   const { relationship } = archimate;
   const forward = splitLineStyle(relationshipLineStyle(relationship, false) ?? "");
+  const ends = archimateTargetEnds(relationship, {
+    inverse: archimate.inverse,
+    incoming: opts.incoming,
+    flow: opts.flow,
+  });
   let markers: string[];
-  if (relationship === "flow" && opts.flow === "bidirectional") {
+  if (ends === "both") {
     const backward = splitLineStyle(relationshipLineStyle(relationship, true) ?? "");
     markers = [
       ...backward.markers.filter((p) => p.startsWith("start")),
       ...forward.markers.filter((p) => p.startsWith("end")),
     ];
   } else {
-    const targetAtEnd =
-      relationship === "flow" && opts.flow
-        ? (opts.flow === "forward") !== !!opts.incoming
-        : !!archimate.inverse === !!opts.incoming;
-    markers = targetAtEnd
-      ? forward.markers
-      : splitLineStyle(relationshipLineStyle(relationship, true) ?? "").markers;
+    markers =
+      ends === "end"
+        ? forward.markers
+        : splitLineStyle(relationshipLineStyle(relationship, true) ?? "").markers;
   }
   const dash = forward.dash.map((p) => `${p};`).join("") + (opts.pending ? "opacity=50;" : "");
   return { arrow: markers.join(";"), dash };

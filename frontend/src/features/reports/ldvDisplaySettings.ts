@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { CardLabelSettings } from "@/lib/cardDisplayFields";
+import type { DiagramNotation } from "@/types";
 import type { LdvEdgeLineStyle } from "./ldvLineStyle";
 import type { LdvAggregateBy } from "./ldvAggregate";
 
@@ -69,6 +70,14 @@ export interface LdvDisplaySettings {
   edgeLineStyle: LdvEdgeLineStyle;
   extraFields: string[];
   background: LdvBackgroundStyle;
+  /**
+   * How the view draws what it shows. `"standard"` is the house notation;
+   * `"archimate"` draws every card and relation whose type has an ArchiMate
+   * mapping as that ArchiMate element or relationship, and leaves the rest
+   * exactly as the standard notation draws them. Same vocabulary as a
+   * diagram's own `data.notation`.
+   */
+  notation: DiagramNotation;
 }
 
 // Adding a *new* key needs no version bump: `read()` spreads the defaults over
@@ -91,6 +100,7 @@ export const LDV_DEFAULT_SETTINGS: LdvDisplaySettings = {
   edgeLineStyle: "dashed",
   extraFields: [],
   background: "dots",
+  notation: "standard",
 };
 
 let _cache: LdvDisplaySettings | null = null;

@@ -134,3 +134,101 @@ test("a layer box's left edge follows a card dragged out of it and back", async 
   const home = (await centre.boundingBox())!;
   expect(Math.abs(home.x - start.x)).toBeLessThan(3);
 });
+
+test("draws mapped cards and lines in ArchiMate notation from View options, and back", async ({ page, demo, request }) => {
+  // The element the centred card is drawn as is read from the metamodel, so
+  // the spec follows the demo mapping rather than restating it.
+  const sap = (await (await request.get(`/api/v1/cards/${demo.sapId}`)).json()) as { type: string; subtype?: string | null };
+  const types = (await (await request.get("/api/v1/metamodel/types")).json()) as {
+    key: string;
+    archimate_element?: string | null;
+    subtypes?: { key: string; archimate_element?: string | null }[];
+  }[];
+  const type = types.find((ct) => ct.key === sap.type)!;
+  const element = type.subtypes?.find((s) => s.key === sap.subtype)?.archimate_element ?? type.archimate_element;
+  expect(element, `the demo ${sap.type} type maps to an ArchiMate element`).toBeTruthy();
+
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  const centre = page.locator(`.react-flow__node[data-id="${demo.sapId}"]`);
+  await expect(centre).toBeVisible();
+  await expect.poll(() => page.locator(".react-flow__edge").count()).toBeGreaterThan(0);
+
+  const stencils = page.locator("svg[data-archimate-element]");
+  const markers = page.locator(".react-flow__edge [data-archimate-marker]");
+  // The verbs are drawn in React Flow's label layer, one box per labelled line.
+  const verbs = page.locator(".react-flow__edgelabel-renderer > div");
+  // Standard notation first: house cards with their type icon, verbs on the lines.
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
+  await expect(stencils).toHaveCount(0);
+  await expect(markers).toHaveCount(0);
+  await expect.poll(() => verbs.count()).toBeGreaterThan(0);
+
+  const notation = async (label: string) => {
+    await page.getByRole("button", { name: t("reports:dependency.viewSettings") }).click();
+    const group = page.getByRole("group", { name: t("reports:dependency.notation") });
+    await group.getByRole("button", { name: label, exact: true }).click();
+    await expect(group.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(group).toBeHidden();
+  };
+
+  await notation(t("reports:dependency.createDiagramArchimate"));
+  // The centred card is its ArchiMate element, without the card-type icon.
+  await expect(centre.locator(`svg[data-archimate-element="${element}"]`)).toHaveCount(1);
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(0);
+  // Mapped lines carry their relationship's ends and no verb: the demo
+  // metamodel maps every relation type, so no line keeps one.
+  await expect.poll(() => markers.count()).toBeGreaterThan(0);
+  await expect(verbs).toHaveCount(0);
+  // A stencil card draws no handle dot to bridge the 2.5px React Flow leaves
+  // between a handle's outer edge and the card, so every drawn line is carried
+  // on to the outline itself: each path end sits ON the nearest card's box, in
+  // flow units, whether or not a marker is drawn there.
+  const lineEndGaps = () =>
+    page.evaluate(() => {
+      const viewport = document.querySelector<HTMLElement>(".react-flow__viewport")!;
+      const [, tx, ty, k] = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([-\d.]+)\)/
+        .exec(viewport.style.transform)!
+        .map(Number);
+      const pane = document.querySelector(".react-flow")!.getBoundingClientRect();
+      const boxes = [...document.querySelectorAll(".react-flow__node-ldvNode")].map((n) => {
+        const r = n.getBoundingClientRect();
+        return {
+          stencil: n.querySelector("svg[data-archimate-element]") !== null,
+          x: (r.x - pane.x - tx) / k,
+          y: (r.y - pane.y - ty) / k,
+          w: r.width / k,
+          h: r.height / k,
+        };
+      });
+      const gaps: { stencil: boolean; gap: number }[] = [];
+      for (const p of document.querySelectorAll(".react-flow__edge path.react-flow__edge-path")) {
+        const nums = (p.getAttribute("d") ?? "").match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)!.map(Number);
+        for (const [x, y] of [nums.slice(0, 2), nums.slice(-2)]) {
+          // Distance to a box's outline: outside it as is, inside it negated.
+          let best: { stencil: boolean; gap: number } | null = null;
+          for (const b of boxes) {
+            const dx = Math.max(b.x - x, 0, x - b.x - b.w);
+            const dy = Math.max(b.y - y, 0, y - b.y - b.h);
+            const inside = dx === 0 && dy === 0;
+            const gap = inside
+              ? -Math.min(x - b.x, b.x + b.w - x, y - b.y, b.y + b.h - y)
+              : Math.hypot(dx, dy);
+            if (!best || Math.abs(gap) < Math.abs(best.gap)) best = { stencil: b.stencil, gap };
+          }
+          if (best) gaps.push(best);
+        }
+      }
+      return gaps;
+    });
+  await expect
+    .poll(async () => (await lineEndGaps()).filter((g) => g.stencil && Math.abs(g.gap) > 0.1).length)
+    .toBe(0);
+  expect((await lineEndGaps()).filter((g) => g.stencil).length).toBeGreaterThan(0);
+
+  await notation(t("reports:dependency.createDiagramStandard"));
+  await expect(stencils).toHaveCount(0);
+  await expect(markers).toHaveCount(0);
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
+  await expect.poll(() => verbs.count()).toBeGreaterThan(0);
+});

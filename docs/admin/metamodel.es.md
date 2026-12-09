@@ -286,7 +286,7 @@ Los campos calculados usan fórmulas definidas por el administrador para calcula
 
 ## Asignación de ArchiMate® {: #archimate-mapping }
 
-Turbo EA puede dibujar diagramas en [notación ArchiMate](../guide/diagrams.md#archimate-notation). Lo que decide cómo se dibuja allí una ficha o una relación es la **asignación** que mantiene en el metamodelo: cada tipo de ficha (y, si lo desea, cada subtipo) indica el elemento de ArchiMate 4 con el que se dibuja, y cada tipo de relación indica la relación de ArchiMate con la que se dibuja. Los tipos integrados vienen asignados; cualquier valor se puede cambiar o borrar, y los tipos personalizados se asignan de la misma manera. Un tipo sin asignar conserva la forma o la flecha estándar de Turbo EA en un diagrama ArchiMate.
+Turbo EA puede dibujar diagramas en [notación ArchiMate](../guide/diagrams.md#archimate-notation), y la vista de dependencias puede mostrarse en pantalla en [notación ArchiMate](../guide/reports.md#archimate-notation). Lo que decide cómo se dibuja allí una ficha o una relación es la **asignación** que mantiene en el metamodelo: cada tipo de ficha (y, si lo desea, cada subtipo) indica el elemento de ArchiMate 4 con el que se dibuja, y cada tipo de relación indica la relación de ArchiMate con la que se dibuja. Los tipos integrados vienen asignados; cualquier valor se puede cambiar o borrar, y los tipos personalizados se asignan de la misma manera. Un tipo sin asignar conserva la forma o la flecha estándar de Turbo EA en un diagrama ArchiMate.
 
 ### Tipos de ficha y subtipos
 

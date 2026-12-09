@@ -157,7 +157,7 @@ Die Sync-Schaltfläche der Symbolleiste zeigt eine pulsierende «N unsynchron»-
 
 Ein Diagramm kann in der **Standardnotation** von Turbo EA gezeichnet werden — den oben beschriebenen farbigen Karten mit Symbolen und grauen Pfeilen — oder in der **ArchiMate-Notation**, in der Karten als ArchiMate-4-Formen und Beziehungen als ArchiMate-Beziehungslinien gezeichnet werden. Die Notation gehört zu jedem einzelnen Diagramm, ein Team kann also beide Arten nebeneinander führen.
 
-**Auswahl.** Der Dialog **Neues Diagramm** enthält eine Auswahl **Notation** (**Standard** oder **ArchiMate®**). Ein neues Diagramm beginnt in der Standardnotation, sofern Sie nicht **ArchiMate®** wählen; die Wahl wird mit dem Diagramm gespeichert.
+**Auswahl.** Der Dialog **Neues Diagramm** enthält eine Auswahl **Notation** (**Standard** oder **ArchiMate®**). Ein neues Diagramm beginnt in der Standardnotation, sofern Sie nicht **ArchiMate®** wählen; die Wahl wird mit dem Diagramm gespeichert. Die [Layered Dependency View](reports.md#archimate-notation) lässt sich über ihr Menü **Ansichtsoptionen** auf dem Bildschirm ebenfalls in ArchiMate-Notation anzeigen.
 
 **Was ein Diagramm in ArchiMate-Notation zeichnet:**
 

@@ -53,6 +53,13 @@ import LdvAggregateSelect from "./LdvAggregateSelect";
 import LdvCluster from "./LdvCluster";
 import LdvGroup from "./LdvGroup";
 import LdvLineStyleSelect from "./LdvLineStyleSelect";
+import LdvNotationSelect from "./LdvNotationSelect";
+import LdvArchimateMarkers from "./LdvArchimateMarkers";
+import {
+  decorateArchimateEdges,
+  flowDirectionOptionLabel,
+  ldvEdgeTitle,
+} from "./ldvArchimateEdges";
 import {
   ReactFlow,
   Background,
@@ -73,6 +80,8 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useStore,
+  useUpdateNodeInternals,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useTypeLabel, useFieldLabel } from "@/hooks/useResolveLabel";
@@ -83,6 +92,7 @@ import type { CardType, DiagramNotation } from "@/types";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { buildLdvDiagramXml } from "@/features/diagrams/drawio-shapes";
 import { collectDiagramInputs, withArchimateInputs } from "./ldvDiagramExport";
+import { cardArchimateElement } from "@/features/diagrams/notation";
 import LdvExportAggregatedDialog from "./LdvExportAggregatedDialog";
 import { withRelationStates } from "./ldvLayoutShared";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -124,23 +134,23 @@ import { exportImageSize, isAppleMobileDevice } from "./ldvExportSizing";
 import {
   effectiveCenterY,
   effectiveOffset,
+  extendPathToOutline,
   liveWaypointPolyline,
+  markerPlacement,
   longestSegmentMidpoint,
+  outlinePoint,
 } from "./ldvEdgeGeometry";
 import LinkChangeIcon from "./LinkChangeIcon";
 import { isPresentAtDate } from "./timelineRange";
 import type { TimelineChange } from "./timelineRange";
 import { STATUS_COLORS, TIMELINE_COLORS } from "@/theme/tokens";
 import {
-  cardBorder,
   cardClickAction,
-  cardTint as tintOf,
   changeAccent,
   changeBadge,
   countByType,
   countByRelationType,
   relationFallbackLabels,
-  DOT_INSET,
   edgeColors,
   edgeIsActive,
   edgeLabelHeight,
@@ -150,7 +160,13 @@ import {
   handleOffset,
   handleStyle,
   hidesCardsOnView,
+  ldvCardLook,
+  LOGO_INSET,
+  LOGO_SIZE,
   movedBeyondClick,
+  cardLooks,
+  flippedCardLooks,
+  isStencilCard,
   cardLineBudget,
   nameLineClamp,
   nextBackground,
@@ -159,9 +175,9 @@ import {
   placeEdgeLabel,
   safeTypeColor,
   touchesHovered,
-  typeIconPlacement,
   type InteractionMode,
 } from "./ldvViewModel";
+import ArchimateNodeShape from "./ArchimateNodeShape";
 
 /* Obstacle boxes (cards + group-label strips) that edge labels must avoid.
    Computed once per render in the parent (`computeObstacles`, ldvObstacles.ts)
@@ -176,37 +192,12 @@ const LdvObstaclesContext = createContext<ObstacleBounds[]>([]);
 
 const LP_CIRCUMFERENCE = 2 * Math.PI * 15; // ~94.25
 
-// The logo tile in the card's top-left corner, and how far into that corner it
-// tucks. Small and close in: the mark is an aid to recognition, not the card's
-// subject — every pixel it takes is a pixel of name, since the text starts
-// under it (see TEXT_TOP_WITH_LOGO).
-const LOGO_SIZE = 22;
-const LOGO_INSET = 4;
+// The logo tile's size and inset, and the band the text hangs below
+// (`TEXT_TOP_WITH_LOGO`), live in ldvViewModel.ts beside `ldvCardLook`.
 
-/**
- * Where the card's text starts when a logo is present: clear of the top band
- * the logo, the type icon and the lifecycle dot occupy.
- *
- * The alternative was the diagram's grammar — symmetric side gutters and a
- * wrapping label, keeping the name centred beside the mark. Measured on the
- * real card it makes long names WORSE: the gutters leave ~124px, which breaks
- * "Salesforce Customer Community" as "Salesforce / Customer…" — fewer
- * characters than the single cut line it replaced. A 200px card is too narrow
- * for a 14px name to share a line with anything. So the text takes the whole
- * width and starts under the band instead, which is what actually shows a long
- * name whole.
- *
- * A few pixels ABOVE the logo's bottom edge, not level with it: a line box is
- * taller than its glyphs, so half the difference sits above them as leading.
- * Offsetting by the box would push the letters visibly below the mark, where a
- * card with no logo has its name starting level with the bottom of the type
- * icon. This is the same relationship, measured in glyphs.
- *
- * 3 is the measured limit, not a guess: at 5 a full-width first line's
- * ascenders poked into the tile's bottom-left corner. The room comes out of
- * the logo instead — it is the mark that should shrink, not the name.
- */
-const TEXT_TOP_WITH_LOGO = LOGO_INSET + LOGO_SIZE - 3;
+/** The used-handle set of a card that draws no handle dots (a stencil): every
+ *  handle styled as unused, so no dot sits on the outline under a marker. */
+const NO_HANDLE_DOTS: ReadonlySet<string> = new Set();
 
 const HANDLE_POSITIONS = {
   top: Position.Top,
@@ -237,13 +228,6 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
   // card-type colors (BusinessCapability navy, DataObject purple, etc.)
   // readable against the dark-theme paper.
   const accent = readableTypeColor(color, isDark);
-
-  // The card's tint. In dark mode this used to BE the background — a 12% wash
-  // with nothing behind it, so the canvas grid and every edge crossing under a
-  // card showed straight through. The tint is now layered over an opaque
-  // `background.paper` (see `sx` below), which is what light mode already did
-  // by mixing toward white rather than going translucent.
-  const cardTint = tintOf(color, isDark, data.proposed === true);
 
   // The whole name. It used to be cut at 26 characters here, in JavaScript,
   // before CSS ever saw it \u2014 which is why a long name stayed truncated however
@@ -287,6 +271,28 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
   // The NEW badge owns the top-edge slot when both would render (TurboLens
   // proposed cards never carry changeState today, but precedence is explicit).
   const badge = changeBadge(changeState, present, data.proposed === true);
+
+  // Everything that differs between the house card and an ArchiMate stencil:
+  // border, tint, text colours, where the dot and the text go, whether the
+  // logo and type icon show (ldvViewModel.ts, where it is pinned per notation).
+  // The tint — in dark mode it used to BE the background, a 12% wash with
+  // nothing behind it, so the canvas grid and every edge crossing under a card
+  // showed straight through — is layered over an opaque `background.paper`,
+  // which is what light mode already did by mixing toward white.
+  const look = ldvCardLook({
+    archimateElement: (data.archimateElement as LdvNodeData["archimateElement"]) ?? null,
+    color,
+    accent,
+    isDark,
+    changeColor,
+    present,
+    proposed: data.proposed === true,
+    hasLogo: logoUrl !== null,
+    hasDot: dotColor !== null,
+  });
+  // A stencil card draws neither the logo nor the type icon, whatever the
+  // node data says.
+  const shownLogoUrl = look.showLogo ? logoUrl : null;
 
   const usedSet = useMemo(() => new Set(data.usedHandles ?? []), [data.usedHandles]);
 
@@ -397,13 +403,13 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         // An arriving card is here, so it keeps a solid border and wears the
         // future accent as its only cue — the quiet hint that it is new. Dashes
         // are reserved for cards that are NOT in this date's landscape.
-        border: cardBorder(changeColor, present, data.proposed === true, accent),
+        border: look.border,
         // Opaque base + the tint as a layer on top: a card is a solid object,
         // and anything showing through it reads as a rendering fault rather
         // than as depth. `background-image` composites over `background-color`,
         // so this needs no per-theme colour maths of its own.
-        bgcolor: "background.paper",
-        backgroundImage: `linear-gradient(${cardTint}, ${cardTint})`,
+        bgcolor: look.background,
+        backgroundImage: look.backgroundImage,
         // Ghost what isn't in this date's landscape: retired (already gone) and
         // planned (not here yet). The visual grammar: solid purple = here and
         // new, ghost-purple = coming later, ghost-red = gone.
@@ -413,18 +419,29 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         alignItems: "center",
         // Centred on a plain card, exactly as before logos existed. With a logo
         // the text hangs from the band instead, so it cannot drift up into it.
-        justifyContent: logoUrl ? "flex-start" : "center",
+        justifyContent: look.justifyContent,
         px: 1,
         // Cards are draggable: use the grab/grabbing cursor so it doesn't
         // flicker against React Flow's drag cursor (the previous "pointer" did).
         cursor: "grab",
         "&:active": { cursor: "grabbing" },
         position: "relative",
+        // A stencil card is its own stacking context, so the stencil's
+        // negative z-index puts it behind the card's content but not behind
+        // the React Flow node wrapper.
+        ...(look.stencil && { isolation: "isolate" }),
         transition: "box-shadow 0.15s, opacity 0.15s",
         touchAction: "none",
         "&:hover": { boxShadow: 4 },
       }}
     >
+      {/* The card drawn as its ArchiMate element, behind everything else: a
+          negative z-index inside the card's isolated stacking context, so the
+          text block needs no positioning of its own to paint over it (and so
+          cannot stack above the connection icons' hover titles). */}
+      {look.stencil && (
+        <ArchimateNodeShape element={look.stencil.element} outline={look.stencil.outline} />
+      )}
       {/* The card's own logo, when it has one and the reader has logos on. It
           takes the top-left corner — where a card's mark belongs, and where the
           type icon sat before logos existed — and the NAME keeps out of its way
@@ -434,10 +451,10 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           Deliberately NOT tagged `ldv-type-icon`: that class is the export
           filter's drop list, and a real <img> is exactly what html-to-image
           CAN inline (it is same-origin), so a logo exports correctly. */}
-      {logoUrl && (
+      {shownLogoUrl && (
         <Box
           component="img"
-          src={logoUrl}
+          src={shownLogoUrl}
           alt=""
           aria-hidden
           onError={handleLogoError}
@@ -470,7 +487,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           Tagged `ldv-type-icon` so image export can drop it — it's a Material
           Symbols font ligature, which html-to-image can't rasterise (it would
           emit the raw icon name as text). */}
-      {data.typeIcon && (
+      {data.typeIcon && look.typeIcon && (
         <Box
           className="ldv-type-icon"
           sx={{
@@ -480,27 +497,31 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
             opacity: 0.9,
             pointerEvents: "none",
             top: 5,
-            ...typeIconPlacement(logoUrl !== null, dotColor !== null),
+            ...look.typeIcon,
           }}
         >
           <MaterialSymbol icon={data.typeIcon} size={16} color={accent} />
         </Box>
       )}
-      {/* Lifecycle status dot (top-right corner). Its size and inset are the
-          constants the type icon measures itself against, so moving one moves
-          the other. */}
+      {/* Lifecycle status dot: top-right on a house card, top-LEFT on an
+          ArchiMate card, whose top-right corner holds the element's glyph. Its
+          size and inset are the constants the type icon measures itself
+          against, so moving one moves the other. */}
       {dotColor && (
         <Box
+          // A stencil's dot is placed inline, never through `sx`: the RTL
+          // style cache flips `left` there, and the stencil it sits on is not
+          // mirrored (ldvCardLook's `dotPhysical`).
+          style={look.dotPhysical ? look.dot : undefined}
           sx={{
             position: "absolute",
-            top: DOT_INSET,
-            right: DOT_INSET,
+            ...(look.dotPhysical ? {} : look.dot),
             width: 9,
             height: 9,
             borderRadius: "50%",
             bgcolor: dotColor,
             border: "1.5px solid",
-            borderColor: isDark
+            borderColor: look.dotRing === "dark"
               ? alpha(theme.palette.common.black, 0.4)
               : alpha(theme.palette.common.white, 0.85),
           }}
@@ -527,7 +548,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
             pointerEvents: "none",
           }}
         >
-          <LdvChevron dir="up" color={accent} />
+          <LdvChevron dir="up" color={look.markColor} />
         </Box>
       )}
       {hiddenChildren && (
@@ -545,7 +566,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
             pointerEvents: "none",
           }}
         >
-          <LdvChevron dir="down" color={accent} />
+          <LdvChevron dir="down" color={look.markColor} />
         </Box>
       )}
       {/* Proposed "NEW" badge */}
@@ -644,7 +665,12 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           type={spec.kind}
           position={HANDLE_POSITIONS[spec.side]}
           id={spec.id}
-          style={handleStyle(spec.id, usedSet, color, handleOffset(spec))}
+          style={
+            look.handleColor === null
+              ? // Stryker disable next-line StringLiteral: with NO_HANDLE_DOTS no handle is used, and handleStyle paints only a used handle with the colour
+                handleStyle(spec.id, NO_HANDLE_DOTS, "transparent", handleOffset(spec))
+              : handleStyle(spec.id, usedSet, look.handleColor, handleOffset(spec))
+          }
         />
       ))}
       {/* The card's text, centred on the CARD and using its whole width — the
@@ -654,7 +680,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
       <Box
         sx={{
           width: "100%",
-          mt: logoUrl ? `${TEXT_TOP_WITH_LOGO}px` : 0,
+          mt: look.textTop ? `${look.textTop}px` : 0,
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -666,6 +692,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           sx={{
             fontWeight: 600,
             lineHeight: 1.3,
+            color: look.nameColor,
             textAlign: "center",
             width: "100%",
             // Wraps rather than running off: the clamp is what bounds a long
@@ -691,7 +718,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           <Typography
             variant="caption"
             sx={{
-              color: accent,
+              color: look.typeCaptionColor,
               fontStyle: "italic",
               lineHeight: 1.2,
               mt: 0.25,
@@ -714,10 +741,10 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
-              color: "text.secondary",
+              color: look.lineValueColor,
             }}
           >
-            <Box component="span" sx={{ color: accent, fontWeight: 600 }}>
+            <Box component="span" sx={{ color: look.lineLabelColor, fontWeight: 600 }}>
               {line.label}:
             </Box>{" "}
             {line.value}
@@ -788,9 +815,13 @@ const LdvChevron = memo(({ dir, color }: { dir: "up" | "down"; color: string }) 
   </svg>
 ));
 LdvChevron.displayName = "LdvChevron";
-const LdvEdgeComponent = memo(
+// Exported for `LdvEdge.test.tsx` only, for the same reason as `LdvNode`: one
+// line renders on its own, the whole view does not under jsdom.
+export const LdvEdgeComponent = memo(
   ({
     id,
+    source,
+    target,
     sourceX,
     sourceY,
     targetX,
@@ -852,6 +883,26 @@ const LdvEdgeComponent = memo(
       });
     }
 
+    // React Flow ends a line on the outer edge of its handle; a house card's
+    // used-handle dot bridges that gap, a stencil card draws none. So at an end
+    // on a stencil the DRAWN line is carried on to the outline, to where a
+    // marker there puts its tip (and a built-in arrowhead now lands too). The
+    // routed path and the path that places the label stay as they are. Read
+    // from the store as a yes / no, so a drag elsewhere re-renders nothing and
+    // the edge data stays the Standard edge's own object.
+    const sourceOnStencil = useStore((s) => isStencilCard(s.nodeLookup.get(source)));
+    const targetOnStencil = useStore((s) => isStencilCard(s.nodeLookup.get(target)));
+    const drawnPath = extendPathToOutline(
+      path,
+      sourceOnStencil
+        ? // Stryker disable next-line StringLiteral: markerAngle tells the two ends apart by end === "end", so any other string reads as the start
+          outlinePoint({ x: sourceX, y: sourceY }, "start", polyline, sourcePosition)
+        : null,
+      targetOnStencil
+        ? outlinePoint({ x: targetX, y: targetY }, "end", polyline, targetPosition)
+        : null,
+    );
+
     const label = edgeData?.relLabel || "";
     const labelT = edgeData?.labelT ?? 0.5;
 
@@ -897,6 +948,20 @@ const LdvEdgeComponent = memo(
       );
     }, [path, labelT, label, countText, obstacleBounds, labelW, labelH]);
 
+    // A line drawn as an ArchiMate relationship (ldvArchimateEdges.ts): its
+    // own markers and dash; the verb it no longer shows is in the title.
+    const archimate = edgeData?.archimate;
+    const title = ldvEdgeTitle(edgeData);
+    const strokeWidth = edgeStrokeWidth(mergedCount, active);
+    const stroke = isConnector
+      ? ldvEdgeStroke("solid", { active, severed, relationState })
+      : ldvEdgeStroke(edgeData?.lineStyle, {
+          active,
+          severed,
+          relationState,
+          archimateLine: archimate?.line,
+        });
+
     const finalLx = labelPos?.x ?? lx;
     const finalLy = labelPos?.y ?? ly;
 
@@ -912,7 +977,7 @@ const LdvEdgeComponent = memo(
             where a portalled popper would be positioned against the wrong
             coordinate space. */}
         <path
-          d={path}
+          d={drawnPath}
           fill="none"
           stroke="transparent"
           strokeWidth={14}
@@ -920,22 +985,33 @@ const LdvEdgeComponent = memo(
           onMouseEnter={edgeData?.onHover}
           onMouseLeave={edgeData?.onLeave}
         >
-          {edgeData?.description && <title>{edgeData.description}</title>}
+          {title && <title>{title}</title>}
         </path>
         <BaseEdge
           id={id}
-          path={path}
+          path={drawnPath}
           markerEnd={markerEnd}
           markerStart={markerStart}
           style={{
             stroke: color,
-            strokeWidth: edgeStrokeWidth(mergedCount, active),
-            ...(isConnector
-              ? ldvEdgeStroke("solid", { active, severed, relationState })
-              : ldvEdgeStroke(edgeData?.lineStyle, { active, severed, relationState })),
+            strokeWidth,
+            ...stroke,
             transition: "stroke 0.15s, stroke-width 0.15s",
           }}
         />
+        {archimate && (
+          <LdvArchimateMarkers
+            atStart={archimate.atStart}
+            atEnd={archimate.atEnd}
+            // Stryker disable next-line StringLiteral: markerAngle tells the two ends apart by end === "end", so any other string reads as the start
+            start={markerPlacement({ x: sourceX, y: sourceY }, "start", polyline, sourcePosition)}
+            end={markerPlacement({ x: targetX, y: targetY }, "end", polyline, targetPosition)}
+            color={color}
+            backdrop={theme.palette.background.paper}
+            strokeWidth={strokeWidth}
+            opacity={stroke.strokeOpacity}
+          />
+        )}
         {(label || countText) && (
           <EdgeLabelRenderer>
             <div
@@ -1597,6 +1673,12 @@ function LayeredDependencyInner({
     [onNodeShiftClick],
   );
 
+  // The card types a card's ArchiMate element is resolved against — the same
+  // list, and the same resolver (`cardArchimateElement`), the Create-diagram
+  // export uses, so the screen and the diagram it exports cannot disagree. Null
+  // in the standard notation, so a new `types` array then re-patches nothing.
+  const archimateTypes = settings.notation === "archimate" ? types : null;
+
   // Per-card display data derived from the current display settings. Computed
   // here so it can be both baked into freshly-built nodes and patched onto
   // already-positioned nodes (see the patch effect below) without disturbing
@@ -1635,6 +1717,14 @@ function LayeredDependencyInner({
 
       const marker = hierarchyMarkers.get(n.id);
 
+      // Always a key, never omitted: the patch effect merges this over the
+      // node's data, so a key that was merely left out would never clear when
+      // the reader switches back to the standard notation.
+      const archimateElement = archimateTypes
+        ? (cardArchimateElement(archimateTypes, (n.data as LdvNodeData).typeKey, subtypeKey) ??
+          null)
+        : null;
+
       return {
         showType: settings.showType,
         lifecyclePhase: phase,
@@ -1650,13 +1740,18 @@ function LayeredDependencyInner({
         // re-patches already-positioned nodes without disturbing their drags.
         // A card with no logo, and every card of a type whose logos are off,
         // has no `logo_updated_at` at all — so this is simply null for them.
+        // A card drawn as its ArchiMate element carries no logo, as on an
+        // ArchiMate diagram: the element's glyph says what it is.
         logoUrl:
-          settings.showCardLogos && g?.logo_updated_at
+          // Stryker disable next-line OptionalChaining: every card node is built from this same node list, so g is always found; the optional read is only TypeScript's Map lookup type
+          !archimateElement && settings.showCardLogos && g?.logo_updated_at
             ? cardLogoUrl(n.id, g.logo_updated_at)
             : null,
+        archimateElement,
       };
     },
     [
+      archimateTypes,
       gnodeById,
       hierarchyMarkers,
       asOfMs,
@@ -1680,47 +1775,60 @@ function LayeredDependencyInner({
   // long-press callbacks and display data. Layer (group) boxes and aggregate
   // boxes are draggable so a whole layer or group can be moved; cards stay
   // clamped to their box via extent and ride along with it.
-  const buildDisplayNodes = useCallback(
-    (): Node[] =>
-      builtNodes.map((n) => {
-        if (n.type !== "ldvNode") {
-          if (n.type === "ldvGroup" || n.type === "ldvCluster") return { ...n, draggable: true };
-          return n;
-        }
-        return {
-          ...n,
-          draggable: true,
-          data: {
-            ...n.data,
-            nodeId: n.id,
-            onClick: handleLdvNodeClick,
-            ...(onNodeShiftClick && { onLongPress: handleLongPress }),
-            ...cardDisplayData(n),
-          },
-        };
-      }),
-    [builtNodes, handleLdvNodeClick, onNodeShiftClick, handleLongPress, cardDisplayData],
-  );
+  const buildDisplayNodes = useCallback((): Node[] => {
+    return builtNodes.map((n) => {
+      // Every node that is not a card is a layer lane (`ldvGroup`) or an
+      // aggregate box (`ldvCluster`): both are moved as a whole.
+      if (n.type !== "ldvNode") return { ...n, draggable: true };
+      return {
+        ...n,
+        draggable: true,
+        data: {
+          ...n.data,
+          nodeId: n.id,
+          onClick: handleLdvNodeClick,
+          ...(onNodeShiftClick && { onLongPress: handleLongPress }),
+          ...cardDisplayData(n),
+        },
+      };
+    });
+  }, [builtNodes, handleLdvNodeClick, onNodeShiftClick, handleLongPress, cardDisplayData]);
   buildNodesRef.current = buildDisplayNodes;
 
   // Re-seed nodes whenever the layout changes (data / navigation / hierarchy /
   // expand). Manual drag positions reset here by design. Keyed on builtNodes
   // only — display-setting changes go through the patch effect so they don't
-  // wipe the user's drags. The freshly-built nodes already carry current
-  // display data, so suppress the patch effect for that same commit.
-  const skipPatchRef = useRef(false);
+  // wipe the user's drags.
   useEffect(() => {
-    skipPatchRef.current = true;
     setNodes(buildNodesRef.current());
   }, [builtNodes, setNodes]);
 
+  // Re-measure the cards whose look flipped between stencil and house card (a
+  // notation switch, or a mapping change): a stencil has no CSS border, so its
+  // handles sit elsewhere, and React Flow measures handles only on mount and
+  // resize (`flippedCardLooks`). Keyed on the LIVE nodes, so it runs once the
+  // patched cards are on the page; a card that is new is measured by its own
+  // mount, so a rebuild that only brings cards or takes them away (navigating,
+  // expanding, filtering, Aggregate) re-measures nothing.
+  const updateNodeInternals = useUpdateNodeInternals();
+  const measuredLooksRef = useRef<ReadonlyMap<string, boolean> | null>(null);
+  useEffect(() => {
+    const looks = cardLooks(flowNodes);
+    const flipped = flippedCardLooks(measuredLooksRef.current, looks);
+    measuredLooksRef.current = looks;
+    if (flipped.length > 0) updateNodeInternals(flipped);
+  }, [flowNodes, updateNodeInternals]);
+
   // Patch display data onto the live nodes when display settings change, keeping
   // each node's current (possibly dragged) position and React Flow measurement.
+  // Never skipped: when a rebuild in the same commit already baked this
+  // `cardDisplayData` in, patching again changes nothing (it writes none of the
+  // keys it reads), and React applies both updates in one render. A one-shot
+  // "skip the next patch" flag, set on every rebuild, outlived a rebuild that
+  // changed the layout alone (Show relationship values, Aggregate relations)
+  // and swallowed the next display change: a Notation switch then redrew the
+  // lines but not the cards.
   useEffect(() => {
-    if (skipPatchRef.current) {
-      skipPatchRef.current = false;
-      return;
-    }
     setNodes((prev) =>
       prev.map((n) =>
         n.type === "ldvNode" ? { ...n, data: { ...n.data, ...cardDisplayData(n) } } : n,
@@ -1826,9 +1934,16 @@ function LayeredDependencyInner({
     [hoveredNode, rfEdges, clusterMembers, memberOf],
   );
 
-  // Inject hover state + callbacks into edges + reorder for z-index
+  // Inject hover state + callbacks into edges + reorder for z-index. In the
+  // ArchiMate notation mapped lines are drawn as their relationship first
+  // (screen only: the Create-diagram export reads `rfEdges`).
   const orderedEdges = useMemo(() => {
-    const base = settings.showRelationLabels ? rfEdges : stripEdgeLabels(rfEdges);
+    const drawn = decorateArchimateEdges(rfEdges, relationTypes, {
+      notation: settings.notation,
+      flowLabel: (relType, flow) =>
+        flowDirectionOptionLabel(relTypeByKey.get(relType), flow, (opt) => fieldLabel(opt)),
+    });
+    const base = settings.showRelationLabels ? drawn : stripEdgeLabels(drawn);
     const result = base.map((e) => {
       const cbs = getEdgeHoverCbs(e.id);
       return {
@@ -1858,6 +1973,10 @@ function LayeredDependencyInner({
     getEdgeHoverCbs,
     settings.showRelationLabels,
     settings.edgeLineStyle,
+    settings.notation,
+    relationTypes,
+    relTypeByKey,
+    fieldLabel,
   ]);
 
   // CSS-based dimming avoids recreating node objects (which causes flickering)
@@ -2335,6 +2454,13 @@ function LayeredDependencyInner({
         <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
           {t("dependency.viewSettings")}
         </Typography>
+        {/* First: the notation decides what a card and a line ARE on screen,
+            and everything below says how they are drawn within it. A union,
+            so like Line style it cannot join the run of switch rows. */}
+        <LdvNotationSelect
+          value={settings.notation}
+          onChange={(notation) => updateSettings({ notation })}
+        />
         {(
           [
             {
@@ -2433,6 +2559,7 @@ function LayeredDependencyInner({
         <LdvLineStyleSelect
           value={settings.edgeLineStyle}
           onChange={(edgeLineStyle) => updateSettings({ edgeLineStyle })}
+          archimate={settings.notation === "archimate"}
         />
       </Popover>
     </Paper>

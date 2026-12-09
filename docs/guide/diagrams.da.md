@@ -157,7 +157,7 @@ Synkroniseringsknappen i værktøjslinjen viser en pulserende "N usynkroniseret"
 
 Et diagram kan tegnes i Turbo EA's **standard**notation — de farvede kort med ikoner og de grå pile, der er beskrevet ovenfor — eller i **ArchiMate-notation**, hvor kort tegnes som ArchiMate 4-former og relationer som ArchiMate-relationslinjer. Notationen hører til hvert enkelt diagram, så et team kan have begge slags side om side.
 
-**Valg af notation.** Dialogen **Nyt diagram** har en liste **Notation** (**Standard** eller **ArchiMate®**). Et nyt diagram starter i standardnotation, medmindre du vælger **ArchiMate®**, og valget gemmes sammen med diagrammet.
+**Valg af notation.** Dialogen **Nyt diagram** har en liste **Notation** (**Standard** eller **ArchiMate®**). Et nyt diagram starter i standardnotation, medmindre du vælger **ArchiMate®**, og valget gemmes sammen med diagrammet. Den [lagdelte afhængighedsvisning](reports.md#archimate-notation) kan også vises i ArchiMate-notation på skærmen fra sin menu **Visningsindstillinger**.
 
 **Hvad et diagram i ArchiMate-notation tegner:**
 
