@@ -10,6 +10,7 @@ import {
   ensureWorldMap,
   isWorldMapReady,
   resetWorldMap,
+  splitAtAntimeridian,
   useWorldMap,
   withoutAntarctica,
   type WorldGeoJson,
@@ -29,6 +30,114 @@ describe("withoutAntarctica", () => {
     // A feature without an id is kept.
     const anon = { ...feature("x"), id: undefined };
     expect(withoutAntarctica({ ...WORLD, features: [anon] }).features).toHaveLength(1);
+  });
+});
+
+type Geometry = { type: string; coordinates: number[][][] | number[][][][] };
+const shaped = (geometry: unknown): WorldGeoJson => ({
+  type: "FeatureCollection",
+  features: [{ type: "Feature", id: "1", properties: { name: "x" }, geometry }],
+});
+const geometryOf = (world: WorldGeoJson) => world.features[0].geometry as Geometry;
+
+/** Rounded, so a clip point computed in floating point compares exactly. */
+const round = (value: unknown) =>
+  JSON.parse(JSON.stringify(value), (_k, v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v));
+
+describe("splitAtAntimeridian", () => {
+  // A box from 170°E to 170°W: its ring jumps from 170 to -170.
+  const WRAPPING = [
+    [170, 60],
+    [-170, 60],
+    [-170, 70],
+    [170, 70],
+    [170, 60],
+  ];
+
+  it("cuts a polygon that wraps at ±180° into an east and a west piece", () => {
+    const geometry = geometryOf(splitAtAntimeridian(shaped({ type: "Polygon", coordinates: [WRAPPING] })));
+    expect(geometry.type).toBe("MultiPolygon");
+    const pieces = round(geometry.coordinates) as number[][][][];
+    expect(pieces).toHaveLength(2);
+    const [west, east] = [...pieces].sort((a, b) => a[0][0][0] - b[0][0][0]);
+    expect(Math.min(...west[0].map((pt) => pt[0]))).toBe(-180);
+    expect(Math.max(...west[0].map((pt) => pt[0]))).toBe(-170);
+    expect(Math.min(...east[0].map((pt) => pt[0]))).toBe(170);
+    expect(Math.max(...east[0].map((pt) => pt[0]))).toBe(180);
+    for (const piece of pieces) {
+      for (const ring of piece) {
+        ring.forEach((pt, i) => {
+          if (i) expect(Math.abs(pt[0] - ring[i - 1][0])).toBeLessThanOrEqual(180);
+        });
+      }
+    }
+  });
+
+  it("puts the crossing on the right latitude", () => {
+    const slanted = [
+      [170, 60],
+      [-170, 70],
+      [-170, 80],
+      [170, 80],
+      [170, 60],
+    ];
+    const pieces = round(
+      geometryOf(splitAtAntimeridian(shaped({ type: "Polygon", coordinates: [slanted] }))).coordinates,
+    );
+    const points = (pieces as number[][][][]).flat(2);
+    expect(points).toContainEqual([180, 65]);
+    expect(points).toContainEqual([-180, 65]);
+  });
+
+  it("keeps a hole with the piece it lies in", () => {
+    const hole = [
+      [172, 62],
+      [175, 62],
+      [175, 65],
+      [172, 62],
+    ];
+    const pieces = geometryOf(splitAtAntimeridian(shaped({ type: "Polygon", coordinates: [WRAPPING, hole] })))
+      .coordinates as number[][][][];
+    const east = pieces.find((piece) => piece[0].some((pt) => pt[0] === 170))!;
+    const west = pieces.find((piece) => piece[0].some((pt) => pt[0] === -170))!;
+    expect(east).toHaveLength(2);
+    expect(round(east[1])).toEqual(hole);
+    expect(west).toHaveLength(1);
+  });
+
+  it("leaves a country that does not wrap as it is", () => {
+    const box = [
+      [5, 45],
+      [15, 45],
+      [15, 55],
+      [5, 45],
+    ];
+    expect(geometryOf(splitAtAntimeridian(shaped({ type: "Polygon", coordinates: [box] })))).toEqual({
+      type: "Polygon",
+      coordinates: [box],
+    });
+    const multi = { type: "MultiPolygon", coordinates: [[box], [WRAPPING]] };
+    const split = geometryOf(splitAtAntimeridian(shaped(multi)));
+    expect(split.type).toBe("MultiPolygon");
+    expect(split.coordinates).toHaveLength(3);
+    expect(split.coordinates[0]).toEqual([box]);
+    // A feature without a polygon passes through.
+    expect(splitAtAntimeridian(WORLD)).toEqual(WORLD);
+  });
+
+  it("leaves no step across the map in the bundled outline (Russia, Fiji)", async () => {
+    await ensureWorldMap();
+    const world = registerMap.mock.calls[0][1] as WorldGeoJson;
+    for (const name of ["Russia", "Fiji"]) {
+      const geometry = world.features.find((f) => f.properties?.name === name)!.geometry as Geometry;
+      const polygons = (geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates) as number[][][][];
+      for (const ring of polygons.flat()) {
+        ring.forEach((pt, i) => {
+          expect(Math.abs(pt[0])).toBeLessThanOrEqual(180);
+          if (i) expect(Math.abs(pt[0] - ring[i - 1][0])).toBeLessThanOrEqual(180);
+        });
+      }
+    }
   });
 });
 
