@@ -747,6 +747,66 @@ class TestApprovalGate:
         ):
             await server.transition_card_lifecycle(card_id="c1", target="ACTIVE", dry_run=False)
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [409, 500])
+    async def test_commit_gate_code_on_another_status_still_raises(self, fake_token, status):
+        # Only a 400 is the gate's refusal: the same detail on a 409 or a 500
+        # is raised as it came, never turned into ``approval_refused``.
+        post, _patch, _get, calls = _route_writes_through_batch()
+        error = _status_error(status, {"detail": {"code": "approval_blocked_policy", **_BLOCKERS}})
+
+        async def refusing(path, json=None):
+            if path.startswith("/mutation-batches"):
+                return await post(path, json)
+            raise error
+
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=refusing)),
+            pytest.raises(httpx.HTTPStatusError) as raised,
+        ):
+            await server.transition_card_lifecycle(card_id="c1", target="approve", dry_run=False)
+        assert raised.value is error
+        # The batch is closed as errored with the original error, not refused.
+        assert _commit_summary(calls) == {"status": "errored", "error": str(error)}
+
+    @pytest.mark.asyncio
+    async def test_commit_non_http_error_is_raised_as_it_came(self, fake_token):
+        post, _patch, _get, calls = _route_writes_through_batch()
+
+        async def failing(path, json=None):
+            if path.startswith("/mutation-batches"):
+                return await post(path, json)
+            raise RuntimeError("boom")
+
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=failing)),
+            pytest.raises(RuntimeError, match="boom") as raised,
+        ):
+            await server.transition_card_lifecycle(card_id="c1", target="approve", dry_run=False)
+        assert type(raised.value) is RuntimeError
+        assert _commit_summary(calls) == {"status": "errored", "error": "boom"}
+
+    @pytest.mark.parametrize(
+        ("exc", "expected"),
+        [
+            (RuntimeError("x"), None),
+            (_status_error(409, {"detail": {"code": "approval_blocked_policy"}}), None),
+            (_status_error(500, {"detail": {"code": "approval_blocked_policy"}}), None),
+            (
+                _status_error(400, {"detail": {"code": "approval_blocked_policy", "a": 1}}),
+                {"code": "approval_blocked_policy", "a": 1},
+            ),
+            (
+                _status_error(400, {"detail": {"code": "approval_blocked_mandatory_missing"}}),
+                {"code": "approval_blocked_mandatory_missing"},
+            ),
+            (_status_error(400, {"detail": {"code": "invalid_action"}}), None),
+        ],
+        ids=["non-http", "409-gate", "500-gate", "400-policy", "400-mandatory", "400-other"],
+    )
+    def test_approval_refused_detail(self, exc, expected):
+        assert server._approval_refused_detail(exc) == expected
+
 
 class TestCreateCardsBulkApprovalDowngraded:
     @pytest.mark.asyncio
