@@ -147,6 +147,14 @@
             "hosts": { "type": "string" }
           }
         },
+        "fileContent": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "maxCharsPerCall": { "type": "integer", "minimum": 1 },
+            "maxImageBytes": { "type": "integer", "minimum": 0 }
+          }
+        },
         "oauthAllowedRedirectUris": { "type": "string" },
         "extraEnv": { "type": "array" },
         "resources": { "type": "object" },

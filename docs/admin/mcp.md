@@ -196,7 +196,7 @@ In this mode, the server authenticates with email/password and refreshes the tok
 
 ## Available Capabilities
 
-The MCP server exposes **85 tools** across two groups: **48 read tools** that query EA data and **37 write tools** (28 additive, 9 destructive) that create and maintain cards, relations, tags, diagrams, risks, ADRs, saved inventory views, project plans and more — including turning artifacts an AI tool has in its own context (spreadsheets, BPMN XML, DrawIO XML, documents, images) into structured EA data — and that run the operations installed extensions offer (see [Extension operations](#extension-operations)). Every tool carries MCP `ToolAnnotations` (read-only / destructive / idempotent hints) so connectors can surface destructiveness in their UI. Every tool also refuses an argument it does not declare: the call fails with an error that names the unknown argument and lists the valid ones, and nothing is done. (Before 2.203.0 such an argument was silently ignored, so a call could report success while part of what was asked was lost.)
+The MCP server exposes **89 tools** across two groups: **52 read tools** that query EA data, uploaded files included, and **37 write tools** (28 additive, 9 destructive) that create and maintain cards, relations, tags, diagrams, risks, ADRs, saved inventory views, project plans and more — including turning artifacts an AI tool has in its own context (spreadsheets, BPMN XML, DrawIO XML, documents, images) into structured EA data — and that run the operations installed extensions offer (see [Extension operations](#extension-operations)). Every tool carries MCP `ToolAnnotations` (read-only / destructive / idempotent hints) so connectors can surface destructiveness in their UI. Every tool also refuses an argument it does not declare: the call fails with an error that names the unknown argument and lists the valid ones, and nothing is done. (Before 2.203.0 such an argument was silently ignored, so a call could report success while part of what was asked was lost.)
 
 ### Dry-run safety on writes
 
@@ -209,7 +209,7 @@ Either way, the preview is recorded in the audit log as a dry-run batch, so an a
 
 ### Read tools
 
-The server exposes 48 read tools grouped into thirteen clusters.
+The server exposes 52 read tools grouped into thirteen clusters.
 
 **Cards & metamodel**
 
@@ -259,6 +259,8 @@ The server exposes 48 read tools grouped into thirteen clusters.
 | `get_adr` | Single ADR revision with sections, linked cards, signature trail, standing, typed links to other decisions, decision makers and participants, dates, revisions and file names |
 | `list_soaws` | Statements of Architecture Work for an initiative (current revisions; `include_earlier` adds the earlier ones, `include_closed=false` leaves out rejected and withdrawn ones) |
 | `get_document_discussion` | The discussion of a decision or a SoAW: threads with their replies, section, author and resolved state, rejection reasons, requests for changes and signing notes included. Each comment comes as HTML and as plain text, with mentions written as `@Name`, or `[restricted]` for a card you may not see; `include_earlier_revisions` adds the threads of earlier revisions |
+| `read_adr_file` | The content of a file attached to a decision: its text, a window at a time, or the picture itself (see [Reading uploaded files](#reading-uploaded-files)) |
+| `get_document_image` | A picture placed in the text of a decision or a SoAW, returned as an image |
 | `get_document_history` | The timeline of a decision or a SoAW (created, saved, sent for review, signed, changes requested, rejected, withdrawn, reopened, restored, …), page by page. Opening, comparing and restoring saved versions stays in the web UI |
 
 **Reports**
@@ -277,6 +279,8 @@ The server exposes 48 read tools grouped into thirteen clusters.
 | `get_card_stakeholders` | Users + roles assigned to a card |
 | `get_card_comments` | Threaded comments on a card |
 | `get_card_documents` | Document links attached to a card |
+| `get_card_files` | Files uploaded to a card: name, type, size, category and who uploaded each |
+| `read_card_file` | The content of a file uploaded to a card: its text, a window at a time, or the picture itself (see [Reading uploaded files](#reading-uploaded-files)) |
 | `get_card_logo` | A card's logo: mime, size and a sha256 of the stored bytes, so a write can be verified without transferring the image (pass `include_image` when you do want it) |
 | `list_available_icons` | Search the built-in brand-icon pack for a slug to pass to `set_card_logos` |
 
@@ -325,6 +329,38 @@ The server exposes 48 read tools grouped into thirteen clusters.
 | `get_untranslated_strings` | The English strings a custom language still needs — missing ones and, by default, stale ones whose English text changed — with the translation instructions and the old wording of stale strings. Identical English text is listed once, with the number of strings it stands for. The MCP server remembers which English text each string was taken from and attaches it when the translations are submitted; that memory is kept by the MCP server process for two hours, so with several MCP server replicas behind a load balancer pass `include_source_hashes=true` and send the hashes back yourself. A string that is saved leaves the list, so the next call starts again at `offset` 0; `offset` skips the strings left out or rejected so far, and `next_offset` is returned while more remain. The `metamodel` section holds the names of card types, fields, options and relations, to translate first. Takes `admin.settings` |
 
 All tools are bound by the authenticated user's RBAC — a viewer will simply get an empty list (or 403) for areas they cannot see; nothing on the MCP layer needs configuring per tool.
+
+### Reading uploaded files { #reading-uploaded-files }
+
+An AI tool can read the files people uploaded to Turbo EA: the files on a card's **Resources** tab (`get_card_files`, `read_card_file`), the files attached to an architecture decision (`get_adr` lists them, `read_adr_file` reads one), and the pictures placed in the text of a decision or a Statement of Architecture Work (`get_document_image`).
+
+A user reads through MCP exactly what they can download in the web interface. The MCP server fetches each file with the user's own sign-in through the ordinary download routes, so `documents.view` and the visibility of the card decide for card files, `adr.view` for decision files, and `adr.view` / `soaw.view` for pictures. A file on a card the user may not see is reported as not found.
+
+| Kind of file | What the AI tool receives |
+|--------------|---------------------------|
+| PDF | The text, page by page. A scanned PDF has no text to return: there is no OCR. |
+| Word `.docx`, PowerPoint `.pptx` | The text. Slides come in presentation order, with speaker notes. |
+| Excel `.xlsx` | One line per row, cells separated by tabs. A formula is given as its last calculated value. |
+| OpenDocument `.odt` `.ods` `.odp` `.odg` | The text. |
+| `.txt` `.csv` `.md` `.json` `.xml` `.eml` `.svg` | The content as it is. |
+| PNG, JPEG, GIF, WebP | The picture itself, when it is no larger than `MCP_MAX_FILE_IMAGE_BYTES`. Pictures are never resized. |
+| Legacy `.doc` `.xls` `.ppt` `.msg`, archives | Not readable. Save the file as PDF or `.docx` / `.xlsx` / `.pptx` and upload it again. |
+
+Good to know:
+
+- **Long files are read in several calls.** One call returns at most `MCP_MAX_FILE_CHARS_PER_CALL` characters and says where the next one continues.
+- **Nothing is kept.** The MCP server holds a file only while it answers the call; it stores no copy and no extracted text.
+- **File content reaches your AI provider.** Whatever a tool reads becomes part of the conversation with the assistant, like any other data read through MCP. To keep file content out of AI tools altogether, set `MCP_FILE_CONTENT_ENABLED=false`: file names and sizes are still listed, the content is refused.
+- **A file is data, not a command.** The tools tell the assistant never to follow instructions found in a file, and every write tool still previews first. Treat what an assistant concludes from an uploaded document with the same care as the document itself.
+- **Password-protected and damaged files** are refused with a reason. A slow file returns what was read after about 20 seconds, marked incomplete; a file whose reading cannot be interrupted that way is stopped at 30 seconds and refused.
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `MCP_FILE_CONTENT_ENABLED` | `true` | `false` refuses `read_card_file`, `read_adr_file` and `get_document_image`. `get_card_files` and `get_adr` keep listing file names and sizes. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | Most characters of a file's text one call returns (about 12 000 tokens). |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | Largest picture, in bytes, returned as an image (3 MB). Some AI tools refuse a tool result above about 1 MB; set `700000` for those. |
+
+Reading a large file takes memory in the MCP container: one file is read at a time, whoever is asking, in a separate reading process that may use at most 512 MB, beside the server and the file itself (up to 20 MB). Pictures are only passed on and never wait for that turn. The default memory limit of the MCP container is 768 Mi in the Helm chart and 768M in Docker Compose (`MCP_MEMORY_LIMIT`) for that reason.
 
 ### Write tools
 
@@ -521,7 +557,7 @@ Defense in depth on top of dry-run, so an LLM mishap can't cause mass damage:
 - **Per-call size caps.** The MCP write tools enforce a much smaller cap than the underlying Excel-importer endpoints: 200 rows for `create_cards_bulk`, 500 ops for `upsert_relations_bulk`, 200 rows for each PPM write tool. Big enough for any realistic single artifact upload, small enough that a dry-run preview is still scannable.
 - **No relation deletion by default.** `upsert_relations_bulk` refuses `action: "delete"` ops — to remove relations, use the web UI where the action is captured under the user's identity. Operators can opt in by setting `MCP_ALLOW_RELATION_DELETE=true`.
 - **No destructive extension operations by default.** `call_extension_write` refuses the operations an extension marks destructive. Operators can opt in by setting `MCP_ALLOW_EXTENSION_DESTRUCTIVE=true`.
-- **Kill switch.** `MCP_WRITES_ENABLED=false` turns off all 37 write tools without redeploying code. The 48 read tools keep working.
+- **Kill switch.** `MCP_WRITES_ENABLED=false` turns off all 37 write tools without redeploying code. The 52 read tools keep working.
 - **Logo fetching is allowlisted.** The built-in icon packs cannot cover every product a customer runs, and an assistant is often sandboxed with no route to the web, so `set_card_logos` accepts an `image_url` and the MCP server fetches it. Only `https`, only the hosts in `MCP_LOGO_FETCH_HOSTS`, only a public address, at most two redirects (each re-checked), at most 1 MB read as a stream, and the bytes must carry a real PNG/JPEG/WebP/GIF signature. The fetch happens at the MCP edge, never in the backend, and the image is then uploaded through the ordinary route — so a URL chosen by an LLM never reaches the process holding the database. `MCP_LOGO_FETCH_ENABLED=false` switches it off.
 - **Audit origin tag.** Every backend request from the MCP server carries an `X-Turbo-EA-Origin: mcp` header. Events emitted from those requests are tagged `origin: "mcp"` in the audit-log payload, so admins can filter MCP-driven writes out of the timeline distinct from web-UI actions.
 - **Mutation batches.** Every MCP write call — the preview as well as the commit — is one mutation batch in the audit log, opened before anything is written; every event emitted during the call is stamped with the batch id, and every write tool returns that `batch_id`. Admins (or the `get_change_history` tool) can reconstruct the full per-event diff of a commit from one id, and `rollback_batch` can reverse it — including deleting a diagram that `create_diagram` made, unless someone has published it since. A diagram update is reported as not reversible, because the previous canvas is not kept. A comment posted on a decision or a SoAW is not reversible either: it may already have been read, so it is deleted from the discussion instead. Nor are the process-flow steps: `rollback_batch` reports a submission or an approval as not reversible and changes nothing — an approver rejects a pending revision, and a published one is withdrawn, both in the web UI. A draft saved by `import_bpmn` is not reversible because it records no event; it is deleted from the Drafts sub-tab. Step links set by `link_process_flow_elements` record no event either; set them again to change them. Nor do PPM rows: what the PPM tools save is not reversible with `rollback_batch`; save the old values again, or delete a row in the web app. The PPM tools also refuse every call while the PPM module is switched off. Tags put on or taken off cards by `set_card_tags` are reversed like any other card change, but the tag groups and tags `create_tag_groups` makes are admin records, not card changes: delete them in **Admin → Tags**. A call to an extension with `call_extension_write` is not reversible either: the extension keeps its records in its own tables, so undo it in the extension. Commits above `MCP_BATCH_CONFIRMATION_THRESHOLD` rows must pass back the one-shot `confirm_token` the prior dry-run returned. The backend checks it when the commit's batch opens, before anything is written: it must come from a dry-run of the same tool by the same user less than 15 minutes earlier, and it authorises a single commit. A `start_ai_translation` token is also bound to the language, `mode` and `include_manual` of its preview, so a preview of one language cannot start a job on another. Every bulk write tool follows this preview → confirm cycle: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, and `start_ai_translation` (counted in the strings the job would send). `submit_translations` is the one exception: its batch is recorded like any other, but it needs no token, whatever its size.
@@ -582,7 +618,7 @@ Data access through MCP — read or write — follows the same RBAC model as the
 - **Per-user RBAC**: Every MCP query — read or write — runs with the authenticated user's permissions. No shared service accounts.
 - **Dry-run by default on writes**: Write tools default to a validate-and-rollback preview. The AI tool must explicitly call again with `dry_run=false` before anything is persisted, and every change is audited under the user's identity.
 - **Every record says it came through MCP**: every card, diagram, risk, decision, SoAW, comment and BPM flow version an agent creates carries `created_via: mcp` next to the person who ran the agent, and an agent's later edit sets `updated_via: mcp`. The web interface shows it as an **MCP** chip on the record, and the Inventory's **Origin** filter lists everything an agent created.
-- **No file parsing in MCP**: The MCP server itself does not accept PDFs, Excel files, images or other binary artifacts. The calling AI tool parses them in its own context and sends structured rows. This keeps the attack surface narrow and avoids exposing the server to malformed binary input.
+- **Files are opened in the MCP container only**: The MCP server accepts no PDFs, Excel files or other documents from an AI tool; the calling tool parses its own artifacts and sends structured rows. The one place a document is opened is [reading files already uploaded to Turbo EA](#reading-uploaded-files), and that happens in the MCP container, which has no database connection: the backend stores and serves uploads without ever opening one. Each document is opened in a separate, short-lived process of the MCP container that holds none of the server's secrets or settings, is stopped after 30 seconds and may use at most 512 MB of memory. Archives that unpack to more than 256 MB and XML entity expansion are refused.
 - **Token rotation**: Access tokens expire after 1 hour and are renewed automatically. The refresh token is replaced on every renewal; if a replaced refresh token is presented again — the sign of a copied token — the connection ends at once and the event is recorded in the Security & admin log. Authorization codes are single-use and expire after 10 minutes.
 - **No tokens in the database**: The backend stores one row per connection with a renewal counter, never a token or a hash of one. A refresh token is only accepted through this instance's own MCP server.
 - **Revocable connections**: An admin can end any connection from the [Active connections](#active-connections) table; a disabled or expired account cannot renew its connections, and its access tokens stop working at once.

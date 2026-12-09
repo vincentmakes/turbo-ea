@@ -58,6 +58,9 @@
 | `MCP_ALLOW_EXTENSION_DESTRUCTIVE` | `false` | (MCP server) When `false` (default), `call_extension_write` refuses the operations an installed extension marks `destructive` (removing or overwriting its records — an extension's own tables are not reversible by `rollback_batch`). Set `true` only when an operator opts in. |
 | `MCP_LOGO_FETCH_ENABLED` | `true` | (MCP server) Allows `set_card_logos` to take an `image_url`, which the MCP server downloads and uploads through the ordinary route. `false` refuses the URL path; slugs and pasted bytes are unaffected. |
 | `MCP_LOGO_FETCH_HOSTS` | *(built-in list)* | (MCP server) Comma-separated hosts a logo may be fetched from, **exact match**. Empty ⇒ `raw.githubusercontent.com`, `cdn.jsdelivr.net`, `cdn.simpleicons.org`, `upload.wikimedia.org`. |
+| `MCP_FILE_CONTENT_ENABLED` | `true` | (MCP server) Kill switch for the file-content tools (`read_card_file`, `read_adr_file`, `get_document_image`). `false` refuses them; `get_card_files` and `get_adr` keep listing names and sizes. |
+| `MCP_MAX_FILE_CHARS_PER_CALL` | `50000` | (MCP server) Most characters of extracted text one file-reading call returns; a longer file is paged with `next_offset`. |
+| `MCP_MAX_FILE_IMAGE_BYTES` | `3145728` | (MCP server) Largest picture returned as an MCP image block. Nothing resizes an image, so a larger one is refused. |
 | `EXTENSION_WRITES_ENABLED` | `true` | Kill switch for the extension data bridge's write surface — set `false` to pause all extension inventory writes instantly (no restart; reads keep working). |
 | `EXTENSION_MAX_WRITES_PER_BATCH` | `500` | Per-batch cap on writes an extension may group into one audited mutation batch. |
 | `EXTENSION_MAX_BATCHES_PER_MINUTE` | `60` | Per-extension sliding-window cap on mutation batches per minute (implicit single-write batches included). |
@@ -433,7 +436,7 @@ This section covers the **runtime** security model of a deployed Turbo EA instan
 ### Docker Hardening
 - Non-root users: frontend runs as `nginx`, backend as `appuser`
 - `cap_drop: ALL` + `no-new-privileges: true`
-- Memory limits: backend 2G, frontend 256M (compose defaults; `BACKEND_MEMORY_LIMIT` / `FRONTEND_MEMORY_LIMIT`)
+- Memory limits: backend 2G, frontend 256M, MCP server 768M (compose defaults; `BACKEND_MEMORY_LIMIT` / `FRONTEND_MEMORY_LIMIT` / `MCP_MEMORY_LIMIT`)
 - Backend only exposed via internal Docker network (not to host)
 
 ### Nginx Security Headers

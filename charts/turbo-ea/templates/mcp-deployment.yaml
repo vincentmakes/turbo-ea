@@ -72,6 +72,12 @@ spec:
             - name: MCP_LOGO_FETCH_HOSTS
               value: {{ . | quote }}
             {{- end }}
+            - name: MCP_FILE_CONTENT_ENABLED
+              value: {{ .Values.mcp.fileContent.enabled | quote }}
+            - name: MCP_MAX_FILE_CHARS_PER_CALL
+              value: {{ .Values.mcp.fileContent.maxCharsPerCall | int64 | quote }}
+            - name: MCP_MAX_FILE_IMAGE_BYTES
+              value: {{ .Values.mcp.fileContent.maxImageBytes | int64 | quote }}
             {{- with .Values.mcp.oauthAllowedRedirectUris }}
             - name: MCP_OAUTH_ALLOWED_REDIRECT_URIS
               value: {{ . | quote }}

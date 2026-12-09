@@ -175,6 +175,28 @@ MCP_LOGO_FETCH_HOSTS: tuple[str, ...] = (
     or _DEFAULT_LOGO_FETCH_HOSTS
 )
 
+# ── Reading uploaded files ─────────────────────────────────────────────────
+#
+# `read_card_file`, `read_adr_file` and `get_document_image` hand the content
+# of an uploaded file to the AI tool: extracted text, or the picture itself.
+# The backend's own download routes decide who may read which file; these
+# settings decide how much of one a single call may carry, and whether file
+# content leaves through this server at all.
+#
+# Kill switch. ``false`` refuses the three content tools; `get_card_files`
+# and `get_adr` keep listing names and sizes.
+MCP_FILE_CONTENT_ENABLED: bool = _env_bool("MCP_FILE_CONTENT_ENABLED", True)
+# Characters of extracted text one call may return; a longer file is read in
+# pages (`next_offset`). 50 000 characters is roughly 12 000 tokens. At least
+# 1: a cap of 0 would answer every call with an empty page that never moves on.
+MCP_MAX_FILE_CHARS_PER_CALL: int = max(
+    1, int(os.environ.get("MCP_MAX_FILE_CHARS_PER_CALL", "50000"))
+)
+# Largest picture returned as an image. Nothing here decodes or resizes an
+# image, so a larger one is refused, not shrunk. Base64 adds a third on the
+# wire; lower this for a client that caps a tool result near 1 MB.
+MCP_MAX_FILE_IMAGE_BYTES: int = int(os.environ.get("MCP_MAX_FILE_IMAGE_BYTES", "3145728"))
+
 # ── OAuth authorization-server guardrails ──────────────────────────────────
 #
 # Exact redirect URIs always accepted at ``/oauth/authorize`` even for clients
