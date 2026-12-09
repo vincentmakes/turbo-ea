@@ -51,6 +51,10 @@ import {
   BUBBLE_COLOR_DIMENSIONS,
   isBubbleColorDimension,
   isSourceExcludedKind,
+  BENEATH_MAX,
+  decodeNamePath,
+  encodeNamePath,
+  locationFields,
   type ConfigDraft,
 } from "./widgetConfigModel";
 
@@ -83,6 +87,8 @@ const draft = (patch: Partial<ConfigDraft> = {}): ConfigDraft => ({
   secondary: "",
   yField: "",
   sizeField: "",
+  locationField: "",
+  beneath: "",
   ...patch,
 });
 
@@ -208,7 +214,7 @@ describe("metamodel helpers", () => {
   it("drops sankey when there is no relation type to draw", () => {
     expect(availableChartKinds(true)).toContain("sankey");
     expect(availableChartKinds(false)).not.toContain("sankey");
-    expect(availableChartKinds(false)).toHaveLength(14);
+    expect(availableChartKinds(false)).toHaveLength(15);
     expect(availableChartKinds(false)).toContain("stacked_column");
     for (const kind of ["radar", "stacked_bar", "area", "bubble"] as const) {
       expect(availableChartKinds(false)).toContain(kind);
@@ -1357,6 +1363,142 @@ describe("radar, stacked bars, area, bubble and calendar", () => {
   it("offers every new kind", () => {
     for (const kind of ["radar", "stacked_bar", "area", "bubble", "calendar"] as const) {
       expect(availableChartKinds(true)).toContain(kind);
+    }
+  });
+});
+
+describe("map", () => {
+  const ORG = makeCardType({
+    key: "Organization",
+    fields_schema: [
+      makeSection({
+        fields: [
+          makeField({ key: "location", type: "text" }),
+          makeField({ key: "notes", type: "multiline_text" }),
+          makeField({ key: "headCount", type: "number" }),
+        ],
+      }),
+    ],
+  });
+  const mapCtx = { types: [...CARD_TYPES, ORG], relationTypes: RELATION_TYPES };
+  const mapDraft = (patch: Partial<ConfigDraft> = {}) =>
+    draft({ chart: "map", query: { card_type: "Organization" }, locationField: "location", ...patch });
+
+  it("offers one-line text fields as locations", () => {
+    expect(locationFields(ORG).map((f) => f.key)).toEqual(["location"]);
+    expect(locationFields(undefined)).toEqual([]);
+  });
+
+  it("is never fed by a module series", () => {
+    expect(isSourceExcludedKind("map")).toBe(true);
+    expect(sourceChartKinds("count_by_status")).not.toContain("map");
+  });
+
+  it("cleans its query to one card type counted card by card", () => {
+    expect(
+      cleanQuery(
+        {
+          card_type: "Organization",
+          group_by: "type",
+          group_by_2: "subtype",
+          relation_type: "r",
+          metric: "sum",
+          metric_field: "headCount",
+          subtype: "division",
+          flags: "stale",
+        },
+        "chart",
+        "map",
+      ),
+    ).toEqual({ card_type: "Organization", group_by: "card", subtype: "division", flags: "stale" });
+  });
+
+  it("checks its own rules ahead of the query's", () => {
+    expect(draftProblem("chart", mapDraft({ query: {} }), mapCtx)).toBe("placesNeedCardType");
+    expect(draftProblem("chart", mapDraft({ locationField: " " }), mapCtx)).toBe("mapNeedsLocationField");
+    expect(draftProblem("chart", mapDraft({ locationField: "notes" }), mapCtx)).toBe("unknownLocationField");
+    expect(draftProblem("chart", mapDraft({ locationField: "headCount" }), mapCtx)).toBe("unknownLocationField");
+    // Without the metamodel the field is taken as given; an unknown type too.
+    expect(draftProblem("chart", mapDraft({ locationField: "notes" }))).toBeNull();
+    expect(draftProblem("chart", mapDraft({ query: { card_type: "Gone" } }), { types: [], relationTypes: [] })).toBeNull();
+    expect(draftProblem("chart", mapDraft({ beneath: "x".repeat(BENEATH_MAX) }), mapCtx)).toBeNull();
+    expect(draftProblem("chart", mapDraft({ beneath: "x".repeat(BENEATH_MAX + 1) }), mapCtx)).toBe(
+      "placesInvalidBeneath",
+    );
+    // A map has no limit to get wrong.
+    expect(draftProblem("chart", mapDraft({ max: "-3" }), mapCtx)).toBeNull();
+    expect(draftProblem("chart", mapDraft(), mapCtx)).toBeNull();
+  });
+
+  it("still checks the query: a flag it does not know", () => {
+    expect(draftProblem("chart", mapDraft({ flags: ["bogus"] }), mapCtx)).not.toBeNull();
+  });
+
+  it("saves its location, size and subtree beside the query, and no limit", () => {
+    const saved = widgetFromDraft(
+      widget("chart", { chart: "bar", max: 5, show_values: true }),
+      "chart",
+      mapDraft({ sizeField: "headCount", beneath: "  Group / Sales  ", max: "5", showValues: true }),
+    );
+    expect(saved.config).toEqual({
+      query: { card_type: "Organization", group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: "location",
+      size_field: "headCount",
+      beneath: "Group / Sales",
+    });
+    const plain = widgetFromDraft(widget("chart"), "chart", mapDraft({ drill: false, beneath: "   " }));
+    expect(plain.config).toEqual({
+      query: { card_type: "Organization", group_by: "card" },
+      chart: "map",
+      drill: false,
+      location_field: "location",
+    });
+  });
+
+  it("reads them back into the draft", () => {
+    const d = draftFromWidget(
+      widget("chart", {
+        chart: "map",
+        query: { card_type: "Organization", group_by: "card" },
+        location_field: "location",
+        size_field: "headCount",
+        beneath: "Group / Sales",
+      }),
+    );
+    expect(d).toMatchObject({ chart: "map", locationField: "location", sizeField: "headCount", beneath: "Group / Sales" });
+    expect(draftFromWidget(widget("chart", { chart: "bar" }))).toMatchObject({ locationField: "", beneath: "" });
+  });
+
+  it("keeps a preset's title while the map still shows what it says", () => {
+    const preset = widget("chart", {
+      chart: "map",
+      query: { card_type: "Organization", group_by: "card" },
+      location_field: "location",
+      title_key: "dashboard.preset.organizationMap",
+    });
+    const same = widgetFromDraft(preset, "chart", draftFromWidget(preset));
+    expect(same.config.title_key).toBe("dashboard.preset.organizationMap");
+  });
+});
+
+describe("name paths", () => {
+  it("joins names root first, escaping a slash or backslash inside a name", () => {
+    expect(encodeNamePath(["Group", " Sales "])).toBe("Group / Sales");
+    expect(encodeNamePath(["A/B", "C\\D"])).toBe("A\\/B / C\\\\D");
+    expect(encodeNamePath([])).toBe("");
+  });
+
+  it("reads a path back into its names, as the backend does", () => {
+    expect(decodeNamePath("Group / Sales")).toEqual(["Group", "Sales"]);
+    expect(decodeNamePath("A\\/B / C\\\\D")).toEqual(["A/B", "C\\D"]);
+    expect(decodeNamePath(" / Sales / ")).toEqual(["Sales"]);
+    // A trailing backslash escapes nothing and stays.
+    expect(decodeNamePath("Sales\\")).toEqual(["Sales\\"]);
+    expect(decodeNamePath("")).toEqual([]);
+    for (const names of [["Group", "R/D"], ["a\\b", "c/d/e"], ["Solo"]]) {
+      expect(decodeNamePath(encodeNamePath(names))).toEqual(names);
     }
   });
 });

@@ -208,7 +208,7 @@ describe("WidgetConfigDialog — chart", () => {
     withMetamodel(CARD_TYPES, []);
     const { user } = renderDialog(NEW_CHART);
     const kinds = await options(user, tc("dashboard.config.chartKind"));
-    expect(kinds).toHaveLength(14);
+    expect(kinds).toHaveLength(15);
     expect(kinds).not.toContain(tc("dashboard.query.chart.sankey"));
   });
 
@@ -401,6 +401,51 @@ describe("WidgetConfigDialog — radar, bubble and calendar", () => {
     );
     await user.click(saveButton());
     expect(onSave.mock.calls[0][0].config).toEqual({ query: { card_type: "Application" }, chart: "calendar" });
+  });
+
+  it("builds a map from a card type, its location field and an optional dot size", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.map"));
+    expect(screen.getByTestId("config-map")).toBeInTheDocument();
+    // No grouping, metric or limit of its own; a dot opens its card.
+    for (const label of ["dashboard.config.dimension", "dashboard.config.metric"]) {
+      expect(screen.queryByRole("combobox", { name: startsWith(tc(label)) })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByTestId("config-max")).not.toBeInTheDocument();
+    expect(screen.getByTestId("config-drill")).toHaveTextContent(tc("dashboard.config.drillCard"));
+    // The filters still apply.
+    expect(screen.getByRole("button", { name: startsWith(tc("dashboard.config.filters")) })).toBeInTheDocument();
+    expect(problem()).toBe(tc("dashboard.config.problem.placesNeedCardType"));
+    expect(saveButton()).toBeDisabled();
+    // Only types with a text field; Application's only one is its alias.
+    expect(await options(user, tc("dashboard.config.cardType"))).toEqual(["Application", "IT Component"]);
+    await choose(user, tc("dashboard.config.cardType"), "Application");
+    expect(problem()).toBeNull();
+    await waitFor(() =>
+      expect(
+        mockApi.callsOf("get", "/dashboards/places?card_type=Application&group_by=card&location=alias"),
+      ).not.toHaveLength(0),
+    );
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config).toEqual({
+      query: { card_type: "Application", group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: "alias",
+    });
+  });
+
+  it("drops a stored location field the card type no longer has as text", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const stored = widget("chart", {
+      chart: "map",
+      query: { card_type: "Application", group_by: "card" },
+      location_field: "notes",
+    });
+    renderDialog(stored, { mode: "edit" });
+    await waitFor(() => expect(problem()).toBe(tc("dashboard.config.problem.mapNeedsLocationField")));
+    expect(saveButton("edit")).toBeDisabled();
   });
 });
 

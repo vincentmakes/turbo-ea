@@ -19,6 +19,7 @@ import type {
   DashboardChartKind,
   DashboardFlowRow,
   DashboardKeyRow,
+  DashboardPlaceRow,
   DashboardPointRow,
   DashboardQueryRow,
 } from "@/types";
@@ -42,7 +43,8 @@ import {
   wrappedAxisLabel,
   type ChartChromeContext,
 } from "@/components/charts/chrome";
-import { STATUS_COLORS } from "@/theme/tokens";
+import { WORLD_MAP } from "@/components/charts/worldMap";
+import { CHART_MAP, STATUS_COLORS } from "@/theme/tokens";
 
 // The shared chrome this module's callers (and tests) have always imported
 // from here; its home is `@/components/charts/chrome`.
@@ -116,6 +118,20 @@ export interface BuildContext extends ChartChromeContext {
   monthName?: (month: number) => string;
   /** A calendar's weekday name in the reader's locale (0 = Sunday); ECharts' own without it. */
   weekdayName?: (day: number) => string;
+  /** What a map's tooltip names: its measures and a country by ISO code. */
+  map?: MapLabels;
+}
+
+/** The words a map's tooltip reads, in the reader's language. */
+export interface MapLabels {
+  /** The card count's name ("Cards"). */
+  cards: string;
+  /** The size measure's name; none when the dots count cards. */
+  size?: string;
+  /** The line under a list of names cut short: "and N more". */
+  more: (n: number) => string;
+  /** A country's name from its ISO 3166-1 alpha-2 code; the code itself without it. */
+  region?: (iso2: string) => string;
 }
 
 /** What a bubble chart's axes and tooltip name, and which axis reads 0–100. */
@@ -138,6 +154,8 @@ const isFlowRow = (r: DashboardQueryRow): r is DashboardFlowRow => "source" in r
 export const isCellRow = (r: DashboardQueryRow): r is DashboardCellRow => "x" in r && "y" in r && !("card" in r);
 /** A bubble's point: one card on two measures. */
 export const isPointRow = (r: DashboardQueryRow): r is DashboardPointRow => "card" in r;
+/** A map's place: a city or a country's label point, and the cards there. */
+export const isPlaceRow = (r: DashboardQueryRow): r is DashboardPlaceRow => "place" in r && "lat" in r && "lng" in r;
 
 function fixedOrder(rows: DashboardKeyRow[], order: readonly string[], fillMissing: boolean): DashboardKeyRow[] {
   const byKey = new Map(rows.map((r) => [r.key, r]));
@@ -1356,6 +1374,142 @@ function buildCalendar(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCor
   };
 }
 
+/** A map dot's diameter bounds, and its one size when every dot weighs the same, in px. */
+export const MAP_DOT_MIN = 8;
+export const MAP_DOT_MAX = 32;
+export const MAP_DOT_FIXED = 12;
+
+/**
+ * A map dot's diameter: its area in proportion to its value's share of the
+ * largest, between `MAP_DOT_MIN` and `MAP_DOT_MAX`. When every dot has the
+ * same value there is nothing to compare, so each takes `MAP_DOT_FIXED`.
+ * Pure.
+ */
+export function mapDotSize(value: number, smallest: number, largest: number): number {
+  if (!(largest > 0) || !Number.isFinite(value)) return MAP_DOT_MIN;
+  if (smallest === largest) return MAP_DOT_FIXED;
+  if (value <= 0) return MAP_DOT_MIN;
+  return MAP_DOT_MIN + (MAP_DOT_MAX - MAP_DOT_MIN) * Math.sqrt(Math.min(value, largest) / largest);
+}
+
+/** The world the outline spans (without Antarctica), in degrees: what zoom 1 shows. */
+export const MAP_WORLD = { west: -180, east: 180, south: -56, north: 84 } as const;
+/** The smallest span a map zooms to, in degrees, so one city does not fill the widget with a street map's worth of nothing. */
+export const MAP_MIN_SPAN = { lng: 12, lat: 8 } as const;
+/** Room around the dots, as a share of their span on each side. */
+export const MAP_PADDING = 0.2;
+
+/**
+ * Where a map centres and how far it zooms so every dot is in view: the dots'
+ * bounding box, padded, at least `MAP_MIN_SPAN`, as a zoom on the whole
+ * world. No dots, or dots spread over most of the world, show the whole
+ * world (no centre, zoom 1). Pure.
+ */
+export function mapView(places: Pick<DashboardPlaceRow, "lat" | "lng">[]): { center?: [number, number]; zoom: number } {
+  if (places.length === 0) return { zoom: 1 };
+  const lngs = places.map((p) => p.lng);
+  const lats = places.map((p) => p.lat);
+  const west = Math.min(...lngs);
+  const east = Math.max(...lngs);
+  const south = Math.min(...lats);
+  const north = Math.max(...lats);
+  const spanLng = Math.max((east - west) * (1 + 2 * MAP_PADDING), MAP_MIN_SPAN.lng);
+  const spanLat = Math.max((north - south) * (1 + 2 * MAP_PADDING), MAP_MIN_SPAN.lat);
+  const zoom = Math.min(
+    (MAP_WORLD.east - MAP_WORLD.west) / spanLng,
+    (MAP_WORLD.north - MAP_WORLD.south) / spanLat,
+  );
+  if (zoom <= 1) return { zoom: 1 };
+  return { center: [(west + east) / 2, (south + north) / 2], zoom };
+}
+
+/** How many card names a dot's tooltip lists before "and N more". */
+export const MAP_TOOLTIP_NAMES = 10;
+
+/**
+ * Cards on a world map: one dot per place — a city, or a country's label
+ * point when the location names no city — on the bundled outline
+ * (`worldMap.ts`, which must be registered first). A dot's area is in
+ * proportion to its value: the summed size measure of the cards with
+ * nothing placed beneath them, else its card count. The view fits the dots,
+ * and the reader can pan and zoom. A dot holding one card carries its id
+ * (`card`) for a click. Geography has a direction, so the map is never
+ * mirrored in RTL; its tooltip is. No names are printed on the map: they are
+ * in the tooltip.
+ */
+function buildMap(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOption {
+  const places = rows.filter(isPlaceRow);
+  const labels = ctx.map ?? { cards: "", more: (n: number) => `+${n}` };
+  const values = places.map((p) => p.value);
+  const largest = values.reduce((m, v) => Math.max(m, v), 0);
+  const smallest = values.reduce((m, v) => Math.min(m, v), largest);
+  const ground = CHART_MAP[ctx.theme.mode];
+  const valueOf = fmt(ctx);
+  const color = seriesColor(ctx);
+  const placeName = (p: DashboardPlaceRow) => {
+    const country = p.country ? (labels.region?.(p.country) ?? p.country) : "";
+    if (p.precision === "country") return country || p.name;
+    return country ? `${p.name}, ${country}` : p.name;
+  };
+  const byPlace = new Map(places.map((p) => [p.place, p]));
+  return {
+    ...base(ctx),
+    tooltip: tooltip(ctx, {
+      trigger: "item",
+      formatter: (params: { data?: { place?: string } }) => {
+        const p = byPlace.get(params.data?.place ?? "");
+        if (!p) return "";
+        const lines = [`<b>${escapeHtml(placeName(p))}</b>`];
+        if (labels.size) lines.push(`${escapeHtml(labels.size)}: ${valueOf(p.value)}`);
+        lines.push(`${escapeHtml(labels.cards)}: ${valueOf(p.count)}`);
+        const names = p.cards.slice(0, MAP_TOOLTIP_NAMES).map((c) => `• ${escapeHtml(c.name)}`);
+        if (names.length) lines.push(...names);
+        const rest = p.count - names.length;
+        if (rest > 0) lines.push(escapeHtml(labels.more(rest)));
+        return lines.join("<br/>");
+      },
+    }),
+    geo: {
+      map: WORLD_MAP,
+      roam: true,
+      ...mapView(places),
+      left: 4,
+      right: 4,
+      top: 4,
+      bottom: 4,
+      label: { show: false },
+      itemStyle: { areaColor: ground.land, borderColor: ground.border, borderWidth: 0.5 },
+      // The countries are ground, not data: no hover, no selection, no tooltip.
+      emphasis: { disabled: true },
+      select: { disabled: true },
+      tooltip: { show: false },
+      silent: true,
+    },
+    series: [
+      {
+        type: "scatter",
+        coordinateSystem: "geo",
+        name: ctx.seriesName ?? labels.size ?? labels.cards,
+        cursor: ctx.cursor ?? "default",
+        itemStyle: { color, opacity: 0.8, borderColor: ctx.theme.surface, borderWidth: 1 },
+        emphasis: { scale: 1.15, itemStyle: { opacity: 1 } },
+        // Largest first, so a small dot is drawn over a large neighbour, never under it.
+        data: [...places]
+          .sort((a, b) => b.value - a.value)
+          .map((p) => ({
+            name: placeName(p),
+            value: [p.lng, p.lat, p.value],
+            place: p.place,
+            ...(p.count === 1 && p.cards.length === 1 ? { card: p.cards[0].id } : {}),
+            symbolSize: mapDotSize(p.value, smallest, largest),
+            // A country's label point stands for "somewhere in it": drawn fainter.
+            ...(p.precision === "country" ? { itemStyle: { opacity: 0.5 } } : {}),
+          })),
+      },
+    ],
+  };
+}
+
 /**
  * A KPI tile's sparkline: one thin line and a faint area under it. Its axes
  * exist only because a line series needs a cartesian grid to sit on — they
@@ -1433,6 +1587,8 @@ export function buildOption(
       return buildBubble(rows, ctx);
     case "calendar":
       return buildCalendar(rows, ctx);
+    case "map":
+      return buildMap(rows, ctx);
   }
 }
 
@@ -1444,6 +1600,7 @@ export function hasDrawableRows(kind: DashboardChartKind, rows: DashboardQueryRo
   if (kind === "stacked_column" || kind === "stacked_bar") return rows.some((r) => isCellRow(r) && r.value > 0);
   if (kind === "radar") return radarAxes(rows).length >= RADAR_MIN_AXES;
   if (kind === "bubble") return rows.some(isPointRow);
+  if (kind === "map") return rows.some(isPlaceRow);
   if (kind === "pie" || kind === "donut" || kind === "treemap") {
     return rows.some((r) => isKeyRow(r) && r.value > 0);
   }

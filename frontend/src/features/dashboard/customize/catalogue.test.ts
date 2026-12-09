@@ -458,6 +458,48 @@ describe("presetsFor — metamodel-aware charts", () => {
     });
   });
 
+  describe("the organization map", () => {
+    const located = (fields: ReturnType<typeof makeField>[], extra: Partial<typeof ORGANIZATION> = {}) => [
+      ...TYPES.filter((t) => t.key !== "Organization"),
+      { ...ORGANIZATION, fields_schema: [makeSection({ fields })], ...extra },
+    ];
+    const LOCATION = makeField({ key: "location", type: "text" });
+    const HEADS = makeField({ key: "headCount", type: "number" });
+
+    it("places Organizations by location, sized by head count when it exists", () => {
+      expect(preset("organization_map", located([LOCATION, HEADS]))).toEqual({
+        query: { card_type: "Organization", group_by: "card" },
+        chart: "map",
+        drill: true,
+        location_field: "location",
+        size_field: "headCount",
+        title_key: "dashboard.preset.organizationMap",
+      });
+      expect(preset("organization_map", located([LOCATION]))).toEqual({
+        query: { card_type: "Organization", group_by: "card" },
+        chart: "map",
+        drill: true,
+        location_field: "location",
+        title_key: "dashboard.preset.organizationMap",
+      });
+      // A head count of another field type does not size the dots.
+      expect(preset("organization_map", located([LOCATION, makeField({ key: "headCount", type: "text" })]))).not.toHaveProperty(
+        "size_field",
+      );
+      const all = ids(presetsFor(located([LOCATION, HEADS]), RELS));
+      expect(all.indexOf("organization_map")).toBe(all.indexOf("organization_to_application") + 1);
+    });
+
+    it("needs a visible Organization whose location is a text field", () => {
+      expect(preset("organization_map")).toBeUndefined();
+      expect(preset("organization_map", located([makeField({ key: "location", type: "multiline_text" })]))).toBeUndefined();
+      expect(preset("organization_map", located([LOCATION], { is_hidden: true }))).toBeUndefined();
+      expect(
+        preset("organization_map", [{ ...APPLICATION_TYPE, fields_schema: [makeSection({ fields: [LOCATION] })] }], []),
+      ).toBeUndefined();
+    });
+  });
+
   it("names the radar and the update calendar among the built-in charts", () => {
     expect(entry("chart:quality_by_type").config).toEqual({
       query: { group_by: "type", metric: "avg", metric_field: "@data_quality" },

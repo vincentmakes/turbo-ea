@@ -34,6 +34,7 @@ import WidgetFrame from "../widgets/WidgetFrame";
 import BubbleSection from "./sections/BubbleSection";
 import CalendarSection from "./sections/CalendarSection";
 import FiltersSection from "./sections/FiltersSection";
+import MapSection from "./sections/MapSection";
 import LeaderboardSection from "./sections/LeaderboardSection";
 import PresentationSection from "./sections/PresentationSection";
 import QuerySection from "./sections/QuerySection";
@@ -56,6 +57,7 @@ import {
   gaugeIsPercent,
   gaugeMeasureOptions,
   keepsFlag,
+  locationFields,
   measureOptions,
   readableRelationTypes,
   relationPresenceOptions,
@@ -121,6 +123,7 @@ function ConfigForm({
   const isGauge = isChart && draft.chart === "gauge";
   const isBubble = isChart && draft.chart === "bubble";
   const isCalendar = isChart && draft.chart === "calendar";
+  const isMap = isChart && draft.chart === "map";
   const selectedType = cardTypes.find((ct) => ct.key === query.card_type);
   const dimensions = chartDimensionOptions(dimensionOptions(selectedType, relations), draft.chart);
   // A gauge measures a rate or a total against a target, never any average.
@@ -160,6 +163,12 @@ function ConfigForm({
         sizeField = "";
         changed = true;
       }
+      // A map's location is a text field of its card type.
+      let { locationField } = d;
+      if (locationField && !locationFields(selectedType).some((f) => f.key === locationField)) {
+        locationField = "";
+        changed = true;
+      }
       if (q.subtype && !(selectedType?.subtypes ?? []).some((s) => s.key === q.subtype)) clear("subtype");
       let { flags, relationPresence } = d;
       // A flag no longer on the menu but still accepted stays (never dropped
@@ -173,7 +182,7 @@ function ConfigForm({
         relationPresence = { rt: null, has: true };
         changed = true;
       }
-      return changed ? { ...d, query: q, flags, relationPresence, yField, sizeField } : d;
+      return changed ? { ...d, query: q, flags, relationPresence, yField, sizeField, locationField } : d;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on the inputs the option lists derive from
   }, [query.card_type, query.relation_type, query.metric, draft.chart, canViewCosts, relations, types]);
@@ -236,7 +245,9 @@ function ConfigForm({
 
             {isCalendar && <CalendarSection {...draftProps} cardTypes={cardTypes} />}
 
-            {showQuery && !isSankey && !isBubble && !isCalendar && (
+            {isMap && <MapSection {...draftProps} cardTypes={cardTypes} measures={measures} />}
+
+            {showQuery && !isSankey && !isBubble && !isCalendar && !isMap && (
               <QuerySection
                 {...draftProps}
                 cardTypes={cardTypes}

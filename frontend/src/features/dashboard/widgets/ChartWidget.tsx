@@ -11,13 +11,16 @@
  * two ends are different types whose fields may share a key. A bubble chart
  * reads cards on two measures (`GET /dashboards/points`) and drills to the
  * card a bubble is; a radar never drills (a click does not name an axis).
+ * A map reads cards by place (`GET /dashboards/places`) on the bundled world
+ * outline and drills to the card a dot holds when it holds one.
  */
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import LinearProgress from "@mui/material/LinearProgress";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import type { EChartsCoreOption } from "echarts/core";
 import { useApiQuery } from "@/hooks/useApiQuery";
@@ -27,6 +30,7 @@ import { useFieldLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { fiscalYearLabel } from "@/lib/fiscalYear";
 import type { DashboardKeyRow, DashboardQuery, DashboardQueryRow } from "@/types";
 import EChart, { type EChartClickParams } from "@/components/charts/EChart";
+import { useWorldMap } from "@/components/charts/worldMap";
 import {
   buildOption,
   defaultValueFormatter,
@@ -39,6 +43,7 @@ import {
   orderRows,
   OTHER_KEY,
   type BubbleMeasures,
+  type MapLabels,
 } from "../charts/buildOption";
 import {
   calendarMonthName,
@@ -60,6 +65,7 @@ import {
   chartPath,
   isPercentMeasure,
   normalizeChartResult,
+  normalizePlacesResult,
   readChartConfig,
   type ChartConfig,
 } from "./chartConfig";
@@ -71,6 +77,7 @@ export default function ChartWidget({ widget }: WidgetProps) {
   if (config.source === "compliance_overview") return <ComplianceSourceChart widget={widget} config={config} />;
   if (config.source) return <SourceChart widget={widget} config={config} />;
   if (config.chart === "bubble") return <BubbleChart widget={widget} config={config} />;
+  if (config.chart === "map") return <MapChart widget={widget} config={config} />;
   return <QueryChart widget={widget} config={config} />;
 }
 
@@ -127,6 +134,7 @@ function ChartBody({
   drawable,
   emptyText,
   caption,
+  footer,
 }: {
   option: EChartsCoreOption;
   onClick?: (params: EChartClickParams) => void;
@@ -136,6 +144,8 @@ function ChartBody({
   drawable: boolean;
   emptyText: string;
   caption?: string | null;
+  /** Shown under the caption, and under the empty text too: what the chart could not draw. */
+  footer?: ReactNode;
 }) {
   if (error) {
     return (
@@ -147,9 +157,12 @@ function ChartBody({
   if (loading) return <LinearProgress sx={{ my: 2 }} />;
   if (!drawable) {
     return (
-      <Typography variant="body2" color="text.secondary">
-        {emptyText}
-      </Typography>
+      <>
+        <Typography variant="body2" color="text.secondary">
+          {emptyText}
+        </Typography>
+        {footer}
+      </>
     );
   }
   return (
@@ -162,6 +175,7 @@ function ChartBody({
           {caption}
         </Typography>
       )}
+      {footer}
     </Box>
   );
 }
@@ -426,6 +440,141 @@ function BubbleChart({ widget, config }: ChartProps) {
       drawable={hasDrawableRows("bubble", rows)}
       emptyText={t("dashboard.chart.noPoints")}
       caption={caption}
+    />
+  );
+}
+
+/** A country's name in the reader's language from its ISO code; the code when the browser has none. */
+function regionNamer(locale: string): (iso2: string) => string {
+  let names: Intl.DisplayNames | null = null;
+  try {
+    names = new Intl.DisplayNames([locale, "en"], { type: "region" });
+  } catch {
+    names = null;
+  }
+  return (iso2) => {
+    try {
+      return names?.of(iso2.toUpperCase()) ?? iso2;
+    } catch {
+      return iso2;
+    }
+  };
+}
+
+/**
+ * Cards by place (`GET /dashboards/places`) on the world outline: one dot per
+ * city — or per country when a location names no city — sized by the
+ * config's `size_field` summed over the cards with nothing placed beneath
+ * them, else by its card count; narrowed to one card's subtree by `beneath`.
+ * The cards it could not place are counted under it, the texts that failed
+ * in a hover. A click on a dot holding one card opens it when `drill` is on.
+ */
+function MapChart({ widget, config }: ChartProps) {
+  const { t, i18n } = useTranslation("common");
+  const navigate = useNavigate();
+  const theme = useEChartsTheme();
+  const { types } = useMetamodel();
+  const labels = useConfigLabels();
+  const world = useWorldMap();
+  const title = widgetTitle(widget, t);
+  const query = config.query;
+
+  const { data: raw, loading, error } = useApiQuery<unknown>(chartPath(config));
+  const result = useMemo(() => normalizePlacesResult(raw), [raw]);
+  const rows = useMemo(() => result?.rows ?? [], [result]);
+
+  const mapLabels = useMemo<MapLabels>(
+    () => ({
+      cards: t("labels.cards"),
+      size: config.sizeField ? labels.measure(config.sizeField, query.card_type) : undefined,
+      more: (count: number) => t("dashboard.chart.moreCards", { count }),
+      region: regionNamer(i18n.language),
+    }),
+    [t, i18n.language, config.sizeField, labels, query.card_type],
+  );
+  const drillable = config.drill;
+  const typeColour = types.find((ct) => ct.key === query.card_type)?.color;
+  const option = useMemo(
+    () =>
+      world.ready
+        ? buildOption("map", rows, {
+            labels: (k) => k,
+            theme,
+            isRtl: theme.isRtl,
+            seriesColor: typeColour || undefined,
+            cursor: drillable ? "pointer" : "default",
+            map: mapLabels,
+          })
+        : {},
+    [world.ready, rows, theme, typeColour, drillable, mapLabels],
+  );
+
+  const handleClick = useCallback(
+    (params: EChartClickParams) => {
+      if (!drillable) return;
+      const card = (params.data as { card?: unknown } | undefined)?.card;
+      if (typeof card !== "string") return;
+      const url = drillUrl("card", card, query);
+      if (url) navigate(url);
+    },
+    [drillable, query, navigate],
+  );
+
+  const fiscalLine =
+    result?.fiscalYear != null
+      ? t("dashboard.config.fiscalYear", {
+          year: fiscalYearLabel(result.fiscalYear, result.fiscalYearStart ?? 1, t),
+        })
+      : null;
+  const unplaced = result?.unplaced;
+  const noLocation = result?.noLocation ?? 0;
+  const footer =
+    (unplaced && unplaced.count > 0) || noLocation > 0 ? (
+      <Box data-testid="map-unplaced" sx={{ display: "flex", flexWrap: "wrap", columnGap: 1.5 }}>
+        {unplaced && unplaced.count > 0 && (
+          <Tooltip
+            title={
+              <>
+                {t("dashboard.chart.notPlacedHelp")}
+                {unplaced.samples.map((text) => (
+                  <Box key={text} component="span" sx={{ display: "block" }}>
+                    {`• ${text}`}
+                  </Box>
+                ))}
+              </>
+            }
+          >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              tabIndex={0}
+              sx={{ textDecoration: "underline dotted", cursor: "help" }}
+            >
+              {t("dashboard.chart.notPlaced", { count: unplaced.count })}
+            </Typography>
+          </Tooltip>
+        )}
+        {noLocation > 0 && (
+          <Typography variant="caption" color="text.secondary">
+            {t("dashboard.chart.noLocation", { count: noLocation })}
+          </Typography>
+        )}
+      </Box>
+    ) : null;
+
+  return (
+    <ChartBody
+      option={option}
+      onClick={handleClick}
+      title={title}
+      loading={(loading && !raw) || (!world.ready && !world.error)}
+      error={
+        error && !raw ? queryErrorMessage(error, t) : world.error ? t("dashboard.chart.mapLoadFailed") : null
+      }
+      drawable={hasDrawableRows("map", rows)}
+      emptyText={t("dashboard.chart.noPlaces")}
+      caption={fiscalLine}
+      footer={footer}
     />
   );
 }

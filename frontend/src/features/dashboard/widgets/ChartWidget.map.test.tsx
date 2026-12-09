@@ -1,0 +1,216 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
+import i18n from "@/i18n";
+import type { CardType, DashboardWidget } from "@/types";
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- option trees are plain JSON here */
+
+vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
+vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
+vi.mock("@/hooks/useIsRtl", () => import("@/test/hooks").then((m) => m.useIsRtlModule()));
+
+const echart = vi.hoisted(() => ({ last: null as null | { option: any; onClick?: (p: unknown) => void; ariaLabel?: string } }));
+vi.mock("@/components/charts/EChart", () => ({
+  default: (props: { option: any; onClick?: (p: unknown) => void; ariaLabel?: string }) => {
+    echart.last = props;
+    return <div data-testid="echart" aria-label={props.ariaLabel} />;
+  },
+}));
+
+// The world outline is loaded lazily in the app; here its readiness is the test's to set.
+const world = vi.hoisted(() => ({ ready: true, error: false }));
+vi.mock("@/components/charts/worldMap", () => ({
+  WORLD_MAP: "test-world",
+  useWorldMap: () => ({ ready: world.ready, error: world.error }),
+}));
+
+import { mockApi } from "@/test/apiMock";
+import { CARD_TYPES, makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
+import { hookState, withMetamodel } from "@/test/hooks";
+import { renderWithProviders } from "@/test/render";
+import ChartWidget from "./ChartWidget";
+
+const tc = (k: string, o?: Record<string, unknown>) => i18n.t(`common:${k}`, o) as string;
+
+const ORGANIZATION: CardType = makeCardType({
+  key: "Organization",
+  label: "Organization",
+  color: "#335577",
+  fields_schema: [
+    makeSection({
+      fields: [
+        makeField({ key: "location", label: "Location", type: "text" }),
+        makeField({ key: "headCount", label: "Head Count", type: "number" }),
+      ],
+    }),
+  ],
+});
+
+const QUERY = { card_type: "Organization", group_by: "card" };
+const PATH = "/dashboards/places?card_type=Organization&group_by=card&location=location";
+const SIZED_PATH = `${PATH}&size=headCount&beneath=Group+%2F+Sales`;
+
+function chart(over: Record<string, unknown> = {}): DashboardWidget {
+  return {
+    id: "m1",
+    type: "chart",
+    title: "Where we are",
+    config: { chart: "map", query: QUERY, location_field: "location", drill: true, ...over },
+    layout: { x: 0, y: 0, w: 6, h: 5 },
+  };
+}
+
+function renderChart(widget: DashboardWidget) {
+  return renderWithProviders(<ChartWidget widget={widget} />, {
+    routes: [{ path: "/" }, { path: "/cards/:id", element: <div>card page</div> }],
+  });
+}
+
+const PLACES = {
+  places: [
+    {
+      key: "city:1",
+      name: "Chicago",
+      country: "US",
+      lat: 41.9,
+      lng: -87.6,
+      precision: "city",
+      value: 100,
+      count: 1,
+      cards: [{ id: "c-us", name: "Sales US" }],
+    },
+    {
+      key: "city:2",
+      name: "Shanghai",
+      country: "CN",
+      lat: 31.2,
+      lng: 121.5,
+      precision: "city",
+      value: 50,
+      count: 2,
+      cards: [
+        { id: "c-cn", name: "Sales CN" },
+        { id: "c-cn2", name: "Sales CN 2" },
+      ],
+    },
+  ],
+  unplaced: { count: 2, samples: ["Atlantis", "Mordor"] },
+  no_location: 1,
+  total: 5,
+};
+
+const series = () => echart.last!.option.series[0];
+const click = (data: unknown) => echart.last!.onClick?.({ data });
+
+beforeEach(() => {
+  mockApi.reset();
+  hookState.reset();
+  withMetamodel([...CARD_TYPES, ORGANIZATION]);
+  echart.last = null;
+  world.ready = true;
+  world.error = false;
+});
+
+describe("ChartWidget — map", () => {
+  it("draws one dot per place in the type's colour, named by country, with the size measure", async () => {
+    mockApi.on("get", SIZED_PATH, PLACES);
+    renderChart(chart({ size_field: "headCount", beneath: "Group / Sales" }));
+    expect(await screen.findByTestId("echart")).toHaveAttribute("aria-label", "Where we are");
+    const o = echart.last!.option;
+    expect(o.geo.map).toBe("test-world");
+    expect(series().itemStyle.color).toBe("#335577");
+    expect(series().cursor).toBe("pointer");
+    expect(series().name).toBe("Head Count");
+    expect(series().data.map((d: any) => d.place)).toEqual(["city:1", "city:2"]);
+    // The country is named in the reader's language.
+    expect(series().data[0].name).toMatch(/^Chicago, /);
+    expect(series().data[0].name).not.toBe("Chicago, US");
+    const tip = o.tooltip.formatter({ data: { place: "city:2" } });
+    expect(tip).toContain(`${tc("labels.cards")}: 2`);
+    expect(tip).toContain("Head Count: 50");
+  });
+
+  it("counts the cards it could not place, and lists the texts on hover", async () => {
+    mockApi.on("get", PATH, PLACES);
+    const { user } = renderChart(chart());
+    const footer = await screen.findByTestId("map-unplaced");
+    expect(footer).toHaveTextContent(tc("dashboard.chart.notPlaced", { count: 2 }));
+    expect(footer).toHaveTextContent(tc("dashboard.chart.noLocation", { count: 1 }));
+    await user.hover(screen.getByText(tc("dashboard.chart.notPlaced", { count: 2 })));
+    expect(await screen.findByText("• Atlantis")).toBeInTheDocument();
+    expect(screen.getByText("• Mordor")).toBeInTheDocument();
+    // Without a size the dots count cards.
+    expect(series().name).toBe(tc("labels.cards"));
+  });
+
+  it("shows only what applies in the footnote, and none when every card was placed", async () => {
+    mockApi.on("get", PATH, { ...PLACES, unplaced: { count: 0, samples: [] }, no_location: 2 });
+    const { unmount } = renderChart(chart());
+    const footer = await screen.findByTestId("map-unplaced");
+    expect(footer).toHaveTextContent(tc("dashboard.chart.noLocation", { count: 2 }));
+    expect(footer).not.toHaveTextContent(tc("dashboard.chart.notPlaced", { count: 0 }));
+    unmount();
+    mockApi.on("get", PATH, { ...PLACES, unplaced: { count: 0, samples: [] }, no_location: 0 });
+    renderChart(chart());
+    await screen.findByTestId("echart");
+    expect(screen.queryByTestId("map-unplaced")).not.toBeInTheDocument();
+  });
+
+  it("opens the card a dot holds when it holds one, and nothing otherwise", async () => {
+    mockApi.on("get", PATH, PLACES);
+    renderChart(chart());
+    await screen.findByTestId("echart");
+    click({ place: "city:2" });
+    click(undefined);
+    expect(screen.queryByText("card page")).not.toBeInTheDocument();
+    click({ place: "city:1", card: "c-us" });
+    expect(await screen.findByText("card page")).toBeInTheDocument();
+  });
+
+  it("opens nothing when drilling is off", async () => {
+    mockApi.on("get", PATH, PLACES);
+    renderChart(chart({ drill: false }));
+    await screen.findByTestId("echart");
+    expect(series().cursor).toBe("default");
+    click({ place: "city:1", card: "c-us" });
+    expect(screen.queryByText("card page")).not.toBeInTheDocument();
+  });
+
+  it("says so when no card could be placed, and still counts the rest", async () => {
+    mockApi.on("get", PATH, { places: [], unplaced: { count: 3, samples: ["x"] }, no_location: 0, total: 3 });
+    renderChart(chart());
+    expect(await screen.findByText(tc("dashboard.chart.noPlaces"))).toBeInTheDocument();
+    expect(screen.getByTestId("map-unplaced")).toHaveTextContent(tc("dashboard.chart.notPlaced", { count: 3 }));
+    expect(screen.queryByTestId("echart")).not.toBeInTheDocument();
+  });
+
+  it("names the fiscal year of a cost size", async () => {
+    mockApi.on("get", PATH, { ...PLACES, fiscal_year: 2026, fiscal_year_start: 1 });
+    renderChart(chart());
+    expect(await screen.findByTestId("chart-caption")).toHaveTextContent("2026");
+  });
+
+  it("waits for the world outline, and says when it would not load", async () => {
+    mockApi.on("get", PATH, PLACES);
+    world.ready = false;
+    const { unmount } = renderChart(chart());
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByTestId("echart")).not.toBeInTheDocument();
+    unmount();
+    world.error = true;
+    renderChart(chart());
+    expect(await screen.findByText(tc("dashboard.chart.mapLoadFailed"))).toBeInTheDocument();
+  });
+
+  it("shows the server's reason for a map it refuses", async () => {
+    mockApi.on("get", PATH, () => Promise.reject(new Error("places_parent_not_found")));
+    renderChart(chart());
+    expect(await screen.findByText(tc("dashboard.config.problem.placesParentNotFound"))).toBeInTheDocument();
+  });
+
+  it("asks for nothing without a location field", async () => {
+    renderChart(chart({ location_field: undefined }));
+    expect(await screen.findByText(tc("dashboard.chart.noPlaces"))).toBeInTheDocument();
+    expect(mockApi.callsOf("get")).toEqual([]);
+  });
+});
