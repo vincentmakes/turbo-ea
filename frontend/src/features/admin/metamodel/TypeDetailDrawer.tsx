@@ -10,6 +10,7 @@ import DialogActions from "@mui/material/DialogActions";
 import TextField from "@mui/material/TextField";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
+import InputAdornment from "@mui/material/InputAdornment";
 import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
@@ -58,6 +59,17 @@ import { useTheme } from "@mui/material/styles";
 function formatIdExample(prefix: string, start: number, padding: number): string {
   const n = Number.isFinite(start) ? Math.max(0, Math.trunc(start)) : 0;
   return padding > 0 ? `${prefix}${String(n).padStart(padding, "0")}` : `${prefix}${n}`;
+}
+
+/** The minimum data quality a newly switched-on approval requirement starts at. */
+const DEFAULT_APPROVAL_MIN = 70;
+
+/** The approval minimum typed in the drawer, or null when it is not a whole
+ * number from 1 to 100 (the server refuses anything else). */
+function parseApprovalMin(text: string): number | null {
+  if (!/^\d+$/.test(text.trim())) return null;
+  const n = Number(text.trim());
+  return n >= 1 && n <= 100 ? n : null;
 }
 
 /** Suggested default ID prefix for a card type, e.g. "Application" → "APP-". */
@@ -116,6 +128,10 @@ export default function TypeDetailDrawer({
   // Locked once any card of this type already has an ID — the format (prefix /
   // start / min-digits) is then frozen so generated IDs stay stable & unique.
   const [idLocked, setIdLocked] = useState(false);
+  /* --- Approval requirements (#1494) --- */
+  const [approvalRequiresFields, setApprovalRequiresFields] = useState(false);
+  const [approvalMinOn, setApprovalMinOn] = useState(false);
+  const [approvalMinText, setApprovalMinText] = useState(String(DEFAULT_APPROVAL_MIN));
   const [idMissing, setIdMissing] = useState(0); // cards of this type with no ID yet
   const [generating, setGenerating] = useState(false);
   const [generateConfirm, setGenerateConfirm] = useState(false);
@@ -257,6 +273,10 @@ export default function TypeDetailDrawer({
       setIdPrefix(rc.prefix || "");
       setIdStart(rc.start ?? 1);
       setIdPadding(rc.padding ?? 5);
+      setApprovalRequiresFields(!!cardTypeKey.approval_requires_fields);
+      const min = cardTypeKey.approval_min_data_quality;
+      setApprovalMinOn(typeof min === "number");
+      setApprovalMinText(String(typeof min === "number" ? min : DEFAULT_APPROVAL_MIN));
       setEditingPrefix(false);
       setError(null);
       setAddSubOpen(false);
@@ -267,6 +287,9 @@ export default function TypeDetailDrawer({
   }, [cardTypeKey, locale]);
 
   if (!cardTypeKey) return null;
+
+  const approvalMin = parseApprovalMin(approvalMinText);
+  const approvalMinInvalid = approvalMinOn && approvalMin === null;
 
   /**
    * PATCH the type and refresh. Refuses to start while another write is in
@@ -296,6 +319,7 @@ export default function TypeDetailDrawer({
 
   /* --- Save header --- */
   const handleSaveHeader = async () => {
+    if (approvalMinInvalid) return;
     setSaving(true);
     try {
       // `false` means the role form is invalid or its save failed; its error is
@@ -322,6 +346,8 @@ export default function TypeDetailDrawer({
         reference_config: idEnabled
           ? { mode: "auto", prefix: idPrefix, start: idStart, padding: idPadding }
           : { mode: "off" },
+        approval_requires_fields: approvalRequiresFields,
+        approval_min_data_quality: approvalMinOn ? approvalMin : null,
         translations: mergedTranslations,
       });
       onRefresh();
@@ -749,7 +775,7 @@ export default function TypeDetailDrawer({
             variant="contained"
             size="small"
             onClick={handleSaveHeader}
-            disabled={saving || mutating}
+            disabled={saving || mutating || approvalMinInvalid}
           >
             {saving ? t("metamodel.typeDrawer.saving") : t("common:actions.save")}
           </Button>
@@ -996,6 +1022,62 @@ export default function TypeDetailDrawer({
                     )}
                   </Box>
                 </Box>
+              )}
+            </Box>
+            {/* -- Approval requirements (#1494) -- */}
+            <Box
+              data-testid="type-approval-requirements"
+              sx={{ display: "flex", flexDirection: "column", gap: 1 }}
+            >
+              <Typography variant="subtitle2" fontWeight={700}>
+                {t("metamodel.typeDrawer.approval.title")}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: -0.5 }}>
+                {t("metamodel.typeDrawer.approval.help")}
+              </Typography>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={approvalRequiresFields}
+                    onChange={(e) => setApprovalRequiresFields(e.target.checked)}
+                  />
+                }
+                label={t("metamodel.typeDrawer.approval.requiresFields")}
+              />
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={approvalMinOn}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setApprovalMinOn(on);
+                      if (on && parseApprovalMin(approvalMinText) === null) {
+                        setApprovalMinText(String(DEFAULT_APPROVAL_MIN));
+                      }
+                    }}
+                  />
+                }
+                label={t("metamodel.typeDrawer.approval.minQuality")}
+              />
+              {approvalMinOn && (
+                <TextField
+                  size="small"
+                  type="number"
+                  label={t("metamodel.typeDrawer.approval.minQualityValue")}
+                  value={approvalMinText}
+                  onChange={(e) => setApprovalMinText(e.target.value)}
+                  error={approvalMinInvalid}
+                  helperText={
+                    approvalMinInvalid
+                      ? t("metamodel.typeDrawer.approval.minQualityInvalid")
+                      : t("metamodel.typeDrawer.approval.minQualityHelp")
+                  }
+                  slotProps={{
+                    input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
+                    htmlInput: { min: 1, max: 100, step: 1 },
+                  }}
+                  sx={{ width: 220, ml: 6 }}
+                />
               )}
             </Box>
           </Box>

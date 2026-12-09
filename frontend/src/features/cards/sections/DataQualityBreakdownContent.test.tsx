@@ -38,6 +38,8 @@ const TYPES = [
     ],
   },
   { key: "Organization", label: "Organization", fields_schema: [] },
+  { key: "Gated", label: "Gated", fields_schema: [], approval_min_data_quality: 70 },
+  { key: "Strict", label: "Strict", fields_schema: [], approval_min_data_quality: 100 },
 ] as unknown as CardType[];
 
 const RELATION_TYPES = [
@@ -428,5 +430,46 @@ describe("DataQualityBreakdownContent", () => {
         relation: { type: "relOrgToApp", side: "target" },
       });
     });
+  });
+});
+
+describe("DataQualityBreakdownContent — the approval minimum (#1494)", () => {
+  const line = () => screen.queryByTestId("data-quality-approval-minimum");
+
+  it("says how far off approval is one point below the minimum", () => {
+    renderContent({ cardType: "Gated", value: 69 });
+    expect(line()).toHaveTextContent("Approval needs 70% (1 point to go)");
+  });
+
+  it("counts the points to go", () => {
+    renderContent({ cardType: "Gated", value: 33 });
+    expect(line()).toHaveTextContent("Approval needs 70% (37 points to go)");
+  });
+
+  it("shows it before the breakdown has loaded", () => {
+    renderContent({
+      cardType: "Strict",
+      value: 99,
+      breakdown: state({}, { data: undefined, loading: true }),
+    });
+    expect(line()).toHaveTextContent("Approval needs 100% (1 point to go)");
+  });
+
+  it("says nothing at or above the minimum", () => {
+    const { rerender } = render(
+      <DataQualityBreakdownContent value={70} cardType="Gated" breakdown={state()} />,
+    );
+    expect(line()).toBeNull();
+    rerender(<DataQualityBreakdownContent value={71} cardType="Gated" breakdown={state()} />);
+    expect(line()).toBeNull();
+  });
+
+  it("says nothing when the type sets no minimum, or no type is known", () => {
+    const { rerender } = render(
+      <DataQualityBreakdownContent value={10} cardType="Application" breakdown={state()} />,
+    );
+    expect(line()).toBeNull();
+    rerender(<DataQualityBreakdownContent value={10} breakdown={state()} />);
+    expect(line()).toBeNull();
   });
 });

@@ -551,15 +551,15 @@ describe("CardDetail — approval", () => {
     const { user } = renderPage();
 
     await pickApproval(user, /Approve/);
-    expect(await screen.findByText("Cannot approve — missing mandatory items")).toBeInTheDocument();
+    expect(await screen.findByText("Cannot approve yet")).toBeInTheDocument();
     expect(screen.getByText("Relation: runs on (ITComponent)")).toBeInTheDocument();
     expect(screen.getByText("Tag group: Criticality")).toBeInTheDocument();
     // Still a draft.
     expect(screen.getByText("Draft")).toBeInTheDocument();
 
-    const alert = screen.getByText("Cannot approve — missing mandatory items").closest("[role=alert]") as HTMLElement;
+    const alert = screen.getByText("Cannot approve yet").closest("[role=alert]") as HTMLElement;
     await user.click(within(alert).getByRole("button", { name: /close/i }));
-    expect(screen.queryByText("Cannot approve — missing mandatory items")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cannot approve yet")).not.toBeInTheDocument();
   });
 
   it("says why a transition failed for any other reason, and clears it once one goes through", async () => {
@@ -573,7 +573,7 @@ describe("CardDetail — approval", () => {
 
     await pickApproval(user, /Approve/);
     expect(await screen.findByRole("alert")).toHaveTextContent("You may not approve this card");
-    expect(screen.queryByText("Cannot approve — missing mandatory items")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cannot approve yet")).not.toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
 
     await pickApproval(user, /Approve/);
