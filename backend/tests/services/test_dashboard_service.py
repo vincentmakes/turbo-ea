@@ -103,6 +103,7 @@ class TestVisibility:
 
 QUERY = {"card_type": "Application", "group_by": "approval_status"}
 BUBBLE = {"card_type": "Application", "group_by": "card", "metric": "sum", "metric_field": "cost"}
+MAP = {"card_type": "Organization", "group_by": "card"}
 
 
 class TestWidgetConfig:
@@ -304,6 +305,88 @@ class TestWidgetConfig:
                 "chart",
                 {"query": BUBBLE, "chart": "bubble", "y_field": "users", "max": "5"},
                 "invalid_max",
+            ),
+            # A map: cards of one type placed by a text field, optionally
+            # sized and kept beneath one parent named by name or path.
+            ("chart", {"query": MAP, "chart": "map", "location_field": "location"}, None),
+            (
+                "chart",
+                {
+                    "query": MAP,
+                    "chart": "map",
+                    "location_field": "location",
+                    "size_field": "headCount",
+                    "beneath": "Group / Sales",
+                    "drill": True,
+                },
+                None,
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "l" * 100, "size_field": None},
+                None,
+            ),
+            ("chart", {"query": MAP, "chart": "map"}, "map_needs_location_field"),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": ""},
+                "map_needs_location_field",
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "l" * 101},
+                "map_needs_location_field",
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": ["location"]},
+                "map_needs_location_field",
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "location", "size_field": 3},
+                "invalid_size_field",
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "location", "size_field": ""},
+                "invalid_size_field",
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "location", "beneath": 7},
+                "places_invalid_beneath",
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "location", "beneath": " "},
+                "places_invalid_beneath",
+            ),
+            # A parent is named, never identified: an id is refused like anywhere.
+            (
+                "chart",
+                {
+                    "query": MAP,
+                    "chart": "map",
+                    "location_field": "location",
+                    "beneath": "6f1c1a52-8c33-4d55-9a3e-0b1f1f5e2c11",
+                },
+                "config_holds_an_id",
+            ),
+            (
+                "chart",
+                {"query": QUERY, "chart": "map", "location_field": "location"},
+                "places_need_card_dimension",
+            ),
+            (
+                "chart",
+                {"source": "risks_metrics", "series": "by_level", "chart": "map"},
+                "source_chart_kind",
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "location", "drill": "yes"},
+                "invalid_drill",
             ),
             ("chart", {"chart": "bar"}, "chart_needs_query_or_source"),
             ("chart", {"query": None, "chart": "bar"}, "query_required"),

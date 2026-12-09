@@ -51,6 +51,7 @@ from app.services.dashboard_defaults import (
     WIDGET_TYPES,
     default_widgets,
 )
+from app.services.dashboard_places import places_problem
 from app.services.dashboard_points import points_problem
 from app.services.dashboard_query import (
     DashboardQuery,
@@ -228,6 +229,24 @@ def _bubble_problem(config: Mapping[str, Any]) -> str | None:
     return points_problem(DashboardQuery.model_validate(config["query"]), y, size)
 
 
+def _map_problem(config: Mapping[str, Any]) -> str | None:
+    """A map places cards by ``location_field`` (a text field), sized by the
+    optional ``size_field`` and kept to the cards ``beneath`` one parent,
+    named by name or path — never by id — and its query must be one
+    ``/dashboards/places`` answers (``places_problem``). Called once the
+    query itself is valid."""
+    location = config.get("location_field")
+    if not _measure_key(location):
+        return "map_needs_location_field"
+    size = config.get("size_field")
+    if size is not None and not _measure_key(size):
+        return "invalid_size_field"
+    beneath = config.get("beneath")
+    if beneath is not None and not isinstance(beneath, str):
+        return "places_invalid_beneath"
+    return places_problem(DashboardQuery.model_validate(config["query"]), location, size, beneath)
+
+
 def _chart_problem(config: Mapping[str, Any]) -> str | None:
     """A chart draws a ``query`` or a module ``source`` series — exactly one."""
     if ("query" in config) == ("source" in config):
@@ -257,6 +276,10 @@ def _chart_problem(config: Mapping[str, Any]) -> str | None:
             return problem
     if chart == "calendar":
         problem = calendar_query_problem(DashboardQuery.model_validate(query))
+        if problem:
+            return problem
+    if chart == "map":
+        problem = _map_problem(config)
         if problem:
             return problem
     if (chart == "sankey") != bool(query.get("relation_type")):
