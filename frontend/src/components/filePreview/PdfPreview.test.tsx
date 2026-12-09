@@ -126,7 +126,8 @@ describe("PdfPreview — opening a document", () => {
     await screen.findByText("2 pages");
     rerender(<PdfPreview blob={new Blob(["%PDF-other"])} />);
     expect(await screen.findByText("5 pages")).toBeInTheDocument();
-    expect(first.close).toHaveBeenCalledTimes(1);
+    // The first document is freed by an effect, which runs after the new pages are on screen.
+    await waitFor(() => expect(first.close).toHaveBeenCalledTimes(1));
     expect(second.close).not.toHaveBeenCalled();
     expect(pages()).toHaveLength(5);
   });
