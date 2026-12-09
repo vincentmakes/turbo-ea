@@ -87,6 +87,13 @@
  * an optional `moves` (cards entering / leaving a view for another reason) —
  * plus `relationAtDate`, the planned / ended visibility rule. Every addition
  * is optional and omitting it reproduces the previous results exactly.
+ * Since SDK 1.45 an extension page reads the metamodel through the same cached
+ * `useMetamodel` hook core pages use, names card types, relation types and
+ * subtypes with core's translated labels (`useTypeLabel` / `typeLabel`,
+ * `useRelationLabel` / `relationLabel`, `useSubtypeLabel` / `subtypeLabel`,
+ * beside 1.19's field and option resolvers), and applies core's "in effect on
+ * a date" rule — `isAliveAtDate` on the UTC day `todayLifecycleMs` returns —
+ * plus `isPpmCostField`, which says whether a cost field is fed by PPM lines.
  *
  * Since SDK 1.12 the preferred way to add a plug point is the GENERIC SLOT
  * registry, not a new named extension point. An extension declares
@@ -137,7 +144,26 @@ import * as tokens from "@/theme/tokens";
 // no code-split graph, and no cycle back through cardDetailUtils.
 import { OptionChip, SELECT_CHIP_BASE, chipWidthForField } from "@/components/OptionChip";
 import { readableTextColor } from "@/lib/color";
-import { fieldLabel, optionLabel, useFieldLabel, useOptionLabel } from "@/hooks/useResolveLabel";
+import {
+  fieldLabel,
+  optionLabel,
+  relationLabel,
+  subtypeLabel,
+  typeLabel,
+  useFieldLabel,
+  useOptionLabel,
+  useRelationLabel,
+  useSubtypeLabel,
+  useTypeLabel,
+} from "@/hooks/useResolveLabel";
+// SDK 1.45 — the metamodel hook, and the "in effect on a date" rule. Small
+// leaf modules (`useMetamodel` is already reached through CardPicker) that
+// import nothing back from here, so static imports close no cycle and pull no
+// code-split graph into the eager bundle.
+import { useMetamodel } from "@/hooks/useMetamodel";
+import { isAliveAtDate } from "@/lib/lifecycleAtDate";
+import { todayLifecycleMs } from "@/lib/relationLifecycle";
+import { isPpmCostField } from "@/lib/ppmCostFields";
 // SDK 1.20 - the workspace date format, and in-app navigation. Both are things
 // an extension can only otherwise approximate: a hand-rolled toLocaleDateString
 // ignores Admin -> Settings -> Date format, and an <a href> to a core route
@@ -199,7 +225,13 @@ import type {
 // (what the Inventory grid filters, sorts and exports); and cell-menu callbacks
 // from `useCellContextMenu` receive `CellMenuContext.rawValue` next to
 // `filterValue` (the stored value vs the text shown).
-export const UI_SDK_VERSION = "1.44";
+// SDK 1.45 — metamodel reads and core's label and date rules for extension
+// pages: `useMetamodel`; `useTypeLabel` / `typeLabel`, `useRelationLabel` /
+// `relationLabel` (`reverse` for the reverse verb) and `useSubtypeLabel` /
+// `subtypeLabel`; `isAliveAtDate(lifecycle, dateMs)` (end of life inclusive)
+// with `todayLifecycleMs()`, the UTC day the server counts on; and
+// `isPpmCostField(typeKey, fieldKey)`.
+export const UI_SDK_VERSION = "1.45";
 
 /**
  * Core nav groups an extension route may request placement into (instead of the
@@ -1133,6 +1165,19 @@ export function initExtensionHost(): void {
       useFieldLabel,
       optionLabel,
       fieldLabel,
+      // SDK 1.45 — the metamodel, the other metamodel label resolvers, and
+      // the rule that decides whether a card or relation is in effect on a
+      // date (with the UTC "today" it is read on).
+      useMetamodel,
+      useTypeLabel,
+      typeLabel,
+      useRelationLabel,
+      relationLabel,
+      useSubtypeLabel,
+      subtypeLabel,
+      isAliveAtDate,
+      todayLifecycleMs,
+      isPpmCostField,
       // SDK 1.6 — saved-report participation (see useExtensionSavedReport).
       useSavedReport: useExtensionSavedReport,
       SaveReportDialog,
