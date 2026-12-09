@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.238.0] - 2026-12-09
+
+### Added
+- UI SDK 1.45 for extensions: an extension page can read the metamodel through the shared hook, name card types, relation types and subtypes with the same translated labels core shows, and apply the rule core uses to decide whether a card or relation is in effect on a date.
+
 ## [2.237.0] - 2026-12-09
 
 ### Added

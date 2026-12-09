@@ -10,6 +10,18 @@ vi.mock("@/api/client", () => ({
 
 import { api } from "@/api/client";
 import { AuthProvider } from "@/hooks/AuthContext";
+import { useMetamodel } from "@/hooks/useMetamodel";
+import {
+  relationLabel,
+  subtypeLabel,
+  typeLabel,
+  useRelationLabel,
+  useSubtypeLabel,
+  useTypeLabel,
+} from "@/hooks/useResolveLabel";
+import { isAliveAtDate } from "@/lib/lifecycleAtDate";
+import { isPpmCostField } from "@/lib/ppmCostFields";
+import { todayLifecycleMs } from "@/lib/relationLifecycle";
 import { itSourceScan } from "@/test/sourceScan";
 import type { User } from "@/types";
 import {
@@ -626,7 +638,66 @@ describe("extensionHost", () => {
   });
 
   it("pins the current UI SDK version", () => {
-    expect(UI_SDK_VERSION).toBe("1.44");
+    expect(UI_SDK_VERSION).toBe("1.45");
+  });
+
+  it("exposes the SDK 1.45 metamodel hook, label resolvers and in-effect rule", () => {
+    initExtensionHost();
+    const sdk = window.TurboEA?.sdk as Record<string, unknown>;
+    // Core's own functions, not lookalikes.
+    expect(sdk.useMetamodel).toBe(useMetamodel);
+    expect(sdk.useTypeLabel).toBe(useTypeLabel);
+    expect(sdk.typeLabel).toBe(typeLabel);
+    expect(sdk.useRelationLabel).toBe(useRelationLabel);
+    expect(sdk.relationLabel).toBe(relationLabel);
+    expect(sdk.useSubtypeLabel).toBe(useSubtypeLabel);
+    expect(sdk.subtypeLabel).toBe(subtypeLabel);
+    expect(sdk.isAliveAtDate).toBe(isAliveAtDate);
+    expect(sdk.todayLifecycleMs).toBe(todayLifecycleMs);
+    expect(sdk.isPpmCostField).toBe(isPpmCostField);
+
+    // The relation verb, forward and reverse.
+    const relLabel = sdk.relationLabel as (rt: unknown, locale?: string, reverse?: boolean) => string;
+    const rt = {
+      key: "relAppToComponent",
+      label: "uses",
+      reverse_label: "is used by",
+      translations: { label: { de: "nutzt" } },
+    };
+    expect(relLabel(rt, "en")).toBe("uses");
+    expect(relLabel(rt, "en", true)).toBe("is used by");
+    expect(relLabel(rt, "de")).toBe("nutzt");
+
+    // A card type's translated label, else its own label — never its key.
+    const tLabel = sdk.typeLabel as (entity: unknown, locale?: string) => string;
+    const type = { key: "itAsset", label: "IT Asset", translations: { label: { de: "IT-Anlage" } } };
+    expect(tLabel(type, "fr")).toBe("IT Asset");
+    expect(tLabel(type, "de")).toBe("IT-Anlage");
+
+    // A subtype's inline translation, else its own label.
+    const sLabel = sdk.subtypeLabel as (entity: unknown, locale?: string) => string;
+    const subtype = { key: "saas", label: "SaaS", translations: { de: "SaaS-Dienst" } };
+    expect(sLabel(subtype, "de")).toBe("SaaS-Dienst");
+    expect(sLabel(subtype, "fr")).toBe("SaaS");
+
+    // The PPM-fed cost fields are the Initiative's, and only theirs.
+    const ppmCost = sdk.isPpmCostField as (typeKey: string, fieldKey: string) => boolean;
+    expect(ppmCost("Initiative", "costBudget")).toBe(true);
+    expect(ppmCost("Application", "costTotalAnnual")).toBe(false);
+
+    // "Today" is the UTC calendar day, at UTC midnight.
+    const today = sdk.todayLifecycleMs as (now?: Date) => number;
+    expect(today(new Date("2026-03-05T17:00:00Z"))).toBe(Date.UTC(2026, 2, 5));
+
+    // In effect up to the day before end of life; the end-of-life day itself
+    // and every day after it are out.
+    const alive = sdk.isAliveAtDate as (lifecycle: unknown, dateMs: number) => boolean;
+    const lifecycle = { active: "2025-01-01", endOfLife: "2026-03-05" };
+    expect(alive(lifecycle, Date.UTC(2026, 2, 4))).toBe(true);
+    expect(alive(lifecycle, Date.UTC(2026, 2, 5))).toBe(false);
+    expect(alive(lifecycle, Date.UTC(2026, 2, 6))).toBe(false);
+    // ...and not before its go-live date.
+    expect(alive(lifecycle, Date.UTC(2024, 11, 31))).toBe(false);
   });
 
   it("whitelists the nav groups an extension route may request", () => {
