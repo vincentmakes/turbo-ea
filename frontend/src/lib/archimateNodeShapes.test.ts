@@ -5,7 +5,9 @@
  * ROLES only, never a colour, and outlines whose corners do not grow with the cell, so every
  * connection handle of a card sits on a straight stretch of its outline.
  */
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { handleAnchor, LDV_HANDLE_SPECS, LDV_NODE_H, LDV_NODE_W } from "@/features/reports/ldvHandles";
 import { MARKER_PATH_COMMANDS, markerOverhang } from "@/features/reports/archimateSvg";
@@ -25,6 +27,20 @@ import {
   ARCHIMATE_NODE_SIZE,
   type ArchimateShapePrimitive,
 } from "./archimateNodeShapes";
+
+/** The digest's canonical form, as the generated file's comment states it: `JSON.stringify`
+ *  with the keys of every object (not array) sorted. */
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, (v as Record<string, unknown>)[k]]),
+        )
+      : v,
+  );
+}
 
 const W = LDV_NODE_W;
 const H = LDV_NODE_H;
@@ -224,6 +240,36 @@ describe("ArchiMate node shapes", () => {
       ["ink", "none"],
       ["ink", "none"],
     ]);
+  });
+});
+
+describe("the generated file is what the generator wrote", () => {
+  // A hand edit or a bad merge of the generated file changes the tables without changing
+  // the digest the generator wrote beside them, and fails here. The module is loaded
+  // fresh inside the test, so what is hashed is the module as it evaluates now, not a
+  // copy imported before the test ran.
+  it("its tables hash to the digest the generator wrote", async () => {
+    vi.resetModules();
+    const fresh = await import("./archimateNodeShapes");
+    const digest = createHash("sha256")
+      .update(
+        canonicalJson({
+          ARCHIMATE_NODE_SIZE: fresh.ARCHIMATE_NODE_SIZE,
+          ARCHIMATE_NODE_SHAPES: fresh.ARCHIMATE_NODE_SHAPES,
+          ARCHIMATE_MARKERS: fresh.ARCHIMATE_MARKERS,
+          ARCHIMATE_LINE_DASHES: fresh.ARCHIMATE_LINE_DASHES,
+        }),
+      )
+      .digest("hex");
+    expect(fresh.ARCHIMATE_NODE_SHAPES_DIGEST).toMatch(/^[0-9a-f]{64}$/);
+    expect(digest).toBe(fresh.ARCHIMATE_NODE_SHAPES_DIGEST);
+    // The canonical form keeps no key order, so the table's order is checked on its own.
+    expect(Object.keys(fresh.ARCHIMATE_NODE_SHAPES)).toEqual([...ARCHIMATE_ELEMENT_IDS]);
+    expect(fresh.ARCHIMATE_NODE_SIZE).toEqual({ w: LDV_NODE_W, h: LDV_NODE_H });
+  });
+
+  it("the canonical form sorts object keys and keeps array order", () => {
+    expect(canonicalJson({ b: [2, { d: 1, c: null }], a: "x" })).toBe('{"a":"x","b":[2,{"c":null,"d":1}]}');
   });
 });
 

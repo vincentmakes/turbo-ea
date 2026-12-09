@@ -549,3 +549,11 @@ export const ARCHIMATE_LINE_DASHES: Readonly<Record<string, string | null>> = {
   "1 4": "1 4",
   "6 4": "6 4",
 };
+
+/**
+ * SHA-256, in hex, of the four tables above, so a hand edit or a bad merge of this file
+ * fails its test. The hashed text is `JSON.stringify` of the object
+ * `{ ARCHIMATE_NODE_SIZE, ARCHIMATE_NODE_SHAPES, ARCHIMATE_MARKERS, ARCHIMATE_LINE_DASHES }`
+ * with the keys of every object (not array) sorted by `Array.prototype.sort`, as UTF-8.
+ */
+export const ARCHIMATE_NODE_SHAPES_DIGEST = "84bedf3ce19b358cc856ecdf874dc9b94b26af9fb7db160518115e9bf4ff1fc2";
