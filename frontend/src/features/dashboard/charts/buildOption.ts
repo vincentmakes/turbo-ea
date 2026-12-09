@@ -1479,10 +1479,12 @@ function buildMap(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOpti
       bottom: 4,
       label: { show: false },
       itemStyle: { areaColor: ground.land, borderColor: ground.border, borderWidth: 0.5 },
-      // The countries are ground, not data: no hover, no selection, no tooltip.
+      // The countries are ground, not data: no hover, no selection. `silent`
+      // keeps them from raising a tooltip; never set `tooltip.show: false` here —
+      // ECharts reads a dot's tooltip through the coordinate system it sits on,
+      // so that would hide every dot's tooltip too.
       emphasis: { disabled: true },
       select: { disabled: true },
-      tooltip: { show: false },
       silent: true,
     },
     series: [

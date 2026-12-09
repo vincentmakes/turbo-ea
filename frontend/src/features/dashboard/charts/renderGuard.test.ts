@@ -421,6 +421,21 @@ describe("every chart that prints its values keeps them inside the canvas", () =
   });
 });
 
+describe("a map dot explains itself on hover", () => {
+  it("shows the dot's tooltip through the geo it sits on", () => {
+    // ECharts reads a scatter dot's tooltip through its coordinate system's
+    // model too: a geo that turned tooltips off hid every dot's.
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    chart = echarts.init(div, null, { renderer: "svg", width: 600, height: 300 });
+    const option = buildOption("map", rowsFor("map"), ctxFor("map", false)) as Record<string, unknown>;
+    chart.setOption({ ...option, animation: false });
+    chart.dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex: 0 });
+    // The largest place is drawn first: the last of the long names.
+    expect(div.textContent).toContain(`${CATEGORIES[CATEGORIES.length - 1]}, DE`);
+  });
+});
+
 describe("the guard itself", () => {
   it("measures anchors and translations the way the SVG renderer writes them", () => {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");

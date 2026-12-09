@@ -163,9 +163,10 @@ describe("map", () => {
       itemStyle: { areaColor: CHART_MAP.light.land, borderColor: CHART_MAP.light.border, borderWidth: 0.5 },
       emphasis: { disabled: true },
       select: { disabled: true },
-      tooltip: { show: false },
       silent: true,
     });
+    // Never switched off on the geo: a dot's tooltip is read through it.
+    expect(o.geo.tooltip).toBeUndefined();
     expect(o.geo.zoom).toBeGreaterThan(1);
     expect(o.geo.center).toHaveLength(2);
   });
