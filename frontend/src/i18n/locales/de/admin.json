@@ -1979,7 +1979,7 @@
   "metamodel.dataQuality.composition": "Zusammensetzung des Werts",
   "metamodel.dataQuality.badgeTooltip": "Datenqualität: {{tier}} ({{value}})",
   "settings.tabs.workspaceTransfer": "Workspace-Transfer",
-  "workspaceTransfer.intro": "Verschieben Sie einen kompletten Workspace — Metamodell, Konfiguration, Einstellungen, Benutzer und Inventar — als ein einziges Paket zwischen Instanzen. Geheimnisse (SMTP-, SSO- und KI-Zugangsdaten) sind nie enthalten und müssen auf dem Ziel neu eingegeben werden.",
+  "workspaceTransfer.intro": "Verschieben Sie einen kompletten Workspace — Metamodell, Konfiguration, Einstellungen, Benutzer und Inventar — als ein einziges Paket zwischen Instanzen. Die Einstellungen für Anmeldung (SSO), KI-Anbieter und E-Mail sowie sämtliche Passwörter und Schlüssel sind nie Teil eines Pakets: Ein Import lässt sie auf dieser Instanz unverändert.",
   "workspaceTransfer.export.title": "Workspace exportieren",
   "workspaceTransfer.export.help": "Laden Sie den aktuellen Workspace als .zip-Paket herunter, das Sie in eine andere Instanz importieren können.",
   "workspaceTransfer.export.includeArchived": "Archivierte Karten einbeziehen",

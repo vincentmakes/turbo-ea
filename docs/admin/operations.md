@@ -227,7 +227,7 @@ For most organizations, **two environments** (Staging + Production) are enough, 
 
 Two good ways to get realistic data into staging:
 
-- **[Workspace Transfer](workspace-transfer.md)**: export the production workspace as a `.zip` bundle and import it into staging. Secrets (SMTP, SSO, AI, ServiceNow credentials) are stripped by design and never leave the instance.
+- **[Workspace Transfer](workspace-transfer.md)**: export the production workspace as a `.zip` bundle and import it into staging. Staging keeps its own sign-in (SSO), AI provider and e-mail settings: they, and every password and key, are never part of a bundle.
 - **Database restore**: restore a production `pg_dump` into the staging database (on a managed service, a clone or point-in-time restore of the production instance works well). Encrypted secrets in the database are derived from `SECRET_KEY`, so staging either needs the same `SECRET_KEY` or you re-enter integration credentials there.
 
 Governance-wise:

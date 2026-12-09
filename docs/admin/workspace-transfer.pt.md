@@ -10,7 +10,7 @@ A exportação captura o workspace completo como um pacote `.zip` contendo uma p
 
 - **Metamodelo** — tipos de card e tipos de relação, incluindo todos os campos personalizados, subtipos, seções e traduções.
 - **Configuração** — papéis, papéis de partes interessadas por tipo, grupos de tags e tags, campos calculados, princípios de EA e regulamentos de conformidade.
-- **Configurações** — moeda, formato de data, feature flags, branding de login, locales habilitados e o restante das configurações gerais da aplicação.
+- **Configurações** — moeda, formato de data, feature flags, branding de login, locales habilitados, períodos de retenção, que tipos de ficha oferecem sugestões de IA e as demais preferências do espaço de trabalho. Não as definições que ligam uma instância ao exterior: veja [O que nunca está incluído](#o-que-nunca-esta-incluido).
 - **Usuários** — e-mail, nome de exibição, papel e flag de ativo (usados para revincular propriedade e atribuições no destino). Sem senhas ou identidades SSO.
 - **Inventário** — cada card (com sua hierarquia, ciclo de vida e atributos), tags de card e relações.
 - **Contexto do card** — partes interessadas, links de documentos, comentários, tarefas e anexos de arquivo.
@@ -19,17 +19,23 @@ A exportação captura o workspace completo como um pacote `.zip` contendo uma p
 
 ## O que nunca está incluído
 
-Por segurança, **os segredos nunca são exportados**:
+**A forma como uma instância inicia sessão, acede ao seu fornecedor de IA e envia correio pertence a essa instância.** Nada disto é escrito num bundle, e uma importação nunca o altera no destino:
 
-- Senha SMTP
-- Segredo de cliente SSO
-- Chave de API do provedor de IA
-- Credenciais do ServiceNow
+- **Início de sessão único (SSO)** — toda a configuração: fornecedor, ID de cliente, tenant ou domínio, os endpoints OIDC, se o SSO está ativo e o mapeamento de funções do diretório.
+- **Fornecedor de IA** — se a IA está ativa, o fornecedor, o seu URL, o modelo e a versão da API. (Que tipos de ficha oferecem sugestões e o interruptor dos insights de portefólio são preferências do espaço de trabalho e são transferidos.)
+- **E-mail** — toda a configuração: método de envio, anfitrião SMTP, porta, utilizador e remetente, o tenant e o cliente OAuth, e o **URL base público** usado nas ligações enviadas pelo Turbo EA.
+- **Interruptores de acesso** — o autorregisto e o interruptor da integração MCP.
+- **Todas as palavras-passe e chaves** — a palavra-passe SMTP, o segredo de cliente SSO, a chave de API do fornecedor de IA, os segredos OAuth do correio e os segredos das extensões.
+- **ServiceNow** — ligações, credenciais e mapeamentos.
 
-Você precisa reinseri-los na instância de destino após importar. Isso é inevitável por design: valores criptografados estão atrelados ao `SECRET_KEY` da instância de origem e não podem ser descriptografados em nenhum outro lugar.
+Assim, uma instância de produção continua a iniciar sessão no seu próprio fornecedor de identidade e a enviar correio pelo seu próprio servidor depois de importar um bundle de uma instância de teste, e um bundle nada diz sobre onde a origem inicia sessão. Um destino novo é configurado à mão em **Admin → Configurações**; as palavras-passe e chaves não poderiam, de qualquer forma, ser transferidas, porque os valores encriptados estão ligados ao `SECRET_KEY` da instância de origem.
+
+!!! note "Bundles da versão 2.239.0 ou anterior"
+    Um bundle exportado antes da 2.239.1 ainda contém as definições de SSO, IA e correio da origem (sem palavras-passe e chaves). Importá-lo na 2.239.1 ou posterior ignora-as. Para as manter também fora do próprio ficheiro, exporte novamente a partir de uma origem atualizada.
 
 Algumas outras coisas ficam para trás por design:
 
+- **Estado dos avisos** — o que a instância verificou e anunciou por último sobre atualizações e novas extensões.
 - **Os resultados de análise do TurboLens** (análise de fornecedores, clusters de duplicatas, avaliações de modernização, avaliações de arquitetura salvas) e o histórico de KPIs do dashboard são locais à instância — execute novamente as análises no destino. As descobertas de conformidade são a exceção e são transferidas.
 - **O estado local do navegador** nunca é transferido: a ordenação ad hoc de colunas da grade do inventário vive no armazenamento local do seu navegador, não no banco de dados. O layout de colunas que você salvou **dentro de uma Visualização Salva** é transferido junto com a visualização.
 
@@ -58,7 +64,7 @@ A importação é **idempotente**: metamodelo e configuração são correspondid
 
 ## Após importar
 
-- Reinsira quaisquer credenciais de SMTP, SSO e IA em suas respectivas abas de configurações.
+- Num destino **novo**, configure o início de sessão único, o fornecedor de IA e o correio nos respetivos separadores de definições, e decida se o autorregisto e o MCP estão ativos. Um destino que já os tinha mantém-nos; não há nada a reintroduzir.
 - Os usuários que o destino ainda não tem são criados **desativados**, porque as senhas nunca são transferidas. A pré-visualização e o resultado da importação indicam quantos são; ative-os em **Administração → Usuários** conforme necessário.
 - **Dados pertencentes ao usuário seguem o usuário, correspondido por e-mail.** Tarefas, visualizações salvas, favoritos e outros dados pessoais pertencem à conta cujo e-mail corresponde ao do pacote. Se você entrar no destino com um e-mail diferente do que usou na origem, seus itens pessoais parecerão estar faltando — eles estão vinculados à conta correspondente (possivelmente desativada). Entre com o mesmo e-mail, ou ative a conta correspondente em **Administração → Usuários**.
 - Visualizações salvas privadas são visíveis apenas para o proprietário; visualizações compartilhadas e públicas seguem suas configurações de visibilidade.

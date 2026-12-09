@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.239.1] - 2026-12-09
+
+### Fixed
+- A workspace bundle no longer carries an instance's single sign-on configuration (client ID, endpoints, role mapping), AI provider connection, e-mail settings (including the public base URL used in e-mailed links), self-registration switch, MCP switch or update-notice state, and an import no longer overwrites them on the target, including from a bundle exported by an earlier version. The target keeps its own, and a new instance is configured by hand. Which card types offer AI suggestions still travels ([#1507](https://github.com/vincentmakes/turbo-ea/issues/1507)).
+- Previewing a workspace import no longer switches the running e-mail server and public base URL to the ones in the bundle.
+
+### Changed
+- The export from the operations API (`GET /api/v1/ops/export`) follows the same rule: a backup taken through it no longer contains the SSO, AI provider and e-mail settings.
 ## [2.239.0] - 2026-12-09
 
 ### Added

@@ -1979,7 +1979,7 @@
   "metamodel.dataQuality.composition": "Composizione del punteggio",
   "metamodel.dataQuality.badgeTooltip": "Qualità dei dati: {{tier}} ({{value}})",
   "settings.tabs.workspaceTransfer": "Trasferimento workspace",
-  "workspaceTransfer.intro": "Sposta un intero workspace — metamodello, configurazione, impostazioni, utenti e inventario — tra istanze come un unico pacchetto. I segreti (credenziali SMTP, SSO e IA) non sono mai inclusi e devono essere reinseriti sulla destinazione.",
+  "workspaceTransfer.intro": "Sposta un intero workspace — metamodello, configurazione, impostazioni, utenti e inventario — tra istanze come un unico pacchetto. Le impostazioni di accesso (SSO), del provider di IA e della posta elettronica, e tutte le password e le chiavi, non fanno mai parte di un pacchetto: un'importazione le lascia invariate su questa istanza.",
   "workspaceTransfer.export.title": "Esporta workspace",
   "workspaceTransfer.export.help": "Scarica il workspace corrente come pacchetto .zip importabile in un'altra istanza.",
   "workspaceTransfer.export.includeArchived": "Includi schede archiviate",

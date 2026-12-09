@@ -227,7 +227,7 @@ Pour la plupart des organisations, **deux environnements** (Staging + Production
 
 Deux bonnes façons d'amener des données réalistes en staging :
 
-- **[Transfert d'espace de travail](workspace-transfer.md)** : exportez l'espace de travail de production sous forme de bundle `.zip` et importez-le en staging. Les secrets (identifiants SMTP, SSO, IA, ServiceNow) sont retirés par conception et ne quittent jamais l'instance.
+- **[Transfert d'espace de travail](workspace-transfer.md)** : exportez l'espace de travail de production sous forme de bundle `.zip` et importez-le en staging. Le staging conserve sa propre connexion (SSO), son propre fournisseur d'IA et ses propres paramètres e-mail : ceux-ci, ainsi que tous les mots de passe et clés, ne font jamais partie d'un bundle.
 - **Restauration de base de données** : restaurez un `pg_dump` de production dans la base de staging (sur un service managé, un clone ou une restauration à un instant donné de l'instance de production convient très bien). Les secrets chiffrés en base sont dérivés de `SECRET_KEY` ; le staging a donc besoin du même `SECRET_KEY`, sinon vous y ressaisissez les identifiants d'intégration.
 
 Côté gouvernance :

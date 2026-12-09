@@ -227,7 +227,7 @@ Per la maggior parte delle organizzazioni bastano **due ambienti** (Staging + Pr
 
 Due buoni modi per portare dati realistici in staging:
 
-- **[Trasferimento dello spazio di lavoro](workspace-transfer.md)**: esportate lo spazio di lavoro di produzione come bundle `.zip` e importatelo in staging. I segreti (credenziali SMTP, SSO, IA, ServiceNow) vengono rimossi per progettazione e non lasciano mai l'istanza.
+- **[Trasferimento dello spazio di lavoro](workspace-transfer.md)**: esportate lo spazio di lavoro di produzione come bundle `.zip` e importatelo in staging. Lo staging mantiene il proprio accesso (SSO), il proprio provider di IA e le proprie impostazioni di posta: queste, e tutte le password e le chiavi, non fanno mai parte di un bundle.
 - **Ripristino del database**: ripristinate un `pg_dump` di produzione nel database di staging (su un servizio gestito funziona bene anche un clone o un ripristino a un punto nel tempo dell'istanza di produzione). I segreti cifrati nel database derivano da `SECRET_KEY`, quindi lo staging ha bisogno dello stesso `SECRET_KEY`, altrimenti dovrete reinserire lì le credenziali di integrazione.
 
 Sul fronte della governance:

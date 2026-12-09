@@ -11,7 +11,7 @@ from app.core import encryption
 from app.models.app_settings import AppSettings
 from app.services.extensions import jobs as jobs_mod
 from app.services.extensions.jobs import build_context, reset_contexts
-from app.services.workspace_io.secrets import strip_secrets
+from app.services.workspace_io.secrets import portable_general_settings
 
 KEY = "jira-sync"
 
@@ -71,6 +71,6 @@ class TestSecrets:
         row = (
             await db.execute(select(AppSettings).where(AppSettings.id == "default"))
         ).scalar_one()
-        general, _email = strip_secrets(row.general_settings, {})
+        general = portable_general_settings(row.general_settings)
         assert f"ext.{KEY}.secret.apiToken" not in general
         assert general[f"ext.{KEY}.projectKey"] == "PROJ"

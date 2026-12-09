@@ -1979,7 +1979,7 @@
   "metamodel.dataQuality.composition": "Composición de la puntuación",
   "metamodel.dataQuality.badgeTooltip": "Calidad de datos: {{tier}} ({{value}})",
   "settings.tabs.workspaceTransfer": "Transferencia de espacio de trabajo",
-  "workspaceTransfer.intro": "Mueva un espacio de trabajo completo — metamodelo, configuración, ajustes, usuarios e inventario — entre instancias como un único paquete. Los secretos (credenciales SMTP, SSO e IA) nunca se incluyen y deben volver a introducirse en el destino.",
+  "workspaceTransfer.intro": "Mueva un espacio de trabajo completo — metamodelo, configuración, ajustes, usuarios e inventario — entre instancias como un único paquete. Los ajustes de inicio de sesión (SSO), de proveedor de IA y de correo electrónico, y todas las contraseñas y claves, nunca forman parte de un paquete: una importación los deja tal como están en esta instancia.",
   "workspaceTransfer.export.title": "Exportar espacio de trabajo",
   "workspaceTransfer.export.help": "Descargue el espacio de trabajo actual como un paquete .zip que puede importar en otra instancia.",
   "workspaceTransfer.export.includeArchived": "Incluir tarjetas archivadas",
