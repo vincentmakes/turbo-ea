@@ -147,8 +147,7 @@ export function markerAngle(
     const [from, to] = end === "end" ? [polyline[n - 2], polyline[n - 1]] : [polyline[1], polyline[0]];
     const dx = to.x - from.x;
     const dy = to.y - from.y;
-    // `+ 0` turns atan2's -0 into 0, so a rightward segment reads exactly 0.
-    if (dx !== 0 || dy !== 0) return (Math.atan2(dy, dx) * 180) / Math.PI + 0;
+    if (dx !== 0 || dy !== 0) return (Math.atan2(dy, dx) * 180) / Math.PI;
   }
   return INTO_SIDE[side];
 }
@@ -165,8 +164,9 @@ const MARKER_HANDLE_INSET = 2.5;
 function markerTip(point: XY, angle: number, inset: number): XY {
   const rad = (angle * Math.PI) / 180;
   // Rounded to 0.001 px so the axis-aligned cases are exact (cos 90° is not 0
-  // in floating point), and `+ 0` keeps a -0 out of the result.
-  const step = (v: number) => Math.round(v * inset * 1000) / 1000 + 0;
+  // in floating point). A -0 that can come of it only ever reaches the page
+  // through a template string, which writes it as "0".
+  const step = (v: number) => Math.round(v * inset * 1000) / 1000;
   return { x: point.x + step(Math.cos(rad)), y: point.y + step(Math.sin(rad)) };
 }
 

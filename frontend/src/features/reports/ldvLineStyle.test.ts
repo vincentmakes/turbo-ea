@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { LDV_LINE_STYLES, ldvEdgeStroke } from "./ldvLineStyle";
 
 describe("ldvEdgeStroke", () => {
@@ -95,6 +95,21 @@ describe("ldvEdgeStroke — a line drawn as an ArchiMate relationship", () => {
         });
       }
     }
+  });
+
+  it("gives only Access's dotted 1 4 a round cap, in a freshly loaded module", async () => {
+    // Loaded inside the test, so the module's own set of round-capped patterns
+    // is the one evaluated here, not a copy imported before the test ran.
+    vi.resetModules();
+    const fresh = await import("./ldvLineStyle");
+    const cap = (line: { dashed: boolean; dashPattern?: string }) =>
+      fresh.ldvEdgeStroke("solid", { archimateLine: line }).strokeLinecap;
+    expect([SOLID, DEFAULT_DASH, ACCESS, FLOW].map(cap)).toEqual([
+      undefined,
+      undefined,
+      "round",
+      undefined,
+    ]);
   });
 
   it("shows a relation's own state by the fade alone, never a different dash", () => {

@@ -81,7 +81,7 @@ const NUMBER_TOKEN = new RegExp(`^${NUMBER}$`);
 /** Every token of path data or a point list (commands and numbers), or an
  *  error naming the text when anything but separators is left between them. */
 function geometryTokens(text: string): string[] {
-  const rest = text.replace(PATH_TOKEN, " ").replace(/[\s,]/g, "");
+  const rest = text.replace(PATH_TOKEN, "").replace(/[\s,]/g, "");
   if (rest) throw new Error(`unreadable ArchiMate marker geometry: "${text}"`);
   return text.match(PATH_TOKEN) ?? [];
 }
@@ -97,45 +97,42 @@ function pairXs(nums: readonly string[], text: string): number[] {
  *  curve, arc, H / V) throws, so geometry this cannot measure is never
  *  measured wrong. */
 function pathXs(d: string): number[] {
-  const xs: number[] = [];
-  let command: string | null = null;
-  let args: string[] = [];
-  const flush = () => {
-    if (command === "Z") {
-      if (args.length) throw new Error(`Z takes no coordinates in "${d}"`);
-    } else if (command !== null) {
-      if (args.length === 0) throw new Error(`${command} without coordinates in "${d}"`);
-      xs.push(...pairXs(args, d));
-    }
-  };
+  const segments: { command: string; args: string[] }[] = [];
   for (const token of geometryTokens(d)) {
     if (NUMBER_TOKEN.test(token)) {
-      if (command === null) throw new Error(`path data must start with a command: "${d}"`);
-      args.push(token);
+      const current = segments[segments.length - 1];
+      if (!current) throw new Error(`path data must start with a command: "${d}"`);
+      current.args.push(token);
       continue;
     }
     if (!MARKER_PATH_COMMANDS.has(token)) {
       throw new Error(`unsupported path command "${token}" in ArchiMate marker "${d}"`);
     }
-    flush();
-    command = token;
-    args = [];
+    segments.push({ command: token, args: [] });
   }
-  flush();
-  return xs;
+  return segments.flatMap(({ command, args }) => {
+    if (command === "Z") {
+      if (args.length) throw new Error(`Z takes no coordinates in "${d}"`);
+      return [];
+    }
+    if (args.length === 0) throw new Error(`${command} without coordinates in "${d}"`);
+    return pairXs(args, d);
+  });
 }
 
-/** The x coordinates a primitive reaches, read from its geometry: its box for
- *  the shapes with one, the x of every point of a path or point list. */
+/** The x coordinates a primitive reaches, for {@link markerOverhang}, which
+ *  wants only the largest: the right edge of the shapes with a box (a radius
+ *  or width is never negative in SVG), the x of every point of a line, path or
+ *  point list. */
 function primitiveXs(prim: ArchimateShapePrimitive): number[] {
   const n = (k: keyof ArchimateShapePrimitive["attrs"]) => Number(prim.attrs[k] ?? 0);
   switch (prim.tag) {
     case "ellipse":
-      return [n("cx") - n("rx"), n("cx") + n("rx")];
+      return [n("cx") + n("rx")];
     case "circle":
-      return [n("cx") - n("r"), n("cx") + n("r")];
+      return [n("cx") + n("r")];
     case "rect":
-      return [n("x"), n("x") + n("width")];
+      return [n("x") + n("width")];
     case "line":
       return [n("x1"), n("x2")];
     case "path":

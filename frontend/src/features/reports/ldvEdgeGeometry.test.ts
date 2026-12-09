@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { Position } from "@xyflow/react";
 import type { XY } from "./ldvEdgeRouting";
 import {
@@ -244,6 +244,15 @@ describe("markerAngle", () => {
       expect(markerAngle(end, null, Position.Left)).toBe(0);
       expect(markerAngle(end, null, Position.Right)).toBe(180);
     }
+  });
+
+  it("knows each side's direction in a freshly loaded module", async () => {
+    // Loaded inside the test, so the module's own side table is the one
+    // evaluated here, not a copy imported before the test ran.
+    vi.resetModules();
+    const fresh = await import("./ldvEdgeGeometry");
+    const sides = [Position.Top, Position.Bottom, Position.Left, Position.Right];
+    expect(sides.map((side) => fresh.markerAngle("end", null, side))).toEqual([90, -90, 0, 180]);
   });
 
   it("reads the target end from the polyline's last segment", () => {

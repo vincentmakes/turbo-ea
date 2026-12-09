@@ -86,6 +86,7 @@ function MarkerAt({
         const hollow = fill === "none" && encloses(prim);
         const el = archimatePrimitive(
           prim,
+          // Stryker disable next-line StringLiteral: a React key, which reaches neither the DOM nor any output
           `p${i}`,
           {
             fill: hollow ? backdrop : fill,
@@ -100,6 +101,7 @@ function MarkerAt({
         return opacity === undefined ? (
           el
         ) : (
+          // Stryker disable next-line StringLiteral: a React key, which reaches neither the DOM nor any output
           <g key={`p${i}`} strokeOpacity={opacity} fillOpacity={hollow ? 1 : opacity}>
             {el}
           </g>

@@ -16,6 +16,15 @@ const NOTATIONS: readonly { value: DiagramNotation; labelKey: string }[] = [
   { value: "archimate", labelKey: "dependency.createDiagramArchimate" },
 ];
 
+// Stryker disable all: static spacing and type styles, presentation only; jsdom has no layout
+const SX = {
+  root: { py: 0.5 },
+  label: { mb: 0.75 },
+  button: { py: 0.5, textTransform: "none" },
+  hint: { display: "block", lineHeight: 1.35, mt: 0.5 },
+} as const;
+// Stryker restore all
+
 /**
  * Picks the notation the Layered Dependency View is drawn in: the house
  * notation, or ArchiMate for every card and relation whose type is mapped.
@@ -31,8 +40,8 @@ export default function LdvNotationSelect({ value, onChange }: Props) {
   const { t } = useTranslation(["reports"]);
 
   return (
-    <Box sx={{ py: 0.5 }}>
-      <Typography variant="body2" sx={{ mb: 0.75 }}>
+    <Box sx={SX.root}>
+      <Typography variant="body2" sx={SX.label}>
         {t("dependency.notation")}
       </Typography>
       <ToggleButtonGroup
@@ -48,16 +57,12 @@ export default function LdvNotationSelect({ value, onChange }: Props) {
         aria-label={t("dependency.notation")}
       >
         {NOTATIONS.map((n) => (
-          <ToggleButton key={n.value} value={n.value} sx={{ py: 0.5, textTransform: "none" }}>
+          <ToggleButton key={n.value} value={n.value} sx={SX.button}>
             {t(n.labelKey)}
           </ToggleButton>
         ))}
       </ToggleButtonGroup>
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ display: "block", lineHeight: 1.35, mt: 0.5 }}
-      >
+      <Typography variant="caption" color="text.secondary" sx={SX.hint}>
         {t("dependency.notationHint")}
       </Typography>
     </Box>

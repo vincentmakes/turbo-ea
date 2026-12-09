@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Edge } from "@xyflow/react";
 import { ARCHIMATE_RELATIONSHIPS } from "@/lib/archimate";
 import type { ArchimateRelationTypeInput } from "@/features/diagrams/notation";
@@ -174,6 +174,32 @@ describe("decorateArchimateEdges", () => {
       expect(e).toBe(inputs[i]);
       expect(e).toStrictEqual(copies[i]);
     });
+  });
+
+  it("never draws a hierarchy line as ArchiMate, even when a relation type shares its key", () => {
+    const types = [
+      ...RELATION_TYPES,
+      { key: HIERARCHY_EDGE_TYPE, archimate_relationship: "composition", archimate_inverse: false },
+    ];
+    const hier = edge("hier", { relType: HIERARCHY_EDGE_TYPE, relLabel: "" });
+    const [out] = decorateArchimateEdges([hier], types, { notation: "archimate" });
+    expect(out).toBe(hier);
+  });
+
+  it("drops exactly the built-in arrowheads, from a freshly loaded module", async () => {
+    // Loaded inside the test, so the module's own list of marker keys is the one
+    // evaluated here, not a copy imported before the test ran.
+    vi.resetModules();
+    const fresh = await import("./ldvArchimateEdges");
+    const input = {
+      ...edge("e1", { relType: "relServes" }, { markerEnd: ARROW, markerStart: ARROW } as never),
+      style: { strokeWidth: 2 },
+    } as Edge;
+    const [out] = fresh.decorateArchimateEdges([input], RELATION_TYPES, { notation: "archimate" });
+    expect(Object.keys(out).sort()).toEqual(
+      ["data", "id", "source", "sourceHandle", "style", "target", "targetHandle", "type"].sort(),
+    );
+    expect(out.style).toBe(input.style);
   });
 
   it("leaves the edges untouched in the standard notation", () => {

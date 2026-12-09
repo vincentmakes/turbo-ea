@@ -89,7 +89,7 @@ export function cardArchimateElement(
   typeKey: string | null | undefined,
   subtype?: string | null,
 ): ArchimateElementId | undefined {
-  if (!typeKey) return undefined;
+  // No type key finds no type: every key is a string, never null or undefined.
   return (
     elementFor(
       cardTypes.find((x) => x.key === typeKey),

@@ -45,19 +45,20 @@ function pythonSet(source: string, name: string): string[] {
 }
 
 describeSourceScan("vocabulary parity with backend/app/services/archimate.py", () => {
-  const py = fs.readFileSync(
-    path.resolve(__dirname, "../../../backend/app/services/archimate.py"),
-    "utf8",
-  );
+  // Read inside each test, never in the describe body: Vitest runs a skipped
+  // suite's body to collect it, and in Stryker's sandbox (no backend/ beside it)
+  // a read here threw at collection and dropped this whole file from the run.
+  const readPy = () =>
+    fs.readFileSync(path.resolve(__dirname, "../../../backend/app/services/archimate.py"), "utf8");
 
   it("has exactly the backend's element ids", () => {
-    const backend = pythonSet(py, "ARCHIMATE_ELEMENTS");
+    const backend = pythonSet(readPy(), "ARCHIMATE_ELEMENTS");
     expect(backend.length).toBeGreaterThan(50);
     expect([...ARCHIMATE_ELEMENT_IDS].sort()).toEqual(backend);
   });
 
   it("has exactly the backend's relationship ids", () => {
-    const backend = pythonSet(py, "ARCHIMATE_RELATIONSHIPS");
+    const backend = pythonSet(readPy(), "ARCHIMATE_RELATIONSHIPS");
     expect(backend.length).toBeGreaterThan(5);
     expect([...ARCHIMATE_RELATIONSHIP_IDS].sort()).toEqual(backend);
   });

@@ -667,7 +667,8 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           id={spec.id}
           style={
             look.handleColor === null
-              ? handleStyle(spec.id, NO_HANDLE_DOTS, "transparent", handleOffset(spec))
+              ? // Stryker disable next-line StringLiteral: with NO_HANDLE_DOTS no handle is used, and handleStyle paints only a used handle with the colour
+                handleStyle(spec.id, NO_HANDLE_DOTS, "transparent", handleOffset(spec))
               : handleStyle(spec.id, usedSet, look.handleColor, handleOffset(spec))
           }
         />
@@ -894,7 +895,8 @@ export const LdvEdgeComponent = memo(
     const drawnPath = extendPathToOutline(
       path,
       sourceOnStencil
-        ? outlinePoint({ x: sourceX, y: sourceY }, "start", polyline, sourcePosition)
+        ? // Stryker disable next-line StringLiteral: markerAngle tells the two ends apart by end === "end", so any other string reads as the start
+          outlinePoint({ x: sourceX, y: sourceY }, "start", polyline, sourcePosition)
         : null,
       targetOnStencil
         ? outlinePoint({ x: targetX, y: targetY }, "end", polyline, targetPosition)
@@ -1001,6 +1003,7 @@ export const LdvEdgeComponent = memo(
           <LdvArchimateMarkers
             atStart={archimate.atStart}
             atEnd={archimate.atEnd}
+            // Stryker disable next-line StringLiteral: markerAngle tells the two ends apart by end === "end", so any other string reads as the start
             start={markerPlacement({ x: sourceX, y: sourceY }, "start", polyline, sourcePosition)}
             end={markerPlacement({ x: targetX, y: targetY }, "end", polyline, targetPosition)}
             color={color}
@@ -1740,6 +1743,7 @@ function LayeredDependencyInner({
         // A card drawn as its ArchiMate element carries no logo, as on an
         // ArchiMate diagram: the element's glyph says what it is.
         logoUrl:
+          // Stryker disable next-line OptionalChaining: every card node is built from this same node list, so g is always found; the optional read is only TypeScript's Map lookup type
           !archimateElement && settings.showCardLogos && g?.logo_updated_at
             ? cardLogoUrl(n.id, g.logo_updated_at)
             : null,
@@ -1771,16 +1775,11 @@ function LayeredDependencyInner({
   // long-press callbacks and display data. Layer (group) boxes and aggregate
   // boxes are draggable so a whole layer or group can be moved; cards stay
   // clamped to their box via extent and ride along with it.
-  // The `cardDisplayData` the live nodes were last built or patched with (see
-  // the patch effect below).
-  const displayAppliedRef = useRef<typeof cardDisplayData | null>(null);
   const buildDisplayNodes = useCallback((): Node[] => {
-    displayAppliedRef.current = cardDisplayData;
     return builtNodes.map((n) => {
-      if (n.type !== "ldvNode") {
-        if (n.type === "ldvGroup" || n.type === "ldvCluster") return { ...n, draggable: true };
-        return n;
-      }
+      // Every node that is not a card is a layer lane (`ldvGroup`) or an
+      // aggregate box (`ldvCluster`): both are moved as a whole.
+      if (n.type !== "ldvNode") return { ...n, draggable: true };
       return {
         ...n,
         draggable: true,
@@ -1822,14 +1821,14 @@ function LayeredDependencyInner({
 
   // Patch display data onto the live nodes when display settings change, keeping
   // each node's current (possibly dragged) position and React Flow measurement.
-  // Skipped only when the nodes already carry THIS `cardDisplayData` — a rebuild
-  // in the same commit baked it in. A one-shot "skip the next patch" flag, set
-  // on every rebuild, outlived a rebuild that changed the layout alone (Show
-  // relationship values, Aggregate relations) and swallowed the next display
-  // change: a Notation switch then redrew the lines but not the cards.
+  // Never skipped: when a rebuild in the same commit already baked this
+  // `cardDisplayData` in, patching again changes nothing (it writes none of the
+  // keys it reads), and React applies both updates in one render. A one-shot
+  // "skip the next patch" flag, set on every rebuild, outlived a rebuild that
+  // changed the layout alone (Show relationship values, Aggregate relations)
+  // and swallowed the next display change: a Notation switch then redrew the
+  // lines but not the cards.
   useEffect(() => {
-    if (displayAppliedRef.current === cardDisplayData) return;
-    displayAppliedRef.current = cardDisplayData;
     setNodes((prev) =>
       prev.map((n) =>
         n.type === "ldvNode" ? { ...n, data: { ...n.data, ...cardDisplayData(n) } } : n,

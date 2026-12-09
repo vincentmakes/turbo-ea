@@ -248,6 +248,52 @@ beforeEach(() => {
 });
 
 /* ------------------------------------------------------------------ */
+/*  The nodes the view builds                                          */
+/* ------------------------------------------------------------------ */
+
+describe("LayeredDependencyView nodes", () => {
+  type Live = { nodes: Node[] };
+  const liveNodes = () => (rf as unknown as { __live: Live }).__live.nodes;
+  const ofType = (type: string) => liveNodes().filter((n) => n.type === type);
+
+  it("lets the reader drag every card and every layer lane, and gives only cards the card callbacks", () => {
+    renderView();
+    const cards = ofType("ldvNode");
+    const lanes = ofType("ldvGroup");
+    expect(cards.map((n) => n.id).sort()).toEqual(["app-1", "bc-1", "itc-1"]);
+    expect(lanes.length).toBeGreaterThan(0);
+    expect(liveNodes()).toHaveLength(cards.length + lanes.length);
+    for (const n of [...cards, ...lanes]) expect([n.id, n.draggable]).toEqual([n.id, true]);
+    for (const n of cards) expect(typeof n.data.onClick).toBe("function");
+    for (const n of lanes) {
+      expect(n.data).not.toHaveProperty("onClick");
+      expect(n.data).not.toHaveProperty("nodeId");
+    }
+  });
+
+  it("lets the reader drag an aggregate box as a whole", () => {
+    setLdvSettings({ aggregateBy: "type" });
+    renderView();
+    const boxes = ofType("ldvCluster");
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const n of boxes) {
+      expect([n.id, n.draggable]).toEqual([n.id, true]);
+      expect(n.data).not.toHaveProperty("onClick");
+    }
+  });
+
+  it("offers a long press on a card only when the consumer handles a shift-click", () => {
+    renderView();
+    for (const n of ofType("ldvNode")) expect(typeof n.data.onLongPress).toBe("function");
+  });
+
+  it("offers no long press when the consumer has no shift-click handler", () => {
+    renderView({ onNodeShiftClick: undefined });
+    for (const n of ofType("ldvNode")) expect(n.data).not.toHaveProperty("onLongPress");
+  });
+});
+
+/* ------------------------------------------------------------------ */
 /*  a) Click dispatch by interaction mode                              */
 /* ------------------------------------------------------------------ */
 
@@ -976,6 +1022,16 @@ describe("LayeredDependencyView ArchiMate notation", () => {
     setLdvSettings({ notation: "archimate" });
     renderView({ types: MAPPED_TYPES });
     expect(updateNodeInternals).not.toHaveBeenCalled();
+  });
+
+  it("explains the line style for the notation in force", () => {
+    renderView({ types: MAPPED_TYPES });
+    fireEvent.click(screen.getByRole("button", { name: T.viewOptions }));
+    expect(screen.getByText(/^How connection lines are drawn when idle\./)).toBeInTheDocument();
+    expect(screen.queryByText(/^In ArchiMate notation this style applies only/)).toBeNull();
+    fireEvent.click(notationButton(T.archimateNotation));
+    expect(screen.getByText(/^In ArchiMate notation this style applies only/)).toBeInTheDocument();
+    expect(screen.queryByText(/^How connection lines are drawn when idle\./)).toBeNull();
   });
 
   it("opens in ArchiMate when the reader left it there", () => {

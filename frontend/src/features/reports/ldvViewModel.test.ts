@@ -3,7 +3,7 @@
  * expectation is a literal: comparing against the module's own constants
  * would move with a mutated constant and prove nothing.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   ARCHIMATE_SOLID_DASH,
@@ -819,6 +819,23 @@ describe("ldvCardLook", () => {
     hasLogo: false,
     hasDot: true,
   };
+
+  it("hangs the text under the logo band and dashes a stencil by state, in a freshly loaded module", async () => {
+    // Loaded inside the test, so the module's own text offset and dashes are the
+    // ones evaluated here, not copies imported before the test ran.
+    vi.resetModules();
+    const fresh = await import("./ldvViewModel");
+    expect(fresh.ldvCardLook({ ...base, hasLogo: true }).textTop).toBe(23);
+    expect(fresh.ldvCardLook({ ...base, hasLogo: false }).textTop).toBe(0);
+    const stencil = { ...base, archimateElement: "application-component" as const };
+    expect(fresh.ldvCardLook(stencil).textTop).toBe(23);
+    const dash = (changeColor: string | null, present: boolean, proposed: boolean) =>
+      fresh.ldvCardLook({ ...stencil, changeColor, present, proposed }).stencil?.outline.dash;
+    expect(dash("#7c4dff", true, false)).toBe("none");
+    expect(dash("#7c4dff", false, false)).toBe("8 4");
+    expect(dash(null, true, true)).toBe("8 4");
+    expect(dash(null, true, false)).toBeNull();
+  });
 
   it("draws a plain house card exactly as before", () => {
     expect(ldvCardLook(base)).toEqual({

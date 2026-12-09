@@ -56,10 +56,12 @@ function ArchimateNodeShape({ element, outline }: Props) {
     >
       {primitive(
         o,
+        // Stryker disable next-line StringLiteral: a React key, which reaches neither the DOM nor any output
         "outline",
         {
           fill: archimateOutlineFill(o.fill, element),
-          stroke: o.stroke === "none" ? "none" : outline.stroke,
+          // Every outline is inked (archimateNodeShapes.test.ts), so its stroke is the card's state.
+          stroke: outline.stroke,
           strokeWidth: outline.strokeWidth,
           dash: outlineDash,
         },
@@ -68,6 +70,7 @@ function ArchimateNodeShape({ element, outline }: Props) {
       {shape.glyph.map((g, i) =>
         primitive(
           g,
+          // Stryker disable next-line StringLiteral: a React key, which reaches neither the DOM nor any output
           `glyph-${i}`,
           {
             fill: archimatePaint(g.fill, element),

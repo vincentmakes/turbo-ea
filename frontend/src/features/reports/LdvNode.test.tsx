@@ -15,6 +15,7 @@ import {
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { CacheProvider } from "@emotion/react";
 import { rtlCache } from "@/theme/emotionCache";
+import { readableTypeColor } from "@/lib/color";
 
 /**
  * The card's chrome, rendered for real.
@@ -775,6 +776,31 @@ describe("LdvNode in ArchiMate notation", () => {
   it("keeps the dot's light ring on the dark theme, where a house card's turns dark", () => {
     renderDark({ archimateElement: "application-component", lifecyclePhase: "active" });
     expect(getComputedStyle(dot() as HTMLElement).borderColor).toBe("rgba(255, 255, 255, 0.85)");
+  });
+
+  it("rings a house card's dot dark on the dark theme", () => {
+    renderDark({ lifecyclePhase: "active" });
+    expect(getComputedStyle(dot() as HTMLElement).borderColor).toBe("rgba(0, 0, 0, 0.4)");
+  });
+
+  it("prints a detail line's label in bold, in the card's ink on a stencil and its accent on a house card", () => {
+    // jsdom reports a colour as the browser would: rgb(), whatever it was written as.
+    const rgb = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      return `rgb(${r}, ${g}, ${b})`;
+    };
+    const { unmount } = renderNode({
+      archimateElement: "application-component",
+      extraLines: [{ label: "Alias", value: "CRM-v2" }],
+    });
+    const onStencil = getComputedStyle(screen.getByText("Alias:"));
+    expect(onStencil.fontWeight).toBe("600");
+    expect(onStencil.color).toBe(rgb(SCREEN_INK.onLightFill));
+    unmount();
+    renderNode({ extraLines: [{ label: "Alias", value: "CRM-v2" }] });
+    const onHouse = getComputedStyle(screen.getByText("Alias:"));
+    expect(onHouse.fontWeight).toBe("600");
+    expect(onHouse.color).toBe(rgb(readableTypeColor("#0f7eb5", false)));
   });
 
   it("hangs the text below the glyph's band", () => {

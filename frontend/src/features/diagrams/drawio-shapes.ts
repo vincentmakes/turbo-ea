@@ -219,7 +219,9 @@ function archimateLineParts(
   opts: RelationEdgeStyleOptions,
 ): { arrow: string; dash: string } {
   const { relationship } = archimate;
-  const forward = splitLineStyle(relationshipLineStyle(relationship, false) ?? "");
+  // Never null: `relationshipLineStyle` answers null only for an unknown id,
+  // and `relationship` is a known one by its type.
+  const forward = splitLineStyle(relationshipLineStyle(relationship, false)!);
   const ends = archimateTargetEnds(relationship, {
     inverse: archimate.inverse,
     incoming: opts.incoming,
@@ -227,7 +229,7 @@ function archimateLineParts(
   });
   let markers: string[];
   if (ends === "both") {
-    const backward = splitLineStyle(relationshipLineStyle(relationship, true) ?? "");
+    const backward = splitLineStyle(relationshipLineStyle(relationship, true)!);
     markers = [
       ...backward.markers.filter((p) => p.startsWith("start")),
       ...forward.markers.filter((p) => p.startsWith("end")),
@@ -236,7 +238,7 @@ function archimateLineParts(
     markers =
       ends === "end"
         ? forward.markers
-        : splitLineStyle(relationshipLineStyle(relationship, true) ?? "").markers;
+        : splitLineStyle(relationshipLineStyle(relationship, true)!).markers;
   }
   const dash = forward.dash.map((p) => `${p};`).join("") + (opts.pending ? "opacity=50;" : "");
   return { arrow: markers.join(";"), dash };

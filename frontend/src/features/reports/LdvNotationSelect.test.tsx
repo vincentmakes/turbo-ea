@@ -53,6 +53,28 @@ describe("LdvNotationSelect", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("offers the two notations, in order, each reporting its own value, from a freshly loaded module", async () => {
+    // Loaded inside the test, so the module's own list of notations is the one
+    // evaluated here, not a copy imported before the test ran.
+    vi.resetModules();
+    const { default: Fresh } = await import("./LdvNotationSelect");
+    const onChange = vi.fn();
+    const { unmount } = render(<Fresh value="standard" onChange={onChange} />);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Standard notation",
+      "ArchiMate notation",
+    ]);
+    expect(screen.getByRole("button", { name: "Standard notation" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "ArchiMate notation" }));
+    expect(onChange).toHaveBeenLastCalledWith("archimate");
+    unmount();
+    render(<Fresh value="archimate" onChange={onChange} />);
+    expect(screen.getByRole("button", { name: "ArchiMate notation" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Standard notation" }));
+    expect(onChange).toHaveBeenLastCalledWith("standard");
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
   it("explains that only mapped types change", () => {
     render(<LdvNotationSelect value="standard" onChange={vi.fn()} />);
     expect(
