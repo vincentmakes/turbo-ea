@@ -205,6 +205,40 @@ describe("CardDetail — approval readiness in the menu", () => {
     expect(screen.queryByText("Approval needs")).not.toBeInTheDocument();
   });
 
+  it("never asks on an approved card: it stays approved, with no reasons listed", async () => {
+    mockApi.on("get", "/cards/c1", { ...CARD, approval_status: "APPROVED" });
+    mockApi.on("get", "/cards/c1/approval-readiness", {
+      can_approve: false,
+      code: "approval_blocked_policy",
+      blockers: ALL,
+    });
+    const { user } = renderPage();
+    await user.click(await screen.findByText("Approved"));
+    const menu = await screen.findByRole("menu");
+    expect(await within(menu).findByText("Reset to Draft")).toBeInTheDocument();
+    // Approve is disabled only because the card is already approved.
+    expect(approveItem()).toHaveAttribute("aria-disabled", "true");
+    expect(within(menu).queryByText("Approval needs")).not.toBeInTheDocument();
+    expect(within(menu).queryByText(SCORE)).not.toBeInTheDocument();
+    expect(readinessCalls()).toHaveLength(0);
+  });
+
+  it("asks on a broken card and lists what blocks re-approval", async () => {
+    mockApi.on("get", "/cards/c1", { ...CARD, approval_status: "BROKEN" });
+    mockApi.on("get", "/cards/c1/approval-readiness", {
+      can_approve: false,
+      code: "approval_blocked_policy",
+      blockers: { ...NONE, data_quality: { score: 33, minimum: 70 } },
+    });
+    const { user } = renderPage();
+    await user.click(await screen.findByText("Broken"));
+    const menu = await screen.findByRole("menu");
+    expect(await within(menu).findByText(SCORE)).toBeInTheDocument();
+    expect(within(menu).getByText("Approval needs")).toBeInTheDocument();
+    expect(approveItem()).toHaveAttribute("aria-disabled", "true");
+    expect(readinessCalls()).toHaveLength(1);
+  });
+
   it("does not ask when the user may not change the approval status", async () => {
     mockApi.on("get", "/cards/c1/my-permissions", {
       effective: { ...PERMS, can_approval_status: false },

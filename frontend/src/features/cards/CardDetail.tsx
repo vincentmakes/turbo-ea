@@ -220,12 +220,17 @@ export default function CardDetail() {
   const [approvalBlock, setApprovalBlock] = useState<ApprovalBlockers | null>(null);
   // What blocks approval before the click (#1494): asked afresh every time
   // the approval menu opens, and tied to the card it was asked on, because
-  // this page stays mounted when the route moves to another card.
+  // this page stays mounted when the route moves to another card. Never on an
+  // approved card: it stays approved, and the requirements apply only at the
+  // moment of approving, so listing what it lacks would read as a doubt.
   const [readinessAsk, setReadinessAsk] = useState<{ cardId: string; nonce: number } | null>(
     null,
   );
   const readinessArmed =
-    !!card && readinessAsk?.cardId === card.id && perms.can_approval_status;
+    !!card &&
+    card.approval_status !== "APPROVED" &&
+    readinessAsk?.cardId === card.id &&
+    perms.can_approval_status;
   const readinessQuery = useApiQuery<ApprovalReadiness>(
     readinessArmed ? `/cards/${card.id}/approval-readiness` : null,
     { refetchKey: readinessAsk?.nonce, keepPreviousData: false },
