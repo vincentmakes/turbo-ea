@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.card import Card
 from app.models.card_type import CardType
+from app.models.stakeholder import Stakeholder
 from app.models.tag import Tag, TagGroup
 from app.services import approval_gate
 from app.services.permission_service import PermissionService
@@ -26,6 +27,7 @@ from tests.conftest import (
     create_card_type,
     create_relation_type,
     create_role,
+    create_stakeholder_role_def,
     create_user,
 )
 
@@ -270,6 +272,52 @@ class TestMinimumScore:
 
 
 # ── Combined, mixed, ungated actions ───────────────────────────────────
+
+
+class TestScoreFromLoadedFacts:
+    """The live score reads what the card holds beyond its own row: here a
+    stakeholder in a counting role, the fifth slot. The card reaches the
+    minimum only through that slot, so the gate must load the card's facts
+    and score with them."""
+
+    @pytest.fixture
+    async def scored_with_stakeholders(self, db, env):
+        env["type"].section_config = {"__dataQuality": {**DQ["__dataQuality"], "stakeholders": 1}}
+        await create_stakeholder_role_def(db, card_type_key="Application", key="responsible")
+        await _policy(db, env, minimum=80)
+        # owner + cost + description = 3 of 5 slots = 60%; a stakeholder makes 80%.
+        return await _card(db, env, attributes={"owner": "Ops", "cost": 5}, description="d")
+
+    async def test_a_counting_stakeholder_lifts_the_card_over_the_minimum(
+        self, db, env, scored_with_stakeholders
+    ):
+        card = scored_with_stakeholders
+        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="responsible"))
+        await db.flush()
+        blockers = await approval_gate.approval_blockers(db, card)
+        assert blockers.blocked is False
+        assert blockers.as_dict() == EMPTY_BLOCKERS
+
+    async def test_without_the_stakeholder_the_same_card_falls_short(
+        self, db, env, scored_with_stakeholders
+    ):
+        blockers = await approval_gate.approval_blockers(db, scored_with_stakeholders)
+        assert blockers.code == "approval_blocked_policy"
+        assert blockers.as_dict() == {
+            **EMPTY_BLOCKERS,
+            "data_quality": {"score": 60, "minimum": 80},
+        }
+
+    async def test_the_approve_action_counts_the_stakeholder(
+        self, client, db, env, scored_with_stakeholders
+    ):
+        card = scored_with_stakeholders
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"]["data_quality"] == {"score": 60, "minimum": 80}
+        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="responsible"))
+        await db.flush()
+        assert (await _approve(client, card.id, env["admin"])).status_code == 200
 
 
 class TestCombined:

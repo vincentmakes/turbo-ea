@@ -537,3 +537,26 @@ def test_the_permission_is_checked_before_the_gate():
 def test_module_exposes_the_policy_keys():
     assert gate.REQUIRES_FIELDS_KEY == "approval_requires_fields"
     assert gate.MIN_SCORE_KEY == "approval_min_data_quality"
+
+
+@pytest.mark.parametrize(
+    "fields_schema",
+    [None, 7, "General", {"section": "General", "fields": [{"key": "owner", "label": "Owner"}]}],
+    ids=["none", "int", "string", "single-section-dict"],
+)
+def test_a_schema_that_is_not_a_list_labels_the_empty_field_by_its_key(fields_schema):
+    """Only a list of sections is read; anything else (a type stored with a
+    damaged ``fields_schema``) still blocks, the key standing in as label."""
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, blocked=["owner"]),
+        fields_schema,
+    )
+    assert b.blocked is True
+    assert b.missing_required_fields == [{"key": "owner", "label": "owner", "section": None}]
+
+
+def test_approved_without_a_verdict_names_what_is_missing():
+    with pytest.raises(ValueError, match=r"^APPROVED needs the card's approval blockers$"):
+        resolve_created_status("APPROVED", True, None)
