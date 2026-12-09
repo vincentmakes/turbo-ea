@@ -99,6 +99,24 @@ IDs are **globally unique, read-only, and never reused or changed** once assigne
 
 **Saving the type never assigns IDs to existing cards** — that bulk action is deliberately separate. New cards get their ID automatically on creation; to fill the existing backlog, use the dedicated **Generate IDs** button in the ID section (it shows how many cards still need one, runs on demand with a progress bar, and confirms when done). It is fill-only and idempotent — it only assigns IDs to cards that don't have one yet, never rewriting an existing ID.
 
+#### Approval requirements
+
+A card can always be approved only once its **mandatory relations** and **mandatory tag groups** are in place. Two further rules can be switched on per card type, in the **Approval requirements** block of the card-type editor's **Main** tab, just below the Card ID settings. Both are **off by default**, and they are saved with the editor's **Save** button like the rest of the type.
+
+- **Required fields must be filled** — a card cannot be approved while any of its required fields is empty. Required means the field's **Required** setting (see [Fields](#fields)); fields hidden for the card's subtype, yes/no fields and read-only fields never count. An empty required field already pins the card's data quality score to **0**, so it also fails any minimum score below.
+- **Minimum data quality score** — a card cannot be approved while its score is below the percentage you set (1–100). The comparison uses the score as users see it on the card, rounded to a whole percentage: with a minimum of 70, a card showing 70% passes and one showing 69% does not.
+
+The rules apply **only at the moment a card is approved**:
+
+- Cards that are already approved stay approved. Switching a rule on, raising the minimum, or a score that later drops does not revoke any approval. Editing an approved card still changes it to **Broken**, as before, and it then has to meet the rules to be approved again.
+- **Reject** and **Reset to draft** are never blocked.
+- The same check applies everywhere a card can be approved: the **Approve** action on the card, approving several cards with [Mass Edit](../guide/inventory.md#mass-edit), creating cards in bulk through the API, and the [MCP server](mcp.md). When something is missing, users see the **Approve** action disabled with a list of what is missing, each entry taking them to where it is filled (see [Approval Workflow](../guide/card-details.md#approval-workflow)).
+
+**Choosing between the two rules.** Use **required fields** for the few things that must be known before anyone signs off — an owner, a business criticality, a hosting type. Use a **minimum score** when what matters is that the card is complete overall, without insisting on any single field. They can be combined. A minimum only makes sense if every card of the type can reach it: a slot that does not apply to some cards should not count against them. Give it an importance of *Ignore* (see [Data quality scoring](#data-quality-scoring)), hide the field for the subtypes it does not fit, or mark a mandatory relation as not required for a subtype (see [Subtypes](#subtypes-sub-templates)).
+
+!!! warning "Do not make a field required if nobody can fill it by hand"
+    A field that is not read-only but is set only by an installed extension or by the PPM module cannot be filled in from the card. If such a field is marked **Required** while **Required fields must be filled** is on, cards whose field is still empty cannot be approved until the extension or PPM fills it. Leave such fields optional.
+
 #### Data quality scoring
 
 A card's **data quality** score is a weighted measure of how complete it is. Every contributing factor — each field plus five built-in factors — is managed in one place: the **Data quality** tab of the card-type editor. (The editor is organised into tabs — Main, Relations, Stakeholder roles, and Data quality — with translations available from the icon in the header.)

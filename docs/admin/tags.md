@@ -55,6 +55,8 @@ A card cannot move to **Approved** while any applicable mandatory tag group is u
 
 Once you add the required tags, the card can be approved normally.
 
+The same error response lists everything else that blocks the approval: besides the missing relations and tag groups, `missing_required_fields` (required fields still empty) and `data_quality` (the card's score and the minimum, when it is below it) — both come from the card type's [approval requirements](metamodel.md#approval-requirements). When only those requirements block the approval, and no mandatory relation or tag group is missing, the error code is `approval_blocked_policy` instead.
+
 ### Data-quality contribution
 
 Applicable mandatory tag groups also feed into the card's data-quality score. Each satisfied group raises the score alongside the other mandatory items (required fields, mandatory relation sides) that make up the completeness calculation.

@@ -56,12 +56,16 @@ class TestTransitionCardLifecycleDryRun:
     async def test_dry_run_default_writes_nothing_inside_a_dry_run_batch(self, fake_token):
         post, calls = _backend()
         patch_ = AsyncMock()
+        # The approve preview reads the approval gate; a passing gate.
+        get_ = AsyncMock(return_value={"can_approve": True, "code": None, "blockers": {}})
         with (
             patch.object(server.TurboEAClient, "post", post),
             patch.object(server.TurboEAClient, "patch", patch_),
+            patch.object(server.TurboEAClient, "get", get_),
         ):
             out = await server.transition_card_lifecycle(card_id="c1", target="approve")
         patch_.assert_not_called()
+        get_.assert_awaited_once_with("/cards/c1/approval-readiness")
         assert calls == [
             _open("transition_card_lifecycle", True),
             _close({"card_id": "c1", "target": "approve", "status": "previewed"}),
@@ -73,6 +77,7 @@ class TestTransitionCardLifecycleDryRun:
                 "target": "approve",
                 "family": "approval",
                 "effective_date": None,
+                "gate_checked": True,
             },
             "batch_id": "B-1",
         }

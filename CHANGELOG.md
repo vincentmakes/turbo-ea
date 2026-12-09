@@ -5,6 +5,17 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.240.0] - 2026-12-09
+
+### Added
+- Approval requirements per card type: administrators can require every required field to be filled and a minimum data quality score before a card can be approved; both are off by default ([#1494](https://github.com/vincentmakes/turbo-ea/discussions/1494)).
+- The Approve action is disabled while a card is not ready for approval, and its menu lists what is missing, each entry leading to where it is filled ([#1494](https://github.com/vincentmakes/turbo-ea/discussions/1494)).
+- The data quality breakdown shows how many points a card still needs to reach its card type's minimum for approval ([#1494](https://github.com/vincentmakes/turbo-ea/discussions/1494)).
+- The AI assistant (MCP) previews an approval the card is not ready for and reports what blocks it instead of failing ([#1494](https://github.com/vincentmakes/turbo-ea/discussions/1494)).
+
+### Security
+- Creating cards in bulk through the API with an approval status now needs the approval permission and passes the same checks as the Approve action; otherwise the card is created as a draft and the result says why ([#1494](https://github.com/vincentmakes/turbo-ea/discussions/1494)).
+
 ## [2.239.1] - 2026-12-09
 
 ### Fixed
