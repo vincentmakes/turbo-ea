@@ -28,7 +28,7 @@ replay-protected), `X-Ops-Signature` (base64 Ed25519 signature).
 | GET | `/api/v1/ops/info` | Version, user/card counts, database health |
 | POST | `/api/v1/ops/rescue-access` | Create a **time-boxed** operator admin account |
 | DELETE | `/api/v1/ops/rescue-access` | Revoke a rescue account immediately |
-| GET | `/api/v1/ops/export` | Stream the secret-stripped workspace export bundle |
+| GET | `/api/v1/ops/export` | Stream the workspace export bundle (no secrets, no connection settings) |
 
 ## Rescue access — transparency guarantees
 
@@ -49,6 +49,9 @@ invisibly:
 ## Workspace export
 
 `GET /api/v1/ops/export` returns the same bundle as **Admin → Settings →
-Migration → Workspace transfer → Export**: the full workspace with all secrets
-stripped. The control plane uses it for customer-requested data exports (GDPR data
-portability) and for safety backups before upgrades or deletions.
+Migration → Workspace transfer → Export**: the full workspace, without secrets
+and without the instance's sign-in (SSO), AI provider and e-mail settings (see
+[Workspace Transfer](workspace-transfer.md), *What's never included*). The control
+plane uses it for customer-requested data exports (GDPR data portability) and for
+safety backups before upgrades or deletions. Restoring such a backup into a new
+instance does not restore those settings: they are configured again by hand.

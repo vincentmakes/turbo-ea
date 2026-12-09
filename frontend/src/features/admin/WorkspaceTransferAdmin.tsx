@@ -215,7 +215,7 @@ export default function WorkspaceTransferAdmin() {
       <Typography variant="body2" color="text.secondary">
         {t(
           "workspaceTransfer.intro",
-          "Move an entire workspace — metamodel, configuration, settings, users, and inventory — between instances as a single bundle. Secrets (SMTP, SSO, and AI credentials) are never included and must be re-entered on the target.",
+          "Move an entire workspace — metamodel, configuration, settings, users, and inventory — between instances as a single bundle. Sign-in (SSO), AI provider and e-mail settings, and every password and key, are never part of a bundle: an import leaves them as they are on this instance.",
         )}
       </Typography>
 

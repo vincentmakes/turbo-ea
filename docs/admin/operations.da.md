@@ -227,7 +227,7 @@ For de fleste organisationer er **to miljøer** (staging + produktion) nok, ford
 
 To gode måder at få realistiske data ind i staging:
 
-- **[Workspace-overførsel](workspace-transfer.md)**: eksportér produktionsarbejdsområdet som et `.zip`-bundt og importér det i staging. Hemmeligheder (SMTP-, SSO-, AI-, ServiceNow-legitimationsoplysninger) fjernes by design og forlader aldrig instansen.
+- **[Workspace-overførsel](workspace-transfer.md)**: eksportér produktionsarbejdsområdet som et `.zip`-bundt og importér det i staging. Staging beholder sin egen login (SSO), sin egen AI-udbyder og sine egne e-mailindstillinger: de og alle adgangskoder og nøgler er aldrig en del af et bundt.
 - **Databasegendannelse**: gendan et produktions-`pg_dump` i staging-databasen (på en administreret tjeneste fungerer en klon eller punkt-i-tid-gendannelse af produktionsinstansen også fint). Krypterede hemmeligheder i databasen er afledt af `SECRET_KEY`, så staging skal enten bruge samme `SECRET_KEY`, eller også skal integrationslegitimationsoplysningerne indtastes igen dér.
 
 Hvad angår styring:

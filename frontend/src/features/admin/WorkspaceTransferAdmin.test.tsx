@@ -37,6 +37,17 @@ describe("WorkspaceTransferAdmin", () => {
     (URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => {};
   });
 
+  it("says that sign-in, AI and e-mail settings are not part of a bundle", () => {
+    // #1507: the text used to promise only that "secrets" stayed behind, while
+    // the SSO client and endpoints travelled. It names the settings now.
+    render(<WorkspaceTransferAdmin />);
+    expect(
+      screen.getByText(
+        /Sign-in \(SSO\), AI provider and e-mail settings, and every password and key, are never part of a bundle: an import leaves them as they are on this instance\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("downloads a bundle when Export is clicked", async () => {
     const blob = new Blob(["zip"], { type: "application/zip" });
     (api.getRaw as ReturnType<typeof vi.fn>).mockResolvedValue({

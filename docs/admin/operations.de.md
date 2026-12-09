@@ -227,7 +227,7 @@ Für die meisten Organisationen reichen **zwei Umgebungen** (Staging + Produktio
 
 Zwei gute Wege, realistische Daten nach Staging zu bringen:
 
-- **[Workspace Transfer](workspace-transfer.md)**: Exportieren Sie den Produktions-Workspace als `.zip`-Bundle und importieren Sie ihn in Staging. Geheimnisse (SMTP-, SSO-, KI-, ServiceNow-Zugangsdaten) werden konzeptbedingt entfernt und verlassen die Instanz nie.
+- **[Workspace Transfer](workspace-transfer.md)**: Exportieren Sie den Produktions-Workspace als `.zip`-Bundle und importieren Sie ihn in Staging. Staging behält seine eigene Anmeldung (SSO) sowie seine eigenen KI-Anbieter- und E-Mail-Einstellungen: Diese und alle Passwörter und Schlüssel sind nie Teil eines Bundles.
 - **Datenbank-Restore**: Stellen Sie einen Produktions-`pg_dump` in der Staging-Datenbank wieder her (bei einem verwalteten Dienst eignet sich auch ein Klon oder Point-in-Time-Restore der Produktionsinstanz). Verschlüsselte Geheimnisse in der Datenbank sind vom `SECRET_KEY` abgeleitet, daher braucht Staging entweder denselben `SECRET_KEY`, oder Sie geben die Integrations-Zugangsdaten dort neu ein.
 
 Zur Governance:

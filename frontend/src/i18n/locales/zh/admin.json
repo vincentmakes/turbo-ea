@@ -1979,7 +1979,7 @@
   "metamodel.dataQuality.composition": "评分构成",
   "metamodel.dataQuality.badgeTooltip": "数据质量：{{tier}}（{{value}}）",
   "settings.tabs.workspaceTransfer": "工作区迁移",
-  "workspaceTransfer.intro": "将整个工作区（元模型、配置、设置、用户和清单）作为单个捆绑包在实例之间迁移。机密信息（SMTP、SSO 和 AI 凭据）从不包含在内，必须在目标实例上重新输入。",
+  "workspaceTransfer.intro": "将整个工作区（元模型、配置、设置、用户和清单）作为单个捆绑包在实例之间迁移。登录（SSO）、AI 提供商和电子邮件设置，以及所有密码和密钥，从不属于捆绑包：导入时会保持它们在本实例上的现状。",
   "workspaceTransfer.export.title": "导出工作区",
   "workspaceTransfer.export.help": "将当前工作区下载为 .zip 捆绑包，可导入到其他实例。",
   "workspaceTransfer.export.includeArchived": "包含已归档卡片",

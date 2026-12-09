@@ -223,7 +223,8 @@ async def test_export_roundtrip_is_idempotent(db):
 
 
 async def test_export_excludes_secrets(db):
-    """Encrypted secrets must never appear anywhere in the exported bundle."""
+    """Encrypted secrets must never appear anywhere in the exported bundle, and
+    since #1507 neither do the settings they belong to."""
     row = AppSettings(
         id="default",
         general_settings={
@@ -231,11 +232,24 @@ async def test_export_excludes_secrets(db):
             "sso": {
                 "enabled": True,
                 "client_id": "pub",
+                "issuer_url": "https://idp.source.example",
                 "client_secret": encrypt_value("TOPSECRET"),
             },
-            "ai": {"enabled": True, "model": "gpt", "apiKey": encrypt_value("APIKEY123")},
+            "ai": {
+                "enabled": True,
+                "model": "gpt",
+                "providerUrl": "https://llm.source.example",
+                "apiKey": encrypt_value("APIKEY123"),
+                "enabledTypes": ["Application"],
+            },
+            "mcp": {"enabled": True},
+            "registrationEnabled": True,
         },
-        email_settings={"smtp_host": "mail", "smtp_password": encrypt_value("MAILPW")},
+        email_settings={
+            "smtp_host": "mail.source.example",
+            "app_base_url": "https://ea.source.example",
+            "smtp_password": encrypt_value("MAILPW"),
+        },
     )
     db.add(row)
     await db.flush()
@@ -254,17 +268,18 @@ async def test_export_excludes_secrets(db):
     assert "apiKey" not in haystack
     assert "smtp_password" not in haystack
     assert "enc:" not in haystack
+    # Nor does anything that says how the source signs in, reaches its AI
+    # provider or sends mail.
+    assert "source.example" not in haystack
 
-    # The non-secret settings still made it across.
+    # The Settings sheet holds the general settings that travel and the two
+    # branding MIME types: no row for the mail settings.
     settings_rows = {r["key"]: r["value"] for r in bundle.rows(schema.SHEET_SETTINGS)}
-    general = json.loads(settings_rows["general_settings"])
-    assert general["currency"] == "EUR"
-    assert general["sso"]["client_id"] == "pub"
-    assert "client_secret" not in general["sso"]
-    assert "apiKey" not in general["ai"]
-    email = json.loads(settings_rows["email_settings"])
-    assert email["smtp_host"] == "mail"
-    assert "smtp_password" not in email
+    assert set(settings_rows) == {"general_settings", "custom_logo_mime", "custom_favicon_mime"}
+    assert json.loads(settings_rows["general_settings"]) == {
+        "currency": "EUR",
+        "ai": {"enabledTypes": ["Application"]},
+    }
 
 
 async def test_the_relation_sweep_marker_is_instance_local(db):
@@ -305,44 +320,107 @@ async def test_the_relation_sweep_marker_is_instance_local(db):
     assert row.general_settings == {"currency": "CHF", MARKER_KEY: "2026-06-01"}
 
 
-async def test_the_sso_role_map_survives_export_and_import(db):
-    """The directory role map travels with the rest of ``sso.*`` (only the client
-    secret is stripped), so a cloned instance signs users in with the same roles."""
+async def test_the_sso_configuration_stays_on_its_instance(db):
+    """#1507: no part of ``sso.*`` travels, the directory role map included. It
+    names the source directory's groups, and an import skips the checks the
+    settings route runs on it, so a target keeps the one it was given there."""
     import json
 
     user = await create_user(db, email="rolemap@test.com", role="admin")
-    mapping = {
+    source = {
+        "enabled": True,
+        "provider": "okta",
+        "client_id": "source-client",
+        "domain": "source.okta.example",
         "role_claim": "groups",
-        "role_map": [
-            {"value": "EA-Admins", "role": "admin"},
-            {"value": "Readers", "role": "viewer"},
-        ],
+        "role_map": [{"value": "Everyone", "role": "admin"}],
         "extra_scopes": "groups offline_access",
     }
     db.add(
         AppSettings(
             id="default",
-            general_settings={
-                "sso": {"enabled": True, "provider": "okta", "client_id": "pub", **mapping}
-            },
-            email_settings={},
+            general_settings={"currency": "CHF", "sso": source},
+            email_settings={"smtp_host": "mail.source.example"},
         )
     )
     await db.flush()
 
     bundle = parse_bundle(await build_bundle(db))
     settings_rows = {r["key"]: r for r in bundle.rows(schema.SHEET_SETTINGS)}
-    exported = json.loads(settings_rows["general_settings"]["value"])["sso"]
-    assert {key: exported[key] for key in mapping} == mapping
+    assert json.loads(settings_rows["general_settings"]["value"]) == {"currency": "CHF"}
+    assert "email_settings" not in settings_rows
 
+    # The same database now plays the target, with a configuration of its own.
+    target = {
+        "enabled": False,
+        "provider": "microsoft",
+        "client_id": "target-client",
+        "client_secret": "enc:target",
+        "tenant_id": "target-tenant",
+        "role_claim": "roles",
+        "role_map": [{"value": "EA-Admins", "role": "admin"}],
+    }
     row = (await db.execute(select(AppSettings).where(AppSettings.id == "default"))).scalar_one()
-    row.general_settings = {"sso": {"enabled": True, "provider": "okta", "client_id": "pub"}}
+    row.general_settings = {"currency": "EUR", "sso": dict(target)}
+    row.email_settings = {"smtp_host": "mail.target.example"}
     await db.flush()
+
+    preview = await diff_bundle(db, bundle, user)
+    assert preview.total_failed == 0, preview.as_dict()
+    await db.refresh(row)
+    assert row.general_settings == {"currency": "EUR", "sso": target}  # a preview writes nothing
+
     result = await apply_bundle(db, bundle, user)
     assert result.total_failed == 0, result.as_dict()
     await db.refresh(row)
-    imported = row.general_settings["sso"]
-    assert {key: imported.get(key) for key in mapping} == mapping
+    assert row.general_settings == {"currency": "CHF", "sso": target}
+    assert row.email_settings == {"smtp_host": "mail.target.example"}
+
+
+async def test_previewing_an_older_bundle_leaves_the_running_mail_settings_alone(db, monkeypatch):
+    """A bundle from before #1507 carries an ``email_settings`` row. Applying
+    it pushed the source's mail server and public address onto the running
+    configuration, during the preview too, where no rollback took it back."""
+    import json
+
+    from app.config import settings as app_config
+
+    user = await create_user(db, email="mail-preview@test.com", role="admin")
+    monkeypatch.setattr(app_config, "SMTP_HOST", "mail.target.example")
+    monkeypatch.setattr(app_config, "_app_base_url", "https://ea.target.example")
+    target_email = {"smtp_host": "mail.target.example", "app_base_url": "https://ea.target.example"}
+    db.add(AppSettings(id="default", general_settings={}, email_settings=dict(target_email)))
+    await db.flush()
+
+    source_email = {"smtp_host": "mail.source.example", "app_base_url": "https://ea.source.example"}
+    raw = _make_bundle(
+        {
+            schema.SHEET_SETTINGS: (
+                ("key", "value"),
+                frozenset(),
+                [
+                    {"key": "general_settings", "value": json.dumps({"currency": "CHF"})},
+                    {"key": "email_settings", "value": json.dumps(source_email)},
+                ],
+            )
+        }
+    )
+    with parse_bundle(raw) as bundle:
+        await diff_bundle(db, bundle, user)
+        assert (app_config.SMTP_HOST, app_config._app_base_url) == (
+            "mail.target.example",
+            "https://ea.target.example",
+        )
+        result = await apply_bundle(db, bundle, user)
+    assert result.total_failed == 0, result.as_dict()
+    assert (app_config.SMTP_HOST, app_config._app_base_url) == (
+        "mail.target.example",
+        "https://ea.target.example",
+    )
+    row = (await db.execute(select(AppSettings).where(AppSettings.id == "default"))).scalar_one()
+    await db.refresh(row)
+    assert row.email_settings == target_email
+    assert row.general_settings == {"currency": "CHF"}
 
 
 async def test_module_entities_roundtrip_and_recreate(db):

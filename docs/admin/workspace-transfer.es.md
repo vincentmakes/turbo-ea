@@ -10,7 +10,7 @@ La exportación captura el workspace completo como un paquete `.zip` que contien
 
 - **Metamodelo** — tipos de tarjeta y tipos de relación, incluidos todos los campos personalizados, subtipos, secciones y traducciones.
 - **Configuración** — roles, roles de partes interesadas por tipo, grupos de etiquetas y etiquetas, campos calculados, principios de EA y regulaciones de cumplimiento.
-- **Ajustes** — moneda, formato de fecha, indicadores de funciones, personalización de la pantalla de inicio de sesión, idiomas habilitados y el resto de los ajustes generales de la aplicación.
+- **Ajustes** — moneda, formato de fecha, indicadores de funciones, personalización de la pantalla de inicio de sesión, idiomas habilitados, periodos de retención, qué tipos de ficha ofrecen sugerencias de IA y las demás preferencias del espacio de trabajo. No los ajustes que conectan una instancia con el exterior: consulte [Qué nunca se incluye](#que-nunca-se-incluye).
 - **Usuarios** — correo electrónico, nombre para mostrar, rol e indicador de actividad (se usan para revincular la propiedad y las asignaciones en el destino). Sin contraseñas ni identidades SSO.
 - **Inventario** — cada tarjeta (con su jerarquía, ciclo de vida y atributos), etiquetas de tarjeta y relaciones.
 - **Contexto de tarjeta** — partes interesadas, enlaces a documentos, comentarios, tareas pendientes y archivos adjuntos.
@@ -19,17 +19,23 @@ La exportación captura el workspace completo como un paquete `.zip` que contien
 
 ## Qué nunca se incluye
 
-Por seguridad, **los secretos nunca se exportan**:
+**La forma en que una instancia inicia sesión, accede a su proveedor de IA y envía correo pertenece a esa instancia.** Nada de ello se escribe en un bundle, y una importación nunca lo modifica en el destino:
 
-- Contraseña SMTP
-- Secreto de cliente SSO
-- Clave de API del proveedor de IA
-- Credenciales de ServiceNow
+- **Inicio de sesión único (SSO)** — toda la configuración: proveedor, ID de cliente, tenant o dominio, los endpoints OIDC, si el SSO está activado y la asignación de roles del directorio.
+- **Proveedor de IA** — si la IA está activada, el proveedor, su URL, el modelo y la versión de la API. (Qué tipos de ficha ofrecen sugerencias y el interruptor de los análisis de cartera son preferencias del espacio de trabajo y sí se transfieren.)
+- **Correo electrónico** — toda la configuración: método de envío, host SMTP, puerto, usuario y remitente, el tenant y el cliente OAuth, y la **URL base pública** usada en los enlaces que envía Turbo EA.
+- **Interruptores de acceso** — el autorregistro y el interruptor de la integración MCP.
+- **Todas las contraseñas y claves** — la contraseña SMTP, el secreto de cliente SSO, la clave de API del proveedor de IA, los secretos OAuth del correo y los secretos de las extensiones.
+- **ServiceNow** — conexiones, credenciales y asignaciones.
 
-Debe volver a introducirlos en la instancia de destino después de importar. Esto es inevitable por diseño: los valores cifrados están vinculados a la `SECRET_KEY` de la instancia de origen y no pueden descifrarse en ningún otro lugar.
+Así, una instancia de producción sigue iniciando sesión con su propio proveedor de identidad y enviando correo con su propio servidor después de importar un bundle de una instancia de pruebas, y un bundle no dice nada de dónde inicia sesión el origen. Un destino nuevo se configura a mano en **Admin → Ajustes**; las contraseñas y claves no se podrían transferir en ningún caso, porque los valores cifrados están vinculados a la `SECRET_KEY` de la instancia de origen.
+
+!!! note "Bundles de la versión 2.239.0 o anterior"
+    Un bundle exportado antes de la 2.239.1 todavía contiene los ajustes de SSO, IA y correo del origen (sin contraseñas ni claves). Importarlo en la 2.239.1 o posterior los ignora. Para dejarlos también fuera del propio archivo, vuelva a exportar desde un origen actualizado.
 
 Algunos otros elementos se quedan atrás por diseño:
 
+- **Estado de los avisos** — lo que la instancia comprobó y anunció por última vez sobre actualizaciones y nuevas extensiones.
 - **Los resultados de análisis de TurboLens** (análisis de proveedores, clústeres de duplicados, evaluaciones de modernización, evaluaciones de arquitectura guardadas) y el historial de KPI del panel son locales a la instancia — vuelva a ejecutar los análisis en el destino. Los hallazgos de cumplimiento son la excepción y sí se transfieren.
 - **El estado local del navegador** nunca se transfiere: el orden ad hoc de columnas de la cuadrícula del inventario vive en el almacenamiento local de su navegador, no en la base de datos. El diseño de columnas que guardó **dentro de una vista guardada** sí se transfiere con la vista.
 
@@ -58,7 +64,7 @@ La importación es **idempotente**: el metamodelo y la configuración se emparej
 
 ## Después de importar
 
-- Vuelva a introducir cualquier credencial de SMTP, SSO e IA en sus respectivas pestañas de configuración.
+- En un destino **nuevo**, configure el inicio de sesión único, el proveedor de IA y el correo en sus pestañas de ajustes, y decida si el autorregistro y MCP están activados. Un destino que ya los tenía los conserva; no hay nada que volver a introducir.
 - Los usuarios que el destino aún no tiene se crean **desactivados**, porque las contraseñas nunca se transfieren. La vista previa y el resultado de la importación indican cuántos son; actívelos en **Administración → Usuarios** según sea necesario.
 - **Los datos propiedad del usuario siguen al usuario, emparejado por correo electrónico.** Las tareas pendientes, las vistas guardadas, los favoritos y otros datos personales pertenecen a la cuenta cuyo correo electrónico coincide con el del paquete. Si inicia sesión en el destino con un correo distinto al que usó en el origen, sus elementos personales parecerán haber desaparecido — están vinculados a la cuenta coincidente (posiblemente desactivada). Inicie sesión con el mismo correo, o active la cuenta coincidente en **Administración → Usuarios**.
 - Las vistas guardadas privadas solo son visibles para su propietario; las vistas compartidas y públicas siguen sus ajustes de visibilidad.

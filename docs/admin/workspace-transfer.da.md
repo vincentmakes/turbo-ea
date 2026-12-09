@@ -10,7 +10,7 @@ Eksporten fanger hele arbejdsområdet som et `.zip`-bundt, der indeholder én Ex
 
 - **Metamodel** — korttyper og relationstyper, inklusive alle brugerdefinerede felter, undertyper, sektioner og oversættelser.
 - **Konfiguration** — roller, per-type-interessentroller, tag-grupper og tags, beregnede felter, EA-principper og compliance-regulativer.
-- **Indstillinger** — valuta, datoformat, feature-flags, login-branding, aktiverede sprog og resten af de generelle applikationsindstillinger.
+- **Indstillinger** — valuta, datoformat, feature-flags, login-branding, aktiverede sprog, opbevaringsperioder, hvilke korttyper der tilbyder AI-forslag, og de øvrige workspace-præferencer. Ikke de indstillinger, der forbinder en instans med omverdenen: se [Hvad er aldrig inkluderet](#hvad-er-aldrig-inkluderet).
 - **Brugere** — e-mail, visningsnavn, rolle og aktiv-flag (bruges til at genlinke ejerskab og tildelinger på målet). Ingen adgangskoder eller SSO-identiteter.
 - **Inventar** — hvert kort (med dets hierarki, livscyklus og egenskaber), kort-tags og relationer.
 - **Kort-kontekst** — interessenter, dokumentlinks, kommentarer, todos og filvedhæftninger.
@@ -19,17 +19,23 @@ Eksporten fanger hele arbejdsområdet som et `.zip`-bundt, der indeholder én Ex
 
 ## Hvad er aldrig inkluderet
 
-Af sikkerhedshensyn **eksporteres hemmeligheder aldrig**:
+**Hvordan en instans logger folk ind, når sin AI-udbyder og sender mail, tilhører den instans.** Intet af det skrives i et bundt, og en import ændrer det aldrig på målet:
 
-- SMTP-adgangskode
-- SSO-klienthemmelighed
-- AI-udbyderens API-nøgle
-- ServiceNow-legitimationsoplysninger
+- **Single sign-on** — hele konfigurationen: udbyder, klient-id, tenant eller domæne, OIDC-endepunkterne, om SSO er slået til, og rollemapningen fra kataloget.
+- **AI-udbyder** — om AI er slået til, udbyderen, dens URL, modellen og API-versionen. (Hvilke korttyper der tilbyder forslag, og kontakten til porteføljeindsigt er workspace-præferencer og overføres.)
+- **E-mail** — hele konfigurationen: leveringsmetode, SMTP-vært, port, bruger og afsender, OAuth-tenant og -klient samt den **offentlige basis-URL**, der bruges i de links, Turbo EA sender.
+- **Adgangskontakter** — selvregistrering og kontakten til MCP-integrationen.
+- **Alle adgangskoder og nøgler** — SMTP-adgangskoden, SSO-klienthemmeligheden, AI-udbyderens API-nøgle, OAuth-hemmeligheder til mail og udvidelseshemmeligheder.
+- **ServiceNow** — forbindelser, legitimationsoplysninger og mapninger.
 
-Du skal indtaste disse igen på målinstansen efter import. Dette er uundgåeligt ved design: krypterede værdier er bundet til kildeinstansens `SECRET_KEY` og kan ikke dekrypteres noget andet sted.
+En produktionsinstans bliver derfor ved med at logge ind via sin egen identitetsudbyder og sende mail via sin egen server, efter at du har importeret et bundt fra en testinstans, og et bundt siger intet om, hvor kilden logger ind. Et nyt mål konfigureres i hånden under **Admin → Indstillinger**; adgangskoder og nøgler kunne under alle omstændigheder ikke overføres, fordi krypterede værdier er bundet til kildeinstansens `SECRET_KEY`.
+
+!!! note "Bundter fra 2.239.0 eller tidligere"
+    Et bundt eksporteret før 2.239.1 indeholder stadig kildens SSO-, AI- og e-mailindstillinger (uden adgangskoder og nøgler). Import på 2.239.1 eller senere ignorerer dem. For også at holde dem ude af selve filen skal du eksportere igen fra en opgraderet kilde.
 
 Nogle få andre ting bliver bevidst tilbage:
 
+- **Notifikationsstatus** — hvad instansen senest har tjekket og annonceret om opdateringer og nye udvidelser.
 - **TurboLens-analyseresultater** (leverandøranalyse, dubletklynger, moderniseringsvurderinger, gemte arkitekturvurderinger) og dashboardets KPI-historik er instans-lokale — kør analyserne igen på målet. Compliance-fund er undtagelsen og overføres.
 - **Browser-lokal tilstand** overføres aldrig: inventar-gitterets ad hoc-kolonnerækkefølge ligger i din browsers lokale lager, ikke i databasen. Kolonnelayout, som du har gemt **inde i en gemt visning**, overføres derimod med visningen.
 
@@ -58,7 +64,7 @@ Import er **idempotent**: metamodel og konfiguration matches efter nøgle, kort 
 
 ## Efter import
 
-- Indtast igen eventuelle SMTP-, SSO- og AI-legitimationsoplysninger under deres respektive indstillingsfaneblade.
+- På et **nyt** mål skal du opsætte single sign-on, AI-udbyderen og e-mail under deres indstillingsfaneblade og beslutte, om selvregistrering og MCP er slået til. Et mål, der allerede havde dem, beholder dem; der er intet at indtaste igen.
 - Brugere, som målet endnu ikke har, oprettes **deaktiveret**, fordi adgangskoder aldrig overføres. Forhåndsvisningen og importresultatet angiver hvor mange; aktivér dem under **Admin → Brugere** efter behov.
 - **Brugerejede data følger brugeren, matchet efter e-mail.** Todos, gemte visninger, favoritter og andre personlige data tilhører den konto, hvis e-mail matcher den i bundtet. Hvis du logger ind på målet med en anden e-mail, end du brugte på kilden, vil dine personlige elementer se ud til at mangle — de er knyttet til den (muligvis deaktiverede) matchende konto. Log ind med den samme e-mail, eller aktivér den matchede konto under **Admin → Brugere**.
 - Private gemte visninger er kun synlige for deres ejer; delte og offentlige visninger følger deres synlighedsindstillinger.

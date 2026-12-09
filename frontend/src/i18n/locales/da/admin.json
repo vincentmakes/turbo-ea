@@ -1979,7 +1979,7 @@
   "metamodel.dataQuality.composition": "Scorens sammensætning",
   "metamodel.dataQuality.badgeTooltip": "Datakvalitet: {{tier}} ({{value}})",
   "settings.tabs.workspaceTransfer": "Workspace-overførsel",
-  "workspaceTransfer.intro": "Flyt et helt workspace — metamodel, konfiguration, indstillinger, brugere og opgørelse — mellem instanser som ét samlet bundt. Hemmeligheder (SMTP-, SSO- og AI-legitimationsoplysninger) inkluderes aldrig og skal indtastes igen på målet.",
+  "workspaceTransfer.intro": "Flyt et helt workspace — metamodel, konfiguration, indstillinger, brugere og opgørelse — mellem instanser som ét samlet bundt. Indstillinger for login (SSO), AI-udbyder og e-mail samt alle adgangskoder og nøgler er aldrig en del af et bundt: en import lader dem være, som de er på denne instans.",
   "workspaceTransfer.export.title": "Eksportér workspace",
   "workspaceTransfer.export.help": "Download det aktuelle workspace som et .zip-bundt, du kan importere til en anden instans.",
   "workspaceTransfer.export.includeArchived": "Inkludér arkiverede kort",
