@@ -36,6 +36,8 @@ LINES = [
     "P\t14\tTrinidad\tBO\t-14.8\t-64.9\t100000\t",
     "P\t15\tSingapore\tSG\t1.29\t103.85\t5600000\t",
     "P\t16\tLibreville\tGA\t0.4\t9.4\t700000\t",
+    # A city named like a country: the country, named alone, still wins.
+    "P\t17\tGeorgia\tUS\t33\t-83\t9000000\t",
     "C\tbroken line",
     "P\t8\ttoo\tfew",
     "",
@@ -173,6 +175,18 @@ class TestPlaceFor:
         assert gaz.place_for("Trinidad and Tobago").key == "country:TT"
         assert gaz.place_for(" Trinidad and Tobago ").key == "country:TT"
 
+    def test_a_country_alone_is_never_a_namesake_city_elsewhere(self, gaz):
+        assert gaz.place_for("Georgia").key == "country:GE"
+
+    def test_a_country_first_is_no_country_when_another_follows(self, gaz):
+        """Only a text that is one country as a whole is that country."""
+        assert gaz.place_for("Germany, France").key == "country:FR"
+
+    def test_a_region_alone_is_not_placed(self, gaz):
+        """ "Texas" alone is read as a city, and there is none of that name."""
+        assert gaz.place_for("Texas") is None
+        assert gaz.place_for("Ontario") is None
+
     def test_a_country_with_a_city_of_its_name_lands_on_the_city(self, gaz):
         assert gaz.place_for("Singapore") == _city(15, "Singapore", "SG", 1.29, 103.85)
 
@@ -195,6 +209,14 @@ class TestPlaceFor:
         assert gaz.city("Paris", "US").geonameid == 4
         assert gaz.city("Paris", "DE") is None
         assert gaz.city("Paris").geonameid == 3
+
+
+def test_a_file_line_s_end_of_line_is_not_part_of_its_last_name():
+    """Lines read from the file end in a newline; a country with one name
+    keeps that name whole (an "X" at its end included) as its label."""
+    gaz = Gazetteer.from_lines(["C\tZZ\tZZZ\t1\t2\tLand X\n", "P\t1\tTown\tZZ\t1\t2\t9\tBurgX\n"])
+    assert gaz.place_for("Land X").name == "Land X"
+    assert gaz.place_for("BurgX, Land X").key == "city:1"
 
 
 def test_the_region_index_lists_every_country_of_a_shared_code():

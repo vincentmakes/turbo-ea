@@ -300,6 +300,53 @@ class TestPlaces:
         assert _summary(r.json()) == [("Berlin", 1, 1), ("Munich", 1, 1)]
         assert _id(env, "Eng") not in r.text
 
+    async def test_a_reader_without_the_inventory_resolves_the_parent(self, client, db, env):
+        """The map is a report: a role holding the dashboard but not the
+        inventory still reads the cards, and names a parent, in module mode."""
+        await create_role(
+            db, key="reporter", label="Reporter", permissions={"reports.ea_dashboard": True}
+        )
+        reporter = await create_user(db, email="reporter@places.test", role="reporter")
+        r = await client.get(
+            URL, params={**SIZED, "beneath": "Group / Sales"}, headers=auth_headers(reporter)
+        )
+        assert r.status_code == 200, r.text
+        assert _summary(r.json()) == [("Chicago", 100, 2), ("Shanghai", 50, 1)]
+
+    async def test_an_archived_parent_is_not_found(self, client, db, env):
+        await create_card(
+            db,
+            card_type="Organization",
+            name="Old Division",
+            attributes={"location": "Berlin, Germany"},
+            status="ARCHIVED",
+        )
+        r = await client.get(
+            URL, params={**MAP, "beneath": "Old Division"}, headers=auth_headers(env["viewer"])
+        )
+        assert (r.status_code, r.json()["detail"]) == (400, "places_parent_not_found")
+
+    async def test_an_ancestor_of_another_type_is_part_of_the_path(self, client, db, env):
+        """A card's path reads past its own type, as its Hierarchy section
+        does; the other type's card is in the path but is no parent to pick."""
+        await create_card_type(db, key="Region", label="Region", has_hierarchy=True)
+        region = await create_card(db, card_type="Region", name="EMEA")
+        await create_card(
+            db,
+            card_type="Organization",
+            name="Field Office",
+            attributes={"location": "Paris, France", "headCount": 7},
+            parent_id=region.id,
+        )
+        headers = auth_headers(env["viewer"])
+        r = await client.get(
+            URL, params={**SIZED, "beneath": "EMEA / Field Office"}, headers=headers
+        )
+        assert r.status_code == 200, r.text
+        assert _summary(r.json()) == [("Paris", 7, 1)]
+        r = await client.get(URL, params={**SIZED, "beneath": "EMEA"}, headers=headers)
+        assert (r.status_code, r.json()["detail"]) == (400, "places_parent_not_found")
+
     async def test_needs_the_dashboard_permission(self, client, env):
         r = await client.get(URL, params=MAP, headers=auth_headers(env["nobody"]))
         assert r.status_code == 403

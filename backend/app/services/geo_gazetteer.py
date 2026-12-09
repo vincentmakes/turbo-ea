@@ -231,7 +231,7 @@ class Gazetteer:
 
     def place_for(self, text: str | None) -> Place | None:
         """Where ``text`` lands (see the module docstring), or ``None``."""
-        parts = segments(text or "")
+        parts = segments(text) if text else []
         if not parts:
             return None
         whole = self.country(parts[0]) if len(parts) == 1 else None

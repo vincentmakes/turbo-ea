@@ -52,7 +52,6 @@ import asyncio
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import any_, literal, select
@@ -253,7 +252,7 @@ def visible_path(
     in ``visible`` (the cards the caller can read), then its own. A hidden
     ancestor is skipped, exactly as the card's Hierarchy section skips it."""
     above = [a for a in ancestors(card, parent_of) if a in visible]
-    return (*(_fold(names.get(a, "")) for a in reversed(above)), _fold(names.get(card, "")))
+    return (*(_fold(names[a]) for a in reversed(above)), _fold(names[card]))
 
 
 def match_beneath(
@@ -275,7 +274,7 @@ def match_beneath(
     found = [c for c in pool if segments and visible_path(c, names, parent_of, visible) == segments]
     if not found:
         name = segments[0] if len(segments) == 1 else _fold(unescape_whole(ref))
-        found = [c for c in pool if name and _fold(names.get(c, "")) == name]
+        found = [c for c in pool if _fold(names[c]) == name]
     if len(found) > 1:
         raise DashboardQueryError("places_parent_ambiguous")
     if not found:
@@ -351,7 +350,7 @@ class _Tree:
     texts: dict[str, str | None]
 
 
-async def _load_tree(db: AsyncSession, card_type: str, location: str) -> _Tree:
+async def _load_tree(db: AsyncSession, card_type: str | None, location: str) -> _Tree:
     """Every card of ``card_type``, then — level by level — any ancestor of
     another type, so a path can be read to the root."""
     tree = _Tree({}, {}, {}, set(), {})
@@ -368,7 +367,7 @@ async def _load_tree(db: AsyncSession, card_type: str, location: str) -> _Tree:
         for card_id, parent_id, name, type_key, status, text in rows:
             key = str(card_id)
             tree.parent_of[key] = str(parent_id) if parent_id is not None else None
-            tree.names[key] = name or ""
+            tree.names[key] = name
             tree.types[key] = type_key
             tree.texts[key] = text
             if status == "ACTIVE":
@@ -400,24 +399,17 @@ async def run_places(
     db: AsyncSession,
     resolved: ResolvedPlaces,
     read_scope: CardReadScope,
-    *,
-    today: date | None = None,
 ) -> dict[str, Any]:
     """Read the cards, place them and fold them into one row per place:
     ``{places, unplaced, no_location, total}`` plus the fiscal year when the
     size measure is a cost. Raises ``DashboardQueryError`` for a
     ``beneath`` that names no readable card, or several."""
-    day = today or datetime.now(timezone.utc).date()
     # The bundled list is read once per process (about half a second): off
     # the event loop, so the first map does not stall every other request.
     gazetteer = await asyncio.to_thread(default_gazetteer)
-    counted = await card_values(db, resolved.cards, read_scope, today=day)
-    sizes = (
-        await card_values(db, resolved.size, read_scope, today=day)
-        if resolved.size is not None
-        else None
-    )
-    tree = await _load_tree(db, resolved.cards.query.card_type or "", resolved.location)
+    counted = await card_values(db, resolved.cards, read_scope)
+    sizes = await card_values(db, resolved.size, read_scope) if resolved.size is not None else None
+    tree = await _load_tree(db, resolved.cards.query.card_type, resolved.location)
     kept = _kept_beneath(tree, resolved, read_scope)
     ids = [card for card in counted.values if kept is None or card in kept]
     placed, unplaced, no_location = place_cards(

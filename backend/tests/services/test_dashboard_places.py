@@ -21,6 +21,9 @@ class TestPlacesProblem:
         assert dp.places_problem(MAP, "location", None) is None
         assert dp.places_problem(MAP, "location", "headCount", "Group / Sales") is None
         assert dp.places_problem(MAP, "location", None, "b" * dp.BENEATH_MAX) is None
+        # One character is a name; the limit counts what is left once trimmed.
+        assert dp.places_problem(MAP, "location", None, "b") is None
+        assert dp.places_problem(MAP, "location", None, f"  {'b' * dp.BENEATH_MAX}  ") is None
 
     @pytest.mark.parametrize(
         ("query", "location", "size", "beneath", "code"),
@@ -118,6 +121,8 @@ class TestLeaves:
     def test_ancestors_stop_at_a_cycle(self):
         assert list(dp.ancestors("a", {"a": "b", "b": "c", "c": "a"})) == ["b", "c"]
         assert list(dp.ancestors("a", {"a": "a"})) == []
+        # A loop above the card, not through it: each card above once.
+        assert list(dp.ancestors("a", {"a": "b", "b": "c", "c": "b"})) == ["b", "c"]
 
     def test_a_card_with_a_member_beneath_is_not_a_leaf(self):
         cards = ["group", "eng", "berlin", "munich", "sales"]
@@ -286,6 +291,8 @@ class TestMatchBeneath:
 
     def test_a_bare_name_found_once_at_any_depth(self):
         assert self.match("Europe") == "e"
+        # A trailing separator leaves one segment, still a name, not a literal.
+        assert self.match("Europe / ") == "e"
 
     def test_a_hidden_ancestor_is_skipped_in_the_path(self):
         """Ops's path is Group / Ops for a caller who cannot read Secret, as

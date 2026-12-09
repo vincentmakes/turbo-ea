@@ -362,6 +362,16 @@ class TestWidgetConfig:
                 {"query": MAP, "chart": "map", "location_field": "location", "beneath": " "},
                 "places_invalid_beneath",
             ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "location", "beneath": "z" * 301},
+                "places_invalid_beneath",
+            ),
+            (
+                "chart",
+                {"query": MAP, "chart": "map", "location_field": "location", "size_field": "@x"},
+                "unknown_field",
+            ),
             # A parent is named, never identified: an id is refused like anywhere.
             (
                 "chart",
