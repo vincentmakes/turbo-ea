@@ -145,6 +145,11 @@ class TestPlaceFor:
         assert gaz.place_for("Building 5, Frankfurt, Germany").key == "city:5"
         assert gaz.place_for("HQ, Munich").key == "city:1"
 
+    def test_the_country_is_the_last_of_three_parts_not_the_second(self, gaz):
+        """Paris, FR is the larger: only the last part reading as the
+        country puts "Paris, USA" in the US."""
+        assert gaz.place_for("HQ, Paris, USA").key == "city:4"
+
     def test_a_last_segment_that_is_no_country_is_a_city_candidate(self, gaz):
         """ "Campus North, Berlin" names no country: each segment is tried."""
         assert gaz.place_for("Campus North, Berlin").key == "city:2"
