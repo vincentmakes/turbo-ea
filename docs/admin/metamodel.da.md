@@ -102,7 +102,7 @@ ID'er er **globalt unikke, skrivebeskyttede og genbruges eller ændres aldrig**.
 Et kort kan altid kun godkendes, når dets **obligatoriske relationer** og **obligatoriske tag-grupper** er på plads. To yderligere regler kan slås til pr. korttype, i blokken **Godkendelseskrav** på fanen **Generelt** i korttypeeditoren, lige under indstillingerne for kort-ID. Begge er **slået fra som standard**, og de gemmes med editorens knap **Gem** ligesom resten af typen.
 
 - **Påkrævede felter skal være udfyldt** — et kort kan ikke godkendes, så længe et af dets påkrævede felter er tomt. Påkrævet betyder feltets indstilling **Påkrævet** (se [Felter](#felter)); felter, der er skjult for kortets undertype, ja/nej-felter og skrivebeskyttede felter tæller aldrig. Et tomt påkrævet felt sætter allerede kortets datakvalitetsscore til **0**, så det fejler også ethvert minimum nedenfor.
-- **Mindste datakvalitet** — et kort kan ikke godkendes, så længe dets score ligger under den procentsats, du angiver (1–100). Sammenligningen bruger scoren, som brugerne ser den på kortet, afrundet til en hel procent: med et minimum på 70 består et kort, der viser 70 %, mens et, der viser 69 %, ikke gør.
+- **Mindste datakvalitet** — et kort kan ikke godkendes, så længe dets score ligger under den procentsats, du angiver i **Minimumsscore** (1–100), feltet der vises, når kontakten er slået til. Sammenligningen bruger scoren, som brugerne ser den på kortet, afrundet til en hel procent: med et minimum på 70 består et kort, der viser 70 %, mens et, der viser 69 %, ikke gør.
 
 Reglerne gælder **kun i det øjeblik, et kort godkendes**:
 

@@ -100,10 +100,10 @@ Os IDs são **globalmente únicos, somente leitura e nunca reutilizados ou alter
 
 #### Requisitos de aprovação { #approval-requirements }
 
-Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** da aba **Geral** do editor do tipo de card, logo abaixo das definições do ID do cartão. Ambas estão **desativadas por omissão** e são guardadas com o botão **Guardar** do editor, como o resto do tipo.
+Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** da aba **Geral** do editor do tipo de card, logo abaixo das definições do ID do cartão. Ambas estão **desativadas por omissão** e são guardadas com o botão **Salvar** do editor, como o resto do tipo.
 
 - **Os campos obrigatórios têm de estar preenchidos** — um card não pode ser aprovado enquanto algum dos seus campos obrigatórios estiver vazio. Obrigatório refere-se à definição **Obrigatório** do campo (ver [Campos](#campos)); os campos ocultos para o subtipo do card, os campos sim/não e os campos só de leitura nunca contam. Um campo obrigatório vazio já fixa a pontuação de qualidade dos dados do card em **0**, pelo que também falha qualquer pontuação mínima descrita abaixo.
-- **Qualidade dos dados mínima** — um card não pode ser aprovado enquanto a sua pontuação estiver abaixo da percentagem definida (1–100). A comparação usa a pontuação tal como os utilizadores a veem no card, arredondada à percentagem inteira: com um mínimo de 70, um card que mostra 70% passa e um que mostra 69% não.
+- **Qualidade dos dados mínima** — um card não pode ser aprovado enquanto a sua pontuação estiver abaixo da percentagem definida em **Pontuação mínima** (1–100), o campo que aparece quando o interruptor está ativo. A comparação usa a pontuação tal como os utilizadores a veem no card, arredondada à percentagem inteira: com um mínimo de 70, um card que mostra 70% passa e um que mostra 69% não.
 
 As regras aplicam-se **apenas no momento em que um card é aprovado**:
 

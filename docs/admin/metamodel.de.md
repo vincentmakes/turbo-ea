@@ -102,7 +102,7 @@ IDs sind **global eindeutig, schreibgeschützt und werden nie wiederverwendet od
 Eine Karte kann immer erst genehmigt werden, wenn ihre **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** vorhanden sind. Zwei weitere Regeln lassen sich je Kartentyp einschalten, im Block **Genehmigungsanforderungen** auf dem Tab **Allgemein** des Kartentyp-Editors, direkt unter den Einstellungen zur Karten-ID. Beide sind **standardmäßig ausgeschaltet** und werden wie der Rest des Typs mit der Schaltfläche **Speichern** des Editors gespeichert.
 
 - **Pflichtfelder müssen ausgefüllt sein** — eine Karte kann nicht genehmigt werden, solange eines ihrer Pflichtfelder leer ist. Pflicht bedeutet die Einstellung **Pflichtfeld** des Feldes (siehe [Felder](#felder)); für den Subtyp der Karte ausgeblendete Felder, Ja/Nein-Felder und schreibgeschützte Felder zählen nie. Ein leeres Pflichtfeld setzt den Datenqualitätsscore der Karte bereits auf **0**, sodass sie auch jedes der unten beschriebenen Minima verfehlt.
-- **Mindest-Datenqualität** — eine Karte kann nicht genehmigt werden, solange ihr Score unter dem festgelegten Prozentsatz (1–100) liegt. Verglichen wird der Score so, wie Benutzer ihn auf der Karte sehen, auf ganze Prozent gerundet: Bei einem Minimum von 70 besteht eine Karte mit 70 %, eine mit 69 % nicht.
+- **Mindest-Datenqualität** — eine Karte kann nicht genehmigt werden, solange ihr Score unter dem in **Mindestscore** festgelegten Prozentsatz (1–100) liegt; das Feld erscheint, sobald der Schalter eingeschaltet ist. Verglichen wird der Score so, wie Benutzer ihn auf der Karte sehen, auf ganze Prozent gerundet: Bei einem Minimum von 70 besteht eine Karte mit 70 %, eine mit 69 % nicht.
 
 Die Regeln gelten **nur im Moment der Genehmigung einer Karte**:
 

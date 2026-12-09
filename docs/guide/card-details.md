@@ -79,7 +79,7 @@ A card can only be approved once it is complete enough for its card type:
 - **Mandatory relations** and **mandatory tag groups** must always be in place.
 - Where your administrator has switched them on for the card type (see [Approval requirements](../admin/metamodel.md#approval-requirements)), every **required field** must be filled, and the **data quality score** must reach a minimum percentage.
 
-When something is missing, the **Approve** action in the approval status menu is disabled and the menu lists what is missing: a relation, a tag group, a required field, or how far the score is below the minimum. Each entry takes you to where it is filled — the field in edit mode, the **Add relation** dialog, the tag editor, or the data quality breakdown. Once everything is in place, **Approve** is available again. **Reject** and **Reset to draft** are never blocked.
+When something is missing, the **Approve** action in the approval status menu is disabled and the menu lists what is missing: a relation, a tag group, a required field, or how far the score is below the minimum. Each entry takes you to where it is filled — the field in edit mode, the **Add relation** dialog, the tag editor, or the data quality breakdown. Once everything is in place, **Approve** is available again. **Reject** and **Reset to Draft** are never blocked.
 
 When the card type has a minimum score and the card is below it, the [data quality breakdown](#card-header) shows one extra line saying what the approval needs and how many points are still missing (for example *Approval needs 70% (12 points to go)*).
 

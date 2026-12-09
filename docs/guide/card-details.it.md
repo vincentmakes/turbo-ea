@@ -83,7 +83,7 @@ Quando manca qualcosa, l'azione **Approva** nel menu dello stato di approvazione
 
 Quando il tipo di card ha un punteggio minimo e la card è al di sotto, il [dettaglio della qualità dei dati](#intestazione-della-card) mostra una riga in più che indica cosa richiede l'approvazione e quanti punti mancano ancora (ad esempio *L'approvazione richiede 70% (mancano 12 punti)*).
 
-Questi requisiti vengono verificati solo al momento dell'approvazione. Una card approvata resta approvata se il suo punteggio in seguito scende o se l'amministratore rende i requisiti più severi. Modificare una card approvata la porta comunque a **Broken**, come descritto sopra, e la card deve allora soddisfare i requisiti per essere approvata di nuovo.
+Questi requisiti vengono verificati solo al momento dell'approvazione. Una card approvata resta approvata se il suo punteggio in seguito scende o se l'amministratore rende i requisiti più severi. Modificare una card approvata la porta comunque a **Interrotto**, come descritto sopra, e la card deve allora soddisfare i requisiti per essere approvata di nuovo.
 
 ## Scheda Dettaglio (Principale)
 

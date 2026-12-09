@@ -145,7 +145,7 @@ Quando scegliete **Aggiungi collegamento** per un tipo di relazione che ha dei d
 
 Il controllo del valore si adatta al tipo di campo: un campo a selezione multipla mostra le sue opzioni con caselle di spunta, un campo sì/no un elenco Sì / No, un campo data un selettore di data. Lasciando il valore vuoto — **Nessuno** su un campo sì/no — il campo viene svuotato su tutte le schede selezionate. I campi calcolati da una formula e i campi di costo che non sei autorizzato a vedere non vengono proposti.
 
-Impostare lo stato di approvazione su **Approved** applica gli stessi controlli dell'approvazione di una singola card (vedi [Cosa può bloccare l'approvazione](card-details.md#what-can-block-approval)). Le card che li soddisfano vengono approvate. Per ogni card che non li soddisfa, la finestra resta aperta ed elenca cosa l'ha bloccata: relazioni mancanti, gruppi di tag mancanti, campi obbligatori vuoti o un punteggio di qualità dei dati inferiore al minimo del tipo di card.
+Impostare lo stato di approvazione su **Approvato** applica gli stessi controlli dell'approvazione di una singola card (vedi [Cosa può bloccare l'approvazione](card-details.md#what-can-block-approval)). Le card che li soddisfano vengono approvate. Per ogni card che non li soddisfa, la finestra resta aperta ed elenca cosa l'ha bloccata: relazioni mancanti, gruppi di tag mancanti, campi obbligatori vuoti o un punteggio di qualità dei dati inferiore al minimo del tipo di card.
 
 ### Ristrutturare la gerarchia { #mass-edit-parent }
 

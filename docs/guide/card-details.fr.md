@@ -83,7 +83,7 @@ Lorsqu'il manque quelque chose, l'action **Approuver** du menu du statut d'appro
 
 Lorsque le type de fiche a un score minimal et que la fiche est en dessous, le [détail de la qualité des données](#en-tete-de-la-fiche) affiche une ligne supplémentaire indiquant ce qu'exige l'approbation et combien de points manquent encore (par exemple *L'approbation exige 70 % (encore 12 points)*).
 
-Ces exigences ne sont vérifiées qu'au moment de l'approbation. Une fiche approuvée le reste si son score baisse ensuite ou si son administrateur durcit les exigences. Modifier une fiche approuvée la fait toujours passer à **Cassé**, comme décrit ci-dessus, et elle doit alors respecter les exigences pour être de nouveau approuvée.
+Ces exigences ne sont vérifiées qu'au moment de l'approbation. Une fiche approuvée le reste si son score baisse ensuite ou si son administrateur durcit les exigences. Modifier une fiche approuvée la fait toujours passer à **Rompu**, comme décrit ci-dessus, et elle doit alors respecter les exigences pour être de nouveau approuvée.
 
 ## Onglet Détail (Principal)
 
