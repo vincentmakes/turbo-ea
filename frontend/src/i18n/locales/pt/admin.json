@@ -2017,6 +2017,7 @@
   "workspaceTransfer.report.usersDeactivatedPreview_other": "{{count}} usuários serão criados desativados, porque as senhas não são transferidas. Ative-os em Administração → Usuários depois de aplicar a importação.",
   "workspaceTransfer.report.usersDeactivatedApplied_one": "{{count}} usuário foi criado desativado, porque as senhas não são transferidas. Ative-o em Administração → Usuários.",
   "workspaceTransfer.report.usersDeactivatedApplied_other": "{{count}} usuários foram criados desativados, porque as senhas não são transferidas. Ative-os em Administração → Usuários.",
+  "workspaceTransfer.report.missingExtensions": "Extensões usadas por este espaço de trabalho mas não instaladas nesta instância: {{keys}}. Os seus campos e valores são importados, mas as suas páginas e o comportamento automático ficam indisponíveis até serem instaladas em Admin → Extensões.",
   "workspaceTransfer.report.missingExtensionsLink": "Abrir Extensões",
   "workspaceTransfer.report.ref.remapped": "IDs traduzidos para as fichas, relações e etiquetas desta instância",
   "workspaceTransfer.report.ref.relinked_by_name": "Fichas do diagrama religadas por tipo e nome (pacote anterior)",

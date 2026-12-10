@@ -2017,6 +2017,7 @@
   "workspaceTransfer.report.usersDeactivatedPreview_other": "将创建 {{count}} 个处于停用状态的用户，因为密码不会被传输。导入应用后，请在 管理 → 用户 中将其激活。",
   "workspaceTransfer.report.usersDeactivatedApplied_one": "已创建 {{count}} 个处于停用状态的用户，因为密码不会被传输。请在 管理 → 用户 中将其激活。",
   "workspaceTransfer.report.usersDeactivatedApplied_other": "已创建 {{count}} 个处于停用状态的用户，因为密码不会被传输。请在 管理 → 用户 中将其激活。",
+  "workspaceTransfer.report.missingExtensions": "此工作区使用但本实例尚未安装的扩展：{{keys}}。这些扩展的字段和值会被导入，但在「管理 → 扩展」中安装之前，其页面和自动行为将不可用。",
   "workspaceTransfer.report.missingExtensionsLink": "打开扩展",
   "workspaceTransfer.report.ref.remapped": "ID 已转换为本实例的卡片、关系和标签",
   "workspaceTransfer.report.ref.relinked_by_name": "图表卡片已按卡片类型和名称重新关联（旧版数据包）",

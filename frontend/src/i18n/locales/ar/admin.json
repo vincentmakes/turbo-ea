@@ -2253,6 +2253,7 @@
   "workspaceTransfer.report.usersDeactivatedApplied_few": "تم إنشاء {{count}} مستخدمين معطَّلين لأن كلمات المرور لا تُنقل. فعّلهم ضمن Admin → Users.",
   "workspaceTransfer.report.usersDeactivatedApplied_many": "تم إنشاء {{count}} مستخدمًا معطَّلًا لأن كلمات المرور لا تُنقل. فعّله ضمن Admin → Users.",
   "workspaceTransfer.report.usersDeactivatedApplied_other": "تم إنشاء {{count}} مستخدم معطَّلًا لأن كلمات المرور لا تُنقل. فعّله ضمن Admin → Users.",
+  "workspaceTransfer.report.missingExtensions": "إضافات يستخدمها مساحة العمل هذه ولكنها غير مثبّتة على هذه النسخة: {{keys}}. يتم استيراد حقولها وقيمها، لكن صفحاتها وسلوكها التلقائي لن تكون متاحة حتى يتم تثبيتها ضمن الإدارة ← الإضافات.",
   "workspaceTransfer.report.missingExtensionsLink": "فتح الإضافات",
   "workspaceTransfer.report.ref.remapped": "تُرجمت المعرّفات إلى بطاقات هذه النسخة وعلاقاتها ووسومها",
   "workspaceTransfer.report.ref.relinked_by_name": "أُعيد ربط بطاقات المخطط حسب نوع البطاقة واسمها (حزمة أقدم)",

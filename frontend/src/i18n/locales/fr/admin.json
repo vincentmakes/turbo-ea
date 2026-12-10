@@ -2017,6 +2017,7 @@
   "workspaceTransfer.report.usersDeactivatedPreview_other": "{{count}} utilisateurs seront créés désactivés, car les mots de passe ne sont pas transférés. Activez-les sous Administration → Utilisateurs une fois l'import appliqué.",
   "workspaceTransfer.report.usersDeactivatedApplied_one": "{{count}} utilisateur a été créé désactivé, car les mots de passe ne sont pas transférés. Activez-le sous Administration → Utilisateurs.",
   "workspaceTransfer.report.usersDeactivatedApplied_other": "{{count}} utilisateurs ont été créés désactivés, car les mots de passe ne sont pas transférés. Activez-les sous Administration → Utilisateurs.",
+  "workspaceTransfer.report.missingExtensions": "Extensions utilisées par cet espace de travail mais non installées sur cette instance : {{keys}}. Leurs champs et valeurs sont importés, mais leurs pages et comportements automatiques restent indisponibles tant qu'elles ne sont pas installées sous Admin → Extensions.",
   "workspaceTransfer.report.missingExtensionsLink": "Ouvrir les extensions",
   "workspaceTransfer.report.ref.remapped": "Identifiants convertis vers les fiches, relations et étiquettes de cette instance",
   "workspaceTransfer.report.ref.relinked_by_name": "Fiches du diagramme reliées par type et nom (ancien paquet)",

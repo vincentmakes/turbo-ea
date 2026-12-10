@@ -2017,6 +2017,7 @@
   "workspaceTransfer.report.usersDeactivatedPreview_other": "{{count}} utenti verranno creati disattivati, perché le password non vengono trasferite. Attivateli in Amministrazione → Utenti una volta applicata l'importazione.",
   "workspaceTransfer.report.usersDeactivatedApplied_one": "{{count}} utente è stato creato disattivato, perché le password non vengono trasferite. Attivatelo in Amministrazione → Utenti.",
   "workspaceTransfer.report.usersDeactivatedApplied_other": "{{count}} utenti sono stati creati disattivati, perché le password non vengono trasferite. Attivateli in Amministrazione → Utenti.",
+  "workspaceTransfer.report.missingExtensions": "Estensioni usate da questo spazio di lavoro ma non installate su questa istanza: {{keys}}. I loro campi e valori vengono importati, ma le loro pagine e il comportamento automatico non sono disponibili finché non vengono installate in Admin → Estensioni.",
   "workspaceTransfer.report.missingExtensionsLink": "Apri Estensioni",
   "workspaceTransfer.report.ref.remapped": "ID tradotti nelle schede, relazioni e tag di questa istanza",
   "workspaceTransfer.report.ref.relinked_by_name": "Schede del diagramma ricollegate per tipo e nome (pacchetto precedente)",

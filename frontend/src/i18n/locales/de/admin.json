@@ -2017,6 +2017,7 @@
   "workspaceTransfer.report.usersDeactivatedPreview_other": "{{count}} Benutzer werden deaktiviert erstellt, da Passwörter nicht übertragen werden. Aktivieren Sie sie unter Admin → Benutzer, sobald der Import angewendet wurde.",
   "workspaceTransfer.report.usersDeactivatedApplied_one": "{{count}} Benutzer wurde deaktiviert erstellt, da Passwörter nicht übertragen werden. Aktivieren Sie ihn unter Admin → Benutzer.",
   "workspaceTransfer.report.usersDeactivatedApplied_other": "{{count}} Benutzer wurden deaktiviert erstellt, da Passwörter nicht übertragen werden. Aktivieren Sie sie unter Admin → Benutzer.",
+  "workspaceTransfer.report.missingExtensions": "Von diesem Arbeitsbereich genutzte Erweiterungen, die auf dieser Instanz nicht installiert sind: {{keys}}. Ihre Felder und Werte werden importiert, ihre Seiten und automatischen Verhaltensweisen stehen jedoch erst zur Verfügung, wenn sie unter Admin → Erweiterungen installiert sind.",
   "workspaceTransfer.report.missingExtensionsLink": "Erweiterungen öffnen",
   "workspaceTransfer.report.ref.remapped": "IDs auf die Karten, Beziehungen und Tags dieser Instanz übertragen",
   "workspaceTransfer.report.ref.relinked_by_name": "Diagrammkarten über Kartentyp und Namen neu verknüpft (älteres Paket)",

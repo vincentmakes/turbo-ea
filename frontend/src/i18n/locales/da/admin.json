@@ -2017,6 +2017,7 @@
   "workspaceTransfer.report.usersDeactivatedPreview_other": "{{count}} brugere oprettes deaktiveret, fordi adgangskoder ikke overføres. Aktivér dem under Admin → Brugere, når importen er anvendt.",
   "workspaceTransfer.report.usersDeactivatedApplied_one": "{{count}} bruger blev oprettet deaktiveret, fordi adgangskoder ikke overføres. Aktivér den under Admin → Brugere.",
   "workspaceTransfer.report.usersDeactivatedApplied_other": "{{count}} brugere blev oprettet deaktiveret, fordi adgangskoder ikke overføres. Aktivér dem under Admin → Brugere.",
+  "workspaceTransfer.report.missingExtensions": "Udvidelser, som dette arbejdsområde bruger, men som ikke er installeret på denne instans: {{keys}}. Deres felter og værdier importeres, men deres sider og automatiske adfærd er utilgængelige, indtil de er installeret under Admin → Udvidelser.",
   "workspaceTransfer.report.missingExtensionsLink": "Åbn Udvidelser",
   "workspaceTransfer.report.ref.remapped": "Id'er oversat til denne instans' kort, relationer og tags",
   "workspaceTransfer.report.ref.relinked_by_name": "Diagramkort genforbundet efter korttype og navn (ældre pakke)",
