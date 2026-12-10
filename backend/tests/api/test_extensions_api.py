@@ -1534,6 +1534,132 @@ class TestStoreInstall:
         assert res.status_code == 403
 
 
+class TestInstalledStateAcrossTabs:
+    """Both Extensions tabs must agree on what is installed (#1515).
+
+    The report: an installed free extension offered **Install** on the Store
+    tab and was missing from the Installed tab. The Installed tab lists
+    ``GET /admin/extensions`` and the Store tile reads ``installed_version`` /
+    ``update_available`` from ``GET /admin/extensions/store/catalog``; both
+    count every row whose status is not ``removed``. These pin that contract
+    so a change to either filter, or to what an update writes, cannot make a
+    live install read as "not installed" on one tab only.
+
+    ``test_catalog_annotated_with_license_and_install_state`` already pins the
+    catalogue half for a plainly installed row; the list half for an
+    uninstalled one is pinned by ``test_uninstall_keeps_data_but_hides_pack_types``.
+    """
+
+    async def _install(self, client, db, admin, vendor, version: str) -> Extension:
+        await client.put(
+            "/api/v1/admin/extensions/license",
+            json={"text": make_license_text(vendor)},
+            headers=auth_headers(admin),
+        )
+        install = await upload_and_preview(client, db, admin, vendor, version=version)
+        await ext_api.run_apply(db, install, admin)
+        row = (
+            await db.execute(select(Extension).where(Extension.key == "sample-ext"))
+        ).scalar_one()
+        await db.refresh(row)
+        assert row.version == version
+        return row
+
+    async def _both_tabs(self, client, admin) -> tuple[list[dict], dict]:
+        listed = await client.get("/api/v1/admin/extensions", headers=auth_headers(admin))
+        assert listed.status_code == 200, listed.text
+        catalog = await client.get(
+            "/api/v1/admin/extensions/store/catalog", headers=auth_headers(admin)
+        )
+        assert catalog.status_code == 200, catalog.text
+        (item,) = catalog.json()["items"]
+        return listed.json(), item
+
+    @pytest.mark.parametrize("status", ["installed", "disabled", "needs_restart", "failed"])
+    async def test_every_live_status_is_installed_on_both_tabs(
+        self, client, db, vendor, monkeypatch, status
+    ):
+        admin = await make_admin(db)
+        row = await self._install(client, db, admin, vendor, "1.0.0")
+        row.status = status
+        row.enabled = status != "disabled"
+        await db.flush()
+        mock_store(monkeypatch, catalog=catalog_payload(version="2.0.0"))
+
+        listed, item = await self._both_tabs(client, admin)
+
+        assert [(e["key"], e["version"], e["status"]) for e in listed] == [
+            ("sample-ext", "1.0.0", status)
+        ]
+        assert item["installed_version"] == "1.0.0"
+        assert item["update_available"] is True
+
+    async def test_removed_row_is_not_installed_on_either_tab(
+        self, client, db, vendor, monkeypatch
+    ):
+        admin = await make_admin(db)
+        await self._install(client, db, admin, vendor, "1.0.0")
+        res = await client.delete(
+            "/api/v1/admin/extensions/sample-ext", headers=auth_headers(admin)
+        )
+        assert res.status_code == 200
+        assert res.json()["status"] == "removed"
+        mock_store(monkeypatch, catalog=catalog_payload(version="2.0.0"))
+
+        listed, item = await self._both_tabs(client, admin)
+
+        assert listed == []
+        # A newer catalogue version is an Install for a removed extension,
+        # never an Update of a version the instance no longer has.
+        assert item["installed_version"] is None
+        assert item["update_available"] is False
+
+    async def test_update_from_store_keeps_it_installed_on_both_tabs(
+        self, client, db, vendor, monkeypatch
+    ):
+        admin = await make_admin(db)
+        await self._install(client, db, admin, vendor, "1.0.0")
+        raw = build_teax(
+            vendor,
+            version="2.0.0",
+            files={"content/pack.json": json.dumps(CONTENT_PACK).encode()},
+        )
+        mock_store(
+            monkeypatch,
+            catalog=catalog_payload(version="2.0.0", bundle_url="/bundles/sample-ext-2.0.0.teax"),
+            bundles={"/bundles/sample-ext-2.0.0.teax": raw},
+        )
+        _, before = await self._both_tabs(client, admin)
+        assert before["installed_version"] == "1.0.0"
+        assert before["update_available"] is True
+
+        # The Store tile's "Update to 2.0.0" runs the store install endpoint,
+        # which lands in the same verify → preview → apply pipeline.
+        res = await client.post(
+            "/api/v1/admin/extensions/store/install",
+            json={"key": "sample-ext"},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 202, res.text
+        install = (
+            await db.execute(
+                select(ExtensionInstall).where(ExtensionInstall.id == res.json()["id"])
+            )
+        ).scalar_one()
+        await ext_api.run_verify_and_preview(db, install, admin)
+        assert install.status == "previewed"
+        await ext_api.run_apply(db, install, admin)
+        assert install.status == "installed"
+
+        listed, item = await self._both_tabs(client, admin)
+
+        assert [(e["key"], e["version"], e["status"]) for e in listed] == [
+            ("sample-ext", "2.0.0", "installed")
+        ]
+        assert item["installed_version"] == "2.0.0"
+        assert item["update_available"] is False
+
+
 class TestUploadDirNotWritable:
     async def test_unwritable_upload_dir_returns_actionable_500(
         self, client, db, vendor, tmp_path, monkeypatch

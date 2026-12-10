@@ -151,6 +151,18 @@ def stamp_of(item: Any) -> str | None:
     return stamp if isinstance(stamp, str) and stamp else None
 
 
+def stamps_in(fields_schema: Any, subtypes: Any) -> set[str]:
+    """Every extension key stamped on a section, a field or a subtype of one
+    card type's ``fields_schema`` / ``subtypes`` — the extensions that type
+    says it uses. Anything that is not the expected shape names none."""
+    entries: list[Any] = []
+    for section in fields_schema if isinstance(fields_schema, list) else []:
+        entries.append(section)
+        entries.extend(_fields(section))
+    entries.extend(subtypes if isinstance(subtypes, list) else [])
+    return {stamp for stamp in map(stamp_of, entries) if stamp is not None}
+
+
 def _check_mode(mode: Any) -> None:
     """Refuse a mode that is neither a save nor an import: only ``"import"``
     changes what the guard does, so a misspelt mode would silently act as a

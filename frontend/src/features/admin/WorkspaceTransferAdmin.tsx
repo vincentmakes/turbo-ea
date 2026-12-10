@@ -22,10 +22,13 @@ import {
 } from "@mui/material";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link as RouterLink } from "react-router";
 
 import { primeBootstrap, resetBootstrap } from "@/api/bootstrap";
 import { api } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { hasPermission } from "@/components/RequirePermission";
+import { useOptionalAuthUser } from "@/hooks/AuthContext";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
 import { invalidateCache as invalidateMetamodel } from "@/hooks/useMetamodel";
 
@@ -51,6 +54,10 @@ interface SectionResult {
 interface TransferReport {
   dry_run: boolean;
   sections: SectionResult[];
+  /** Extension keys the imported card types are stamped with that are not
+   *  installed on this instance (sorted). The bundle carries their fields and
+   *  values, never the install itself (#1515). Absent from older results. */
+  missing_extensions?: string[];
   totals: {
     created: number;
     updated: number;
@@ -401,6 +408,7 @@ function ReportTable({ report, t }: { report: TransferReport; t: Translate }) {
   );
   return (
     <Box>
+      <MissingExtensionsAlert keys={report.missing_extensions ?? []} t={t} />
       {deactivated > 0 && (
         <Alert severity="info" sx={{ mb: 2 }}>
           {report.dry_run
@@ -457,6 +465,38 @@ function ReportTable({ report, t }: { report: TransferReport; t: Translate }) {
         </TableBody>
       </Table>
     </Box>
+  );
+}
+
+/**
+ * The extensions the imported workspace uses that this instance has not
+ * installed. Their fields, values and calculations arrive with the bundle, so
+ * cards look as if the extension were here — but its pages and automatic
+ * behaviour only come back once it is installed again (#1515). The way there
+ * is offered only to someone who may manage extensions.
+ */
+function MissingExtensionsAlert({ keys, t }: { keys: string[]; t: Translate }) {
+  const user = useOptionalAuthUser();
+  if (keys.length === 0) return null;
+  const canManage = hasPermission(user?.permissions, "admin.manage_extensions");
+  return (
+    <Alert
+      severity="warning"
+      sx={{ mb: 2 }}
+      action={
+        canManage ? (
+          <Button color="inherit" size="small" component={RouterLink} to="/admin/extensions">
+            {t("workspaceTransfer.report.missingExtensionsLink", "Open Extensions")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {t(
+        "workspaceTransfer.report.missingExtensions",
+        "This workspace uses {{count}} extensions that are not installed on this instance: {{keys}}. Their fields and values are imported, but their pages and automatic behaviour are unavailable until you install them under Admin → Extensions.",
+        { keys: keys.join(", "), count: keys.length },
+      )}
+    </Alert>
   );
 }
 

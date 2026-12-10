@@ -31,7 +31,7 @@ Every installation generates a unique **instance ID** (`TEA-XXXX-XXXX-XXXX`) onc
 
 ![Extensions — Installed tab with the instance ID](../assets/img/en/93a_admin_extensions_installed.png)
 
-The ID travels with a workspace transfer, so moving to a new host keeps your license working. After a **full reinstall** the instance gets a new ID — ask your vendor to re-issue your license for it (a quick "re-key" on their side).
+The ID travels with a workspace transfer, so moving to a new host keeps your license working. The installed extensions do not travel: a workspace bundle carries the fields, values and calculations an extension added, but not the extension itself, so on the new host its cards look complete while the Store offers **Install**. Install each extension again there (and paste the license again for a paid one) — the workspace import lists the extensions it found that the new host has not installed. After a **full reinstall** the instance gets a new ID — ask your vendor to re-issue your license for it (a quick "re-key" on their side).
 
 ## The Store tab
 
@@ -75,7 +75,7 @@ Uploading the same bundle again is safe — the preview shows everything as "ski
 
 ## Updating an extension
 
-When the store publishes a newer version of an installed extension, the Installed tab shows an **Update to X** chip next to the extension's version (and the Store tab's button turns into **Update**). Clicking it verifies the signature and downloads the bundle, then shows you **what is in the release** — the extension's own release notes, with a **Full changelog** link to the rest — with **Install** and **Cancel**. Nothing is written until you press **Install**, and **Cancel** discards the download. A first installation has no previous version to compare against, so it still applies in one click. While an install or update runs, the button (or chip) shows a spinner and stays disabled until it finishes, and the install dialog shows the run wherever you started it from. Two safeguards apply:
+When the store publishes a newer version of an installed extension, the Installed tab shows an **Update to X** chip next to the extension's version (and the Store tab's button turns into **Update**). On the Store tab the extension's tile names both facts in one chip — the version you have and that an update is available, for example **Installed 1.0.0 · update available** — so an installed extension never reads as one you still have to install. Clicking **Update to X** or **Update** verifies the signature and downloads the bundle, then shows you **what is in the release** — the extension's own release notes, with a **Full changelog** link to the rest — with **Install** and **Cancel**. Nothing is written until you press **Install**, and **Cancel** discards the download. A first installation has no previous version to compare against, so it still applies in one click. While an install or update runs, the button (or chip) shows a spinner and stays disabled until it finishes, and the install dialog shows the run wherever you started it from. Two safeguards apply:
 
 - Updating an extension you have deliberately **disabled** keeps it disabled — the new version lands on disk, but its content stays hidden and nothing runs until you enable it again.
 - Installing a bundle **older** than the installed version asks for an explicit confirmation first: a downgrade may not understand data written by the newer version. Nothing is deleted either way.

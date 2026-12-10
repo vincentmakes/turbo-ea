@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import WorkspaceTransferAdmin from "./WorkspaceTransferAdmin";
@@ -23,6 +24,12 @@ vi.mock("@/hooks/useMetamodel", () => ({
 vi.mock("@/hooks/useCalculatedFields", () => ({
   invalidateCalculatedFields: vi.fn(),
 }));
+// The signed-in user, read only for the missing-extensions link. ``null``
+// (the default) is a page rendered outside an AuthProvider.
+let mockUser: { permissions: Record<string, boolean> } | null = null;
+vi.mock("@/hooks/AuthContext", () => ({
+  useOptionalAuthUser: () => mockUser,
+}));
 
 import { primeBootstrap, resetBootstrap } from "@/api/bootstrap";
 import { api } from "@/api/client";
@@ -32,6 +39,7 @@ import { invalidateCache } from "@/hooks/useMetamodel";
 describe("WorkspaceTransferAdmin", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUser = null;
     // jsdom lacks URL.createObjectURL — stub it for the download path.
     (URL as unknown as { createObjectURL: () => string }).createObjectURL = () => "blob:x";
     (URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => {};
@@ -358,5 +366,104 @@ describe("WorkspaceTransferAdmin", () => {
     expect(primeBootstrap).toHaveBeenCalledTimes(1);
     expect(invalidateCache).toHaveBeenCalledTimes(1);
     expect(invalidateCalculatedFields).toHaveBeenCalledTimes(1);
+  });
+
+  describe("extensions the workspace uses that are not installed here (#1515)", () => {
+    function reportWith(missing: string[] | undefined, dryRun = true) {
+      return {
+        dry_run: dryRun,
+        sections: [
+          { sheet: "Cards", created: 1, updated: 0, skipped: 0, conflict: 0, failed: 0, errors: [] },
+        ],
+        ...(missing === undefined ? {} : { missing_extensions: missing }),
+        totals: { created: 1, updated: 0, skipped: 0, conflict: 0, failed: 0 },
+      };
+    }
+
+    async function importWith(status: "previewed" | "applied", report: unknown) {
+      (api.upload as ReturnType<typeof vi.fn>).mockResolvedValue({
+        id: "tx",
+        filename: "ws.zip",
+        status: "parsing",
+      });
+      (api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+        id: "tx",
+        filename: "ws.zip",
+        status,
+        ...(status === "previewed" ? { diff: report } : { result: report }),
+      });
+      const { container } = render(
+        <MemoryRouter initialEntries={["/admin/settings"]}>
+          <Routes>
+            <Route path="/admin/settings" element={<WorkspaceTransferAdmin />} />
+            <Route path="/admin/extensions" element={<p>Extensions page</p>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, new File(["zip"], "ws.zip"));
+      await waitFor(() => expect(screen.getByText("Cards")).toBeInTheDocument(), {
+        timeout: 4000,
+      });
+    }
+
+    it("names every missing extension in the preview and links to Extensions", async () => {
+      mockUser = { permissions: { "admin.manage_extensions": true } };
+      await importWith("previewed", reportWith(["dora", "esg-pack"]));
+
+      const alert = screen
+        .getAllByRole("alert")
+        .find((a) => a.textContent?.includes("not installed on this instance"));
+      expect(alert).toBeDefined();
+      if (!alert) return;
+      expect(alert).toHaveTextContent(
+        "This workspace uses 2 extensions that are not installed on this instance: dora, esg-pack. Their fields and values are imported, but their pages and automatic behaviour are unavailable until you install them under Admin → Extensions.",
+      );
+      const link = within(alert).getByRole("link", { name: "Open Extensions" });
+      expect(link).toHaveAttribute("href", "/admin/extensions");
+      await userEvent.click(link);
+      expect(await screen.findByText("Extensions page")).toBeInTheDocument();
+    });
+
+    it("uses the singular for one missing extension, in the applied result too", async () => {
+      mockUser = { permissions: { "*": true } };
+      await importWith("applied", reportWith(["esg-pack"], false));
+
+      expect(
+        screen.getByText(
+          "This workspace uses an extension that is not installed on this instance: esg-pack. Its fields and values are imported, but its pages and automatic behaviour are unavailable until you install it under Admin → Extensions.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Open Extensions" })).toHaveAttribute(
+        "href",
+        "/admin/extensions",
+      );
+    });
+
+    it("leaves the link out for someone who may not manage extensions", async () => {
+      mockUser = { permissions: { "admin.import_workspace": true } };
+      await importWith("previewed", reportWith(["esg-pack"]));
+
+      expect(screen.getByText(/not installed on this instance: esg-pack\./)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Open Extensions" })).not.toBeInTheDocument();
+    });
+
+    it("leaves the link out when no user is known", async () => {
+      await importWith("previewed", reportWith(["esg-pack"]));
+
+      expect(screen.getByText(/not installed on this instance: esg-pack\./)).toBeInTheDocument();
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["an empty list", []],
+      ["a result from before the field existed", undefined],
+    ])("says nothing for %s", async (_label, missing) => {
+      mockUser = { permissions: { "*": true } };
+      await importWith("previewed", reportWith(missing));
+
+      expect(screen.queryByText(/not installed on this instance/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Open Extensions" })).not.toBeInTheDocument();
+    });
   });
 });
