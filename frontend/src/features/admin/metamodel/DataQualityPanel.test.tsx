@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import i18n from "@/i18n";
 import { alpha, createTheme } from "@mui/material/styles";
 import DataQualityPanel from "./DataQualityPanel";
 import { api } from "@/api/client";
@@ -129,5 +131,196 @@ describe("DataQualityPanel saving", () => {
         { section: "Details", fields: [{ key: "vendor", label: "Vendor", type: "text", weight: 0 }] },
       ],
     });
+  });
+});
+
+/* ------------------------------------------------------------------------- */
+/*  Approval requirements (#1494) — saved as soon as they are changed          */
+/* ------------------------------------------------------------------------- */
+
+describe("DataQualityPanel approval requirements", () => {
+  const patch = api.patch as unknown as Mock;
+  const ta = (key: string) => i18n.t(`admin:${key}`) as string;
+  const REQUIRES = () => screen.getByLabelText(ta("metamodel.typeDrawer.approval.requiresFields"));
+  const MIN_ON = () => screen.getByLabelText(ta("metamodel.typeDrawer.approval.minQuality"));
+  const MIN_VALUE = () =>
+    screen.queryByRole("spinbutton", { name: ta("metamodel.typeDrawer.approval.minQualityValue") });
+
+  beforeEach(() => {
+    patch.mockReset();
+    patch.mockResolvedValue({});
+  });
+
+  function renderPanel(overrides: Partial<CardType> = {}) {
+    const onRefresh = vi.fn();
+    const user = userEvent.setup();
+    render(<DataQualityPanel cardType={makeType(overrides)} onRefresh={onRefresh} />);
+    return { user, onRefresh };
+  }
+
+  it("names the section, explains it and sits above the score composition", () => {
+    renderPanel();
+    const section = screen.getByTestId("type-approval-requirements");
+    expect(within(section).getByText(ta("metamodel.typeDrawer.approval.title"))).toBeInTheDocument();
+    expect(within(section).getByText(ta("metamodel.typeDrawer.approval.help"))).toBeInTheDocument();
+    const composition = screen.getByText(ta("metamodel.dataQuality.composition"));
+    expect(
+      section.compareDocumentPosition(composition) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("reflects a type with neither requirement: both switches off, no minimum field", () => {
+    renderPanel();
+    expect(REQUIRES()).not.toBeChecked();
+    expect(MIN_ON()).not.toBeChecked();
+    expect(MIN_VALUE()).toBeNull();
+  });
+
+  it("reflects a type with both requirements: both switches on, the stored minimum shown", () => {
+    renderPanel({ approval_requires_fields: true, approval_min_data_quality: 55 });
+    expect(REQUIRES()).toBeChecked();
+    expect(MIN_ON()).toBeChecked();
+    expect(MIN_VALUE()).toHaveValue(55);
+    expect(screen.getByText("%")).toBeInTheDocument();
+    expect(screen.getByText(ta("metamodel.typeDrawer.approval.minQualityHelp"))).toBeInTheDocument();
+  });
+
+  it("bounds the minimum input to whole numbers from 1 to 100", () => {
+    renderPanel({ approval_min_data_quality: 55 });
+    const input = MIN_VALUE()!;
+    expect(input).toHaveAttribute("min", "1");
+    expect(input).toHaveAttribute("max", "100");
+    expect(input).toHaveAttribute("step", "1");
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])("required fields switch (stored %s) saves %s on its own", async (stored, sent) => {
+    const { user, onRefresh } = renderPanel({ approval_requires_fields: stored });
+    await user.click(REQUIRES());
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
+      approval_requires_fields: sent,
+    });
+  });
+
+  it("switching the minimum on saves 70", async () => {
+    const { user, onRefresh } = renderPanel();
+    await user.click(MIN_ON());
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
+      approval_min_data_quality: 70,
+    });
+  });
+
+  it("switching the minimum off saves null", async () => {
+    const { user, onRefresh } = renderPanel({ approval_min_data_quality: 55 });
+    await user.click(MIN_ON());
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
+      approval_min_data_quality: null,
+    });
+  });
+
+  it("saves a changed minimum when the field is left", async () => {
+    const { user, onRefresh } = renderPanel({ approval_min_data_quality: 55 });
+    await user.clear(MIN_VALUE()!);
+    await user.type(MIN_VALUE()!, "80");
+    expect(patch).not.toHaveBeenCalled();
+    await user.tab();
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
+      approval_min_data_quality: 80,
+    });
+  });
+
+  it.each([
+    ["1", 1],
+    ["100", 100],
+  ])("saves the bound %s when Enter is pressed", async (v, n) => {
+    const { user, onRefresh } = renderPanel({ approval_min_data_quality: 55 });
+    await user.clear(MIN_VALUE()!);
+    await user.type(MIN_VALUE()!, `${v}{Enter}`);
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
+      approval_min_data_quality: n,
+    });
+  });
+
+  it("other keys do not save", async () => {
+    const { user } = renderPanel({ approval_min_data_quality: 55 });
+    await user.clear(MIN_VALUE()!);
+    await user.type(MIN_VALUE()!, "80{Escape}");
+    expect(MIN_VALUE()).toHaveValue(80);
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when the minimum is left unchanged", async () => {
+    const { user } = renderPanel({ approval_min_data_quality: 55 });
+    await user.clear(MIN_VALUE()!);
+    await user.type(MIN_VALUE()!, "55{Enter}");
+    await user.tab();
+    expect(MIN_VALUE()).toHaveValue(55);
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it.each([["0"], ["101"], ["7.5"], [""]])(
+    "refuses %j with a field error and sends nothing",
+    async (v) => {
+      const { user } = renderPanel({ approval_min_data_quality: 55 });
+      await user.clear(MIN_VALUE()!);
+      if (v) await user.type(MIN_VALUE()!, v);
+      await user.keyboard("{Enter}");
+      await user.tab();
+      expect(
+        await screen.findByText(ta("metamodel.typeDrawer.approval.minQualityInvalid")),
+      ).toBeInTheDocument();
+      expect(MIN_VALUE()).toHaveAttribute("aria-invalid", "true");
+      expect(patch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("locks every approval control while a save is in flight", async () => {
+    let resolvePatch: (v: unknown) => void = () => {};
+    patch.mockImplementation(() => new Promise((resolve) => (resolvePatch = resolve)));
+    const { user, onRefresh } = renderPanel({ approval_min_data_quality: 55 });
+
+    await user.click(REQUIRES());
+    expect(await screen.findByRole("status")).toHaveTextContent("Saving...");
+    expect(REQUIRES()).toBeDisabled();
+    expect(MIN_ON()).toBeDisabled();
+    expect(MIN_VALUE()).toBeDisabled();
+
+    resolvePatch({});
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(REQUIRES()).toBeEnabled());
+    expect(MIN_ON()).toBeEnabled();
+    expect(MIN_VALUE()).toBeEnabled();
+  });
+
+  it("after a failed save shows the error and puts the field back on the stored minimum", async () => {
+    let rejectPatch: (e: unknown) => void = () => {};
+    patch.mockImplementation(() => new Promise((_, reject) => (rejectPatch = reject)));
+    const { user, onRefresh } = renderPanel({ approval_min_data_quality: 55 });
+
+    await user.clear(MIN_VALUE()!);
+    await user.type(MIN_VALUE()!, "80{Enter}");
+    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
+      approval_min_data_quality: 80,
+    });
+    await waitFor(() => expect(MIN_VALUE()).toBeDisabled());
+
+    rejectPatch(new Error("policy refused"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("policy refused");
+    await waitFor(() => expect(MIN_VALUE()).toHaveValue(55));
+    expect(MIN_VALUE()).toBeEnabled();
+    expect(MIN_ON()).toBeChecked();
+    expect(onRefresh).not.toHaveBeenCalled();
   });
 });

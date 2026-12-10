@@ -3,6 +3,10 @@ import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import InputAdornment from "@mui/material/InputAdornment";
+import Switch from "@mui/material/Switch";
+import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import { api } from "@/api/client";
@@ -24,6 +28,18 @@ interface DataQualityPanelProps {
 }
 
 const BUILT_IN_BUCKETS = ["description", "lifecycle", "relations", "tags", "stakeholders"] as const;
+
+/** The minimum data quality a newly switched-on approval requirement starts at. */
+const DEFAULT_APPROVAL_MIN = 70;
+
+/** The approval minimum typed in the panel, or null when it is not a whole
+ * number from 1 to 100 (the server refuses anything else). The text comes from
+ * a number input, whose value the browser has already sanitised (no spaces). */
+function parseApprovalMin(text: string): number | null {
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return n >= 1 && n <= 100 ? n : null;
+}
 
 export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPanelProps) {
   const { t } = useTranslation(["admin", "common"]);
@@ -107,6 +123,11 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
   ].filter((f) => f.weight > 0);
   const totalWeight = counted.reduce((sum, f) => sum + f.weight, 0);
 
+  const storedMin =
+    typeof cardType.approval_min_data_quality === "number"
+      ? cardType.approval_min_data_quality
+      : null;
+
   return (
     <Box>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 0.5 }}>
@@ -131,6 +152,58 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
           {error}
         </Alert>
       )}
+
+      {/* Approval requirements (#1494) — each change is saved as soon as it is made.
+          Both switches read the stored type, so a failed save needs no rollback. */}
+      <Box
+        data-testid="type-approval-requirements"
+        // Stryker disable next-line ObjectLiteral,StringLiteral: presentation only
+        sx={{ display: "flex", flexDirection: "column", gap: 1, mb: 3 }}
+      >
+        <Typography variant="subtitle2" fontWeight={700}>
+          {t("metamodel.typeDrawer.approval.title")}
+        </Typography>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          // Stryker disable next-line ObjectLiteral,UnaryOperator: presentation only
+          sx={{ mt: -0.5 }}
+        >
+          {t("metamodel.typeDrawer.approval.help")}
+        </Typography>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={!!cardType.approval_requires_fields}
+              disabled={saving}
+              onChange={(e) => patch({ approval_requires_fields: e.target.checked })}
+            />
+          }
+          label={t("metamodel.typeDrawer.approval.requiresFields")}
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={storedMin !== null}
+              disabled={saving}
+              onChange={(e) =>
+                patch({ approval_min_data_quality: e.target.checked ? DEFAULT_APPROVAL_MIN : null })
+              }
+            />
+          }
+          label={t("metamodel.typeDrawer.approval.minQuality")}
+        />
+        {storedMin !== null && (
+          // Keyed on the stored minimum and the revision so the field re-seeds
+          // from the type after a save lands or fails.
+          <ApprovalMinField
+            key={`${storedMin}:${revision}`}
+            stored={storedMin}
+            disabled={saving}
+            onCommit={(n) => patch({ approval_min_data_quality: n })}
+          />
+        )}
+      </Box>
 
       {/* Composition bar — each counted factor's share of the max score */}
       {totalWeight > 0 && (
@@ -185,6 +258,55 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
         )}
       </Box>
     </Box>
+  );
+}
+
+/** The approval minimum score. It keeps its own text while being edited and
+ * hands a valid, changed whole number to `onCommit` on blur or Enter; an
+ * invalid text shows the error helper and is never sent. */
+function ApprovalMinField({
+  stored,
+  disabled,
+  onCommit,
+}: {
+  stored: number;
+  disabled: boolean;
+  onCommit: (n: number) => void;
+}) {
+  const { t } = useTranslation("admin");
+  const [text, setText] = useState(String(stored));
+  const parsed = parseApprovalMin(text);
+  const invalid = parsed === null;
+
+  const commit = () => {
+    if (parsed !== null && parsed !== stored) onCommit(parsed);
+  };
+
+  return (
+    <TextField
+      size="small"
+      type="number"
+      label={t("metamodel.typeDrawer.approval.minQualityValue")}
+      value={text}
+      disabled={disabled}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+      }}
+      error={invalid}
+      helperText={
+        invalid
+          ? t("metamodel.typeDrawer.approval.minQualityInvalid")
+          : t("metamodel.typeDrawer.approval.minQualityHelp")
+      }
+      slotProps={{
+        input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
+        htmlInput: { min: 1, max: 100, step: 1 },
+      }}
+      // Stryker disable next-line ObjectLiteral: presentation only
+      sx={{ width: 320, ml: 6 }}
+    />
   );
 }
 

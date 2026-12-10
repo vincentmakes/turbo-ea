@@ -98,24 +98,6 @@ Il **numero è sempre generato automaticamente**; puoi controllare solo il **pre
 
 Gli ID sono **univoci a livello globale, di sola lettura e non vengono mai riutilizzati o modificati**. La sequenza numerica è tracciata **per prefisso in tutto il workspace**, quindi due tipi che condividono un prefisso formano un'unica serie continua e senza collisioni. Una volta che una scheda di questo tipo ha un ID, l'intero formato — prefisso, inizio e cifre min. — è bloccato (i campi diventano di sola lettura); puoi comunque disattivare la generazione. Il salvataggio non assegna mai ID alle schede esistenti; usa il pulsante dedicato **Genera ID** per colmare l'arretrato su richiesta (con barra di avanzamento e conferma).
 
-#### Requisiti di approvazione { #approval-requirements }
-
-Una card può sempre essere approvata solo quando le sue **relazioni obbligatorie** e i suoi **gruppi di tag obbligatori** sono presenti. Altre due regole possono essere attivate per tipo di card, nel blocco **Requisiti di approvazione** della scheda **Generale** dell'editor del tipo di card, subito sotto le impostazioni dell'ID scheda. Entrambe sono **disattivate per impostazione predefinita** e vengono salvate con il pulsante **Salva** dell'editor, come il resto del tipo.
-
-- **I campi obbligatori devono essere compilati** — una card non può essere approvata finché uno dei suoi campi obbligatori è vuoto. Obbligatorio indica l'impostazione **Obbligatorio** del campo (vedi [Campi](#campi)); i campi nascosti per il sottotipo della card, i campi sì/no e i campi di sola lettura non contano mai. Un campo obbligatorio vuoto porta già a **0** il punteggio di qualità dei dati della card, che quindi non raggiunge nemmeno alcun punteggio minimo descritto sotto.
-- **Qualità dei dati minima** — una card non può essere approvata finché il suo punteggio è inferiore alla percentuale impostata in **Punteggio minimo** (1–100), il campo che compare quando l'interruttore è attivo. Il confronto usa il punteggio come gli utenti lo vedono sulla card, arrotondato alla percentuale intera: con un minimo di 70, una card che mostra 70% passa e una che mostra 69% no.
-
-Le regole si applicano **solo nel momento in cui una card viene approvata**:
-
-- Le card già approvate restano approvate. Attivare una regola, alzare il minimo o un punteggio che in seguito scende non revoca alcuna approvazione. Modificare una card approvata la porta comunque a **Interrotto**, come prima, e la card deve allora rispettare le regole per essere approvata di nuovo.
-- **Rifiuta** e **Ripristina a bozza** non sono mai bloccati.
-- Lo stesso controllo vale ovunque una card possa essere approvata: l'azione **Approva** sulla card, l'approvazione di più card con la [Modifica massiva](../guide/inventory.md#mass-edit), la creazione di card in blocco tramite l'API e il [server MCP](mcp.md). Quando manca qualcosa, gli utenti vedono l'azione **Approva** disattivata con un elenco di ciò che manca, e ogni voce li porta dove si compila (vedi [Workflow di approvazione](../guide/card-details.md#workflow-di-approvazione)).
-
-**Scegliere tra le due regole.** Usate i **campi obbligatori** per le poche informazioni che devono essere note prima che qualcuno approvi — un responsabile, una criticità di business, un tipo di hosting. Usate un **punteggio minimo** quando ciò che conta è che la card sia completa nel complesso, senza insistere su un singolo campo. Le due regole si possono combinare. Un minimo ha senso solo se ogni card del tipo può raggiungerlo: un elemento che non si applica ad alcune card non dovrebbe contare contro di esse. Assegnategli l'importanza *Ignora* (vedi [Punteggio di qualità dei dati](#punteggio-di-qualita-dei-dati)), nascondete il campo per i sottotipi a cui non si addice, oppure contrassegnate una relazione obbligatoria come non richiesta per un sottotipo (vedi [Sottotipi](#sottotipi-sotto-modelli)).
-
-!!! warning "Non rendete obbligatorio un campo che nessuno può compilare a mano"
-    Un campo che non è di sola lettura ma viene impostato solo da un'estensione installata o dal modulo PPM non può essere compilato dalla card. Se un campo del genere è contrassegnato come **Obbligatorio** mentre **I campi obbligatori devono essere compilati** è attivo, le card in cui quel campo è ancora vuoto non possono essere approvate finché l'estensione o il PPM non lo compila. Lasciate facoltativi questi campi.
-
 #### Punteggio di qualità dei dati
 
 Il punteggio di **qualità dei dati** di una card misura in modo ponderato quanto è completa. Ogni fattore che contribuisce — ogni campo e cinque fattori integrati — è gestito in un unico posto: la scheda **Qualità dei dati** dell'editor del tipo di card. (L'editor è organizzato in schede – Generale, Relazioni, Ruoli degli stakeholder e Qualità dei dati – le traduzioni sono disponibili dall'icona nell'intestazione.)
@@ -133,11 +115,29 @@ L'importanza di ciascun fattore si imposta con un semplice cursore a quattro liv
 
 Il pannello elenca i cinque **fattori integrati** — **Descrizione**, **Ciclo di vita** (se è impostata almeno una data del ciclo di vita), **Relazioni obbligatorie**, **Tag obbligatori** e **Ruoli degli stakeholder** (un solo slot, soddisfatto non appena qualcuno viene assegnato alla scheda in un ruolo che conta per la qualità dei dati) — seguiti da ogni campo raggruppato per sezione, ciascuno con lo stesso cursore. Ad esempio, imposta il **Ciclo di vita** su *Ignora* per un tipo le cui card legittimamente non riportano mai date, così da non penalizzarle.
 
-Una barra di **composizione del punteggio** in cima al pannello mostra la quota di ciascun fattore sul punteggio massimo possibile, per vedere a colpo d'occhio quali fattori dominano. Nel layout della card della scheda **Generale**, ogni campo — e le sezioni integrate Descrizione, Ciclo di vita e Relazioni — mostra un piccolo badge con il livello attuale, per vedere la ponderazione senza lasciare quella scheda.
+Una barra di **composizione del punteggio**, sotto i [requisiti di approvazione](#approval-requirements), mostra la quota di ciascun fattore sul punteggio massimo possibile, per vedere a colpo d'occhio quali fattori dominano. Nel layout della card della scheda **Generale**, ogni campo — e le sezioni integrate Descrizione, Ciclo di vita e Relazioni — mostra un piccolo badge con il livello attuale, per vedere la ponderazione senza lasciare quella scheda.
 
 Gli utenti vedono il risultato fattore per fattore sulla card stessa: passando il cursore sull'anello della qualità dei dati compaiono gli elementi che aumenterebbero di più il punteggio, e un clic apre il dettaglio completo (vedere [Dettaglio card](../guide/card-details.md#intestazione-della-card)).
 
 La modifica di qualsiasi importanza ricalcola immediatamente il punteggio di ogni card esistente di quel tipo. I nuovi campi sono *Normale* per impostazione predefinita e quindi contano per il punteggio non appena li aggiungi.
+
+#### Requisiti di approvazione { #approval-requirements }
+
+Una card può sempre essere approvata solo quando le sue **relazioni obbligatorie** e i suoi **gruppi di tag obbligatori** sono presenti. Altre due regole possono essere attivate per tipo di card, nel blocco **Requisiti di approvazione** in cima alla scheda **Qualità dei dati** dell'editor del tipo di card. Entrambe sono **disattivate per impostazione predefinita**. Ogni modifica viene salvata non appena viene fatta — un interruttore quando lo si attiva o disattiva, il punteggio minimo quando si esce dal campo o si preme Invio — quindi non c'è alcun pulsante **Salva** da premere.
+
+- **I campi obbligatori devono essere compilati** — una card non può essere approvata finché uno dei suoi campi obbligatori è vuoto. Obbligatorio indica l'impostazione **Obbligatorio** del campo (vedi [Campi](#campi)); i campi nascosti per il sottotipo della card, i campi sì/no e i campi di sola lettura non contano mai. Un campo obbligatorio vuoto porta già a **0** il punteggio di qualità dei dati della card, che quindi non raggiunge nemmeno alcun punteggio minimo descritto sotto.
+- **Qualità dei dati minima** — una card non può essere approvata finché il suo punteggio è inferiore alla percentuale impostata in **Punteggio minimo** (1–100), il campo che compare quando l'interruttore è attivo. Il confronto usa il punteggio come gli utenti lo vedono sulla card, arrotondato alla percentuale intera: con un minimo di 70, una card che mostra 70% passa e una che mostra 69% no.
+
+Le regole si applicano **solo nel momento in cui una card viene approvata**:
+
+- Le card già approvate restano approvate. Attivare una regola, alzare il minimo o un punteggio che in seguito scende non revoca alcuna approvazione. Modificare una card approvata la porta comunque a **Interrotto**, come prima, e la card deve allora rispettare le regole per essere approvata di nuovo.
+- **Rifiuta** e **Ripristina a bozza** non sono mai bloccati.
+- Lo stesso controllo vale ovunque una card possa essere approvata: l'azione **Approva** sulla card, l'approvazione di più card con la [Modifica massiva](../guide/inventory.md#mass-edit), la creazione di card in blocco tramite l'API e il [server MCP](mcp.md). Quando manca qualcosa, gli utenti vedono l'azione **Approva** disattivata con un elenco di ciò che manca, e ogni voce li porta dove si compila (vedi [Workflow di approvazione](../guide/card-details.md#workflow-di-approvazione)).
+
+**Scegliere tra le due regole.** Usate i **campi obbligatori** per le poche informazioni che devono essere note prima che qualcuno approvi — un responsabile, una criticità di business, un tipo di hosting. Usate un **punteggio minimo** quando ciò che conta è che la card sia completa nel complesso, senza insistere su un singolo campo. Le due regole si possono combinare. Un minimo ha senso solo se ogni card del tipo può raggiungerlo: un elemento che non si applica ad alcune card non dovrebbe contare contro di esse. Assegnategli l'importanza *Ignora* (vedi [Punteggio di qualità dei dati](#punteggio-di-qualita-dei-dati)), nascondete il campo per i sottotipi a cui non si addice, oppure contrassegnate una relazione obbligatoria come non richiesta per un sottotipo (vedi [Sottotipi](#sottotipi-sotto-modelli)).
+
+!!! warning "Non rendete obbligatorio un campo che nessuno può compilare a mano"
+    Un campo che non è di sola lettura ma viene impostato solo da un'estensione installata o dal modulo PPM non può essere compilato dalla card. Se un campo del genere è contrassegnato come **Obbligatorio** mentre **I campi obbligatori devono essere compilati** è attivo, le card in cui quel campo è ancora vuoto non possono essere approvate finché l'estensione o il PPM non lo compila. Lasciate facoltativi questi campi.
 
 #### Sottotipi (Sotto-modelli)
 
