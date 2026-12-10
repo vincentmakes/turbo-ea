@@ -186,7 +186,7 @@ class TestPlaceFor:
 
     def test_a_region_meaning_one_country_falls_back_to_its_point(self, gaz):
         assert gaz.place_for("Nowhereville, Texas").key == "country:US"
-        assert gaz.place_for("Nowhereville, ON").key == "country:CA"
+        assert gaz.place_for("Nowhereville, Ontario").key == "country:CA"
 
     def test_a_segment_meaning_several_countries_is_no_fallback(self, gaz):
         """Without the city, "CA" could be Canada or California: no dot."""
@@ -233,9 +233,37 @@ class TestPlaceFor:
         assert gaz.place_for("Tinyburg, DE").key == "city:7"
         assert gaz.place_for("Windhoek, NA").key == "city:21"
 
-    def test_a_code_with_no_such_city_anywhere_is_still_its_country(self, gaz):
-        assert gaz.place_for("Nowhereville, FR").key == "country:FR"
+    def test_a_code_with_no_such_city_anywhere_places_nothing(self, gaz):
+        """ "Satigny, GE" is a village near Geneva: a dot in Georgia would be
+        worse than no dot, so a code alone never gives a country."""
+        assert gaz.place_for("Nowhereville, GE") is None
+        assert gaz.place_for("Nowhereville, FR") is None
+        assert gaz.place_for("Nowhereville, ON") is None
+        assert gaz.place_for("Nowhereville, USA") is None  # three letters are a code
         assert gaz.place_for("Nowhereville, GA") is None
+        # Spelled out, the same countries are taken at their word.
+        assert gaz.place_for("Nowhereville, France").key == "country:FR"
+        assert gaz.place_for("Nowhereville, Chad").key == "country:TD"  # four letters
+
+    def test_a_country_in_its_own_script_is_spelled_out_however_short(self, gaz):
+        assert gaz.place_for("Nowhereville，中国").key == "country:CN"
+        # …and is never set aside for a namesake city elsewhere.
+        assert gaz.place_for("Paris，中国").key == "country:CN"
+
+    @pytest.mark.parametrize(
+        ("segment", "coded"),
+        [
+            ("GE", True),
+            ("usa", True),
+            ("N.Y.", True),
+            ("Chad", False),
+            ("Texas", False),
+            ("中国", False),
+            ("مصر", False),
+        ],
+    )
+    def test_a_code_is_three_ascii_letters_or_fewer(self, segment, coded):
+        assert geo.is_code(segment) is coded
 
     @pytest.mark.parametrize("text", ["Munich，Germany", "Munich、Germany", "Munich، Germany"])
     def test_chinese_japanese_and_arabic_commas_separate(self, gaz, text):
@@ -377,6 +405,21 @@ def test_the_placeholders():
 def test_the_bundled_file_is_not_misled_by_a_canton_or_state_code(text, name, country):
     place = default_gazetteer().place_for(text)
     assert (place.name, place.country, place.precision) == (name, country, "city")
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("Satigny, GE", None),  # a village in the canton of Geneva, not Georgia
+        ("Satigny, Switzerland", "country:CH"),
+        ("Satigny, Suisse", "country:CH"),
+        ("Smalltown, US", None),
+        ("Smalltown, United States", "country:US"),
+    ],
+)
+def test_the_bundled_file_takes_a_country_at_its_word_only_when_spelled_out(text, key):
+    place = default_gazetteer().place_for(text)
+    assert (place.key if place else None) == key
 
 
 def test_two_first_callers_share_one_read(tmp_path, monkeypatch):

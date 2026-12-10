@@ -35,11 +35,16 @@ How a text is read (``place_for``):
   ("Frankfurt, France" is France).
 - A leading "St" is also tried spelled out ("St. Gallen" is the list's
   "Sankt Gallen", "St-Étienne" its "Saint-Étienne").
-- With no city found at all, a last segment that means exactly ONE country
-  gives that country's label point (``precision="country"``); one that
-  could mean several gives nothing, since either point could be an ocean
-  away. With no country in the last segment, a segment that names a country
-  gives its point.
+- With no city found at all, a last segment that SPELLS OUT exactly one
+  country ("Nowhereville, France", "Nowhereville, Texas") gives that
+  country's label point (``precision="country"``). A code gives nothing
+  ("Satigny, GE" is a village in the canton of Geneva, and a dot in Georgia
+  would be worse than no dot), and neither does a name that could mean
+  several countries, since either point could be an ocean away. With no
+  country in the last segment, a segment that names a country gives its
+  point.
+- A code is ``CODE_MAX`` ASCII letters or fewer (``is_code``): a country
+  written in its own script ("中国", "مصر") is short and still spelled out.
 - Otherwise the text is not placed (``None``) and the chart says so.
 
 Three things are never read: a text longer than ``LOCATION_MAX`` (an
@@ -144,6 +149,13 @@ def normalize(text: str) -> str:
 def segments(text: str) -> list[str]:
     """The comma-separated parts of ``text`` that hold anything."""
     return [part.strip() for part in _SEGMENT_SPLIT.split(text) if part.strip()]
+
+
+def is_code(segment: str) -> bool:
+    """Whether ``segment`` is a code ("GE", "USA", "N.Y.") and not a
+    spelled-out name: ``CODE_MAX`` ASCII letters or fewer once normalised."""
+    key = normalize(segment)
+    return key.isascii() and len(key) <= CODE_MAX
 
 
 def spellings(key: str) -> tuple[str, ...]:
@@ -281,14 +293,16 @@ class Gazetteer:
             return _city_place(city) if city is not None else _country_place(whole)
         readings = self.readings(parts[-1]) if len(parts) > 1 else []
         names = [first_city(part) for part in (parts[:-1] if readings else parts)]
+        coded = is_code(parts[-1])
         within: list[str | None] = [*readings]
-        if not readings or len(normalize(parts[-1])) <= CODE_MAX:
+        if not readings or coded:
             within.append(None)
         city = self._first_city(names, within)
         if city is not None:
             return _city_place(city)
         if readings:
-            only = self._by_iso2.get(readings[0]) if len(readings) == 1 else None
+            # A code no city confirmed names no country either: no dot, not a wrong one.
+            only = self._by_iso2.get(readings[0]) if len(readings) == 1 and not coded else None
             return _country_place(only) if only is not None else None
         named = next(filter(None, (self.country(p) for p in parts)), None)
         return _country_place(named) if named is not None else None

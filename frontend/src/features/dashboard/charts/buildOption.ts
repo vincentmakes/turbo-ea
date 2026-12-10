@@ -1471,7 +1471,8 @@ function buildMap(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreOpti
     }),
     geo: {
       map: WORLD_MAP,
-      roam: true,
+      // Drag to pan, no wheel zoom: a wheel over a map must keep scrolling the dashboard.
+      roam: "move",
       ...mapView(places),
       left: 4,
       right: 4,
