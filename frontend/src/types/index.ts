@@ -390,6 +390,38 @@ export interface CardType {
    *  `ARCHIMATE_ELEMENTS`, `lib/archimate.ts`); null = unmapped. A subtype may
    *  override it. Absent on a backend older than the ArchiMate mapping. */
   archimate_element?: string | null;
+  /** Approval requirement (#1494): approving a card of this type needs every
+   *  required field filled. Absent on a backend older than the setting. */
+  approval_requires_fields?: boolean;
+  /** Approval requirement (#1494): the data quality score, as displayed
+   *  (rounded), a card must reach to be approved; null = no minimum. */
+  approval_min_data_quality?: number | null;
+}
+
+/** What stands between a card and its approval (#1494): the backend's one
+ *  definition, carried by `GET /cards/{id}/approval-readiness` and by the
+ *  approve endpoint's 400. Every key is always present. */
+export interface ApprovalBlockers {
+  missing_relations: {
+    key: string;
+    label: string;
+    side: "source" | "target";
+    other_type_key: string;
+  }[];
+  missing_tag_groups: { id: string; name: string }[];
+  missing_required_fields: { key: string; label: string; section: string | null }[];
+  /** Only when the displayed score is below the type's minimum. */
+  data_quality: { score: number; minimum: number } | null;
+}
+
+/** The two refusal codes of an approval (#1494). */
+export type ApprovalBlockCode = "approval_blocked_mandatory_missing" | "approval_blocked_policy";
+
+/** `GET /cards/{id}/approval-readiness`. */
+export interface ApprovalReadiness {
+  can_approve: boolean;
+  code: ApprovalBlockCode | null;
+  blockers: ApprovalBlockers;
 }
 
 /** One row of the card-type permission matrix (`GET /metamodel/types/{key}/permissions`).

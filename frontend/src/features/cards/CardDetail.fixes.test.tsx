@@ -152,7 +152,7 @@ const CARD = {
 } as unknown as Card;
 const C2 = { ...CARD, id: "c2", name: "ERP", reference: "APP-0008" } as unknown as Card;
 
-const BLOCKED = "Cannot approve — missing mandatory items";
+const BLOCKED = "Cannot approve yet";
 
 function blocked() {
   return new ApiError("blocked", 400, {

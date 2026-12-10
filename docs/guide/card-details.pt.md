@@ -71,6 +71,19 @@ Os cards podem passar por um ciclo de aprovação:
 
 Quando um card aprovado é editado, seu status muda automaticamente para **Quebrado** para indicar que precisa de nova revisão. Arquivar o card pai tem o mesmo efeito sobre os cards filhos aprovados que são deslocados na hierarquia. Todas as pessoas com um papel de parte interessada no card são notificadas — exceto quem fez a alteração — e a mudança fica registada na aba **Histórico** do card. Uma ação que quebra vários cards, como uma edição em massa, envia a cada pessoa um único resumo em vez de uma notificação por card.
 
+#### O que pode bloquear a aprovação { #what-can-block-approval }
+
+Um card só pode ser aprovado quando está suficientemente completo para o seu tipo de card:
+
+- As **relações obrigatórias** e os **grupos de tags obrigatórios** têm de estar sempre presentes.
+- Quando o seu administrador as ativou para o tipo de card (ver [Requisitos de aprovação](../admin/metamodel.md#approval-requirements)), todos os **campos obrigatórios** têm de estar preenchidos e a **pontuação de qualidade dos dados** tem de atingir uma percentagem mínima.
+
+Quando falta algo, a ação **Aprovar** no menu do status de aprovação fica desativada e o menu lista o que falta: uma relação, um grupo de tags, um campo obrigatório, ou quanto a pontuação está abaixo do mínimo. Cada entrada leva-o ao sítio onde se preenche — o campo em modo de edição, a caixa de diálogo **Adicionar relação**, o editor de tags ou o detalhe da qualidade dos dados. Quando tudo estiver preenchido, **Aprovar** volta a estar disponível. **Rejeitar** e **Redefinir para rascunho** nunca são bloqueados.
+
+Quando o tipo de card tem uma pontuação mínima e o card está abaixo dela, o [detalhe da qualidade dos dados](#cabecalho-do-card) mostra uma linha adicional que indica o que a aprovação exige e quantos pontos ainda faltam (por exemplo *A aprovação exige 70% (faltam 12 pontos)*).
+
+Estes requisitos só são verificados no momento da aprovação. Um card aprovado continua aprovado se a sua pontuação descer mais tarde ou se o seu administrador tornar os requisitos mais exigentes. Editar um card aprovado continua a mudá-lo para **Quebrado**, como descrito acima, e ele tem então de cumprir os requisitos para voltar a ser aprovado.
+
 ## Aba de Detalhe (Principal)
 
 A aba de detalhe é organizada em **seções** que podem ser reordenadas e configuradas por um administrador por tipo de card (veja [Editor de Layout de Card](../admin/metamodel.md#card-layout-editor)).

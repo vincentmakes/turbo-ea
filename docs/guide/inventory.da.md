@@ -147,6 +147,8 @@ Når du vælger **Tilføj link** for en relationstype med detaljer — strømnin
 
 Værdifeltet retter sig efter felttypen: et multivalgsfelt viser sine valgmuligheder med afkrydsningsfelter, et ja/nej-felt en Ja/Nej-liste og et datofelt en datovælger. Lader du værdien stå tom – **Ingen** i et ja/nej-felt – ryddes feltet på alle de valgte kort. Felter, der beregnes af en formel, og omkostningsfelter, du ikke har tilladelse til at se, tilbydes ikke.
 
+Når godkendelsesstatus sættes til **Godkendt**, gælder de samme kontroller som ved godkendelse af et enkelt kort (se [Hvad der kan blokere godkendelse](card-details.md#what-can-block-approval)). De kort, der opfylder dem, godkendes. For hvert kort, der ikke gør, forbliver dialogen åben og viser, hvad der blokerede det: manglende relationer, manglende tag-grupper, tomme påkrævede felter eller en datakvalitetsscore under korttypens minimum.
+
 ### Omstrukturering af hierarkiet { #mass-edit-parent }
 
 Feltet **Overordnet** vises, når du har filtreret tabellen til én korttype, der understøtter hierarki. Et kort har præcis ét overordnet kort, så dette ene felt dækker begge retninger af en omstrukturering:

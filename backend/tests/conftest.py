@@ -418,6 +418,9 @@ async def create_card_type(
         hierarchy_labels=kwargs.get("hierarchy_labels", []),
         allow_card_logo=kwargs.get("allow_card_logo", False),
         archimate_element=kwargs.get("archimate_element"),
+        # Approval requirements (discussion #1494); both off by default.
+        approval_requires_fields=kwargs.get("approval_requires_fields", False),
+        approval_min_data_quality=kwargs.get("approval_min_data_quality"),
         # Per-role overrides of the type-scoped inventory permissions.
         role_permissions=kwargs.get("role_permissions", {}),
         built_in=kwargs.get("built_in", False),

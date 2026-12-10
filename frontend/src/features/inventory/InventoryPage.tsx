@@ -248,6 +248,7 @@ import { OptionChip } from "@/components/OptionChip";
 import { readableTextColor } from "@/lib/color";
 import { booleanOption, facetOptions, facetValues, isGroupableField } from "@/lib/fieldFacets";
 import { orderByOptions } from "@/lib/optionOrder";
+import { parseApprovalBlock } from "@/lib/approvalBlock";
 import { useAuth } from "@/hooks/useAuth";
 import { useThemeMode } from "@/hooks/useThemeMode";
 import { useIsRtl } from "@/hooks/useIsRtl";
@@ -1805,6 +1806,10 @@ export default function InventoryPage() {
       name: string;
       missingRelations: string[];
       missingTagGroups: string[];
+      /** Required fields left empty (#1494), named in the user's language. */
+      missingRequiredFields?: string[];
+      /** The data quality shortfall against the type's minimum (#1494). */
+      dataQuality?: { score: number; minimum: number } | null;
       message: string | null;
     }[]
   >([]);
@@ -3892,25 +3897,32 @@ export default function InventoryPage() {
           const card = data.find((d) => d.id === id);
           const name = card?.name ?? id;
           const reason = r.reason;
-          if (reason instanceof ApiError && reason.status === 400) {
-            const detail = reason.detail as
-              | {
-                  code?: string;
-                  missing_relations?: { label: string }[];
-                  missing_tag_groups?: { name: string }[];
-                }
-              | string
-              | undefined;
-            if (detail && typeof detail === "object" && detail.code === "approval_blocked_mandatory_missing") {
-              blockers.push({
-                id,
-                name,
-                missingRelations: (detail.missing_relations ?? []).map((x) => x.label),
-                missingTagGroups: (detail.missing_tag_groups ?? []).map((x) => x.name),
-                message: null,
-              });
-              return;
-            }
+          const block =
+            reason instanceof ApiError && reason.status === 400
+              ? parseApprovalBlock(reason.detail)
+              : null;
+          if (block) {
+            // The backend's list, named through the metamodel.
+            const fieldDefs = new Map(
+              // Stryker disable next-line ArrayDeclaration: equivalent, a string in place of a section flat-maps to itself and adds an undefined key, never looked up
+              (types.find((ct) => ct.key === card?.type)?.fields_schema ?? [])
+                // Stryker disable next-line ArrayDeclaration: equivalent, a string in place of a field adds an undefined key, never looked up
+                .flatMap((sec) => sec.fields ?? [])
+                .map((f) => [f.key, f] as const),
+            );
+            blockers.push({
+              id,
+              name,
+              missingRelations: block.missing_relations.map((x) => x.label),
+              missingTagGroups: block.missing_tag_groups.map((x) => x.name),
+              missingRequiredFields: block.missing_required_fields.map((x) => {
+                const def = fieldDefs.get(x.key);
+                return (def && fieldLabel(def)) || x.label || x.key;
+              }),
+              dataQuality: block.data_quality,
+              message: null,
+            });
+            return;
           }
           blockers.push({
             id,
@@ -6242,6 +6254,19 @@ export default function InventoryPage() {
                     reasons.push(
                       t("massEdit.missingTagGroups", {
                         items: b.missingTagGroups.join(", "),
+                      }),
+                    );
+                  if (b.missingRequiredFields?.length)
+                    reasons.push(
+                      t("massEdit.missingRequiredFields", {
+                        items: b.missingRequiredFields.join(", "),
+                      }),
+                    );
+                  if (b.dataQuality)
+                    reasons.push(
+                      t("massEdit.dataQualityBelow", {
+                        score: b.dataQuality.score,
+                        minimum: b.dataQuality.minimum,
                       }),
                     );
                   if (b.message) reasons.push(b.message);

@@ -145,6 +145,8 @@ Cuando elige **Añadir vínculo** para un tipo de relación con detalles — el 
 
 El control de valor se adapta al tipo de campo: un campo de selección múltiple muestra sus opciones con casillas, un campo de sí/no una lista Sí / No y un campo de fecha un selector de fecha. Si deja el valor vacío —**Ninguno** en un campo de sí/no—, el campo se borra en todas las tarjetas seleccionadas. Los campos calculados por una fórmula, y los campos de coste que no tiene permiso para ver, no se ofrecen.
 
+Establecer el estado de aprobación en **Aprobado** aplica las mismas comprobaciones que aprobar una sola ficha (consulte [Qué puede bloquear la aprobación](card-details.md#what-can-block-approval)). Las fichas que las cumplen se aprueban. Para cada ficha que no las cumple, el diálogo permanece abierto y enumera lo que la bloqueó: relaciones que faltan, grupos de etiquetas que faltan, campos obligatorios vacíos o una puntuación de calidad de datos inferior al mínimo del tipo de ficha.
+
 ### Reestructurar la jerarquía { #mass-edit-parent }
 
 El campo **Padre** aparece cuando ha filtrado la cuadrícula a un único tipo de tarjeta que admite jerarquía. Una tarjeta tiene exactamente un padre, así que este único campo cubre ambos sentidos de una reestructuración:

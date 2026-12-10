@@ -35,6 +35,7 @@ from app.schemas.principle import (
     PrincipleImportResult,
 )
 from app.services import (
+    approval_gate,
     archimate,
     audit_changes,
     audit_labels,
@@ -90,6 +91,8 @@ _TYPE_AUDIT_SCALARS = (
     "has_successors",
     "allow_card_logo",
     "archimate_element",
+    "approval_requires_fields",
+    "approval_min_data_quality",
     "sort_order",
     "is_hidden",
 )
@@ -616,6 +619,9 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
         "has_successors": t.has_successors,
         "allow_card_logo": t.allow_card_logo,
         "archimate_element": t.archimate_element,
+        # Approval requirements (#1494): always present, off by default.
+        "approval_requires_fields": bool(t.approval_requires_fields),
+        "approval_min_data_quality": t.approval_min_data_quality,
         "subtypes": contribution_guard.flag_protected_subtypes(
             t.subtypes or [], contribution_guard.active_extension_keys()
         ),
@@ -677,6 +683,16 @@ def _validate_type_archimate(body: dict, t: CardType | None = None) -> None:
         if "subtypes" in body:
             archimate.validate_subtypes(body["subtypes"], None if t is None else t.subtypes)
     except archimate.ArchimateMappingError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+def _validated_approval_policy(body: dict) -> dict:
+    """The approval-requirement keys ``body`` carries, checked (#1494): 400
+    for a switch that is not a JSON boolean, or a minimum that is not null or
+    a JSON integer 1-100. An absent key is left out — unchanged on a PATCH."""
+    try:
+        return approval_gate.validate_policy(body)
+    except approval_gate.ApprovalPolicyError as exc:
         raise HTTPException(400, str(exc)) from exc
 
 
@@ -1344,6 +1360,7 @@ async def create_type(
     await PermissionService.require_permission(db, user, "admin.metamodel")
     _validate_color(body)
     _validate_type_archimate(body)
+    approval_policy = _validated_approval_policy(body)
     existing = await db.execute(select(CardType).where(CardType.key == body.get("key", "")))
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Type key already exists")
@@ -1384,6 +1401,8 @@ async def create_type(
         has_successors=body.get("has_successors", False),
         allow_card_logo=body.get("allow_card_logo", False),
         archimate_element=body.get("archimate_element"),
+        approval_requires_fields=approval_policy.get("approval_requires_fields", False),
+        approval_min_data_quality=approval_policy.get("approval_min_data_quality"),
         subtypes=subtypes,
         hierarchy_labels=body.get("hierarchy_labels", []),
         fields_schema=fields_schema,
@@ -1437,6 +1456,7 @@ async def update_type(
     if not t:
         raise HTTPException(404, "Type not found")
     _validate_type_archimate(body, t)
+    _validated_approval_policy(body)
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
@@ -1507,6 +1527,10 @@ async def update_type(
         "has_successors",
         "allow_card_logo",
         "archimate_element",
+        # Approval requirements (#1494), validated above. Not part of the
+        # scoring signature: changing them rescores nothing.
+        "approval_requires_fields",
+        "approval_min_data_quality",
         "subtypes",
         "hierarchy_labels",
         "fields_schema",

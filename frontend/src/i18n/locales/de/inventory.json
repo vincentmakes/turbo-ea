@@ -92,6 +92,8 @@
   "massEdit.partialSummary": "{{succeeded}} aktualisiert, {{blocked}} blockiert. Beheben Sie die folgenden Einträge und versuchen Sie es erneut.",
   "massEdit.missingRelations": "fehlende Beziehung: {{items}}",
   "massEdit.missingTagGroups": "fehlende Tag-Gruppe: {{items}}",
+  "massEdit.missingRequiredFields": "Pflichtfeld leer: {{items}}",
+  "massEdit.dataQualityBelow": "Datenqualität {{score}}%, Minimum {{minimum}}%",
   "massEdit.andMore": "…und {{count}} weitere",
   "massEdit.groupCore": "Allgemein",
   "massEdit.groupAttributes": "Attribute",

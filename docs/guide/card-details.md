@@ -72,6 +72,19 @@ Cards can go through an approval cycle:
 
 When an approved card is edited, its status automatically changes to **Broken** to indicate it needs re-review. Archiving a card's parent has the same effect on any approved children it moves in the hierarchy. Everyone with a stakeholder role on the card is notified — except whoever made the change — and the flip is recorded on the card's **History** tab. One action that breaks several cards, such as a mass edit, sends each person a single summary rather than one notification per card.
 
+#### What can block approval
+
+A card can only be approved once it is complete enough for its card type:
+
+- **Mandatory relations** and **mandatory tag groups** must always be in place.
+- Where your administrator has switched them on for the card type (see [Approval requirements](../admin/metamodel.md#approval-requirements)), every **required field** must be filled, and the **data quality score** must reach a minimum percentage.
+
+When something is missing, the **Approve** action in the approval status menu is disabled and the menu lists what is missing: a relation, a tag group, a required field, or how far the score is below the minimum. Each entry takes you to where it is filled — the field in edit mode, the **Add relation** dialog, the tag editor, or the data quality breakdown. Once everything is in place, **Approve** is available again. **Reject** and **Reset to Draft** are never blocked.
+
+When the card type has a minimum score and the card is below it, the [data quality breakdown](#card-header) shows one extra line saying what the approval needs and how many points are still missing (for example *Approval needs 70% (12 points to go)*).
+
+These requirements are checked only at the moment of approving. An approved card stays approved if its score later drops or its administrator tightens the requirements. Editing an approved card still changes it to **Broken**, as described above, and it must then meet the requirements to be approved again.
+
 ## Detail Tab (Main)
 
 The detail tab is organized into **sections** that can be reordered and configured by an administrator per card type (see [Card Layout Editor](../admin/metamodel.md#card-layout-editor)).

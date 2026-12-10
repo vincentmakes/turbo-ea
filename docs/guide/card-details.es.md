@@ -74,6 +74,19 @@ Las fichas pueden pasar por un ciclo de aprobación:
 
 Cuando una ficha aprobada es editada, su estado cambia automáticamente a **Roto** para indicar que necesita re-revisión. Archivar la ficha principal produce el mismo efecto en las fichas hijas aprobadas que se desplazan en la jerarquía. Se notifica a todas las personas con un rol de parte interesada en la ficha — salvo a quien realizó el cambio — y el cambio queda registrado en la pestaña **Historial** de la ficha. Una acción que rompe varias fichas, como una edición masiva, envía a cada persona un único resumen en lugar de una notificación por ficha.
 
+#### Qué puede bloquear la aprobación { #what-can-block-approval }
+
+Una ficha solo puede aprobarse cuando está lo bastante completa para su tipo de ficha:
+
+- Las **relaciones obligatorias** y los **grupos de etiquetas obligatorios** deben estar siempre presentes.
+- Cuando su administrador las ha activado para el tipo de ficha (consulte [Requisitos de aprobación](../admin/metamodel.md#approval-requirements)), todos los **campos obligatorios** deben estar completos y la **puntuación de calidad de datos** debe alcanzar un porcentaje mínimo.
+
+Cuando falta algo, la acción **Aprobar** del menú de estado de aprobación está desactivada y el menú enumera lo que falta: una relación, un grupo de etiquetas, un campo obligatorio o cuánto le falta a la puntuación para llegar al mínimo. Cada entrada le lleva a donde se completa: el campo en modo de edición, el diálogo **Agregar relación**, el editor de etiquetas o el desglose de la calidad de datos. Cuando todo está en orden, **Aprobar** vuelve a estar disponible. **Rechazar** y **Restablecer a borrador** nunca se bloquean.
+
+Cuando el tipo de ficha tiene una puntuación mínima y la ficha está por debajo, el [desglose de la calidad de datos](#encabezado-de-la-ficha) muestra una línea adicional que indica qué requiere la aprobación y cuántos puntos faltan todavía (por ejemplo *La aprobación requiere 70% (faltan 12 puntos)*).
+
+Estos requisitos solo se comprueban en el momento de aprobar. Una ficha aprobada sigue aprobada si su puntuación baja después o si su administrador endurece los requisitos. Editar una ficha aprobada sigue cambiándola a **Roto**, como se describe arriba, y entonces debe cumplir los requisitos para volver a aprobarse.
+
 ## Pestaña Detalle (Principal)
 
 La pestaña de detalle está organizada en **secciones** que pueden ser reordenadas y configuradas por un administrador para cada tipo de ficha (consulte [Editor de Disposición de Fichas](../admin/metamodel.es.md#editor-de-disposicion-de-fichas)).

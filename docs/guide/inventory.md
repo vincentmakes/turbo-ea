@@ -147,6 +147,8 @@ When you **Add link** for a relation type that carries details — the flow dire
 
 The value control matches the field's type: a multi-select shows its options with checkboxes, a yes/no field a Yes / No list, a date field a date picker. Leaving the value empty — **None** on a yes/no field — clears the field on every selected card. Fields calculated by a formula, and cost fields you do not have permission to view, are not offered.
 
+Setting the approval status to **Approved** applies the same checks as approving a single card (see [What can block approval](card-details.md#what-can-block-approval)). The cards that meet them are approved. For each card that does not, the dialog stays open and lists what blocked it: missing relations, missing tag groups, empty required fields, or a data quality score below the card type's minimum.
+
 ### Restructuring the hierarchy { #mass-edit-parent }
 
 The **Parent** field appears once you have filtered the grid to a single card type that supports hierarchy. A card has exactly one parent, so this single field covers both directions of a restructuring:

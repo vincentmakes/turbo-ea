@@ -1303,6 +1303,173 @@
         "title": "ApplyInstallIn",
         "type": "object"
       },
+      "ApprovalBlockers": {
+        "description": "What stops a card being approved (discussion #1494). All four keys are\nalways present; nothing blocks when every list is empty and\n``data_quality`` is null.",
+        "properties": {
+          "data_quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalScoreShortfall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_relations": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingRelation"
+            },
+            "title": "Missing Relations",
+            "type": "array"
+          },
+          "missing_required_fields": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingField"
+            },
+            "title": "Missing Required Fields",
+            "type": "array"
+          },
+          "missing_tag_groups": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingTagGroup"
+            },
+            "title": "Missing Tag Groups",
+            "type": "array"
+          }
+        },
+        "title": "ApprovalBlockers",
+        "type": "object"
+      },
+      "ApprovalMissingField": {
+        "description": "A visible required field that is empty (the scorer's definition).",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "ApprovalMissingField",
+        "type": "object"
+      },
+      "ApprovalMissingRelation": {
+        "description": "A mandatory relation side the card does not hold (metamodel keys only).",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "other_type_key": {
+            "title": "Other Type Key",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "side",
+          "other_type_key"
+        ],
+        "title": "ApprovalMissingRelation",
+        "type": "object"
+      },
+      "ApprovalMissingTagGroup": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ApprovalMissingTagGroup",
+        "type": "object"
+      },
+      "ApprovalReadiness": {
+        "description": "``GET /cards/{id}/approval-readiness``: whether the gate would let the\ncard be approved now. Says nothing about the caller's permission.",
+        "properties": {
+          "blockers": {
+            "$ref": "#/components/schemas/ApprovalBlockers"
+          },
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          }
+        },
+        "required": [
+          "can_approve",
+          "blockers"
+        ],
+        "title": "ApprovalReadiness",
+        "type": "object"
+      },
+      "ApprovalScoreShortfall": {
+        "description": "The card's displayed score is below its type's approval minimum.",
+        "properties": {
+          "minimum": {
+            "title": "Minimum",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score",
+          "minimum"
+        ],
+        "title": "ApprovalScoreShortfall",
+        "type": "object"
+      },
       "ArchiveImpactCardRef": {
         "properties": {
           "id": {
@@ -3034,6 +3201,62 @@
         "title": "CardArchiveResponse",
         "type": "object"
       },
+      "CardBulkApprovalBlocked": {
+        "description": "Why a created card was stored as DRAFT instead of the status asked for:\n``approval_permission_missing`` (no approval permission on the type, the\nfour blocker keys empty) or an approval-gate code with its blockers.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "data_quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalScoreShortfall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_relations": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingRelation"
+            },
+            "title": "Missing Relations",
+            "type": "array"
+          },
+          "missing_required_fields": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingField"
+            },
+            "title": "Missing Required Fields",
+            "type": "array"
+          },
+          "missing_tag_groups": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalMissingTagGroup"
+            },
+            "title": "Missing Tag Groups",
+            "type": "array"
+          },
+          "requested": {
+            "enum": [
+              "DRAFT",
+              "APPROVED",
+              "BROKEN",
+              "REJECTED"
+            ],
+            "title": "Requested",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested",
+          "code"
+        ],
+        "title": "CardBulkApprovalBlocked",
+        "type": "object"
+      },
       "CardBulkArchiveRequest": {
         "properties": {
           "card_ids": {
@@ -3139,6 +3362,12 @@
           "approval_status": {
             "anyOf": [
               {
+                "enum": [
+                  "DRAFT",
+                  "APPROVED",
+                  "BROKEN",
+                  "REJECTED"
+                ],
                 "type": "string"
               },
               {
@@ -3297,6 +3526,11 @@
       },
       "CardBulkCreateResponse": {
         "properties": {
+          "approval_downgraded": {
+            "default": 0,
+            "title": "Approval Downgraded",
+            "type": "integer"
+          },
           "created": {
             "title": "Created",
             "type": "integer"
@@ -3327,8 +3561,29 @@
         "type": "object"
       },
       "CardBulkCreateResult": {
-        "description": "Per-row outcome. `id` is set on success, `error` on failure.",
+        "description": "Per-row outcome. `id` is set on success, `error` on failure.\n\nOn a created row `approval_status` is the status the card was stored with\nand `approval_blocked` is set when that is not the one requested.",
         "properties": {
+          "approval_blocked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardBulkApprovalBlocked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approval_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Status"
+          },
           "error": {
             "anyOf": [
               {
@@ -28410,6 +28665,50 @@
           }
         },
         "summary": "Update Card",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
+    "/api/v1/cards/{card_id}/approval-readiness": {
+      "get": {
+        "description": "Whether the approval gate would let this card be approved now, and if\nnot, everything that blocks it (#1494) \u2014 the same verdict the approve\naction enforces, so the UI can say why before the click.\n\nGated like the data-quality breakdown: a card the caller may not read is\n404. It says nothing about whether the caller may approve; that stays the\ncard's ``can_approval_status`` permission. The payload names no other card.",
+        "operationId": "get_approval_readiness_api_v1_cards__card_id__approval_readiness_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalReadiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Approval Readiness",
         "tags": [
           "cards"
         ]

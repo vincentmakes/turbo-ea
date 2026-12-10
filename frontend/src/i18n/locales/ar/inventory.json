@@ -100,6 +100,8 @@
   "massEdit.partialSummary": "تم تحديث {{succeeded}}، وحُجِب {{blocked}}. عالِج العناصر أدناه ثم أعِد المحاولة.",
   "massEdit.missingRelations": "علاقة مفقودة: {{items}}",
   "massEdit.missingTagGroups": "مجموعة وسوم مفقودة: {{items}}",
+  "massEdit.missingRequiredFields": "حقل مطلوب فارغ: {{items}}",
+  "massEdit.dataQualityBelow": "جودة البيانات {{score}}%، الحد الأدنى {{minimum}}%",
   "massEdit.andMore": "…و{{count}} أخرى",
   "massEdit.groupCore": "عام",
   "massEdit.groupAttributes": "السمات",

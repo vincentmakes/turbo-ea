@@ -24,6 +24,7 @@ from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import Tag
 from app.models.user import User
 from app.schemas.card import (
+    ApprovalReadiness,
     ArchiveImpactCardRef,
     ArchiveImpactChild,
     ArchiveImpactRelatedCard,
@@ -74,6 +75,7 @@ from app.schemas.card import (
     TagRef,
 )
 from app.services import (
+    approval_gate,
     audit_labels,
     audit_log,
     card_approval,
@@ -83,7 +85,6 @@ from app.services import (
     notification_service,
 )
 from app.services.calculation_engine import run_calculations_for_card
-from app.services.card_completeness import missing_mandatory
 from app.services.card_flags import orphaned_condition, stale_condition
 from app.services.card_logo_service import logo_updated_map
 from app.services.card_query import (
@@ -915,6 +916,36 @@ async def bulk_create_cards(
         key: field_gate.locked_fields(key, schemas_by_type.get(key)) for key in batch_types
     }
 
+    # Approval status asked for per row (#1494): the type's approval
+    # permission and policy are looked up once per type, not once per row.
+    approval_allowed: dict[str, bool] = {}
+    approval_policies: dict[str, approval_gate.ApprovalPolicy] = {}
+
+    async def _resolve_bulk_approval(card: Card, requested: str | None, breakdown) -> dict | None:
+        """Store the status the row may have; return why it is not the one
+        asked for (``None`` when it is). Runs in a dry run too."""
+        has_permission = True
+        blockers = None
+        if requested is not None and requested != "DRAFT":
+            if card.type not in approval_allowed:
+                approval_allowed[card.type] = await PermissionService.has_app_permission(
+                    db, user, "inventory.approval_status", card_type_key=card.type
+                )
+            has_permission = approval_allowed[card.type]
+            if has_permission and requested == "APPROVED":
+                if card.type not in approval_policies:
+                    approval_policies[card.type] = await approval_gate.load_policy(db, card.type)
+                blockers = await approval_gate.approval_blockers(
+                    db,
+                    card,
+                    policy=approval_policies[card.type],
+                    breakdown=breakdown,
+                    fields_schema=schemas_by_type.get(card.type),
+                )
+        status, blocked = approval_gate.resolve_created_status(requested, has_permission, blockers)
+        card.approval_status = status
+        return blocked
+
     async def _bulk_assign_reference(card: Card, row) -> None:
         if row.type not in _ref_types:
             _ref_types[row.type] = (
@@ -1011,7 +1042,9 @@ async def bulk_create_cards(
                 attributes=row_attributes,
                 external_id=r.external_id,
                 alias=r.alias,
-                approval_status=r.approval_status or "DRAFT",
+                # Created as DRAFT; the status asked for is resolved below,
+                # once the card is scored (permission + approval gate, #1494).
+                approval_status="DRAFT",
                 created_by=user.id,
                 updated_by=user.id,
             )
@@ -1027,7 +1060,9 @@ async def bulk_create_cards(
             await run_calculations_for_card(db, card, exclude_fields=ppm_excl)
             await _recalc_changed_descendants(db, changed_levels, card.id)
             # After the calculations — see the note in `create_card`.
-            card.data_quality = await calc_data_quality(db, card)
+            breakdown = await calc_data_quality_breakdown(db, card)
+            card.data_quality = breakdown.score if breakdown else 0.0
+            approval_blocked = await _resolve_bulk_approval(card, r.approval_status, breakdown)
 
             if not body.dry_run:
                 await event_bus.publish(
@@ -1063,7 +1098,11 @@ async def bulk_create_cards(
             created_path_to_id.setdefault(bare_key, card.id)
 
             by_index[r.row_index] = CardBulkCreateResult(
-                row_index=r.row_index, status="created", id=str(card.id)
+                row_index=r.row_index,
+                status="created",
+                id=str(card.id),
+                approval_status=card.approval_status,
+                approval_blocked=approval_blocked,
             )
 
     for cycle_idx in cycle_rows:
@@ -1076,6 +1115,7 @@ async def bulk_create_cards(
     results = [by_index[r.row_index] for r in rows]
     created_count = sum(1 for r in results if r.status == "created")
     failed_count = sum(1 for r in results if r.status == "failed")
+    downgraded_count = sum(1 for r in results if r.approval_blocked is not None)
 
     if body.dry_run:
         # Preview-only mode: every validator and resolver has already run,
@@ -1096,6 +1136,7 @@ async def bulk_create_cards(
         created=created_count,
         failed=failed_count,
         dry_run=body.dry_run,
+        approval_downgraded=downgraded_count,
     )
 
 
@@ -1358,6 +1399,32 @@ async def get_data_quality_breakdown(
             )
             for f in breakdown.factors
         ],
+    )
+
+
+@router.get("/{card_id}/approval-readiness", response_model=ApprovalReadiness)
+async def get_approval_readiness(
+    card_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Whether the approval gate would let this card be approved now, and if
+    not, everything that blocks it (#1494) — the same verdict the approve
+    action enforces, so the UI can say why before the click.
+
+    Gated like the data-quality breakdown: a card the caller may not read is
+    404. It says nothing about whether the caller may approve; that stays the
+    card's ``can_approval_status`` permission. The payload names no other card.
+    """
+    await _require_card_read(db, user, card_id)
+    card = (await db.execute(select(Card).where(Card.id == card_id))).scalar_one_or_none()
+    if not card:
+        raise HTTPException(404, "Card not found")
+    blockers = await approval_gate.approval_blockers(db, card)
+    return ApprovalReadiness(
+        can_approve=not blockers.blocked,
+        code=blockers.code,
+        blockers=blockers.as_dict(),
     )
 
 
@@ -3215,18 +3282,13 @@ async def update_approval_status(
     card = result.scalar_one_or_none()
     if not card:
         raise HTTPException(404, "Card not found")
-    # Gate: block approve when any mandatory relation / tag group is missing.
+    # Gate: approve only when nothing blocks — mandatory relations and tag
+    # groups always, the type's approval policy when it has one (#1494).
+    # Reject and reset are never gated.
     if action == "approve":
-        missing = await missing_mandatory(db, card)
-        if missing["relations"] or missing["tag_groups"]:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "code": "approval_blocked_mandatory_missing",
-                    "missing_relations": missing["relations"],
-                    "missing_tag_groups": missing["tag_groups"],
-                },
-            )
+        blockers = await approval_gate.approval_blockers(db, card)
+        if blockers.blocked:
+            raise HTTPException(status_code=400, detail=blockers.as_detail())
     status_map = {"approve": "APPROVED", "reject": "REJECTED", "reset": "DRAFT"}
     card.approval_status = status_map[action]
     await event_bus.publish(

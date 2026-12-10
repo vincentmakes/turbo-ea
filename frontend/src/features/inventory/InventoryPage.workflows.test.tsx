@@ -1257,6 +1257,46 @@ describe("InventoryPage mass edit — approval status", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("reports the approval requirements a card misses (#1494)", async () => {
+    mockApi.on("post", /\/approval-status\?action=approve$/, {});
+    mockApi.fail("post", `/cards/${CARD_IDS.crm}/approval-status?action=approve`, 400, {
+      code: "approval_blocked_policy",
+      missing_relations: [],
+      missing_tag_groups: [],
+      missing_required_fields: [
+        // Named through the metamodel, not by the backend's label…
+        { key: "businessCriticality", label: "businessCriticality (raw)", section: "Details" },
+        // …which is the fallback for a field the metamodel does not know.
+        { key: "gone", label: "Gone Field", section: null },
+      ],
+      data_quality: { score: 33, minimum: 70 },
+    });
+    mockApi.fail("post", `/cards/${CARD_IDS.erp}/approval-status?action=approve`, 400, {
+      code: "approval_blocked_policy",
+      missing_relations: [],
+      missing_tag_groups: [],
+      missing_required_fields: [],
+      data_quality: { score: 69, minimum: 70 },
+    });
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await openMassEdit(user);
+    await chooseField(user, "Approval Status");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: "Approved" }));
+    await apply(user);
+
+    expect(await screen.findByText(/1 updated, 2 blocked/)).toBeInTheDocument();
+    const crm = screen.getByRole("link", { name: "CRM Cloud" }).closest("li")!;
+    expect(crm).toHaveTextContent(
+      "CRM Cloud — required field empty: Business Criticality, Gone Field; data quality 33%, minimum 70%",
+    );
+    const erp = screen.getByRole("link", { name: "ERP Core" }).closest("li")!;
+    expect(erp).toHaveTextContent("ERP Core — data quality 69%, minimum 70%");
+    expect(erp).not.toHaveTextContent("required field empty");
+  });
+
   it("reports any other failure by its message", async () => {
     mockApi.on("post", /\/approval-status\?action=reject$/, {});
     mockApi.fail("post", `/cards/${CARD_IDS.erp}/approval-status?action=reject`, 500, "boom");
@@ -1273,6 +1313,60 @@ describe("InventoryPage mass edit — approval status", () => {
     expect(
       screen.getByText(new RegExp(`POST /cards/${CARD_IDS.erp}/approval-status\\?action=reject failed`)),
     ).toBeInTheDocument();
+  });
+
+  it("reports a non-400 failure by its message even when it carries a gate payload", async () => {
+    mockApi.on("post", /\/approval-status\?action=approve$/, {});
+    mockApi.fail("post", `/cards/${CARD_IDS.erp}/approval-status?action=approve`, 500, {
+      code: "approval_blocked_policy",
+      missing_relations: [],
+      missing_tag_groups: [],
+      missing_required_fields: [],
+      data_quality: { score: 33, minimum: 70 },
+    });
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await openMassEdit(user, [ERP, CRM]);
+    await chooseField(user, "Approval Status");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: "Approved" }));
+    await apply(user);
+
+    expect(await screen.findByText(/1 updated, 1 blocked/)).toBeInTheDocument();
+    const erp = screen.getByRole("link", { name: "ERP Core" }).closest("li")!;
+    expect(erp).toHaveTextContent(
+      `POST /cards/${CARD_IDS.erp}/approval-status?action=approve failed`,
+    );
+    expect(erp).not.toHaveTextContent("data quality 33%");
+  });
+
+  it("names a blocked card's fields by the backend's label when its type is unknown", async () => {
+    const orphan = makeCard({
+      id: "0a000000-0000-4000-8000-0000000000aa",
+      type: "Retired",
+      name: "Orphan App",
+    });
+    scriptCards([...ALL_CARDS, orphan]);
+    mockApi.fail("post", `/cards/${orphan.id}/approval-status?action=approve`, 400, {
+      code: "approval_blocked_policy",
+      missing_relations: [],
+      missing_tag_groups: [],
+      missing_required_fields: [{ key: "owner", label: "Owner (backend)", section: null }],
+      data_quality: null,
+    });
+    const { user } = renderInventory("/inventory");
+    await waitFor(() => expect(gridStub.rows().some((r: any) => r.id === orphan.id)).toBe(true));
+    await openMassEdit(user, [orphan]);
+    await chooseField(user, "Approval Status");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: "Approved" }));
+    await apply(user);
+
+    expect(await screen.findByText(/0 updated, 1 blocked/)).toBeInTheDocument();
+    const row = screen.getByRole("link", { name: "Orphan App" }).closest("li")!;
+    expect(row).toHaveTextContent("Orphan App — required field empty: Owner (backend)");
   });
 
   it("closes the dialog when every card went through", async () => {

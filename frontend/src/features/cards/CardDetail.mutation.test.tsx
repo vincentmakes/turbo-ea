@@ -965,7 +965,7 @@ describe("CardDetail — archived card", () => {
 });
 
 describe("CardDetail — approval", () => {
-  const BLOCKED = "Cannot approve — missing mandatory items";
+  const BLOCKED = "Cannot approve yet";
 
   function blockedDetail(
     relations: { key: string; label: string; side: string; other_type_key: string }[],

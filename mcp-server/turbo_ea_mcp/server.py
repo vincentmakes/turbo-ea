@@ -488,6 +488,36 @@ def _lifecycle_maintained_detail(exc: Exception) -> dict | None:
     return None
 
 
+#: The 400 codes the approve endpoint refuses with: mandatory relations or tag
+#: groups missing, or only the card type's approval requirements (required
+#: fields, minimum data quality score) not met.
+_APPROVAL_BLOCK_CODES = frozenset({"approval_blocked_mandatory_missing", "approval_blocked_policy"})
+
+
+def _approval_refused_detail(exc: Exception) -> dict | None:
+    """The 400 detail an approval was refused with by the approval gate,
+    else None (any other error, or a 400 for another reason)."""
+    if not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code != 400:
+        return None
+    detail = _detail(exc)
+    if isinstance(detail, dict) and detail.get("code") in _APPROVAL_BLOCK_CODES:
+        return detail
+    return None
+
+
+async def _approval_readiness(client: TurboEAClient, card_id: str) -> dict | None:
+    """``GET /cards/{id}/approval-readiness``, or None when it cannot be read
+    (a backend older than the gate answers 404) or answers something without
+    a boolean ``can_approve``. A preview never fails because of it."""
+    try:
+        data = await client.get(f"/cards/{card_id}/approval-readiness")
+    except Exception:  # noqa: BLE001 — any failure falls back to the local preview
+        return None
+    if isinstance(data, dict) and isinstance(data.get("can_approve"), bool):
+        return data
+    return None
+
+
 def _query_rejection(exc: httpx.HTTPStatusError) -> dict | None:
     """The error a 400 (or 422) from a card-query endpoint stands for, else
     None.
@@ -2138,6 +2168,22 @@ async def transition_card_lifecycle(
     card's ``lifecycle_maintained``) cannot be set by hand: the tool
     refuses it with ``error: "lifecycle_maintained"``, on the preview too.
 
+    ``approve`` can be refused by the card type's approval requirements:
+    its mandatory relations and mandatory tag groups always, and, where an
+    administrator switched them on for the type, empty required fields and
+    a minimum data quality score. The preview asks the backend
+    (``GET /cards/{id}/approval-readiness``) and reports ``gate_checked:
+    true``; an older backend without that read gives the usual preview with
+    ``gate_checked: false``. A refusal, on the preview or the commit, comes
+    back as ``{"error": "approval_refused", "detail": {"code": ...,
+    "missing_relations": [...], "missing_tag_groups": [...],
+    "missing_required_fields": [...], "data_quality": {"score", "minimum"}
+    or null}, "card_id", "target"}``, code ``approval_blocked_mandatory_missing``
+    (relations or tag groups missing) or ``approval_blocked_policy`` (only
+    the type's requirements). Do not retry as is: fill what the detail lists
+    (relations, tags, fields) first, then approve again. Reject and reset are
+    never gated.
+
     Args:
         card_id: Card UUID.
         target: One of the values above. Approvals require
@@ -2259,6 +2305,29 @@ async def transition_card_lifecycle(
                     preview["lifecycle_after"] = after
                     if note:
                         preview["lifecycle_note"] = note
+                elif target == "approve":
+                    readiness = await _approval_readiness(client, card_id)
+                    if readiness is not None and not readiness["can_approve"]:
+                        blockers = readiness.get("blockers")
+                        batch.summary = {
+                            "card_id": card_id,
+                            "target": target,
+                            "status": "refused",
+                        }
+                        return _fmt(
+                            {
+                                "error": "approval_refused",
+                                "detail": {
+                                    "code": readiness.get("code"),
+                                    **(blockers if isinstance(blockers, dict) else {}),
+                                },
+                                "card_id": card_id,
+                                "target": target,
+                                "dry_run": True,
+                                **_preview_fields(batch),
+                            }
+                        )
+                    preview["gate_checked"] = readiness is not None
                 batch.summary = {"card_id": card_id, "target": target, "status": "previewed"}
                 return _fmt(
                     {"dry_run": True, "would_transition": preview, **_preview_fields(batch)}
@@ -2293,6 +2362,21 @@ async def transition_card_lifecycle(
                             maintained.get("extension"),
                         ),
                         "card_id": card_id,
+                        "batch_id": batch.batch_id,
+                    }
+                )
+            # The approval gate refused: something on the card is missing.
+            # Not a missing permission either; the agent fills what the
+            # detail lists, then tries again.
+            refused = _approval_refused_detail(exc) if family == "approval" else None
+            if refused is not None:
+                batch.summary = {"card_id": card_id, "target": target, "status": "refused"}
+                return _fmt(
+                    {
+                        "error": "approval_refused",
+                        "detail": refused,
+                        "card_id": card_id,
+                        "target": target,
                         "batch_id": batch.batch_id,
                     }
                 )
@@ -6523,6 +6607,14 @@ async def create_cards_bulk(
               show in the UI — match the type's `fields_schema`.
             - `lifecycle` (dict, optional): `{phase, start_date, end_date}`.
             - `external_id`, `alias`, `approval_status` (str, optional).
+              `approval_status` is one of DRAFT, APPROVED, BROKEN, REJECTED
+              (any case). Anything but DRAFT needs the approval permission
+              (`inventory.approval_status`) for the type, and APPROVED must
+              also pass the approve action's checks (mandatory relations and
+              tag groups, and the type's approval requirements). Otherwise
+              the card is still created, as DRAFT, and its result row's
+              `approval_blocked` says why (`requested`, `code`, and what is
+              missing); the row's `approval_status` is the stored status.
             Single-row imports work too — pass a 1-item list.
         dry_run: When True (default), validate every row and return the
             preview without persisting. The agent should show the result
@@ -6535,7 +6627,9 @@ async def create_cards_bulk(
 
     Returns: JSON with ``batch_id`` (the audit handle for this batch),
     ``results[]`` (per-row status/id/error), ``created``, ``failed``,
-    ``dry_run``, and — on dry-runs above the confirmation threshold —
+    ``approval_downgraded`` (cards created as DRAFT instead of the
+    requested approval status), ``dry_run``, and — on dry-runs above the
+    confirmation threshold —
     ``confirm_token`` to echo back on commit. Use ``get_change_history``
     to recover the full diff later from the batch id.
     """
@@ -6588,6 +6682,7 @@ async def create_cards_bulk(
                 "rows": len(cards),
                 "created": data.get("created"),
                 "failed": data.get("failed"),
+                "approval_downgraded": data.get("approval_downgraded", 0),
             }
         return _fmt(data)
 

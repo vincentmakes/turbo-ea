@@ -367,3 +367,295 @@ async def test_resolve_refs_reads_an_unescaped_slash_as_part_of_the_name(client,
     assert (results[3]["status"], results[3]["id"]) == ("resolved", str(billing.id))
     assert results[4]["status"] == "missing"
     assert results[4]["id"] is None
+
+
+# ---------------------------------------------------------------------------
+# Approval status on bulk create (discussion #1494): any status but DRAFT
+# needs `inventory.approval_status`, APPROVED must also pass the approval gate;
+# otherwise the card is created as DRAFT and the row says why.
+# ---------------------------------------------------------------------------
+
+_REQUIRED_SCHEMA = [
+    {
+        "section": "Ownership",
+        "fields": [{"key": "owner", "label": "Owner", "type": "text", "required": True}],
+    }
+]
+_NO_BLOCKERS = {
+    "missing_relations": [],
+    "missing_tag_groups": [],
+    "missing_required_fields": [],
+    "data_quality": None,
+}
+
+
+@pytest.fixture
+async def approval_bulk_env(db, bulk_env):
+    from sqlalchemy import select
+
+    from app.models.card_type import CardType
+
+    creator_perms = {**MEMBER_PERMISSIONS, "inventory.approval_status": False}
+    await create_role(db, key="creator", label="Creator", permissions=creator_perms)
+    creator = await create_user(db, email="creator@test.com", role="creator")
+    app_type = (
+        await db.execute(select(CardType).where(CardType.key == "Application"))
+    ).scalar_one()
+    app_type.fields_schema = _REQUIRED_SCHEMA
+    app_type.approval_requires_fields = True
+    await db.flush()
+    return {**bulk_env, "creator": creator, "app_type": app_type}
+
+
+async def _bulk(client, user, rows, *, dry_run=False):
+    return await client.post(
+        "/api/v1/cards/bulk-create",
+        json={"cards": rows, "dry_run": dry_run},
+        headers=auth_headers(user),
+    )
+
+
+async def _stored_status(db, card_id):
+    import uuid as _uuid
+
+    from sqlalchemy import select
+
+    from app.models.card import Card
+
+    return (
+        await db.execute(select(Card.approval_status).where(Card.id == _uuid.UUID(card_id)))
+    ).scalar_one()
+
+
+async def test_bulk_approved_passing_the_gate_is_stored_approved(client, db, approval_bulk_env):
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [
+            {
+                "row_index": 1,
+                "type": "Application",
+                "name": "Ready",
+                "attributes": {"owner": "Ops"},
+                "approval_status": "APPROVED",
+            }
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    row = body["results"][0]
+    assert row["approval_status"] == "APPROVED"
+    assert row["approval_blocked"] is None
+    assert body["approval_downgraded"] == 0
+    assert await _stored_status(db, row["id"]) == "APPROVED"
+
+
+async def test_bulk_approved_failing_the_gate_lands_as_draft(client, db, approval_bulk_env):
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [
+            {"row_index": 1, "type": "Application", "name": "Gap", "approval_status": "APPROVED"},
+            {"row_index": 2, "type": "Organization", "name": "Org", "approval_status": "APPROVED"},
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    gap, org = body["results"]
+    assert gap["status"] == "created"
+    assert gap["approval_status"] == "DRAFT"
+    assert gap["approval_blocked"] == {
+        "requested": "APPROVED",
+        "code": "approval_blocked_policy",
+        **_NO_BLOCKERS,
+        "missing_required_fields": [{"key": "owner", "label": "Owner", "section": "Ownership"}],
+    }
+    # The Organization type has no policy: approved as asked.
+    assert org["approval_status"] == "APPROVED"
+    assert org["approval_blocked"] is None
+    assert body["created"] == 2
+    assert body["approval_downgraded"] == 1
+    assert await _stored_status(db, gap["id"]) == "DRAFT"
+    assert await _stored_status(db, org["id"]) == "APPROVED"
+
+
+async def test_bulk_approved_blocked_by_a_mandatory_relation_keeps_that_code(
+    client, db, approval_bulk_env
+):
+    from tests.conftest import create_relation_type
+
+    rt = await create_relation_type(
+        db,
+        key="org_to_app",
+        label="runs",
+        source_type_key="Organization",
+        target_type_key="Application",
+    )
+    rt.source_mandatory = True
+    await db.flush()
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [{"row_index": 1, "type": "Organization", "name": "O", "approval_status": "approved"}],
+    )
+    row = resp.json()["results"][0]
+    assert row["approval_status"] == "DRAFT"
+    assert row["approval_blocked"]["code"] == "approval_blocked_mandatory_missing"
+    assert row["approval_blocked"]["missing_relations"] == [
+        {"key": "org_to_app", "label": "runs", "side": "source", "other_type_key": "Application"}
+    ]
+
+
+@pytest.mark.parametrize("requested", ["APPROVED", "REJECTED", "BROKEN"])
+async def test_bulk_status_without_the_approval_permission_lands_as_draft(
+    client, db, approval_bulk_env, requested
+):
+    resp = await _bulk(
+        client,
+        approval_bulk_env["creator"],
+        [
+            {
+                "row_index": 1,
+                "type": "Organization",
+                "name": f"Org {requested}",
+                "approval_status": requested,
+            }
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    row = body["results"][0]
+    assert row["status"] == "created"
+    assert row["approval_status"] == "DRAFT"
+    assert row["approval_blocked"] == {
+        "requested": requested,
+        "code": "approval_permission_missing",
+        **_NO_BLOCKERS,
+    }
+    assert body["approval_downgraded"] == 1
+    assert await _stored_status(db, row["id"]) == "DRAFT"
+
+
+async def test_bulk_draft_needs_no_approval_permission(client, db, approval_bulk_env):
+    resp = await _bulk(
+        client,
+        approval_bulk_env["creator"],
+        [
+            {"row_index": 1, "type": "Organization", "name": "D", "approval_status": "DRAFT"},
+            {"row_index": 2, "type": "Organization", "name": "E"},
+            {"row_index": 3, "type": "Organization", "name": "F", "approval_status": ""},
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert [r["approval_status"] for r in body["results"]] == ["DRAFT"] * 3
+    assert [r["approval_blocked"] for r in body["results"]] == [None] * 3
+    assert body["approval_downgraded"] == 0
+
+
+@pytest.mark.parametrize("requested", ["REJECTED", "BROKEN"])
+async def test_bulk_rejected_and_broken_are_not_gated(client, db, approval_bulk_env, requested):
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [{"row_index": 1, "type": "Application", "name": "R", "approval_status": requested}],
+    )
+    row = resp.json()["results"][0]
+    assert row["approval_status"] == requested
+    assert row["approval_blocked"] is None
+    assert await _stored_status(db, row["id"]) == requested
+
+
+@pytest.mark.parametrize("spelling", ["approved", "Approved", " APPROVED "])
+async def test_bulk_approval_status_is_case_insensitive(client, db, approval_bulk_env, spelling):
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [{"row_index": 1, "type": "Organization", "name": "C", "approval_status": spelling}],
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["results"][0]["approval_status"] == "APPROVED"
+
+
+@pytest.mark.parametrize("value", ["PUBLISHED", "yes", 1, ["APPROVED"]])
+async def test_bulk_unknown_approval_status_is_422(client, db, approval_bulk_env, value):
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [{"row_index": 1, "type": "Organization", "name": "X", "approval_status": value}],
+    )
+    assert resp.status_code == 422
+
+
+async def test_bulk_dry_run_reports_the_same_downgrade(client, db, approval_bulk_env):
+    rows = [
+        {"row_index": 1, "type": "Application", "name": "DryGap", "approval_status": "APPROVED"},
+        {
+            "row_index": 2,
+            "type": "Application",
+            "name": "DryOk",
+            "attributes": {"owner": "Ops"},
+            "approval_status": "APPROVED",
+        },
+    ]
+    preview = (await _bulk(client, approval_bulk_env["admin"], rows, dry_run=True)).json()
+    assert preview["dry_run"] is True
+    assert preview["approval_downgraded"] == 1
+    assert [r["approval_status"] for r in preview["results"]] == ["DRAFT", "APPROVED"]
+    commit = (await _bulk(client, approval_bulk_env["admin"], rows)).json()
+    assert commit["approval_downgraded"] == preview["approval_downgraded"]
+    assert [r["approval_status"] for r in commit["results"]] == ["DRAFT", "APPROVED"]
+    assert [r["approval_blocked"] for r in commit["results"]] == [
+        r["approval_blocked"] for r in preview["results"]
+    ]
+
+
+async def test_bulk_a_failed_row_carries_no_approval_outcome(client, db, approval_bulk_env):
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [
+            {
+                "row_index": 1,
+                "type": "Application",
+                "name": "Orphan",
+                "parent_name": "Nowhere",
+                "approval_status": "APPROVED",
+            }
+        ],
+    )
+    body = resp.json()
+    row = body["results"][0]
+    assert row["status"] == "failed"
+    assert row["approval_status"] is None
+    assert row["approval_blocked"] is None
+    assert body["approval_downgraded"] == 0
+
+
+async def test_bulk_stored_score_is_still_the_scorer_s(client, db, approval_bulk_env):
+    """Bulk create reuses the score it stores for the gate; the stored score
+    is unchanged by the approval resolution."""
+    import uuid as _uuid
+
+    from sqlalchemy import select
+
+    from app.models.card import Card
+
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [
+            {
+                "row_index": 1,
+                "type": "Application",
+                "name": "Scored",
+                "attributes": {"owner": "Ops"},
+                "description": "has one",
+                "approval_status": "APPROVED",
+            }
+        ],
+    )
+    card_id = _uuid.UUID(resp.json()["results"][0]["id"])
+    score = (await db.execute(select(Card.data_quality).where(Card.id == card_id))).scalar_one()
+    # owner + description filled; lifecycle empty → 2 of 3.
+    assert score == 66.7

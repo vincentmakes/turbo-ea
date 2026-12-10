@@ -53,6 +53,7 @@ from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
 from app.services import (
+    approval_gate,
     archimate,
     card_reference,
     card_type_categories,
@@ -762,6 +763,13 @@ async def _apply_card_types(db, bundle: WorkspaceBundle, sr: SectionResult, dry_
         if element and element not in archimate.ARCHIMATE_ELEMENTS:
             data.pop("archimate_element")
             sr.errors.append(f"card type {key!r}: unknown ArchiMate element {element!r} ignored")
+        # The approval requirements (#1494) come from a spreadsheet: a whole
+        # number may read back as 70.0, a blank switch must not write NULL into
+        # the NOT NULL column, and a value the columns cannot hold is dropped
+        # with a line in the report (the stored value stays).
+        sr.errors.extend(
+            f"card type {key!r}: {message}" for message in approval_gate.clean_policy_row(data)
+        )
         # A type new here is guarded too, against nothing stored: the same
         # stamp rule as for a type this instance has (no forged stamps of an
         # extension installed here), and no transient read flags written.

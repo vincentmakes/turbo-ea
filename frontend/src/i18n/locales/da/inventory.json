@@ -92,6 +92,8 @@
   "massEdit.partialSummary": "{{succeeded}} opdateret, {{blocked}} blokeret. Løs elementerne nedenfor og prøv igen.",
   "massEdit.missingRelations": "manglende relation: {{items}}",
   "massEdit.missingTagGroups": "manglende tag-gruppe: {{items}}",
+  "massEdit.missingRequiredFields": "påkrævet felt tomt: {{items}}",
+  "massEdit.dataQualityBelow": "datakvalitet {{score}} %, minimum {{minimum}} %",
   "massEdit.andMore": "…og {{count}} mere",
   "massEdit.groupCore": "Generelt",
   "massEdit.groupAttributes": "Egenskaber",

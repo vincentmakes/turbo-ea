@@ -96,6 +96,8 @@
   "massEdit.partialSummary": "Обновлено {{succeeded}}, заблокировано {{blocked}}. Устраните проблемы ниже и повторите.",
   "massEdit.missingRelations": "отсутствует связь: {{items}}",
   "massEdit.missingTagGroups": "отсутствует группа тегов: {{items}}",
+  "massEdit.missingRequiredFields": "пустое обязательное поле: {{items}}",
+  "massEdit.dataQualityBelow": "качество данных {{score}}%, минимум {{minimum}}%",
   "massEdit.andMore": "…и ещё {{count}}",
   "massEdit.groupCore": "Общие",
   "massEdit.groupAttributes": "Атрибуты",

@@ -98,6 +98,24 @@ El **número siempre se genera automáticamente**; solo controla el **prefijo**.
 
 Los ID son **únicos globalmente, de solo lectura y nunca se reutilizan ni cambian**. La secuencia numérica se lleva **por prefijo en todo el espacio de trabajo**, de modo que dos tipos que comparten prefijo forman una única serie continua y sin colisiones. Una vez que una tarjeta de este tipo tiene un ID, todo el formato — prefijo, inicio y dígitos mín. — se bloquea (los campos quedan de solo lectura); aún puede desactivar la generación. Guardar nunca asigna ID a las tarjetas existentes; use el botón dedicado **Generar ID** para completar el backlog bajo demanda (con barra de progreso y confirmación).
 
+#### Requisitos de aprobación { #approval-requirements }
+
+Una ficha solo puede aprobarse cuando sus **relaciones obligatorias** y sus **grupos de etiquetas obligatorios** están completos. Se pueden activar dos reglas más por tipo de ficha, en el bloque **Requisitos de aprobación** de la pestaña **General** del editor del tipo de ficha, justo debajo de los ajustes del ID de ficha. Ambas están **desactivadas por defecto** y se guardan con el botón **Guardar** del editor, como el resto del tipo.
+
+- **Los campos obligatorios deben estar completos**: una ficha no puede aprobarse mientras alguno de sus campos obligatorios esté vacío. Obligatorio se refiere al ajuste **Obligatorio** del campo (consulte [Campos](#campos)); los campos ocultos para el subtipo de la ficha, los campos de sí/no y los campos de solo lectura nunca cuentan. Un campo obligatorio vacío ya fija la puntuación de calidad de datos de la ficha en **0**, por lo que tampoco alcanza ninguna puntuación mínima de las descritas a continuación.
+- **Calidad de datos mínima**: una ficha no puede aprobarse mientras su puntuación esté por debajo del porcentaje que defina en **Puntuación mínima** (1–100), el campo que aparece al activar el interruptor. La comparación usa la puntuación tal como la ven los usuarios en la ficha, redondeada a un porcentaje entero: con un mínimo de 70, una ficha que muestra 70 % pasa y una que muestra 69 % no.
+
+Las reglas se aplican **solo en el momento en que se aprueba una ficha**:
+
+- Las fichas ya aprobadas siguen aprobadas. Activar una regla, subir el mínimo o una puntuación que baje después no revoca ninguna aprobación. Editar una ficha aprobada sigue cambiándola a **Roto**, como antes, y entonces debe cumplir las reglas para volver a aprobarse.
+- **Rechazar** y **Restablecer a borrador** nunca se bloquean.
+- La misma comprobación se aplica en todos los lugares donde se puede aprobar una ficha: la acción **Aprobar** en la ficha, la aprobación de varias fichas con la [Edición masiva](../guide/inventory.md#mass-edit), la creación masiva de fichas mediante la API y el [servidor MCP](mcp.md). Cuando falta algo, los usuarios ven la acción **Aprobar** desactivada con una lista de lo que falta, y cada entrada les lleva a donde se completa (consulte [Flujo de aprobación](../guide/card-details.md#flujo-de-aprobacion)).
+
+**Cómo elegir entre las dos reglas.** Use los **campos obligatorios** para las pocas cosas que deben conocerse antes de que alguien dé el visto bueno: un responsable, una criticidad de negocio, un tipo de alojamiento. Use una **puntuación mínima** cuando lo importante sea que la ficha esté completa en conjunto, sin insistir en ningún campo concreto. Pueden combinarse. Un mínimo solo tiene sentido si todas las fichas del tipo pueden alcanzarlo: un elemento que no se aplica a algunas fichas no debería contar en su contra. Asígnele la importancia *Ignorar* (consulte [Puntuación de calidad de datos](#puntuacion-de-calidad-de-datos)), oculte el campo para los subtipos a los que no corresponde o marque una relación obligatoria como no requerida para un subtipo (consulte [Subtipos](#subtipos-sub-plantillas)).
+
+!!! warning "No haga obligatorio un campo que nadie pueda completar a mano"
+    Un campo que no es de solo lectura pero que solo establece una extensión instalada o el módulo PPM no puede completarse desde la ficha. Si un campo así está marcado como **Obligatorio** mientras **Los campos obligatorios deben estar completos** está activado, las fichas cuyo campo siga vacío no podrán aprobarse hasta que la extensión o PPM lo complete. Deje esos campos como opcionales.
+
 #### Puntuación de calidad de datos
 
 La puntuación de **calidad de datos** de una tarjeta mide de forma ponderada cuán completa está. Cada factor que contribuye —cada campo y cinco factores integrados— se gestiona en un solo lugar: la pestaña **Calidad de datos** del editor del tipo de tarjeta. (El editor se organiza en pestañas: General, Relaciones, Roles de partes interesadas y Calidad de datos; las traducciones están disponibles desde el icono del encabezado.)

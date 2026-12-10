@@ -55,6 +55,8 @@ Una card non può passare ad **Approvata** finché un gruppo di tag obbligatorio
 
 Una volta aggiunti i tag richiesti, la card può essere approvata normalmente.
 
+La stessa risposta di errore elenca tutto il resto che blocca l'approvazione: oltre alle relazioni e ai gruppi di tag mancanti, `missing_required_fields` (campi obbligatori ancora vuoti) e `data_quality` (il punteggio della card e il minimo, quando è inferiore) — entrambi derivano dai [requisiti di approvazione](metamodel.md#approval-requirements) del tipo di card. Quando a bloccare l'approvazione sono solo questi requisiti, e non manca alcuna relazione obbligatoria né alcun gruppo di tag obbligatorio, il codice di errore è invece `approval_blocked_policy`.
+
 ### Contributo alla qualità dei dati
 
 I gruppi obbligatori applicabili alimentano anche il punteggio di qualità dei dati della card. Ogni gruppo soddisfatto aumenta il punteggio insieme agli altri elementi obbligatori (campi richiesti, lati di relazione obbligatori) che compongono il calcolo di completezza.
