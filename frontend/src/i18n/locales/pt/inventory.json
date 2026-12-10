@@ -35,6 +35,7 @@
   "columns.stakeholderRole": "Partes interessadas: {{role}}",
   "columns.stakeholderRoleTypes": "Tipos de ficha com este papel: {{types}}",
   "columns.reset": "Redefinir",
+  "columns.resetWidths": "Repor larguras",
   "columns.alwaysVisible": "Sempre visível",
   "columns.parent": "Pai",
   "columns.parentLabel": "Tipo de ligação",

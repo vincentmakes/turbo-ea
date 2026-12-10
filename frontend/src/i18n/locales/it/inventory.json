@@ -35,6 +35,7 @@
   "columns.stakeholderRole": "Stakeholder: {{role}}",
   "columns.stakeholderRoleTypes": "Tipi di scheda con questo ruolo: {{types}}",
   "columns.reset": "Ripristina",
+  "columns.resetWidths": "Reimposta larghezze",
   "columns.alwaysVisible": "Sempre visibile",
   "columns.parent": "Padre",
   "columns.parentLabel": "Tipo di collegamento",

@@ -35,6 +35,7 @@
   "columns.stakeholderRole": "Partes interesadas: {{role}}",
   "columns.stakeholderRoleTypes": "Tipos de ficha con este rol: {{types}}",
   "columns.reset": "Restablecer",
+  "columns.resetWidths": "Restablecer anchos",
   "columns.alwaysVisible": "Siempre visible",
   "columns.parent": "Padre",
   "columns.parentLabel": "Tipo de vínculo",

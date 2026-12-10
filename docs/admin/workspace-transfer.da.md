@@ -37,6 +37,7 @@ Nogle få andre ting bliver bevidst tilbage:
 
 - **Notifikationsstatus** — hvad instansen senest har tjekket og annonceret om opdateringer og nye udvidelser.
 - **TurboLens-analyseresultater** (leverandøranalyse, dubletklynger, moderniseringsvurderinger, gemte arkitekturvurderinger) og dashboardets KPI-historik er instans-lokale — kør analyserne igen på målet. Compliance-fund er undtagelsen og overføres.
+- **Installerede udvidelser og udvidelseslicensen.** Det, en udvidelse har tilføjet til dit workspace, følger med — dens felter og sektioner på korttyper, værdierne på kort og dens beregninger —, men selve den installerede udvidelse gør ikke. Installér den igen på målet under **Admin → Udvidelser**, og indsæt licensen igen for en betalt udvidelse; instans-ID'et følger med bundtet, så licensen forbliver gyldig. Importforhåndsvisningen og dens resultat viser hver udvidelse, som workspacet bruger, og som ikke er installeret på målet, med et link til **Admin → Udvidelser**.
 - **Browser-lokal tilstand** overføres aldrig: inventar-gitterets ad hoc-kolonnerækkefølge ligger i din browsers lokale lager, ikke i databasen. Kolonnelayout, som du har gemt **inde i en gemt visning**, overføres derimod med visningen.
 
 ## Eksport

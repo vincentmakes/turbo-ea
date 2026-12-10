@@ -37,6 +37,7 @@ Algunos otros elementos se quedan atrás por diseño:
 
 - **Estado de los avisos** — lo que la instancia comprobó y anunció por última vez sobre actualizaciones y nuevas extensiones.
 - **Los resultados de análisis de TurboLens** (análisis de proveedores, clústeres de duplicados, evaluaciones de modernización, evaluaciones de arquitectura guardadas) y el historial de KPI del panel son locales a la instancia — vuelva a ejecutar los análisis en el destino. Los hallazgos de cumplimiento son la excepción y sí se transfieren.
+- **Las extensiones instaladas y la licencia de extensión.** Lo que una extensión añadió a su espacio de trabajo sí viaja — sus campos y secciones en los tipos de ficha, los valores en las fichas y sus cálculos —, pero la extensión instalada en sí no. Instálela de nuevo en el destino desde **Admin → Extensiones** y, para una extensión de pago, pegue otra vez la licencia; el ID de instancia viaja con el paquete, así que la licencia sigue siendo válida. La vista previa de la importación y su resultado listan cada extensión que usa el espacio de trabajo y que no está instalada en el destino, con un enlace a **Admin → Extensiones**.
 - **El estado local del navegador** nunca se transfiere: el orden ad hoc de columnas de la cuadrícula del inventario vive en el almacenamiento local de su navegador, no en la base de datos. El diseño de columnas que guardó **dentro de una vista guardada** sí se transfiere con la vista.
 
 ## Exportar

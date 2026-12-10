@@ -35,6 +35,7 @@
   "columns.stakeholderRole": "Stakeholder: {{role}}",
   "columns.stakeholderRoleTypes": "Kartentypen mit dieser Rolle: {{types}}",
   "columns.reset": "Zurücksetzen",
+  "columns.resetWidths": "Breiten zurücksetzen",
   "columns.alwaysVisible": "Immer sichtbar",
   "columns.parent": "Übergeordnetes Element",
   "columns.parentLabel": "Verbindungstyp",

@@ -43,6 +43,7 @@
   "columns.stakeholderRole": "أصحاب المصلحة: {{role}}",
   "columns.stakeholderRoleTypes": "أنواع البطاقات التي تحمل هذا الدور: {{types}}",
   "columns.reset": "إعادة تعيين",
+  "columns.resetWidths": "إعادة تعيين العرض",
   "columns.alwaysVisible": "مرئي دائمًا",
   "columns.parent": "العنصر الأصل",
   "columns.parentLabel": "نوع الارتباط",

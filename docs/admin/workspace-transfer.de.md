@@ -37,6 +37,7 @@ Einige weitere Dinge bleiben absichtlich zurück:
 
 - **Hinweisstatus** — was die Instanz zuletzt auf Updates und neue Erweiterungen geprüft und angekündigt hat.
 - **TurboLens-Analyseergebnisse** (Vendor-Analyse, Duplikat-Cluster, Modernisierungs-Assessments, gespeicherte Architektur-Assessments) und die KPI-Historie des Dashboards sind instanzlokal — führen Sie die Analysen auf dem Ziel erneut aus. Compliance-Befunde sind die Ausnahme und werden übertragen.
+- **Installierte Erweiterungen und die Erweiterungslizenz.** Was eine Erweiterung zu Ihrem Workspace hinzugefügt hat, wandert mit — ihre Felder und Abschnitte an Kartentypen, die Werte auf Karten und ihre Berechnungen —, die installierte Erweiterung selbst jedoch nicht. Installieren Sie sie auf dem Ziel erneut unter **Admin → Erweiterungen** und fügen Sie bei einer kostenpflichtigen Erweiterung die Lizenz erneut ein; die Instanz-ID wandert mit dem Bundle, die Lizenz bleibt also gültig. Die Importvorschau und ihr Ergebnis listen jede vom Workspace genutzte Erweiterung auf, die auf dem Ziel nicht installiert ist, mit einem Link zu **Admin → Erweiterungen**.
 - **Browser-lokaler Zustand** wird niemals übertragen: Die Ad-hoc-Spaltenreihenfolge des Inventar-Rasters liegt im Local Storage Ihres Browsers, nicht in der Datenbank. Ein Spaltenlayout, das Sie **in einer gespeicherten Ansicht** gespeichert haben, wird dagegen mit der Ansicht übertragen.
 
 ## Exportieren
