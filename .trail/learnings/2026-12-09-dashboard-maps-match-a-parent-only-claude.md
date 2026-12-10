@@ -3,7 +3,7 @@ title: "Dashboard maps match a parent only on the ancestors the reader can see, 
 author: Claude
 date: 2026-12-09
 branch: claude/busy-hypatia-wezt4w
-cost: { minutes: 132, tokens: 1071704 }
+cost: { minutes: 153, tokens: 1160073 }
 id: l-4271c919
 scope: repo
 status: active
@@ -35,6 +35,12 @@ touches:
 - A location text over 200 characters is not read, and runs of spaces are collapsed first. The city splitter's regex backtracked quadratically over a run of spaces: 20 s for a 50,000-character field, on the event loop, for every map request of that type.
 - The parent stored by name ("Only beneath") is served to everyone who can open the dashboard, like a widget title. The owner chose name over id; the editor and the guide now say so. Serving it only to managers would mean the endpoint reading the stored widget instead of taking the name as a parameter.
 The two loops that read the card hierarchy for a dashboard map now end by construction: the walk up a card's ancestors takes at most as many steps as the mapping has cards, and the loader asks the database for each parent once. No single changed operator can make either run for ever.
+The owner chose these on 2026-12-10, after the map chart was merged:
+- The mouse wheel over a map scrolls the dashboard; the map is dragged, not wheel-zoomed.
+- A location whose place is not in the city list and whose last part is a two- or three-letter code ("Satigny, GE", "Smalltown, US") is counted as not placed. Only a spelled-out country puts the card on the country.
+- The "Only beneath" picker lists cards as an indented hierarchy.
+- The GeoNames credit is in the guide, and the notices file ships in the backend and frontend images.
+- Kept as they were: the parent's name path stays readable by everyone who can open the dashboard, and two same-named cards under one parent are refused as ambiguous.
 
 ## Tried and ruled out
 - `CardResolver` for the parent (the first version, flagged by the Opus review): its paths are the full ancestor chain, so a reader could confirm a hidden ancestor's name by probing "Hidden / Child", and the editor's path, built from the hierarchy the reader sees, did not match for anyone with a hidden ancestor. Its literal fallback also made a root's bare name ambiguous with a nested namesake.
@@ -47,6 +53,8 @@ The two loops that read the card hierarchy for a dashboard map now end by constr
 - Loading the city list before the permission check so no database connection is held during the first parse: the sign-in dependency has already used the session by then, so it changes nothing. A lock makes two first maps share one parse instead.
 - Treating "The runner has received a shutdown signal" (exit 143, no score) as a runner problem and re-running the job: the re-run died at the same mutant. That sameness is the signal that the cause is in the code.
 - Blaming the newest test or the newest mutants: the run that passed had stalled for two minutes in the same place and survived by timing alone.
+- A dot on the country the code names: right for "Smalltown, US", wrong for every canton, Land or province whose code is also a country's. The owner preferred no dot to a wrong one.
+- Counting three characters or fewer as a code in any script: "中国" is two characters and a spelled-out country. A code is ASCII.
 
 ## Watch out
 - Kiribati's and Greenland's label points are far from their cities. That is geography (islands spread over an ocean, an ice sheet), not a generator bug.
@@ -64,3 +72,6 @@ In the code: backend/app/services/geo_gazetteer.py (CODE_MAX, NOT_A_PLACE, LOCAT
 A loop that ends only on a cycle check or on an empty answer becomes endless when a mutant flips that one check. The hung child then builds a list without end (about 110 MB a second here) and fills the runner before mutmut's timeout fires. The mutants that ended as `timeout` in the last passing run's artifact name the loop. A mutant can be emulated without the mutation tool: build the module from its source with the one line replaced, put it in `sys.modules`, cap memory with `resource.setrlimit(RLIMIT_AS, ...)`, and run the test file in that process.
 
 In the code: `ancestors` and `_load_tree` in `backend/app/services/dashboard_places.py`; tests `TestLoadTree` and `test_ancestors_reach_the_top_of_a_chain_as_long_as_the_mapping` in `backend/tests/services/test_dashboard_places.py`; the trap line in `.claude/rules/dashboards.md`; artifact `mutation-backend` (`mutation-backend.json`, `raw_status: timeout`).
+"Smalltown, USA" and "Nowhere, UK" are unplaced too. That is the accepted cost, not a bug to fix by listing codes.
+
+In the code: `is_code` and `place_for` in `backend/app/services/geo_gazetteer.py`; `roam: "move"` in `frontend/src/features/dashboard/charts/buildOption.ts`; `hierarchy` on the picker in `MapSection.tsx`; `backend/tests/services/test_third_party_notices_packaging.py`.

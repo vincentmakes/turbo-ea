@@ -5,6 +5,9 @@
 # "what's new" dialog can read the running version's notes without a network
 # round-trip. Keep this below the `*.md` line — order decides.
 !CHANGELOG.md
+# …and the third-party notices: the images carry data whose licences ask for
+# credit (the map's GeoNames city list is CC BY 4.0).
+!THIRD-PARTY-NOTICES.md
 frontend/node_modules
 frontend/dist
 # Test and coverage output (ci.yml, make e2e-coverage)

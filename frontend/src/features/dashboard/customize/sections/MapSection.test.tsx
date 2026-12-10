@@ -17,12 +17,14 @@ vi.mock("@/components/CardPicker", () => ({
     disabled,
     label,
     placeholder,
+    hierarchy,
   }: {
     onChange: (v: { id: string; name: string; type: string } | null) => void;
     types?: string;
     disabled?: boolean;
     label?: string;
     placeholder?: string;
+    hierarchy?: boolean;
   }) => (
     <div
       data-testid="card-picker"
@@ -30,6 +32,7 @@ vi.mock("@/components/CardPicker", () => ({
       data-disabled={String(Boolean(disabled))}
       data-label={label ?? ""}
       data-placeholder={placeholder ?? ""}
+      data-hierarchy={String(Boolean(hierarchy))}
     >
       <button onClick={() => onChange({ id: "c-sales", name: "Sales", type: "Organization" })}>pick-sales</button>
       <button onClick={() => onChange({ id: "c-slash", name: "R/D", type: "Organization" })}>pick-slash</button>
@@ -225,6 +228,8 @@ describe("MapSection", () => {
     expect(screen.getByTestId("card-picker")).toHaveAttribute("data-types", "Organization");
     expect(screen.getByTestId("card-picker")).toHaveAttribute("data-disabled", "false");
     expect(screen.getByTestId("card-picker")).toHaveAttribute("data-label", tc("dashboard.config.beneath"));
+    // The parent is offered as an indented tree, not a flat list of names.
+    expect(screen.getByTestId("card-picker")).toHaveAttribute("data-hierarchy", "true");
     expect(screen.getByTestId("card-picker")).toHaveAttribute(
       "data-placeholder",
       tc("dashboard.config.beneathPlaceholder"),
