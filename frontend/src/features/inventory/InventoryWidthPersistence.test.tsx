@@ -252,6 +252,56 @@ describe("Inventory — a widened column keeps its width", () => {
     expect(prefs().columnWidths).toEqual({ core_reference: 250, attr_owner: 180 });
   });
 
+  it("an old view's default widths leave the user's own widths alone", async () => {
+    // A view saved before 2.242.0 lists every column's width, defaults
+    // included: ID at its 130 must not undo the user's 250. A width in it
+    // that differs from the column's default (Type 200, default 140) is the
+    // author's choice and does apply.
+    seedPrefs({ columnWidths: { core_reference: 250, attr_owner: 300 } });
+    const { container } = mountPage();
+    await waitFor(() => expect(drawnWidth(container, "attr_owner")).toBe(300));
+
+    act(() => {
+      sidebar.props!.onApplyColumnState!([
+        { colId: "core_type", width: 200 },
+        { colId: "core_name", width: 640, flex: 1 },
+        { colId: "core_reference", width: 130 },
+        { colId: "attr_owner", width: 150 },
+      ]);
+    });
+    await waitFor(() => expect(drawnWidth(container, "core_type")).toBe(200));
+    expect(drawnWidth(container, "core_reference")).toBe(250);
+    expect(drawnWidth(container, "attr_owner")).toBe(300);
+    await waitFor(() =>
+      expect(prefs().columnWidths).toEqual({ core_reference: 250, attr_owner: 300, core_type: 200 }),
+    );
+  });
+
+  it.each([
+    ["the column's default, so the user's own width stays", 150, 300],
+    ["a width of its own, so it applies", 180, 180],
+  ])(
+    "decides a view's width for a column that loads later — %s",
+    async (_label, offered, expected) => {
+      // No card type selected: the owner attribute column does not exist yet.
+      seedPrefs({ filters: { types: [] }, columnWidths: { attr_owner: 300 } });
+      const { container } = mountPage();
+      await waitFor(() => expect(header(container, "core_reference")).not.toBeNull());
+      expect(header(container, "attr_owner")).toBeNull();
+
+      act(() => sidebar.props!.onApplyColumnState!([{ colId: "attr_owner", width: offered }]));
+      // Still pending: nothing decided while the column is missing.
+      expect(prefs().columnWidths).toEqual({ attr_owner: 300 });
+
+      act(() =>
+        sidebar.props!.onFiltersChange({ ...sidebar.props!.filters, types: ["Application"] }),
+      );
+      await waitFor(() => expect(header(container, "attr_owner")).not.toBeNull());
+      await waitFor(() => expect(drawnWidth(container, "attr_owner")).toBe(expected));
+      await waitFor(() => expect(prefs().columnWidths).toEqual({ attr_owner: expected }));
+    },
+  );
+
   it("hands the sidebar a layout carrying only the widths the user set", async () => {
     seedPrefs();
     const { container } = mountPage();

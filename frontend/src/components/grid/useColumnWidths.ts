@@ -19,17 +19,38 @@
  *    `autoSizeStrategy` use, so a page that calls those itself would record
  *    them too. No page here does.
  *
- * Everything else is ignored: `flex` (the reflow of flexing neighbours, which
- * AG Grid reports in the event's `flexColumns`, never in `columns`),
- * `sizeColumnsToFit`, and `api` / `gridOptionsChanged` — which is what our own
- * restore and `applyWidths` rebuilds fire, so recording never loops. AG Grid's
- * own columns (the selection checkbox column) are never stored.
+ * Everything else is ignored: `flex`, `sizeColumnsToFit`, and `api` /
+ * `gridOptionsChanged` — which is what our own restore and `applyWidths`
+ * rebuilds fire, so recording never loops. A column the event lists in
+ * `flexColumns` is never recorded either: when the width change lands in the
+ * same call that carries `finished: true` (a keyboard resize, Alt+←/→ on a
+ * focused header) AG Grid lists the flexing neighbours it reflowed in
+ * `columns` too, and storing them would stop them flexing. AG Grid's own
+ * columns (the selection checkbox column) are never stored.
+ *
+ * **Offers** are widths that come from somewhere other than the user's own
+ * hand — a saved view being applied. A view saved before widths had their own
+ * pref lists every column's width, defaults included, so an offer only
+ * replaces the user's width when it differs from that column's own default
+ * (`isOwnDefaultWidth`). That default is known only once the column is on
+ * screen, which after a card-type switch can be later than the view was
+ * applied, so offers are held as a separate controlled map and decided by
+ * `applyWidths`: an offer for a present column is adopted into the stored map
+ * (it differs from the default) or discarded (it equals it — the user's own
+ * width stays); an offer for a column not on screen waits. A user resize of
+ * a column drops its offer. Decisions are published from the same layout
+ * effect as the prune.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { RefObject } from "react";
 import type { ColDef, ColumnResizedEvent, ColumnState } from "ag-grid-community";
 import { colIdOf, isInternalColId } from "./columnOrder";
-import { applyWidths as stampWidths, defaultWidthIds, isStorableWidth } from "./columnWidths";
+import {
+  applyWidths as stampWidths,
+  defaultWidthIds,
+  isOwnDefaultWidth,
+  isStorableWidth,
+} from "./columnWidths";
 import type { ColumnWidths } from "./columnWidths";
 import { apiOf } from "./useColumnFreeze";
 import type { GridApiSource } from "./useColumnFreeze";
@@ -43,6 +64,19 @@ export const USER_RESIZE_SOURCES: ReadonlySet<string> = new Set([
 /** AG Grid's own default column width, used when a colDef names none. */
 const AG_DEFAULT_WIDTH = 200;
 
+function hasOwn(map: Readonly<ColumnWidths>, colId: string): boolean {
+  return Object.prototype.hasOwnProperty.call(map, colId);
+}
+
+/** `map` less the entries named in `ids`. */
+function without(map: Readonly<ColumnWidths>, ids: ReadonlySet<string>): ColumnWidths {
+  const out: ColumnWidths = {};
+  for (const [colId, width] of Object.entries(map)) {
+    if (!ids.has(colId)) out[colId] = width;
+  }
+  return out;
+}
+
 /** Is this a finished resize the user made (see the module docblock)? */
 export function isUserResize(event: Pick<ColumnResizedEvent, "finished" | "source">): boolean {
   return event.finished && USER_RESIZE_SOURCES.has(event.source);
@@ -51,8 +85,16 @@ export function isUserResize(event: Pick<ColumnResizedEvent, "finished" | "sourc
 export interface UseColumnWidthsOptions {
   /** Persisted widths, colId → px. May name columns not currently on screen. */
   widths?: ColumnWidths;
-  /** Called with the new map after a user resize or a reset. */
+  /** Called with the new map after a user resize, a prune, an adopted offer or a reset. */
   onWidthsChange?: (widths: ColumnWidths) => void;
+  /**
+   * Pending offered widths, colId → px — a saved view's widths. Replace the
+   * whole map to make a new offer (a later view replaces an earlier one's
+   * pending offers). Not a preference: need not survive a reload.
+   */
+  offers?: ColumnWidths;
+  /** Called with the offers still pending once some are decided or dropped. */
+  onOffersChange?: (offers: ColumnWidths) => void;
 }
 
 export interface ColumnWidthsControl {
@@ -86,6 +128,12 @@ export function useColumnWidths<TData = unknown>(
   // Latest map, so two resizes before a re-render both land.
   const widthsRef = useRef(widths);
   widthsRef.current = widths;
+  const onOffersChangeRef = useRef(options.onOffersChange);
+  onOffersChangeRef.current = options.onOffersChange;
+  const offersKey = JSON.stringify(options.offers ?? {});
+  const offers = useMemo(() => JSON.parse(offersKey) as ColumnWidths, [offersKey]);
+  const offersRef = useRef(offers);
+  offersRef.current = offers;
 
   // The colDef's own `width` / `flex` for every column `applyWidths` stamped,
   // so `resetWidths` can put them back: by the time it runs, the grid's colDef
@@ -97,29 +145,66 @@ export function useColumnWidths<TData = unknown>(
   // `applyWidths` more than once per render (Inventory: its columns, then
   // the matched-cards ones), so this accumulates until the effect drains it.
   const defaultIdsRef = useRef(new Set<string>());
-  // The pruned map we last handed to `onWidthsChange` and the caller has not
-  // adopted yet, so the same prune is never re-sent while it round-trips (or
-  // forever, to a caller that ignores it). Cleared once adopted, so a later
-  // prune that happens to land on the same map — the user dragging a column
-  // back to exactly its default — still goes out.
+  // Offers `applyWidths` decided this render: every offered colId it saw, and
+  // the ones it adopted (the rest were only the column's default).
+  const decidedOffersRef = useRef(new Set<string>());
+  const adoptedOffersRef = useRef(new Map<string, number>());
+  // The map we last handed to `onWidthsChange`, so the same map is never
+  // re-sent while it round-trips (or ever, to a caller that ignores it).
+  // Cleared as soon as the caller's map changes at all — adopted as sent, or
+  // transformed on the way (Inventory's legacy-id migration may rewrite it in
+  // the same batch) — so a later publish that lands on the same map, the user
+  // dragging a column back to exactly its default, still goes out.
   const publishedRef = useRef<string | null>(null);
-  if (publishedRef.current === widthsKey) publishedRef.current = null;
+  const seenWidthsKeyRef = useRef(widthsKey);
+  if (seenWidthsKeyRef.current !== widthsKey) {
+    seenWidthsKeyRef.current = widthsKey;
+    publishedRef.current = null;
+  }
+  // Same guard for the offers map.
+  const publishedOffersRef = useRef<string | null>(null);
+  const seenOffersKeyRef = useRef(offersKey);
+  if (seenOffersKeyRef.current !== offersKey) {
+    seenOffersKeyRef.current = offersKey;
+    publishedOffersRef.current = null;
+  }
 
   const applyWidths = useCallback(
     <T extends ColDef>(cols: T[]): T[] => {
-      for (const id of defaultWidthIds(cols, widths)) defaultIdsRef.current.add(id);
+      // Decide the offers for the columns present, and stamp an adopted one
+      // straight away so the grid does not show the old width for a render.
+      const effective: ColumnWidths = { ...widths };
       for (const col of cols) {
         const colId = colIdOf(col);
-        if (colId && Object.prototype.hasOwnProperty.call(widths, colId)) {
+        if (!colId || !hasOwn(offers, colId)) continue;
+        decidedOffersRef.current.add(colId);
+        if (isOwnDefaultWidth(col, offers[colId])) continue;
+        adoptedOffersRef.current.set(colId, offers[colId]);
+        effective[colId] = offers[colId];
+      }
+      for (const id of defaultWidthIds(cols, effective)) defaultIdsRef.current.add(id);
+      for (const col of cols) {
+        const colId = colIdOf(col);
+        if (colId && hasOwn(effective, colId)) {
           ownSizingRef.current.set(colId, { width: col.width, flex: col.flex });
         }
       }
-      return stampWidths(cols, widths);
+      return stampWidths(cols, effective);
     },
-    [widths],
+    [widths, offers],
   );
 
-  // Publish the prune. A stored width equal to the column's own colDef width
+  // Hand the caller the offers still pending, at most once per distinct map
+  // until it adopts it (the same guard as for the widths).
+  const publishOffers = useCallback((remaining: ColumnWidths) => {
+    const key = JSON.stringify(remaining);
+    if (key === JSON.stringify(offersRef.current) || publishedOffersRef.current === key) return;
+    publishedOffersRef.current = key;
+    offersRef.current = remaining;
+    onOffersChangeRef.current?.(remaining);
+  }, []);
+
+  // Publish the prune and the offer decisions. A stored width equal to the column's own colDef width
   // is not a choice (a legacy layout snapshot lists every column's width), so
   // it is dropped from the map — otherwise every existing user would see
   // Reset widths at once and every re-saved view would store defaults. From a
@@ -127,39 +212,56 @@ export function useColumnWidths<TData = unknown>(
   // for its fold): it converges in one extra render, and `publishedRef`
   // guards the window before the state round-trips.
   useLayoutEffect(() => {
-    const ids = defaultIdsRef.current;
-    if (ids.size === 0) return;
+    const defaults = defaultIdsRef.current;
+    const decided = decidedOffersRef.current;
+    const adopted = adoptedOffersRef.current;
+    if (defaults.size === 0 && decided.size === 0) return;
     defaultIdsRef.current = new Set();
-    // `ids` was read off this render's map, so at least one entry goes.
-    const pruned: ColumnWidths = {};
-    for (const [colId, width] of Object.entries(widthsRef.current)) {
-      if (!ids.has(colId)) pruned[colId] = width;
+    decidedOffersRef.current = new Set();
+    adoptedOffersRef.current = new Map();
+
+    const current = widthsRef.current;
+    const next: ColumnWidths = {};
+    for (const [colId, width] of Object.entries(current)) {
+      if (!defaults.has(colId)) next[colId] = width;
     }
-    const key = JSON.stringify(pruned);
-    if (publishedRef.current === key) return;
-    publishedRef.current = key;
-    widthsRef.current = pruned;
-    onWidthsChangeRef.current?.(pruned);
+    for (const [colId, width] of adopted) next[colId] = width;
+    const key = JSON.stringify(next);
+    if (key !== JSON.stringify(current) && publishedRef.current !== key) {
+      publishedRef.current = key;
+      widthsRef.current = next;
+      onWidthsChangeRef.current?.(next);
+    }
+
+    if (decided.size > 0) publishOffers(without(offersRef.current, decided));
   });
 
   const onColumnResized = useCallback((event: ColumnResizedEvent) => {
     const onWidthsChange = onWidthsChangeRef.current;
     if (!onWidthsChange || !isUserResize(event)) return;
     const columns = event.columns ?? (event.column ? [event.column] : []);
+    // Flexing neighbours a keyboard resize reflowed (see the module docblock).
+    const flexed = new Set(event.flexColumns ?? []);
     const next: ColumnWidths = { ...widthsRef.current };
+    const resized = new Set<string>();
     let changed = false;
     for (const column of columns) {
       const colId = column.getColId();
-      if (!colId || isInternalColId(colId)) continue;
+      if (!colId || isInternalColId(colId) || flexed.has(column)) continue;
+      resized.add(colId);
       const width = column.getActualWidth();
       if (!isStorableWidth(width) || next[colId] === width) continue;
       next[colId] = width;
       changed = true;
     }
+    // The user's own hand beats a view's pending offer for the same column.
+    if (Object.keys(offersRef.current).some((id) => resized.has(id))) {
+      publishOffers(without(offersRef.current, resized));
+    }
     if (!changed) return;
     widthsRef.current = next;
     onWidthsChange(next);
-  }, []);
+  }, [publishOffers]);
 
   const resetWidths = useCallback(() => {
     const stored = widthsRef.current;

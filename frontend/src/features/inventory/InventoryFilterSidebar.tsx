@@ -1074,7 +1074,7 @@ export default function InventoryFilterSidebar({
       bookmarkViaColumns(bm),
     );
     // Restore the saved column layout (order/width/pinning/sort; a width
-    // overrides the user's own only where the view's author set one). Applied after the
+    // overrides the user's own only where it differs from the column's default). Applied after the
     // visibility set above so the grid's columnDefs have rebuilt first.
     if (onApplyColumnState) {
       const layout = stored.columnState ?? null;

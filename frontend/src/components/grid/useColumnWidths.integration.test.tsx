@@ -148,6 +148,28 @@ describe("column widths against the real AG Grid", () => {
     expect(widthOf(h.api, "note")).toBe(280);
   });
 
+  it("records a keyboard resize (Alt+→ on a focused header)", async () => {
+    // AG Grid resizes from the keyboard in one call that carries
+    // `finished: true`. In a browser that call also lists the flexing
+    // neighbours it reflowed in `columns` (they sit in `flexColumns` too and
+    // are skipped — useColumnWidths.test.tsx); jsdom measures no viewport, so
+    // no flex reflow happens here.
+    const h = await mount(true);
+    const cell = h.container.querySelector<HTMLElement>('.ag-header-cell[col-id="owner"]');
+    expect(cell).not.toBeNull();
+    act(() => {
+      cell!.focus();
+      cell!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    await waitFor(() => expect(Object.keys(h.widths())).toEqual(["owner"]));
+    const width = widthOf(h.api, "owner");
+    expect(width).toBeGreaterThan(120);
+    expect(h.widths()).toEqual({ owner: width });
+    expect(h.api.getColumn("name")!.getFlex()).toBe(1);
+  });
+
   it("an unfinished drag and an API resize record nothing", async () => {
     const h = await mount(true);
     act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 250 }], false, "uiColumnResized"));

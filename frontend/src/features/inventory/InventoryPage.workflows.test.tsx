@@ -996,9 +996,20 @@ describe("InventoryPage indent children under parents", () => {
     );
     await waitFor(() => expect(gridStub.colDef("core_name").cellRenderer).not.toBe(plainRenderer));
     const renderer = gridStub.colDef("core_name").cellRenderer;
-    // Without tree info (a header row, say) the plain value comes back.
-    expect(renderer({ data: HR, value: "HR Portal", context: {} })).toBe("HR Portal");
-    expect(renderer({ data: undefined, value: undefined })).toBe("");
+    // Without tree info (a header row, say) the plain value comes back, in the
+    // same TruncatedText as its siblings so a cut name still shows on hover.
+    const noTree = mount(renderer({ data: HR, value: "HR Portal", context: {} }));
+    const noTreeSpan = within(noTree.container).getByTestId("truncated-text");
+    expect(noTreeSpan).toHaveTextContent(/^HR Portal$/);
+    Object.defineProperty(noTreeSpan, "scrollWidth", { configurable: true, value: 300 });
+    Object.defineProperty(noTreeSpan, "clientWidth", { configurable: true, value: 100 });
+    fireEvent.mouseEnter(noTreeSpan);
+    expect(noTreeSpan).toHaveAttribute("title", "HR Portal");
+    expect(within(noTree.container).queryByRole("link")).toBeNull();
+    noTree.unmount();
+    const noData = mount(renderer({ data: undefined, value: undefined }));
+    expect(within(noData.container).getByTestId("truncated-text")).toHaveTextContent(/^$/);
+    noData.unmount();
     const toggle = vi.fn();
     mount(
       renderer({

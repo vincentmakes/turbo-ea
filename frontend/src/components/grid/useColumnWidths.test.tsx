@@ -19,8 +19,9 @@ function resized(
   source: string,
   finished = true,
   single: Column | null = null,
+  flexColumns: Column[] | null = null,
 ): ColumnResizedEvent {
-  return { columns, column: single, source, finished } as unknown as ColumnResizedEvent;
+  return { columns, column: single, source, finished, flexColumns } as unknown as ColumnResizedEvent;
 }
 
 function setup(widths: ColumnWidths = {}, api: Partial<GridApi> | null = null) {
@@ -94,6 +95,27 @@ describe("useColumnWidths", () => {
       ),
     );
     expect(onWidthsChange).toHaveBeenCalledWith({ cost: 120 });
+  });
+
+  it("never records a flexing neighbour the event also lists in columns", () => {
+    // A keyboard resize (Alt+←/→ on a header) carries `finished: true` on the
+    // call that changes the width, and AG Grid then lists the flex columns it
+    // reflowed in `columns` as well as in `flexColumns`.
+    const { hook, onWidthsChange } = setup();
+    const a = column("a", 150);
+    const b = column("b", 640);
+    act(() =>
+      hook.result.current.onColumnResized(resized([a, b], "uiColumnResized", true, null, [b])),
+    );
+    expect(onWidthsChange).toHaveBeenCalledTimes(1);
+    expect(onWidthsChange).toHaveBeenCalledWith({ a: 150 });
+  });
+
+  it("records nothing when every listed column is a flexing one", () => {
+    const { hook, onWidthsChange } = setup();
+    const b = column("b", 640);
+    act(() => hook.result.current.onColumnResized(resized([b], "uiColumnResized", true, null, [b])));
+    expect(onWidthsChange).not.toHaveBeenCalled();
   });
 
   it("publishes nothing when the width is already stored", () => {
@@ -193,31 +215,49 @@ describe("useColumnWidths", () => {
 const page: {
   setCols: (cols: ColDef[]) => void;
   setWidths: (widths: ColumnWidths) => void;
+  setOffers: (offers: ColumnWidths) => void;
   resize: (colId: string, width: number) => void;
-} = { setCols: () => {}, setWidths: () => {}, resize: () => {} };
+} = { setCols: () => {}, setWidths: () => {}, setOffers: () => {}, resize: () => {} };
 
 function PageHarness({
   initialCols,
   initialWidths,
   onPublish,
   adopt = true,
+  initialOffers = {},
+  onOffersPublish = () => {},
+  adoptOffers = true,
+  transform = (next) => next,
 }: {
   initialCols: ColDef[];
   initialWidths: ColumnWidths;
   onPublish: (widths: ColumnWidths) => void;
   /** false: a caller that ignores what the hook publishes. */
   adopt?: boolean;
+  initialOffers?: ColumnWidths;
+  onOffersPublish?: (offers: ColumnWidths) => void;
+  /** false: a caller that ignores the offers the hook hands back. */
+  adoptOffers?: boolean;
+  /** How the caller rewrites a published map on the way in. */
+  transform?: (next: ColumnWidths) => ColumnWidths;
 }) {
   const gridRef = useRef(null);
   const [cols, setCols] = useState(initialCols);
   const [widths, setWidths] = useState(initialWidths);
+  const [offers, setOffers] = useState(initialOffers);
   page.setCols = setCols;
   page.setWidths = setWidths;
+  page.setOffers = setOffers;
   const control = useColumnWidths(gridRef, {
     widths,
     onWidthsChange: (next) => {
       onPublish(next);
-      if (adopt) setWidths(next);
+      if (adopt) setWidths(transform(next));
+    },
+    offers,
+    onOffersChange: (next) => {
+      onOffersPublish(next);
+      if (adoptOffers) setOffers(next);
     },
   });
   page.resize = (colId, width) =>
@@ -227,6 +267,7 @@ function PageHarness({
   return (
     <>
       <div data-testid="widths">{JSON.stringify(widths)}</div>
+      <div data-testid="offers">{JSON.stringify(offers)}</div>
       <div data-testid="custom">{String(control.hasCustomWidths)}</div>
       <div data-testid="shown">{shown.map((c) => `${c.colId}:${c.width}`).join(",")}</div>
     </>
@@ -351,5 +392,198 @@ describe("useColumnWidths — a stored width that is only the column's own defau
     act(() => page.setCols([NAME, OWNER]));
     expect(onPublish).not.toHaveBeenCalled();
     expect(text("custom")).toBe("true");
+  });
+});
+
+const json = (id: string) => JSON.parse(text(id)!) as ColumnWidths;
+
+describe("useColumnWidths — the publish guard", () => {
+  it("re-sends a map the caller transformed on the way in", () => {
+    // The caller rewrites the first prune (as Inventory's legacy-id
+    // migration can, in the same batch). The guard must not keep the first
+    // key: a later prune that lands on that same map still goes out.
+    const onPublish = vi.fn();
+    let first = true;
+    render(
+      <PageHarness
+        initialCols={[OWNER]}
+        initialWidths={{ owner: 120 }}
+        onPublish={onPublish}
+        transform={(next) => {
+          if (!first) return next;
+          first = false;
+          return { ...next, extra: 50 };
+        }}
+      />,
+    );
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    expect(json("widths")).toEqual({ extra: 50 });
+    act(() => page.setWidths({ owner: 120 }));
+    expect(onPublish).toHaveBeenCalledTimes(2);
+    expect(onPublish).toHaveBeenLastCalledWith({});
+    expect(json("widths")).toEqual({});
+  });
+});
+
+describe("useColumnWidths — offered widths (a saved view's)", () => {
+  it("adopts an offer that differs from the column's default, over the user's own", () => {
+    const onPublish = vi.fn();
+    const onOffersPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER, COST]}
+        initialWidths={{ owner: 250 }}
+        initialOffers={{ owner: 180 }}
+        onPublish={onPublish}
+        onOffersPublish={onOffersPublish}
+      />,
+    );
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    expect(onPublish).toHaveBeenCalledWith({ owner: 180 });
+    expect(onOffersPublish).toHaveBeenCalledTimes(1);
+    expect(onOffersPublish).toHaveBeenCalledWith({});
+    expect(text("shown")).toBe("owner:180,cost:90");
+  });
+
+  it("discards an offer equal to the column's default, keeping the user's own width", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER, COST]}
+        initialWidths={{ owner: 250 }}
+        initialOffers={{ owner: 120, cost: 90 }}
+        onPublish={onPublish}
+      />,
+    );
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(json("widths")).toEqual({ owner: 250 });
+    expect(json("offers")).toEqual({});
+    expect(text("shown")).toBe("owner:250,cost:90");
+  });
+
+  it("always adopts an offer for a flex column", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness initialCols={[NAME]} initialWidths={{}} initialOffers={{ name: 200 }} onPublish={onPublish} />,
+    );
+    expect(onPublish).toHaveBeenCalledWith({ name: 200 });
+    expect(json("offers")).toEqual({});
+  });
+
+  it("keeps an offer pending until its column appears, then decides it", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER]}
+        initialWidths={{ cost: 150 }}
+        initialOffers={{ cost: 90, later: 300 }}
+        onPublish={onPublish}
+      />,
+    );
+    // Neither column is on screen yet: nothing decided, nothing published.
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(json("offers")).toEqual({ cost: 90, later: 300 });
+    act(() => page.setCols([OWNER, COST]));
+    // 90 is COST's default: discarded, the user's 150 stays.
+    expect(json("offers")).toEqual({ later: 300 });
+    expect(json("widths")).toEqual({ cost: 150 });
+    expect(onPublish).not.toHaveBeenCalled();
+    act(() => page.setCols([OWNER, COST, { colId: "later", width: 100 }]));
+    expect(json("offers")).toEqual({});
+    expect(json("widths")).toEqual({ cost: 150, later: 300 });
+  });
+
+  it("a later offer replaces the pending one", () => {
+    render(
+      <PageHarness
+        initialCols={[OWNER]}
+        initialWidths={{}}
+        initialOffers={{ cost: 300 }}
+        onPublish={() => {}}
+      />,
+    );
+    act(() => page.setOffers({ cost: 210 }));
+    act(() => page.setCols([OWNER, COST]));
+    expect(json("widths")).toEqual({ cost: 210 });
+  });
+
+  it("a user resize of a column drops its pending offer", () => {
+    // An offer for a column on screen is decided on the first render, so only
+    // a pending one can meet a resize: the grid reports the column before the
+    // page's column defs carry it.
+    const onOffersPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[COST]}
+        initialWidths={{}}
+        initialOffers={{ owner: 300, later: 200 }}
+        onPublish={() => {}}
+        onOffersPublish={onOffersPublish}
+      />,
+    );
+    act(() => page.resize("owner", 150));
+    expect(onOffersPublish).toHaveBeenCalledTimes(1);
+    expect(onOffersPublish).toHaveBeenCalledWith({ later: 200 });
+    act(() => page.setCols([COST, OWNER]));
+    // The user's 150 stands; the view's 300 is gone.
+    expect(json("widths")).toEqual({ owner: 150 });
+    expect(text("shown")).toBe("cost:90,owner:150");
+  });
+
+  it("a resize of a column with no offer leaves the offers alone", () => {
+    const onOffersPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER]}
+        initialWidths={{}}
+        initialOffers={{ cost: 200 }}
+        onPublish={() => {}}
+        onOffersPublish={onOffersPublish}
+      />,
+    );
+    act(() => page.resize("owner", 150));
+    expect(onOffersPublish).not.toHaveBeenCalled();
+    expect(json("offers")).toEqual({ cost: 200 });
+  });
+
+  it("does not loop, nor re-send, to a caller that ignores the decisions", () => {
+    const onPublish = vi.fn();
+    const onOffersPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER, COST]}
+        initialWidths={{}}
+        initialOffers={{ owner: 180, cost: 90 }}
+        onPublish={onPublish}
+        onOffersPublish={onOffersPublish}
+        adopt={false}
+        adoptOffers={false}
+      />,
+    );
+    act(() => page.setCols([COST, OWNER]));
+    act(() => page.setCols([OWNER, COST]));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    expect(onPublish).toHaveBeenCalledWith({ owner: 180 });
+    expect(onOffersPublish).toHaveBeenCalledTimes(1);
+    expect(onOffersPublish).toHaveBeenCalledWith({});
+  });
+
+  it("settles when the caller takes the widths but ignores the offers", () => {
+    const onPublish = vi.fn();
+    const onOffersPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER]}
+        initialWidths={{}}
+        initialOffers={{ owner: 180 }}
+        onPublish={onPublish}
+        onOffersPublish={onOffersPublish}
+        adoptOffers={false}
+      />,
+    );
+    act(() => page.setCols([OWNER]));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    expect(onOffersPublish).toHaveBeenCalledTimes(1);
+    expect(json("widths")).toEqual({ owner: 180 });
   });
 });

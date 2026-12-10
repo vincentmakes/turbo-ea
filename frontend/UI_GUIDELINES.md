@@ -360,9 +360,15 @@ and stamp it on between the display mapper and the freeze —
 `onColumnResized={columnWidths.onColumnResized}`. It records only a finished
 user resize (`uiColumnResized` drag, `autosizeColumns` double-click), and
 `applyWidths` writes `flex: null` on a sized column: `undefined` leaves a
-flexing column flexing. Strip `width` and `flex` from a restored snapshot. A
-saved view stores only the widths its author set (`layoutWithExplicitWidths`)
-and, applied, overrides only those (`widthsFromLayout`). Text a narrow column
+flexing column flexing. A column in the event's `flexColumns` is never
+recorded (a keyboard resize lists reflowed flex neighbours in `columns` too).
+A stored width equal to the column's own colDef width is not a choice and is
+pruned. Strip `width` and `flex` from a restored snapshot. A saved view stores
+only explicit widths (`layoutWithExplicitWidths`); applied, its widths are
+handed to the hook as `offers` (`widthsFromLayout`), and `applyWidths` adopts
+an offer only where it differs from the column's own default, deciding once
+the column is on screen — a view saved before widths had their own pref lists
+every width, defaults included, and must not undo the user's. Text a narrow column
 cuts short shows in full on hover through `TruncatedText` (a native `title`,
 set only when the content is actually cut).
 

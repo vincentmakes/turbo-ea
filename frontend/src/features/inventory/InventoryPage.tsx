@@ -1654,6 +1654,10 @@ export default function InventoryPage() {
       sanitizeWidths(savedPrefsRef.current?.columnWidths) ??
       widthsFromLayout(savedPrefsRef.current?.columnState),
   );
+  // A saved view's widths, waiting for their columns to reach the grid (see
+  // `applyColumnLayout`). Not persisted: an offer is decided within a render
+  // or two of its column appearing.
+  const [offeredWidths, setOfferedWidths] = useState<ColumnWidths>({});
   // Mirror of the latest columnState for the apply effect (which keys on
   // columnDefs, not columnState, to avoid re-applying on every capture).
   const columnStateRef = useRef(columnState);
@@ -1690,15 +1694,12 @@ export default function InventoryPage() {
         .map((c) => c.colId)
         .filter((id): id is string => !!id && !isInternalColId(id)),
     );
-    // A view's widths override the personal ones only for the columns whose
-    // width its author set; every other column keeps the user's own. A view
-    // without a layout leaves widths alone.
-    if (layout) {
-      const fromView = widthsFromLayout(layout);
-      if (Object.keys(fromView).length > 0) {
-        setColumnWidths((prev) => ({ ...prev, ...fromView }));
-      }
-    }
+    // A view's widths are *offered*, replacing any earlier view's pending
+    // offers: `useColumnWidths` adopts one over the user's own width only
+    // where it differs from that column's default (a view saved before
+    // 2.242.0 lists every column's width, defaults included), deciding as
+    // each column reaches the grid. A view without a layout offers nothing.
+    setOfferedWidths(widthsFromLayout(layout));
     setLayoutNonce((n) => n + 1);
   }, []);
 
@@ -1734,6 +1735,8 @@ export default function InventoryPage() {
   const gridColumnWidths = useColumnWidths(gridRef, {
     widths: columnWidths,
     onWidthsChange: setColumnWidths,
+    offers: offeredWidths,
+    onOffersChange: setOfferedWidths,
   });
 
   // --- Column filters (AG Grid filter model) --------------------------------
@@ -1841,13 +1844,15 @@ export default function InventoryPage() {
     setSortModel((prev) => strip(prev, (s) => s.colId));
     setColumnOrder((prev) => strip(prev, (id) => id));
     setFrozenColumns((prev) => strip(prev, (id) => id));
-    setColumnWidths((prev) => {
+    const stripWidths = (prev: ColumnWidths): ColumnWidths => {
       const ids = Object.keys(prev);
       const kept = stripViaIds(ids, viaKeys);
       return kept.length === ids.length
         ? prev
         : Object.fromEntries(kept.map((id) => [id, prev[id]]));
-    });
+    };
+    setColumnWidths(stripWidths);
+    setOfferedWidths(stripWidths);
   }, [viaKeys, viewPending]);
 
   const [exportMenuAnchor, setExportMenuAnchor] = useState<null | HTMLElement>(null);
@@ -2270,6 +2275,7 @@ export default function InventoryPage() {
     setColumnOrder((prev) => migrateLegacyRelationColumnIds(prev, relationTypes));
     setFrozenColumns((prev) => migrateLegacyRelationColumnIds(prev, relationTypes));
     setColumnWidths((prev) => migrateLegacyRelationColumnWidths(prev, relationTypes));
+    setOfferedWidths((prev) => migrateLegacyRelationColumnWidths(prev, relationTypes));
     setSortModel((prev) => migrateLegacyRelationSortModel(prev, relationSides));
     // The layout and filter restore effects read these refs, and they run
     // after this effect in the same commit whenever a legacy id can arrive
@@ -2297,6 +2303,7 @@ export default function InventoryPage() {
     columnOrder,
     frozenColumns,
     columnWidths,
+    offeredWidths,
     sortModel,
     columnState,
     columnFilterModel,
@@ -3614,10 +3621,8 @@ export default function InventoryPage() {
   const handleColumnResized = useCallback(
     (event: ColumnResizedEvent) => {
       gridColumnWidths.onColumnResized(event);
-      if (applyingLayoutRef.current || !isUserResize(event)) return;
-      const api = gridRef.current?.api;
-      if (!api) return;
-      setColumnState(api.getColumnState() as unknown as ColumnLayoutItem[]);
+      if (!isUserResize(event)) return;
+      setColumnState(event.api.getColumnState() as unknown as ColumnLayoutItem[]);
     },
     [gridColumnWidths],
   );
@@ -4461,7 +4466,7 @@ export default function InventoryPage() {
             treeActive
             ? (p: { data?: Card; value: string; context?: GroupRowContext }) => {
                 const ti = p.data ? p.context?.getTreeInfo?.(p.data.id) : undefined;
-                if (!p.data || !ti) return p.value ?? "";
+                if (!p.data || !ti) return <TruncatedText text={p.value ?? ""} />;
                 return (
                   <TreeNameFrame
                     id={p.data.id}
