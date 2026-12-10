@@ -30,7 +30,8 @@ function hasWidth(widths: Readonly<ColumnWidths>, colId: string): boolean {
 
 /** A width worth storing: a finite number of pixels above zero. */
 export function isStorableWidth(width: unknown): width is number {
-  return typeof width === "number" && Number.isFinite(width) && width > 0;
+  // `Number.isFinite` is already false for anything that is not a number.
+  return Number.isFinite(width) && (width as number) > 0;
 }
 
 /**
@@ -57,7 +58,7 @@ export function sanitizeWidths(raw: unknown): ColumnWidths | undefined {
  * always custom (the user stopped it flexing).
  */
 export function isOwnDefaultWidth(col: ColDef, stored: number): boolean {
-  if (typeof col.flex === "number" && col.flex > 0) return false;
+  if ((col.flex ?? 0) > 0) return false;
   return col.width === stored;
 }
 
@@ -105,9 +106,10 @@ export function widthsFromLayout(
   layout: readonly ColumnLayoutItem[] | null | undefined,
 ): ColumnWidths {
   const out: ColumnWidths = {};
-  for (const item of layout ?? []) {
+  if (!layout) return out;
+  for (const item of layout) {
     if (!item.colId || isInternalColId(item.colId)) continue;
-    if (typeof item.flex === "number" && item.flex > 0) continue;
+    if ((item.flex ?? 0) > 0) continue;
     if (!isStorableWidth(item.width)) continue;
     out[item.colId] = item.width;
   }

@@ -158,7 +158,8 @@ describe("useColumnWidths", () => {
     const applyColumnState = vi.fn();
     const api = {
       getColumn: (id: string) => (id === "gone" ? null : ({} as Column)),
-      getGridOption: () => ({ width: 180 }),
+      // Only the defaultColDef option carries the width.
+      getGridOption: (key: string) => (key === "defaultColDef" ? { width: 180 } : undefined),
       applyColumnState,
     } as unknown as GridApi;
     const { hook, onWidthsChange } = setup({ a: 300, b: 310, c: 320, gone: 50 }, api);
@@ -197,6 +198,45 @@ describe("useColumnWidths", () => {
     const noGrid = setup({ c: 320 });
     act(() => noGrid.hook.result.current.resetWidths());
     expect(noGrid.onWidthsChange).toHaveBeenCalledWith({});
+  });
+
+  it("records nothing from an event that names no column at all", () => {
+    const { hook, onWidthsChange } = setup({ a: 100 });
+    act(() => hook.result.current.onColumnResized(resized(null, "uiColumnResized")));
+    expect(onWidthsChange).not.toHaveBeenCalled();
+  });
+
+  it("reset reads the grid the caller's current ref points at", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const gridOf = (applyColumnState: () => void) => ({
+      current: {
+        getColumn: () => ({}) as Column,
+        getGridOption: () => undefined,
+        applyColumnState,
+      } as unknown as GridApi,
+    });
+    const hook = renderHook(
+      ({ ref }) => useColumnWidths(ref, { widths: { c: 320 }, onWidthsChange: () => {} }),
+      { initialProps: { ref: gridOf(first) } },
+    );
+    hook.rerender({ ref: gridOf(second) });
+    act(() => hook.result.current.resetWidths());
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("a read-only caller (no callbacks) can prune, decide offers and reset", () => {
+    // No onWidthsChange / onOffersChange: the hook only stamps.
+    const hook = renderHook(() => {
+      const control = useColumnWidths({ current: null }, {
+        widths: { owner: 120 },
+        offers: { cost: 300, later: 50 },
+      });
+      return { control, shown: control.applyWidths([OWNER, COST]) };
+    });
+    expect(hook.result.current.shown.map((c) => c.width)).toEqual([120, 300]);
+    expect(() => act(() => hook.result.current.control.resetWidths())).not.toThrow();
   });
 
   it("reset with nothing stored makes no grid call", () => {
@@ -637,6 +677,44 @@ describe("useColumnWidths — offered widths (a saved view's)", () => {
     expect(text("shown")).toBe("owner:250");
     expect(onPublish).not.toHaveBeenCalled();
     expect(onOffersPublish).not.toHaveBeenCalled();
+  });
+
+  it("reset with no offer pending publishes no offers", () => {
+    const onOffersPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER]}
+        initialWidths={{ owner: 250 }}
+        onPublish={() => {}}
+        onOffersPublish={onOffersPublish}
+      />,
+    );
+    act(() => page.reset());
+    expect(json("widths")).toEqual({});
+    expect(onOffersPublish).not.toHaveBeenCalled();
+  });
+
+  it("decides a view again when the same view is applied again", () => {
+    render(
+      <PageHarness
+        initialCols={[OWNER]}
+        initialWidths={{}}
+        initialOffers={{ owner: 180, cost: 300 }}
+        onPublish={() => {}}
+      />,
+    );
+    expect(json("widths")).toEqual({ owner: 180 });
+    expect(json("offers")).toEqual({ cost: 300 });
+    // The user widens the column, then re-opens the same view.
+    act(() => page.resize("owner", 250));
+    act(() => page.setOffers({ owner: 180, cost: 300 }));
+    // The view's 180 applies again, and only cost stays pending.
+    expect(json("widths")).toEqual({ owner: 180 });
+    expect(json("offers")).toEqual({ cost: 300 });
+    // So a later resize of owner is the user's and stays.
+    act(() => page.resize("owner", 260));
+    expect(json("widths")).toEqual({ owner: 260 });
+    expect(json("offers")).toEqual({ cost: 300 });
   });
 
   it("reset is final: a pending offer does not bring a width back", () => {

@@ -712,8 +712,12 @@ describe("matched-cards columns and their layout", () => {
     await waitFor(() => expect(colIds()).toContain("via:0:0"));
     expect(gridStub.api().getFilterModel()).toEqual({ core_name: F_LINUX });
     expect(gridStub.colDef("via:0:0").pinned).toBeFalsy();
+    // The view's 333 was an offer for the old step's column: gone with it.
+    await flush();
+    expect(gridStub.colDef("via:0:0").width).not.toBe(333);
     expect(JSON.stringify(gridStub.api().getColumnState())).not.toContain("via:0:0");
     const stored = prefs();
+    expect(stored.columnWidths).toEqual({ core_name: 210 });
     expect(stored.columnFilterModel).toEqual({ core_name: F_LINUX });
     expect(JSON.stringify([stored.columnState, stored.columnOrder, stored.frozenColumns, stored.sortModel])).not.toContain("via:");
   });

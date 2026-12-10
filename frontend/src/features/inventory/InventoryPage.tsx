@@ -4475,7 +4475,7 @@ export default function InventoryPage() {
                     nameOf={(cid) => cardsById.get(cid)?.name}
                     onToggle={p.context?.toggleParentCollapse}
                   >
-                    <TruncatedText text={p.value ?? ""} />
+                    <TruncatedText text={p.value} />
                   </TreeNameFrame>
                 );
               }
@@ -4524,7 +4524,7 @@ export default function InventoryPage() {
                       "&:hover": { textDecoration: "underline" },
                     }}
                     // The full name on hover, only when the column cuts it.
-                    onMouseEnter={titleWhenTruncated(p.value ?? "")}
+                    onMouseEnter={titleWhenTruncated(p.value)}
                     onClick={(e) => {
                       // Modifier-clicks: let the browser handle natively
                       // (open in new tab/window). Suppress the row-click so

@@ -212,6 +212,7 @@ vi.mock("./excelExport", () => ({
 
 import { api } from "@/api/client";
 import { AgGridReact } from "ag-grid-react";
+import { gridStub } from "@/test/agGridStub";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useAuth } from "@/hooks/useAuth";
 import { exportCurrentViewToExcel } from "./excelExport";
@@ -372,6 +373,25 @@ describe("InventoryPage", () => {
       expect(screen.getByTestId("filter-sidebar")).toBeInTheDocument();
     });
     expect(screen.getByTestId("ag-grid")).toBeInTheDocument();
+  });
+
+  it("refreshes the layout snapshot on the user's own resize, never the grid's", async () => {
+    renderInventory();
+    await waitFor(() => expect(screen.getByTestId("ag-grid").getAttribute("data-row-count")).toBe("2"));
+    const stored = () => JSON.parse(localStorage.getItem("turboea_inventory") ?? "{}").columnState;
+    // The grid's own sizing (flex reflow, fit, an API call) leaves no snapshot.
+    for (const source of ["flex", "sizeColumnsToFit", "api"]) {
+      act(() => {
+        gridStub.fire("columnResized", { source, finished: true, columns: [] });
+      });
+    }
+    await act(async () => {});
+    expect(stored()).toBeUndefined();
+    // A finished drag does: a view saved next carries the layout.
+    act(() => {
+      gridStub.fire("columnResized", { source: "uiColumnResized", finished: true, columns: [] });
+    });
+    await waitFor(() => expect(stored()).toEqual(expect.any(Array)));
   });
 
   it("loads card data on mount", async () => {

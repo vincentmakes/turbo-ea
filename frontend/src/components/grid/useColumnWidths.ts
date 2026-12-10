@@ -135,9 +135,10 @@ export function useColumnWidths<TData = unknown>(
   const offersRef = useRef(offers);
   offersRef.current = offers;
 
-  // The colDef's own `width` / `flex` for every column `applyWidths` stamped,
-  // so `resetWidths` can put them back: by the time it runs, the grid's colDef
-  // is still the stamped one.
+  // The colDef's own `width` / `flex` for every column `applyWidths` has seen,
+  // so `resetWidths` can put a stored one back: by the time it runs, the
+  // grid's colDef is still the stamped one. (A colDef with neither `colId`
+  // nor `field` lands under `""`, which no stored width names.)
   const ownSizingRef = useRef(new Map<string, Pick<ColDef, "width" | "flex">>());
 
   // Entries `applyWidths` found to be only their column's own default during
@@ -184,25 +185,85 @@ export function useColumnWidths<TData = unknown>(
       }
       for (const id of defaultWidthIds(cols, effective)) defaultIdsRef.current.add(id);
       for (const col of cols) {
-        const colId = colIdOf(col);
-        if (colId && hasOwn(effective, colId)) {
-          ownSizingRef.current.set(colId, { width: col.width, flex: col.flex });
-        }
+        ownSizingRef.current.set(colIdOf(col), { width: col.width, flex: col.flex });
       }
       return stampWidths(cols, effective);
     },
     [widths, offers],
   );
 
-  // Hand the caller the offers still pending, at most once per distinct map
-  // until it adopts it (the same guard as for the widths).
-  const publishOffers = useCallback((remaining: ColumnWidths) => {
-    const key = JSON.stringify(remaining);
-    if (key === JSON.stringify(offersRef.current) || publishedOffersRef.current === key) return;
-    publishedOffersRef.current = key;
-    offersRef.current = remaining;
-    onOffersChangeRef.current?.(remaining);
-  }, []);
+  const handlers = useMemo(() => {
+    // Hand the caller the offers still pending, at most once per distinct map
+    // until it adopts it (the same guard as for the widths). Every caller passes
+    // a map with at least one entry fewer than the current one.
+    const publishOffers = (remaining: ColumnWidths) => {
+      const key = JSON.stringify(remaining);
+      if (publishedOffersRef.current === key) return;
+      publishedOffersRef.current = key;
+      offersRef.current = remaining;
+      onOffersChangeRef.current?.(remaining);
+    };
+
+    const onColumnResized = (event: ColumnResizedEvent) => {
+      const onWidthsChange = onWidthsChangeRef.current;
+      if (!onWidthsChange || !isUserResize(event)) return;
+      const columns = event.columns ?? (event.column ? [event.column] : []);
+      const next: ColumnWidths = { ...widthsRef.current };
+      const resized = new Set<string>();
+      let changed = false;
+      for (const column of columns) {
+        const colId = column.getColId();
+        // Flexing neighbours a keyboard resize reflowed (see the module docblock).
+        if (!colId || isInternalColId(colId) || event.flexColumns?.includes(column)) continue;
+        resized.add(colId);
+        const width = column.getActualWidth();
+        if (!isStorableWidth(width) || next[colId] === width) continue;
+        next[colId] = width;
+        changed = true;
+      }
+      // The user's own hand beats a view's pending offer for the same column.
+      if (Object.keys(offersRef.current).some((id) => resized.has(id))) {
+        publishOffers(without(offersRef.current, resized));
+      }
+      if (!changed) return;
+      widthsRef.current = next;
+      onWidthsChange(next);
+    };
+
+    const resetWidths = () => {
+      const stored = widthsRef.current;
+      widthsRef.current = {};
+      publishedRef.current = null;
+      onWidthsChangeRef.current?.({});
+      // Reset is final: a view's offer still waiting for its column must not
+      // bring a width back once that column appears.
+      if (Object.keys(offersRef.current).length > 0) {
+        offersRef.current = {};
+        publishedOffersRef.current = null;
+        onOffersChangeRef.current?.({});
+      }
+      // A colDef with no `width` of its own carries `undefined` once the stored
+      // one is gone, and AG Grid leaves an `undefined` stateful attribute alone —
+      // so the rebuild alone would not shrink that column back. Put each stored
+      // column back to its colDef here. Source `api`, which `onColumnResized`
+      // ignores.
+      const api = apiOf(gridRef.current);
+      if (!api) return;
+      const state: ColumnState[] = [];
+      for (const colId of Object.keys(stored)) {
+        if (!api.getColumn(colId)) continue;
+        const own = ownSizingRef.current.get(colId);
+        state.push({
+          colId,
+          width: own?.width ?? api.getGridOption("defaultColDef")?.width ?? AG_DEFAULT_WIDTH,
+          flex: own?.flex ?? null,
+        });
+      }
+      if (state.length > 0) api.applyColumnState({ state, applyOrder: false });
+    };
+
+    return { publishOffers, onColumnResized, resetWidths };
+  }, [gridRef]);
 
   // Publish the prune and the offer decisions. A stored width equal to the column's own colDef width
   // is not a choice (a legacy layout snapshot lists every column's width), so
@@ -215,7 +276,6 @@ export function useColumnWidths<TData = unknown>(
     const defaults = defaultIdsRef.current;
     const seen = decidedOffersRef.current;
     const seenAdopted = adoptedOffersRef.current;
-    if (defaults.size === 0 && seen.size === 0) return;
     defaultIdsRef.current = new Set();
     decidedOffersRef.current = new Set();
     adoptedOffersRef.current = new Map();
@@ -242,69 +302,11 @@ export function useColumnWidths<TData = unknown>(
       onWidthsChangeRef.current?.(next);
     }
 
-    if (decided.size > 0) publishOffers(without(offersRef.current, decided));
+    if (decided.size > 0) handlers.publishOffers(without(offersRef.current, decided));
   });
 
-  const onColumnResized = useCallback((event: ColumnResizedEvent) => {
-    const onWidthsChange = onWidthsChangeRef.current;
-    if (!onWidthsChange || !isUserResize(event)) return;
-    const columns = event.columns ?? (event.column ? [event.column] : []);
-    // Flexing neighbours a keyboard resize reflowed (see the module docblock).
-    const flexed = new Set(event.flexColumns ?? []);
-    const next: ColumnWidths = { ...widthsRef.current };
-    const resized = new Set<string>();
-    let changed = false;
-    for (const column of columns) {
-      const colId = column.getColId();
-      if (!colId || isInternalColId(colId) || flexed.has(column)) continue;
-      resized.add(colId);
-      const width = column.getActualWidth();
-      if (!isStorableWidth(width) || next[colId] === width) continue;
-      next[colId] = width;
-      changed = true;
-    }
-    // The user's own hand beats a view's pending offer for the same column.
-    if (Object.keys(offersRef.current).some((id) => resized.has(id))) {
-      publishOffers(without(offersRef.current, resized));
-    }
-    if (!changed) return;
-    widthsRef.current = next;
-    onWidthsChange(next);
-  }, [publishOffers]);
-
-  const resetWidths = useCallback(() => {
-    const stored = widthsRef.current;
-    widthsRef.current = {};
-    publishedRef.current = null;
-    onWidthsChangeRef.current?.({});
-    // Reset is final: a view's offer still waiting for its column must not
-    // bring a width back once that column appears.
-    if (Object.keys(offersRef.current).length > 0) {
-      offersRef.current = {};
-      publishedOffersRef.current = null;
-      onOffersChangeRef.current?.({});
-    }
-    // A colDef with no `width` of its own carries `undefined` once the stored
-    // one is gone, and AG Grid leaves an `undefined` stateful attribute alone —
-    // so the rebuild alone would not shrink that column back. Put each stored
-    // column back to its colDef here. Source `api`, which `onColumnResized`
-    // ignores.
-    const api = apiOf(gridRef.current);
-    if (!api) return;
-    const state: ColumnState[] = [];
-    for (const colId of Object.keys(stored)) {
-      if (!api.getColumn(colId)) continue;
-      const own = ownSizingRef.current.get(colId);
-      state.push({
-        colId,
-        width: own?.width ?? api.getGridOption("defaultColDef")?.width ?? AG_DEFAULT_WIDTH,
-        flex: own?.flex ?? null,
-      });
-    }
-    if (state.length > 0) api.applyColumnState({ state, applyOrder: false });
-  }, [gridRef]);
-
   const hasCustomWidths = Object.keys(widths).length > 0;
+  const { onColumnResized, resetWidths } = handlers;
 
   // Stable identity: see the note on the refs above.
   return useMemo(

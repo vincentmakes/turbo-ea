@@ -93,10 +93,16 @@ describe("defaultWidthIds", () => {
       { colId: "c", width: 200, flex: 1 },
       { field: "d", width: 70 },
       { colId: "e", width: 50 },
+      // No width of its own and nothing stored: not a default to prune.
+      { colId: "f" },
     ];
     expect(
       defaultWidthIds(cols, { a: 120, b: 150, c: 200, d: 70, offscreen: 300 }),
     ).toEqual(["a", "d"]);
+  });
+
+  it("never names a column without an id, whatever the map holds", () => {
+    expect(defaultWidthIds([{ width: 70 }], { "": 70 })).toEqual([]);
   });
 
   it("is empty with nothing stored", () => {
