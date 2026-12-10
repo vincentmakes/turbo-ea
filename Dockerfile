@@ -18,6 +18,9 @@ COPY VERSION ./VERSION
 # behaves identically on an air-gapped install. `.dockerignore` excludes `*.md`
 # and re-admits this one file.
 COPY CHANGELOG.md ./CHANGELOG.md
+# The credits for third-party data and code the image carries (the map's
+# GeoNames city list is CC BY 4.0, which asks for the credit to travel with it).
+COPY THIRD-PARTY-NOTICES.md ./THIRD-PARTY-NOTICES.md
 COPY backend/ ./
 RUN pip install --no-cache-dir --no-deps --prefix=/install .
 # The English UI strings: custom languages (services/language_pack.py) diff,
@@ -38,6 +41,7 @@ WORKDIR /app
 COPY --from=backend-build /install /usr/local
 COPY --from=backend-build /app/VERSION ./VERSION
 COPY --from=backend-build /app/CHANGELOG.md ./CHANGELOG.md
+COPY --from=backend-build /app/THIRD-PARTY-NOTICES.md ./THIRD-PARTY-NOTICES.md
 COPY --from=backend-build /app/i18n ./i18n
 COPY --from=backend-build /app/app ./app
 COPY --from=backend-build /app/alembic ./alembic
@@ -150,6 +154,9 @@ RUN apk del --no-cache nginx-module-image-filter nginx-module-xslt nginx-module-
 RUN addgroup -g ${APP_GID} -S appgroup && adduser -S -D -H -u ${APP_UID} -G appgroup appuser
 
 COPY --from=frontend-build /app/dist /usr/share/nginx/html
+# Credits for the third-party data and code in the bundle (the world outline,
+# fonts, libraries). Outside the web root: shipped with the image, not served.
+COPY THIRD-PARTY-NOTICES.md /usr/share/licenses/turbo-ea/THIRD-PARTY-NOTICES.md
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=drawio /drawio/src/main/webapp /usr/share/nginx/drawio
 COPY frontend/drawio-config/PreConfig.js /usr/share/nginx/drawio/js/PreConfig.js

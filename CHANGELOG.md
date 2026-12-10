@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.240.1] - 2026-12-10
+
+### Changed
+- On a dashboard **Map**, the mouse wheel scrolls the dashboard again instead of zooming the map; drag still pans.
+- A map location whose place is not in the city list and whose last part is a two- or three-letter code (`Satigny, GE`, `Smalltown, US`) is now counted as not placed instead of landing on the country the code names. Write the country out (`Satigny, Switzerland`) to place the card on it.
+- The map editor's **Only beneath** picker lists cards as an indented hierarchy.
+- The third-party notices, including the credit for the map's GeoNames city list, now ship inside the backend and frontend images and the guide names the source.
+
 ## [2.240.0] - 2026-12-09
 
 ### Added

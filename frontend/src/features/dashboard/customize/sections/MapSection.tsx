@@ -136,6 +136,10 @@ export default function MapSection({ draft, set, setQuery, cardTypes, measures }
         ) : (
           <CardPicker
             types={typeKey ?? undefined}
+            // The parent is picked by where it sits as much as by its name,
+            // and this dialog was opened on purpose: the whole-type load a
+            // tree needs is affordable here.
+            hierarchy
             value={null}
             onChange={pick}
             enabled={Boolean(typeKey)}

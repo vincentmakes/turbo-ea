@@ -179,7 +179,8 @@ describe("map", () => {
     const o = map();
     expect(o.geo).toMatchObject({
       map: WORLD_MAP,
-      roam: true,
+      // Dragging pans; the wheel is left to the page.
+      roam: "move",
       label: { show: false },
       itemStyle: { areaColor: CHART_MAP.light.land, borderColor: CHART_MAP.light.border, borderWidth: 0.5 },
       emphasis: { disabled: true },
