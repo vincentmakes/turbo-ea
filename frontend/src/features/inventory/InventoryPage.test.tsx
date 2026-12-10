@@ -862,13 +862,75 @@ describe("InventoryPage parent column", () => {
     expect(parentCol()!.headerName).toBe("Parent");
   });
 
+  it("shows the full Name, Path, Alias and Description on hover when the column cuts them (#1514)", async () => {
+    const child = {
+      ...HIER_CARDS.items[1],
+      alias: "GL",
+      description: "Ledger notes, see https://wiki.example/gl",
+    };
+    renderInventory();
+    await waitFor(() =>
+      expect(col("core_path")?.cellRenderer?.({ value: "Finance Suite" } as never)).not.toBeNull(),
+    );
+    /** jsdom does no layout: give an element the measurements a browser would. */
+    const measure = (el: HTMLElement, scrollWidth: number, clientWidth: number) => {
+      Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+      Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+    };
+    const cell = (ui: unknown) =>
+      render(<MemoryRouter>{ui as ReactElement}</MemoryRouter>).container;
+
+    // Name: the link itself carries the measured title, and stays the link.
+    const nameCell = cell(col("core_name")!.cellRenderer!({ data: child, value: "Ledger" } as never));
+    const link = within(nameCell).getByRole("link", { name: "Ledger" });
+    expect(link).toHaveAttribute("href", "/cards/c9");
+    measure(link, 300, 100);
+    fireEvent.mouseEnter(link);
+    expect(link).toHaveAttribute("title", "Ledger");
+    measure(link, 100, 100);
+    fireEvent.mouseEnter(link);
+    expect(link).not.toHaveAttribute("title");
+    // The preview button is still there beside it.
+    expect(within(nameCell).getByRole("button", { name: /preview/i })).toBeInTheDocument();
+
+    // Description: the linkified text inside a TruncatedText.
+    const descCell = cell(col("core_description")!.cellRenderer!({ value: child.description } as never));
+    const desc = within(descCell).getByTestId("truncated-text");
+    expect(desc).toHaveTextContent("Ledger notes, see https://wiki.example/gl");
+    expect(within(desc).getByRole("link", { name: "https://wiki.example/gl" })).toBeInTheDocument();
+    measure(desc, 400, 120);
+    fireEvent.mouseEnter(desc);
+    expect(desc).toHaveAttribute("title", child.description);
+
+    // Path and Alias: plain text in a TruncatedText, nothing for no value.
+    for (const [colId, value] of [
+      ["core_path", "Finance Suite"],
+      ["core_alias", "GL"],
+    ] as const) {
+      const span = within(cell(col(colId)!.cellRenderer!({ value } as never))).getByTestId(
+        "truncated-text",
+      );
+      expect(span).toHaveTextContent(new RegExp(`^${value}$`));
+      measure(span, 200, 50);
+      fireEvent.mouseEnter(span);
+      expect(span).toHaveAttribute("title", value);
+      expect(col(colId)!.cellRenderer!({ value: "" } as never)).toBeNull();
+    }
+  });
+
   it("renders the immediate parent's name, not the whole path", async () => {
     renderInventory();
     // The column def exists before the cards land, but the renderer resolves
     // names from the LOADED rows (cardsById) — asserting right after the
     // column appears races the fetch and flakes on slow CI runners. Wait for
     // the resolution itself.
-    await waitFor(() => expect(parentCol()?.cellRenderer?.({ value: "p1" })).toBe("Finance Suite"));
+    await waitFor(() =>
+      expect(parentCol()?.cellRenderer?.({ value: "p1" })?.props?.text).toBe("Finance Suite"),
+    );
+    // Shown through TruncatedText: the full name on hover when the column cuts it.
+    const { unmount } = render(<>{parentCol()!.cellRenderer!({ value: "p1" })}</>);
+    expect(screen.getByTestId("truncated-text")).toHaveTextContent(/^Finance Suite$/);
+    unmount();
 
     const child = HIER_CARDS.items[1];
     const root = HIER_CARDS.items[0];

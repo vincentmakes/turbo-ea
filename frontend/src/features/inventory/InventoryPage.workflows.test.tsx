@@ -308,6 +308,13 @@ const BUS = makeCard({
   attributes: { grade: "a", zones: ["n"], memo: "see https://fleet.example", site: "https://bus.example", pct: 40 },
 });
 const SHIP = makeCard({ type: "Vessel", name: "Ship", attributes: {} });
+/** A Bus child, so the fleet's Path column has an ancestor path to sample. */
+const BUS_ANNEX = makeCard({
+  type: "Vehicle",
+  name: "Bus annex",
+  parent_id: BUS.id,
+  attributes: {},
+});
 
 const STAKEHOLDER_ROLES: Record<string, { key: string; label: string }[]> = {
   Application: [
@@ -967,7 +974,19 @@ describe("InventoryPage indent children under parents", () => {
     await waitForRows(3);
     await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
     await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
-    expect(gridStub.colDef("core_name").cellRenderer).toBeUndefined();
+    // Plain text — no link, no preview button — in a span that shows the full
+    // name on hover when the column cuts it.
+    const plainRenderer = gridStub.colDef("core_name").cellRenderer;
+    const plain = mount(plainRenderer({ data: HR, value: "HR Portal" }));
+    expect(within(plain.container).getByTestId("truncated-text")).toHaveTextContent(
+      /^HR Portal$/,
+    );
+    expect(within(plain.container).queryByRole("link")).toBeNull();
+    expect(within(plain.container).queryByRole("button")).toBeNull();
+    plain.unmount();
+    const empty = mount(plainRenderer({ data: HR, value: null }));
+    expect(within(empty.container).getByTestId("truncated-text")).toHaveTextContent(/^$/);
+    empty.unmount();
 
     await user.click(groupByButton());
     await user.click(
@@ -975,7 +994,7 @@ describe("InventoryPage indent children under parents", () => {
         name: "Parent",
       }),
     );
-    await waitFor(() => expect(gridStub.colDef("core_name").cellRenderer).toBeDefined());
+    await waitFor(() => expect(gridStub.colDef("core_name").cellRenderer).not.toBe(plainRenderer));
     const renderer = gridStub.colDef("core_name").cellRenderer;
     // Without tree info (a header row, say) the plain value comes back.
     expect(renderer({ data: HR, value: "HR Portal", context: {} })).toBe("HR Portal");
@@ -2187,18 +2206,27 @@ describe("InventoryPage column definitions", () => {
 
     const notes = gridStub.colDef("attr_notes");
     expect(notes.cellRenderer({ value: "" })).toBeNull();
-    mount(notes.cellRenderer({ value: HR.attributes!.notes }));
+    const notesCell = mount(notes.cellRenderer({ value: HR.attributes!.notes }));
     expect(screen.getByRole("link", { name: "https://wiki.example/ledger" })).toHaveAttribute(
       "target",
       "_blank",
     );
+    // Free text sits in TruncatedText: the whole note on hover when cut.
+    const notesSpan = within(notesCell.container).getByTestId("truncated-text");
+    expect(notesSpan).toHaveTextContent(HR.attributes!.notes as string);
+    expect(within(notesSpan).getByRole("link")).toBeInTheDocument();
     expect(notes.cellEditor).toBe("agLargeTextCellEditor");
 
     const docs = gridStub.colDef("attr_docsUrl");
     expect(docs.cellRenderer({ value: null })).toBeNull();
-    expect(docs.cellRenderer({ value: "not a url" })).toBe("not a url");
-    mount(docs.cellRenderer({ value: "https://docs.example/hr" }));
+    const plainUrl = mount(docs.cellRenderer({ value: "not a url" }));
+    expect(within(plainUrl.container).getByTestId("truncated-text")).toHaveTextContent(
+      /^not a url$/,
+    );
+    expect(within(plainUrl.container).queryByRole("link")).toBeNull();
+    const urlCellMount = mount(docs.cellRenderer({ value: "https://docs.example/hr" }));
     const link = screen.getByRole("link", { name: "https://docs.example/hr" });
+    expect(within(urlCellMount.container).getByTestId("truncated-text")).toContainElement(link);
     expect(link).toHaveAttribute("href", "https://docs.example/hr");
     // A single click follows the link; the second click of a double-click
     // edits the cell instead of opening a second tab. jsdom would try to
@@ -2209,7 +2237,8 @@ describe("InventoryPage column definitions", () => {
     try {
       const single = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
       const seen: boolean[] = [];
-      link.parentElement!.addEventListener("click", (e) => seen.push(e.defaultPrevented));
+      // On the React root, after the renderer's own (delegated) handler.
+      urlCellMount.container.addEventListener("click", (e) => seen.push(e.defaultPrevented));
       link.dispatchEvent(single);
       const twice = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 });
       link.dispatchEvent(twice);
@@ -2247,7 +2276,9 @@ describe("InventoryPage column definitions", () => {
     expect(screen.getByText("x")).toBeInTheDocument();
 
     expect(gridStub.colDef("attr_memo").cellRenderer({ value: "" })).toBeNull();
-    expect(gridStub.colDef("attr_site").cellRenderer({ value: "plain" })).toBe("plain");
+    const site = mount(gridStub.colDef("attr_site").cellRenderer({ value: "plain" }));
+    expect(within(site.container).getByTestId("truncated-text")).toHaveTextContent(/^plain$/);
+    expect(within(site.container).queryByRole("link")).toBeNull();
     expect(gridStub.colDef("attr_pct").valueFormatter({ value: 40 })).toBe("40%");
     // A shared boolean gets the boolean column too, not AG Grid's inference.
     const fleetOk = gridStub.colDef("attr_fleetOk");
@@ -2298,9 +2329,9 @@ describe("InventoryPage column definitions", () => {
     it("filters on the extension's text in a single-type view", async () => {
       registerGadget(true);
       withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
-      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      scriptCards([...ALL_CARDS, BUS, BUS_ANNEX, SHIP]);
       renderInventory("/inventory?type=Vehicle");
-      await waitForRows(1);
+      await waitForRows(2);
       const gadget = gridStub.colDef("attr_gadget");
       expect(gadget.valueFormatter({ value: "w1" })).toBe("w1 gadgets");
       expect(gadget.filterValueGetter({ data: fleetGadget })).toBe("w1 gadgets");
@@ -2326,9 +2357,9 @@ describe("InventoryPage column definitions", () => {
         ],
       });
       withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
-      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      scriptCards([...ALL_CARDS, BUS, BUS_ANNEX, SHIP]);
       renderInventory("/inventory?type=Vehicle");
-      await waitForRows(1);
+      await waitForRows(2);
       const gadget = gridStub.colDef("attr_gadget");
       expect(gadget.filterValueGetter({ data: fleetGadget })).toBe("w1 stars");
       const { container } = render(gadget.cellRenderer({ value: "w1" }));
@@ -2575,6 +2606,7 @@ describe("InventoryPage column definitions", () => {
       lifecycle: ERP.lifecycle,
       tags: ERP.tags,
       description: "Route 7, see https://fleet.example/7",
+      alias: "Line 7",
       created_by: MEMBER_USER.id,
       updated_by: ADMIN_USER.id,
       created_via: "mcp",
@@ -2604,6 +2636,7 @@ describe("InventoryPage column definitions", () => {
       extraRows: [
         {
           ...ERP,
+          alias: "General Ledger",
           attributes: { ...ERP.attributes, alias: "General Ledger" },
           created_via: "mcp",
           updated_via: "ext",
@@ -2614,11 +2647,11 @@ describe("InventoryPage column definitions", () => {
 
   it("holds the display-text contract on the common-field columns of a multi-type view", async () => {
     withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
-    scriptCards([...ALL_CARDS, BUS, SHIP]);
+    scriptCards([...ALL_CARDS, BUS, BUS_ANNEX, SHIP]);
     const { user } = renderInventory();
-    await waitForRows(ALL_CARDS.filter((c) => c.status !== "ARCHIVED").length + 2);
+    await waitForRows(ALL_CARDS.filter((c) => c.status !== "ARCHIVED").length + 3);
     await applyFilters(user, { types: ["Vehicle", "Vessel"] });
-    await waitForRows(2);
+    await waitForRows(3);
     await waitFor(() => expect(gridStub.colDef("attr_grade")).toBeDefined());
     // The fleet types have no stakeholder roles, so nothing is skipped.
     expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
@@ -3079,7 +3112,14 @@ describe("InventoryPage column definitions", () => {
     expect(saved.columnFilterModel).toEqual({ rel_relAppToBC__out: bcFilter });
     // The grid receives the translated layout and filters, never the stale ones.
     expect(gridStub.api().getFilterModel()).toEqual({ rel_relAppToBC__out: bcFilter });
-    expect(gridStub.api().getColumnState()).toEqual(translatedState);
+    // The snapshot hands the grid the sort; the width rides on the colDefs,
+    // carried over into the width preference and translated with it.
+    expect(gridStub.api().getColumnState()).toEqual(
+      translatedState.map(({ width: _width, ...rest }) => rest),
+    );
+    expect(saved.columnWidths).toEqual(Object.fromEntries(ITC_COLUMNS.map((id) => [id, 250])));
+    expect(gridStub.colDef("rel_relAppToITC__out").width).toBe(250);
+    expect(gridStub.colDef("rel_relAppToITCHosts__out").width).toBe(250);
     expect(gridStub.colDef("rel_relAppToITC__out").hide).toBe(false);
     expect(gridStub.colDef("rel_relAppToITCHosts__out").hide).toBe(false);
     expect(gridStub.colDef("rel_relAppToBC__out").hide).toBe(true);
@@ -3170,11 +3210,13 @@ describe("InventoryPage column definitions", () => {
       expect(prefs().columnState).toEqual([{ colId: "rel_relAppToBC__out", width: 310 }]),
     );
     expect(prefs().columns).not.toContain("rel_BusinessCapability");
-    // The translated width reaches the grid.
+    // The translated width reaches the grid, on the column def.
+    await waitFor(() => expect(gridStub.colDef("rel_relAppToBC__out").width).toBe(310));
+    expect(prefs().columnWidths).toEqual({ rel_relAppToBC__out: 310 });
     await act(async () => {
       gridStub.fire("gridReady");
     });
-    expect(gridStub.api().getColumnState()).toEqual([{ colId: "rel_relAppToBC__out", width: 310 }]);
+    expect(gridStub.api().getColumnState()).toEqual([{ colId: "rel_relAppToBC__out" }]);
   });
 
   it("switches grid-edit mode off when the faceted type may not be edited", async () => {
@@ -3257,9 +3299,11 @@ describe("InventoryPage grid handlers", () => {
     act(() => {
       gridStub.fire("gridReady");
     });
-    await waitFor(() =>
-      expect(gridStub.api().getColumnState()).toEqual([{ colId: "core_name", width: 333 }]),
-    );
+    // The snapshot no longer carries width onto the grid: a legacy layout's
+    // width seeds the width preference, which the column def carries.
+    await waitFor(() => expect(gridStub.api().getColumnState()).toEqual([{ colId: "core_name" }]));
+    expect(gridStub.colDef("core_name").width).toBe(333);
+    expect(gridStub.colDef("core_name").flex).toBeNull();
     expect(gridStub.api().getFilterModel()).toEqual({
       core_name: { filterType: "text", type: "contains", filter: "ERP" },
     });

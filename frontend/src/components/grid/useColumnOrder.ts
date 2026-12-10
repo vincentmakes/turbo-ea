@@ -13,8 +13,8 @@
  *    `maintainColumnOrder` on a grid using this hook: it makes AG Grid ignore
  *    a new `columnDefs` order outright, which would make the preference
  *    invisible. If the page also persists a `getColumnState()` snapshot,
- *    restore it with `applyOrder: false` — that snapshot owns width and sort
- *    only, the same way it already stopped owning `hide` and `pinned`.
+ *    restore it with `applyOrder: false` — that snapshot owns sort only, the
+ *    same way it stopped owning `hide`, `pinned` and width (`useColumnWidths`).
  *  - **Wire `syncFromGrid` to `onDragStopped`**, next to
  *    `columnFreeze.syncFrozenFromGrid`. That is what keeps a header drag and
  *    the sidebar's Columns tab agreeing, and what makes the drag survive a

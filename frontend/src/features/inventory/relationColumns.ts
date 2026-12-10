@@ -181,6 +181,30 @@ export function migrateLegacyRelationColumnIds(ids: string[], relTypes: RelTypeL
 }
 
 /**
+ * A column-width map (`useColumnWidths`) with every legacy key replaced by
+ * every column it stood for, each keeping the width. A width already stored
+ * under one of those columns wins: the user set it on the column itself.
+ */
+export function migrateLegacyRelationColumnWidths(
+  widths: Record<string, number>,
+  relTypes: RelTypeLike[],
+): Record<string, number> {
+  const legacy = legacyRelationColumnMap(relTypes);
+  const entries = Object.entries(widths);
+  if (!entries.some(([colId]) => legacy.has(colId))) return widths;
+  const out: Record<string, number> = {};
+  for (const [colId, width] of entries) {
+    if (!legacy.has(colId)) out[colId] = width;
+  }
+  for (const [colId, width] of entries) {
+    for (const next of legacy.get(colId) ?? []) {
+      if (!Object.prototype.hasOwnProperty.call(out, next)) out[next] = width;
+    }
+  }
+  return out;
+}
+
+/**
  * A column layout snapshot with every legacy entry replaced in place by one
  * entry per column it stood for (metamodel-wide), each keeping the width. A
  * sort stays on one entry only — the selected type's first side for that card

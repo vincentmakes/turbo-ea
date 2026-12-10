@@ -214,8 +214,10 @@ interface Props {
   onSelectedColumnsChange: (cols: Set<string>) => void;
   defaultColumns?: Set<string>;
   onResetColumns?: () => void;
-  // Current grid column layout (order/width/pinning), captured by InventoryPage.
-  // Saved into a view's `column_state`; applied back via `onApplyColumnState`.
+  // Current grid column layout (order/width/pinning/sort), captured by
+  // InventoryPage — carrying only the widths the user set
+  // (`layoutWithExplicitWidths`). Saved into a view's `column_state`; applied
+  // back via `onApplyColumnState`.
   /** Grid colIds frozen to the leading edge; the pin on each row toggles one. */
   frozenColumns: Set<string>;
   onToggleFrozen: (colId: string) => void;
@@ -225,6 +227,10 @@ interface Props {
   columnOrder: string[];
   onColumnOrderChange: (next: string[]) => void;
   onResetColumnOrder?: () => void;
+  /** Whether the user has sized any column — shows the Reset widths button. */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width (`useColumnWidths.resetWidths`). */
+  onResetColumnWidths?: () => void;
   columnState?: ColumnLayoutItem[];
   onApplyColumnState?: (state: ColumnLayoutItem[] | null) => void;
   // The grid's current AG Grid column-filter model (a layer separate from these
@@ -551,6 +557,8 @@ export default function InventoryFilterSidebar({
   columnOrder,
   onColumnOrderChange,
   onResetColumnOrder,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
   columnState,
   onApplyColumnState,
   columnFilterModel,
@@ -1065,7 +1073,8 @@ export default function InventoryFilterSidebar({
       bm.column_state as ColumnLayoutItem[] | undefined,
       bookmarkViaColumns(bm),
     );
-    // Restore the saved column layout (order/width/pinning). Applied after the
+    // Restore the saved column layout (order/width/pinning/sort; a width
+    // overrides the user's own only where the view's author set one). Applied after the
     // visibility set above so the grid's columnDefs have rebuilt first.
     if (onApplyColumnState) {
       const layout = stored.columnState ?? null;
@@ -2226,6 +2235,8 @@ export default function InventoryFilterSidebar({
               columnOrder={columnOrder}
               onColumnOrderChange={onColumnOrderChange}
               onResetColumnOrder={onResetColumnOrder}
+              hasCustomColumnWidths={hasCustomColumnWidths}
+              onResetColumnWidths={onResetColumnWidths}
               columnsChanged={columnsChanged}
               t={t}
             />
@@ -2837,6 +2848,8 @@ function ColumnsTab({
   columnOrder,
   onColumnOrderChange,
   onResetColumnOrder,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
   t,
 }: {
   types: CardType[];
@@ -2853,6 +2866,8 @@ function ColumnsTab({
   columnOrder: string[];
   onColumnOrderChange: (next: string[]) => void;
   onResetColumnOrder?: () => void;
+  hasCustomColumnWidths?: boolean;
+  onResetColumnWidths?: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }) {
   const { i18n } = useTranslation();
@@ -3019,6 +3034,7 @@ function ColumnsTab({
   const someStakeholdersChecked = stakeholderKeys.some((k) => selectedColumns.has(k));
 
   const totalSelected = selectedColumns.size;
+  const showResetWidths = !!hasCustomColumnWidths && !!onResetColumnWidths;
 
   return (
     <>
@@ -3070,7 +3086,7 @@ function ColumnsTab({
       )}
 
       {/* Selected count + reset/clear */}
-      {(totalSelected > 0 || columnsChanged) && (
+      {(totalSelected > 0 || columnsChanged || showResetWidths) && (
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
           <Typography variant="caption" color="text.secondary">
             {t("columns.selectedCount", { count: totalSelected })}
@@ -3084,6 +3100,17 @@ function ColumnsTab({
                 sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
               >
                 {t("columns.reset")}
+              </Button>
+            )}
+            {showResetWidths && (
+              <Button
+                size="small"
+                data-testid="reset-column-widths"
+                onClick={onResetColumnWidths}
+                startIcon={<MaterialSymbol icon="fit_width" size={14} />}
+                sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
+              >
+                {t("columns.resetWidths")}
               </Button>
             )}
             <Button

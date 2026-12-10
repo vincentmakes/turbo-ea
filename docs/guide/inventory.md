@@ -80,6 +80,8 @@ A **change indicator dot** appears on the Columns tab header when the column sel
 
 Your column selection, **column layout** (left-to-right order, widths, and pinned columns), active filters, and sort order are **automatically persisted** in your browser. When you return to the inventory page, your previous configuration is restored. Saved views (bookmarks) preserve this full layout too, so switching between views restores exactly the columns you had configured — and in the same arrangement, which matters when sharing an organized view with stakeholders.
 
+**Column widths** are remembered per column. Drag a header's right edge to widen or narrow a column, or double-click that edge to fit the column to its content; the width then stays put when you switch card type, show or hide columns, turn on grid edit mode, reorder or freeze columns, and when you come back later. A saved view stores only the widths its author set: opening it applies those and leaves every other column at your own width. **Reset widths** in the **Columns** tab (shown once you have sized a column) returns every column to its default width.
+
 ### Main Table
 
 The inventory uses an **AG Grid** data table with powerful features:
@@ -107,6 +109,7 @@ The inventory uses an **AG Grid** data table with powerful features:
 - **Quick preview** — Use the eye icon next to any name to open the card detail in a side panel
 - **Open in new tab** — Ctrl/Cmd-click a name to open the card in a new browser tab; main-nav links also support this
 - **Column configuration** — Show, hide, and reorder columns (including the always-on default columns)
+- **See the full text** — When a column is too narrow for a name, path, alias, description or other text value, hover the cell to see the whole of it in a tooltip. Widen the column if you need it on screen: its width is remembered (see above)
 - **Freeze a column** — Hover a column header and click the pin icon to freeze that column to the left edge, so it stays in view while you scroll sideways. Click the pin again to release it. Every column also carries a pin in the **Columns** tab of the filter panel, so you can freeze one without hunting for its header. Your frozen columns are remembered per table, and the same control is available on every data table in Turbo EA (Risk Register, Decisions, Compliance findings, Users, Resources, Audit log, PPM Risk Management).
 - **Reorder columns** — Drag a column header to move it, or open the **Column order** section at the top of the **Columns** tab and drag a row by its handle. That list *is* the table's order, so the two always agree, and frozen columns are grouped first because they always render at the leading edge — release a column's pin there if you want to move it out of that group. The handle also works with the keyboard (Space to pick a column up, arrow keys to move it, Space to drop it) and by touch, so the order can be changed on a phone. Your column order is remembered per table, on every data table in Turbo EA.
 

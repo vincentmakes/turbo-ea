@@ -35,6 +35,7 @@
   "columns.stakeholderRole": "Stakeholders: {{role}}",
   "columns.stakeholderRoleTypes": "Card types with this role: {{types}}",
   "columns.reset": "Reset",
+  "columns.resetWidths": "Reset widths",
   "columns.alwaysVisible": "Always visible",
   "columns.parent": "Parent",
   "columns.parentLabel": "Link type",

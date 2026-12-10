@@ -335,8 +335,8 @@ const cols = useMemo(() => columnOrder.applyOrder(columnFreeze.applyFrozen(withH
 `applyOrder()` is the **single owner** of order. Never set `maintainColumnOrder`
 — it makes AG Grid ignore a colDefs order, which masks the preference entirely.
 If the page also persists a `getColumnState()` snapshot, restore it with
-`applyOrder: false`: that snapshot owns width and sort only, the same way it
-already stopped owning `hide` and `pinned`. Persist the colIds as their own
+`applyOrder: false`: that snapshot owns sort only, the same way it stopped
+owning `hide`, `pinned` and width. Persist the colIds as their own
 `columnOrder` pref beside `frozenColumns`, and seed it from the snapshot's
 positions so an existing user's arrangement carries over.
 
@@ -349,6 +349,22 @@ colDefs reorder from moving it. Pair `syncFromGrid` with
 `columnFreeze.syncFrozenFromGrid` on one `onDragStopped` — the same drag can
 move a column *and* pin it, and `onDragStopped` also fires for resizes, so both
 syncs no-op when nothing changed.
+
+**A column width the user sets is a preference, owned like freeze and order.**
+AG Grid re-applies a colDef's `width` / `flex` on every `columnDefs` update, and
+a snapshot's restore ends at the user's first drag, so a width kept only in the
+snapshot snapped back on the next rebuild (#1514). Keep a `colId → px` map as
+its own pref through `useColumnWidths` (`src/components/grid/useColumnWidths.ts`)
+and stamp it on between the display mapper and the freeze —
+`applyOrder(applyFrozen(applyWidths(displayColumns(cols))))` — with
+`onColumnResized={columnWidths.onColumnResized}`. It records only a finished
+user resize (`uiColumnResized` drag, `autosizeColumns` double-click), and
+`applyWidths` writes `flex: null` on a sized column: `undefined` leaves a
+flexing column flexing. Strip `width` and `flex` from a restored snapshot. A
+saved view stores only the widths its author set (`layoutWithExplicitWidths`)
+and, applied, overrides only those (`widthsFromLayout`). Text a narrow column
+cuts short shows in full on hover through `TruncatedText` (a native `title`,
+set only when the content is actually cut).
 
 **Every AG Grid filters and sorts on the text its cells show.** Typing what a
 cell displays into its header filter must find the row, and sorting a column

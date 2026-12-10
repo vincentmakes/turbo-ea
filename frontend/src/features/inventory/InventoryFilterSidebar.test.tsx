@@ -1414,6 +1414,39 @@ describe("InventoryFilterSidebar — Columns tab", () => {
     expect(lastColumns()).toEqual(new Set(LOCKED_COLUMN_KEYS));
   });
 
+  it("offers Reset widths only while a column has a custom width", async () => {
+    const onResetColumnWidths = vi.fn();
+    // MaterialSymbol renders its icon name as ligature text, so it is part of
+    // the button's accessible name.
+    const RESET_WIDTHS = { name: "fit_width Reset widths" };
+    const none = await renderSidebar({ hasCustomColumnWidths: false, onResetColumnWidths });
+    openTab("Columns");
+    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+    none.unmount();
+
+    // A custom width but no handler: nothing to wire the button to.
+    const noHandler = await renderSidebar({ hasCustomColumnWidths: true });
+    openTab("Columns");
+    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+    noHandler.unmount();
+
+    await renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths });
+    openTab("Columns");
+    fireEvent.click(screen.getByRole("button", RESET_WIDTHS));
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the caption row for Reset widths even with no column selected", async () => {
+    await renderSidebar({
+      selectedColumns: new Set(),
+      hasCustomColumnWidths: true,
+      onResetColumnWidths: () => {},
+    });
+    openTab("Columns");
+    expect(screen.getByText("0 columns shown")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "fit_width Reset widths" })).toBeInTheDocument();
+  });
+
   it("offers Reset only when the columns differ from the defaults", async () => {
     const onResetColumns = vi.fn();
     const first = await renderSidebar({
