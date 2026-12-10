@@ -149,7 +149,11 @@ def ancestors(card: str, parent_of: Mapping[str, str | None]) -> Iterable[str]:
     """Every card above ``card`` (nearest first), stopping at a cycle."""
     seen = {card}
     current = parent_of.get(card)
-    while current is not None and current not in seen:
+    # A walk is never longer than the mapping. The bound is what ends one if
+    # the cycle check below is ever broken, instead of a loop without end.
+    for _ in range(len(parent_of)):
+        if current is None or current in seen:
+            return
         seen.add(current)
         yield current
         current = parent_of.get(current)
@@ -362,6 +366,7 @@ async def _load_tree(db: AsyncSession, card_type: str | None, location: str) -> 
     from app.services.card_query_matches import _ids_param
 
     tree = _Tree({}, {}, {}, set(), {})
+    asked: set[str] = set()
     statement = select(
         Card.id,
         Card.parent_id,
@@ -380,9 +385,11 @@ async def _load_tree(db: AsyncSession, card_type: str | None, location: str) -> 
             tree.texts[key] = text
             if status == "ACTIVE":
                 tree.active.add(key)
-        missing = sorted({p for p in tree.parent_of.values() if p and p not in tree.names})
+        # Each parent is asked for once: the walk ends whatever comes back.
+        missing = sorted({p for p in tree.parent_of.values() if p and p not in tree.names} - asked)
         if not missing:
             break
+        asked.update(missing)
         # ONE uuid[] parameter: asyncpg caps a statement at 32 767 binds.
         parents = _ids_param([uuid.UUID(p) for p in missing])
         rows = (await db.execute(statement.where(Card.id == any_(parents)))).all()

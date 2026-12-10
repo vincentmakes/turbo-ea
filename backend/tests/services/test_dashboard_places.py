@@ -4,6 +4,8 @@ unplaced, and how ``beneath`` resolves."""
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from app.services import dashboard_places as dp
@@ -102,6 +104,62 @@ def test_location_text(raw, text):
     assert dp.location_text(raw) == text
 
 
+class _Answers:
+    """A session that hands back one canned answer per statement, and fails
+    the test when asked for more."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.asked = 0
+
+    async def execute(self, _statement):
+        self.asked += 1
+        assert self.answers, "asked for the same parents again"
+        rows = self.answers.pop(0)
+
+        class _Result:
+            def all(self):
+                return rows
+
+        return _Result()
+
+
+class TestLoadTree:
+    CHILD = uuid.UUID(int=1)
+    PARENT = uuid.UUID(int=2)
+    OTHER = uuid.UUID(int=3)
+
+    async def test_reads_the_parents_level_by_level(self):
+        db = _Answers(
+            [(self.CHILD, self.PARENT, "Berlin", "Organization", "ACTIVE", "Berlin, DE")],
+            [(self.PARENT, None, "Group", "Company", "ARCHIVED", None)],
+        )
+        tree = await dp._load_tree(db, "Organization", "location")
+        assert db.asked == 2
+        assert tree.parent_of == {str(self.CHILD): str(self.PARENT), str(self.PARENT): None}
+        assert tree.names == {str(self.CHILD): "Berlin", str(self.PARENT): "Group"}
+        assert tree.types == {str(self.CHILD): "Organization", str(self.PARENT): "Company"}
+        assert tree.texts == {str(self.CHILD): "Berlin, DE", str(self.PARENT): None}
+        assert tree.active == {str(self.CHILD)}
+
+    async def test_asks_for_a_parent_once_whatever_comes_back(self):
+        # The second answer is not the parent that was asked for: the loop
+        # must end there, not ask for it again for ever.
+        db = _Answers(
+            [(self.CHILD, self.PARENT, "Berlin", "Organization", "ACTIVE", "Berlin, DE")],
+            [(self.OTHER, None, "Elsewhere", "Organization", "ACTIVE", None)],
+        )
+        tree = await dp._load_tree(db, "Organization", "location")
+        assert db.asked == 2
+        assert set(tree.names) == {str(self.CHILD), str(self.OTHER)}
+
+    async def test_asks_nothing_more_for_cards_without_parents(self):
+        db = _Answers([(self.CHILD, None, "Berlin", "Organization", "ACTIVE", None)])
+        tree = await dp._load_tree(db, "Organization", "location")
+        assert db.asked == 1
+        assert tree.parent_of == {str(self.CHILD): None}
+
+
 class TestLeaves:
     PARENTS = {
         "group": None,
@@ -123,6 +181,11 @@ class TestLeaves:
         assert list(dp.ancestors("a", {"a": "a"})) == []
         # A loop above the card, not through it: each card above once.
         assert list(dp.ancestors("a", {"a": "b", "b": "c", "c": "b"})) == ["b", "c"]
+
+    def test_ancestors_reach_the_top_of_a_chain_as_long_as_the_mapping(self):
+        # The walk is bounded by the mapping's size; the bound must not cut a real chain.
+        assert list(dp.ancestors("a", {"a": "b", "b": "c"})) == ["b", "c"]
+        assert list(dp.ancestors("a", {"a": "b", "b": "c", "c": None})) == ["b", "c"]
 
     def test_a_card_with_a_member_beneath_is_not_a_leaf(self):
         cards = ["group", "eng", "berlin", "munich", "sales"]
