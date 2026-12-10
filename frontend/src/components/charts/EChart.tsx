@@ -23,6 +23,7 @@ import {
 import {
   AriaComponent,
   CalendarComponent,
+  GeoComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
@@ -52,6 +53,9 @@ echarts.use([
   // The dashboard's calendar heatmap: a heatmap series on the calendar
   // coordinate system, one cell per day.
   CalendarComponent,
+  // The dashboard's map chart: a scatter series on the geo coordinate system
+  // over the bundled world outline (`worldMap.ts`).
+  GeoComponent,
   GridComponent,
   TooltipComponent,
   LegendComponent,

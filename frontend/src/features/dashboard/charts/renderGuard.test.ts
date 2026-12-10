@@ -26,6 +26,7 @@ import {
 import {
   AriaComponent,
   CalendarComponent,
+  GeoComponent,
   GridComponent,
   LegendComponent,
   MarkLineComponent,
@@ -38,6 +39,7 @@ import type { DashboardChartKind, DashboardQueryRow } from "@/types";
 import { CHART_KINDS, VALUE_LABEL_KINDS } from "../widgets/chartConfig";
 import { buildOption, type BuildContext } from "./buildOption";
 import { buildEChartsChrome } from "@/components/charts/echartsTheme";
+import { WORLD_MAP } from "@/components/charts/worldMap";
 
 echarts.use([
   BarChart,
@@ -51,6 +53,7 @@ echarts.use([
   RadarChart,
   RadarComponent,
   CalendarComponent,
+  GeoComponent,
   MarkLineComponent,
   GridComponent,
   TooltipComponent,
@@ -59,6 +62,17 @@ echarts.use([
   AriaComponent,
   SVGRenderer,
 ]);
+
+// A stand-in world: two rectangular "countries", enough for the geo component
+// to lay out and project onto (the real outline is loaded lazily in the app).
+const box = (w: number, s: number, e: number, n: number) => [[[w, s], [e, s], [e, n], [w, n], [w, s]]];
+echarts.registerMap(WORLD_MAP, {
+  type: "FeatureCollection",
+  features: [
+    { type: "Feature", properties: { name: "West" }, geometry: { type: "Polygon", coordinates: box(-170, -50, 0, 80) } },
+    { type: "Feature", properties: { name: "East" }, geometry: { type: "Polygon", coordinates: box(0, -50, 170, 80) } },
+  ],
+} as unknown as Parameters<typeof echarts.registerMap>[1]);
 
 /** Average glyph width at 12 px — the builders' estimate too. */
 const CHAR_WIDTH_12 = 6.6;
@@ -104,6 +118,19 @@ function rowsFor(kind: DashboardChartKind): DashboardQueryRow[] {
       return Array.from({ length: 92 }, (_, i) => ({
         key: toIsoDate(new Date(2026, 8, 7 + i)),
         value: (i * 7) % 5,
+      }));
+    case "map":
+      // Places named with the long names: none of them is printed on the map.
+      return CATEGORIES.map((name, i) => ({
+        place: `city:${i}`,
+        name,
+        country: "DE",
+        lat: -40 + i * 9,
+        lng: -150 + i * 25,
+        precision: i % 3 === 0 ? ("country" as const) : ("city" as const),
+        value: 1 + i * 10,
+        count: 1 + (i % 4),
+        cards: [{ id: `card-${i}`, name }],
       }));
     case "bubble":
       // Cards coloured by a dimension: the legend carries the long names.
@@ -339,6 +366,11 @@ function overflowing(
   const option = buildOption(kind, rows, ctxFor(kind, isRtl, showValues)) as Record<string, unknown>;
   chart.setOption({ ...option, animation: false });
   const boxes = textBoxes(div);
+  // A map prints no text at all: its places are named in the tooltip only.
+  if (kind === "map") {
+    expect(boxes).toEqual([]);
+    return problemsOf(boxes, width, height);
+  }
   // The guard must see the text it guards: the long names (a calendar's month
   // names, ellipsised), or the gauge's reading.
   const drawn = kind === "gauge" ? /^73%$/ : kind === "calendar" ? /^Month \d/ : /^(Category|Series|Source|Target) \d/;
@@ -386,6 +418,21 @@ describe("every chart that prints its values keeps them inside the canvas", () =
     // The widest bar's value is drawn, through the widget's formatter, past the bar's end.
     const texts = Array.from(document.querySelectorAll("text")).map((t) => t.textContent);
     expect(texts).toContain("120.0%");
+  });
+});
+
+describe("a map dot explains itself on hover", () => {
+  it("shows the dot's tooltip through the geo it sits on", () => {
+    // ECharts reads a scatter dot's tooltip through its coordinate system's
+    // model too: a geo that turned tooltips off hid every dot's.
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    chart = echarts.init(div, null, { renderer: "svg", width: 600, height: 300 });
+    const option = buildOption("map", rowsFor("map"), ctxFor("map", false)) as Record<string, unknown>;
+    chart.setOption({ ...option, animation: false });
+    chart.dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex: 0 });
+    // The largest place is drawn first: the last of the long names.
+    expect(div.textContent).toContain(`${CATEGORIES[CATEGORIES.length - 1]}, DE`);
   });
 });
 

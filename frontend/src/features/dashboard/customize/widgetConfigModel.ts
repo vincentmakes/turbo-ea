@@ -164,6 +164,11 @@ export function dimensionFields(type: CardType | undefined): FieldDef[] {
   return fieldsOf(type).filter((f) => DIMENSION_FIELD_TYPES.has(f.type));
 }
 
+/** A type's fields a map can read a location from: one-line text fields (the backend's `LOCATION_FIELD_TYPES`). */
+export function locationFields(type: CardType | undefined): FieldDef[] {
+  return fieldsOf(type).filter((f) => f.type === "text");
+}
+
 /** A type's fields a metric can add up: numbers, percentages, and costs for cost readers. */
 export function numericFields(type: CardType | undefined, canViewCosts: boolean): FieldDef[] {
   return fieldsOf(type).filter((f) => NUMERIC_TYPES.has(f.type) && (canViewCosts || f.type !== "cost"));
@@ -367,12 +372,18 @@ export function availableChartKinds(hasRelationTypes: boolean): DashboardChartKi
 
 /**
  * The kinds a module series can never feed: those that read two dimensions
- * or a relation, the bubble chart, which reads cards, and the calendar
- * heatmap, which reads card updates (the backend's
+ * or a relation, the bubble chart, which reads cards, the calendar
+ * heatmap, which reads card updates, and the map, which reads places (the backend's
  * `SOURCE_EXCLUDED_CHARTS`, refused as `source_chart_kind`).
  */
 export function isSourceExcludedKind(chart: DashboardChartKind): boolean {
-  return TWO_DIMENSION_KINDS.includes(chart) || chart === "sankey" || chart === "bubble" || chart === "calendar";
+  return (
+    TWO_DIMENSION_KINDS.includes(chart) ||
+    chart === "sankey" ||
+    chart === "bubble" ||
+    chart === "calendar" ||
+    chart === "map"
+  );
 }
 
 /** The chart kinds a module series can be drawn as: one number on a gauge, rows on the rest. */
@@ -430,8 +441,12 @@ export interface ConfigDraft {
   secondary: KpiSecondaryChoice;
   /** A bubble chart's Y measure ("" = none chosen); its X is `query.metric_field`. */
   yField: string;
-  /** A bubble chart's size measure ("" = every bubble one size). */
+  /** A bubble chart's size measure ("" = every bubble one size); a map's dot size ("" = card count). */
   sizeField: string;
+  /** A map's location field key ("" = none chosen). */
+  locationField: string;
+  /** A map's subtree root as an encoded name path (`encodeNamePath`; "" = every card). */
+  beneath: string;
 }
 
 /** Split a query's flags into the plain list and the first relation-presence flag. */
@@ -497,7 +512,43 @@ export function draftFromWidget(widget: DashboardWidget): ConfigDraft {
     secondary: config.secondary === "share_of_total" || config.secondary === "base_count" ? config.secondary : "",
     yField: chart.yField ?? "",
     sizeField: chart.sizeField ?? "",
+    locationField: chart.locationField ?? "",
+    beneath: chart.beneath ?? "",
   };
+}
+
+// ── A map's subtree, by name path ────────────────────────────────────────
+
+/** The longest "Only beneath" path the backend takes (`dashboard_places.BENEATH_MAX`). */
+export const BENEATH_MAX = 300;
+
+/**
+ * A card's name path as the backend's `CardResolver` reads it: the names from
+ * the root down, `/`-separated, a `\` or `/` inside a name escaped with a
+ * backslash (`decode_ref`). A map stores its subtree this way, never by id.
+ */
+export function encodeNamePath(names: string[]): string {
+  return names.map((n) => n.trim().replace(/\\/g, "\\\\").replace(/\//g, "\\/")).join(" / ");
+}
+
+/** The names of an encoded path, root first (the backend's `decode_ref`). */
+export function decodeNamePath(path: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  for (let i = 0; i < path.length; i += 1) {
+    const ch = path[i];
+    if (ch === "\\" && i + 1 < path.length) {
+      current += path[i + 1];
+      i += 1;
+    } else if (ch === "/") {
+      out.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  out.push(current.trim());
+  return out.filter((s) => s !== "");
 }
 
 const blank = (v: unknown) => v === undefined || v === null || v === "";
@@ -528,6 +579,16 @@ export function cleanQuery(query: DashboardQuery, kind: "kpi" | "chart", chart: 
   if (kind === "chart" && chart === "calendar") {
     // A calendar counts the cards updated each day, of one type or all.
     return q.card_type ? { card_type: q.card_type } : {};
+  }
+  if (kind === "chart" && chart === "map") {
+    // One dot per place, each card counted once; the location, size and
+    // subtree live beside the query.
+    delete q.relation_type;
+    delete q.group_by_2;
+    delete q.metric;
+    delete q.metric_field;
+    q.group_by = CARD_DIMENSION;
+    return q;
   }
   if (kind === "chart" && chart === "bubble") {
     // One point per card of the type, its X measure the card's own value;
@@ -784,6 +845,22 @@ function bubbleProblem(q: DashboardQuery, draft: ConfigDraft): string | null {
   return null;
 }
 
+/**
+ * A map's own rules, ahead of the query's (the backend's `places_problem`
+ * and `_map_problem`): the cards of one type, a location field that is a text
+ * field of it, and an "Only beneath" path the backend takes.
+ */
+function mapProblem(q: DashboardQuery, draft: ConfigDraft, ctx?: ProblemContext): string | null {
+  if (!q.card_type) return "placesNeedCardType";
+  if (draft.locationField.trim() === "") return "mapNeedsLocationField";
+  if (ctx) {
+    const type = ctx.types.find((ct) => ct.key === q.card_type);
+    if (type && !locationFields(type).some((f) => f.key === draft.locationField)) return "unknownLocationField";
+  }
+  if (draft.beneath.length > BENEATH_MAX) return "placesInvalidBeneath";
+  return null;
+}
+
 /** The i18n key (under `dashboard.config.problem.`) of the first rule a draft breaks, or null. */
 export function draftProblem(
   kind: ConfigKind,
@@ -817,6 +894,10 @@ export function draftProblem(
     const bubble = bubbleProblem(q, draft);
     if (bubble) return bubble;
   }
+  if (kind === "chart" && draft.chart === "map") {
+    const map = mapProblem(q, draft, ctx);
+    if (map) return map;
+  }
   const structural = queryProblem(q);
   if (structural) return structural;
   if (ctx) {
@@ -824,6 +905,8 @@ export function draftProblem(
     if (meta) return meta;
   }
   if (kind === "chart") {
+    // A map has no limit: its query is all there is to check.
+    if (draft.chart === "map") return null;
     if (draft.chart === "sankey") {
       if (!q.relation_type) return "relationTypeRequired";
     } else if (draft.chart !== "gauge") {
@@ -922,6 +1005,12 @@ export function widgetFromDraft(
       if (draft.max.trim() !== "") config.max = Number(draft.max);
       // A calendar has no limit and no click-through: it stores its query alone.
       if (draft.chart === "calendar") config = { query, chart: draft.chart };
+      // A map has no limit; its location, size and subtree are keys beside its query.
+      if (draft.chart === "map") {
+        config = { query, chart: draft.chart, drill: draft.drill, location_field: draft.locationField };
+        if (draft.sizeField !== "") config.size_field = draft.sizeField;
+        if (draft.beneath.trim() !== "") config.beneath = draft.beneath.trim();
+      }
       applyGauge(config, draft, gaugeIsPercent(kind, draft, ctx));
       applyShowValues(config, draft);
       // A built-in chart names itself by an i18n key; keep it only while the

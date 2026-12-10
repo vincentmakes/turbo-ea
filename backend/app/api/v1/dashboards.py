@@ -2,8 +2,9 @@
 
 Reads: the list of dashboards the caller sees, the generic aggregation the
 Chart / KPI widgets draw from (``/query``, ``/kpi``, ``/kpi-history``), the
-bubble chart's cards on two measures (``/points``), the calendar chart's
-cards updated per day (``/calendar``) and the
+bubble chart's cards on two measures (``/points``), the map chart's cards
+placed by a text field (``/places``), the calendar chart's cards updated
+per day (``/calendar``) and the
 Data quality leaderboard (``/leaderboard``) — every count through the caller's
 ``CardReadScope`` in module mode. Writes need
 ``admin.dashboards`` and each records one Security & admin log row.
@@ -51,6 +52,7 @@ from app.services.dashboard_defaults import (
     default_widgets,
 )
 from app.services.dashboard_leaderboard import LeaderboardError, leaderboard
+from app.services.dashboard_places import BENEATH_MAX, resolve_places, run_places
 from app.services.dashboard_points import DEFAULT_TOP, MAX_TOP, resolve_points, run_points
 from app.services.dashboard_query import (
     DashboardQuery,
@@ -231,6 +233,36 @@ async def dashboard_points(
         lambda r: r.metric_is_cost,
     )
     return await run_points(db, resolved, read_scope, top=top)
+
+
+@router.get("/places")
+async def dashboard_places(
+    query: DashboardQuery = Depends(_query_params),
+    location: str = Query(..., min_length=1, max_length=100),
+    size: str | None = Query(None, max_length=100),
+    beneath: str | None = Query(None, max_length=BENEATH_MAX),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The map chart: the cards of ``card_type`` (``group_by=card``, counted)
+    placed by their ``location`` text field on the bundled gazetteer, one row
+    per place — ``{places: [{key, name, country, lat, lng, precision, value,
+    count, cards: [{id, name}]}], unplaced: {count, samples}, no_location,
+    total}``. ``value`` is the place's card count, or the sum of ``size``
+    over its cards with no other placed card beneath them; ``beneath`` (a
+    name or ``Root / Child`` path) keeps that card and its descendants. A
+    cost ``size`` needs ``costs.view`` and adds ``fiscal_year`` /
+    ``fiscal_year_start``."""
+    resolved, read_scope = await _gate(
+        db,
+        user,
+        lambda: resolve_places(db, query, location, size, beneath),
+        lambda r: r.metric_is_cost,
+    )
+    try:
+        return await run_places(db, resolved, read_scope)
+    except DashboardQueryError as exc:
+        raise HTTPException(400, exc.code) from exc
 
 
 @router.get("/calendar")

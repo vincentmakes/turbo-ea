@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.240.0] - 2026-12-09
+## [2.241.0] - 2026-12-10
 
 ### Added
 - Approval requirements per card type: administrators can require every required field to be filled and a minimum data quality score before a card can be approved; both are off by default ([#1494](https://github.com/vincentmakes/turbo-ea/discussions/1494)).
@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 - Creating cards in bulk through the API with an approval status now needs the approval permission and passes the same checks as the Approve action; otherwise the card is created as a draft and the result says why ([#1494](https://github.com/vincentmakes/turbo-ea/discussions/1494)).
+
+## [2.240.0] - 2026-12-09
+
+### Added
+- A **Map** chart on dashboards places cards on a world map from a location text field ("City, Country" or a country alone), one dot per place, sized by a number field summed over the cards with nothing else placed beneath them (so a division's head count is not counted twice) or by the number of cards. **Only beneath** narrows it to one card and its hierarchy, so two maps can show two divisions side by side. Locations are matched offline against a bundled list of cities and countries; the cards that could not be placed are counted under the map. A ready-made **Organizations on a map** chart sits in the catalogue.
 
 ## [2.239.1] - 2026-12-09
 

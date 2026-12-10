@@ -47,6 +47,37 @@ The CC0 dedications above cover the icon artwork, not the underlying trademarks.
 
 ---
 
+## GeoNames
+
+- **Component:** The place list a dashboard map reads card locations against: the
+  world's cities of 15,000 inhabitants or more (name, alternate names, country,
+  coordinates, population), shipped inside the backend image.
+- **Location:** `backend/app/services/data/gazetteer.tsv.gz` (the `P` rows), generated
+  by `frontend/scripts/gen-gazetteer.mjs` from GeoNames' `cities15000` dataset as
+  packaged by `geonamescache`.
+- **Project:** [GeoNames](https://www.geonames.org/) — https://download.geonames.org/export/dump/
+- **Original license:** Creative Commons Attribution 4.0 (CC BY 4.0). The data has
+  been filtered (cities of 15,000 or more; alternate names kept for cities of 100,000
+  or more, in Latin, Cyrillic, Arabic, Han, Kana and Hangul script only) and reformatted.
+
+---
+
+## Natural Earth (via `world-atlas`)
+
+- **Component:** The world outline a dashboard map is drawn on (1:50m country
+  boundaries, loaded by the browser on demand), and each country's label point in
+  the backend's place list (the centre of its largest land area).
+- **Location:** the `world-atlas` npm package (`countries-50m.json`, bundled into the
+  frontend), and the `C` rows of `backend/app/services/data/gazetteer.tsv.gz`
+  generated from it by `frontend/scripts/gen-gazetteer.mjs`.
+- **Project:** [Natural Earth](https://www.naturalearthdata.com/), converted to TopoJSON
+  by [world-atlas](https://github.com/topojson/world-atlas) (Mike Bostock)
+- **Original license:** Natural Earth data is in the public domain; the `world-atlas`
+  packaging is ISC-licensed. Country boundaries are shown as Natural Earth draws them
+  and imply no position on any disputed territory.
+
+---
+
 ## Material Symbols (Google)
 
 - **Component:** Icon path geometry. Used three ways: the card-type glyph baked

@@ -164,6 +164,8 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
   const isBubble = draft.chart === "bubble";
   // A calendar shows every day of its window and opens nothing: its kind is its only setting.
   const isCalendar = draft.chart === "calendar";
+  // A map shows every place it can: it has no limit, and a dot opens the card it holds.
+  const isMap = draft.chart === "map";
   const drillable = !isGauge && !NO_DRILL_KINDS.has(draft.chart);
   return (
     <Stack spacing={2}>
@@ -176,7 +178,7 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
       />
       {isGauge ? (
         <GaugeFields draft={draft} set={set} percent={percent} />
-      ) : isCalendar ? null : (
+      ) : isCalendar || isMap ? null : (
         <TextField
           size="small"
           type="number"
@@ -193,7 +195,7 @@ export default function PresentationSection({ draft, set, kind, chartKinds, seco
         <FormControlLabel
           data-testid="config-drill"
           control={<Switch checked={draft.drill} onChange={(e) => set("drill", e.target.checked)} />}
-          label={isBubble ? t("dashboard.config.drillCard") : t("dashboard.config.drill")}
+          label={isBubble || isMap ? t("dashboard.config.drillCard") : t("dashboard.config.drill")}
         />
       )}
       <ShowValuesSwitch draft={draft} set={set} />

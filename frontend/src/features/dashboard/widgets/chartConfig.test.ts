@@ -15,6 +15,7 @@ import {
   isKpiHistory,
   isPercentMeasure,
   normalizeChartResult,
+  normalizePlacesResult,
   normalizePointsResult,
   pointsTop,
   readChartConfig,
@@ -461,5 +462,130 @@ describe("calendar path", () => {
         cfg,
       ),
     ).toMatchObject({ dimension: "date", rows: [{ key: "2026-10-01", value: 2 }], total: 5 });
+  });
+});
+
+describe("map path", () => {
+  const map = (over: Record<string, unknown> = {}) =>
+    readChartConfig({
+      chart: "map",
+      query: { card_type: "Organization", group_by: "card" },
+      location_field: "location",
+      ...over,
+    });
+
+  it("reads the location, size and subtree beside the query", () => {
+    const c = map({ size_field: "headCount", beneath: "Group / Sales" });
+    expect(c.chart).toBe("map");
+    expect(c.locationField).toBe("location");
+    expect(c.sizeField).toBe("headCount");
+    expect(c.beneath).toBe("Group / Sales");
+    expect(map({ location_field: "  ", beneath: 7 }).locationField).toBeUndefined();
+    expect(map({ beneath: 7 }).beneath).toBeUndefined();
+    expect(map({ beneath: "" }).beneath).toBeUndefined();
+  });
+
+  it("asks the places endpoint for the stored query plus location, size and subtree, never in the query", () => {
+    expect(chartPath(map())).toBe("/dashboards/places?card_type=Organization&group_by=card&location=location");
+    expect(chartPath(map({ size_field: "headCount", beneath: "Group / R&D" }))).toBe(
+      "/dashboards/places?card_type=Organization&group_by=card" +
+        "&location=location&size=headCount&beneath=Group+%2F+R%26D",
+    );
+  });
+
+  it("asks for nothing without a location field", () => {
+    expect(chartPath(map({ location_field: undefined }))).toBeNull();
+  });
+});
+
+describe("normalizePlacesResult", () => {
+  const PLACE = {
+    key: "city:1",
+    name: "Munich",
+    country: "DE",
+    lat: 48.1,
+    lng: 11.6,
+    precision: "city",
+    value: 300,
+    count: 2,
+    cards: [{ id: "c1", name: "Eng" }, { id: 3 }, null, { id: "c2", name: "Ops" }],
+  };
+
+  it("renames each place's key to place, keeps valid cards, and reads what was left out", () => {
+    const r = normalizePlacesResult({
+      places: [PLACE],
+      unplaced: { count: 2, samples: ["Atlantis", 4, "Mordor"] },
+      no_location: 3,
+      total: 7,
+      fiscal_year: 2026,
+      fiscal_year_start: 4,
+    });
+    expect(r).toEqual({
+      dimension: "place",
+      dimension2: null,
+      rows: [
+        {
+          place: "city:1",
+          name: "Munich",
+          country: "DE",
+          lat: 48.1,
+          lng: 11.6,
+          precision: "city",
+          value: 300,
+          count: 2,
+          cards: [{ id: "c1", name: "Eng" }, { id: "c2", name: "Ops" }],
+        },
+      ],
+      total: 7,
+      labels: {},
+      fiscalYear: 2026,
+      fiscalYearStart: 4,
+      folded: null,
+      unplaced: { count: 2, samples: ["Atlantis", "Mordor"] },
+      noLocation: 3,
+    });
+    // The chart dispatcher reads a map's answer the same way.
+    expect(normalizeChartResult({ places: [PLACE] }, readChartConfig({ chart: "map" }))?.rows).toHaveLength(1);
+  });
+
+  it("drops a place without a key, a name or finite coordinates and value", () => {
+    const bad = [
+      { ...PLACE, key: 1 },
+      { ...PLACE, name: null },
+      { ...PLACE, lat: "48" },
+      { ...PLACE, lng: Number.NaN },
+      { ...PLACE, value: Infinity },
+      null,
+      "x",
+    ];
+    expect(normalizePlacesResult({ places: bad })?.rows).toEqual([]);
+  });
+
+  it("fills the gaps of a sparse answer", () => {
+    const sparse = { key: "country:FR", name: "France", lat: 46, lng: 2, value: 1, precision: "country" };
+    const r = normalizePlacesResult({ places: [sparse, { ...sparse, key: "x", precision: "town", cards: "no" }] });
+    expect(r?.rows[0]).toMatchObject({ country: "", precision: "country", count: 0, cards: [] });
+    expect(r?.rows[1].precision).toBe("city");
+    // Without a total, the places' card counts; nothing left out.
+    expect(r?.total).toBe(0);
+    expect(r?.unplaced).toEqual({ count: 0, samples: [] });
+    expect(r?.noLocation).toBe(0);
+    expect(r?.fiscalYear).toBeNull();
+    expect(r?.fiscalYearStart).toBeNull();
+    const counted = normalizePlacesResult({ places: [{ ...sparse, count: 4 }, { ...sparse, key: "y", count: 2 }] });
+    expect(counted?.total).toBe(6);
+    expect(normalizePlacesResult({ unplaced: "x" })?.unplaced).toEqual({ count: 0, samples: [] });
+    expect(normalizePlacesResult({ unplaced: null })?.unplaced).toEqual({ count: 0, samples: [] });
+    // Only a card with both an id and a name is listed.
+    const full = { id: "a", name: "A" };
+    const mixed = normalizePlacesResult({ places: [{ ...sparse, cards: [null, "x", { id: "b" }, { name: "C" }, full] }] });
+    expect(mixed?.rows[0].cards).toEqual([full]);
+    expect(normalizePlacesResult({ unplaced: { count: "2", samples: "a" } })?.unplaced).toEqual({ count: 0, samples: [] });
+  });
+
+  it("reads nothing from a non-object", () => {
+    expect(normalizePlacesResult(null)).toBeNull();
+    expect(normalizePlacesResult("x")).toBeNull();
+    expect(normalizePlacesResult({})?.rows).toEqual([]);
   });
 });

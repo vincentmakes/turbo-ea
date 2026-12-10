@@ -79,11 +79,13 @@ def test_the_chart_kinds():
         "area",
         "bubble",
         "calendar",
+        "map",
     }
     assert TWO_DIMENSION_CHARTS == {"heatmap", "sankey", "stacked_column", "stacked_bar"}
     assert TWO_DIMENSION_CHARTS <= CHART_KINDS
-    # A module series feeds neither a two-dimension chart, a bubble nor a
-    # calendar; a radar and an area take a keyed series like a bar and a line.
+    # A module series feeds neither a two-dimension chart, a bubble, a
+    # calendar nor a map; a radar and an area take a keyed series like a bar
+    # and a line.
     assert SOURCE_EXCLUDED_CHARTS == {
         "heatmap",
         "sankey",
@@ -91,6 +93,7 @@ def test_the_chart_kinds():
         "stacked_bar",
         "bubble",
         "calendar",
+        "map",
     }
     assert SOURCE_EXCLUDED_CHARTS <= CHART_KINDS
 

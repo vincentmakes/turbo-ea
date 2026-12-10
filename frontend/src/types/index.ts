@@ -1229,7 +1229,8 @@ export type DashboardChartKind =
   | "stacked_bar"
   | "area"
   | "bubble"
-  | "calendar";
+  | "calendar"
+  | "map";
 
 export interface DashboardKeyRow {
   key: string;
@@ -1259,7 +1260,29 @@ export interface DashboardPointRow {
   color: string | null;
 }
 
-export type DashboardQueryRow = DashboardKeyRow | DashboardFlowRow | DashboardCellRow | DashboardPointRow;
+/** One dot of a map chart (`GET /dashboards/places`): a place — a city, or a
+ *  country's label point (`precision`) — and the cards whose location text
+ *  lands there. `value` is the card count, or the summed size measure of
+ *  the cards with nothing placed beneath them; `cards` names at most ten of
+ *  the `count` cards. */
+export interface DashboardPlaceRow {
+  place: string;
+  name: string;
+  country: string;
+  lat: number;
+  lng: number;
+  precision: "city" | "country";
+  value: number;
+  count: number;
+  cards: { id: string; name: string }[];
+}
+
+export type DashboardQueryRow =
+  | DashboardKeyRow
+  | DashboardFlowRow
+  | DashboardCellRow
+  | DashboardPointRow
+  | DashboardPlaceRow;
 
 export interface DashboardQueryResult {
   dimension: DashboardDimension | null;
@@ -1289,6 +1312,19 @@ export interface DashboardPointsResult {
   total: number;
   /** Present when only the `top` largest cards were kept: `cards` were left out. */
   folded?: { top: number; cards: number };
+  fiscal_year?: number;
+  fiscal_year_start?: number;
+}
+
+/** `GET /dashboards/places`: the readable cards of a map chart, one row per place. */
+export interface DashboardPlacesResult {
+  places: (Omit<DashboardPlaceRow, "place"> & { key: string })[];
+  /** Cards whose location text names no known place: how many, and up to ten distinct texts. */
+  unplaced: { count: number; samples: string[] };
+  /** Cards with no location text at all. */
+  no_location: number;
+  /** Every card the query kept, placed or not. */
+  total: number;
   fiscal_year?: number;
   fiscal_year_start?: number;
 }
