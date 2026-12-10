@@ -115,6 +115,7 @@ CHART_KINDS: frozenset[str] = frozenset(
         "area",
         "bubble",
         "calendar",
+        "map",
     }
 )
 
@@ -125,10 +126,11 @@ TWO_DIMENSION_CHARTS: frozenset[str] = frozenset(
 
 # Chart kinds a module ``source`` series cannot feed: a series is one list of
 # keys, so neither a two-dimension chart, a ``bubble`` (cards on two measures,
-# read from ``/dashboards/points``) nor a ``calendar`` (cards updated per day,
-# read from ``/dashboards/calendar``) can draw one. ``radar`` and ``area``
-# take a keyed series like ``bar`` and ``line``.
-SOURCE_EXCLUDED_CHARTS: frozenset[str] = TWO_DIMENSION_CHARTS | {"bubble", "calendar"}
+# read from ``/dashboards/points``), a ``calendar`` (cards updated per day,
+# read from ``/dashboards/calendar``) nor a ``map`` (cards placed by a text
+# field, read from ``/dashboards/places``) can draw one. ``radar`` and
+# ``area`` take a keyed series like ``bar`` and ``line``.
+SOURCE_EXCLUDED_CHARTS: frozenset[str] = TWO_DIMENSION_CHARTS | {"bubble", "calendar", "map"}
 
 # A ``kpi`` or ``chart`` widget may draw a series of a module report the
 # frontend already fetches (``source`` + ``series``) instead of a ``query``.

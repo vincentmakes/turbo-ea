@@ -9,7 +9,7 @@
  * dashboard will show. Save is offered only for a draft the backend accepts
  * (`widgetConfigModel.draftProblem`).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -34,6 +34,7 @@ import WidgetFrame from "../widgets/WidgetFrame";
 import BubbleSection from "./sections/BubbleSection";
 import CalendarSection from "./sections/CalendarSection";
 import FiltersSection from "./sections/FiltersSection";
+import MapSection, { defaultLocationField } from "./sections/MapSection";
 import LeaderboardSection from "./sections/LeaderboardSection";
 import PresentationSection from "./sections/PresentationSection";
 import QuerySection from "./sections/QuerySection";
@@ -56,6 +57,7 @@ import {
   gaugeIsPercent,
   gaugeMeasureOptions,
   keepsFlag,
+  locationFields,
   measureOptions,
   readableRelationTypes,
   relationPresenceOptions,
@@ -121,6 +123,7 @@ function ConfigForm({
   const isGauge = isChart && draft.chart === "gauge";
   const isBubble = isChart && draft.chart === "bubble";
   const isCalendar = isChart && draft.chart === "calendar";
+  const isMap = isChart && draft.chart === "map";
   const selectedType = cardTypes.find((ct) => ct.key === query.card_type);
   const dimensions = chartDimensionOptions(dimensionOptions(selectedType, relations), draft.chart);
   // A gauge measures a rate or a total against a target, never any average.
@@ -132,7 +135,13 @@ function ConfigForm({
   const sankeyRt = isSankey ? relations.find((rt) => rt.key === query.relation_type) : undefined;
 
   // Drop a choice the new card type, relation or chart kind no longer offers.
+  const typeBefore = useRef(query.card_type);
+  const chartBefore = useRef(draft.chart);
   useEffect(() => {
+    const typeChanged = typeBefore.current !== query.card_type;
+    typeBefore.current = query.card_type;
+    const becameMap = isMap && chartBefore.current !== draft.chart;
+    chartBefore.current = draft.chart;
     setDraft((d) => {
       const q = { ...d.query };
       let changed = false;
@@ -160,6 +169,25 @@ function ConfigForm({
         sizeField = "";
         changed = true;
       }
+      // A map's location is a text field of its card type.
+      let { locationField } = d;
+      if (locationField && !locationFields(selectedType).some((f) => f.key === locationField)) {
+        locationField = "";
+        changed = true;
+      }
+      // Switching to a map from another kind starts on the type's location
+      // field; a stored map whose field is gone says so instead.
+      const usualLocation = becameMap && !locationField ? defaultLocationField(selectedType) : "";
+      if (usualLocation) {
+        locationField = usualLocation;
+        changed = true;
+      }
+      // A map's parent is a card of its type, by name: another type has no such card.
+      let { beneath } = d;
+      if (typeChanged && beneath) {
+        beneath = "";
+        changed = true;
+      }
       if (q.subtype && !(selectedType?.subtypes ?? []).some((s) => s.key === q.subtype)) clear("subtype");
       let { flags, relationPresence } = d;
       // A flag no longer on the menu but still accepted stays (never dropped
@@ -173,7 +201,7 @@ function ConfigForm({
         relationPresence = { rt: null, has: true };
         changed = true;
       }
-      return changed ? { ...d, query: q, flags, relationPresence, yField, sizeField } : d;
+      return changed ? { ...d, query: q, flags, relationPresence, yField, sizeField, locationField, beneath } : d;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on the inputs the option lists derive from
   }, [query.card_type, query.relation_type, query.metric, draft.chart, canViewCosts, relations, types]);
@@ -236,7 +264,9 @@ function ConfigForm({
 
             {isCalendar && <CalendarSection {...draftProps} cardTypes={cardTypes} />}
 
-            {showQuery && !isSankey && !isBubble && !isCalendar && (
+            {isMap && <MapSection {...draftProps} cardTypes={cardTypes} measures={measures} />}
+
+            {showQuery && !isSankey && !isBubble && !isCalendar && !isMap && (
               <QuerySection
                 {...draftProps}
                 cardTypes={cardTypes}

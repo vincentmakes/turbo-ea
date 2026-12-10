@@ -14,7 +14,7 @@ vi.mock("@/components/charts/EChart", () => ({
 }));
 
 import { mockApi } from "@/test/apiMock";
-import { CARD_TYPES, RELATION_TYPES } from "@/test/fixtures/metamodel";
+import { CARD_TYPES, RELATION_TYPES, makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { adminUser, renderWithProviders, userWith } from "@/test/render";
 import WidgetConfigDialog from "./WidgetConfigDialog";
@@ -208,7 +208,7 @@ describe("WidgetConfigDialog — chart", () => {
     withMetamodel(CARD_TYPES, []);
     const { user } = renderDialog(NEW_CHART);
     const kinds = await options(user, tc("dashboard.config.chartKind"));
-    expect(kinds).toHaveLength(14);
+    expect(kinds).toHaveLength(15);
     expect(kinds).not.toContain(tc("dashboard.query.chart.sankey"));
   });
 
@@ -401,6 +401,116 @@ describe("WidgetConfigDialog — radar, bubble and calendar", () => {
     );
     await user.click(saveButton());
     expect(onSave.mock.calls[0][0].config).toEqual({ query: { card_type: "Application" }, chart: "calendar" });
+  });
+
+  it("builds a map from a card type, its location field and an optional dot size", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const { user, onSave } = renderDialog(NEW_CHART);
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.map"));
+    expect(screen.getByTestId("config-map")).toBeInTheDocument();
+    // No grouping, metric or limit of its own; a dot opens its card.
+    for (const label of ["dashboard.config.dimension", "dashboard.config.metric"]) {
+      expect(screen.queryByRole("combobox", { name: startsWith(tc(label)) })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByTestId("config-max")).not.toBeInTheDocument();
+    expect(screen.getByTestId("config-drill")).toHaveTextContent(tc("dashboard.config.drillCard"));
+    // The filters still apply.
+    expect(screen.getByRole("button", { name: startsWith(tc("dashboard.config.filters")) })).toBeInTheDocument();
+    expect(problem()).toBe(tc("dashboard.config.problem.placesNeedCardType"));
+    expect(saveButton()).toBeDisabled();
+    // Only types with a text field; Application's only one is its alias.
+    expect(await options(user, tc("dashboard.config.cardType"))).toEqual(["Application", "IT Component"]);
+    await choose(user, tc("dashboard.config.cardType"), "Application");
+    expect(problem()).toBeNull();
+    await waitFor(() =>
+      expect(
+        mockApi.callsOf("get", "/dashboards/places?card_type=Application&group_by=card&location=alias"),
+      ).not.toHaveLength(0),
+    );
+    await user.click(saveButton());
+    expect(onSave.mock.calls[0][0].config).toEqual({
+      query: { card_type: "Application", group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: "alias",
+    });
+  });
+
+  it("starts a chart switched to a map on its card type's location field", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const bar = widget("chart", { query: { card_type: "Application", group_by: "subtype" }, chart: "bar", drill: true });
+    const { user, onSave } = renderDialog(bar, { mode: "edit" });
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.map"));
+    await waitFor(() => expect(problem()).toBeNull());
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config).toEqual({
+      query: { card_type: "Application", group_by: "card" },
+      chart: "map",
+      drill: true,
+      location_field: "alias",
+    });
+  });
+
+  it("keeps a stored parent on opening, and drops it when the card type changes under another kind", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const stored = widget("chart", {
+      chart: "map",
+      query: { card_type: "Application", group_by: "card" },
+      location_field: "alias",
+      beneath: "Group / Sales",
+    });
+    const { user, onSave } = renderDialog(stored, { mode: "edit" });
+    expect(await screen.findByTestId("config-beneath-chip")).toHaveTextContent("Group › Sales");
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.bar"));
+    await choose(user, tc("dashboard.config.cardType"), "IT Component");
+    await choose(user, tc("dashboard.config.chartKind"), tc("dashboard.query.chart.map"));
+    await waitFor(() => expect(problem()).toBeNull());
+    expect(screen.queryByTestId("config-beneath-chip")).not.toBeInTheDocument();
+    await user.click(saveButton("edit"));
+    const saved = onSave.mock.calls[0][0].config;
+    expect(saved.query.card_type).toBe("ITComponent");
+    expect(saved).not.toHaveProperty("beneath");
+  });
+
+  it("keeps a stored location field that is one of the type's several text fields", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const site = makeCardType({
+      key: "Site",
+      label: "Site",
+      fields_schema: [
+        makeSection({
+          fields: [
+            makeField({ key: "address", label: "Address", type: "text" }),
+            makeField({ key: "city", label: "City", type: "text" }),
+          ],
+        }),
+      ],
+    });
+    withMetamodel([...CARD_TYPES, site], RELATION_TYPES);
+    const stored = widget("chart", {
+      chart: "map",
+      query: { card_type: "Site", group_by: "card" },
+      location_field: "city",
+    });
+    const { user, onSave } = renderDialog(stored, { mode: "edit" });
+    await waitFor(() =>
+      expect(mockApi.callsOf("get", "/dashboards/places?card_type=Site&group_by=card&location=city")).not.toHaveLength(0),
+    );
+    expect(problem()).toBeNull();
+    await user.click(saveButton("edit"));
+    expect(onSave.mock.calls[0][0].config.location_field).toBe("city");
+  });
+
+  it("drops a stored location field the card type no longer has as text", async () => {
+    mockApi.lenient({ places: [], unplaced: { count: 0, samples: [] }, no_location: 0, total: 0 });
+    const stored = widget("chart", {
+      chart: "map",
+      query: { card_type: "Application", group_by: "card" },
+      location_field: "notes",
+    });
+    renderDialog(stored, { mode: "edit" });
+    await waitFor(() => expect(problem()).toBe(tc("dashboard.config.problem.mapNeedsLocationField")));
+    expect(saveButton("edit")).toBeDisabled();
   });
 });
 

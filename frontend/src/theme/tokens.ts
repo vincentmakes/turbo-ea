@@ -567,6 +567,15 @@ export const CHART_SEQUENTIAL = {
   dark: ["#1e3a5f", brand.primaryLight],
 } as const;
 
+/** A map chart's ground, per mode: the land fill and the country borders,
+ *  both recessive so the dots carry the reading. Light: a pale grey land
+ *  (`#eef1f4`) with white-ish borders (`#cfd6dd`) on white paper. Dark: a
+ *  slate land (`#2b3440`) with darker borders (`#46515e`) on the dark paper. */
+export const CHART_MAP = {
+  light: { land: "#eef1f4", border: "#cfd6dd" },
+  dark: { land: "#2b3440", border: "#46515e" },
+} as const;
+
 /** A discrete ten-step heat scale (low → high count) per mode, for a grid of
  *  counts read cell by cell — the Matrix report. Not `CHART_SEQUENTIAL`: that
  *  is a two-stop continuous ramp ending at the brand blue, while this one has

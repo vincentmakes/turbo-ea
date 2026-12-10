@@ -143,11 +143,20 @@ const TIME_MODEL = "timeModel";
 const TECHNICAL_SUITABILITY = "technicalSuitability";
 const FUNCTIONAL_SUITABILITY = "functionalSuitability";
 
+/** The Organization fields the map preset places and sizes its dots by. */
+const LOCATION = "location";
+const HEAD_COUNT = "headCount";
+
+/** Whether a card type has a field with this key and field type. */
+function hasField(type: CardType | undefined, key: string, fieldType: string): boolean {
+  return (type?.fields_schema ?? []).some((section) =>
+    (section.fields ?? []).some((f) => f.key === key && f.type === fieldType),
+  );
+}
+
 /** Whether a card type has a single-select field with this key (a preset groups by it). */
 function hasSingleSelect(type: CardType | undefined, key: string): boolean {
-  return (type?.fields_schema ?? []).some((section) =>
-    (section.fields ?? []).some((f) => f.key === key && f.type === "single_select"),
-  );
+  return hasField(type, key, "single_select");
 }
 
 /**
@@ -166,7 +175,7 @@ function organizationApplicationRelation(relationTypes: RelationType[]): Relatio
 }
 
 /**
- * Six charts and two gauges that answer common EA questions, each offered
+ * Seven charts and two gauges that answer common EA questions, each offered
  * only when the metamodel has what it needs. Every one names itself by a
  * `title_key`, so it is titled in the reader's language and `isAlreadyAdded`
  * recognises it like the Overview presets. Keys only — never an id
@@ -248,6 +257,22 @@ export function presetsFor(types: CardType[], relationTypes: RelationType[]): Ch
         chart: "sankey",
         max: 20,
         title_key: "dashboard.preset.organizationToApplication",
+      },
+    });
+  }
+  // Where the organizations are: one dot per place, sized by head count when
+  // the type still has it (summed over the organizations with nothing placed
+  // beneath them, so a division's total is not counted on top of its teams).
+  if (hasField(organization, LOCATION, "text")) {
+    out.push({
+      id: "organization_map",
+      config: {
+        query: { card_type: ORGANIZATION, group_by: "card" },
+        chart: "map",
+        drill: true,
+        location_field: LOCATION,
+        ...(hasField(organization, HEAD_COUNT, "number") ? { size_field: HEAD_COUNT } : {}),
+        title_key: "dashboard.preset.organizationMap",
       },
     });
   }
