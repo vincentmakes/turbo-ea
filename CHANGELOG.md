@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.241.2] - 2026-12-10
+
+### Changed
+- A card type's approval requirements are now set at the top of the **Data quality** tab of the card-type editor, and each change is saved as soon as it is made.
+
 ## [2.241.1] - 2026-12-10
 
 ### Changed

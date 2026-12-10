@@ -97,11 +97,22 @@ vi.mock("./DeleteTypeDialog", () => ({
     ) : null,
 }));
 
-vi.mock("./DataQualityPanel", () => ({
-  default: ({ cardType }: { cardType: CardType }) => (
-    <div data-testid="dq-panel" data-type={cardType.key} />
-  ),
-}));
+// The stub by default; `realDqPanel.on` swaps in the real panel for the test
+// that the approval requirements live on the Data quality tab.
+const realDqPanel = vi.hoisted(() => ({ on: false }));
+vi.mock("./DataQualityPanel", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./DataQualityPanel")>();
+  const Real = actual.default;
+  return {
+    ...actual,
+    default: (props: { cardType: CardType; onRefresh: () => void }) =>
+      realDqPanel.on ? (
+        <Real {...props} />
+      ) : (
+        <div data-testid="dq-panel" data-type={props.cardType.key} />
+      ),
+  };
+});
 
 // The stub by default; `realRolePanel.on` swaps in the real panel (with the
 // ref the drawer hands it) for the tests of the header Save committing a role
@@ -278,6 +289,7 @@ function lastPatchBody(): Record<string, unknown> {
 beforeEach(() => {
   mockApi.reset();
   realRolePanel.on = false;
+  realDqPanel.on = false;
   mockApi.on("get", "/calculations/calculated-fields", { Application: ["vendorScore"] });
   mockApi.on("get", /\/metamodel\/types\/[^/]+\/reference-usage$/, { locked: false, missing: 3 });
   mockApi.on("patch", /^\/metamodel\/types\/[^/]+$/, {});
@@ -1903,150 +1915,39 @@ describe("TypeDetailDrawer — the inline add row flags what is missing", () => 
 /*  Approval requirements (#1494)                                             */
 /* ------------------------------------------------------------------------- */
 
-describe("TypeDetailDrawer — approval requirements", () => {
-  const REQUIRES = () => screen.getByLabelText(ta("metamodel.typeDrawer.approval.requiresFields"));
-  const MIN_ON = () => screen.getByLabelText(ta("metamodel.typeDrawer.approval.minQuality"));
-  const MIN_VALUE = () =>
-    screen.queryByRole("spinbutton", { name: ta("metamodel.typeDrawer.approval.minQualityValue") });
-  const save = () => screen.getByRole("button", { name: tc("actions.save") });
-
-  it("is off by default and saves both settings off", async () => {
-    const { user } = renderDrawer();
-    await screen.findByRole("dialog");
-    expect(REQUIRES()).not.toBeChecked();
-    expect(MIN_ON()).not.toBeChecked();
-    expect(MIN_VALUE()).toBeNull();
-    expect(screen.getByText(ta("metamodel.typeDrawer.approval.help"))).toBeInTheDocument();
-    await user.click(save());
-    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
-    expect(lastPatchBody()).toMatchObject({
-      approval_requires_fields: false,
-      approval_min_data_quality: null,
-    });
+describe("TypeDetailDrawer — approval requirements live on the Data quality tab", () => {
+  const APP_WITH_APPROVAL = makeCardType({
+    ...APPLICATION_TYPE,
+    approval_requires_fields: true,
+    approval_min_data_quality: 55,
   });
 
-  it("seeds from the type and sends both fields in the header PATCH", async () => {
-    const t = makeCardType({
-      ...APPLICATION_TYPE,
-      approval_requires_fields: true,
-      approval_min_data_quality: 55,
-    });
-    const { user } = renderDrawer("Application", [t]);
+  it("the Main tab no longer holds them; the Data quality tab does", async () => {
+    realDqPanel.on = true;
+    const { user } = renderDrawer("Application", [APP_WITH_APPROVAL]);
     await screen.findByRole("dialog");
-    expect(REQUIRES()).toBeChecked();
-    expect(MIN_ON()).toBeChecked();
-    expect(MIN_VALUE()).toHaveValue(55);
-    await user.click(REQUIRES());
-    await user.clear(MIN_VALUE()!);
-    await user.type(MIN_VALUE()!, "80");
-    await user.click(save());
-    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
-    expect(lastPatchBody()).toMatchObject({
-      approval_requires_fields: false,
-      approval_min_data_quality: 80,
-    });
-  });
-
-  it("switching the minimum on seeds 70 and saves it", async () => {
-    const { user } = renderDrawer();
-    await screen.findByRole("dialog");
-    await user.click(REQUIRES());
-    await user.click(MIN_ON());
-    expect(MIN_VALUE()).toHaveValue(70);
-    expect(screen.getByText("%")).toBeInTheDocument();
-    await user.click(save());
-    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
-    expect(lastPatchBody()).toMatchObject({
-      approval_requires_fields: true,
-      approval_min_data_quality: 70,
-    });
-  });
-
-  it("switching the minimum off sends null and hides the field", async () => {
-    const t = makeCardType({ ...APPLICATION_TYPE, approval_min_data_quality: 55 });
-    const { user } = renderDrawer("Application", [t]);
-    await screen.findByRole("dialog");
-    await user.click(MIN_ON());
-    expect(MIN_VALUE()).toBeNull();
-    await user.click(save());
-    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
-    expect(lastPatchBody().approval_min_data_quality).toBeNull();
-  });
-
-  it("re-seeds 70 when switched back on after an invalid value", async () => {
-    const { user } = renderDrawer();
-    await screen.findByRole("dialog");
-    await user.click(MIN_ON());
-    await user.clear(MIN_VALUE()!);
-    await user.click(MIN_ON());
-    await user.click(MIN_ON());
-    expect(MIN_VALUE()).toHaveValue(70);
-  });
-
-  it.each([["0"], ["101"], ["70.5"], [""]])("refuses %j with a field error and no save", async (v) => {
-    const { user } = renderDrawer();
-    await screen.findByRole("dialog");
-    await user.click(MIN_ON());
-    await user.clear(MIN_VALUE()!);
-    if (v) await user.type(MIN_VALUE()!, v);
+    expect(screen.getByTestId("card-layout-editor")).toBeInTheDocument();
+    expect(screen.queryByTestId("type-approval-requirements")).not.toBeInTheDocument();
     expect(
-      await screen.findByText(ta("metamodel.typeDrawer.approval.minQualityInvalid")),
-    ).toBeInTheDocument();
-    expect(MIN_VALUE()).toHaveAttribute("aria-invalid", "true");
-    expect(save()).toBeDisabled();
-    // A disabled button takes no pointer events, so dispatch the click directly.
-    fireEvent.click(save());
-    expect(mockApi.callsOf("patch")).toHaveLength(0);
-  });
+      screen.queryByLabelText(ta("metamodel.typeDrawer.approval.requiresFields")),
+    ).not.toBeInTheDocument();
 
-  it.each([["1", 1], ["100", 100]])("accepts the bound %s", async (v, n) => {
-    const { user } = renderDrawer();
-    await screen.findByRole("dialog");
-    await user.click(MIN_ON());
-    await user.clear(MIN_VALUE()!);
-    await user.type(MIN_VALUE()!, v);
-    expect(screen.getByText(ta("metamodel.typeDrawer.approval.minQualityHelp"))).toBeInTheDocument();
-    expect(save()).toBeEnabled();
-    await user.click(save());
-    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
-    expect(lastPatchBody().approval_min_data_quality).toBe(n);
-  });
-
-  it("an invalid value does not block Save once the minimum is off", async () => {
-    const { user } = renderDrawer();
-    await screen.findByRole("dialog");
-    await user.click(MIN_ON());
-    await user.clear(MIN_VALUE()!);
-    await user.type(MIN_VALUE()!, "0");
-    expect(save()).toBeDisabled();
-    await user.click(MIN_ON());
-    expect(save()).toBeEnabled();
-  });
-
-  it("names the section and bounds the minimum input to whole numbers from 1 to 100", async () => {
-    const t = makeCardType({ ...APPLICATION_TYPE, approval_min_data_quality: 55 });
-    renderDrawer("Application", [t]);
+    await user.click(screen.getByRole("tab", { name: ta("metamodel.dataQuality.title") }));
     const section = await screen.findByTestId("type-approval-requirements");
     expect(
-      within(section).getByText(ta("metamodel.typeDrawer.approval.title")),
-    ).toBeInTheDocument();
-    const input = MIN_VALUE()!;
-    expect(input).toHaveAttribute("min", "1");
-    expect(input).toHaveAttribute("max", "100");
-    expect(input).toHaveAttribute("step", "1");
+      within(section).getByLabelText(ta("metamodel.typeDrawer.approval.requiresFields")),
+    ).toBeChecked();
   });
 
-  it("keeps a valid minimum when switched off and back on", async () => {
-    const t = makeCardType({ ...APPLICATION_TYPE, approval_min_data_quality: 85 });
-    const { user } = renderDrawer("Application", [t]);
+  it("the header Save sends neither approval setting", async () => {
+    const { user, onRefresh } = renderDrawer("Application", [APP_WITH_APPROVAL]);
     await screen.findByRole("dialog");
-    expect(MIN_VALUE()).toHaveValue(85);
-    await user.click(MIN_ON());
-    expect(MIN_VALUE()).toBeNull();
-    await user.click(MIN_ON());
-    expect(MIN_VALUE()).toHaveValue(85);
-    await user.click(save());
-    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
-    expect(lastPatchBody().approval_min_data_quality).toBe(85);
+    await user.click(screen.getByRole("button", { name: tc("actions.save") }));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(mockApi.callsOf("patch", "/metamodel/types/Application")).toHaveLength(1);
+    const body = lastPatchBody();
+    expect(body).toHaveProperty("label");
+    expect(body).not.toHaveProperty("approval_requires_fields");
+    expect(body).not.toHaveProperty("approval_min_data_quality");
   });
 });
