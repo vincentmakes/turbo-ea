@@ -254,12 +254,10 @@ async def missing_extensions(db: AsyncSession, bundle: WorkspaceBundle) -> list[
         used |= stamps_in(data.get("fields_schema"), data.get("subtypes"))
     if not used:
         return []
+    # Every live install, not only the used keys: the table holds a handful of
+    # rows, and the set difference below is what keeps the answer to ``used``.
     installed = set(
-        (
-            await db.execute(
-                select(Extension.key).where(Extension.key.in_(used), Extension.status != "removed")
-            )
-        ).scalars()
+        (await db.execute(select(Extension.key).where(Extension.status != "removed"))).scalars()
     )
     return sorted(used - installed)
 

@@ -131,6 +131,18 @@ async def test_an_extension_installed_here_in_any_live_status_is_not_listed(db, 
 
 
 @pytest.mark.parametrize("run", [applier.diff_bundle, applier.apply_bundle])
+async def test_an_installed_extension_the_bundle_does_not_use_changes_nothing(db, env, run):
+    """Only the bundle's own stamps are reported: an extension installed here
+    that the workspace does not use is neither listed nor hides a missing one."""
+    await add_extension(db, "unrelated", "installed")
+    rows = [type_row("EsgMetric", sections=[SECTION_STAMP])]
+
+    result = await run(db, bundle(rows), env.user)
+
+    assert result.missing_extensions == ["esg-pack"]
+
+
+@pytest.mark.parametrize("run", [applier.diff_bundle, applier.apply_bundle])
 async def test_a_removed_install_counts_as_not_installed(db, env, run):
     await add_extension(db, "esg-pack", "removed")
 

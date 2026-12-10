@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import i18n from "@/i18n";
 
 import StoreTile from "./StoreTile";
 import type { StoreActionHandlers } from "./StoreActions";
@@ -138,5 +140,37 @@ describe("StoreTile state chip and action", () => {
     const { onOpen } = renderTile(item({}));
     await userEvent.click(screen.getByRole("button", { name: "Open details for Free Pack" }));
     expect(onOpen).toHaveBeenCalledWith("free-pack");
+  });
+
+  describe("the combined chip's text", () => {
+    const UPDATE = item({ installed_version: "1.0.0", update_available: true });
+    const KEY = "extensions.store.installedUpdateChip";
+
+    it("is read from the translation key, so another language gets its own words", async () => {
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      try {
+        renderTile(UPDATE);
+        expect(screen.getByText("Installiert 1.0.0 · Update verfügbar")).toBeInTheDocument();
+        expect(screen.queryByText(/update available/)).not.toBeInTheDocument();
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage("en");
+        });
+      }
+    });
+
+    it("falls back to its inline English when no bundle has text for the key", () => {
+      const bundled = i18n.getResource("en", "admin", KEY) as string;
+      // An empty string counts as missing (returnEmptyString: false).
+      i18n.addResource("en", "admin", KEY, "");
+      try {
+        renderTile(UPDATE);
+        expect(screen.getByText("Installed 1.0.0 · update available")).toBeInTheDocument();
+      } finally {
+        i18n.addResource("en", "admin", KEY, bundled);
+      }
+    });
   });
 });

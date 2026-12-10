@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,7 @@ import { primeBootstrap, resetBootstrap } from "@/api/bootstrap";
 import { api } from "@/api/client";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
 import { invalidateCache } from "@/hooks/useMetamodel";
+import i18n from "@/i18n";
 
 describe("WorkspaceTransferAdmin", () => {
   beforeEach(() => {
@@ -453,6 +454,62 @@ describe("WorkspaceTransferAdmin", () => {
 
       expect(screen.getByText(/not installed on this instance: esg-pack\./)).toBeInTheDocument();
       expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    });
+
+    it("sits apart from the report below it", async () => {
+      await importWith("previewed", reportWith(["esg-pack"]));
+
+      const alert = screen.getByText(/not installed on this instance: esg-pack\./).closest(
+        '[role="alert"]',
+      );
+      expect(alert).toHaveStyle({ marginBottom: "16px" });
+    });
+
+    it("reads both texts from their translation keys, so another language gets its own words", async () => {
+      mockUser = { permissions: { "*": true } };
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      try {
+        await importWith("previewed", reportWith(["dora", "esg-pack"]));
+
+        expect(
+          screen.getByText(
+            "Von diesem Arbeitsbereich genutzte Erweiterungen, die auf dieser Instanz nicht installiert sind: dora, esg-pack. Ihre Felder und Werte werden importiert, ihre Seiten und automatischen Verhaltensweisen stehen jedoch erst zur Verfügung, wenn sie unter Admin → Erweiterungen installiert sind.",
+          ),
+        ).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Erweiterungen öffnen" })).toHaveAttribute(
+          "href",
+          "/admin/extensions",
+        );
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage("en");
+        });
+      }
+    });
+
+    it("falls back to its inline English when no bundle has text for the keys", async () => {
+      mockUser = { permissions: { "*": true } };
+      const keys = [
+        "workspaceTransfer.report.missingExtensions",
+        "workspaceTransfer.report.missingExtensionsLink",
+      ];
+      const bundled = keys.map((k) => i18n.getResource("en", "admin", k) as string);
+      // An empty string counts as missing (returnEmptyString: false).
+      keys.forEach((k) => i18n.addResource("en", "admin", k, ""));
+      try {
+        await importWith("previewed", reportWith(["esg-pack"]));
+
+        expect(
+          screen.getByText(
+            "Extensions used by this workspace but not installed on this instance: esg-pack. Their fields and values are imported, but their pages and automatic behaviour are unavailable until they are installed under Admin → Extensions.",
+          ),
+        ).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Open Extensions" })).toBeInTheDocument();
+      } finally {
+        keys.forEach((k, i) => i18n.addResource("en", "admin", k, bundled[i]));
+      }
     });
 
     it.each([
