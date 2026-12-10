@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import type { ColDef } from "ag-grid-community";
 import {
   applyWidths,
+  defaultWidthIds,
+  isOwnDefaultWidth,
   isStorableWidth,
   layoutWithExplicitWidths,
   sanitizeWidths,
@@ -48,10 +50,57 @@ describe("applyWidths", () => {
     expect(out[1].width).toBe(300);
   });
 
+  it("leaves a column whose stored width is only its own default untouched", () => {
+    const out = applyWidths([owner, name], { owner: 120, core_name: 400 });
+    expect(out[0]).toBe(owner);
+    expect(out[1].width).toBe(400);
+  });
+
   it("never reads a width off the object prototype", () => {
     const out = applyWidths([{ colId: "constructor", width: 80 }], {});
     expect(out[0].width).toBe(80);
     expect(out[0].flex).toBeUndefined();
+  });
+});
+
+describe("isOwnDefaultWidth", () => {
+  it("is true for a non-flex column stored at its own colDef width", () => {
+    expect(isOwnDefaultWidth({ colId: "a", width: 120 }, 120)).toBe(true);
+    expect(isOwnDefaultWidth({ colId: "a", width: 120, flex: null }, 120)).toBe(true);
+    expect(isOwnDefaultWidth({ colId: "a", width: 120, flex: 0 }, 120)).toBe(true);
+  });
+
+  it("is false for any other width", () => {
+    expect(isOwnDefaultWidth({ colId: "a", width: 120 }, 121)).toBe(false);
+    expect(isOwnDefaultWidth({ colId: "a", width: 120 }, 119)).toBe(false);
+  });
+
+  it("is false for a column with no width of its own", () => {
+    expect(isOwnDefaultWidth({ colId: "a" }, 200)).toBe(false);
+  });
+
+  it("is false for a flex column, whatever its width", () => {
+    expect(isOwnDefaultWidth({ colId: "a", width: 200, flex: 1 }, 200)).toBe(false);
+    expect(isOwnDefaultWidth({ colId: "a", width: 200, flex: 0.5 }, 200)).toBe(false);
+  });
+});
+
+describe("defaultWidthIds", () => {
+  it("names only present columns stored at their own default", () => {
+    const cols = [
+      { colId: "a", width: 120 },
+      { colId: "b", width: 90 },
+      { colId: "c", width: 200, flex: 1 },
+      { field: "d", width: 70 },
+      { colId: "e", width: 50 },
+    ];
+    expect(
+      defaultWidthIds(cols, { a: 120, b: 150, c: 200, d: 70, offscreen: 300 }),
+    ).toEqual(["a", "d"]);
+  });
+
+  it("is empty with nothing stored", () => {
+    expect(defaultWidthIds([{ colId: "a", width: 120 }], {})).toEqual([]);
   });
 });
 

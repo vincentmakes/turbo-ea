@@ -192,6 +192,42 @@ describe("Inventory — a widened column keeps its width", () => {
     expect(drawnWidth(container, "core_name")).not.toBe(900);
   });
 
+  it("does not count a legacy layout's default widths as custom", async () => {
+    // A snapshot saved before widths had their own pref lists every column's
+    // width, defaults included (Type 140, ID 130, the owner attribute 150).
+    seedPrefs({
+      columnState: [
+        { colId: "core_type", width: 140 },
+        { colId: "core_name", width: 600, flex: 1 },
+        { colId: "core_reference", width: 130 },
+        { colId: "attr_owner", width: 150 },
+      ],
+    });
+    const { container } = mountPage();
+    await waitFor(() => expect(header(container, "attr_owner")).not.toBeNull());
+    await waitFor(() => expect(prefs().columnWidths).toEqual({}));
+    expect(sidebar.props!.hasCustomColumnWidths).toBe(false);
+    expect(drawnWidth(container, "core_reference")).toBe(REFERENCE_DEFAULT);
+  });
+
+  it("keeps the one real width among a legacy layout's defaults", async () => {
+    seedPrefs({
+      columnState: [
+        { colId: "core_type", width: 140 },
+        { colId: "core_reference", width: 130 },
+        { colId: "attr_owner", width: 260 },
+      ],
+    });
+    const { container } = mountPage();
+    await waitFor(() => expect(header(container, "attr_owner")).not.toBeNull());
+    await waitFor(() => expect(prefs().columnWidths).toEqual({ attr_owner: 260 }));
+    expect(drawnWidth(container, "attr_owner")).toBe(260);
+    expect(sidebar.props!.hasCustomColumnWidths).toBe(true);
+    // And a view saved now stores that width alone.
+    const layout = sidebar.props!.columnState!;
+    expect(layout.filter((c) => "width" in c)).toEqual([{ colId: "attr_owner", width: 260 }]);
+  });
+
   it("applying a view overrides only the widths its author set", async () => {
     seedPrefs({ columnWidths: { core_reference: 250, attr_owner: 300 } });
     const { container } = mountPage();

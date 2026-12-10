@@ -1646,7 +1646,9 @@ export default function InventoryPage() {
   );
   // colId → px. Seeded from its own pref, falling back to the explicit widths
   // of a layout saved before width had one, so an existing user's widths
-  // carry over.
+  // carry over. That layout also lists every column's default width; the
+  // hook prunes an entry equal to its column's own colDef width once the
+  // column is on screen, so only real choices stay.
   const [columnWidths, setColumnWidths] = useState<ColumnWidths>(
     () =>
       sanitizeWidths(savedPrefsRef.current?.columnWidths) ??

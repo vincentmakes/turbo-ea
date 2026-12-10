@@ -126,6 +126,28 @@ describe("column widths against the real AG Grid", () => {
     expect(widthOf(h.api, "owner")).toBe(autoWidth);
   });
 
+  it("a width dragged back to the column's own default is pruned and still holds", async () => {
+    const h = await mount(true);
+    act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 333 }], true, "uiColumnResized"));
+    await waitFor(() => expect(h.widths()).toEqual({ owner: 333 }));
+    act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 120 }], true, "uiColumnResized"));
+    // 120 is the colDef's own width: not a choice, so not stored…
+    await waitFor(() => expect(h.widths()).toEqual({}));
+    // …and the grid, handed the plain colDef again, keeps it.
+    expect(widthOf(h.api, "owner")).toBe(120);
+    act(() => h.rebuild());
+    expect(widthOf(h.api, "owner")).toBe(120);
+  });
+
+  it("a legacy all-default map is pruned on mount without touching the grid", async () => {
+    // What a layout snapshot saved before widths had their own pref carries.
+    const h = await mount(true);
+    act(() => h.setWidths({ owner: 120, note: 280 }));
+    await waitFor(() => expect(h.widths()).toEqual({ note: 280 }));
+    expect(widthOf(h.api, "owner")).toBe(120);
+    expect(widthOf(h.api, "note")).toBe(280);
+  });
+
   it("an unfinished drag and an API resize record nothing", async () => {
     const h = await mount(true);
     act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 250 }], false, "uiColumnResized"));

@@ -4,8 +4,9 @@
  * `useColumnWidths.integration.test.tsx`.
  */
 import { describe, it, expect, vi } from "vitest";
-import { renderHook, act } from "@testing-library/react";
-import type { Column, ColumnResizedEvent, GridApi } from "ag-grid-community";
+import { render, renderHook, act, screen } from "@testing-library/react";
+import { useRef, useState } from "react";
+import type { ColDef, Column, ColumnResizedEvent, GridApi } from "ag-grid-community";
 import { isUserResize, useColumnWidths } from "./useColumnWidths";
 import type { ColumnWidths } from "./columnWidths";
 
@@ -182,5 +183,173 @@ describe("useColumnWidths", () => {
     const { hook } = setup({}, api);
     act(() => hook.result.current.resetWidths());
     expect(applyColumnState).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A page in miniature: column defs run through `applyWidths` during render,
+ * as Inventory's `columnDefs` memo does, with the widths held in state.
+ */
+const page: {
+  setCols: (cols: ColDef[]) => void;
+  setWidths: (widths: ColumnWidths) => void;
+  resize: (colId: string, width: number) => void;
+} = { setCols: () => {}, setWidths: () => {}, resize: () => {} };
+
+function PageHarness({
+  initialCols,
+  initialWidths,
+  onPublish,
+  adopt = true,
+}: {
+  initialCols: ColDef[];
+  initialWidths: ColumnWidths;
+  onPublish: (widths: ColumnWidths) => void;
+  /** false: a caller that ignores what the hook publishes. */
+  adopt?: boolean;
+}) {
+  const gridRef = useRef(null);
+  const [cols, setCols] = useState(initialCols);
+  const [widths, setWidths] = useState(initialWidths);
+  page.setCols = setCols;
+  page.setWidths = setWidths;
+  const control = useColumnWidths(gridRef, {
+    widths,
+    onWidthsChange: (next) => {
+      onPublish(next);
+      if (adopt) setWidths(next);
+    },
+  });
+  page.resize = (colId, width) =>
+    control.onColumnResized(resized([column(colId, width)], "uiColumnResized"));
+  // Twice per render, like Inventory (its columns, then the matched-cards ones).
+  const shown = [...control.applyWidths(cols.slice(0, 1)), ...control.applyWidths(cols.slice(1))];
+  return (
+    <>
+      <div data-testid="widths">{JSON.stringify(widths)}</div>
+      <div data-testid="custom">{String(control.hasCustomWidths)}</div>
+      <div data-testid="shown">{shown.map((c) => `${c.colId}:${c.width}`).join(",")}</div>
+    </>
+  );
+}
+
+const OWNER: ColDef = { colId: "owner", width: 120 };
+const COST: ColDef = { colId: "cost", width: 90 };
+const NAME: ColDef = { colId: "name", width: 200, flex: 1 };
+const text = (id: string) => screen.getByTestId(id).textContent;
+
+describe("useColumnWidths — a stored width that is only the column's own default", () => {
+  it("is pruned once, keeping custom widths and columns not on screen", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER, COST, NAME]}
+        initialWidths={{ owner: 120, cost: 150, name: 200, later: 300 }}
+        onPublish={onPublish}
+      />,
+    );
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    expect(onPublish).toHaveBeenCalledWith({ cost: 150, name: 200, later: 300 });
+    expect(JSON.parse(text("widths")!)).toEqual({ cost: 150, name: 200, later: 300 });
+    // A flex column with a stored width is always custom: it stops flexing.
+    expect(text("shown")).toBe("owner:120,cost:150,name:200");
+    expect(text("custom")).toBe("true");
+  });
+
+  it("leaves no custom width when every stored one was a default", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER, COST]}
+        initialWidths={{ owner: 120, cost: 90 }}
+        onPublish={onPublish}
+      />,
+    );
+    expect(onPublish).toHaveBeenCalledWith({});
+    expect(text("custom")).toBe("false");
+  });
+
+  it("prunes an entry from the second applyWidths call of a render too", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness initialCols={[OWNER, COST]} initialWidths={{ cost: 90 }} onPublish={onPublish} />,
+    );
+    expect(onPublish).toHaveBeenCalledWith({});
+  });
+
+  it("keeps an off-screen entry until its column appears, then prunes it", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness initialCols={[OWNER]} initialWidths={{ cost: 90 }} onPublish={onPublish} />,
+    );
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(text("custom")).toBe("true");
+    act(() => page.setCols([OWNER, COST]));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    expect(onPublish).toHaveBeenCalledWith({});
+    expect(text("custom")).toBe("false");
+  });
+
+  it("does not loop, nor re-send, to a caller that ignores the prune", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER, COST]}
+        initialWidths={{ owner: 120, cost: 150 }}
+        onPublish={onPublish}
+        adopt={false}
+      />,
+    );
+    act(() => page.setCols([OWNER, COST]));
+    act(() => page.setCols([COST, OWNER]));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    expect(onPublish).toHaveBeenCalledWith({ cost: 150 });
+  });
+
+  it("prunes again after a resize lands back on the default", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness initialCols={[OWNER]} initialWidths={{ owner: 120 }} onPublish={onPublish} />,
+    );
+    expect(onPublish).toHaveBeenLastCalledWith({});
+    act(() => page.resize("owner", 300));
+    expect(JSON.parse(text("widths")!)).toEqual({ owner: 300 });
+    expect(text("shown")).toBe("owner:300");
+    // Dragged back to exactly its default: the same `{}` outcome as before
+    // must still go out.
+    act(() => page.resize("owner", 120));
+    expect(onPublish).toHaveBeenLastCalledWith({});
+    expect(JSON.parse(text("widths")!)).toEqual({});
+    expect(text("custom")).toBe("false");
+  });
+
+  it("a resize before the caller re-renders builds on the pruned map", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER, COST]}
+        initialWidths={{ owner: 120, cost: 150 }}
+        onPublish={onPublish}
+        adopt={false}
+      />,
+    );
+    expect(onPublish).toHaveBeenLastCalledWith({ cost: 150 });
+    act(() => page.resize("cost", 160));
+    // The default the prune dropped does not come back with the resize.
+    expect(onPublish).toHaveBeenLastCalledWith({ cost: 160 });
+  });
+
+  it("publishes nothing while every stored width is custom", () => {
+    const onPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER, NAME]}
+        initialWidths={{ owner: 121, name: 200 }}
+        onPublish={onPublish}
+      />,
+    );
+    act(() => page.setCols([NAME, OWNER]));
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(text("custom")).toBe("true");
   });
 });

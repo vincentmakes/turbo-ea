@@ -50,18 +50,47 @@ export function sanitizeWidths(raw: unknown): ColumnWidths | undefined {
 }
 
 /**
+ * Is `stored` just this column's own default — a non-flexing column whose
+ * colDef `width` is that same number? Such an entry is not a width the user
+ * chose: a layout snapshot saved before widths had their own pref lists every
+ * column's width, defaults included. A flex column with a stored width is
+ * always custom (the user stopped it flexing).
+ */
+export function isOwnDefaultWidth(col: ColDef, stored: number): boolean {
+  if (typeof col.flex === "number" && col.flex > 0) return false;
+  return col.width === stored;
+}
+
+/**
+ * The colIds among `cols` whose stored width is only their own default
+ * (`isOwnDefaultWidth`) — the entries a page should prune from its map.
+ * Columns not in `cols` are never named: their entries wait until the column
+ * appears.
+ */
+export function defaultWidthIds(cols: readonly ColDef[], widths: Readonly<ColumnWidths>): string[] {
+  const ids: string[] = [];
+  for (const col of cols) {
+    const colId = colIdOf(col);
+    if (colId && hasWidth(widths, colId) && isOwnDefaultWidth(col, widths[colId])) ids.push(colId);
+  }
+  return ids;
+}
+
+/**
  * Stamp stored widths onto column defs. A column with a stored width gets
  * `width` (never below its colDef's `minWidth`) and `flex: null` — `null`, not
  * `undefined` and not `0`: AG Grid leaves an `undefined` stateful attribute
  * alone, so a column that flexed on its first render would keep flexing and
  * ignore the width (`useColumnWidths.integration.test.tsx`). Every other
- * column comes back as the same object.
+ * column — including one whose stored width is only its own default
+ * (`isOwnDefaultWidth`) — comes back as the same object.
  */
 export function applyWidths<T extends ColDef>(cols: T[], widths: Readonly<ColumnWidths>): T[] {
   return cols.map((col) => {
     const colId = colIdOf(col);
     if (!colId || !hasWidth(widths, colId)) return col;
     const stored = widths[colId];
+    if (isOwnDefaultWidth(col, stored)) return col;
     const width = col.minWidth != null ? Math.max(stored, col.minWidth) : stored;
     return { ...col, width, flex: null } as T;
   });

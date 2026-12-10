@@ -25,11 +25,11 @@
  * restore and `applyWidths` rebuilds fire, so recording never loops. AG Grid's
  * own columns (the selection checkbox column) are never stored.
  */
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { RefObject } from "react";
 import type { ColDef, ColumnResizedEvent, ColumnState } from "ag-grid-community";
 import { colIdOf, isInternalColId } from "./columnOrder";
-import { applyWidths as stampWidths, isStorableWidth } from "./columnWidths";
+import { applyWidths as stampWidths, defaultWidthIds, isStorableWidth } from "./columnWidths";
 import type { ColumnWidths } from "./columnWidths";
 import { apiOf } from "./useColumnFreeze";
 import type { GridApiSource } from "./useColumnFreeze";
@@ -62,7 +62,11 @@ export interface ColumnWidthsControl {
   onColumnResized: (event: ColumnResizedEvent) => void;
   /** Drop every stored width and put the grid's columns back to their colDefs. */
   resetWidths: () => void;
-  /** Whether any width is stored — the Columns tab shows Reset widths on it. */
+  /**
+   * Whether any width the user chose is stored — the Columns tab shows Reset
+   * widths on it. An entry that is only a column's own default does not count
+   * once `applyWidths` has seen that column (it is pruned).
+   */
   hasCustomWidths: boolean;
 }
 
@@ -88,8 +92,22 @@ export function useColumnWidths<TData = unknown>(
   // is still the stamped one.
   const ownSizingRef = useRef(new Map<string, Pick<ColDef, "width" | "flex">>());
 
+  // Entries `applyWidths` found to be only their column's own default during
+  // this render; the layout effect below prunes them. A page may call
+  // `applyWidths` more than once per render (Inventory: its columns, then
+  // the matched-cards ones), so this accumulates until the effect drains it.
+  const defaultIdsRef = useRef(new Set<string>());
+  // The pruned map we last handed to `onWidthsChange` and the caller has not
+  // adopted yet, so the same prune is never re-sent while it round-trips (or
+  // forever, to a caller that ignores it). Cleared once adopted, so a later
+  // prune that happens to land on the same map — the user dragging a column
+  // back to exactly its default — still goes out.
+  const publishedRef = useRef<string | null>(null);
+  if (publishedRef.current === widthsKey) publishedRef.current = null;
+
   const applyWidths = useCallback(
     <T extends ColDef>(cols: T[]): T[] => {
+      for (const id of defaultWidthIds(cols, widths)) defaultIdsRef.current.add(id);
       for (const col of cols) {
         const colId = colIdOf(col);
         if (colId && Object.prototype.hasOwnProperty.call(widths, colId)) {
@@ -100,6 +118,29 @@ export function useColumnWidths<TData = unknown>(
     },
     [widths],
   );
+
+  // Publish the prune. A stored width equal to the column's own colDef width
+  // is not a choice (a legacy layout snapshot lists every column's width), so
+  // it is dropped from the map — otherwise every existing user would see
+  // Reset widths at once and every re-saved view would store defaults. From a
+  // layout effect, never during render (the same rule `useColumnOrder` keeps
+  // for its fold): it converges in one extra render, and `publishedRef`
+  // guards the window before the state round-trips.
+  useLayoutEffect(() => {
+    const ids = defaultIdsRef.current;
+    if (ids.size === 0) return;
+    defaultIdsRef.current = new Set();
+    // `ids` was read off this render's map, so at least one entry goes.
+    const pruned: ColumnWidths = {};
+    for (const [colId, width] of Object.entries(widthsRef.current)) {
+      if (!ids.has(colId)) pruned[colId] = width;
+    }
+    const key = JSON.stringify(pruned);
+    if (publishedRef.current === key) return;
+    publishedRef.current = key;
+    widthsRef.current = pruned;
+    onWidthsChangeRef.current?.(pruned);
+  });
 
   const onColumnResized = useCallback((event: ColumnResizedEvent) => {
     const onWidthsChange = onWidthsChangeRef.current;
@@ -123,6 +164,7 @@ export function useColumnWidths<TData = unknown>(
   const resetWidths = useCallback(() => {
     const stored = widthsRef.current;
     widthsRef.current = {};
+    publishedRef.current = null;
     onWidthsChangeRef.current?.({});
     // A colDef with no `width` of its own carries `undefined` once the stored
     // one is gone, and AG Grid leaves an `undefined` stateful attribute alone —

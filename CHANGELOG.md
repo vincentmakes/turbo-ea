@@ -5,6 +5,18 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.242.0] - 2026-12-10
+
+### Added
+- Inventory cells for Name, Alias, Path, Parent, Description and text or link fields show their full text on hover when the column cuts it off ([#1514](https://github.com/vincentmakes/turbo-ea/discussions/1514)).
+- A workspace import lists the extensions the imported workspace uses that are not installed here, with a link to **Admin → Extensions**: what an extension added to cards travels with the transfer, the extension itself does not.
+
+### Changed
+- The Store tile of an installed extension that has a newer version shows the installed version next to "update available".
+
+### Fixed
+- A column width set in the Inventory no longer snaps back when you switch card type, show or hide a column, turn on grid edit, reorder or freeze a column, or open a saved view: widths, including a double-click auto-size, are remembered per column, and the Columns tab offers **Reset widths** ([#1514](https://github.com/vincentmakes/turbo-ea/discussions/1514)).
+
 ## [2.241.2] - 2026-12-10
 
 ### Changed
