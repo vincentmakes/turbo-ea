@@ -27,8 +27,8 @@ import { Link as RouterLink } from "react-router";
 import { primeBootstrap, resetBootstrap } from "@/api/bootstrap";
 import { api } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { hasPermission } from "@/components/RequirePermission";
 import { useOptionalAuthUser } from "@/hooks/AuthContext";
+import { canAccessPath } from "@/lib/routePermissions";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
 import { invalidateCache as invalidateMetamodel } from "@/hooks/useMetamodel";
 
@@ -473,12 +473,13 @@ function ReportTable({ report, t }: { report: TransferReport; t: Translate }) {
  * installed. Their fields, values and calculations arrive with the bundle, so
  * cards look as if the extension were here — but its pages and automatic
  * behaviour only come back once it is installed again (#1515). The way there
- * is offered only to someone who may manage extensions.
+ * is offered only to someone who may open the Extensions page, whose
+ * permission is the route's own (`ROUTE_PERMISSIONS`).
  */
 function MissingExtensionsAlert({ keys, t }: { keys: string[]; t: Translate }) {
   const user = useOptionalAuthUser();
   if (keys.length === 0) return null;
-  const canManage = hasPermission(user?.permissions, "admin.manage_extensions");
+  const canManage = canAccessPath(user?.permissions, "/admin/extensions");
   return (
     <Alert
       severity="warning"
@@ -493,8 +494,8 @@ function MissingExtensionsAlert({ keys, t }: { keys: string[]; t: Translate }) {
     >
       {t(
         "workspaceTransfer.report.missingExtensions",
-        "This workspace uses {{count}} extensions that are not installed on this instance: {{keys}}. Their fields and values are imported, but their pages and automatic behaviour are unavailable until you install them under Admin → Extensions.",
-        { keys: keys.join(", "), count: keys.length },
+        "Extensions used by this workspace but not installed on this instance: {{keys}}. Their fields and values are imported, but their pages and automatic behaviour are unavailable until they are installed under Admin → Extensions.",
+        { keys: keys.join(", ") },
       )}
     </Alert>
   );

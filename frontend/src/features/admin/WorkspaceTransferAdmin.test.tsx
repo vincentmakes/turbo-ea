@@ -417,7 +417,7 @@ describe("WorkspaceTransferAdmin", () => {
       expect(alert).toBeDefined();
       if (!alert) return;
       expect(alert).toHaveTextContent(
-        "This workspace uses 2 extensions that are not installed on this instance: dora, esg-pack. Their fields and values are imported, but their pages and automatic behaviour are unavailable until you install them under Admin → Extensions.",
+        "Extensions used by this workspace but not installed on this instance: dora, esg-pack. Their fields and values are imported, but their pages and automatic behaviour are unavailable until they are installed under Admin → Extensions.",
       );
       const link = within(alert).getByRole("link", { name: "Open Extensions" });
       expect(link).toHaveAttribute("href", "/admin/extensions");
@@ -425,13 +425,13 @@ describe("WorkspaceTransferAdmin", () => {
       expect(await screen.findByText("Extensions page")).toBeInTheDocument();
     });
 
-    it("uses the singular for one missing extension, in the applied result too", async () => {
+    it("names a single missing extension in the applied result too", async () => {
       mockUser = { permissions: { "*": true } };
       await importWith("applied", reportWith(["esg-pack"], false));
 
       expect(
         screen.getByText(
-          "This workspace uses an extension that is not installed on this instance: esg-pack. Its fields and values are imported, but its pages and automatic behaviour are unavailable until you install it under Admin → Extensions.",
+          "Extensions used by this workspace but not installed on this instance: esg-pack. Their fields and values are imported, but their pages and automatic behaviour are unavailable until they are installed under Admin → Extensions.",
         ),
       ).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Open Extensions" })).toHaveAttribute(

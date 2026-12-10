@@ -1659,6 +1659,82 @@ class TestInstalledStateAcrossTabs:
         assert item["installed_version"] == "2.0.0"
         assert item["update_available"] is False
 
+    async def test_a_manual_upload_counts_as_installed_only_once_applied(
+        self, client, db, vendor, monkeypatch
+    ):
+        """The reporter of #1515 installed by hand (``.teax`` upload), not from
+        the Store. Upload → verify/preview → apply, through the real endpoints,
+        for a FREE extension (no licence) that ships content and contributes a
+        field section to an existing card type: until the apply, nothing of it
+        is installed anywhere — no row, no listing, no catalogue
+        ``installed_version``, no pack card type, no contributed section; after
+        it, both tabs agree. (The licensed, already-applied cases above use the
+        same upload endpoint through ``upload_and_preview``.)"""
+        from tests.conftest import create_card_type
+
+        await create_card_type(db, key="Application", label="Application")
+        admin = await make_admin(db)
+        install = await upload_and_preview(
+            client,
+            db,
+            admin,
+            vendor,
+            free=True,
+            capabilities=["content", "metamodel"],
+            metamodel={
+                "field_sections": [
+                    {
+                        "card_type": "Application",
+                        "section": "Sovereignty",
+                        "fields": [{"key": "sov_level", "label": "Level", "type": "text"}],
+                    }
+                ]
+            },
+        )
+        assert install.status == "previewed"
+        mock_store(monkeypatch, catalog=catalog_payload(version="2.0.0", free=True))
+
+        async def application_sections() -> list:
+            ct = (
+                await db.execute(select(CardType).where(CardType.key == "Application"))
+            ).scalar_one()
+            await db.refresh(ct)
+            return [(s.get("section"), s.get("ext")) for s in ct.fields_schema or []]
+
+        async def pack_type_exists() -> bool:
+            row = (
+                await db.execute(select(CardType).where(CardType.key == "EsgMetric"))
+            ).scalar_one_or_none()
+            return row is not None
+
+        # Verified and previewed, never applied: installed nowhere, no effect.
+        listed, item = await self._both_tabs(client, admin)
+        assert listed == []
+        assert item["installed_version"] is None
+        assert item["update_available"] is False
+        assert (await db.execute(select(Extension))).scalars().all() == []
+        assert extension_registry.get("sample-ext") is None
+        assert await application_sections() == []
+        assert await pack_type_exists() is False
+
+        res = await client.post(
+            f"/api/v1/admin/extensions/install/{install.id}/apply",
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 202, res.text
+        await ext_api.run_apply(db, install, admin)
+        assert install.status == "installed"
+
+        listed, item = await self._both_tabs(client, admin)
+        assert [(e["key"], e["version"], e["status"]) for e in listed] == [
+            ("sample-ext", "1.0.0", "installed")
+        ]
+        assert listed[0]["entitlement"]["state"] == "free"
+        assert item["installed_version"] == "1.0.0"
+        assert item["update_available"] is True
+        assert await application_sections() == [("Sovereignty", "sample-ext")]
+        assert await pack_type_exists() is True
+
 
 class TestUploadDirNotWritable:
     async def test_unwritable_upload_dir_returns_actionable_500(
