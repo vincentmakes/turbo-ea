@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { render, renderHook, act, screen } from "@testing-library/react";
-import { useRef, useState } from "react";
+import { Suspense, startTransition, useRef, useState } from "react";
 import type { ColDef, Column, ColumnResizedEvent, GridApi } from "ag-grid-community";
 import { isUserResize, useColumnWidths } from "./useColumnWidths";
 import type { ColumnWidths } from "./columnWidths";
@@ -217,7 +217,23 @@ const page: {
   setWidths: (widths: ColumnWidths) => void;
   setOffers: (offers: ColumnWidths) => void;
   resize: (colId: string, width: number) => void;
-} = { setCols: () => {}, setWidths: () => {}, setOffers: () => {}, resize: () => {} };
+  reset: () => void;
+  setSuspend: (suspend: boolean) => void;
+} = {
+  setCols: () => {},
+  setWidths: () => {},
+  setOffers: () => {},
+  resize: () => {},
+  reset: () => {},
+  setSuspend: () => {},
+};
+
+/** Never resolves: a render that reaches a suspending child is never committed. */
+const NEVER = new Promise<never>(() => {});
+function Suspender({ suspend }: { suspend: boolean }) {
+  if (suspend) throw NEVER;
+  return null;
+}
 
 function PageHarness({
   initialCols,
@@ -245,6 +261,8 @@ function PageHarness({
   const [cols, setCols] = useState(initialCols);
   const [widths, setWidths] = useState(initialWidths);
   const [offers, setOffers] = useState(initialOffers);
+  const [suspend, setSuspend] = useState(false);
+  page.setSuspend = setSuspend;
   page.setCols = setCols;
   page.setWidths = setWidths;
   page.setOffers = setOffers;
@@ -262,6 +280,7 @@ function PageHarness({
   });
   page.resize = (colId, width) =>
     control.onColumnResized(resized([column(colId, width)], "uiColumnResized"));
+  page.reset = control.resetWidths;
   // Twice per render, like Inventory (its columns, then the matched-cards ones).
   const shown = [...control.applyWidths(cols.slice(0, 1)), ...control.applyWidths(cols.slice(1))];
   return (
@@ -270,6 +289,7 @@ function PageHarness({
       <div data-testid="offers">{JSON.stringify(offers)}</div>
       <div data-testid="custom">{String(control.hasCustomWidths)}</div>
       <div data-testid="shown">{shown.map((c) => `${c.colId}:${c.width}`).join(",")}</div>
+      <Suspender suspend={suspend} />
     </>
   );
 }
@@ -585,5 +605,60 @@ describe("useColumnWidths — offered widths (a saved view's)", () => {
     expect(onPublish).toHaveBeenCalledTimes(1);
     expect(onOffersPublish).toHaveBeenCalledTimes(1);
     expect(json("widths")).toEqual({ owner: 180 });
+  });
+
+  it("ignores a decision from a render React threw away once the offer is withdrawn", () => {
+    // The render that decides owner:180 belongs to a transition that suspends,
+    // so it is never committed; an urgent update then withdraws the offer and
+    // commits. Its layout effect must not apply the thrown-away decision.
+    const onPublish = vi.fn();
+    const onOffersPublish = vi.fn();
+    render(
+      <Suspense fallback={<div data-testid="fallback" />}>
+        <PageHarness
+          initialCols={[OWNER]}
+          initialWidths={{ owner: 250 }}
+          onPublish={onPublish}
+          onOffersPublish={onOffersPublish}
+        />
+      </Suspense>,
+    );
+    act(() =>
+      startTransition(() => {
+        page.setOffers({ owner: 180 });
+        page.setSuspend(true);
+      }),
+    );
+    // The transition is held: the committed page still shows the old state.
+    expect(json("offers")).toEqual({});
+    act(() => page.setOffers({}));
+    expect(json("offers")).toEqual({});
+    expect(json("widths")).toEqual({ owner: 250 });
+    expect(text("shown")).toBe("owner:250");
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(onOffersPublish).not.toHaveBeenCalled();
+  });
+
+  it("reset is final: a pending offer does not bring a width back", () => {
+    const onPublish = vi.fn();
+    const onOffersPublish = vi.fn();
+    render(
+      <PageHarness
+        initialCols={[OWNER]}
+        initialWidths={{ owner: 250 }}
+        initialOffers={{ cost: 300 }}
+        onPublish={onPublish}
+        onOffersPublish={onOffersPublish}
+      />,
+    );
+    act(() => page.reset());
+    expect(onPublish).toHaveBeenCalledWith({});
+    expect(onOffersPublish).toHaveBeenCalledWith({});
+    expect(json("widths")).toEqual({});
+    expect(json("offers")).toEqual({});
+    act(() => page.setCols([OWNER, COST]));
+    expect(json("widths")).toEqual({});
+    expect(text("custom")).toBe("false");
+    expect(text("shown")).toBe("owner:120,cost:90");
   });
 });

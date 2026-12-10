@@ -213,12 +213,21 @@ export function useColumnWidths<TData = unknown>(
   // guards the window before the state round-trips.
   useLayoutEffect(() => {
     const defaults = defaultIdsRef.current;
-    const decided = decidedOffersRef.current;
-    const adopted = adoptedOffersRef.current;
-    if (defaults.size === 0 && decided.size === 0) return;
+    const seen = decidedOffersRef.current;
+    const seenAdopted = adoptedOffersRef.current;
+    if (defaults.size === 0 && seen.size === 0) return;
     defaultIdsRef.current = new Set();
     decidedOffersRef.current = new Set();
     adoptedOffersRef.current = new Map();
+
+    // The decisions were made during a render, which React may have thrown
+    // away (a transition that suspended) before an urgent update changed or
+    // withdrew the offers. Only a decision on an offer still in force counts.
+    const inForce = offersRef.current;
+    const decided = new Set([...seen].filter((colId) => hasOwn(inForce, colId)));
+    const adopted = new Map(
+      [...seenAdopted].filter(([colId, width]) => inForce[colId] === width),
+    );
 
     const current = widthsRef.current;
     const next: ColumnWidths = {};
@@ -268,6 +277,13 @@ export function useColumnWidths<TData = unknown>(
     widthsRef.current = {};
     publishedRef.current = null;
     onWidthsChangeRef.current?.({});
+    // Reset is final: a view's offer still waiting for its column must not
+    // bring a width back once that column appears.
+    if (Object.keys(offersRef.current).length > 0) {
+      offersRef.current = {};
+      publishedOffersRef.current = null;
+      onOffersChangeRef.current?.({});
+    }
     // A colDef with no `width` of its own carries `undefined` once the stored
     // one is gone, and AG Grid leaves an `undefined` stateful attribute alone —
     // so the rebuild alone would not shrink that column back. Put each stored

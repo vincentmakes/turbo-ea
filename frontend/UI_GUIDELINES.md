@@ -367,7 +367,7 @@ pruned. Strip `width` and `flex` from a restored snapshot. A saved view stores
 only explicit widths (`layoutWithExplicitWidths`); applied, its widths are
 handed to the hook as `offers` (`widthsFromLayout`), and `applyWidths` adopts
 an offer only where it differs from the column's own default, deciding once
-the column is on screen — a view saved before widths had their own pref lists
+the column is on screen — a view saved with an earlier version lists
 every width, defaults included, and must not undo the user's. Text a narrow column
 cuts short shows in full on hover through `TruncatedText` (a native `title`,
 set only when the content is actually cut).

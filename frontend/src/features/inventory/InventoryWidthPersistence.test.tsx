@@ -110,9 +110,9 @@ beforeEach(() => {
   });
 });
 
-function mountPage() {
+function mountPage(path = "/inventory") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <InventoryPage />
     </MemoryRouter>,
   );
@@ -274,6 +274,46 @@ describe("Inventory — a widened column keeps its width", () => {
     expect(drawnWidth(container, "attr_owner")).toBe(300);
     await waitFor(() =>
       expect(prefs().columnWidths).toEqual({ core_reference: 250, attr_owner: 300, core_type: 200 }),
+    );
+  });
+
+  it("a view opened from a ?view= link applies only the widths that differ from the default", async () => {
+    // The link path is the other caller of `applyColumnLayout`: ID at its
+    // default 130 must not undo the user's 250; the owner column's 180 is
+    // the author's choice and does apply over the user's 300.
+    seedPrefs({ columnWidths: { core_reference: 250, attr_owner: 300 } });
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/cards")) return Promise.resolve(CARDS);
+      if (path.startsWith("/bookmarks")) {
+        return Promise.resolve([
+          {
+            id: "bm-widths",
+            name: "Widths",
+            is_default: false,
+            visibility: "private",
+            odata_enabled: false,
+            owner_id: "u1",
+            is_owner: true,
+            can_edit: true,
+            filters: { types: ["Application"] },
+            columns: ["core_type", "core_name", "core_reference", "attr_owner"],
+            column_state: [
+              { colId: "core_type", width: 140 },
+              { colId: "core_name", width: 640, flex: 1 },
+              { colId: "core_reference", width: 130 },
+              { colId: "attr_owner", width: 180 },
+            ],
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+    const { container } = mountPage("/inventory?view=bm-widths");
+    await waitFor(() => expect(header(container, "attr_owner")).not.toBeNull());
+    await waitFor(() => expect(drawnWidth(container, "attr_owner")).toBe(180));
+    expect(drawnWidth(container, "core_reference")).toBe(250);
+    await waitFor(() =>
+      expect(prefs().columnWidths).toEqual({ core_reference: 250, attr_owner: 180 }),
     );
   });
 
