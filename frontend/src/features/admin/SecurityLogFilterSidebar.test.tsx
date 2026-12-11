@@ -678,6 +678,51 @@ describe("columns tab detail", () => {
   });
 });
 
+describe("Reset widths", () => {
+  const RESET_WIDTHS = { name: "Reset widths" };
+  async function openColumns(over: Partial<Props> = {}) {
+    const s = setup(over);
+    await s.user.click(screen.getByRole("tab", { name: t("securityLog.filters.tabColumns") }));
+    return s;
+  }
+
+  it("is absent while no width is customised", async () => {
+    await openColumns({ hasCustomColumnWidths: false, onResetColumnWidths: vi.fn() });
+    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("defaults to absent when the page passes no flag", async () => {
+    await openColumns({ onResetColumnWidths: vi.fn() });
+    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+  });
+
+  it("is absent without a handler, even with a custom width", async () => {
+    await openColumns({ hasCustomColumnWidths: true });
+    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+  });
+
+  it("sits before Reset in the caption row and calls the handler", async () => {
+    const onResetColumnWidths = vi.fn();
+    const { user, onResetColumns } = await openColumns({
+      visibleColumns: new Set(["created_at", "action"]),
+      hasCustomColumnWidths: true,
+      onResetColumnWidths,
+    });
+    const resetWidths = screen.getByRole("button", RESET_WIDTHS);
+    expect(resetWidths).toHaveAttribute("data-testid", "reset-column-widths");
+    const reset = screen.getByText(t("securityLog.filters.reset")).closest("button")!;
+    expect(resetWidths.parentElement).toBe(reset.parentElement);
+    expect(
+      resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await user.click(resetWidths);
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    // Reset widths is not the columns Reset.
+    expect(onResetColumns).not.toHaveBeenCalled();
+  });
+});
+
 describe("per-section clear", () => {
   it("clears one section's filters and leaves every other section alone", async () => {
     const { user, onFiltersChange } = setup(

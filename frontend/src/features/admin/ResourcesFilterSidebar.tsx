@@ -36,6 +36,7 @@ import CardPicker, { type CardOption } from "@/components/CardPicker";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
+import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -161,6 +162,10 @@ interface Props {
   cardTypeOptions: FilterOption[];
   categoryOptions: FilterOption[];
   creatorOptions: FilterOption[];
+  /** Whether any column width is customised (`useColumnWidths().hasCustomWidths`). */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width (`useColumnWidths().resetWidths`). */
+  onResetColumnWidths?: () => void;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -241,6 +246,8 @@ export default function ResourcesFilterSidebar({
   cardTypeOptions,
   categoryOptions,
   creatorOptions,
+  hasCustomColumnWidths = false,
+  onResetColumnWidths,
 }: Props) {
   const { t } = useTranslation("admin");
   const [tab, setTab] = useState<0 | 1>(0);
@@ -723,16 +730,21 @@ export default function ResourcesFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("resources.filters.selectedCount", { count: visibleColumns.size })}
                 </Typography>
-                {columnsChanged && onResetColumns && (
-                  <Button
-                    size="small"
-                    onClick={onResetColumns}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                    sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
-                  >
-                    {t("resources.filters.reset")}
-                  </Button>
-                )}
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                  {onResetColumnWidths && (
+                    <ResetWidthsButton show={hasCustomColumnWidths} onReset={onResetColumnWidths} />
+                  )}
+                  {columnsChanged && onResetColumns && (
+                    <Button
+                      size="small"
+                      onClick={onResetColumns}
+                      startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
+                      sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
+                    >
+                      {t("resources.filters.reset")}
+                    </Button>
+                  )}
+                </Box>
               </Box>
               <FilterSectionHeader
                 label={t("resources.filters.columnsHint")}

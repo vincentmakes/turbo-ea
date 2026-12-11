@@ -24,15 +24,6 @@ import { SRC, parse, rel, walkSources } from "@/test/sourceScanners";
  * entry, and the stale-entry test forces it. Must be empty before the push.
  */
 const NO_WIDTHS_OK: Record<string, string> = {
-  "src/features/admin/AuditLogChangesTab.tsx": "wired in this PR, phase 2",
-  "src/features/admin/CustomEolProductsGrid.tsx": "wired in this PR, phase 2",
-  "src/features/admin/ResourcesAdmin.tsx": "wired in this PR, phase 2",
-  "src/features/admin/SecurityLogAdmin.tsx": "wired in this PR, phase 2",
-  "src/features/admin/UsersAdmin.tsx": "wired in this PR, phase 2",
-  "src/features/ea-delivery/AdrGrid.tsx": "wired in this PR, phase 2",
-  "src/features/grc/compliance/ComplianceGrid.tsx": "wired in this PR, phase 2",
-  "src/features/grc/risk/RiskRegisterPage.tsx": "wired in this PR, phase 2",
-  "src/features/ppm/PpmRiskGrid.tsx": "wired in this PR, phase 2",
 };
 
 /** Anti-rot floor: ten grids today; a parse bug that finds none must not pass vacuously. */
