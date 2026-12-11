@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.242.1] - 2026-12-11
+
+### Fixed
+- Clicking a diagram change in **Recent activity** opens the diagram instead of a "Card not found" page; diagram changes have their own icon and wording, and are listed only for people who can view diagrams.
+
 ## [2.242.0] - 2026-12-10
 
 ### Added

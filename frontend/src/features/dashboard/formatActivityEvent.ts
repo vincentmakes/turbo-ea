@@ -113,7 +113,7 @@ function categorize(eventType: string): ActivityCategory {
   if (eventType.startsWith("document.") || eventType.startsWith("file.")) return "document";
   if (eventType.startsWith("comment.")) return "comment";
   if (eventType.startsWith("tag.")) return "tag";
-  if (eventType.startsWith("process_diagram.")) return "diagram";
+  if (eventType.startsWith("process_diagram.") || eventType.startsWith("diagram.")) return "diagram";
   if (eventType.startsWith("process_flow.")) return "process";
   if (eventType.startsWith("adr.")) return "adr";
   if (eventType.startsWith("soaw.")) return "soaw";
@@ -173,19 +173,37 @@ export function documentTarget(
   return { name, link: docId ? `/ea-delivery/${kind}/${docId}/preview` : null };
 }
 
+/**
+ * The free-draw diagram a `diagram.*` row is about: its name and its viewer
+ * page. Such an event names no card (`card_id` is null and `data.id` is the
+ * diagram's id), so it must never be read as a card link (#1517). A deleted
+ * diagram keeps its name and has no page to open. Null for any other row.
+ */
+export function diagramTarget(
+  e: Pick<EventEntry, "event_type" | "card_id" | "data">,
+): { name: string | null; link: string | null } | null {
+  if (!e.event_type.startsWith("diagram.") || e.card_id) return null;
+  const data = (e.data ?? {}) as Record<string, unknown>;
+  const diagramId = asString(data.id);
+  const link = diagramId && e.event_type !== "diagram.deleted" ? `/diagrams/${diagramId}` : null;
+  return { name: asString(data.name), link };
+}
+
 export function formatActivityEvent(
   e: EventEntry,
   t: TFunction<"common">,
 ): FormattedActivity {
   const category = categorize(e.event_type);
   const data = (e.data ?? {}) as Record<string, unknown>;
-  const document = documentTarget(e, t);
-  const cardId = e.card_id ?? asString(data.id);
-  // A card-less decision or SoAW row links to the document, not to a card.
-  const cardLink = document ? document.link : cardId ? `/cards/${cardId}` : null;
+  // A card-less decision, SoAW or diagram row links to that object, not to a card.
+  const target = documentTarget(e, t) ?? diagramTarget(e);
+  // Only a card event's payload `id` is a card id (the legacy rows that carry
+  // no `card_id`); any other family's `id` is its own object's.
+  const cardId = e.card_id ?? (e.event_type.startsWith("card.") ? asString(data.id) : null);
+  const cardLink = target ? target.link : cardId ? `/cards/${cardId}` : null;
   // Prefer the server-resolved name (set on every event with a card_id),
   // then the legacy in-payload name, then null.
-  const cardName = document ? document.name : (asString(e.card_name) ?? asString(data.name));
+  const cardName = target ? target.name : (asString(e.card_name) ?? asString(data.name));
 
   // The i18n config has `returnEmptyString: false`, which causes a missing
   // key to be returned verbatim instead of honouring `defaultValue`. We

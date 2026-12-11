@@ -73,6 +73,12 @@ describe("RecentActivity", () => {
     expect(screen.getByText("2 minutes ago")).toBeInTheDocument();
   });
 
+  it("links a diagram change to the diagram, not to a card (#1517)", () => {
+    renderFeed([ev({ event_type: "diagram.updated", data: { id: "d1", name: "Target state" } })]);
+    expect(sentences()).toEqual(["Ada updated the diagram Target state"]);
+    expect(screen.getByRole("link", { name: "Target state" })).toHaveAttribute("href", "/diagrams/d1");
+  });
+
   it("names the system as the actor and prints an unlinked name from the payload", () => {
     renderFeed([
       ev({

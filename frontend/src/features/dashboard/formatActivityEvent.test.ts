@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { TFunction } from "i18next";
 import {
+  diagramTarget,
   documentTarget,
   formatActivityEvent,
   groupConsecutive,
@@ -403,5 +404,59 @@ describe("formatActivityEvent — decision and SoAW rows", () => {
       name: "a decision",
       link: null,
     });
+  });
+});
+
+describe("formatActivityEvent — free-draw diagram rows (#1517)", () => {
+  const realT = async () => {
+    const i18n = (await import("@/i18n")).default;
+    return i18n.getFixedT("en", "common") as TFunction<"common">;
+  };
+  // What `diagrams.py` publishes: no card, and the payload's id is the diagram's.
+  const diagramEvent = (event_type: string, data: Record<string, unknown>): EventEntry => ({
+    id: "e",
+    user_display_name: "Ada",
+    event_type,
+    card_id: undefined,
+    data,
+    created_at: "2026-04-27T10:00:00Z",
+  });
+
+  it("links an updated diagram to its viewer, never to a card", async () => {
+    const out = formatActivityEvent(diagramEvent("diagram.updated", { id: "d-1", name: "Target state" }), await realT());
+    expect([out.cardLink, out.cardName, out.actionText]).toEqual(["/diagrams/d-1", "Target state", "updated the diagram"]);
+    expect(out.category).toBe("diagram");
+    expect(out.icon).toBe("schema");
+  });
+
+  it("links a created diagram to its viewer", async () => {
+    const out = formatActivityEvent(
+      diagramEvent("diagram.created", { id: "d-2", name: "As-is", card_ids: ["c1"] }),
+      await realT(),
+    );
+    expect([out.cardLink, out.cardName, out.actionText]).toEqual(["/diagrams/d-2", "As-is", "created the diagram"]);
+  });
+
+  it("names a deleted diagram without a link: there is nothing left to open", async () => {
+    const out = formatActivityEvent(diagramEvent("diagram.deleted", { id: "d-3", name: "Gone" }), await realT());
+    expect([out.cardLink, out.cardName, out.actionText]).toEqual([null, "Gone", "deleted the diagram"]);
+  });
+
+  it("diagramTarget: none for another family, a row naming a card, or a payload without an id", () => {
+    expect(diagramTarget(diagramEvent("process_diagram.saved", { id: "x" }))).toBeNull();
+    expect(diagramTarget({ ...diagramEvent("diagram.updated", { id: "x" }), card_id: "c1" })).toBeNull();
+    expect(diagramTarget(diagramEvent("diagram.updated", { name: "N" }))).toEqual({ name: "N", link: null });
+    expect(diagramTarget({ event_type: "diagram.updated", card_id: undefined, data: undefined })).toEqual({
+      name: null,
+      link: null,
+    });
+  });
+
+  it("reads a card-less payload id as a card only on a card event", async () => {
+    const tReal = await realT();
+    const other = formatActivityEvent(diagramEvent("rollback.delete_relation", { id: "rel-1" }), tReal);
+    expect(other.cardLink).toBeNull();
+    const legacy = formatActivityEvent(diagramEvent("card.updated", { id: "card-9", name: "Billing" }), tReal);
+    expect(legacy.cardLink).toBe("/cards/card-9");
   });
 });

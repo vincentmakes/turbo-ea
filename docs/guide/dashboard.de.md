@@ -66,6 +66,8 @@ Die letzten beiden kamen mit Version 2.232.0. Eine bestehende Installation behä
 
 **Letzte Aktivitäten** listet auch, was mit Entscheidungen und Statements of Architecture Work geschieht — eine Entscheidung erstellt oder mit einer Karte verknüpft, Unterschriften angefordert, unterzeichnet, zurückgerufen oder abgelehnt, ein Kommentar gepostet —, und zwar für Leser, die sie öffnen dürfen: Entscheidungsereignisse erfordern `adr.view`, SoAW-Ereignisse `soaw.view`. Prüfungsereignisse werden ab Version 2.200.0 aufbewahrt; frühere wurden nie gespeichert.
 
+Änderungen an frei gezeichneten [Diagrammen](diagrams.md) — erstellt, aktualisiert oder gelöscht — werden ebenfalls aufgeführt; ein Klick darauf öffnet das Diagramm (ein gelöschtes Diagramm wird ohne Link genannt). Sie erscheinen nur für Leser, die Diagramme ansehen dürfen (`diagrams.view`).
+
 Ein Klick auf einen Balken oder ein Segment eines Diagramms öffnet, was dahintersteht: das [Inventar](inventory.md), gefiltert auf diese Karten, bei einem Kartentyp oder einem Genehmigungsstatus, den Lebenszyklusbericht bei einer Lebenszyklusphase, den Datenqualitätsbericht bei einer Vollständigkeitsstufe.
 
 ### Rangliste der Datenqualität
