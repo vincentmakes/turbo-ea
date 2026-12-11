@@ -71,7 +71,7 @@ import {
   type CardFilterValue,
 } from "./cardFilters";
 import { api, isAbortError } from "@/api/client";
-import { readableTextColor } from "@/lib/color";
+import { paletteInk, readableTextColor } from "@/lib/color";
 import { toIsoDate } from "@/lib/dates";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useReadableCardTypes } from "@/hooks/useReadableCardTypes";
@@ -415,7 +415,7 @@ function GroupCard({
             bgcolor: count > 0
               ? (t) => alpha(t.palette.primary.main, 0.08)
               : "action.hover",
-            color: count > 0 ? "primary.dark" : "text.disabled",
+            color: count > 0 ? paletteInk("primary") : "text.secondary",
           }}
         />
       </Box>
@@ -543,7 +543,7 @@ function NestedGroupCard({
           fontSize: "0.72rem",
           fontWeight: 600,
           bgcolor: (t) => alpha(t.palette.primary.main, 0.08),
-          color: "primary.dark",
+          color: paletteInk("primary"),
         }}
       />
     </Box>
@@ -2110,7 +2110,7 @@ export default function PortfolioReport({
                     {si.recommendation && (
                       <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.5, mt: 0.5 }}>
                         <MaterialSymbol icon="subdirectory_arrow_right" size={16} color={theme.palette.primary.main} style={{ marginTop: 2 }} />
-                        <Typography variant="body2" color="primary.dark" fontWeight={500}>
+                        <Typography variant="body2" fontWeight={500} sx={{ color: paletteInk("primary") }}>
                           {si.recommendation}
                         </Typography>
                       </Box>
@@ -2244,7 +2244,7 @@ export default function PortfolioReport({
                         height: 22,
                         fontSize: "0.72rem",
                         bgcolor: (t) => alpha(t.palette.warning.main, 0.12),
-                        color: "warning.dark",
+                        color: paletteInk("warning"),
                         fontWeight: 600,
                       }}
                     />

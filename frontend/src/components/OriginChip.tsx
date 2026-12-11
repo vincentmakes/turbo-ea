@@ -3,6 +3,7 @@ import Tooltip from "@mui/material/Tooltip";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "./MaterialSymbol";
 import { useDateFormat } from "@/hooks/useDateFormat";
+import { useReadableColor } from "@/hooks/useReadableColor";
 import { ORIGIN_META, isMarkedOrigin } from "./originMeta";
 
 interface Props {
@@ -21,21 +22,24 @@ interface Props {
  */
 export default function OriginChip({ origin, name, at }: Props) {
   const { t } = useTranslation("common");
+  const readable = useReadableColor();
   if (!isMarkedOrigin(origin)) return null;
   const meta = ORIGIN_META[origin];
+  // The origin's hue is written on the paper, so it is lifted in the dark theme.
+  const ink = readable(meta.color);
   const label = t(`origin.${origin}`);
   const chip = (
     <Chip
       size="small"
       variant="outlined"
       label={label}
-      icon={<MaterialSymbol icon={meta.icon} size={14} color={meta.color} />}
+      icon={<MaterialSymbol icon={meta.icon} size={14} color={ink} />}
       data-origin={origin}
       sx={{
         height: 20,
         fontSize: "0.7rem",
-        borderColor: meta.color,
-        color: meta.color,
+        borderColor: ink,
+        color: ink,
         "& .MuiChip-icon": { ml: 0.5, mr: -0.25 },
       }}
     />

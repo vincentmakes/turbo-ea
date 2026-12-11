@@ -7,6 +7,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { heatShade, type HeatScale } from "./heatScale";
+import { ThemeProvider, type PaletteMode } from "@mui/material/styles";
+import { buildTheme } from "@/theme";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { createRef } from "react";
@@ -61,8 +63,8 @@ import { EMPTY_FILTER_KEY } from "@/components/FilterSelect";
 import CapabilityMapReport from "./CapabilityMapReport";
 
 /** A heat-scale shade as jsdom reports a computed colour, `rgb(r, g, b)`. */
-const shade = (scale: HeatScale, ratio: number): string => {
-  const n = parseInt(heatShade(scale, ratio).slice(1), 16);
+const shade = (scale: HeatScale, ratio: number, mode: PaletteMode = "light"): string => {
+  const n = parseInt(heatShade(scale, ratio, mode).slice(1), 16);
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 };
 
@@ -138,12 +140,14 @@ const payload = (items: unknown[], extra: Record<string, unknown> = {}) => ({
 
 const serve = (body: unknown) => mockApi.on("get", "/reports/capability-heatmap*", body);
 
-function renderMap() {
-  return render(
+/** The report under MUI's default light theme, or under the app's own dark one. */
+function renderMap(mode?: "dark") {
+  const map = (
     <MemoryRouter>
       <CapabilityMapReport />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  return render(mode ? <ThemeProvider theme={buildTheme(mode)}>{map}</ThemeProvider> : map);
 }
 
 const chart = () => document.querySelector(".report-chart-area") as HTMLElement;
@@ -376,7 +380,7 @@ describe("CapabilityMapReport heat scale", () => {
     expect(within(legend()).getByText("Max: $-100")).toBeInTheDocument();
   });
 
-  it("writes white on the deepest shades only, above 70% of the range", async () => {
+  it("takes each header's ink from the shade under it, not from the value", async () => {
     h.config = { metric: "total_cost" };
     const costing = (id: string, cost: number) =>
       app(id, id.toUpperCase(), { attributes: { costTotalAnnual: cost } });
@@ -391,31 +395,52 @@ describe("CapabilityMapReport heat scale", () => {
     renderMap();
     await loaded("Seven");
     const ink = (name: string) => getComputedStyle(within(chart()).getByText(name)).color;
-    // Above 70% of the range (Group rolls up 1000, Eight is 800): the light ink.
-    expect(ink("Eight")).toBe(ink("Group"));
-    // At or below it: the dark ink, a different colour.
-    expect(ink("Three")).toBe(ink("Seven"));
-    expect(ink("Seven")).not.toBe(ink("Eight"));
+    // Group rolls up 1000, the deepest blue: white reads on it (4.6:1).
+    expect(ink("Group")).toBe("rgb(255, 255, 255)");
+    // 30% up, the blue is pale: the soft dark ink.
+    expect(ink("Three")).toBe("rgb(51, 51, 51)");
+    // 80% up neither of the two reads (3.7:1 and 3.4:1); black does.
+    expect(ink("Eight")).toBe("rgb(0, 0, 0)");
   });
 
-  it("writes dark ink on a parent capability at exactly 70% of the range", async () => {
+  it("paints the dark theme's scale and writes white on every shade of it", async () => {
     h.config = { metric: "total_cost" };
     const costing = (id: string, cost: number) =>
       app(id, id.toUpperCase(), { attributes: { costTotalAnnual: cost } });
     serve(
       payload([
-        cap("parent", "Parent", null),
-        cap("kid", "Kid", "parent", [costing("k", 700)]),
         cap("top", "Top", null, [costing("t", 1000)]),
+        cap("half", "Half", null, [costing("h", 500)]),
+        cap("none", "None", null),
       ]),
     );
-    renderMap();
-    await loaded("Kid");
-    const ink = (name: string) => getComputedStyle(within(chart()).getByText(name)).color;
-    // Exactly 70% is not above it: Parent (rolling up 700 of 1000) and Kid
-    // take the dark ink, Top the light one.
-    expect(ink("Parent")).toBe(ink("Kid"));
-    expect(ink("Parent")).not.toBe(ink("Top"));
+    renderMap("dark");
+    await loaded("Half");
+    expect(bg(header("Top"))).toBe(shade("amount", 1, "dark"));
+    expect(bg(header("Half"))).toBe(shade("amount", 0.5, "dark"));
+    expect(bg(header("None"))).toBe(shade("amount", 0, "dark"));
+    expect(swatches()).toEqual([0, 0.25, 0.5, 0.75, 1].map((r) => shade("amount", r, "dark")));
+    for (const name of ["Top", "Half", "None"]) {
+      expect(getComputedStyle(within(chart()).getByText(name)).color).toBe("rgb(255, 255, 255)");
+      // The value chip is a darker wash of the shade, with the same white text.
+      expect(header(name).querySelector(".MuiChip-root")).toHaveStyle({
+        color: "rgb(255, 255, 255)",
+        backgroundColor: "rgba(0, 0, 0, 0.3)",
+      });
+    }
+  });
+
+  it("writes an unmeasured map in the dark theme's own text, on a wash of its paper", async () => {
+    serve(payload([cap("a", "Empty A", null), cap("b", "Empty B", null)]));
+    renderMap("dark");
+    await loaded("Empty A");
+    // Every value equal: no shade, so the card's dark paper shows through and
+    // a fixed dark ink would be dark on dark.
+    expect(getComputedStyle(within(chart()).getByText("Empty A")).color).toBe("rgb(255, 255, 255)");
+    expect(header("Empty A").querySelector(".MuiChip-root")).toHaveStyle({
+      color: "rgb(255, 255, 255)",
+      backgroundColor: "rgba(30, 30, 30, 0.7)",
+    });
   });
 
   it("spans a mixed range from the lowest value to the highest", async () => {

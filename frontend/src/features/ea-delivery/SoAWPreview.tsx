@@ -33,6 +33,7 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import { usePageSubject } from "@/hooks/usePageTitle";
 import type { SoAW, SoAWSectionData } from "@/types";
 import { DELIVERABLE_COLORS, RAG_COLORS, WARNING_STRONG_COLOR } from "@/theme/tokens";
+import { paletteInk } from "@/lib/color";
 
 /** A revision pointer from the preview stays in the preview. */
 const previewHref = (soawId: string) => `/ea-delivery/soaw/${soawId}/preview`;
@@ -336,7 +337,7 @@ export default function SoAWPreview() {
                       <MaterialSymbol icon="verified" size={20} color={RAG_COLORS.green} />
                       <Typography
                         variant="subtitle2"
-                        sx={{ fontWeight: 700, color: "success.dark" }}
+                        sx={{ fontWeight: 700, color: paletteInk("success") }}
                       >
                         {t("editor.sigApproved")}
                       </Typography>
@@ -372,7 +373,7 @@ export default function SoAWPreview() {
                       <MaterialSymbol icon="pending" size={20} color={WARNING_STRONG_COLOR} />
                       <Typography
                         variant="subtitle2"
-                        sx={{ fontWeight: 700, color: "warning.dark" }}
+                        sx={{ fontWeight: 700, color: paletteInk("warning") }}
                       >
                         {t("editor.sigPending")}
                       </Typography>

@@ -84,6 +84,7 @@ import ResourcesFilterSidebar, {
   type ResourceFilters,
 } from "./ResourcesFilterSidebar";
 import ResourcesStatsPanel from "./ResourcesStatsPanel";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 // ──────────────────────────────────────────────────────────────────────────
 // localStorage prefs (filters collapsed + visible columns + page size)
@@ -270,6 +271,7 @@ export default function ResourcesAdmin() {
   const { t, i18n } = useTranslation(["admin", "common"]);
   const { user } = useAuthContext();
   const { mode } = useThemeMode();
+  const readable = useReadableColor();
   const isRtl = useIsRtl();
   const { formatDateTime } = useDateFormat();
   const { types } = useMetamodel();
@@ -612,9 +614,9 @@ export default function ResourcesAdmin() {
             <Chip
               size="small"
               variant="outlined"
-              icon={<MaterialSymbol icon={meta.icon} size={14} color={meta.color} />}
+              icon={<MaterialSymbol icon={meta.icon} size={14} color={readable(meta.color)} />}
               label={t(`resources.kinds.${p.value}`)}
-              sx={{ borderColor: meta.color, color: meta.color }}
+              sx={{ borderColor: readable(meta.color), color: readable(meta.color) }}
             />
           );
         },
@@ -810,6 +812,7 @@ export default function ResourcesAdmin() {
       openFile,
       deleteOne,
       canManage,
+      readable,
     ],
   );
 

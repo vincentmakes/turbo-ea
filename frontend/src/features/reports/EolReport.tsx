@@ -34,6 +34,8 @@ import { useThumbnailCapture } from "@/hooks/useThumbnailCapture";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import { api } from "@/api/client";
+import { paletteInk } from "@/lib/color";
+import { useReadableColor } from "@/hooks/useReadableColor";
 import { toLocalDate } from "@/lib/dates";
 import { eolProductLabel } from "@/lib/eolCustom";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -181,8 +183,8 @@ function SourceBadge({ source }: { source: "api" | "custom" | "manual" | "none" 
           fontSize: "0.6rem",
           fontWeight: 600,
           bgcolor: alpha(theme.palette.info.main, 0.12),
-          color: "info.dark",
-          "& .MuiChip-icon": { color: "info.dark" },
+          color: paletteInk("info"),
+          "& .MuiChip-icon": { color: paletteInk("info") },
         }}
       />
     </Tooltip>
@@ -207,6 +209,9 @@ function KpiCard({
   /** When given, the tile filters the table to what it counts. */
   onClick?: () => void;
 }) {
+  // The tile is a faint tint of the paper, so its figure is a hue read
+  // against the paper: lifted in the dark theme, where the deep ones sink.
+  const accent = useReadableColor()(color);
   return (
     <Paper
       variant="outlined"
@@ -224,8 +229,8 @@ function KpiCard({
         borderColor: alpha(color, 0.25),
       }}
     >
-      <MaterialSymbol icon={icon} size={28} color={color} />
-      <Typography variant="h4" fontWeight={800} color={color}>
+      <MaterialSymbol icon={icon} size={28} color={accent} />
+      <Typography variant="h4" fontWeight={800} color={accent}>
         {value}
       </Typography>
       <Typography variant="caption" color="text.secondary" fontWeight={600} textAlign="center">
@@ -241,6 +246,7 @@ function KpiCard({
 
 export default function EolReport() {
   const theme = useTheme();
+  const readable = useReadableColor();
   const { t } = useTranslation(["reports", "common"]);
   const { getType } = useMetamodel();
   const typeLabel = useTypeLabel();
@@ -911,7 +917,11 @@ export default function EolReport() {
                                 left: `${leftPct + 0.5}%`,
                                 top: 2,
                                 fontSize: "0.6rem",
-                                color: cfg.color,
+                                // The bars are washes of the status colour
+                                // over the paper, and the label runs across
+                                // them and past their end: the paper's ink
+                                // is the one that reads on all of it.
+                                color: "text.primary",
                                 fontWeight: 600,
                                 whiteSpace: "nowrap",
                                 pointerEvents: "none",
@@ -1135,12 +1145,13 @@ export default function EolReport() {
                           <Typography
                             variant="caption"
                             sx={{
-                              color:
+                              color: readable(
                                 eolDays <= 0
                                   ? STATUS_CONFIG.eol.color
                                   : eolDays <= 182
                                     ? STATUS_CONFIG.approaching.color
                                     : STATUS_CONFIG.supported.color,
+                              ),
                               fontWeight: 600,
                             }}
                           >

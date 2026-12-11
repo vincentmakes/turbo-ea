@@ -8,7 +8,7 @@ import Tooltip from "@mui/material/Tooltip";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "./MaterialSymbol";
 import { ICON_CATEGORIES } from "./iconCatalog";
-import { useTheme } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
 import { STATUS_COLORS } from "@/theme/tokens";
 
 
@@ -21,6 +21,9 @@ interface IconPickerProps {
 
 export default function IconPicker({ value, onChange, color, disabled }: IconPickerProps) {
   const theme = useTheme();
+  // The picked icon's wash: the theme's primary, so it shows in both themes.
+  const selectedWash = alpha(theme.palette.primary.main, 0.08);
+  const selectedWashHover = alpha(theme.palette.primary.main, 0.16);
   const { t } = useTranslation("common");
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [search, setSearch] = useState("");
@@ -176,10 +179,10 @@ export default function IconPicker({ value, onChange, color, disabled }: IconPic
                           cursor: "pointer",
                           border: icon === value ? "2px solid" : "1px solid transparent",
                           borderColor: icon === value ? "primary.main" : "transparent",
-                          bgcolor: icon === value ? "primary.50" : "transparent",
+                          bgcolor: icon === value ? selectedWash : "transparent",
                           transition: "all 0.1s",
                           "&:hover": {
-                            bgcolor: icon === value ? "primary.100" : "action.hover",
+                            bgcolor: icon === value ? selectedWashHover : "action.hover",
                           },
                         }}
                       >

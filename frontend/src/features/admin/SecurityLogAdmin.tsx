@@ -67,6 +67,7 @@ import {
   type SecurityLogEntry,
   type SecurityLogPage,
 } from "./SecurityLogTypes";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Query building
@@ -195,6 +196,7 @@ function single(v: string): string[] {
 export default function SecurityLogAdmin() {
   const { t, i18n } = useTranslation("admin");
   const { mode } = useThemeMode();
+  const readable = useReadableColor();
   const isRtl = useIsRtl();
   const { formatDateTime } = useDateFormat();
   const { auditLogRetentionDays } = useAuditLogRetentionDays();
@@ -419,7 +421,7 @@ export default function SecurityLogAdmin() {
               size="small"
               variant="outlined"
               label={t(`securityLog.categories.${p.value}`, { defaultValue: p.value })}
-              sx={{ borderColor: categoryColor(p.value), color: categoryColor(p.value) }}
+              sx={{ borderColor: readable(categoryColor(p.value)), color: readable(categoryColor(p.value)) }}
             />
           ) : null,
       },
@@ -527,7 +529,7 @@ export default function SecurityLogAdmin() {
         valueFormatter: (p) => (p.value as string | null) ?? empty,
       },
     ],
-    [formatDateTime, t, empty],
+    [formatDateTime, t, empty, readable],
   );
 
   // The widths the user set, stamped onto the defs ahead of the display-text,

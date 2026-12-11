@@ -1,5 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { contrastRatio, isHexColor, readableTextColor, readableTypeColor, relativeLuminance, tint } from "./color";
+import { buildTheme } from "@/theme";
+import {
+  TEXT_CONTRAST_MIN,
+  contrastRatio,
+  inkOn,
+  isHexColor,
+  paletteInk,
+  readableTextColor,
+  readableTypeColor,
+  relativeLuminance,
+  tint,
+  washOn,
+} from "./color";
 
 describe("isHexColor", () => {
   it("accepts 6-digit hex colors", () => {
@@ -79,6 +91,66 @@ describe("readableTextColor", () => {
   });
 });
 
+describe("inkOn", () => {
+  it("asks body text for the WCAG AA ratio", () => {
+    expect(TEXT_CONTRAST_MIN).toBe(4.5);
+  });
+
+  it("keeps the soft dark ink on a pale fill", () => {
+    expect(inkOn("#ffffff")).toBe("#333333");
+    expect(inkOn("#e3f2fd")).toBe("#333333");
+    // Provider orange: white on it is 2:1, the dark ink 6.5:1.
+    expect(inkOn("#ffa31f")).toBe("#333333");
+  });
+
+  it("writes white on a deep fill", () => {
+    expect(inkOn("#1976d2")).toBe("#ffffff");
+    expect(inkOn("#1e1e1e")).toBe("#ffffff");
+    expect(inkOn("#d32f2f")).toBe("#ffffff");
+  });
+
+  it("prefers white as soon as it reaches the ratio, even where black contrasts a little more", () => {
+    // On #767676 white is 4.54:1 and black 4.62:1.
+    expect(contrastRatio("#000000", "#767676")).toBeGreaterThan(contrastRatio("#ffffff", "#767676"));
+    expect(inkOn("#767676")).toBe("#ffffff");
+  });
+
+  it("falls back to black on a mid-tone where neither the soft ink nor white reads", () => {
+    // 85% up the light heat scale: soft dark 3.4:1, white 3.7:1, black 5.7:1.
+    expect(contrastRatio("#333333", "#3789d8")).toBeLessThan(4.5);
+    expect(contrastRatio("#ffffff", "#3789d8")).toBeLessThan(4.5);
+    expect(inkOn("#3789d8")).toBe("#000000");
+  });
+
+  it("reaches the ratio on every grey from black to white", () => {
+    for (let v = 0; v <= 255; v += 1) {
+      const fill = `#${v.toString(16).padStart(2, "0").repeat(3)}`;
+      expect(contrastRatio(inkOn(fill), fill), fill).toBeGreaterThanOrEqual(TEXT_CONTRAST_MIN);
+    }
+  });
+
+  it("leaves a translucent wash to the surface under it", () => {
+    // A wash has no colour of its own: the paper shows through, so its text is
+    // the theme's, whichever theme that is.
+    expect(inkOn("rgba(158, 158, 158, 0.1)")).toBe("inherit");
+    expect(inkOn("transparent")).toBe("inherit");
+    expect(inkOn("")).toBe("inherit");
+  });
+});
+
+describe("washOn", () => {
+  it("lightens a fill under dark ink and darkens one under white ink", () => {
+    expect(washOn("#e3f2fd")).toBe("rgba(255, 255, 255, 0.7)");
+    expect(washOn("#3789d8")).toBe("rgba(255, 255, 255, 0.7)");
+    expect(washOn("#1976d2")).toBe("rgba(0, 0, 0, 0.3)");
+  });
+
+  it("has no wash for a fill with no colour of its own", () => {
+    expect(washOn("rgba(158, 158, 158, 0.1)")).toBeUndefined();
+    expect(washOn("")).toBeUndefined();
+  });
+});
+
 describe("readableTypeColor", () => {
   it("lightens dark colors in dark mode", () => {
     expect(readableTypeColor("#003399", true)).not.toBe("#003399");
@@ -147,5 +219,26 @@ describe("tint", () => {
   it("honours an explicit factor", () => {
     expect(tint("#000000", 0)).toBe("#000000");
     expect(tint("#000000", 1)).toBe("#ffffff");
+  });
+});
+
+describe("paletteInk", () => {
+  const light = buildTheme("light");
+  const dark = buildTheme("dark");
+  const colours = ["primary", "secondary", "success", "error", "warning", "info"] as const;
+
+  it("writes in the dark step on the light paper", () => {
+    for (const c of colours) expect(paletteInk(c)(light)).toBe(light.palette[c].dark);
+  });
+
+  it("writes in the light step on the dark paper", () => {
+    for (const c of colours) expect(paletteInk(c)(dark)).toBe(dark.palette[c].light);
+  });
+
+  it("never answers the step that sinks into the paper", () => {
+    for (const c of colours) {
+      expect(paletteInk(c)(dark)).not.toBe(dark.palette[c].dark);
+      expect(paletteInk(c)(light)).not.toBe(light.palette[c].light);
+    }
   });
 });

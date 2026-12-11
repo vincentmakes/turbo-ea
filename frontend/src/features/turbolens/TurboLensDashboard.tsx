@@ -28,6 +28,7 @@ import {
   VENDOR_ACCENT,
 } from "@/theme/tokens";
 import { alpha } from "@mui/material/styles";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 // ---------------------------------------------------------------------------
 // Quality tier helpers
@@ -57,6 +58,7 @@ const TIERS = [
 
 export default function TurboLensDashboard() {
   const { t } = useTranslation("admin");
+  const readable = useReadableColor();
   const navigate = useNavigate();
   const { types } = useMetamodel();
   const resolveTypeLabel = useTypeLabel();
@@ -168,7 +170,10 @@ export default function TurboLensDashboard() {
                 <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 1.5 }}>
                   <MaterialSymbol icon={tier.icon} size={28} color={tier.color} />
                   <Box>
-                    <Typography variant="overline" sx={{ lineHeight: 1, color: tier.color, fontWeight: 700 }}>
+                    <Typography
+                      variant="overline"
+                      sx={{ lineHeight: 1, color: readable(tier.color), fontWeight: 700 }}
+                    >
                       {t(`turbolens_tier_${tier.key}`)}
                     </Typography>
                     <Typography variant="h4" fontWeight="bold">

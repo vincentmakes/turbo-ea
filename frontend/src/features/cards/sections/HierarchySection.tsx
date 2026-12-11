@@ -40,10 +40,13 @@ import type { Card, FieldOption, HierarchyData, HierarchyNode, SubtypeDef } from
 import { bucketBySubtype, shouldGroupBySubtype } from "./cardDetailUtils";
 import { SubtypeBucket, useCollapsedBuckets, useSubtypeGrouping } from "./SubtypeBucket";
 import { HEATMAP_RAMP } from "@/theme/tokens";
+import { inkOn } from "@/lib/color";
 import { useTrackOwnCardWrite } from "@/features/cards/ownCardWrite";
 import { hierarchyChildrenSignature, useReportLiveList } from "@/features/cards/liveListChange";
 
 // ── Section: Hierarchy ───────────────────────────────────────────
+// One fill per level, deep to pale. A fill the section paints itself, so the
+// text on it is `inkOn(fill)`: white on the deep steps, dark on the pale ones.
 const LEVEL_COLORS = [
   HEATMAP_RAMP.light[8],
   HEATMAP_RAMP.light[4],
@@ -485,7 +488,7 @@ function HierarchySection({
             <Chip
               size="small"
               label={t("hierarchy.level", { level })}
-              sx={{ ml: 1, height: 20, fontSize: "0.7rem", bgcolor: levelColor, color: "common.white" }}
+              sx={{ ml: 1, height: 20, fontSize: "0.7rem", bgcolor: levelColor, color: inkOn(levelColor) }}
             />
           )}
         </Box>
@@ -531,7 +534,9 @@ function HierarchySection({
                           component={RouterLink}
                           to={`/cards/${ancestor.id}`}
                           clickable
-                          sx={{ cursor: "pointer", borderColor: aColor, color: aColor, fontWeight: 500 }}
+                          // The level shows in the border; the name is written in
+                          // the paper's ink, which the pale steps never reach.
+                          sx={{ cursor: "pointer", borderColor: aColor, color: "text.primary", fontWeight: 500 }}
                           variant="outlined"
                         />
                         <MaterialSymbol icon="chevron_right" size={16} />
@@ -541,7 +546,7 @@ function HierarchySection({
                   <Chip
                     size="small"
                     label={card.name}
-                    sx={{ bgcolor: levelColor, color: "common.white", fontWeight: 600 }}
+                    sx={{ bgcolor: levelColor, color: inkOn(levelColor), fontWeight: 600 }}
                   />
                 </Box>
               </Box>

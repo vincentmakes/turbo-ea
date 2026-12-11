@@ -55,7 +55,8 @@ import {
 } from "@/test/fixtures/metamodel";
 import ProcessMapReport from "./ProcessMapReport";
 import { HEAT_EMPTY, heatShade, type HeatScale } from "./heatScale";
-import { alpha, createTheme } from "@mui/material/styles";
+import { ThemeProvider, alpha, createTheme, type PaletteMode } from "@mui/material/styles";
+import { buildTheme } from "@/theme";
 
 const BP_TYPE = makeCardType({
   key: "BusinessProcess",
@@ -168,6 +169,8 @@ const ui = () => (
   </MemoryRouter>
 );
 const renderMap = () => render(ui());
+/** The report under the app's own dark theme, as someone in dark mode sees it. */
+const renderDarkMap = () => render(<ThemeProvider theme={buildTheme("dark")}>{ui()}</ThemeProvider>);
 
 const chart = () => document.querySelector(".report-chart-area") as HTMLElement;
 const toolbar = () => document.querySelector(".report-toolbar") as HTMLElement;
@@ -198,12 +201,15 @@ const titles = () =>
 
 const GRAY = HEAT_EMPTY;
 /** A heat-scale shade as jsdom reports a computed colour, `rgb(r, g, b)`. */
-const shade = (scale: HeatScale, ratio: number): string => {
-  const n = parseInt(heatShade(scale, ratio).slice(1), 16);
+const shade = (scale: HeatScale, ratio: number, mode: PaletteMode = "light"): string => {
+  const n = parseInt(heatShade(scale, ratio, mode).slice(1), 16);
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 };
 const WHITE_TEXT = "rgb(255, 255, 255)";
 const DARK_TEXT = "rgb(51, 51, 51)";
+const BLACK_TEXT = "rgb(0, 0, 0)";
+/** The light theme's own text colour: what sits on a cell with no shade of its own. */
+const PAPER_TEXT = "rgba(0, 0, 0, 0.87)";
 
 async function pick(label: RegExp, option: RegExp) {
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: label }, { timeout: 5000 }));
@@ -250,10 +256,11 @@ describe("ProcessMapReport heat colours", () => {
     expect(heat("Order to Cash")).toBe(shade("better", 3 / 5));
     expect(heat("Hire to Retire")).toBe(GRAY);
     expect(heat("Collections")).toBe(GRAY);
-    // Only a process well above the middle of the scale switches to white text.
+    // The shade decides the ink: white on the deep green, the soft dark ink on
+    // the pale one, and the theme's own text where the cell has no shade.
     expect(titleColor("Invoicing")).toBe(WHITE_TEXT);
     expect(titleColor("Order to Cash")).toBe(DARK_TEXT);
-    expect(titleColor("Hire to Retire")).toBe(DARK_TEXT);
+    expect(titleColor("Hire to Retire")).toBe(PAPER_TEXT);
   });
 
   it("paints application counts blue and draws the matching five-step gradient", async () => {
@@ -265,7 +272,9 @@ describe("ProcessMapReport heat colours", () => {
     expect(heat("Invoicing")).toBe(shade("amount", 2 / 3));
     expect(heat("Collections")).toBe(GRAY);
     expect(titleColor("Order to Cash")).toBe(WHITE_TEXT);
-    expect(titleColor("Invoicing")).toBe(WHITE_TEXT);
+    // Two thirds of the way up, the blue is still pale enough for the dark ink
+    // (4.5:1); white on it was 2.8:1.
+    expect(titleColor("Invoicing")).toBe(DARK_TEXT);
 
     const swatches = within(legend()).getByText("Low").nextElementSibling as HTMLElement;
     expect(Array.from(swatches.children).map((s) => getComputedStyle(s).backgroundColor)).toEqual([
@@ -291,19 +300,89 @@ describe("ProcessMapReport heat colours", () => {
     expect(heat("Invoicing")).toBe(GRAY);
   });
 
-  it("keeps dark text on a card sitting exactly at the contrast threshold", async () => {
+  it("takes a title's ink from the shade under it, never from the value", async () => {
     const apps = (prefix: string, n: number) =>
       Array.from({ length: n }, (_, i) => ({ id: `${prefix}-${i}`, name: `${prefix} ${i}` }));
     reply([
       proc({ id: "big", name: "Big", apps: apps("big", 20) }),
-      proc({ id: "mid", name: "Mid", apps: apps("mid", 13) }),
+      proc({ id: "upper", name: "Upper", apps: apps("upper", 17) }),
+      proc({ id: "mid", name: "Mid", apps: apps("mid", 10) }),
     ]);
     saved.config = { metric: "app_count" };
     renderMap();
     await within(document.body).findByText("Mid");
-    // 13 of 20 is exactly 65%: not *above* the threshold, so the text stays dark.
     expect(titleColor("Mid")).toBe(DARK_TEXT);
+    // 85% up the blue neither the soft dark ink (3.4:1) nor white (3.7:1) reads;
+    // black does (5.7:1).
+    expect(titleColor("Upper")).toBe(BLACK_TEXT);
     expect(titleColor("Big")).toBe(WHITE_TEXT);
+  });
+});
+
+/* The reporter's screen in #1522: dark mode, application counts, applications shown. */
+describe("ProcessMapReport in the dark theme", () => {
+  const chipsOf = (name: string) =>
+    Array.from(header(name).querySelectorAll(".MuiChip-root")) as HTMLElement[];
+  const DARK_THEME_TEXT = "rgb(255, 255, 255)";
+
+  it("writes a process with no value in the theme's light text, not in dark ink", async () => {
+    saved.config = { metric: "app_count" };
+    renderDarkMap();
+    await within(document.body).findByText("Collections");
+    // The empty cell is a wash over the dark card: dark ink on it was 1.1:1.
+    expect(heat("Collections")).toBe(GRAY);
+    expect(titleColor("Collections")).toBe(DARK_THEME_TEXT);
+    const [subtype, metric] = chipsOf("Collections");
+    for (const chip of [subtype, metric]) {
+      expect(chip).toHaveStyle({
+        color: DARK_THEME_TEXT,
+        backgroundColor: alpha(buildTheme("dark").palette.background.paper, 0.7),
+      });
+    }
+  });
+
+  it("paints the dark scale and writes white on every shade, chips included", async () => {
+    saved.config = { metric: "app_count" };
+    renderDarkMap();
+    await within(document.body).findByText("Order to Cash");
+    expect(heat("Order to Cash")).toBe(shade("amount", 1, "dark"));
+    expect(heat("Invoicing")).toBe(shade("amount", 2 / 3, "dark"));
+    // The dark scale is not the light one drawn on a dark page.
+    expect(shade("amount", 2 / 3, "dark")).not.toBe(shade("amount", 2 / 3));
+    for (const name of ["Order to Cash", "Invoicing"]) {
+      expect(titleColor(name)).toBe(WHITE_TEXT);
+      // A chip is a darker wash of the shade with the same white text: white
+      // text on a white wash was 1.05:1.
+      for (const chip of chipsOf(name).filter((c) => !c.textContent?.match(/Core|Support/))) {
+        expect(chip).toHaveStyle({ color: WHITE_TEXT, backgroundColor: "rgba(0, 0, 0, 0.3)" });
+      }
+    }
+  });
+
+  it("draws the legend's gradient from the dark scale", async () => {
+    saved.config = { metric: "app_count" };
+    renderDarkMap();
+    await within(document.body).findByText("Order to Cash");
+    const swatches = within(legend()).getByText("Low").nextElementSibling as HTMLElement;
+    expect(Array.from(swatches.children).map((s) => getComputedStyle(s).backgroundColor)).toEqual([
+      GRAY,
+      shade("amount", 0.25, "dark"),
+      shade("amount", 0.5, "dark"),
+      shade("amount", 0.75, "dark"),
+      shade("amount", 1, "dark"),
+    ]);
+  });
+
+  it("paints risk and maturity on dark scales too", async () => {
+    saved.config = { metric: "risk", displayLevel: 3 };
+    renderDarkMap();
+    await within(document.body).findByText("Send Invoice");
+    expect(heat("Send Invoice")).toBe(shade("risk", 1, "dark"));
+    expect(heat("Order to Cash")).toBe(shade("risk", 3 / 4, "dark"));
+    expect(titleColor("Order to Cash")).toBe(WHITE_TEXT);
+    await pick(/heatmap metric/i, /Maturity/);
+    expect(heat("Order to Cash")).toBe(shade("better", 3 / 5, "dark"));
+    expect(titleColor("Order to Cash")).toBe(WHITE_TEXT);
   });
 });
 
@@ -874,25 +953,36 @@ describe("ProcessMapReport drawer contents", () => {
 });
 
 describe("ProcessMapReport chip colours", () => {
-  const WASH_60 = alpha(createTheme().palette.common.white, 0.6);
-  const WASH_70 = alpha(createTheme().palette.common.white, 0.7);
+  const WHITE_WASH = alpha(createTheme().palette.common.white, 0.7);
+  const BLACK_WASH = alpha(createTheme().palette.common.black, 0.3);
   const chipsOf = (name: string) =>
     Array.from(header(name).querySelectorAll(".MuiChip-root")) as HTMLElement[];
 
-  it("washes a leaf's subtype and metric chips white over the heat colour", async () => {
+  it("washes a leaf's subtype and metric chips with the paper where the cell has no shade", async () => {
     renderMap();
     await within(document.body).findByText("Collections");
     const [subtype, metric] = chipsOf("Collections");
-    expect(subtype).toHaveStyle({ backgroundColor: WASH_60, fontSize: "0.65rem" });
-    expect(metric).toHaveStyle({ backgroundColor: WASH_70, fontSize: "0.7rem" });
+    expect(subtype).toHaveStyle({ backgroundColor: WHITE_WASH, fontSize: "0.65rem" });
+    expect(metric).toHaveStyle({ backgroundColor: WHITE_WASH, fontSize: "0.7rem" });
+    expect(metric).toHaveStyle({ color: PAPER_TEXT });
   });
 
-  it("washes a branch's subtype and app-count chips white over the heat colour", async () => {
+  it("washes a branch's chips white under the dark ink of a pale shade", async () => {
     renderMap();
     await within(document.body).findByText("Order to Cash");
+    // Order to Cash sits at 60% of the green scale: dark ink, so a white wash.
     const [subtype, apps] = chipsOf("Order to Cash");
-    expect(subtype).toHaveStyle({ backgroundColor: WASH_60, fontSize: "0.65rem" });
-    expect(apps).toHaveStyle({ backgroundColor: WASH_70, fontSize: "0.7rem" });
+    expect(subtype).toHaveStyle({ backgroundColor: WHITE_WASH, color: DARK_TEXT, fontSize: "0.65rem" });
+    expect(apps).toHaveStyle({ backgroundColor: WHITE_WASH, color: DARK_TEXT, fontSize: "0.7rem" });
+  });
+
+  it("washes a chip black under the white ink of a deep shade", async () => {
+    renderMap();
+    await within(document.body).findByText("Invoicing");
+    // Invoicing tops the green scale: white ink, so the wash darkens the shade.
+    const [subtype, metric] = chipsOf("Invoicing");
+    expect(subtype).toHaveStyle({ backgroundColor: BLACK_WASH, color: WHITE_TEXT });
+    expect(metric).toHaveStyle({ backgroundColor: BLACK_WASH, color: WHITE_TEXT });
   });
 
   it("writes the drawer's maturity and risk chips in white", async () => {

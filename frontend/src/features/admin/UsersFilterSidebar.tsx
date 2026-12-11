@@ -28,6 +28,7 @@ import ColumnOrderSection, {
 } from "@/components/grid/ColumnOrderSection";
 import type { AppRole } from "@/types";
 import { STATUS_COLORS, WARNING_STRONG_COLOR, brand } from "@/theme/tokens";
+import { useStateChipSx } from "@/components/filters/stateChipSx";
 
 export type UserStatusFilter = "active" | "invited" | "inactive";
 
@@ -150,6 +151,7 @@ export default function UsersFilterSidebar({
   onColumnOrderChange,
   onResetColumnOrder,
 }: Props) {
+  const chipSx = useStateChipSx();
   const { t } = useTranslation(["admin", "common"]);
   const [tab, setTab] = useState(0);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
@@ -464,11 +466,7 @@ export default function UsersFilterSidebar({
                       size="small"
                       onClick={() => toggleStatus(s.key)}
                       variant={filters.statuses.includes(s.key) ? "filled" : "outlined"}
-                      sx={
-                        filters.statuses.includes(s.key)
-                          ? { bgcolor: s.color, color: "common.white", borderColor: s.color }
-                          : { borderColor: s.color, color: s.color }
-                      }
+                      sx={chipSx(s.color, filters.statuses.includes(s.key))}
                     />
                   ))}
                 </Box>
@@ -492,11 +490,7 @@ export default function UsersFilterSidebar({
                       size="small"
                       onClick={() => toggleAuth(a.key)}
                       variant={filters.authMethods.includes(a.key) ? "filled" : "outlined"}
-                      sx={
-                        filters.authMethods.includes(a.key)
-                          ? { bgcolor: a.color, color: "common.white", borderColor: a.color }
-                          : { borderColor: a.color, color: a.color }
-                      }
+                      sx={chipSx(a.color, filters.authMethods.includes(a.key))}
                     />
                   ))}
                 </Box>

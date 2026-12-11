@@ -46,7 +46,8 @@ import { hookState, withMetamodel } from "@/test/hooks";
 import { makeCardType } from "@/test/fixtures/metamodel";
 import { renderWithProviders, userWith, wrapWithProviders } from "@/test/render";
 import { createTheme } from "@mui/material/styles";
-import { HEATMAP_RAMP } from "@/theme/tokens";
+import { HEATMAP_RAMP, SCREEN_INK } from "@/theme/tokens";
+import { inkOn } from "@/lib/color";
 import HierarchySection from "./HierarchySection";
 import type { Card, FieldOption, HierarchyData, User } from "@/types";
 
@@ -328,19 +329,47 @@ describe("HierarchySection — section", () => {
     renderSection();
     expect(chip(await screen.findByText("Level 7"))).toHaveStyle({ backgroundColor: "#e3f2fd" });
     const palette = ["#1565c0", "#42a5f5", "#90caf9", "#bbdefb", "#e3f2fd", "#e3f2fd"];
+    // The level shows in the border; the name is written in the paper's ink,
+    // which the pale steps of the scale would never reach as text.
+    const paperInk = createTheme().palette.text.primary;
     palette.forEach((color, i) => {
       // The first match is the breadcrumb; "Tier 6" is also the parent chip.
-      expect(chip(screen.getAllByText(`Tier ${i + 1}`)[0])).toHaveStyle({ color });
+      const crumb = chip(screen.getAllByText(`Tier ${i + 1}`)[0]);
+      expect(crumb).toHaveStyle({ borderColor: color, color: paperInk });
     });
   });
 
-  it("fills the level chip and the card's own path chip with the level colour, in white", async () => {
+  it("fills the level chip and the card's own path chip with the level colour, in the ink that reads on it", async () => {
     serve(LABELLED);
     renderSection();
     const chip = (el: HTMLElement) => el.closest(".MuiChip-root") as HTMLElement;
-    const filled = { backgroundColor: HEATMAP_RAMP.light[4], color: createTheme().palette.common.white };
+    const fill = HEATMAP_RAMP.light[4];
+    // A mid blue: white sits at 2.6:1 on it, the dark ink above 4.5:1.
+    expect(inkOn(fill)).toBe(SCREEN_INK.onLightFill);
+    const filled = { backgroundColor: fill, color: SCREEN_INK.onLightFill };
     expect(chip(await screen.findByText("Level 2"))).toHaveStyle({ ...filled, fontSize: "0.7rem" });
     expect(chip(screen.getByText("Billing"))).toHaveStyle(filled);
+  });
+
+  it("writes in white on the deep first level and in dark ink on the palest one", async () => {
+    const chip = (el: HTMLElement) => el.closest(".MuiChip-root") as HTMLElement;
+    const white = createTheme().palette.common.white;
+
+    serve(ORPHAN);
+    const first = renderSection();
+    expect(chip(await screen.findByText("Level 1"))).toHaveStyle({ color: white });
+    first.unmount();
+
+    serve({
+      ancestors: [1, 2, 3, 4].map((n) => node(`t${n}`, `Tier ${n}`)),
+      children: [],
+      level: 5,
+    });
+    renderSection();
+    expect(chip(await screen.findByText("Level 5"))).toHaveStyle({
+      backgroundColor: HEATMAP_RAMP.light[0],
+      color: SCREEN_INK.onLightFill,
+    });
   });
 
   it("collapses when its header is clicked", async () => {

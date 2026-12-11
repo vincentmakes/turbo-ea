@@ -19,6 +19,7 @@ import { BooleanField } from "@/components/BooleanField";
 import { useFieldLabel, useOptionLabel } from "@/hooks/useResolveLabel";
 import { brand, SEVERITY_COLORS, STATUS_COLORS } from "@/theme/tokens";
 import type { AiSuggestResponse, FieldDef, SectionDef } from "@/types";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 /** Resolved field suggestions: description + any extra attribute suggestions. */
 export interface AiApplyPayload {
@@ -96,6 +97,7 @@ export default function AiSuggestPanel({
   fieldsSchema,
   hiddenFields,
 }: Props) {
+  const readable = useReadableColor();
   const { t } = useTranslation(["common"]);
   const fieldLabel = useFieldLabel();
   const optionLabel = useOptionLabel();
@@ -238,7 +240,7 @@ export default function AiSuggestPanel({
                   fontSize: "0.65rem",
                   fontWeight: 700,
                   bgcolor: badge.color + "20",
-                  color: badge.color,
+                  color: readable(badge.color),
                 }}
               />
             </Tooltip>
@@ -286,7 +288,7 @@ export default function AiSuggestPanel({
                     fontSize: "0.65rem",
                     fontWeight: 700,
                     bgcolor: fBadge.color + "20",
-                    color: fBadge.color,
+                    color: readable(fBadge.color),
                   }}
                 />
               </Tooltip>

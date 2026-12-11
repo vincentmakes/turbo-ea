@@ -333,8 +333,8 @@ export default function DiagramsPage() {
             position: "absolute",
             top: 2,
             left: 2,
-            bgcolor: alpha(theme.palette.common.white, 0.85),
-            "&:hover": { bgcolor: alpha(theme.palette.common.white, 0.95) },
+            bgcolor: alpha(theme.palette.background.paper, 0.85),
+            "&:hover": { bgcolor: alpha(theme.palette.background.paper, 0.95) },
           }}
         >
           <MaterialSymbol
@@ -353,8 +353,8 @@ export default function DiagramsPage() {
           position: "absolute",
           top: 2,
           right: 2,
-          bgcolor: alpha(theme.palette.common.white, 0.85),
-          "&:hover": { bgcolor: alpha(theme.palette.common.white, 0.95) },
+          bgcolor: alpha(theme.palette.background.paper, 0.85),
+          "&:hover": { bgcolor: alpha(theme.palette.background.paper, 0.95) },
         }}
         onClick={(e) => openMenu(e, d)}
       >

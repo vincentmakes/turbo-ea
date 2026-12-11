@@ -36,7 +36,6 @@ import {
 } from "@/features/cards/dataQualityJump";
 import { ApiError } from "@/api/client";
 import type { Card, FieldDef } from "@/types";
-import { brand } from "@/theme/tokens";
 
 // ── Section: Description ────────────────────────────────────────
 function DescriptionSection({
@@ -214,7 +213,7 @@ function DescriptionSection({
                   e.stopPropagation();
                   onAiSuggest();
                 }}
-                sx={{ color: brand.primary }}
+                sx={{ color: "primary.main" }}
               >
                 <MaterialSymbol icon="auto_awesome" size={20} />
               </IconButton>

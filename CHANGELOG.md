@@ -5,6 +5,18 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.243.0] - 2026-12-11
+
+### Changed
+- Dark mode uses a lighter blue for links, tabs, buttons and selected controls, so blue text is readable on the dark background.
+
+### Fixed
+- The Process Map and Capability Map are readable in dark mode: card headers are shaded on a dark scale with light text, a process with no value no longer has a dark title on a dark header, and the chips on a header are no longer white on white.
+- On the Process Map and Capability Map, a card title keeps a readable colour on every shade, in light mode too.
+- In dark mode, coloured labels and chips are readable across the app: a card's type under its title, the process bands of the Process Navigator, role, status and category chips, the End-of-Life report's figures, countdowns and bar labels, saved-report and web-portal chips, change highlights in the History tab and in document version comparisons.
+- The level chips of a card's hierarchy keep a readable text colour on every level, and the path chips no longer fade out on deep levels.
+- The selected icon in the icon picker, drop targets in the card layout editor and the recommended option in TurboLens Architect are highlighted again.
+
 ## [2.242.1] - 2026-12-11
 
 ### Fixed

@@ -11,7 +11,7 @@ These guidelines are influenced by [Material Design 3](https://m3.material.io/),
 1. **MUI 6 first.** Use the component, prop, and `sx` system that ships with MUI. Don't introduce other UI libraries.
 2. **Semantic naming.** A token name says what something *is*, not what it *looks like*. Use `STATUS_COLORS.success`, never `green`.
 3. **Single source of truth.** All design values live in `src/theme/tokens.ts`. No raw hex codes in feature components.
-4. **Accessibility.** Aim for WCAG AA contrast. Always provide visible focus states. Translate every user-visible string.
+4. **Accessibility.** WCAG AA contrast in **both themes** (§3.18). Always provide visible focus states. Translate every user-visible string.
 5. **Don't reinvent.** If a pattern exists (`MetricCard`, `ApprovalStatusBadge`, `LifecycleBadge`, `ReportShell`), use it.
 
 ---
@@ -29,7 +29,8 @@ import { STATUS_COLORS, SEVERITY_COLORS, APPROVAL_STATUS_COLORS,
 
 | Token | Hex | Use |
 | --- | --- | --- |
-| `brand.primary` | `#1976d2` | Primary action color, focus rings, active links |
+| `brand.primary` | `#1976d2` | The light theme's `primary.main`: primary action color, focus rings, active links. Also the mode-independent brand blue (print, icons, chart tokens) |
+| `brand.primaryLight` | `#90caf9` | The dark theme's `primary.main` (§3.18): the brand blue is 3.6:1 on the dark paper, this step is 9.5:1 |
 | `surface.light.default` | `#fafbfc` | Page background (light mode) |
 | `surface.light.paper` | `#ffffff` | Surface background (light mode) |
 | `surface.dark.default` | `#121212` | Page background (dark mode) |
@@ -153,6 +154,7 @@ One palette wherever a phase is drawn as a colour (card Lifecycle section, LDV p
 | `PPM_GANTT_COLORS.{status}` | PPM Gantt bars per task status: `bar`, `progress`, `barSelected`, `progressSelected` |
 | `PPM_COST_COLORS.{light,dark}.{capex,opex}` | The PPM spend charts' two cost categories (cumulative line and dashed budget line), on screen and in the initiative PDF (always `light`): the brand blue, and MUI's default secondary purple (500 light, 200 dark) |
 | `HEATMAP_RAMP.{light,dark}` | Ten discrete steps for a grid of counts (Matrix report). Continuous heatmaps use `CHART_SEQUENTIAL` |
+| `HEAT_SCALES.{light,dark}.{amount,risk,better}` (`features/reports/heatScale.ts`) | The continuous scales a heat **cell with text on it** is painted with (Capability Map, Process Map), built from tokens. The dark scales stay dark from end to end, navy or the dark paper up to the brand blue / critical red / RAG green, so white reads on every step; `CHART_SEQUENTIAL.dark` ends on a pale blue and is for charts with no text on the mark |
 | `SURFACE_SHADOW.sticky` / `.hover` | Hairline under a pinned bar; lift of a clickable card under the pointer |
 | `THIRD_PARTY_BRAND.{microsoft,google,okta}` | The SSO providers' logo colours on the login page's sign-in button. The colour is the brand (data, like `ROLE_COLOR_PRESETS`): never re-tuned, never reused for anything else |
 | `MEDAL_COLORS.{gold,silver,bronze}` | Ranking tiers in TurboLens (gap-analysis product ranks, Dashboard quality tiers): `fill` for the medal (border, bar, icon), `text` for its label. The colours are the convention, like a brand: never re-tuned, never reused for a status |
@@ -167,7 +169,7 @@ A screen whose meaning is not another feature's does not borrow that feature's t
 | `REPORT_ICON_COLORS.{dataQuality,costDriver,privateReport}` | `FIELD_TYPE_COLORS.{percentage,cost,other}` | Report icon accents: the Data Quality report tile, the Cost report's top-cost-driver KPI, a private saved report's lock |
 | `FAVORITE_COLOR` | `DASHBOARD_KPI_COLORS.favorites` | A favourite: the star on a card, an initiative or a diagram, the favourites-only filter, the My Favourites section |
 | `UNSET_VALUE_COLOR` | `BPM_UNSET_COLOR` | "No value" on any colour-by screen: a diagram card with no value, a PPM project with no RAG yet, a Lifecycle bar in no bucket |
-| `SCREEN_INK.{onLightFill,onDark,secondary,muted,rule,ruleDark,paper}` | `PRINT_COLORS.{text,control,inkSecondary,muted,control,subheading,paper}` | Fixed on-screen inks set by the fill, not the theme: text on a light card-type or heat fill (capability map, portfolio, process map, matrix counts), Layered Dependency View lines, labels and arrowheads |
+| `SCREEN_INK.{onLightFill,onDark,secondary,muted,rule,ruleDark,paper}` | `PRINT_COLORS.{text,control,inkSecondary,muted,control,subheading,paper}` | Fixed on-screen inks set by the fill, not the theme: `onLightFill` is the ink of a **light fill**, never of a theme surface and never chosen by hand on a heat step (`inkOn`, §3.18); text on a light card-type fill (capability map and portfolio chips, matrix counts), Layered Dependency View lines, labels and arrowheads |
 | `MATRIX_DIAGONAL_COLOR` | `FIELD_TYPE_COLORS.multiple_select` (deep purple 800) | The Matrix report's hovered diagonal, as a wash: `alpha(…, 0.1)` light, `alpha(…, 0.18)` dark |
 
 ---
@@ -847,7 +849,7 @@ Every user-visible string must use a translation key. See `CLAUDE.md` for the fu
 
 ## 5. Accessibility
 
-- WCAG AA color contrast — the named status tokens are pre-checked against white backgrounds. If you add a token, run a contrast check.
+- WCAG AA color contrast in the light **and** the dark theme: text 4.5:1, large text and meaningful marks 3:1. Who decides a text colour, and with which helper, is §3.18. If you add a token, check it against both papers (§7).
 - Visible focus on every interactive element. Don't override the MUI focus ring without replacing it with something equally visible.
 - Provide `aria-label` (translated) on icon-only buttons and `aria-labelledby` for chart regions.
 - Don't communicate state with color alone — pair with an icon, a label, or text.
@@ -861,8 +863,10 @@ Every user-visible string must use a translation key. See `CLAUDE.md` for the fu
 - Use the MUI numeric spacing scale (`p: 2`, `gap: 1.5`).
 - Reuse `MetricCard`, `ApprovalStatusBadge`, `LifecycleBadge`, `ReportShell`.
 - Translate every user-visible string.
+- Look at every UI change in both themes before calling it done (§3.18).
 
 ❌ Don't
+- Put a fixed ink on a theme surface, inherited text on a fill you painted, or white on a `primary.main` fill (§3.18).
 - Hardcode hex codes (`#4caf50`, `#1976d2`) in feature components.
 - Use pixel literals in `sx` for spacing (`gap: "4px"` ❌, `gap: 0.5` ✅).
 - Re-declare local copies of `APPROVAL_STATUS_COLORS`, `PRIORITY_COLORS`, etc.
@@ -878,7 +882,7 @@ Every user-visible string must use a translation key. See `CLAUDE.md` for the fu
 3. Add it to `src/theme/tokens.ts`. Use `as const`.
 4. Add a row to the table in this doc (sec. 2).
 5. If it's a status hue, also wire it into the MUI palette in `src/theme/index.ts`.
-6. Confirm WCAG AA contrast against `#ffffff` and the dark `#1e1e1e` paper.
+6. Confirm WCAG AA contrast against `#ffffff` and the dark `#1e1e1e` paper, for the role the token plays: 4.5:1 if it is ever text, 3:1 if it is only a mark or a fill. A hue that fails on one paper as text is a fill there, and goes through `readableTypeColor` when it must be text (§3.18).
 
 ### 3.13 Naming a Relation Type in the UI
 
@@ -1128,10 +1132,76 @@ control's `<label>` it never activates or focuses the field.
 
 ---
 
+### 3.18 Colour in Both Themes
+
+The dark theme is not the light theme with a dark page: a colour that reads on
+white can vanish on `#1e1e1e`, and the reverse. Until 2.243.0 nothing said who
+decides a text colour, so the Process Map wrote dark ink on a dark header (1.1:1)
+and white chip text on a white wash (1.05:1) ([#1522](https://github.com/vincentmakes/turbo-ea/issues/1522)).
+These rules are the contract; the helpers are in `src/lib/color.ts`.
+
+**The bar.** Text reaches **4.5:1** on what it sits on; large text (24 px, or
+18.66 px bold) and a meaningful mark (an icon, a line, a chart shape) reach
+**3:1**. In the light theme and in the dark one.
+
+| # | Rule | How |
+| --- | --- | --- |
+| 1 | **The surface decides the ink.** | Text on a **theme surface** (`background.*`, `action.*`, a Paper, a Card) uses a theme text colour: `text.primary`, `text.secondary`, `<color>.contrastText`. Never a fixed ink there: `SCREEN_INK.onLightFill` on a surface that turns dark is dark on dark |
+| 2 | **A fill you paint decides its own ink.** | Text on a token hue or a heat step takes `inkOn(fill)`: the soft dark ink where it reaches 4.5:1, white where that does, black or white on the mid-tones neither clears. Never the inherited text colour (white in the dark theme) and never a threshold on the value behind the fill |
+| 3 | **A translucent wash is not a fill.** | `alpha(hue, 0.1)` shows the surface under it, so its text belongs to that surface (rule 1). `inkOn` answers `"inherit"` for anything that is not an opaque `#rrggbb` |
+| 4 | **A chip on a painted fill moves away from the ink.** | Background `washOn(fill)` (a white wash under dark ink, a black one under white ink), text `inkOn(fill)`: the chip then contrasts at least as much as the text beside it. Never `alpha(white, …)` with inherited text |
+| 5 | **A hue used as text, icon or line on paper is checked against that paper.** | `useReadableColor()` (`src/hooks/useReadableColor.ts`) gives `readable(hue)`, which is `readableTypeColor(hue, isDark)`: it lightens a dark hue on the dark paper and darkens a pale one on white. The deep tokens (`SEVERITY_COLORS.critical`, `RAG_COLORS.green`, `brand.primary`) are 3.3 to 3.6:1 on the dark paper: fine as a fill or an icon, not as text. A tinted chip (`alpha(hue, 0.12)` with the hue as text) and an outlined chip written in its hue take their text colour the same way. A filter sidebar's state chip takes both of its looks from `useStateChipSx()` (`src/components/filters/stateChipSx.ts`). A caption in a **palette** colour takes `paletteInk("success")` (`lib/color.ts`), the `dark` step on the light paper and the `light` step on the dark one, never `"success.dark"`: that step is darker than `main` and sinks into the dark paper |
+| 6 | **Primary is per theme.** | `primary.main` is `brand.primary` in the light theme and `brand.primaryLight` in the dark one, so links, tabs and text buttons read on both papers. Blue **text** is `primary.main` (or `color="primary"`), never `brand.primary`. Text on a primary fill is `primary.contrastText`, never white: white on the dark theme's light blue is 1.75:1. `brand.primary` stays for what does not follow the theme (print, a chart token, a default colour stored as data) and for icons, where 3:1 is enough |
+| 7 | **A scale is a pair.** | A ramp or a categorical palette is a `{ light, dark }` token pair picked with `theme.palette.mode` (`CHART_SEQUENTIAL`, `HEATMAP_RAMP`, `HEAT_SCALES`). A dark scale that carries text stays dark enough for white on every step |
+| 8 | **A highlight is a wash of the theme.** | A selected, hovered or drop-target background is `action.selected` / `action.hover` or `alpha(theme.palette.primary.main, …)`. `"primary.50"`, `"grey.50"` and the like are either not in the palette (they render nothing) or a fixed light fill under light text |
+| 9 | **A third-party canvas is themed through its own tokens.** | bpmn-js (`bpmnStyles.ts`, the `--bio-*` variables), DrawIO, ECharts (`echartsTheme.ts`), AG Grid, React Flow, TipTap. A surface that stays light in the dark theme on purpose (an ArchiMate stencil, §3.10) sets its own dark ink |
+
+**Printing is unchanged**: a report prints on white, a card prints its own
+surface, and `print.css` re-inks the text a dark-theme report sets directly on
+the page.
+
+**The one exception: admin-chosen colours keep `readableTextColor`.** A card
+type's, tag's or option's colour is data, and `readableTextColor` is biased to
+white on purpose so the seeded palette keeps the look it has always had; white
+on Provider orange is 2:1 in both themes. That is a decision about the default
+palette, not a dark-theme defect, and `inkOn` is not a drop-in replacement for
+it.
+
+✅ Do
+- Reach for `inkOn` / `washOn` whenever a component sets a `bgcolor` that is not
+  a theme token and puts text on it.
+- Pass the theme's mode to anything that picks a shade (`heatShade(scale, ratio, mode)`).
+- Write with a hue through `useReadableColor()`, and with a palette colour
+  through `paletteInk()`.
+- Open the screen in the dark theme (profile menu) before you call a UI change done.
+
+❌ Don't
+- Don't write `color: SCREEN_INK.onLightFill` (or `grey[900]`, or `common.black`)
+  on a surface the theme paints.
+- Don't write `color: "common.white"` on a fill whose colour you do not control:
+  a primary fill, a severity hue, a heat step.
+- Don't pick an ink from the data (`value > max * 0.65 ? white : dark`): two
+  scales with different ends need two thresholds, and both were wrong.
+- Don't write `color: hue` beside `bgcolor: alpha(hue, …)` or `borderColor: hue`:
+  the hue was tuned for white paper. Don't write `color: "primary.dark"` (or any
+  `.dark` step) as text.
+- Don't lay a white wash (`alpha(common.white, 0.85)`) under a control that
+  inherits the theme's text colour; wash with `background.paper`.
+
+Guard tests: `lib/color.test.ts` (`inkOn` reaches 4.5:1 on every grey),
+`features/reports/heatScale.test.ts` (every 5 % step of every scale in both
+themes), `theme/buildTheme.test.ts` (primary per theme),
+`hooks/useReadableColor.test.tsx`, `components/filters/stateChipSx.test.ts`, and the dark-theme
+cases in `ProcessMapReport.mutation.test.tsx` and
+`CapabilityMapReport.fixes.test.tsx`.
+
+---
+
 ## 8. Related Files
 
 - [`src/theme/tokens.ts`](./src/theme/tokens.ts) — design tokens
 - [`src/theme/index.ts`](./src/theme/index.ts) — `buildTheme()` and re-exports
+- [`src/lib/color.ts`](./src/lib/color.ts) — `inkOn`, `washOn`, `readableTypeColor`, `readableTextColor`, `contrastRatio` (§3.18)
 - [`src/components/LinkifiedText.tsx`](./src/components/LinkifiedText.tsx) — free text with clickable addresses (§3.14)
 - [`src/lib/richHtml.ts`](./src/lib/richHtml.ts) — the one sanitiser for stored rich text (§3.14)
 - [`src/components/MaterialSymbol.tsx`](./src/components/MaterialSymbol.tsx)

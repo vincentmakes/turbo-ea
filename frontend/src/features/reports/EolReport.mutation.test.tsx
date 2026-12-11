@@ -68,8 +68,10 @@ import { makeCardType } from "@/test/fixtures/metamodel";
 import { toIsoDate } from "@/lib/dates";
 import i18n from "@/i18n";
 import EolReport from "./EolReport";
-import { createTheme } from "@mui/material/styles";
-import { LIFECYCLE_PHASE_COLORS, RAG_COLORS } from "@/theme/tokens";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
+import { buildTheme } from "@/theme";
+import { readableTypeColor } from "@/lib/color";
+import { EOL_COVERAGE_COLORS, LIFECYCLE_PHASE_COLORS, RAG_COLORS } from "@/theme/tokens";
 
 const DAY = 86400000;
 const inDays = (n: number) => toIsoDate(new Date(Date.now() + n * DAY));
@@ -807,6 +809,61 @@ describe("EolReport — fixes", () => {
 
 describe("EolReport — colours", () => {
   const WHITE = createTheme().palette.common.white;
+  const LIGHT = createTheme();
+  const DARK = buildTheme("dark");
+
+  function renderDark() {
+    return render(<ThemeProvider theme={DARK}>{ui()}</ThemeProvider>);
+  }
+  /** The KPI tile's figure, found from the tile's label. */
+  const kpiFigure = (label: string) =>
+    screen
+      .getAllByText(label)
+      .map((el) => el.previousElementSibling)
+      .find((el) => el?.classList.contains("MuiTypography-h4")) as HTMLElement;
+
+  it("writes a KPI figure in its hue on the light paper", async () => {
+    renderReport();
+    await screen.findByText("Today");
+    expect(kpiFigure("Manually Maintained")).toHaveStyle({ color: EOL_COVERAGE_COLORS.manual });
+    expect(kpiFigure("End of Life")).toHaveStyle({ color: LIFECYCLE_PHASE_COLORS.endOfLife });
+  });
+
+  it("lifts a deep KPI figure in the dark theme", async () => {
+    renderDark();
+    await screen.findByText("Today");
+    const lifted = readableTypeColor(EOL_COVERAGE_COLORS.manual, true);
+    expect(lifted).not.toBe(EOL_COVERAGE_COLORS.manual);
+    expect(kpiFigure("Manually Maintained")).toHaveStyle({ color: lifted });
+    expect(kpiFigure("End of Life")).toHaveStyle({
+      color: readableTypeColor(LIFECYCLE_PHASE_COLORS.endOfLife, true),
+    });
+  });
+
+  it("writes the source badge in the info step that reads on each paper", async () => {
+    const badge = () => screen.getAllByText("Manual").find((el) => el.closest(".MuiChip-root"))!;
+    const light = renderReport();
+    await screen.findByText("Today");
+    expect(badge().closest(".MuiChip-root")).toHaveStyle({ color: LIGHT.palette.info.dark });
+    light.unmount();
+
+    renderDark();
+    await screen.findByText("Today");
+    expect(badge().closest(".MuiChip-root")).toHaveStyle({ color: DARK.palette.info.light });
+  });
+
+  it("writes a bar's label in the paper's ink, not in the bar's own hue", async () => {
+    const light = renderReport();
+    await screen.findByText("Today");
+    // "Lifecycle" names the bar of a manually maintained item.
+    expect(screen.getByText("Lifecycle")).toHaveStyle({ color: LIGHT.palette.text.primary });
+    expect(screen.getByText("Lifecycle")).not.toHaveStyle({ color: LIFECYCLE_PHASE_COLORS.phaseOut });
+    light.unmount();
+
+    renderDark();
+    await screen.findByText("Today");
+    expect(screen.getByText("Lifecycle")).toHaveStyle({ color: DARK.palette.text.primary });
+  });
 
   it("draws today as a dashed red line under a white-on-red label", async () => {
     renderReport();
@@ -841,6 +898,29 @@ describe("EolReport — colours", () => {
       expect(countdown("Due today")).toHaveStyle({ color: LIFECYCLE_PHASE_COLORS.endOfLife });
       expect(countdown("Due 182")).toHaveStyle({ color: LIFECYCLE_PHASE_COLORS.phaseOut });
       expect(countdown("Due 183")).toHaveStyle({ color: LIFECYCLE_PHASE_COLORS.active });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lifts the countdown colours in the dark theme, where the deep tokens sink", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 15, 12) });
+    try {
+      saved.config = { view: "table" };
+      serve([
+        item({ id: "d0", name: "Due today", cycle_data: { eol: inDays(0) } }),
+        item({ id: "d182", name: "Due 182", cycle_data: { eol: inDays(182) } }),
+        item({ id: "d183", name: "Due 183", cycle_data: { eol: inDays(183) } }),
+      ]);
+      renderDark();
+      await screen.findByRole("table");
+      const countdown = (name: string) =>
+        within(screen.getByText(name).closest("tr")!).getByText(/^\(/);
+      const lifted = (hue: string) => readableTypeColor(hue, true);
+      expect(lifted(LIFECYCLE_PHASE_COLORS.endOfLife)).not.toBe(LIFECYCLE_PHASE_COLORS.endOfLife);
+      expect(countdown("Due today")).toHaveStyle({ color: lifted(LIFECYCLE_PHASE_COLORS.endOfLife) });
+      expect(countdown("Due 182")).toHaveStyle({ color: lifted(LIFECYCLE_PHASE_COLORS.phaseOut) });
+      expect(countdown("Due 183")).toHaveStyle({ color: lifted(LIFECYCLE_PHASE_COLORS.active) });
     } finally {
       vi.useRealTimers();
     }

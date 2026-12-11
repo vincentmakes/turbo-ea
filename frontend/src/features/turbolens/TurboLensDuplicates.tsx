@@ -593,7 +593,7 @@ export default function TurboLensDuplicates() {
                               </Stack>
                               <Chip label={m.modernization_type} size="small" variant="outlined" color="info" sx={{ mb: 1 }} />
                               {m.current_tech && (
-                                <Typography variant="caption" display="block" sx={{ fontFamily: "monospace", bgcolor: "grey.50", px: 1, py: 0.5, borderRadius: 0.5, mb: 1 }}>
+                                <Typography variant="caption" display="block" sx={{ fontFamily: "monospace", bgcolor: "action.hover", px: 1, py: 0.5, borderRadius: 0.5, mb: 1 }}>
                                   {m.current_tech}
                                 </Typography>
                               )}

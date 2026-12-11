@@ -37,6 +37,7 @@ import CustomEolProductDialog, { CustomEolCycleDialog } from "@/components/Custo
 import { useOptionalAuthUser } from "@/hooks/AuthContext";
 import type { Card, EolProduct, EolCycle, EolProductMatch } from "@/types";
 import { useTheme } from "@mui/material/styles";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 
 /** Parse an EOL date-or-boolean field into a label key (or date string) + color. */
@@ -602,6 +603,7 @@ function EolPicker({
 // ── EOL Cycle Details Display ───────────────────────────────────
 
 function EolCycleDetails({ cycle }: { cycle: EolCycle }) {
+  const readable = useReadableColor();
   const { t } = useTranslation(["cards", "common"]);
   const status = computeEolStatus(cycle, t);
   const eolInfo = formatEolField(cycle.eol, t);
@@ -666,7 +668,7 @@ function EolCycleDetails({ cycle }: { cycle: EolCycle }) {
               maxWidth: "100%",
               justifyContent: "center",
               bgcolor: supportInfo.color + "20",
-              color: supportInfo.color,
+              color: readable(supportInfo.color),
               fontWeight: 500,
               height: 22,
               "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
@@ -685,7 +687,7 @@ function EolCycleDetails({ cycle }: { cycle: EolCycle }) {
               maxWidth: "100%",
               justifyContent: "center",
               bgcolor: eolInfo.color + "20",
-              color: eolInfo.color,
+              color: readable(eolInfo.color),
               fontWeight: 500,
               height: 22,
               "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },

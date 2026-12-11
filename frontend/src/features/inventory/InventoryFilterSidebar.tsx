@@ -95,6 +95,7 @@ import {
   EOL_STATUS_LABEL_KEYS,
   typeKeyTracksEol,
 } from "@/lib/eol";
+import { useStateChipSx } from "@/components/filters/stateChipSx";
 
 /* ------------------------------------------------------------------ */
 
@@ -584,6 +585,7 @@ export default function InventoryFilterSidebar({
   viaColumnsFor,
   onApplyViewViaColumns,
 }: Props) {
+  const chipSx = useStateChipSx();
   const { t, i18n } = useTranslation(["inventory", "common"]);
   // EOL status labels live in the reports namespace — the EOL report owns
   // them, and a second copy here is how the two drift apart.
@@ -1477,11 +1479,7 @@ export default function InventoryFilterSidebar({
                       size="small"
                       onClick={() => toggleApprovalStatus(s.key)}
                       variant={filters.approvalStatuses.includes(s.key) ? "filled" : "outlined"}
-                      sx={
-                        filters.approvalStatuses.includes(s.key)
-                          ? { bgcolor: s.color, color: "common.white", borderColor: s.color }
-                          : { borderColor: s.color, color: s.color }
-                      }
+                      sx={chipSx(s.color, filters.approvalStatuses.includes(s.key))}
                     />
                   ))}
                 </Box>
@@ -1509,11 +1507,7 @@ export default function InventoryFilterSidebar({
                         onClick={() => toggleOrigin(o.key)}
                         variant={selected ? "filled" : "outlined"}
                         data-origin-option={o.key}
-                        sx={
-                          selected
-                            ? { bgcolor: o.color, color: "common.white", borderColor: o.color }
-                            : { borderColor: o.color, color: o.color }
-                        }
+                        sx={chipSx(o.color, selected)}
                       />
                     );
                   })}
@@ -1538,11 +1532,7 @@ export default function InventoryFilterSidebar({
                       size="small"
                       onClick={() => toggleLifecyclePhase(p.key)}
                       variant={filters.lifecyclePhases.includes(p.key) ? "filled" : "outlined"}
-                      sx={
-                        filters.lifecyclePhases.includes(p.key)
-                          ? { bgcolor: p.color, color: "common.white", borderColor: p.color }
-                          : { borderColor: p.color, color: p.color }
-                      }
+                      sx={chipSx(p.color, filters.lifecyclePhases.includes(p.key))}
                     />
                   ))}
                   <EmptyChip
@@ -1671,11 +1661,7 @@ export default function InventoryFilterSidebar({
                           })
                         }
                         variant={selected ? "filled" : "outlined"}
-                        sx={
-                          selected
-                            ? { bgcolor: dq.color, color: "common.white", borderColor: dq.color }
-                            : { borderColor: dq.color, color: dq.color }
-                        }
+                        sx={chipSx(dq.color, selected)}
                       />
                     );
                   })}

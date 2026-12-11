@@ -9,7 +9,6 @@ import { useTheme } from "@mui/material/styles";
 import LinkifiedText from "@/components/LinkifiedText";
 import { api } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { surface } from "@/theme/tokens";
 import type { EAPrinciple } from "@/types";
 
 export default function PrinciplesPanel() {
@@ -75,7 +74,7 @@ export default function PrinciplesPanel() {
                 variant="caption"
                 sx={{
                   bgcolor: "primary.main",
-                  color: surface.light.paper,
+                  color: "primary.contrastText",
                   borderRadius: "50%",
                   width: 24,
                   height: 24,

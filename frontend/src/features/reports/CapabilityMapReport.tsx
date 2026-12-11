@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { alpha } from "@mui/material/styles";
+import { alpha, useTheme, type PaletteMode } from "@mui/material/styles";
 import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import MenuItem from "@mui/material/MenuItem";
@@ -53,7 +53,7 @@ import {
 } from "./portfolioInventoryLink";
 import { api, isAbortError } from "@/api/client";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
-import { readableTextColor } from "@/lib/color";
+import { isHexColor, readableTextColor } from "@/lib/color";
 import {
   MULTIPLE_KEY,
   facetBucket,
@@ -86,7 +86,7 @@ import {
   SCREEN_INK,
   STATUS_COLORS,
 } from "@/theme";
-import { HEAT_EMPTY, heatShade } from "./heatScale";
+import { HEAT_EMPTY, heatInk, heatShade } from "./heatScale";
 import { isAttribution, splitShare, type Attribution } from "./costAttribution";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -248,9 +248,15 @@ function heatRatio(value: number, min: number, max: number): number {
   return (value - min) / (max - min);
 }
 
-function heatColor(value: number, min: number, max: number, metric: Metric): string {
+function heatColor(
+  value: number,
+  min: number,
+  max: number,
+  metric: Metric,
+  mode: PaletteMode,
+): string {
   if (max === min) return HEAT_EMPTY;
-  return heatShade(metric === "risk_count" ? "risk" : "amount", heatRatio(value, min, max));
+  return heatShade(metric === "risk_count" ? "risk" : "amount", heatRatio(value, min, max), mode);
 }
 
 function getAppColor(
@@ -554,6 +560,10 @@ function AppChip({
   const colorLabel = getAppColorLabel(app, colorBy, selectFields, labels);
   // `readableTextColor` answers white for a dark fill, so anything else is a light one.
   const light = readableTextColor(color) !== CHART_LABEL_ON_DARK;
+  // The "no value" colour is a wash, not a fill: the card's paper shows through
+  // it, so the theme owns its text (UI_GUIDELINES §3.18). White on it was 1.2:1
+  // in the light theme.
+  const ink = !isHexColor(color) ? "text.primary" : light ? SCREEN_INK.onLightFill : "common.white";
   const tip = colorLabel ? `${app.name} \u2014 ${colorLabel}` : app.name;
 
   return (
@@ -567,7 +577,7 @@ function AppChip({
         }}
         sx={{
           bgcolor: color,
-          color: light ? SCREEN_INK.onLightFill : "common.white",
+          color: ink,
           fontWeight: 500,
           fontSize: "0.7rem",
           maxWidth: 160,
@@ -628,6 +638,10 @@ function CapabilityCard({
 }) {
   const { t } = useTranslation(["reports"]);
   const val = nodeMetric(node, metric);
+  // The header's shade decides the ink of everything on it (UI_GUIDELINES §3.18).
+  const theme = useTheme();
+  const headerFill = heatColor(val, minVal, maxVal, metric, theme.palette.mode);
+  const { ink, chip: chipWash } = heatInk(headerFill, theme);
   const fmtVal = (v: number) =>
     metric === "total_cost" ? fmtCost(v) : String(v);
 
@@ -667,7 +681,7 @@ function CapabilityCard({
         <Box
           sx={{
             p: 1.5,
-            bgcolor: heatColor(val, minVal, maxVal, metric),
+            bgcolor: headerFill,
             borderBottom:
               showApps && visibleApps.length > 0 ? 1 : "none",
             borderColor: "divider",
@@ -683,10 +697,7 @@ function CapabilityCard({
               fontWeight: 700,
               flex: 1,
               minWidth: CARD_TITLE_MIN_WIDTH,
-              color: (theme) =>
-                heatRatio(val, minVal, maxVal) > 0.7
-                  ? theme.palette.common.white
-                  : theme.palette.grey[900],
+              color: ink,
             }}
             noWrap
           >
@@ -695,7 +706,7 @@ function CapabilityCard({
           <Chip
             size="small"
             label={fmtVal(val)}
-            sx={{ height: 20, fontSize: "0.7rem", bgcolor: (th) => alpha(th.palette.common.white, 0.7), color: SCREEN_INK.onLightFill }}
+            sx={{ height: 20, fontSize: "0.7rem", bgcolor: chipWash, color: ink }}
           />
           {node.deepRiskCount > 0 && metric !== "risk_count" && (
             <Tooltip title={t("capabilityMap.eolRisk", { count: node.deepRiskCount })}>
@@ -744,7 +755,7 @@ function CapabilityCard({
       <Box
         sx={{
           p: 1.5,
-          bgcolor: heatColor(val, minVal, maxVal, metric),
+          bgcolor: headerFill,
           borderBottom: 1,
           borderColor: "divider",
           display: "flex",
@@ -762,10 +773,7 @@ function CapabilityCard({
             fontWeight: 700,
             flex: 1,
             minWidth: CARD_TITLE_MIN_WIDTH,
-            color: (theme) =>
-              heatRatio(val, minVal, maxVal) > 0.7
-                ? theme.palette.common.white
-                : theme.palette.grey[900],
+            color: ink,
           }}
           noWrap
         >
@@ -774,7 +782,7 @@ function CapabilityCard({
         <Chip
           size="small"
           label={t("capabilityMap.apps", { count: node.deepAppCount })}
-          sx={{ height: 20, fontSize: "0.7rem", bgcolor: (th) => alpha(th.palette.common.white, 0.7), color: SCREEN_INK.onLightFill }}
+          sx={{ height: 20, fontSize: "0.7rem", bgcolor: chipWash, color: ink }}
         />
         {node.deepRiskCount > 0 && metric !== "risk_count" && (
           <Tooltip title={t("capabilityMap.eolRisk", { count: node.deepRiskCount })}>
@@ -839,6 +847,7 @@ function CapabilityCard({
 
 export default function CapabilityMapReport() {
   const { t } = useTranslation(["reports", "common"]);
+  const theme = useTheme();
   const { fmtShort } = useCurrency();
   const { formatDate } = useDateFormat();
   const { types: metamodelTypes } = useMetamodel();
@@ -1761,7 +1770,13 @@ export default function CapabilityMapReport() {
                   sx={{
                     width: 28,
                     height: 12,
-                    bgcolor: heatColor(minVal + r * (maxVal - minVal), minVal, maxVal, metric),
+                    bgcolor: heatColor(
+                      minVal + r * (maxVal - minVal),
+                      minVal,
+                      maxVal,
+                      metric,
+                      theme.palette.mode,
+                    ),
                   }}
                 />
               ))}

@@ -62,7 +62,10 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { FIELD_TYPE_COLORS, brand, STATUS_COLORS } from "@/theme/tokens";
 import { EOL_SECTION_KEY, typeTracksEol } from "@/lib/eol";
 import { filterKindOf } from "@/lib/fieldFilters";
-import { useTheme } from "@mui/material/styles";
+import { alpha, useTheme, type Theme } from "@mui/material/styles";
+
+/** The wash of a drop target or a dragged row: the theme's primary, so it shows in both themes. */
+const dropWash = (theme: Theme) => alpha(theme.palette.primary.main, 0.08);
 
 // ── Constants ────────────────────────────────────────────────────
 
@@ -249,8 +252,8 @@ function FieldCard({
       sx={{
         display: "flex", alignItems: "center", gap: 0.75,
         px: 1.25, py: 0.75,
-        bgcolor: isDragging ? "primary.50" : "background.paper",
-        border: 1, borderColor: isDragging ? "primary.main" : "grey.200",
+        bgcolor: isDragging ? dropWash : "background.paper",
+        border: 1, borderColor: isDragging ? "primary.main" : "divider",
         borderRadius: 1,
         "&:hover .field-actions": { opacity: 1 },
       }}
@@ -404,7 +407,7 @@ function SortableGroupCard({
         sx={{
           border: 2, borderColor: isOver ? "primary.main" : "divider",
           borderRadius: 1.5, borderStyle: "dashed",
-          bgcolor: isOver ? "primary.50" : "action.hover",
+          bgcolor: isOver ? dropWash : "action.hover",
           transition: "border-color 0.2s, background-color 0.2s",
         }}
       >
@@ -511,7 +514,7 @@ function UngroupedDropZone({ colKey }: { colKey: string }) {
         mt: 0.75, py: 1.25, px: 1,
         border: 2, borderStyle: "dashed", borderRadius: 1.5,
         borderColor: isOver ? "primary.main" : "divider",
-        bgcolor: isOver ? "primary.50" : "transparent",
+        bgcolor: isOver ? dropWash : "transparent",
         display: "flex", alignItems: "center", justifyContent: "center", gap: 0.75,
         color: "text.disabled",
         transition: "border-color 0.2s, background-color 0.2s",
@@ -538,9 +541,9 @@ function DroppableColumn({ id, label, children, isEmpty }: {
       ref={setNodeRef}
       sx={{
         flex: 1, minHeight: 80, p: 1.5,
-        border: 2, borderColor: isOver ? "primary.main" : "grey.300",
+        border: 2, borderColor: isOver ? "primary.main" : "divider",
         borderStyle: "dashed", borderRadius: 2,
-        bgcolor: isOver ? "primary.50" : "transparent",
+        bgcolor: isOver ? dropWash : "transparent",
         transition: "border-color 0.2s, background-color 0.2s",
       }}
     >
@@ -1034,7 +1037,7 @@ function VisualFieldLayout({
         <DragOverlay dropAnimation={null}>
           {activeField && <FieldCard field={activeField} isDragging />}
           {activeGroup && (
-            <Box sx={{ border: 2, borderColor: "primary.main", borderStyle: "dashed", borderRadius: 1, p: 1, bgcolor: "primary.50", minWidth: 120 }}>
+            <Box sx={{ border: 2, borderColor: "primary.main", borderStyle: "dashed", borderRadius: 1, p: 1, bgcolor: dropWash, minWidth: 120 }}>
               <Typography variant="caption" fontWeight={600}>{activeGroup}</Typography>
             </Box>
           )}

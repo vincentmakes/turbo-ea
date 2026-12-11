@@ -69,6 +69,7 @@ import {
 import PortalDisplayConfig from "./PortalDisplayConfig";
 import { fieldGroups, type DisplayGroup } from "./portalDisplayGroups";
 import { alpha, useTheme } from "@mui/material/styles";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 interface ToggleEntry {
   card: boolean;
@@ -618,6 +619,7 @@ export default function WebPortalsAdmin() {
     return ct ? typeLabel(ct) : key;
   };
 
+  const readable = useReadableColor();
   const getTypeColor = (key: string) => {
     const ct = types.find((tp) => tp.key === key);
     return ct?.color || theme.palette.grey[700];
@@ -697,7 +699,7 @@ export default function WebPortalsAdmin() {
                     height: 20,
                     fontSize: "0.65rem",
                     bgcolor: alpha(getTypeColor(portal.card_type), 0.094),
-                    color: getTypeColor(portal.card_type),
+                    color: readable(getTypeColor(portal.card_type)),
                     fontWeight: 600,
                   }}
                 />
