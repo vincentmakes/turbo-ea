@@ -32,7 +32,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
 import ColumnOrderSection, { type ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import { EOL_STATUS_COLORS, EOL_STATUS_LABEL_KEYS, EOL_STATUSES } from "@/lib/eol";
 import { STATUS_COLORS } from "@/theme/tokens";
@@ -158,7 +158,6 @@ const SX = {
     px: 0.5,
   },
   resetButton: { textTransform: "none", fontSize: 12, minWidth: 0, px: 1 },
-  captionActions: { display: "flex", alignItems: "center", gap: 0.5 },
   columnList: { mb: 1 },
   columnRow: { display: "flex", alignItems: "center" },
   columnRowMain: { flex: 1, minWidth: 0 },
@@ -450,21 +449,20 @@ export default function CustomEolFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("eol.custom.filters.selectedCount", { count: visibleColumns.size })}
                 </Typography>
-                <Box sx={SX.captionActions}>
-                  <ResetWidthsButton show={hasCustomColumnWidths} onReset={onResetColumnWidths} />
-                  {columnsChanged && (
-                    <Button
-                      size="small"
-                      onClick={() =>
-                        onVisibleColumnsChange(new Set(DEFAULT_VISIBLE_CUSTOM_EOL_COLUMNS))
-                      }
-                      startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                      sx={SX.resetButton}
-                    >
-                      {t("eol.custom.filters.reset")}
-                    </Button>
-                  )}
-                </Box>
+                <CaptionResetWidthsButton
+                  show={hasCustomColumnWidths}
+                  onReset={onResetColumnWidths}
+                />
+                {columnsChanged && (
+                  <Button
+                    size="small"
+                    onClick={() => onVisibleColumnsChange(new Set(DEFAULT_VISIBLE_CUSTOM_EOL_COLUMNS))}
+                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
+                    sx={SX.resetButton}
+                  >
+                    {t("eol.custom.filters.reset")}
+                  </Button>
+                )}
               </Box>
               <FilterSectionHeader
                 label={t("eol.custom.filters.columnsHint")}

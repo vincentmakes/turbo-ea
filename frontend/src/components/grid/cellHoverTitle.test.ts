@@ -9,6 +9,7 @@ import {
   CELL_HOVER_TITLE_ATTR,
   cellValueElement,
   installCellHoverTitles,
+  updateCellHoverTitle,
 } from "./cellHoverTitle";
 
 function measure(el: HTMLElement, scrollWidth: number, clientWidth: number) {
@@ -54,7 +55,8 @@ describe("installCellHoverTitles", () => {
     measure(cell, 240, 120);
     over(cell);
     expect(cell.title).toBe("dana.longname@nexatech.example");
-    expect(cell.hasAttribute(CELL_HOVER_TITLE_ATTR)).toBe(true);
+    // A bare marker: present, with no value of its own.
+    expect(cell.getAttribute(CELL_HOVER_TITLE_ATTR)).toBe("");
   });
 
   it("titles the value span of a cell with a wrapper, hovered anywhere in the cell", () => {
@@ -109,6 +111,17 @@ describe("installCellHoverTitles", () => {
     measure(value, 240, 120);
     over(value);
     expect(value.hasAttribute("title")).toBe(false);
+  });
+
+  it("never overwrites a title somebody else set on the value span of a wrapped cell", () => {
+    const wrapper = grid(
+      `<div class="ag-cell"><div class="ag-cell-wrapper"><span class="ag-cell-value" title="Set by the page">dana.longname@nexatech.example</span></div></div>`,
+    );
+    const value = wrapper.querySelector<HTMLElement>("span.ag-cell-value")!;
+    measure(value, 240, 120);
+    over(value);
+    expect(value.title).toBe("Set by the page");
+    expect(value.hasAttribute(CELL_HOVER_TITLE_ATTR)).toBe(false);
   });
 
   it("leaves a renderer's cell alone: its value element has element children", () => {
@@ -175,6 +188,16 @@ describe("installCellHoverTitles", () => {
     over(cell);
     expect(cell.hasAttribute("title")).toBe(false);
     expect(() => over(wrapper.querySelector(".ag-row")!)).not.toThrow();
+  });
+
+  it("passes over a cell with no value element", () => {
+    const wrapper = grid(
+      `<div class="ag-cell"><div class="ag-cell-wrapper"><span>dana.longname@nexatech.example</span></div></div>`,
+    );
+    const cell = wrapper.querySelector<HTMLElement>(".ag-cell")!;
+    measure(cell, 240, 120);
+    expect(() => updateCellHoverTitle(cell.querySelector("span")!)).not.toThrow();
+    expect(wrapper.querySelector("[title]")).toBeNull();
   });
 
   it("does nothing once uninstalled", () => {

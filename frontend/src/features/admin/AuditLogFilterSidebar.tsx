@@ -29,7 +29,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -519,20 +519,21 @@ export default function AuditLogFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("auditLog.filters.columnsHint")}
                 </Typography>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                  {onResetColumnWidths && (
-                    <ResetWidthsButton show={hasCustomColumnWidths} onReset={onResetColumnWidths} />
-                  )}
-                  {columnsChanged && onResetColumns && (
-                    <Button
-                      size="small"
-                      onClick={onResetColumns}
-                      sx={{ textTransform: "none", fontSize: 12 }}
-                    >
-                      {t("auditLog.filters.reset")}
-                    </Button>
-                  )}
-                </Box>
+                {onResetColumnWidths && (
+                  <CaptionResetWidthsButton
+                    show={hasCustomColumnWidths}
+                    onReset={onResetColumnWidths}
+                  />
+                )}
+                {columnsChanged && onResetColumns && (
+                  <Button
+                    size="small"
+                    onClick={onResetColumns}
+                    sx={{ textTransform: "none", fontSize: 12 }}
+                  >
+                    {t("auditLog.filters.reset")}
+                  </Button>
+                )}
               </Box>
               <List dense disablePadding sx={{ mb: 1 }}>
                 {AUDIT_GRID_COLUMNS.map((c) => {

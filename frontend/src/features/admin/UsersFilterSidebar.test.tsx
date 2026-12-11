@@ -289,7 +289,8 @@ describe("UsersFilterSidebar Reset widths", () => {
     expect(reset).not.toHaveClass("MuiButton-fullWidth");
     expect(reset).toHaveStyle({ flex: "1", minWidth: "0" });
     expect(widths.parentElement).toBe(screen.getByTestId("users-columns-reset-row"));
-    expect(widths.parentElement).toHaveStyle({ display: "flex" });
+    // Centred, so the round icon button is not stretched to Reset's height.
+    expect(widths.parentElement).toHaveStyle({ display: "flex", alignItems: "center" });
 
     await user.click(widths);
     expect(spies.resetWidths).toHaveBeenCalledTimes(1);

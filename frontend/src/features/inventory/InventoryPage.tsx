@@ -5158,7 +5158,7 @@ export default function InventoryPage() {
                   // on hover only when the column cuts it.
                   title={relationsLoading && !p.value ? t("columns.relationsLoading") : undefined}
                   onMouseEnter={
-                    relationsLoading && !p.value ? undefined : titleWhenTruncated(p.value ?? "")
+                    relationsLoading && !p.value ? undefined : titleWhenTruncated(p.value)
                   }
                 >
                   {p.value ||

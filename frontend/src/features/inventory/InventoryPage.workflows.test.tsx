@@ -3087,6 +3087,40 @@ describe("InventoryPage column definitions", () => {
     expect(cell).toHaveAttribute("title", "Loading relations…");
   });
 
+  it("says «loading» only on a grid-edit relation cell with nothing to show", async () => {
+    mockApi.on("get", /^\/relations\?card_type=/, () => new Promise(() => {}));
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
+    await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
+    // Still loading, but the cell already holds names: those are what it shows,
+    // on hover too once the column cuts them.
+    const loading = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "PostgreSQL", data: ERP }),
+    );
+    const names = within(loading.container).getByText("PostgreSQL");
+    expect(names).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(names, "PostgreSQL");
+  });
+
+  it("never says «loading» on a loaded grid-edit relation cell with no relation", async () => {
+    mockApi.on("get", /^\/relations\?card_type=/, [REL_ERP_PG]);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await waitFor(() => expect(gridStub.cellValue("rel_relAppToITC__out", ERP)).toBe("PostgreSQL"));
+    await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
+    await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
+    const empty = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "", data: CRM }),
+    );
+    const cell = within(empty.container).getByText("Click to edit").parentElement!;
+    expect(cell).not.toHaveAttribute("title");
+    Object.defineProperty(cell, "scrollWidth", { configurable: true, value: 300 });
+    Object.defineProperty(cell, "clientWidth", { configurable: true, value: 100 });
+    fireEvent.mouseEnter(cell);
+    expect(cell).not.toHaveAttribute("title");
+  });
+
   it("builds one column per relation-type side, headed by its verb, each with its own cell", async () => {
     withMetamodel(CARD_TYPES, [...RELATION_TYPES, REL_APP_TO_ITC_HOSTS]);
     mockApi.on("get", /^\/relations\?card_type=/, [REL_ERP_PG, REL_ERP_HOSTED_LINUX, REL_ERP_TO_CRM]);

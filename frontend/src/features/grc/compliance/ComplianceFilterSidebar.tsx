@@ -29,7 +29,7 @@ import Tabs from "@mui/material/Tabs";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
 import {
   FilterCheckboxList,
   FilterSectionHeader,
@@ -505,18 +505,16 @@ export default function ComplianceFilterSidebar({
             <Typography variant="caption" color="text.secondary">
               {tCards("compliance.columns.help")}
             </Typography>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-              <ResetWidthsButton show={hasCustomColumnWidths} onReset={onResetColumnWidths} />
-              {columnsChanged && onResetColumns && (
-                <Button
-                  size="small"
-                  onClick={onResetColumns}
-                  sx={{ textTransform: "none", fontSize: 12 }}
-                >
-                  {tCards("compliance.columns.reset")}
-                </Button>
-              )}
-            </Box>
+            <CaptionResetWidthsButton show={hasCustomColumnWidths} onReset={onResetColumnWidths} />
+            {columnsChanged && onResetColumns && (
+              <Button
+                size="small"
+                onClick={onResetColumns}
+                sx={{ textTransform: "none", fontSize: 12 }}
+              >
+                {tCards("compliance.columns.reset")}
+              </Button>
+            )}
           </Stack>
           <FilterCheckboxList
             items={COMPLIANCE_GRID_COLUMNS.map((c) => ({

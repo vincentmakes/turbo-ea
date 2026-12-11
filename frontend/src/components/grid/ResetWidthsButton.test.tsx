@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { I18nextProvider } from "react-i18next";
+import i18n from "@/i18n";
 import ResetWidthsButton from "./ResetWidthsButton";
 
 describe("ResetWidthsButton", () => {
@@ -40,5 +42,19 @@ describe("ResetWidthsButton", () => {
     expect(getComputedStyle(screen.getByRole("button", { name: "Reset widths" })).flexShrink).toBe(
       "0",
     );
+  });
+});
+
+describe("ResetWidthsButton — namespace", () => {
+  it("reads its label from the common namespace, whatever the surrounding default", () => {
+    // A provider whose default namespace is not `common`: the label must still
+    // resolve to the English string, never fall back to the raw key.
+    render(
+      <I18nextProvider i18n={i18n} defaultNS="admin">
+        <ResetWidthsButton show onReset={() => {}} />
+      </I18nextProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Reset widths" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "grid.resetWidths" })).not.toBeInTheDocument();
   });
 });

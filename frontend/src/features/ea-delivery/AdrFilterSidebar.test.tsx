@@ -136,7 +136,7 @@ describe("AdrFilterSidebar columns tab", () => {
     const reset = screen.getByText("Reset").closest("button")!;
     expect(widths.nextElementSibling).toBe(reset);
     // Same row as the shown-count caption.
-    expect(widths.parentElement?.parentElement).toHaveTextContent(/columns shown/i);
+    expect(widths.parentElement).toHaveTextContent(/columns shown/i);
     fireEvent.click(widths);
     expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
     expect(onHiddenColumnsChange).not.toHaveBeenCalled();

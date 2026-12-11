@@ -707,6 +707,29 @@ describe("RiskRegisterPage — sort collation", () => {
   });
 });
 
+describe("RiskRegisterPage — language change", () => {
+  it("relabels the column headers and cell labels in the new language", async () => {
+    renderPage();
+    await waitForRows();
+    const [r1] = RISKS;
+    expect(gridStub.colDef("category").headerName).toBe(t("risks.col.category"));
+    const deHeader = i18n.t("grc:risks.col.category", { lng: "de" });
+    const deCategory = i18n.t("grc:risks.category.security", { lng: "de" });
+    expect(deHeader).not.toBe(t("risks.col.category"));
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      await waitFor(() => expect(gridStub.colDef("category").headerName).toBe(deHeader));
+      expect(gridStub.cellValue("category", r1, { formatted: true })).toBe(deCategory);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+});
+
 describe("RiskRegisterPage — grid interactions", () => {
   it("navigates to the risk on row click, ignoring group header rows", async () => {
     renderPage();

@@ -9,6 +9,7 @@
  */
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
+import type { SxProps, Theme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 
@@ -19,7 +20,21 @@ export interface ResetWidthsButtonProps {
   onReset: () => void;
 }
 
-export default function ResetWidthsButton({ show, onReset }: ResetWidthsButtonProps) {
+// No taller than the caption row's text buttons. IconButton never shrinks on
+// its own (`flex: 0 0 auto`), so a crowded row cannot squeeze it.
+const BUTTON_SX = { p: 0.5 } as const;
+
+// In a sidebar's caption row — `[count text] … [Reset]`, a flex row spread
+// with `space-between` — the auto start margin takes the free space, so the
+// icon sits at the row's end, right before Reset (which follows `gap` apart),
+// and the Reset markup needs no wrapper. The RTL stylis plugin flips both.
+const CAPTION_SX = { ...BUTTON_SX, ml: "auto", "& + *": { ml: 0.5 } } as const;
+
+function ResetWidthsIconButton({
+  show,
+  onReset,
+  sx,
+}: ResetWidthsButtonProps & { sx: SxProps<Theme> }) {
   const { t } = useTranslation("common");
   if (!show) return null;
   const label = t("grid.resetWidths");
@@ -30,11 +45,23 @@ export default function ResetWidthsButton({ show, onReset }: ResetWidthsButtonPr
         data-testid="reset-column-widths"
         aria-label={label}
         onClick={onReset}
-        // Never squeezed by the caption row, and no taller than its text buttons.
-        sx={{ flexShrink: 0, p: 0.5 }}
+        sx={sx}
       >
         <MaterialSymbol icon="fit_width" size={14} />
       </IconButton>
     </Tooltip>
   );
+}
+
+export default function ResetWidthsButton(props: ResetWidthsButtonProps) {
+  return <ResetWidthsIconButton {...props} sx={BUTTON_SX} />;
+}
+
+/**
+ * `ResetWidthsButton` placed as a direct child of a filter sidebar's Columns
+ * caption row (a `display: flex` row), right before that row's Reset: it
+ * pushes itself to the row's end and keeps Reset `gap: 0.5` away.
+ */
+export function CaptionResetWidthsButton(props: ResetWidthsButtonProps) {
+  return <ResetWidthsIconButton {...props} sx={CAPTION_SX} />;
 }

@@ -39,7 +39,7 @@ import {
   FilterSectionHeader,
 } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -666,21 +666,22 @@ export default function SecurityLogFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("securityLog.filters.selectedCount", { count: visibleColumns.size })}
                 </Typography>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                  {onResetColumnWidths && (
-                    <ResetWidthsButton show={hasCustomColumnWidths} onReset={onResetColumnWidths} />
-                  )}
-                  {columnsChanged && onResetColumns && (
-                    <Button
-                      size="small"
-                      onClick={onResetColumns}
-                      startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                      sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
-                    >
-                      {t("securityLog.filters.reset")}
-                    </Button>
-                  )}
-                </Box>
+                {onResetColumnWidths && (
+                  <CaptionResetWidthsButton
+                    show={hasCustomColumnWidths}
+                    onReset={onResetColumnWidths}
+                  />
+                )}
+                {columnsChanged && onResetColumns && (
+                  <Button
+                    size="small"
+                    onClick={onResetColumns}
+                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
+                    sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
+                  >
+                    {t("securityLog.filters.reset")}
+                  </Button>
+                )}
               </Box>
               <FilterSectionHeader
                 label={t("securityLog.filters.columnsHint")}

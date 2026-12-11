@@ -445,6 +445,8 @@ describe("SecurityLogAdmin — ip cell hover", () => {
     expect(cell).toHaveTextContent(/^203\.0\.113\.7$/);
     const text = within(cell).getByTestId("truncated-text");
     expect(text.querySelector("code")).toHaveTextContent("203.0.113.7");
+    // The code text sits a size below the row text.
+    expect(text.querySelector("code")).toHaveStyle({ fontSize: "12px" });
 
     measure(text, 120, 120);
     fireEvent.mouseEnter(text);

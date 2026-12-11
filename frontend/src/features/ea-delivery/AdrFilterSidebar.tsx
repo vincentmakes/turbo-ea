@@ -20,7 +20,7 @@ import Tab from "@mui/material/Tab";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
@@ -241,21 +241,19 @@ function ColumnsTab({
         <Typography variant="caption" color="text.secondary">
           {t("adr.columns.shownCount", { count: shownCount })}
         </Typography>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-          {onResetColumnWidths && (
-            <ResetWidthsButton show={!!hasCustomColumnWidths} onReset={onResetColumnWidths} />
-          )}
-          {hiddenCount > 0 && (
-            <Button
-              size="small"
-              onClick={() => onHiddenColumnsChange(new Set())}
-              startIcon={<MaterialSymbol icon="restart_alt" size={16} />}
-              sx={{ textTransform: "none", fontSize: 12 }}
-            >
-              {t("adr.columns.reset")}
-            </Button>
-          )}
-        </Box>
+        {onResetColumnWidths && (
+          <CaptionResetWidthsButton show={!!hasCustomColumnWidths} onReset={onResetColumnWidths} />
+        )}
+        {hiddenCount > 0 && (
+          <Button
+            size="small"
+            onClick={() => onHiddenColumnsChange(new Set())}
+            startIcon={<MaterialSymbol icon="restart_alt" size={16} />}
+            sx={{ textTransform: "none", fontSize: 12 }}
+          >
+            {t("adr.columns.reset")}
+          </Button>
+        )}
       </Box>
       <List dense disablePadding>
         {builtInColumns.filter((c) => matchesSearch(c.label)).map(renderRow)}

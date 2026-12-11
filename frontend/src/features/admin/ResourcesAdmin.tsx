@@ -631,6 +631,8 @@ export default function ResourcesAdmin() {
           // The whole name on hover, only while the column cuts it. A button
           // is an atomic box the cell clips without an ellipsis, so it draws
           // its own; an inline link takes the ellipsis of `TruncatedText`.
+          // Every MUI `Link` already inherits the cell's font (its default
+          // `variant="inherit"` sets `font: inherit`, the button's included).
           return row.kind === "file" ? (
             <Link
               component="button"
@@ -639,7 +641,6 @@ export default function ResourcesAdmin() {
               onClick={() => openFile(row)}
               onMouseEnter={titleWhenTruncated(row.name)}
               sx={{
-                fontSize: "inherit",
                 maxWidth: "100%",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -655,7 +656,6 @@ export default function ResourcesAdmin() {
                 target="_blank"
                 rel="noopener noreferrer"
                 underline="hover"
-                sx={{ fontSize: "inherit" }}
               >
                 {row.name}
               </Link>
@@ -680,7 +680,6 @@ export default function ResourcesAdmin() {
                   component={RouterLink}
                   to={`/cards/${row.card_id}?tab=resources`}
                   underline="hover"
-                  sx={{ fontSize: "inherit" }}
                 >
                   {row.card_name}
                 </Link>

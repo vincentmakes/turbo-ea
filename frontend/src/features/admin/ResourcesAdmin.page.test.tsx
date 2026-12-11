@@ -979,6 +979,9 @@ describe("ResourcesAdmin — column widths (#1514)", () => {
     await waitFor(() => expect(lastQuery("/resources?").get("sort_by")).toBe("name"));
     expect(lastQuery("/resources?").get("sort_dir")).toBe("asc");
     await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-loading", "false"));
+    // The grid keeps the user's arrow: the default is put back only when no
+    // column is sorted, never over a sort the user picked.
+    expect(gridStub.api().getColumnState()).toEqual([{ colId: "name", sort: "asc" }]);
     // The sort change rebuilt the columns (the delete action closes over
     // `load`); none of them may carry a sort the grid would re-apply.
     expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);

@@ -26,7 +26,7 @@ import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
 import type { CardOption } from "@/components/CardPicker";
 import { DateField } from "@/components/DateField";
 import {
@@ -716,21 +716,19 @@ export default function RiskFilterSidebar({
               <Typography variant="caption" color="text.secondary">
                 {t("risks.columns.help")}
               </Typography>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                <ResetWidthsButton
-                  show={hasCustomColumnWidths}
-                  onReset={onResetColumnWidths}
-                />
-                {columnsChanged && onResetColumns && (
-                  <Button
-                    size="small"
-                    onClick={onResetColumns}
-                    sx={{ textTransform: "none", fontSize: 12 }}
-                  >
-                    {t("risks.columns.reset")}
-                  </Button>
-                )}
-              </Box>
+              <CaptionResetWidthsButton
+                show={hasCustomColumnWidths}
+                onReset={onResetColumnWidths}
+              />
+              {columnsChanged && onResetColumns && (
+                <Button
+                  size="small"
+                  onClick={onResetColumns}
+                  sx={{ textTransform: "none", fontSize: 12 }}
+                >
+                  {t("risks.columns.reset")}
+                </Button>
+              )}
             </Box>
             <FilterCheckboxList
               items={RISK_GRID_COLUMNS.map((c) => ({

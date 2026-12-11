@@ -47,11 +47,14 @@ export function updateCellHoverTitle(target: Element): void {
     return;
   }
   if (!ours && (value.hasAttribute("title") || cell.hasAttribute("title"))) return;
-  const text = value.textContent ?? "";
+  // An element's `textContent` is never null (only a document's is).
+  const text = value.textContent;
   if (text && isCutOff(value)) {
     value.title = text;
     value.setAttribute(CELL_HOVER_TITLE_ATTR, "");
-  } else if (ours) {
+  } else {
+    // Ours, or no title at all (a foreign one returned above): either way
+    // there is nothing here that is not ours to remove.
     clearOwnTitle(value);
   }
 }

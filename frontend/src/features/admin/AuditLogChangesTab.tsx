@@ -371,7 +371,7 @@ export default function AuditLogChangesTab() {
     facetSync: facetSync.cellMenu,
   });
 
-  const columnDefs: ColDef<AuditBatch>[] = useMemo(
+  const rawColumnDefs: ColDef<AuditBatch>[] = useMemo(
     () => [
       {
         field: "created_at",
@@ -514,19 +514,24 @@ export default function AuditLogChangesTab() {
     [formatDateTime, t],
   );
 
+  // The widths the user set, stamped onto the defs ahead of the display-text,
+  // visibility, freeze and order passes below — none of them touches a width.
+  const columnDefs = useMemo(
+    () => columnWidths.applyWidths(rawColumnDefs),
+    [rawColumnDefs, columnWidths],
+  );
+
   const visibleColumnDefs = useMemo<ColDef<AuditBatch>[]>(
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnWidths.applyWidths(
-            displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
-              const id = c.colId ?? c.field ?? "";
-              return { ...c, hide: id ? !visibleColumns.has(id) : false };
-            }),
-          ),
+          displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
+            const id = c.colId ?? c.field ?? "";
+            return { ...c, hide: id ? !visibleColumns.has(id) : false };
+          }),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder, columnWidths, i18n.language],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section: only the columns actually

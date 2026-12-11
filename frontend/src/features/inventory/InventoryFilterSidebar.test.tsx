@@ -1457,7 +1457,10 @@ describe("InventoryFilterSidebar — Columns tab", () => {
     openTab("Columns");
     const resetWidths = screen.getByRole("button", { name: "Reset widths" });
     const reset = screen.getByRole("button", { name: "restart_alt Reset" });
-    expect(resetWidths.parentElement).toBe(reset.parentElement);
+    // The icon is a child of the caption row itself; Reset sits in the row's
+    // action group beside Clear all.
+    expect(resetWidths.parentElement).toContainElement(reset);
+    expect(resetWidths.parentElement).toHaveTextContent("3 columns shown");
     expect(resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

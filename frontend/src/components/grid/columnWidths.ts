@@ -52,12 +52,12 @@ export function sanitizeWidths(raw: unknown): ColumnWidths | undefined {
 
 /**
  * The width a non-flexing column renders at by its colDef alone: its `width`
- * clamped to its own `minWidth` / `maxWidth`, as AG Grid clamps it. Undefined
- * for a column with no `width` of its own.
+ * clamped to its own `minWidth` / `maxWidth`, as AG Grid clamps it. NaN for a
+ * column with no `width` of its own — NaN equals no stored width, so such a
+ * column never has a default to match.
  */
-function renderedOwnWidth(col: ColDef): number | undefined {
-  if (col.width == null) return undefined;
-  let width = col.width;
+function renderedOwnWidth(col: ColDef): number {
+  let width = col.width ?? NaN;
   if (col.maxWidth != null) width = Math.min(width, col.maxWidth);
   if (col.minWidth != null) width = Math.max(width, col.minWidth);
   return width;

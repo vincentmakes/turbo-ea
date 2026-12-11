@@ -679,7 +679,7 @@ export default function RiskRegisterPage() {
     [columnFreeze.headerComponentParams],
   );
 
-  const columnDefs: ColDef<Risk>[] = useMemo(
+  const rawColumnDefs: ColDef<Risk>[] = useMemo(
     () => [
       {
         field: "reference",
@@ -860,19 +860,24 @@ export default function RiskRegisterPage() {
   // Apply column visibility from prefs without rebuilding the colDef
   // factory closure on every toggle. Maps each column's stable id (`field`
   // or `colId`) to RISK_GRID_COLUMNS membership.
+  // The widths the user set, stamped onto the defs ahead of the display-text,
+  // visibility, freeze and order passes below — none of them touches a width.
+  const columnDefs = useMemo(
+    () => columnWidths.applyWidths(rawColumnDefs),
+    [rawColumnDefs, columnWidths],
+  );
+
   const visibleColumnDefs = useMemo<ColDef<Risk>[]>(
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnWidths.applyWidths(
-            displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
-              const id = c.field ?? c.colId ?? "";
-              return { ...c, hide: id ? !visibleColumns.has(id) : false };
-            }),
-          ),
+          displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
+            const id = c.field ?? c.colId ?? "";
+            return { ...c, hide: id ? !visibleColumns.has(id) : false };
+          }),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder, columnWidths, i18n.language],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section: only the columns actually

@@ -892,6 +892,8 @@ describe("AuditLogChangesTab — tool cell hover", () => {
     expect(cell).toHaveTextContent(/^update_cards_bulk$/);
     const text = within(cell).getByTestId("truncated-text");
     expect(text.querySelector("code")).toHaveTextContent("update_cards_bulk");
+    // The code text sits a size below the row text.
+    expect(text.querySelector("code")).toHaveStyle({ fontSize: "12px" });
 
     measure(text, 120, 120);
     fireEvent.mouseEnter(text);

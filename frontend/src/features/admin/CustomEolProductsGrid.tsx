@@ -237,7 +237,7 @@ export default function CustomEolProductsGrid() {
     [t],
   );
 
-  const columnDefs = useMemo<ColDef<Row>[]>(() => {
+  const rawColumnDefs = useMemo<ColDef<Row>[]>(() => {
     // Column filters match what the cell shows, not the stored value.
     const formattedDate = (p: { value?: unknown }) =>
       p.value ? formatDate(p.value as string) : "";
@@ -377,19 +377,24 @@ export default function CustomEolProductsGrid() {
     ];
   }, [t, matches, canManage, formatDate, statusLabel]);
 
+  // The widths the user set, stamped onto the defs ahead of the display-text,
+  // visibility, freeze and order passes below — none of them touches a width.
+  const columnDefs = useMemo(
+    () => columnWidths.applyWidths(rawColumnDefs),
+    [rawColumnDefs, columnWidths],
+  );
+
   const visibleColumnDefs = useMemo(
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnWidths.applyWidths(
-            displayColumns(columnDefs, { locale: i18n.language }).map((c) => ({
-              ...c,
-              hide: !visibleColumns.has(colIdOf(c)),
-            })),
-          ),
+          displayColumns(columnDefs, { locale: i18n.language }).map((c) => ({
+            ...c,
+            hide: !visibleColumns.has(colIdOf(c)),
+          })),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder, columnWidths, i18n.language],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   const columnOrderItems = useMemo<ColumnOrderItem[]>(() => {
