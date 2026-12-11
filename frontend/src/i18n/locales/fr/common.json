@@ -755,6 +755,8 @@
   "grid.columnOrder.frozenGroup": "Figées",
   "grid.columnOrder.frozenHint": "Les colonnes figées s'affichent toujours au début.",
   "grid.columnOrder.reset": "Réinitialiser l'ordre",
+  "grid.resetWidths": "Réinitialiser les largeurs",
+  "grid.resetColumns": "Réinitialiser les colonnes",
   "grid.columnOrder.empty": "Aucune colonne visible.",
   "grid.reorderColumn": "Déplacer {{label}}",
   "grid.columnOrder.a11y.instructions": "Appuyez sur la barre d'espace pour commencer le déplacement. Utilisez les flèches pour déplacer la colonne, la barre d'espace pour la déposer, Échap pour annuler.",

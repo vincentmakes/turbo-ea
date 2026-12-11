@@ -37,6 +37,7 @@ Algumas outras coisas ficam para trás por design:
 
 - **Estado dos avisos** — o que a instância verificou e anunciou por último sobre atualizações e novas extensões.
 - **Os resultados de análise do TurboLens** (análise de fornecedores, clusters de duplicatas, avaliações de modernização, avaliações de arquitetura salvas) e o histórico de KPIs do dashboard são locais à instância — execute novamente as análises no destino. As descobertas de conformidade são a exceção e são transferidas.
+- **Extensões instaladas e a licença de extensão.** O que uma extensão acrescentou ao seu workspace viaja — os seus campos e secções nos tipos de cartão, os valores nos cartões e os seus cálculos —, mas a própria extensão instalada não. Instale-a novamente no destino em **Admin → Extensões** e, para uma extensão paga, cole novamente a licença; o ID da instância viaja com o bundle, pelo que a licença continua válida. A pré-visualização da importação e o seu resultado listam cada extensão usada pelo workspace que não está instalada no destino, com uma ligação para **Admin → Extensões**.
 - **O estado local do navegador** nunca é transferido: a ordenação ad hoc de colunas da grade do inventário vive no armazenamento local do seu navegador, não no banco de dados. O layout de colunas que você salvou **dentro de uma Visualização Salva** é transferido junto com a visualização.
 
 ## Exportando

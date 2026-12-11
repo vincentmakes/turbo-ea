@@ -45,6 +45,7 @@ import type { AgGridReact } from "ag-grid-react";
 import type { SxProps, Theme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { colIdOf, isInternalColId, sameOrder } from "./columnOrder";
+import { installCellHoverTitles } from "./cellHoverTitle";
 
 /** Marker class on both pins — the click delegate keys on it. */
 export const FREEZE_TOGGLE_CLASS = "tea-freeze";
@@ -349,7 +350,10 @@ export function useColumnFreeze<TData = unknown>(
     el.addEventListener("click", handler, true);
     el.addEventListener("touchstart", handler, { capture: true, passive: false });
     el.addEventListener("touchend", handler, { capture: true, passive: false });
+    // Full text on hover for plain cells (`cellHoverTitle.ts`), on every grid.
+    const uninstallHoverTitles = installCellHoverTitles(el);
     return () => {
+      uninstallHoverTitles();
       el.removeEventListener("mousedown", handler, true);
       el.removeEventListener("click", handler, true);
       el.removeEventListener("touchstart", handler, true);

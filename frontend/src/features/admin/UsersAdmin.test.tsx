@@ -8,7 +8,7 @@
  * closures, so the tests render one cell at a time through `renderCell` and
  * drive it the way a user would.
  */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -68,6 +68,8 @@ vi.mock("./UsersFilterSidebar", async () => {
       <button type="button" data-testid="sb-columns" onClick={() => p.onSelectedColumnsChange(new Set(["name", "email"]))} />
       <button type="button" data-testid="sb-reset-columns" onClick={() => p.onResetColumns?.()} />
       <button type="button" data-testid="sb-width" onClick={() => p.onWidthChange(333)} />
+      <button type="button" data-testid="sb-reset-widths" onClick={() => p.onResetColumnWidths?.()} />
+      <span data-testid="sb-custom-widths">{String(p.hasCustomColumnWidths)}</span>
       <button type="button" data-testid="sb-freeze-email" onClick={() => p.onToggleFrozen("email")} />
       <span data-testid="sb-frozen">{Array.from(p.frozenColumns).join(",")}</span>
       <span data-testid="sb-order">{p.columnOrderItems.map((c) => c.colId).join(",")}</span>
@@ -1408,6 +1410,210 @@ describe("UsersAdmin — filters, columns and persisted prefs", () => {
 
     await user.click(screen.getByTestId("sb-collapse"));
     await waitFor(() => expect(screen.queryByTestId("users-sidebar")).not.toBeInTheDocument());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Column widths (#1514) and cut-off name hover
+// ---------------------------------------------------------------------------
+
+/** A finished resize the grid reports, from `source`, of one column to `width`. */
+function resize(colId: string, width: number, source = "uiColumnResized", extra: Record<string, unknown> = {}) {
+  const column = { getColId: () => colId, getActualWidth: () => width };
+  act(() => {
+    gridStub.fire("columnResized", { source, finished: true, columns: [column], ...extra });
+  });
+  return column;
+}
+
+const storedPrefs = () => JSON.parse(localStorage.getItem(LS_KEY)!);
+
+describe("UsersAdmin — column widths", () => {
+  it("stamps a user resize onto the colDef and stores it under the grid's colId", async () => {
+    renderPage();
+    await loaded();
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+
+    // The chooser calls this column `status`; the grid, and the width, `is_active`.
+    resize("is_active", 210);
+    await waitFor(() => expect(gridStub.colDef("is_active").width).toBe(210));
+    expect(gridStub.colDef("is_active").flex).toBeNull();
+    expect(storedPrefs().columnWidths).toEqual({ is_active: 210 });
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("true");
+
+    // A flex column stops flexing at the width the user gave it.
+    resize("email", 260);
+    await waitFor(() => expect(gridStub.colDef("email").width).toBe(260));
+    expect(gridStub.colDef("email").flex).toBeNull();
+    expect(storedPrefs().columnWidths).toEqual({ is_active: 210, email: 260 });
+  });
+
+  it("records a double-click auto-size too", async () => {
+    renderPage();
+    await loaded();
+    resize("locale", 95, "autosizeColumns");
+    await waitFor(() => expect(storedPrefs().columnWidths).toEqual({ locale: 95 }));
+  });
+
+  it.each(["flex", "api", "sizeColumnsToFit"])("records nothing for a %s resize", async (source) => {
+    renderPage();
+    await loaded();
+    resize("email", 260, source);
+    await act(async () => {});
+    expect(gridStub.colDef("email").flex).toBe(1.2);
+    expect(gridStub.colDef("email").width).toBeUndefined();
+    expect(storedPrefs().columnWidths).toEqual({});
+  });
+
+  it("records nothing for a flexing neighbour a keyboard resize reflowed", async () => {
+    renderPage();
+    await loaded();
+    const email = { getColId: () => "email", getActualWidth: () => 300 };
+    const role = { getColId: () => "role", getActualWidth: () => 220 };
+    act(() => {
+      gridStub.fire("columnResized", {
+        source: "uiColumnResized",
+        finished: true,
+        columns: [role, email],
+        flexColumns: [email],
+      });
+    });
+    await waitFor(() => expect(storedPrefs().columnWidths).toEqual({ role: 220 }));
+    // Read the neighbour from the rebuild that stamped `role`, not the colDefs before it.
+    await waitFor(() => {
+      expect(gridStub.colDef("role").width).toBe(220);
+      expect(gridStub.colDef("email").flex).toBe(1.2);
+    });
+  });
+
+  it("applies a stored width on mount, keeps it across a remount, and leaves every other pref as stored", async () => {
+    const prefs = {
+      filters: { search: "", roles: [], statuses: [], authMethods: [], invited: false },
+      columns: ["name", "email", "role", "status", "locale"],
+      frozenColumns: ["display_name", "email"],
+      // The full set, as `useColumnOrder` stores it once reconciled.
+      columnOrder: [
+        "display_name",
+        "role",
+        "auth_provider",
+        "email",
+        "is_active",
+        "last_login",
+        "created_at",
+        "locale",
+        "pending_setup",
+      ],
+      columnWidths: { email: 240, is_active: 175 },
+      sidebarWidth: 310,
+      sidebarCollapsed: true,
+    };
+    localStorage.setItem(LS_KEY, JSON.stringify(prefs));
+    const first = renderPage();
+    await loaded();
+    expect(gridStub.colDef("email").width).toBe(240);
+    expect(gridStub.colDef("email").flex).toBeNull();
+    expect(gridStub.colDef("is_active").width).toBe(175);
+    // An untouched flex column keeps flexing.
+    expect(gridStub.colDef("display_name").flex).toBe(1);
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("true");
+    await waitFor(() => expect(storedPrefs()).toEqual(prefs));
+
+    first.unmount();
+    gridStub.reset();
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("email").width).toBe(240);
+    expect(gridStub.colDef("is_active").width).toBe(175);
+    expect(storedPrefs()).toEqual(prefs);
+  });
+
+  it("drops a malformed stored widths value before it reaches the grid", async () => {
+    localStorage.setItem(
+      LS_KEY,
+      JSON.stringify({ columnWidths: { email: "wide", locale: -3, role: 222, "ag-Grid-SelectionColumn": 50 } }),
+    );
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("role").width).toBe(222);
+    expect(gridStub.colDef("email").width).toBeUndefined();
+    expect(gridStub.colDef("email").flex).toBe(1.2);
+    expect(gridStub.colDef("locale").width).toBe(100);
+    await waitFor(() => expect(storedPrefs().columnWidths).toEqual({ role: 222 }));
+  });
+
+  it("reads a widths value that is not a map as no widths", async () => {
+    localStorage.setItem(LS_KEY, JSON.stringify({ columnWidths: [300, 400] }));
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("email").flex).toBe(1.2);
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+    await waitFor(() => expect(storedPrefs().columnWidths).toEqual({}));
+  });
+
+  it("keeps a width through a column toggle, a roles reload and an invitations reload", async () => {
+    const { user } = renderPage();
+    await loaded();
+    resize("email", 260);
+    await waitFor(() => expect(gridStub.colDef("email").width).toBe(260));
+
+    await user.click(screen.getByTestId("sb-columns"));
+    await waitFor(() => expect(gridStub.colDef("role").hide).toBe(true));
+    expect(gridStub.colDef("email").width).toBe(260);
+    expect(gridStub.colDef("email").flex).toBeNull();
+
+    await user.click(screen.getByTestId("sb-reset-columns"));
+    await waitFor(() => expect(gridStub.colDef("role").hide).toBe(false));
+    expect(gridStub.colDef("email").width).toBe(260);
+
+    // A new users list rebuilds the invitation lookup and every row action.
+    await user.click(screen.getByTestId("sb-role-member"));
+    await loaded(2);
+    expect(gridStub.colDef("email").width).toBe(260);
+    expect(storedPrefs().columnWidths).toEqual({ email: 260 });
+  });
+
+  it("resets every width from the sidebar and puts the columns back to their colDefs", async () => {
+    localStorage.setItem(LS_KEY, JSON.stringify({ columnWidths: { email: 240, role: 222 } }));
+    const { user } = renderPage();
+    await loaded();
+    gridStub.fire("gridReady");
+
+    await user.click(screen.getByTestId("sb-reset-widths"));
+    await waitFor(() => expect(gridStub.colDef("email").flex).toBe(1.2));
+    expect(gridStub.colDef("email").width).toBeUndefined();
+    expect(gridStub.colDef("role").width).toBe(180);
+    expect(storedPrefs().columnWidths).toEqual({});
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+    expect(gridStub.api().getColumnState()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ colId: "email", flex: 1.2 }),
+        expect.objectContaining({ colId: "role", width: 180, flex: null }),
+      ]),
+    );
+  });
+});
+
+describe("UsersAdmin — cut-off name hover", () => {
+  function measure(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  }
+
+  it("titles the name only while the column cuts it, and shows the same words", async () => {
+    renderPage();
+    await loaded();
+    renderCell("display_name", MEMBER_USER);
+    const name = screen.getByText(MEMBER_USER.display_name);
+    expect(name).toHaveTextContent(new RegExp(`^${MEMBER_USER.display_name}$`));
+    expect(name).not.toHaveAttribute("title");
+
+    measure(name, 120, 120);
+    fireEvent.mouseEnter(name);
+    expect(name).not.toHaveAttribute("title");
+
+    measure(name, 300, 120);
+    fireEvent.mouseEnter(name);
+    expect(name).toHaveAttribute("title", MEMBER_USER.display_name);
   });
 });
 

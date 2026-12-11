@@ -37,6 +37,7 @@ Alcune altre cose restano indietro per progettazione:
 
 - **Stato degli avvisi** — ciò che l'istanza ha controllato e annunciato per ultimo riguardo agli aggiornamenti e alle nuove estensioni.
 - **I risultati delle analisi TurboLens** (analisi dei vendor, cluster di duplicati, valutazioni di modernizzazione, valutazioni di architettura salvate) e lo storico dei KPI della dashboard sono locali all'istanza — rieseguite le analisi sul target. Le rilevazioni di conformità sono l'eccezione e vengono trasferite.
+- **Le estensioni installate e la licenza delle estensioni.** Ciò che un'estensione ha aggiunto al tuo workspace viaggia — i suoi campi e le sue sezioni sui tipi di scheda, i valori sulle schede e i suoi calcoli —, ma l'estensione installata in sé no. Installala di nuovo sulla destinazione da **Admin → Estensioni** e, per un'estensione a pagamento, incolla di nuovo la licenza; l'ID istanza viaggia con il bundle, quindi la licenza resta valida. L'anteprima dell'importazione e il suo risultato elencano ogni estensione usata dal workspace che non è installata sulla destinazione, con un collegamento a **Admin → Estensioni**.
 - **Lo stato locale del browser** non viene mai trasferito: l'ordinamento ad hoc delle colonne della griglia dell'inventario vive nel local storage del vostro browser, non nel database. Il layout delle colonne salvato **all'interno di una vista salvata** viene invece trasferito con la vista.
 
 ## Esportazione

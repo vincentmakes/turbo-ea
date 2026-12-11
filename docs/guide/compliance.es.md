@@ -94,7 +94,7 @@ Cuando el Riesgo vinculado alcanza más tarde `mitigated`, `monitoring`, `closed
 
 ## Cuadrícula, filtrado y acciones en lote
 
-La cuadrícula de Cumplimiento refleja la de [Inventario](inventory.md): barra lateral de filtros con conmutadores de visibilidad de columnas, orden persistido, búsqueda de texto completo y un panel de detalle por hallazgo.
+La cuadrícula de Cumplimiento refleja la de [Inventario](inventory.md): barra lateral de filtros con conmutadores de visibilidad de columnas, orden persistido, búsqueda de texto completo y un panel de detalle por hallazgo. Los anchos de columna se recuerdan por columna, **Restablecer** → **Restablecer anchos** en la pestaña **Columnas** de la barra lateral los devuelve a sus valores predeterminados, y una celda cuyo texto está cortado muestra todo al pasar el cursor por encima.
 
 Cuando se concede `compliance.manage`, la cuadrícula expone selección múltiple consciente de filtros. Marca la casilla del encabezado para seleccionar todas las filas que coincidan con los filtros activos y luego usa la barra de herramientas fija:
 

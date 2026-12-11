@@ -37,6 +37,7 @@ A few other things stay behind by design:
 
 - **Notice state** — what the instance last checked and announced for updates and new extensions.
 - **TurboLens analysis results** (vendor analysis, duplicate clusters, modernization assessments, saved architecture assessments) and the dashboard's KPI history are instance-local — re-run the analyses on the target. Compliance findings are the exception and do transfer.
+- **Installed extensions and the extension license.** What an extension added to your workspace does travel — its fields and sections on card types, the values on cards and its calculations — but the installed extension itself does not. Install it again on the target from **Admin → Extensions**, and for a paid extension paste the license again; the instance ID travels with the bundle, so the license stays valid. The import preview and its result list every extension the workspace uses that is not installed on the target, with a link to **Admin → Extensions**.
 - **Browser-local state** never transfers: the inventory grid's ad-hoc column ordering lives in your browser's local storage, not in the database. Column layout that you saved **inside a Saved View** does transfer with the view.
 
 ## Exporting

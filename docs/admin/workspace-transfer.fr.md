@@ -37,6 +37,7 @@ Quelques autres éléments restent volontairement sur place :
 
 - **État des avis** — ce que l'instance a vérifié et annoncé en dernier pour les mises à jour et les nouvelles extensions.
 - **Les résultats d'analyse TurboLens** (analyse des fournisseurs, clusters de doublons, évaluations de modernisation, évaluations d'architecture enregistrées) et l'historique des KPI du tableau de bord sont locaux à l'instance — relancez les analyses sur la cible. Les constats de conformité font exception et sont bien transférés.
+- **Les extensions installées et la licence d'extension.** Ce qu'une extension a ajouté à votre espace de travail voyage bel et bien — ses champs et sections sur les types de fiches, les valeurs sur les fiches et ses calculs —, mais l'extension installée elle-même ne voyage pas. Réinstallez-la sur la cible depuis **Admin → Extensions** et, pour une extension payante, collez de nouveau la licence ; l'ID d'instance voyage avec le bundle, la licence reste donc valide. L'aperçu de l'import et son résultat listent chaque extension utilisée par l'espace de travail qui n'est pas installée sur la cible, avec un lien vers **Admin → Extensions**.
 - **L'état local au navigateur** n'est jamais transféré : l'ordre ad hoc des colonnes de la grille d'inventaire vit dans le stockage local de votre navigateur, pas dans la base de données. La disposition des colonnes que vous avez enregistrée **dans une vue enregistrée** est, elle, transférée avec la vue.
 
 ## Exporter

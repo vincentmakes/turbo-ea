@@ -31,8 +31,12 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import TruncatedText from "@/components/grid/TruncatedText";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import { useCellContextMenu } from "@/components/grid/useCellContextMenu";
@@ -109,6 +113,8 @@ export interface SecurityPrefs {
   /** colId order, owned by `useColumnOrder` (header drag + Columns tab). */
   columnOrder: string[];
   pageSize: number;
+  /** colId → px the user sized, owned by `useColumnWidths`. */
+  columnWidths: ColumnWidths;
 }
 
 function knownColumns(v: unknown): string[] {
@@ -127,6 +133,7 @@ export function loadSecurityPrefs(): SecurityPrefs {
     frozenColumns: [],
     columnOrder: [],
     pageSize: DEFAULT_PAGE_SIZE,
+    columnWidths: {},
   };
   try {
     const raw = localStorage.getItem(SECURITY_PREFS_STORAGE_KEY);
@@ -150,6 +157,7 @@ export function loadSecurityPrefs(): SecurityPrefs {
         (PAGE_SIZE_OPTIONS as readonly number[]).includes(parsed.pageSize)
           ? parsed.pageSize
           : DEFAULT_PAGE_SIZE,
+      columnWidths: sanitizeWidths(parsed.columnWidths) ?? {},
     };
   } catch {
     return defaults;
@@ -163,6 +171,17 @@ function saveSecurityPrefs(p: SecurityPrefs) {
     // localStorage may be full or disabled — ignore.
   }
 }
+
+/**
+ * Newest first until the user sorts. In `initialState`, not on the colDef: a
+ * colDef `sort` is re-applied on every column rebuild (a resize is one), which
+ * would undo the user's own sort. `partialColumnState` keeps AG Grid from
+ * resetting the columns the state does not mention (their frozen pin).
+ */
+const SECURITY_INITIAL_STATE = {
+  sort: { sortModel: [{ colId: "created_at", sort: "desc" as const }] },
+  partialColumnState: true,
+};
 
 /** A single-valued filter as the `string[]` a facet binding speaks. */
 function single(v: string): string[] {
@@ -205,6 +224,11 @@ export default function SecurityLogAdmin() {
     order: columnOrderIds,
     onOrderChange: setColumnOrderIds,
   });
+  const [columnWidthMap, setColumnWidthMap] = useState<ColumnWidths>(initialPrefs.columnWidths);
+  const columnWidths = useColumnWidths<SecurityLogEntry>(gridRef, {
+    widths: columnWidthMap,
+    onWidthsChange: setColumnWidthMap,
+  });
   // One drag can move a column *and* pin it; capture both at drag end.
   const handleDragStopped = useCallback(() => {
     columnOrder.syncFromGrid();
@@ -230,8 +254,17 @@ export default function SecurityLogAdmin() {
       frozenColumns,
       columnOrder: columnOrderIds,
       pageSize,
+      columnWidths: columnWidthMap,
     });
-  }, [sidebarCollapsed, sidebarWidth, visibleColumns, frozenColumns, columnOrderIds, pageSize]);
+  }, [
+    sidebarCollapsed,
+    sidebarWidth,
+    visibleColumns,
+    frozenColumns,
+    columnOrderIds,
+    pageSize,
+    columnWidthMap,
+  ]);
 
   const resetVisibleColumns = useCallback(() => {
     setVisibleColumns(new Set(ALL_SECURITY_COLUMN_IDS));
@@ -358,14 +391,16 @@ export default function SecurityLogAdmin() {
 
   const empty = t("auditLog.batch.emptyValue");
 
-  const columnDefs: ColDef<SecurityLogEntry>[] = useMemo(
+  const rawColumnDefs: ColDef<SecurityLogEntry>[] = useMemo(
     () => [
       {
         field: "created_at",
         colId: "created_at",
         headerName: t("securityLog.columns.when"),
         width: 180,
-        sort: "desc",
+        // The default newest-first sort lives in the grid's `initialState`:
+        // a colDef `sort` is re-applied on every column rebuild, and a
+        // resize now rebuilds the columns.
         ...dateColumnFilterDef,
         valueFormatter: (p) => (p.value ? formatDateTime(p.value as string) : ""),
       },
@@ -461,7 +496,13 @@ export default function SecurityLogAdmin() {
         width: 140,
         valueFormatter: (p) => (p.value as string | null) ?? empty,
         cellRenderer: (p: ICellRendererParams<SecurityLogEntry, string | null>) =>
-          p.value ? <code style={{ fontSize: 12 }}>{p.value}</code> : empty,
+          p.value ? (
+            <TruncatedText text={p.value}>
+              <code style={{ fontSize: 12 }}>{p.value}</code>
+            </TruncatedText>
+          ) : (
+            empty
+          ),
       },
       {
         field: "origin",
@@ -487,6 +528,13 @@ export default function SecurityLogAdmin() {
       },
     ],
     [formatDateTime, t, empty],
+  );
+
+  // The widths the user set, stamped onto the defs ahead of the display-text,
+  // visibility, freeze and order passes below — none of them touches a width.
+  const columnDefs = useMemo(
+    () => columnWidths.applyWidths(rawColumnDefs),
+    [rawColumnDefs, columnWidths],
   );
 
   const visibleColumnDefs = useMemo<ColDef<SecurityLogEntry>[]>(
@@ -583,6 +631,8 @@ export default function SecurityLogAdmin() {
           columnOrder={columnOrder.orderedIds}
           onColumnOrderChange={setColumnOrderIds}
           onResetColumnOrder={columnOrder.resetOrder}
+          hasCustomColumnWidths={columnWidths.hasCustomWidths}
+          onResetColumnWidths={columnWidths.resetWidths}
         />
 
         <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -650,6 +700,8 @@ export default function SecurityLogAdmin() {
               loading={loading}
               animateRows
               getRowId={(p) => p.data.id}
+              initialState={SECURITY_INITIAL_STATE}
+              onColumnResized={columnWidths.onColumnResized}
               onDragStopped={handleDragStopped}
               onRowClicked={(e: RowClickedEvent<SecurityLogEntry>) => {
                 if (e.data) setDrawerEntry(e.data);

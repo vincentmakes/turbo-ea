@@ -61,7 +61,7 @@ A subaba **Segurança e administração** lista uma entrada para cada ação rel
 | **Origem** | De onde veio a requisição: web, API, ferramenta de IA, extensão, ops ou sistema |
 | **Papel personificado** | Quando um administrador estava vendo o aplicativo como outro papel, esse papel. O ator continua sendo o administrador real |
 
-As colunas podem ser exibidas, ocultadas, reordenadas e congeladas como em qualquer outra tabela de dados; **Quando** e **Ação** são sempre exibidas.
+As colunas podem ser exibidas, ocultadas, reordenadas, congeladas e redimensionadas como em qualquer outra tabela de dados; **Quando** e **Ação** são sempre exibidas. Uma coluna mantém a largura que lhe der, **Redefinir** → **Repor larguras** na aba **Colunas** da barra lateral devolve todas as colunas à largura predefinida, e uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor.
 
 ### Filtros
 

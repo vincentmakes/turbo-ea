@@ -61,7 +61,7 @@ Le sous-onglet **Sécurité et administration** liste une entrée par action aya
 | **Origine** | La provenance de la requête : web, API, outil IA, extension, ops ou système |
 | **Rôle emprunté** | Quand un administrateur consultait l'application sous un autre rôle, ce rôle. L'acteur reste l'administrateur réel |
 
-Les colonnes s'affichent, se masquent, se réordonnent et se figent comme dans tout autre tableau de données ; **Quand** et **Action** sont toujours affichées.
+Les colonnes s'affichent, se masquent, se réordonnent, se figent et se redimensionnent comme dans tout autre tableau de données ; **Quand** et **Action** sont toujours affichées. Une colonne conserve la largeur que vous lui donnez, **Réinitialiser** → **Réinitialiser les largeurs** dans l'onglet **Colonnes** de la barre latérale ramène chaque colonne à sa largeur par défaut, et une cellule dont le texte est tronqué l'affiche en entier au survol.
 
 ### Filtres
 

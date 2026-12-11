@@ -22,6 +22,9 @@ import OriginChip from "@/components/OriginChip";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { compareSortKeys, displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
 import { useCellContextMenu } from "@/components/grid/useCellContextMenu";
 import { type GroupAxis, type GroupedRow } from "@/components/grid/rowGrouping";
 import { GroupByMenuButton, useRowGrouping } from "@/components/grid/useRowGrouping";
@@ -130,6 +133,12 @@ interface Props {
   onColumnOrderChange?: (next: string[]) => void;
   onFrozenColumnsChange?: (next: string[]) => void;
   /**
+   * colId → px for the columns the user sized; owned by the panel, like
+   * `frozenColumns`, so the sidebar's Reset widths can reach it.
+   */
+  columnWidths?: ColumnWidths;
+  onColumnWidthsChange?: (next: ColumnWidths) => void;
+  /**
    * When true, the grid sizes itself to its rows instead of filling a fixed
    * parent height, and the page scroll becomes the single scroll context.
    * Used by GRC > Governance > Decisions to avoid nested scrollbars.
@@ -161,6 +170,8 @@ export default function AdrGrid({
   columnOrder,
   onColumnOrderChange,
   onFrozenColumnsChange,
+  columnWidths,
+  onColumnWidthsChange,
   autoHeight = false,
 }: Props) {
   const { t, i18n } = useTranslation("delivery");
@@ -181,6 +192,13 @@ export default function AdrGrid({
   const columnFreeze = useColumnFreeze(gridRef, {
     frozen: frozenColumns ?? [],
     onFrozenChange: (next) => onFrozenColumnsChange?.(next),
+  });
+  // Widths the user set, stamped onto the colDefs so no rebuild (a column
+  // toggle, an extension column arriving, a metamodel change) resets them.
+  // Owned by the panel like the freeze; the snapshot below owns sort only.
+  const gridColumnWidths = useColumnWidths(gridRef, {
+    widths: columnWidths,
+    onWidthsChange: onColumnWidthsChange,
   });
 
   const [selectedAdrs, setSelectedAdrs] = useState<ArchitectureDecision[]>([]);
@@ -428,7 +446,11 @@ export default function AdrGrid({
           if (!params.data) return null;
           return (
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, height: "100%", minWidth: 0 }}>
-              <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+              <Box
+                component="span"
+                sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                onMouseEnter={titleWhenTruncated(params.data.creator_name ?? "")}
+              >
                 {params.data.creator_name ?? ""}
               </Box>
               <OriginChip origin={params.data.created_via} />
@@ -593,9 +615,11 @@ export default function AdrGrid({
   const frozenColumnDefs = useMemo(
     () =>
       gridColumnOrder.applyOrder(
-        columnFreeze.applyFrozen(displayColumns(columnDefs, { locale: i18n.language })),
+        columnFreeze.applyFrozen(
+          gridColumnWidths.applyWidths(displayColumns(columnDefs, { locale: i18n.language })),
+        ),
       ),
-    [columnDefs, columnFreeze, gridColumnOrder, i18n.language],
+    [columnDefs, columnFreeze, gridColumnOrder, gridColumnWidths, i18n.language],
   );
 
   // Reflect the grid's column-filter model into `hasColumnFilters` (drives
@@ -621,9 +645,10 @@ export default function AdrGrid({
     gridRef.current?.api?.setFilterModel(null);
   }, []);
 
-  // Capture order/width/pinning whenever the user drags or pins a column
+  // Capture the snapshot whenever the user drags or pins a column
   // (onDragStopped covers moves and resizes). A genuine user rearrange also
-  // ends the initial-restore window.
+  // ends the initial-restore window. Only its sort is ever restored; width is
+  // recorded by `useColumnWidths` from `onColumnResized`.
   const captureColumnState = useCallback(() => {
     if (applyingLayoutRef.current) return;
     const api = gridRef.current?.api;
@@ -651,17 +676,21 @@ export default function AdrGrid({
 
   // Restore the saved column layout. Keyed on `columnDefs` so it re-applies
   // when the column set changes — extension columns register after the grid
-  // is ready. `hide` and `pinned` are stripped and `applyOrder` is off:
-  // visibility keeps flowing from `hiddenColumns`, freezing from
-  // `frozenColumns` and order from `columnOrder`, all via colDefs. What is
-  // left for the snapshot to own is width and sort.
+  // is ready. `hide`, `pinned`, `width` and `flex` are stripped and
+  // `applyOrder` is off: visibility keeps flowing from `hiddenColumns`,
+  // freezing from `frozenColumns`, width from `columnWidths` and order from
+  // `columnOrder`, all via colDefs. What is left for the snapshot to own is
+  // sort. (A width restored from here lasted only until the first drag ended
+  // the restore window; the next rebuild reset it — #1514.)
   useEffect(() => {
     if (!gridReady || !restorePendingRef.current) return;
     const layout = columnStateRef.current;
     if (!layout || layout.length === 0) return;
     const api = gridRef.current?.api;
     if (!api) return;
-    const state = layout.map(({ hide: _hide, pinned: _pinned, ...rest }) => rest);
+    const state = layout.map(
+      ({ hide: _hide, pinned: _pinned, width: _width, flex: _flex, ...rest }) => rest,
+    );
     applyingLayoutRef.current = true;
     api.applyColumnState({ state, applyOrder: false });
     applyingLayoutRef.current = false;
@@ -891,6 +920,7 @@ export default function AdrGrid({
             onSortChanged={handleSortChanged}
             onDragStopped={captureColumnState}
             onColumnPinned={captureColumnState}
+            onColumnResized={gridColumnWidths.onColumnResized}
             rowClassRules={ROW_CLASS_RULES}
             rowHeight={44}
             headerHeight={44}

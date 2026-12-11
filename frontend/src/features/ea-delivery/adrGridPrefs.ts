@@ -11,6 +11,7 @@
 // `updateAdrGridPrefs` to keep one writer from clobbering the other's keys.
 
 import type { ColumnState } from "ag-grid-community";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
 
 export const ADR_GRID_LS_KEY = "turboea_adr_grid";
 
@@ -73,7 +74,18 @@ export interface AdrGridPrefs {
    * re-applying once the user first rearranges a column.
    */
   columnOrder?: string[];
-  /** AG Grid getColumnState() snapshot — width and sort. */
+  /**
+   * colId → px for the columns the user sized, owned by the panel (like
+   * `frozenColumns`) and stamped onto the colDefs by `useColumnWidths` in the
+   * grid. Absent in a pref written before widths had their own key: the panel
+   * then seeds it from the widths in `columnState`. Read it through
+   * `sanitizeWidths`.
+   */
+  columnWidths?: ColumnWidths;
+  /**
+   * AG Grid getColumnState() snapshot. Its restore owns sort only — width,
+   * flex, visibility, freeze and order each have their own pref.
+   */
   columnState?: ColumnState[];
   /** AG Grid getFilterModel() snapshot — active per-column filters. */
   columnFilterModel?: Record<string, unknown>;

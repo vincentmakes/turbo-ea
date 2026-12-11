@@ -24,6 +24,10 @@ import { isPpmCostField } from "@/lib/ppmCostFields";
 import { todayLifecycleMs } from "@/lib/relationLifecycle";
 import { itSourceScan } from "@/test/sourceScan";
 import type { User } from "@/types";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
+import TruncatedText from "@/components/grid/TruncatedText";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
 import {
   ExtensionBoundary,
   ExtensionSlot,
@@ -138,6 +142,9 @@ describe("extensionHost", () => {
     expect(sdk.FilterSectionHeader).toBeDefined();
     expect(sdk.FilterCheckboxList).toBeDefined();
     expect(sdk.ColumnFreezeToggle).toBeDefined();
+    // 1.47 — the Columns tab's Reset menu (Reset columns / Reset widths), the
+    // same component core sidebars use.
+    expect(sdk.ColumnsResetMenu).toBe(ColumnsResetMenu);
     expect(typeof sdk.loadReportExport).toBe("function");
     // 1.25 — the card-detail lifecycle line plus gantt arrow routing.
     expect(sdk.LifecycleSection).toBeTruthy();
@@ -252,6 +259,10 @@ describe("extensionHost", () => {
     expect((col.filterValueGetter as (p: unknown) => unknown)({ data: { k: "key" } })).toBe(
       "Label",
     );
+    // SDK 1.47 — lasting widths and a renderer cell's full text on hover.
+    expect(loaded.useColumnWidths).toBe(useColumnWidths);
+    expect(loaded.TruncatedText).toBe(TruncatedText);
+    expect(loaded.titleWhenTruncated).toBe(titleWhenTruncated);
   });
 
   it("loadSpreadsheet resolves core's current-view Excel export and workbook readers", async () => {
@@ -638,7 +649,7 @@ describe("extensionHost", () => {
   });
 
   it("pins the current UI SDK version", () => {
-    expect(UI_SDK_VERSION).toBe("1.46");
+    expect(UI_SDK_VERSION).toBe("1.47");
   });
 
   it("exposes the SDK 1.45 metamodel hook, label resolvers and in-effect rule", () => {

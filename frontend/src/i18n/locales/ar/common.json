@@ -887,6 +887,8 @@
   "grid.columnOrder.frozenGroup": "مثبَّتة",
   "grid.columnOrder.frozenHint": "تظهر الأعمدة المثبَّتة دائمًا في المقدمة.",
   "grid.columnOrder.reset": "إعادة تعيين الترتيب",
+  "grid.resetWidths": "إعادة تعيين العروض",
+  "grid.resetColumns": "إعادة تعيين الأعمدة",
   "grid.columnOrder.empty": "لا توجد أعمدة مرئية.",
   "grid.reorderColumn": "نقل {{label}}",
   "grid.columnOrder.a11y.instructions": "اضغط مفتاح المسافة لبدء إعادة الترتيب. استخدم مفاتيح الأسهم لنقل العمود، ومفتاح المسافة لإفلاته، ومفتاح Escape للإلغاء.",

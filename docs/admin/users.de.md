@@ -29,7 +29,7 @@ Eine Seitenleiste mit zwei Reitern (**Filter** und **Spalten**) sitzt links nebe
 - **Nur ausstehende Passwort-Einrichtung** — schneller Schalter, um eingeladene Nutzer zu finden, die das Onboarding noch nicht abgeschlossen haben.
 - Reiter **Spalten** — einzelne Spalten ein-/ausblenden.
 
-Filterzustand, sichtbare Spalten, die Sidebar-Breite und ihr Eingeklappt-Zustand werden **pro Benutzer** im `localStorage` unter dem Schlüssel `turboea_usersAdmin` persistiert — sie überleben Abmeldungen und Seiten-Reloads.
+Filterzustand, sichtbare Spalten, Spaltenbreiten, die Sidebar-Breite und ihr Eingeklappt-Zustand werden **pro Benutzer** im `localStorage` unter dem Schlüssel `turboea_usersAdmin` persistiert — sie überleben Abmeldungen und Seiten-Reloads. **Zurücksetzen** → **Breiten zurücksetzen** auf dem Reiter **Spalten** setzt jede Spalte auf ihre Standardbreite zurück, und eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text.
 
 #### Einen Benutzer erstellen
 

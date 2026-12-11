@@ -53,11 +53,13 @@ interface Props {
  * The one chip a tile has room for.
  *
  * Ordered by what needs acting on. A trial countdown or a lapsed licence
- * outranks everything; an available update outranks plain "Installed",
- * because it is the one thing on an installed tile the admin can still do —
- * "Installed 1.0.0" on a tile whose button says "Update to 2.0.0" spends the
- * only chip slot restating the version the button is offering to replace.
- * Knowing an extension is installed is the least surprising thing here.
+ * outranks everything. An installed extension with a newer catalogue version
+ * gets ONE chip that names both facts — "Installed 1.0.0 · update available" —
+ * never the update alone: a tile that only said "Update available" left the
+ * admin to infer from the button that the extension was installed at all, and
+ * a tile is read for "is this on my instance?" before anything else (#1515).
+ * The button still names the version on offer ("Update to 2.0.0"), so the
+ * chip says where you are and the button where it takes you.
  */
 function StateChip({ item }: { item: StoreItem }) {
   const { t } = useTranslation("admin");
@@ -70,7 +72,11 @@ function StateChip({ item }: { item: StoreItem }) {
       <Chip
         size="small"
         color="info"
-        label={t("extensions.store.updateAvailableChip", "Update available")}
+        label={t(
+          "extensions.store.installedUpdateChip",
+          "Installed {{version}} · update available",
+          { version: item.installed_version },
+        )}
       />
     );
   }

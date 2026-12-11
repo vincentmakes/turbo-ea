@@ -755,6 +755,8 @@
   "grid.columnOrder.frozenGroup": "Fijadas",
   "grid.columnOrder.frozenHint": "Las columnas fijadas siempre se muestran al principio.",
   "grid.columnOrder.reset": "Restablecer orden",
+  "grid.resetWidths": "Restablecer anchos",
+  "grid.resetColumns": "Restablecer columnas",
   "grid.columnOrder.empty": "No hay columnas visibles.",
   "grid.reorderColumn": "Mover {{label}}",
   "grid.columnOrder.a11y.instructions": "Pulse la barra espaciadora para empezar a reordenar. Use las flechas para mover la columna, la barra espaciadora para soltarla y Escape para cancelar.",

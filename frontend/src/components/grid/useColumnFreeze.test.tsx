@@ -113,6 +113,27 @@ describe("buildFreezeHeaderTemplate", () => {
 });
 
 describe("useColumnFreeze", () => {
+  it("installs the plain-cell hover titles on its wrapper, and removes them on unmount", () => {
+    const columns: FakeColumn[] = [{ colId: "name", pinned: null }];
+    const { api } = makeApi(columns);
+    const { container, unmount } = render(<Harness api={api} columns={columns} />);
+    const wrapper = container.firstElementChild as HTMLElement;
+    const cell = document.createElement("div");
+    cell.className = "ag-cell ag-cell-value";
+    cell.textContent = "A name too long for its column";
+    Object.defineProperty(cell, "scrollWidth", { configurable: true, value: 300 });
+    Object.defineProperty(cell, "clientWidth", { configurable: true, value: 100 });
+    wrapper.appendChild(cell);
+    cell.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(cell.title).toBe("A name too long for its column");
+
+    unmount();
+    cell.removeAttribute("title");
+    wrapper.appendChild(cell);
+    cell.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(cell.hasAttribute("title")).toBe(false);
+  });
+
   it("freezes an unfrozen column and reports the new frozen set", () => {
     const columns: FakeColumn[] = [
       { colId: "name", pinned: null },

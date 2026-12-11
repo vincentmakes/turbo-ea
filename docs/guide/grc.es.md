@@ -81,7 +81,7 @@ La cuadrícula de ADR refleja el diseño de la cuadrícula de Inventario:
 | **Decidida el** / **Vigente desde** / **Válida hasta** | Las [fechas](#decision-dates) de la decisión |
 | **Responsables de la decisión** | Las personas que tomaron la decisión |
 
-Cada columna dispone de un **filtro de encabezado** — filtros de texto en las columnas de texto, filtros de fecha en las columnas de fecha — cada uno con su propio botón **Restablecer**. En cuanto algún filtro de columna está activo, aparece un botón **Borrar filtros de columna** en la barra de herramientas de la cuadrícula para borrarlos todos a la vez. El ancho, el orden y la ordenación de las columnas, así como los filtros activos, se recuerdan por navegador.
+Cada columna dispone de un **filtro de encabezado** — filtros de texto en las columnas de texto, filtros de fecha en las columnas de fecha — cada uno con su propio botón **Restablecer**. En cuanto algún filtro de columna está activo, aparece un botón **Borrar filtros de columna** en la barra de herramientas de la cuadrícula para borrarlos todos a la vez. El ancho, el orden y la ordenación de las columnas, así como los filtros activos, se recuerdan por navegador. Una columna conserva el ancho que le da (arrastre el borde derecho de un encabezado, o haga doble clic en él para ajustarlo al contenido) al ordenar, filtrar o cambiar de columnas, **Restablecer** → **Restablecer anchos** en la pestaña **Columnas** de la barra lateral devuelve todas las columnas a su ancho predeterminado, y una celda cuyo texto está cortado muestra todo al pasar el cursor por encima.
 
 #### Barra lateral de filtros
 

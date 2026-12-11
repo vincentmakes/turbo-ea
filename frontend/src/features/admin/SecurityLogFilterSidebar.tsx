@@ -39,6 +39,7 @@ import {
   FilterSectionHeader,
 } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -146,6 +147,10 @@ interface Props {
   columnOrder: string[];
   onColumnOrderChange: (next: string[]) => void;
   onResetColumnOrder?: () => void;
+  /** Whether any column width is customised (`useColumnWidths().hasCustomWidths`). */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width (`useColumnWidths().resetWidths`). */
+  onResetColumnWidths?: () => void;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -272,6 +277,8 @@ export default function SecurityLogFilterSidebar({
   columnOrder,
   onColumnOrderChange,
   onResetColumnOrder,
+  hasCustomColumnWidths = false,
+  onResetColumnWidths,
 }: Props) {
   const { t } = useTranslation("admin");
   const [tab, setTab] = useState<0 | 1>(0);
@@ -659,16 +666,15 @@ export default function SecurityLogFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("securityLog.filters.selectedCount", { count: visibleColumns.size })}
                 </Typography>
-                {columnsChanged && onResetColumns && (
-                  <Button
-                    size="small"
-                    onClick={onResetColumns}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                    sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
-                  >
-                    {t("securityLog.filters.reset")}
-                  </Button>
-                )}
+                <ColumnsResetMenu
+                  label={t("securityLog.filters.reset")}
+                  canResetColumns={columnsChanged}
+                  onResetColumns={onResetColumns}
+                  hasCustomWidths={hasCustomColumnWidths}
+                  onResetWidths={onResetColumnWidths}
+                  iconSize={14}
+                  sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
+                />
               </Box>
               <FilterSectionHeader
                 label={t("securityLog.filters.columnsHint")}

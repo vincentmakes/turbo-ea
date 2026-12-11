@@ -94,7 +94,7 @@ Quando il Rischio collegato raggiunge in seguito `mitigated`, `monitoring`, `clo
 
 ## Griglia, filtri e azioni in batch
 
-La griglia Conformità rispecchia quella di [Inventario](inventory.md): barra laterale di filtri con switch di visibilità delle colonne, ordinamento persistito, ricerca full-text e un pannello di dettaglio per rilevazione.
+La griglia Conformità rispecchia quella di [Inventario](inventory.md): barra laterale di filtri con switch di visibilità delle colonne, ordinamento persistito, ricerca full-text e un pannello di dettaglio per rilevazione. Le larghezze delle colonne vengono ricordate per colonna, **Ripristina** → **Reimposta larghezze** nella scheda **Colonne** della barra laterale le riporta ai valori predefiniti, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
 
 Quando `compliance.manage` è concesso, la griglia espone selezione multipla consapevole dei filtri. Spunta la checkbox dell'header per selezionare ogni riga che corrisponda ai filtri attivi e poi usa la toolbar fissa:
 

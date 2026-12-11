@@ -56,6 +56,10 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
+import TruncatedText from "@/components/grid/TruncatedText";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
@@ -164,6 +168,8 @@ interface CompliancePrefs {
   /** colId order, owned by `useColumnOrder` (header drag + Columns tab). */
   columnOrder: string[];
   sortModel: { colId: string; sort: "asc" | "desc" }[];
+  /** colId → px the user sized, owned by `useColumnWidths` (#1514). */
+  columnWidths: ColumnWidths;
 }
 
 const ALL_COLUMN_IDS = COMPLIANCE_GRID_COLUMNS.map((c) => c.id);
@@ -178,6 +184,7 @@ function loadPrefs(): CompliancePrefs {
     frozenColumns: [...DEFAULT_FROZEN_COLUMNS],
     columnOrder: [],
     sortModel: [],
+    columnWidths: {},
   };
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
@@ -221,6 +228,7 @@ function loadPrefs(): CompliancePrefs {
               (s.sort === "asc" || s.sort === "desc"),
           )
         : [],
+      columnWidths: sanitizeWidths(parsed.columnWidths) ?? {},
     };
   } catch {
     return defaults;
@@ -282,6 +290,9 @@ export default function ComplianceGrid({
   const [sortModel, setSortModel] = useState<
     { colId: string; sort: "asc" | "desc" }[]
   >(initialPrefs.sortModel);
+  const [columnWidthPrefs, setColumnWidthPrefs] = useState<ColumnWidths>(
+    initialPrefs.columnWidths,
+  );
   const [findingDrawer, setFindingDrawer] =
     useState<TurboLensComplianceFinding | null>(null);
 
@@ -329,16 +340,15 @@ export default function ComplianceGrid({
     // re-render the grid (we do — the parent updates findings).
   };
 
+  // The stored prefs as last written. Every write merges into it, never into
+  // render-time state: two writes in one tick (a resize that auto-unpins a
+  // column, then the drag-stop's frozen sync) would otherwise rebuild the
+  // object from the same stale closure and the second would drop the first.
+  const storedPrefsRef = useRef<CompliancePrefs>(initialPrefs);
   const persist = (next: Partial<CompliancePrefs>) => {
-    savePrefs({
-      groupMode,
-      filtersCollapsed,
-      visibleColumns: Array.from(visibleColumns),
-      frozenColumns,
-      columnOrder: columnOrderIds,
-      sortModel,
-      ...next,
-    });
+    const merged = { ...storedPrefsRef.current, ...next };
+    storedPrefsRef.current = merged;
+    savePrefs(merged);
   };
 
   // Per-column freeze toggles in the header, persisted alongside the other
@@ -359,6 +369,16 @@ export default function ComplianceGrid({
     onOrderChange: (next) => {
       setColumnOrderIds(next);
       persist({ columnOrder: next });
+    },
+  });
+
+  // Widths the user sets by dragging a header edge: their own pref, stamped
+  // onto the colDefs on every build so a rebuild never resets them (#1514).
+  const columnWidths = useColumnWidths<TurboLensComplianceFinding>(gridRef, {
+    widths: columnWidthPrefs,
+    onWidthsChange: (next) => {
+      setColumnWidthPrefs(next);
+      persist({ columnWidths: next });
     },
   });
 
@@ -470,10 +490,12 @@ export default function ComplianceGrid({
                 fontWeight: groupMode === "by_card" ? 700 : 500,
               }}
             >
-              {tCards("compliance.grid.landscape")}
+              <TruncatedText text={tCards("compliance.grid.landscape")} />
             </Box>
           );
         }
+        // The name is cut with an ellipsis in a narrow column; hovering it
+        // then shows the whole name (and only then).
         return (
           <Box
             data-card-link
@@ -484,7 +506,7 @@ export default function ComplianceGrid({
               "&:hover": { textDecoration: "underline" },
             }}
           >
-            {data.card_name}
+            <TruncatedText text={data.card_name} />
           </Box>
         );
       },
@@ -531,7 +553,8 @@ export default function ComplianceGrid({
       field: "requirement",
       flex: 1,
       minWidth: 240,
-      tooltipField: "requirement",
+      // No tooltip of its own: a plain cell shows its cut text on hover
+      // through the wrapper delegate `useColumnFreeze` installs.
       cellStyle: {
         whiteSpace: "nowrap",
         overflow: "hidden",
@@ -667,13 +690,15 @@ export default function ComplianceGrid({
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          displayColumns(columnDefs, { locale: i18n.language }).map((c) => ({
-            ...c,
-            hide: c.field ? !visibleColumns.has(c.field) : false,
-          })),
+          columnWidths.applyWidths(
+            displayColumns(columnDefs, { locale: i18n.language }).map((c) => ({
+              ...c,
+              hide: c.field ? !visibleColumns.has(c.field) : false,
+            })),
+          ),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, columnWidths, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section: only the columns actually
@@ -846,6 +871,8 @@ export default function ComplianceGrid({
         columnOrder={columnOrder.orderedIds}
         onColumnOrderChange={handleColumnOrderChange}
         onResetColumnOrder={columnOrder.resetOrder}
+        hasCustomColumnWidths={columnWidths.hasCustomWidths}
+        onResetColumnWidths={columnWidths.resetWidths}
       />
 
       {/* Grid + toolbar */}
@@ -1031,6 +1058,7 @@ export default function ComplianceGrid({
             onCellClicked={onCellClicked}
             onSortChanged={onSortChanged}
             onDragStopped={handleDragStopped}
+            onColumnResized={columnWidths.onColumnResized}
             rowSelection={canManage ? rowSelection : undefined}
             // Keeps the checkbox column left of every frozen column.
             selectionColumnDef={columnFreeze.selectionColumnDef}
@@ -1038,9 +1066,12 @@ export default function ComplianceGrid({
             animateRows
             getRowId={(p) => p.data.id}
             getRowStyle={getRowStyle}
+            // `partialColumnState`: without it AG Grid resets every column
+            // the state does not mention, wiping the `pinned` / `width`
+            // stamped on by `applyFrozen` / `applyWidths`.
             initialState={
               sortModel.length > 0
-                ? { sort: { sortModel } }
+                ? { sort: { sortModel }, partialColumnState: true }
                 : undefined
             }
             domLayout="autoHeight"

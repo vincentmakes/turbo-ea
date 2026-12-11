@@ -50,7 +50,7 @@ Die linke Seitenleiste entspricht der des Inventar-Grids. Filtern, Sortieren und
 | **Archivierte Karten** | **Alle** (Standard), nur **Aktiv** oder nur **Archiviert** |
 | **Hinzugefügt am** | Ein einschließender Von/Bis-Zeitraum |
 
-Der Reiter **Spalten** der Seitenleiste blendet Grid-Spalten ein und aus. Ihre Filter, Spaltenauswahl, Seitenleistenbreite und Seitengröße werden in Ihrem Browser gespeichert.
+Der Reiter **Spalten** der Seitenleiste blendet Grid-Spalten ein und aus, und sein **Zurücksetzen** → **Breiten zurücksetzen** setzt jede in der Größe geänderte Spalte auf ihre Standardbreite zurück. Ihre Filter, Spaltenauswahl, Spaltenbreiten, Seitenleistenbreite und Seitengröße werden in Ihrem Browser gespeichert, und eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text.
 
 !!! tip "Archivierte Karten sind standardmäßig enthalten"
     Das Archivieren einer Karte löscht ihre Ressourcen nicht, und deren Dateien belegen weiterhin Datenbankspeicher. Sie werden daher standardmäßig gelistet — andernfalls würde **Belegter Speicher** den tatsächlichen Verbrauch zu niedrig ausweisen. Zeilen auf einer archivierten Karte tragen einen Chip **Archiviert**.

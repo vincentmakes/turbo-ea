@@ -5,6 +5,7 @@ import {
   legacySideColumnMap,
   migrateLegacyRelationColumnIds,
   migrateLegacyRelationColumnState,
+  migrateLegacyRelationColumnWidths,
   migrateLegacyRelationFilterModel,
   migrateLegacyRelationSortModel,
   relationColumnId,
@@ -182,6 +183,37 @@ describe("legacySideColumnMap", () => {
       rel_BusinessCapability: ["rel_relAppToBC__out"],
       rel_Application: ["rel_relAppToApp__out", "rel_relAppToApp__in"],
     });
+  });
+});
+
+describe("migrateLegacyRelationColumnWidths", () => {
+  it("gives every column a legacy key stood for its width", () => {
+    expect(
+      migrateLegacyRelationColumnWidths({ core_name: 300, rel_ITComponent: 180 }, ALL_RTS),
+    ).toEqual({
+      core_name: 300,
+      rel_relAppToITC__out: 180,
+      rel_relAppToITCHosts__out: 180,
+      rel_relProviderToITC__out: 180,
+    });
+  });
+
+  it("keeps a width the user already set on a new column", () => {
+    expect(
+      migrateLegacyRelationColumnWidths(
+        { rel_relAppToITC__out: 222, rel_ITComponent: 180 },
+        ALL_RTS,
+      ),
+    ).toEqual({
+      rel_relAppToITC__out: 222,
+      rel_relAppToITCHosts__out: 180,
+      rel_relProviderToITC__out: 180,
+    });
+  });
+
+  it("returns the same map when nothing is legacy", () => {
+    const widths = { core_name: 300, rel_relAppToBC__out: 150 };
+    expect(migrateLegacyRelationColumnWidths(widths, ALL_RTS)).toBe(widths);
   });
 });
 
