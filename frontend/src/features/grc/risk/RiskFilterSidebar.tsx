@@ -26,6 +26,7 @@ import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
 import type { CardOption } from "@/components/CardPicker";
 import { DateField } from "@/components/DateField";
 import {
@@ -123,6 +124,10 @@ interface Props {
   columnOrder: string[];
   onColumnOrderChange: (next: string[]) => void;
   onResetColumnOrder?: () => void;
+  /** Whether the user has sized any column — shows the Reset widths button. */
+  hasCustomColumnWidths: boolean;
+  /** Drops every stored column width (`useColumnWidths().resetWidths`). */
+  onResetColumnWidths: () => void;
 }
 
 export const STATUSES: RiskStatus[] = [
@@ -173,6 +178,8 @@ export default function RiskFilterSidebar({
   columnOrder,
   onColumnOrderChange,
   onResetColumnOrder,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
 }: Props) {
   const { t } = useTranslation(["grc", "common"]);
 
@@ -709,15 +716,21 @@ export default function RiskFilterSidebar({
               <Typography variant="caption" color="text.secondary">
                 {t("risks.columns.help")}
               </Typography>
-              {columnsChanged && onResetColumns && (
-                <Button
-                  size="small"
-                  onClick={onResetColumns}
-                  sx={{ textTransform: "none", fontSize: 12 }}
-                >
-                  {t("risks.columns.reset")}
-                </Button>
-              )}
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                <ResetWidthsButton
+                  show={hasCustomColumnWidths}
+                  onReset={onResetColumnWidths}
+                />
+                {columnsChanged && onResetColumns && (
+                  <Button
+                    size="small"
+                    onClick={onResetColumns}
+                    sx={{ textTransform: "none", fontSize: 12 }}
+                  >
+                    {t("risks.columns.reset")}
+                  </Button>
+                )}
+              </Box>
             </Box>
             <FilterCheckboxList
               items={RISK_GRID_COLUMNS.map((c) => ({

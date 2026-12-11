@@ -9,6 +9,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import i18n from "@/i18n";
 import RiskFilterSidebar, { EMPTY_RISK_FILTERS, type RiskFilters } from "./RiskFilterSidebar";
 import { RISK_GRID_COLUMNS } from "./RiskRegisterPage";
 
@@ -41,6 +42,8 @@ function setup(initial: Partial<RiskFilters> = {}, over: Partial<Props> = {}) {
         columnOrderItems={[]}
         columnOrder={[]}
         onColumnOrderChange={vi.fn()}
+        hasCustomColumnWidths={false}
+        onResetColumnWidths={vi.fn()}
         {...over}
       />
     );
@@ -150,5 +153,44 @@ describe("RiskFilterSidebar per-section clear, every section", () => {
     await user.click(screen.getByRole("button", { name: `Clear ${section} filters` }));
     expect(onFiltersChange).toHaveBeenCalledTimes(1);
     expect(onFiltersChange.mock.calls[0][0]).toStrictEqual({ ...EVERY, ...reset });
+  });
+});
+
+describe("RiskFilterSidebar Columns tab: Reset widths (#1514)", () => {
+  const RESET_WIDTHS = { name: "Reset widths" };
+  const openColumns = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("tab", { name: i18n.t("grc:risks.columns.title") }));
+
+  it("is absent while no column has a custom width", async () => {
+    const { user } = setup({}, { hasCustomColumnWidths: false });
+    await openColumns(user);
+    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("sits before Reset in the caption row and drops every width on click", async () => {
+    const onResetColumnWidths = vi.fn();
+    const onResetColumns = vi.fn();
+    const { user } = setup(
+      {},
+      {
+        hasCustomColumnWidths: true,
+        onResetColumnWidths,
+        onResetColumns,
+        // One column hidden, so the columns' own Reset is offered too.
+        visibleColumns: new Set([...ALL_COLUMNS].filter((id) => id !== "owner_name")),
+      },
+    );
+    await openColumns(user);
+    const resetWidths = screen.getByRole("button", RESET_WIDTHS);
+    expect(resetWidths).toHaveAttribute("data-testid", "reset-column-widths");
+    const reset = screen.getByRole("button", { name: i18n.t("grc:risks.columns.reset") });
+    expect(resetWidths.parentElement).toBe(reset.parentElement);
+    expect(resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(resetWidths);
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    // Widths only: the columns' own Reset keeps its meaning.
+    expect(onResetColumns).not.toHaveBeenCalled();
   });
 });

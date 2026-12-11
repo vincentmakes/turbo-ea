@@ -425,8 +425,13 @@ describe("RiskRegisterPage — column definitions", () => {
     const ids = gridStub.colDefs().map((c) => c.field ?? c.colId);
     expect(ids).toEqual(RISK_GRID_COLUMNS.map((c) => c.id));
     expect(gridStub.colDefs().every((c) => !c.hide)).toBe(true);
-    expect(gridStub.colDef("updated_at").sort).toBe("desc");
-    expect(gridStub.lastProps().initialState).toBeUndefined();
+    // The default sort rides in the initial state, never on a colDef: a
+    // colDef `sort` is re-applied on every column rebuild.
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+    expect(gridStub.lastProps().initialState).toEqual({
+      sort: { sortModel: [{ colId: "updated_at", sort: "desc" }] },
+      partialColumnState: true,
+    });
   });
 
   it("formats every cell through the translation and date helpers", async () => {
@@ -732,6 +737,7 @@ describe("RiskRegisterPage — grid interactions", () => {
     expect(gridStub.colDef("updated_at").sort).toBeUndefined();
     expect(gridStub.lastProps().initialState).toEqual({
       sort: { sortModel: [{ colId: "title", sort: "asc" }] },
+      partialColumnState: true,
     });
 
     unmount();
@@ -740,6 +746,7 @@ describe("RiskRegisterPage — grid interactions", () => {
     await waitForRows();
     expect(gridStub.lastProps().initialState).toEqual({
       sort: { sortModel: [{ colId: "title", sort: "asc" }] },
+      partialColumnState: true,
     });
   });
 
@@ -953,6 +960,7 @@ describe("RiskRegisterPage — persisted preferences", () => {
     expect(gridStub.colDef("reference").pinned).toBeFalsy();
     expect(gridStub.lastProps().initialState).toEqual({
       sort: { sortModel: [{ colId: "status", sort: "desc" }] },
+      partialColumnState: true,
     });
   });
 
@@ -988,5 +996,114 @@ describe("RiskRegisterPage — persisted preferences", () => {
     await user.click(screen.getByText("chevron_right").closest("button")!);
     expect(await screen.findByRole("tab", { name: t("risks.columns.title") })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).filtersCollapsed).toBe(false);
+  });
+});
+
+describe("RiskRegisterPage — column widths (#1514)", () => {
+  const stored = () => JSON.parse(localStorage.getItem(PREFS_KEY)!);
+  const resize = (source: string, colId: string, width: number) =>
+    act(() => {
+      gridStub.fire("columnResized", {
+        source,
+        finished: true,
+        columns: [{ getColId: () => colId, getActualWidth: () => width }],
+      });
+    });
+
+  it("stamps a user resize onto the colDef and stores it beside every other pref", async () => {
+    localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({
+        filtersCollapsed: false,
+        visibleColumns: RISK_GRID_COLUMNS.map((c) => c.id).filter((id) => id !== "owner_name"),
+        frozenColumns: ["title"],
+        columnOrder: ["title", "reference"],
+        sortModel: [{ colId: "status", sort: "asc" }],
+        groupBy: null,
+      }),
+    );
+    renderPage();
+    await waitForRows();
+    // `title` flexes until the user sizes it.
+    expect(gridStub.colDef("title").flex).toBe(2);
+    const before = stored();
+
+    resize("uiColumnResized", "title", 260);
+    await waitFor(() => expect(gridStub.colDef("title").width).toBe(260));
+    expect(gridStub.colDef("title").flex).toBeNull();
+    expect(stored()).toEqual({ ...before, columnWidths: { title: 260 } });
+    // …and every other pref is the one that was there.
+    expect(stored()).toMatchObject({
+      filtersCollapsed: false,
+      frozenColumns: ["title"],
+      sortModel: [{ colId: "status", sort: "asc" }],
+      groupBy: null,
+    });
+    expect(stored().visibleColumns).not.toContain("owner_name");
+    expect(stored().columnOrder[0]).toBe("title");
+  });
+
+  it("records nothing for a flex reflow or an api resize", async () => {
+    renderPage();
+    await waitForRows();
+    resize("flex", "title", 300);
+    resize("api", "reference", 90);
+    await act(async () => {});
+    expect(stored().columnWidths).toEqual({});
+    expect(gridStub.colDef("title").flex).toBe(2);
+    expect(gridStub.colDef("reference").width).toBe(120);
+  });
+
+  it("applies a stored width on mount and keeps it across a remount", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ columnWidths: { status: 222, bogus: -1 } }));
+    const { unmount } = renderPage();
+    await waitForRows();
+    expect(gridStub.colDef("status").width).toBe(222);
+
+    resize("uiColumnResized", "reference", 150);
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 222, reference: 150 }));
+
+    unmount();
+    gridStub.reset();
+    renderPage();
+    await waitForRows();
+    expect(gridStub.colDef("status").width).toBe(222);
+    expect(gridStub.colDef("reference").width).toBe(150);
+  });
+
+  it("keeps a stored width when another pref is written later", async () => {
+    const { user } = renderPage();
+    await waitForRows();
+    resize("uiColumnResized", "status", 240);
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 240 }));
+
+    await user.click(screen.getByText("chevron_left").closest("button")!);
+    await waitFor(() => expect(stored().filtersCollapsed).toBe(true));
+    expect(stored().columnWidths).toEqual({ status: 240 });
+  });
+
+  it("offers Reset widths once a column is sized, and it puts the colDefs back", async () => {
+    const { user } = renderPage();
+    await waitForRows();
+    await user.click(screen.getByRole("tab", { name: t("risks.columns.title") }));
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+
+    resize("uiColumnResized", "status", 240);
+    await user.click(await screen.findByTestId("reset-column-widths"));
+    await waitFor(() => expect(gridStub.colDef("status").width).toBe(180));
+    expect(stored().columnWidths).toEqual({});
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("never puts a sort back on a colDef when a resize rebuilds the columns", async () => {
+    renderPage();
+    await waitForRows();
+    resize("uiColumnResized", "status", 240);
+    await waitFor(() => expect(gridStub.colDef("status").width).toBe(240));
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+    expect(gridStub.lastProps().initialState).toEqual({
+      sort: { sortModel: [{ colId: "updated_at", sort: "desc" }] },
+      partialColumnState: true,
+    });
   });
 });

@@ -7,9 +7,14 @@
  * `partialColumnState` as the whole column state — it reset every column it
  * did not mention, wiping the `pinned` that `applyFrozen` had stamped on.
  * The sequence here is the browser's: mount, freeze, unmount, mount again.
+ *
+ * #1514: a width the user drags a header edge to is the same kind of thing —
+ * it has to survive a column rebuild and a reload.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
+import { getGridApi } from "ag-grid-community";
+import type { GridApi } from "ag-grid-community";
 
 vi.mock("@/hooks/useThemeMode", () => import("@/test/hooks").then((m) => m.useThemeModeModule()));
 vi.mock("@/hooks/useIsRtl", () => import("@/test/hooks").then((m) => m.useIsRtlModule()));
@@ -107,5 +112,41 @@ describe("PpmRiskGrid on the real AG Grid", () => {
     const status = await header(container, "status");
     expect(status.querySelectorAll(".tea-freeze")).toHaveLength(2);
     expect(status.querySelector(".ag-header-cell-text")).toHaveTextContent("Status");
+  });
+
+  /** The live grid api, looked up from its DOM (jsdom has no pointer drag). */
+  async function apiOf(c: HTMLElement): Promise<GridApi> {
+    return waitFor(() => {
+      // AG Grid keys its api on the element that holds `[grid-id]`.
+      const api = getGridApi(c.querySelector("[grid-id]")?.parentElement);
+      expect(api).toBeDefined();
+      return api!;
+    });
+  }
+
+  it("keeps a width the user set across a column rebuild and a reload (#1514)", async () => {
+    const first = mount();
+    await header(first.container, "status");
+    const api = await apiOf(first.container);
+    // The same call, source and `finished` flag a header-edge drag ends with.
+    act(() => api.setColumnWidths([{ key: "status", newWidth: 222 }], true, "uiColumnResized"));
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 222 }));
+    expect(api.getColumn("status")!.getActualWidth()).toBe(222);
+    // A flexing column sized by the user stops flexing.
+    act(() => api.setColumnWidths([{ key: "risk", newWidth: 410 }], true, "uiColumnResized"));
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 222, risk: 410 }));
+    expect(api.getColumn("risk")!.getFlex()).toBeNull();
+    // That second write rebuilt the colDefs; the first width held.
+    expect(api.getColumn("status")!.getActualWidth()).toBe(222);
+    first.unmount();
+
+    const second = mount();
+    await header(second.container, "status");
+    const again = await apiOf(second.container);
+    await waitFor(() => expect(again.getColumn("status")!.getActualWidth()).toBe(222));
+    expect(again.getColumn("risk")!.getActualWidth()).toBe(410);
+    expect(again.getColumn("risk")!.getFlex()).toBeNull();
+    // The default sort is still applied beside the restored widths.
+    expect((await header(second.container, "risk_score")).getAttribute("aria-sort")).toBe("descending");
   });
 });

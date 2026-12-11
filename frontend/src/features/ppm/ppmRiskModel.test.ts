@@ -352,6 +352,7 @@ describe("grid prefs", () => {
     columnOrder: [],
     sortModel: [],
     groupBy: null,
+    columnWidths: {},
   };
 
   it("defaults when nothing or garbage is stored", () => {
@@ -375,6 +376,7 @@ describe("grid prefs", () => {
         columnOrder: 3,
         sortModel: { colId: "risk" },
         groupBy: "category",
+        columnWidths: [120],
       }),
     );
     expect(loadRiskGridPrefs()).toEqual(DEFAULTS);
@@ -429,6 +431,18 @@ describe("grid prefs", () => {
     ]);
   });
 
+  it("keeps every valid column width, unknown ids included, and drops the invalid (#1514)", () => {
+    localStorage.setItem(
+      RISK_GRID_PREFS_KEY,
+      JSON.stringify({
+        columnWidths: { risk: 410, ghost: 150, status: 0, owner_name: "wide", mitigation: -5 },
+      }),
+    );
+    // A column the list does not know keeps its width: the hook ignores ids
+    // that are not on screen.
+    expect(loadRiskGridPrefs().columnWidths).toEqual({ risk: 410, ghost: 150 });
+  });
+
   it("clamps the sidebar width and reads the collapse flag and group-by", () => {
     const load = (o: object) => {
       localStorage.setItem(RISK_GRID_PREFS_KEY, JSON.stringify(o));
@@ -456,6 +470,7 @@ describe("grid prefs", () => {
       columnOrder: ["mitigation", "risk"],
       sortModel: [{ colId: "owner_name", sort: "asc" as const }],
       groupBy: "band" as const,
+      columnWidths: { mitigation: 280, risk: 410 },
     };
     saveRiskGridPrefs(prefs);
     expect(JSON.parse(localStorage.getItem(RISK_GRID_PREFS_KEY)!)).toEqual(prefs);

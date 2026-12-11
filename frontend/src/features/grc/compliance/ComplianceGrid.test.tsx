@@ -7,7 +7,7 @@
  * sidebar is the real one; the finding drawer is stubbed with escape hatches.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComplianceDecision, TurboLensComplianceFinding } from "@/types";
 
@@ -265,7 +265,7 @@ describe("ComplianceGrid — rows and columns", () => {
 
     // Grouped: first of the ERP cluster shows the name, the second is blank.
     const [erpCritical, erpMedium, zeta, landscape] = gridStub.rows() as TurboLensComplianceFinding[];
-    expect(cell("card_name", { data: erpCritical }).getByText("ERP")).toHaveAttribute("data-card-link");
+    expect(cell("card_name", { data: erpCritical }).getByText("ERP").closest("[data-card-link]")).not.toBeNull();
     expect(gridStub.colDef("card_name").cellRenderer({ data: erpMedium })).toBeNull();
     expect(cell("card_name", { data: zeta }).getByText("Zeta")).toBeInTheDocument();
     expect(cell("card_name", { data: landscape }).getByText(tcards("compliance.grid.landscape"))).toBeInTheDocument();
@@ -338,7 +338,10 @@ describe("ComplianceGrid — rows and columns", () => {
     expect(gridStub.colDef("severity").pinned).toBe("left");
     expect(gridStub.colDef("card_name").pinned).toBeFalsy();
     expect(colIds()[0]).toBe("severity");
-    expect(gridStub.lastProps().initialState).toEqual({ sort: { sortModel: [{ colId: "severity", sort: "asc" }] } });
+    expect(gridStub.lastProps().initialState).toEqual({
+      sort: { sortModel: [{ colId: "severity", sort: "asc" }] },
+      partialColumnState: true,
+    });
     // Collapsed sidebar: the rail, not the tabs.
     expect(screen.queryByRole("tab", { name: tcards("compliance.filters.title") })).not.toBeInTheDocument();
   });
@@ -363,7 +366,10 @@ describe("ComplianceGrid — rows and columns", () => {
       gridStub.fire("sortChanged");
     });
     expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).sortModel).toEqual([{ colId: "severity", sort: "desc" }]);
-    expect(gridStub.lastProps().initialState).toEqual({ sort: { sortModel: [{ colId: "severity", sort: "desc" }] } });
+    expect(gridStub.lastProps().initialState).toEqual({
+      sort: { sortModel: [{ colId: "severity", sort: "desc" }] },
+      partialColumnState: true,
+    });
     expect(() => gridStub.fire("dragStopped")).not.toThrow();
   });
 });
@@ -853,5 +859,140 @@ describe("ComplianceGrid — bulk actions", () => {
     await select([FINDINGS[0]]);
     expect(queryButton(tcards("compliance.bulk.delete"))).not.toBeInTheDocument();
     expect(button(tcards("compliance.bulk.editDecision"))).toBeInTheDocument();
+  });
+});
+
+describe("ComplianceGrid — column widths (#1514)", () => {
+  const stored = () => JSON.parse(localStorage.getItem(PREFS_KEY)!);
+  const resize = (source: string, colId: string, width: number) =>
+    act(() => {
+      gridStub.fire("columnResized", {
+        source,
+        finished: true,
+        columns: [{ getColId: () => colId, getActualWidth: () => width }],
+      });
+    });
+
+  it("stamps a user resize onto the colDef and stores it beside every other pref", async () => {
+    const prefs = {
+      groupMode: "ungrouped",
+      filtersCollapsed: true,
+      visibleColumns: COMPLIANCE_GRID_COLUMNS.map((c) => c.id).filter((id) => id !== "updated_at"),
+      frozenColumns: ["severity"],
+      columnOrder: COMPLIANCE_GRID_COLUMNS.map((c) => c.id),
+      sortModel: [{ colId: "severity", sort: "asc" }],
+    };
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    renderGrid();
+    // `requirement` flexes until the user sizes it.
+    expect(gridStub.colDef("requirement").flex).toBe(1);
+
+    resize("uiColumnResized", "requirement", 420);
+    await waitFor(() => expect(gridStub.colDef("requirement").width).toBe(420));
+    expect(gridStub.colDef("requirement").flex).toBeNull();
+    // Every other pref is the one that was there (the visible set is stored
+    // in the grid's own order, so it is compared as a set).
+    const { visibleColumns, ...rest } = stored();
+    const { visibleColumns: storedVisible, ...prefsRest } = prefs;
+    expect(rest).toEqual({ ...prefsRest, columnWidths: { requirement: 420 } });
+    expect(new Set(visibleColumns)).toEqual(new Set(storedVisible));
+  });
+
+  it("records nothing for a flex reflow or an api resize", async () => {
+    renderGrid();
+    resize("flex", "requirement", 300);
+    resize("api", "status", 90);
+    await act(async () => {});
+    expect(stored().columnWidths).toEqual({});
+    expect(gridStub.colDef("requirement").flex).toBe(1);
+    expect(gridStub.colDef("status").width).toBe(170);
+  });
+
+  it("applies a stored width on mount and keeps it across a remount", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ columnWidths: { status: 222, nope: "wide" } }));
+    const { unmount } = renderGrid();
+    expect(gridStub.colDef("status").width).toBe(222);
+
+    resize("uiColumnResized", "card_name", 330);
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 222, card_name: 330 }));
+
+    unmount();
+    gridStub.reset();
+    renderGrid();
+    expect(gridStub.colDef("status").width).toBe(222);
+    expect(gridStub.colDef("card_name").width).toBe(330);
+  });
+
+  it("keeps a stored width when another pref is written later", async () => {
+    const { user } = renderGrid();
+    resize("uiColumnResized", "status", 240);
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 240 }));
+
+    // `persist` rebuilds the whole object from the component's state: the
+    // width has to be part of that base, or this write would drop it.
+    await user.click(screen.getByRole("button", { name: "collapse" }));
+    expect(stored().filtersCollapsed).toBe(true);
+    expect(stored().columnWidths).toEqual({ status: 240 });
+  });
+
+  it("offers Reset widths once a column is sized, and it puts the colDefs back", async () => {
+    const { user } = renderGrid();
+    await user.click(screen.getByRole("tab", { name: tcards("compliance.columns.title") }));
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+
+    resize("uiColumnResized", "status", 240);
+    await user.click(await screen.findByTestId("reset-column-widths"));
+    await waitFor(() => expect(gridStub.colDef("status").width).toBe(170));
+    expect(stored().columnWidths).toEqual({});
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("wires the resize handler and declares no default sort on a colDef", () => {
+    renderGrid();
+    expect(gridStub.lastProps().onColumnResized).toEqual(expect.any(Function));
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+  });
+});
+
+describe("ComplianceGrid — hover text for cut-off cells (#1514)", () => {
+  /** Mount a card cell, stub how wide its text is against its box, hover it. */
+  function hoverCardCell(data: TurboLensComplianceFinding, scrollWidth: number, clientWidth: number) {
+    const { container } = render(<div>{gridStub.colDef("card_name").cellRenderer({ data })}</div>);
+    const text = within(container).getByTestId("truncated-text");
+    Object.defineProperty(text, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(text, "clientWidth", { configurable: true, value: clientWidth });
+    fireEvent.mouseEnter(text);
+    return text;
+  }
+
+  it("titles the card name only while it is cut, and shows the same name", () => {
+    renderGrid();
+    const [erpCritical] = gridStub.rows() as TurboLensComplianceFinding[];
+    const cut = hoverCardCell(erpCritical, 300, 120);
+    expect(cut).toHaveAttribute("title", "ERP");
+    expect(cut).toHaveTextContent(/^ERP$/);
+    expect(cut.closest("[data-card-link]")).not.toBeNull();
+
+    const fits = hoverCardCell(erpCritical, 80, 120);
+    expect(fits).not.toHaveAttribute("title");
+    expect(fits).toHaveTextContent(/^ERP$/);
+  });
+
+  it("titles the Landscape label only while it is cut", () => {
+    renderGrid();
+    const landscape = (gridStub.rows() as TurboLensComplianceFinding[]).at(-1)!;
+    const label = tcards("compliance.grid.landscape");
+    const cut = hoverCardCell(landscape, 300, 120);
+    expect(cut).toHaveAttribute("title", label);
+    expect(cut).toHaveTextContent(label);
+    expect(hoverCardCell(landscape, 120, 120)).not.toHaveAttribute("title");
+  });
+
+  it("gives the requirement no always-on tooltip: the shared hover covers the plain cell", () => {
+    renderGrid();
+    const requirement = gridStub.colDef("requirement");
+    expect(requirement.tooltipField).toBeUndefined();
+    expect(requirement.tooltipValueGetter).toBeUndefined();
+    expect(requirement.cellRenderer).toBeUndefined();
   });
 });

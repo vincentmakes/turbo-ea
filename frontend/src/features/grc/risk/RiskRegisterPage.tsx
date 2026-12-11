@@ -33,6 +33,9 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import OriginCell from "@/components/OriginCell";
 import StakeholderHoverCard from "@/components/StakeholderHoverCard";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
@@ -140,7 +143,14 @@ interface RiskPrefs {
   sortModel: { colId: string; sort: "asc" | "desc" }[];
   /** Active group-by axis key (see the groupAxes memo), or null. */
   groupBy: string | null;
+  /** colId → px the user sized, owned by `useColumnWidths` (#1514). */
+  columnWidths: ColumnWidths;
 }
+
+/** The register's sort until the user picks one: newest change first. */
+const DEFAULT_RISK_SORT: ReadonlyArray<{ colId: string; sort: "asc" | "desc" }> = [
+  { colId: "updated_at", sort: "desc" },
+];
 
 function loadRiskPrefs(): RiskPrefs {
   const defaults: RiskPrefs = {
@@ -150,6 +160,7 @@ function loadRiskPrefs(): RiskPrefs {
     columnOrder: [],
     sortModel: [],
     groupBy: null,
+    columnWidths: {},
   };
   try {
     const raw = localStorage.getItem(RISK_PREFS_STORAGE_KEY);
@@ -190,6 +201,7 @@ function loadRiskPrefs(): RiskPrefs {
           )
         : [],
       groupBy: typeof parsed.groupBy === "string" ? parsed.groupBy : null,
+      columnWidths: sanitizeWidths(parsed.columnWidths) ?? {},
     };
   } catch {
     return defaults;
@@ -254,6 +266,9 @@ export default function RiskRegisterPage() {
     initialPrefs.columnOrder,
   );
   const [groupBy, setGroupByRaw] = useState<string | null>(initialPrefs.groupBy);
+  const [columnWidthPrefs, setColumnWidthPrefs] = useState<ColumnWidths>(
+    initialPrefs.columnWidths,
+  );
 
   const persistRiskPrefs = useCallback(
     (next: Partial<RiskPrefs>) => {
@@ -264,10 +279,19 @@ export default function RiskRegisterPage() {
         columnOrder: columnOrderIds,
         sortModel,
         groupBy,
+        columnWidths: columnWidthPrefs,
         ...next,
       });
     },
-    [sidebarCollapsed, visibleColumns, frozenColumns, columnOrderIds, sortModel, groupBy],
+    [
+      sidebarCollapsed,
+      visibleColumns,
+      frozenColumns,
+      columnOrderIds,
+      sortModel,
+      groupBy,
+      columnWidthPrefs,
+    ],
   );
 
   const setGroupBy = useCallback(
@@ -295,6 +319,16 @@ export default function RiskRegisterPage() {
     onOrderChange: (next) => {
       setColumnOrderIds(next);
       persistRiskPrefs({ columnOrder: next });
+    },
+  });
+
+  // Widths the user sets by dragging a header edge: their own pref, stamped
+  // onto the colDefs on every build so a rebuild never resets them (#1514).
+  const columnWidths = useColumnWidths<Risk>(gridRef, {
+    widths: columnWidthPrefs,
+    onWidthsChange: (next) => {
+      setColumnWidthPrefs(next);
+      persistRiskPrefs({ columnWidths: next });
     },
   });
 
@@ -827,13 +861,13 @@ export default function RiskRegisterPage() {
         width: 140,
         // Custom comparator — the stock one can't parse ISO-string cells.
         ...dateColumnFilterDef,
-        // Default-sort only when the user hasn't picked their own. The
-        // grid's `initialState` (below) wins if there's a saved sort.
-        sort: sortModel.length === 0 ? "desc" : undefined,
+        // Its default sort ("newest first") lives in the grid's
+        // `initialState`, not here: a colDef `sort` is re-applied on every
+        // column rebuild, and a resize rebuilds the columns.
         valueFormatter: (p) => formatDate(p.value as string | null | undefined),
       },
     ],
-    [t, today, levelWeight, formatDate, sortModel],
+    [t, today, levelWeight, formatDate],
   );
 
   // Apply column visibility from prefs without rebuilding the colDef
@@ -843,13 +877,15 @@ export default function RiskRegisterPage() {
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
-            const id = c.field ?? c.colId ?? "";
-            return { ...c, hide: id ? !visibleColumns.has(id) : false };
-          }),
+          columnWidths.applyWidths(
+            displayColumns(columnDefs, { locale: i18n.language }).map((c) => {
+              const id = c.field ?? c.colId ?? "";
+              return { ...c, hide: id ? !visibleColumns.has(id) : false };
+            }),
+          ),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, columnWidths, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section: only the columns actually
@@ -864,6 +900,18 @@ export default function RiskRegisterPage() {
         return { colId: id, label: labels.get(id) ?? id };
       });
   }, [visibleColumnDefs, t]);
+
+  // The grid's starting sort: the saved one, else newest change first.
+  // `partialColumnState` keeps AG Grid from resetting every column the state
+  // does not mention — which would wipe the `pinned` and `width` stamped on
+  // by `applyFrozen` / `applyWidths`.
+  const initialState = useMemo(
+    () => ({
+      sort: { sortModel: sortModel.length > 0 ? sortModel : [...DEFAULT_RISK_SORT] },
+      partialColumnState: true,
+    }),
+    [sortModel],
+  );
 
   const onSortChanged = useCallback(() => {
     const api = gridRef.current?.api;
@@ -1036,6 +1084,8 @@ export default function RiskRegisterPage() {
           columnOrder={columnOrder.orderedIds}
           onColumnOrderChange={handleColumnOrderChange}
           onResetColumnOrder={columnOrder.resetOrder}
+          hasCustomColumnWidths={columnWidths.hasCustomWidths}
+          onResetColumnWidths={columnWidths.resetWidths}
         />
 
         <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -1136,10 +1186,9 @@ export default function RiskRegisterPage() {
                   ? { opacity: 0.65 }
                   : undefined;
               }}
-              initialState={
-                sortModel.length > 0 ? { sort: { sortModel } } : undefined
-              }
+              initialState={initialState}
               onSortChanged={onSortChanged}
+              onColumnResized={columnWidths.onColumnResized}
               onDragStopped={handleDragStopped}
               onFilterChanged={grouping.handleFilterChanged}
               onModelUpdated={grouping.handleModelUpdated}

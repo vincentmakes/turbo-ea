@@ -41,6 +41,7 @@ import { useCellContextMenu } from "@/components/grid/useCellContextMenu";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
 import { useFacetColumnSync } from "@/components/grid/useFacetColumnSync";
 import { GroupByMenuButton, useRowGrouping } from "@/components/grid/useRowGrouping";
 import { useIsRtl } from "@/hooks/useIsRtl";
@@ -260,6 +261,12 @@ export default function PpmRiskGrid({
     order: prefs.columnOrder,
     onOrderChange: (columnOrder) => persist({ columnOrder }),
   });
+  // Widths the user sets by dragging a header edge: their own pref, stamped
+  // onto the colDefs on every build so a rebuild never resets them (#1514).
+  const columnWidths = useColumnWidths<Row>(gridRef, {
+    widths: prefs.columnWidths,
+    onWidthsChange: (next) => persist({ columnWidths: next }),
+  });
   // One drag can move a column and pin it; capture both when it ends.
   const handleDragStopped = useCallback(() => {
     columnOrder.syncFromGrid();
@@ -402,13 +409,15 @@ export default function PpmRiskGrid({
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          displayColumns(columnDefs, { locale: i18n.language }).map((c) => ({
-            ...c,
-            hide: !visibleColumns.has(colIdOf(c)),
-          })),
+          columnWidths.applyWidths(
+            displayColumns(columnDefs, { locale: i18n.language }).map((c) => ({
+              ...c,
+              hide: !visibleColumns.has(colIdOf(c)),
+            })),
+          ),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, columnWidths, i18n.language],
   );
 
   // The Columns tab's order list: the columns on screen, from the grid's own defs.
@@ -484,6 +493,8 @@ export default function PpmRiskGrid({
     columnOrder: columnOrder.orderedIds,
     onColumnOrderChange: (columnOrder: string[]) => persist({ columnOrder }),
     onResetColumnOrder: columnOrder.resetOrder,
+    hasCustomColumnWidths: columnWidths.hasCustomWidths,
+    onResetColumnWidths: columnWidths.resetWidths,
   };
 
   return (
@@ -607,6 +618,7 @@ export default function PpmRiskGrid({
             initialState={initialState}
             onSortChanged={onSortChanged}
             onDragStopped={handleDragStopped}
+            onColumnResized={columnWidths.onColumnResized}
             onFilterChanged={grouping.handleFilterChanged}
             onModelUpdated={grouping.handleModelUpdated}
             overlayNoRowsTemplate={`<span>${escapeHtml(t("noRisks"))}</span>`}

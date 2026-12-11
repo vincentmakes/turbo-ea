@@ -239,6 +239,7 @@ describe("prefs", () => {
       visibleColumns: ["product", "cycles", "latestCycle", "latest", "status", "linked", "updated"],
       frozenColumns: ["product"],
       columnOrder: [],
+      columnWidths: {},
     });
   });
 
@@ -249,6 +250,7 @@ describe("prefs", () => {
       visibleColumns: ["status"],
       frozenColumns: [],
       columnOrder: ["status", "product"],
+      columnWidths: { status: 180, product: 320 },
     });
     expect(loadPrefs()).toEqual({
       filtersCollapsed: true,
@@ -256,6 +258,7 @@ describe("prefs", () => {
       visibleColumns: ["product", "status"],
       frozenColumns: [],
       columnOrder: ["status", "product"],
+      columnWidths: { status: 180, product: 320 },
     });
     localStorage.setItem(
       PREFS_STORAGE_KEY,
@@ -275,6 +278,18 @@ describe("prefs", () => {
     expect(loadPrefs().sidebarWidth).toBe(220);
     localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ sidebarWidth: "wide" }));
     expect(loadPrefs().sidebarWidth).toBe(260);
+  });
+
+  it("keeps every valid column width, unknown ids included, and drops the invalid (#1514)", () => {
+    localStorage.setItem(
+      PREFS_STORAGE_KEY,
+      JSON.stringify({ columnWidths: { product: 320, ext_col: 150, status: -1, link: "wide" } }),
+    );
+    // Not checked against the column list: the width hook ignores ids that
+    // are not on screen.
+    expect(loadPrefs().columnWidths).toEqual({ product: 320, ext_col: 150 });
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ columnWidths: [300] }));
+    expect(loadPrefs().columnWidths).toEqual({});
   });
 
   it("falls back to the defaults on malformed storage", () => {

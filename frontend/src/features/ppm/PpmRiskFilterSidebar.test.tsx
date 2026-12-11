@@ -34,6 +34,7 @@ function renderSidebar(over: Partial<SidebarProps> = {}) {
     onToggleFrozen: vi.fn(),
     onColumnOrderChange: vi.fn(),
     onResetColumnOrder: vi.fn(),
+    onResetColumnWidths: vi.fn(),
   };
   const props = {
     filters: { ...EMPTY_RISK_FILTERS } as PpmRiskFilters,
@@ -47,6 +48,7 @@ function renderSidebar(over: Partial<SidebarProps> = {}) {
       { colId: "status", label: "Status" },
     ],
     columnOrder: ["risk", "status"],
+    hasCustomColumnWidths: false,
     ...spies,
     ...over,
   };
@@ -280,6 +282,29 @@ describe("columns tab", () => {
     await r.user.click(screen.getByRole("tab", { name: "Columns" }));
     return r;
   }
+
+  it("offers Reset widths only while a column has a custom width (#1514)", async () => {
+    await openColumns({ hasCustomColumnWidths: false });
+    expect(screen.queryByRole("button", { name: "Reset widths" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("puts Reset widths before Reset, and a click drops the widths only", async () => {
+    const { user, onResetColumnWidths, onVisibleColumnsChange } = await openColumns({
+      hasCustomColumnWidths: true,
+      // Every column shown, so the columns' own Reset is offered too.
+      visibleColumns: new Set(RISK_GRID_COLUMN_IDS),
+    });
+    const resetWidths = screen.getByRole("button", { name: "Reset widths" });
+    expect(resetWidths).toHaveAttribute("data-testid", "reset-column-widths");
+    const reset = screen.getByRole("button", { name: "restart_alt Reset" });
+    expect(resetWidths.parentElement).toBe(reset.parentElement);
+    expect(resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(resetWidths);
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    expect(onVisibleColumnsChange).not.toHaveBeenCalled();
+  });
   const columnRow = (id: string) =>
     document.querySelector(`[data-column-row="${id}"]`) as HTMLElement;
 

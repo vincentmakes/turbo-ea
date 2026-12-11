@@ -5,7 +5,7 @@
  * panel, which is stubbed here (it has its own suite).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
@@ -265,8 +265,11 @@ describe("rows", () => {
     expect(gridStub.colDef("link").hide).toBe(true);
     expect(gridStub.cellValue("description", row("acme-erp"))).toBe("Our ERP");
     expect(gridStub.cellValue("description", row("bare"))).toBe("");
-    expect(gridStub.colDef("description").tooltipValueGetter({ value: "Our ERP" })).toBe("Our ERP");
-    expect(gridStub.colDef("description").tooltipValueGetter({ value: "" })).toBeUndefined();
+    // No always-on tooltip repeating the cell: a plain cell shows its cut
+    // text on hover through the grid wrapper's delegate (#1514).
+    expect(gridStub.colDef("description").tooltipValueGetter).toBeUndefined();
+    expect(gridStub.colDef("description").tooltipField).toBeUndefined();
+    expect(gridStub.colDef("description").cellRenderer).toBeUndefined();
     const linkCell = gridStub.colDef("link").cellRenderer;
     const link = render(<>{linkCell({ value: gridStub.cellValue("link", row("acme-erp")) })}</>);
     const anchor = within(link.container).getByRole("link", { name: "https://acme.example/erp" });
@@ -456,5 +459,139 @@ describe("loading", () => {
     await waitFor(() => expect(mockApi.callsOf("get", "/eol/custom-products/upstream-matches")).toHaveLength(3));
     expect(productCell()).toHaveTextContent("On endoflife.date");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("column widths (#1514)", () => {
+  const stored = () => JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY)!);
+  const resize = (source: string, colId: string, width: number) =>
+    act(() => {
+      gridStub.fire("columnResized", {
+        source,
+        finished: true,
+        columns: [{ getColId: () => colId, getActualWidth: () => width }],
+      });
+    });
+
+  it("stamps a user resize onto the colDef and stores it beside every other pref", async () => {
+    const prefs = {
+      filtersCollapsed: false,
+      sidebarWidth: 300,
+      visibleColumns: ["product", "status", "link"],
+      frozenColumns: ["status"],
+      columnOrder: ["status", "product"],
+    };
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    await renderGrid();
+    // `product` flexes until the user sizes it.
+    expect(gridStub.colDef("product").flex).toBe(1);
+    const before = stored();
+
+    resize("uiColumnResized", "product", 380);
+    await waitFor(() => expect(gridStub.colDef("product").width).toBe(380));
+    expect(gridStub.colDef("product").flex).toBeNull();
+    expect(stored()).toEqual({ ...before, columnWidths: { product: 380 } });
+    // …and every other pref is the one that was there.
+    expect(stored()).toMatchObject({
+      filtersCollapsed: false,
+      sidebarWidth: 300,
+      visibleColumns: prefs.visibleColumns,
+      frozenColumns: ["status"],
+    });
+    expect(stored().columnOrder.slice(0, 1)).toEqual(["status"]);
+  });
+
+  it("records nothing for a flex reflow or an api resize", async () => {
+    await renderGrid();
+    resize("flex", "product", 300);
+    resize("api", "status", 90);
+    await act(async () => {});
+    expect(stored().columnWidths).toEqual({});
+    expect(gridStub.colDef("product").flex).toBe(1);
+    expect(gridStub.colDef("status").width).toBe(150);
+  });
+
+  it("applies a stored width on mount and keeps it across a remount", async () => {
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ columnWidths: { status: 222 } }));
+    const first = await renderGrid();
+    expect(gridStub.colDef("status").width).toBe(222);
+    resize("uiColumnResized", "updated", 180);
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 222, updated: 180 }));
+
+    first.unmount();
+    gridStub.reset();
+    await renderGrid();
+    expect(gridStub.colDef("status").width).toBe(222);
+    expect(gridStub.colDef("updated").width).toBe(180);
+  });
+
+  it("keeps a width through the reload that follows every save", async () => {
+    await renderGrid();
+    resize("uiColumnResized", "status", 240);
+    await waitFor(() => expect(gridStub.colDef("status").width).toBe(240));
+    clickRow("acme-erp");
+    const before = loads();
+    mockApi.on("get", "/eol/custom-products/upstream-matches", {});
+    act(() => {
+      (panel.props!.onChanged as () => void)();
+    });
+    await waitFor(() => expect(loads()).toBe(before + 1));
+    // The hints came back changed, so the column defs were rebuilt.
+    await waitFor(() =>
+      expect(render(gridStub.colDef("product").cellRenderer({ data: row("acme-erp") })).container)
+        .not.toHaveTextContent("On endoflife.date"),
+    );
+    expect(gridStub.colDef("status").width).toBe(240);
+    expect(stored().columnWidths).toEqual({ status: 240 });
+  });
+
+  it("offers Reset widths once a column is sized, and it puts the colDefs back", async () => {
+    const { user } = await renderGrid();
+    await user.click(screen.getByRole("tab", { name: /Columns/ }));
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+
+    resize("uiColumnResized", "status", 240);
+    await user.click(await screen.findByTestId("reset-column-widths"));
+    await waitFor(() => expect(gridStub.colDef("status").width).toBe(150));
+    expect(stored().columnWidths).toEqual({});
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("wires the resize handler and declares no default sort on a colDef", async () => {
+    await renderGrid();
+    expect(gridStub.lastProps().onColumnResized).toEqual(expect.any(Function));
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+  });
+});
+
+describe("hover text for cut-off cells (#1514)", () => {
+  /** Stub how wide an element's content is against its box, then hover it. */
+  function hover(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+    fireEvent.mouseEnter(el);
+    return el;
+  }
+
+  it("titles the product name only while it is cut, and shows the same name", async () => {
+    await renderGrid();
+    const cell = render(gridStub.colDef("product").cellRenderer({ data: row("acme-erp") }));
+    const title = within(cell.container).getByText("Acme ERP");
+    expect(hover(title, 300, 120)).toHaveAttribute("title", "Acme ERP");
+    expect(hover(title, 100, 120)).not.toHaveAttribute("title");
+    expect(title).toHaveTextContent(/^Acme ERP$/);
+    // The hint chip beside it is untouched.
+    expect(within(cell.container).getByText("On endoflife.date")).toBeInTheDocument();
+  });
+
+  it("titles the link only while it is cut, and still shows it as a link", async () => {
+    await renderGrid();
+    const url = "https://acme.example/a/very/long/path/to/the/vendor/support/page";
+    const cell = render(<>{gridStub.colDef("link").cellRenderer({ value: url })}</>);
+    const box = within(cell.container).getByTestId("truncated-text");
+    expect(within(box).getByRole("link", { name: url })).toHaveAttribute("href", url);
+    expect(hover(box, 400, 220)).toHaveAttribute("title", url);
+    expect(hover(box, 200, 220)).not.toHaveAttribute("title");
+    expect(box).toHaveTextContent(url);
   });
 });

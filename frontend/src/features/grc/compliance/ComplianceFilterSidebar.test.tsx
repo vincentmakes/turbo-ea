@@ -9,6 +9,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import i18n from "@/i18n";
 import ComplianceFilterSidebar, {
   COMPLIANCE_GRID_COLUMNS,
   type ComplianceFilters,
@@ -36,7 +37,9 @@ const NO_FILTER: ComplianceFilters = {
   includeResolved: false,
 };
 
-function setup(initial: Partial<ComplianceFilters> = {}) {
+type Props = React.ComponentProps<typeof ComplianceFilterSidebar>;
+
+function setup(initial: Partial<ComplianceFilters> = {}, over: Partial<Props> = {}) {
   const onFiltersChange = vi.fn<(f: ComplianceFilters) => void>();
   function Harness() {
     const [filters, setFilters] = useState<ComplianceFilters>({ ...NO_FILTER, ...initial });
@@ -56,6 +59,9 @@ function setup(initial: Partial<ComplianceFilters> = {}) {
         columnOrderItems={[]}
         columnOrder={[]}
         onColumnOrderChange={vi.fn()}
+        hasCustomColumnWidths={false}
+        onResetColumnWidths={vi.fn()}
+        {...over}
       />
     );
   }
@@ -148,10 +154,53 @@ describe("ComplianceFilterSidebar per-section clear, every section", () => {
         columnOrderItems={[]}
         columnOrder={[]}
         onColumnOrderChange={vi.fn()}
+        hasCustomColumnWidths={false}
+        onResetColumnWidths={vi.fn()}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: `Clear ${section} filters` }));
     expect(onFiltersChange).toHaveBeenCalledTimes(1);
     expect(onFiltersChange.mock.calls[0][0]).toStrictEqual({ ...EVERY, ...reset });
+  });
+});
+
+describe("ComplianceFilterSidebar Columns tab: Reset widths (#1514)", () => {
+  const RESET_WIDTHS = { name: "Reset widths" };
+  const openColumns = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("tab", { name: i18n.t("cards:compliance.columns.title") }));
+
+  it("is absent while no column has a custom width", async () => {
+    const { user } = setup({}, { hasCustomColumnWidths: false });
+    await openColumns(user);
+    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("sits before Reset in the caption row and drops every width on click", async () => {
+    const onResetColumnWidths = vi.fn();
+    const onResetColumns = vi.fn();
+    const { user } = setup(
+      {},
+      {
+        hasCustomColumnWidths: true,
+        onResetColumnWidths,
+        onResetColumns,
+        // One column hidden, so the columns' own Reset is offered too.
+        visibleColumns: new Set(
+          COMPLIANCE_GRID_COLUMNS.map((c) => c.id).filter((id) => id !== "updated_at"),
+        ),
+      },
+    );
+    await openColumns(user);
+    const resetWidths = screen.getByRole("button", RESET_WIDTHS);
+    expect(resetWidths).toHaveAttribute("data-testid", "reset-column-widths");
+    const reset = screen.getByRole("button", { name: i18n.t("cards:compliance.columns.reset") });
+    expect(resetWidths.parentElement).toBe(reset.parentElement);
+    expect(resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(resetWidths);
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    // Widths only: the columns' own Reset keeps its meaning.
+    expect(onResetColumns).not.toHaveBeenCalled();
   });
 });
