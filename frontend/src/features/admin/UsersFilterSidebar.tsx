@@ -20,6 +20,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
+import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
 import { resetFilterKeys } from "@/lib/filterSections";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
@@ -117,6 +118,10 @@ interface Props {
   frozenColumns: Set<string>;
   onToggleFrozen: (colId: string) => void;
   onResetColumns?: () => void;
+  /** Whether any column width the user set is stored (shows Reset widths). */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width. */
+  onResetColumnWidths?: () => void;
   /** Visible, movable columns in grid order — feeds the reorder section. */
   columnOrderItems: ColumnOrderItem[];
   /** The full stored colId order (may include hidden columns). */
@@ -138,6 +143,8 @@ export default function UsersFilterSidebar({
   frozenColumns,
   onToggleFrozen,
   onResetColumns,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
   columnOrderItems,
   columnOrder,
   onColumnOrderChange,
@@ -197,6 +204,7 @@ export default function UsersFilterSidebar({
     for (const k of DEFAULT_USER_COLUMNS) if (!selectedColumns.has(k)) return true;
     return false;
   }, [selectedColumns]);
+  const showResetWidths = !!hasCustomColumnWidths && !!onResetColumnWidths;
 
   const toggleColumn = (key: string) => {
     if (LOCKED_USER_COLUMN_KEYS.has(key)) return;
@@ -595,17 +603,30 @@ export default function UsersFilterSidebar({
                   );
                 })}
               </List>
-              {onResetColumns && columnsChanged && (
-                <Box sx={{ mt: 2, px: 0.5 }}>
-                  <Button
-                    size="small"
-                    fullWidth
-                    variant="outlined"
-                    onClick={onResetColumns}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={16} />}
-                  >
-                    {t("users.columns.reset")}
-                  </Button>
+              {((onResetColumns && columnsChanged) || showResetWidths) && (
+                // Reset widths (an icon button that never shrinks) sits
+                // before Reset, which keeps the rest of the row.
+                <Box
+                  data-testid="users-columns-reset-row"
+                  sx={{ mt: 2, px: 0.5, display: "flex", alignItems: "center", gap: 0.5 }}
+                >
+                  {onResetColumnWidths && (
+                    <ResetWidthsButton
+                      show={!!hasCustomColumnWidths}
+                      onReset={onResetColumnWidths}
+                    />
+                  )}
+                  {onResetColumns && columnsChanged && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={onResetColumns}
+                      startIcon={<MaterialSymbol icon="restart_alt" size={16} />}
+                      sx={{ flex: 1, minWidth: 0 }}
+                    >
+                      {t("users.columns.reset")}
+                    </Button>
+                  )}
                 </Box>
               )}
             </>

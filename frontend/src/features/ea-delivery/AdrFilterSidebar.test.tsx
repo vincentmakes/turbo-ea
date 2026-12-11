@@ -15,6 +15,8 @@ function renderSidebar(overrides: {
   frozenColumns?: Set<string>;
   onToggleFrozen?: (colId: string) => void;
   extensionColumns?: { colId: string; label: string }[];
+  hasCustomColumnWidths?: boolean;
+  onResetColumnWidths?: () => void;
 } = {}) {
   return render(
     <AdrFilterSidebar
@@ -34,6 +36,8 @@ function renderSidebar(overrides: {
       columnOrder={overrides.columnOrder ?? []}
       onColumnOrderChange={overrides.onColumnOrderChange ?? vi.fn()}
       extensionColumns={overrides.extensionColumns ?? []}
+      hasCustomColumnWidths={overrides.hasCustomColumnWidths}
+      onResetColumnWidths={overrides.onResetColumnWidths}
     />,
   );
 }
@@ -102,6 +106,47 @@ describe("AdrFilterSidebar columns tab", () => {
     openColumnsTab();
     fireEvent.click(screen.getByText("Reset"));
     expect(onChange).toHaveBeenCalledWith(new Set());
+  });
+
+  it("offers no Reset widths while no width is customised", () => {
+    renderSidebar({ onResetColumnWidths: vi.fn(), hiddenColumns: new Set(["decision"]) });
+    openColumnsTab();
+    expect(screen.getByText("Reset")).toBeInTheDocument();
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("offers no Reset widths without a handler, even with a custom width", () => {
+    renderSidebar({ hasCustomColumnWidths: true });
+    openColumnsTab();
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("puts Reset widths before Reset in the caption row, and a click calls its handler alone", () => {
+    const onResetColumnWidths = vi.fn();
+    const onHiddenColumnsChange = vi.fn();
+    renderSidebar({
+      hasCustomColumnWidths: true,
+      onResetColumnWidths,
+      hiddenColumns: new Set(["decision"]),
+      onHiddenColumnsChange,
+    });
+    openColumnsTab();
+    const widths = screen.getByRole("button", { name: "Reset widths" });
+    expect(widths).toHaveAttribute("data-testid", "reset-column-widths");
+    const reset = screen.getByText("Reset").closest("button")!;
+    expect(widths.nextElementSibling).toBe(reset);
+    // Same row as the shown-count caption.
+    expect(widths.parentElement?.parentElement).toHaveTextContent(/columns shown/i);
+    fireEvent.click(widths);
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    expect(onHiddenColumnsChange).not.toHaveBeenCalled();
+  });
+
+  it("shows Reset widths on its own while every column is shown", () => {
+    renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+    openColumnsTab();
+    expect(screen.getByTestId("reset-column-widths")).toBeInTheDocument();
+    expect(screen.queryByText("Reset")).not.toBeInTheDocument();
   });
 
   it("lists extension columns under an Extensions heading", () => {

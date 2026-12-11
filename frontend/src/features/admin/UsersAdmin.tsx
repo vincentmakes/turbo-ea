@@ -39,6 +39,10 @@ import type { User, SsoInvitation, AppRole } from "@/types";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { displayColumns } from "@/components/grid/displayColumns";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
 import {
   AUTH_METHOD_LABEL_KEYS,
   USER_STATUS_LABEL_KEYS,
@@ -114,6 +118,8 @@ interface UsersAdminPrefs {
   frozenColumns?: string[];
   /** colId order, owned by `useColumnOrder` (header drag + Columns tab). */
   columnOrder?: string[];
+  /** colId → px for the columns the user sized, owned by `useColumnWidths`. */
+  columnWidths?: ColumnWidths;
   sidebarWidth?: number;
   sidebarCollapsed?: boolean;
 }
@@ -225,6 +231,17 @@ export default function UsersAdmin() {
     order: columnOrderIds,
     onOrderChange: setColumnOrderIds,
   });
+  // Widths the user set, keyed by the grid's colId (`is_active`, not the
+  // chooser's `status`). Its own pref: AG Grid re-applies a colDef's width on
+  // every column rebuild, and this grid rebuilds on roles, invitations and
+  // every column toggle. The stored value is hand-editable, so it is sanitised.
+  const [columnWidthsMap, setColumnWidthsMap] = useState<ColumnWidths>(
+    () => sanitizeWidths(savedPrefsRef.current?.columnWidths) ?? {},
+  );
+  const columnWidths = useColumnWidths<User>(gridApiRef, {
+    widths: columnWidthsMap,
+    onWidthsChange: setColumnWidthsMap,
+  });
   // One drag can move a column *and* pin it; capture both at drag end.
   const handleDragStopped = useCallback(() => {
     columnOrder.syncFromGrid();
@@ -238,6 +255,7 @@ export default function UsersAdmin() {
       columns: Array.from(selectedColumns),
       frozenColumns,
       columnOrder: columnOrderIds,
+      columnWidths: columnWidthsMap,
       sidebarWidth,
       sidebarCollapsed,
     });
@@ -246,6 +264,7 @@ export default function UsersAdmin() {
     selectedColumns,
     frozenColumns,
     columnOrderIds,
+    columnWidthsMap,
     sidebarWidth,
     sidebarCollapsed,
   ]);
@@ -729,7 +748,7 @@ export default function UsersAdmin() {
                 variant="body2"
                 noWrap
                 sx={{ flex: 1, minWidth: 0 }}
-                title={p.value}
+                onMouseEnter={titleWhenTruncated(p.value)}
               >
                 {p.value}
               </Typography>
@@ -1084,9 +1103,11 @@ export default function UsersAdmin() {
   const columnDefs = useMemo<ColDef<User>[]>(
     () =>
       columnOrder.applyOrder(
-        columnFreeze.applyFrozen(displayColumns(rawColumnDefs, { locale: i18n.language })),
+        columnFreeze.applyFrozen(
+          columnWidths.applyWidths(displayColumns(rawColumnDefs, { locale: i18n.language })),
+        ),
       ),
-    [rawColumnDefs, columnFreeze, columnOrder, i18n.language],
+    [rawColumnDefs, columnFreeze, columnOrder, columnWidths, i18n.language],
   );
 
   // Feeds the Columns tab's "Column order" section. NOTE the two id spaces:
@@ -1202,6 +1223,8 @@ export default function UsersAdmin() {
       frozenColumns={columnFreeze.frozenColumns}
       onToggleFrozen={columnFreeze.toggleFrozen}
       onResetColumns={handleResetColumns}
+      hasCustomColumnWidths={columnWidths.hasCustomWidths}
+      onResetColumnWidths={columnWidths.resetWidths}
       columnOrderItems={columnOrderItems}
       columnOrder={columnOrder.orderedIds}
       onColumnOrderChange={setColumnOrderIds}
@@ -1345,6 +1368,7 @@ export default function UsersAdmin() {
                   gridApiRef.current = params.api;
                 }}
                 onDragStopped={handleDragStopped}
+                onColumnResized={columnWidths.onColumnResized}
                 onSelectionChanged={(e: { api: GridApi<User> }) => {
                   const rows = e.api.getSelectedRows();
                   setSelectedIds(rows.map((r) => r.id));

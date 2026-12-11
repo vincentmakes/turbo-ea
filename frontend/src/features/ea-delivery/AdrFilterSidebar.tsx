@@ -20,6 +20,7 @@ import Tab from "@mui/material/Tab";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
@@ -67,6 +68,10 @@ interface Props {
   onColumnOrderChange: (next: string[]) => void;
   /** Extension-contributed grid columns, choosable like built-in ones. */
   extensionColumns: { colId: string; label: string }[];
+  /** Whether any column width the user set is stored (shows Reset widths). */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width. */
+  onResetColumnWidths?: () => void;
 }
 
 /** Workflow statuses, from the shared vocabulary. A recorded decision is
@@ -110,6 +115,8 @@ function ColumnsTab({
   columnOrder,
   onColumnOrderChange,
   extensionColumns,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
 }: {
   hiddenColumns: Set<string>;
   onHiddenColumnsChange: (next: Set<string>) => void;
@@ -118,6 +125,8 @@ function ColumnsTab({
   columnOrder: string[];
   onColumnOrderChange: (next: string[]) => void;
   extensionColumns: { colId: string; label: string }[];
+  hasCustomColumnWidths?: boolean;
+  onResetColumnWidths?: () => void;
 }) {
   const { t } = useTranslation("delivery");
   const [search, setSearch] = useState("");
@@ -232,16 +241,21 @@ function ColumnsTab({
         <Typography variant="caption" color="text.secondary">
           {t("adr.columns.shownCount", { count: shownCount })}
         </Typography>
-        {hiddenCount > 0 && (
-          <Button
-            size="small"
-            onClick={() => onHiddenColumnsChange(new Set())}
-            startIcon={<MaterialSymbol icon="restart_alt" size={16} />}
-            sx={{ textTransform: "none", fontSize: 12 }}
-          >
-            {t("adr.columns.reset")}
-          </Button>
-        )}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+          {onResetColumnWidths && (
+            <ResetWidthsButton show={!!hasCustomColumnWidths} onReset={onResetColumnWidths} />
+          )}
+          {hiddenCount > 0 && (
+            <Button
+              size="small"
+              onClick={() => onHiddenColumnsChange(new Set())}
+              startIcon={<MaterialSymbol icon="restart_alt" size={16} />}
+              sx={{ textTransform: "none", fontSize: 12 }}
+            >
+              {t("adr.columns.reset")}
+            </Button>
+          )}
+        </Box>
       </Box>
       <List dense disablePadding>
         {builtInColumns.filter((c) => matchesSearch(c.label)).map(renderRow)}
@@ -285,6 +299,8 @@ export default function AdrFilterSidebar({
   columnOrder,
   onColumnOrderChange,
   extensionColumns,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
 }: Props) {
   // delivery namespace — keys: adr.filter.* / adr.columns.*
   const { t } = useTranslation(["delivery", "common"]);
@@ -540,6 +556,8 @@ export default function AdrFilterSidebar({
               columnOrder={columnOrder}
               onColumnOrderChange={onColumnOrderChange}
               extensionColumns={extensionColumns}
+              hasCustomColumnWidths={hasCustomColumnWidths}
+              onResetColumnWidths={onResetColumnWidths}
             />
           </Box>
         )}

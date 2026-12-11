@@ -765,9 +765,13 @@ describe("AdrGrid persisted filters", () => {
 // ---------------------------------------------------------------------------
 
 describe("AdrGrid persisted layout", () => {
-  const SAVED = [{ colId: "title", width: 300, hide: true, pinned: "left", sort: "asc" }];
+  const SAVED = [
+    { colId: "title", width: 300, flex: 1, hide: true, pinned: "left", sort: "asc" },
+  ];
 
-  it("applies the saved layout only once the grid is ready, without reordering", () => {
+  // #1514: width and flex are stripped as well as hide and pinned — the
+  // snapshot owns sort only; widths ride in `columnWidths`.
+  it("applies only the saved sort, once the grid is ready, without reordering", () => {
     localStorage.setItem(ADR_GRID_LS_KEY, JSON.stringify({ columnState: SAVED }));
     renderGrid();
     expect(harness.applied).toEqual([]);
@@ -775,7 +779,7 @@ describe("AdrGrid persisted layout", () => {
       gridStub.fire("gridReady");
     });
     expect(harness.applied).toEqual([
-      { state: [{ colId: "title", width: 300, sort: "asc" }], applyOrder: false },
+      { state: [{ colId: "title", sort: "asc" }], applyOrder: false },
     ]);
   });
 

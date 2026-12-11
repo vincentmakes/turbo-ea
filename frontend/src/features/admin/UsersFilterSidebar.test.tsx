@@ -60,6 +60,7 @@ const spies = {
   resetColumns: vi.fn(),
   order: vi.fn<(o: string[]) => void>(),
   resetOrder: vi.fn(),
+  resetWidths: vi.fn(),
 };
 
 function Harness({
@@ -68,12 +69,16 @@ function Harness({
   collapsed = false,
   frozen = new Set<string>(),
   withReset = true,
+  customWidths = false,
+  withResetWidths = true,
 }: {
   initialFilters?: UserFilters;
   initialColumns?: Set<string>;
   collapsed?: boolean;
   frozen?: Set<string>;
   withReset?: boolean;
+  customWidths?: boolean;
+  withResetWidths?: boolean;
 }) {
   const [filters, setFilters] = useState(initialFilters);
   const [columns, setColumns] = useState(initialColumns);
@@ -97,6 +102,8 @@ function Harness({
       frozenColumns={frozen}
       onToggleFrozen={spies.frozen}
       onResetColumns={withReset ? spies.resetColumns : undefined}
+      hasCustomColumnWidths={customWidths}
+      onResetColumnWidths={withResetWidths ? spies.resetWidths : undefined}
       columnOrderItems={USER_COLUMNS.map((c) => ({ colId: c.colId, label: c.key }))}
       columnOrder={USER_COLUMNS.map((c) => c.colId)}
       onColumnOrderChange={spies.order}
@@ -256,6 +263,75 @@ describe("UsersFilterSidebar columns", () => {
     render(<Harness withReset={false} initialColumns={new Set(["name"])} />);
     await user.click(screen.getByRole("tab", { name: "Columns" }));
     expect(screen.queryByRole("button", { name: /Reset columns/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("UsersFilterSidebar Reset widths", () => {
+  it("is absent while no width is customised", async () => {
+    const user = userEvent.setup();
+    render(<Harness initialColumns={new Set([...DEFAULT_USER_COLUMNS, "locale"])} />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    expect(screen.getByRole("button", { name: /Reset columns/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("sits before Reset in the same row, which keeps the rest of it, and calls its handler", async () => {
+    const user = userEvent.setup();
+    render(<Harness customWidths initialColumns={new Set([...DEFAULT_USER_COLUMNS, "locale"])} />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+
+    const widths = screen.getByRole("button", { name: "Reset widths" });
+    expect(widths).toHaveAttribute("data-testid", "reset-column-widths");
+    const reset = screen.getByRole("button", { name: /Reset columns/ });
+    expect(widths.parentElement).toBe(reset.parentElement);
+    expect(widths.nextElementSibling).toBe(reset);
+    // Reset is no longer full width but takes the space the icon leaves.
+    expect(reset).not.toHaveClass("MuiButton-fullWidth");
+    expect(reset).toHaveStyle({ flex: "1", minWidth: "0" });
+    expect(widths.parentElement).toBe(screen.getByTestId("users-columns-reset-row"));
+    expect(widths.parentElement).toHaveStyle({ display: "flex" });
+
+    await user.click(widths);
+    expect(spies.resetWidths).toHaveBeenCalledTimes(1);
+    expect(spies.resetColumns).not.toHaveBeenCalled();
+  });
+
+  it("shows on its own while the columns are the defaults", async () => {
+    const user = userEvent.setup();
+    render(<Harness customWidths />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    expect(screen.getByTestId("reset-column-widths")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reset columns/ })).not.toBeInTheDocument();
+  });
+
+  it("is absent without a handler, even with a custom width", async () => {
+    const user = userEvent.setup();
+    render(<Harness customWidths withResetWidths={false} />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    // Nothing to offer, so no empty row either.
+    expect(screen.queryByTestId("users-columns-reset-row")).not.toBeInTheDocument();
+  });
+
+  it("is absent without a handler beside a Reset that is shown", async () => {
+    const user = userEvent.setup();
+    render(
+      <Harness
+        customWidths
+        withResetWidths={false}
+        initialColumns={new Set([...DEFAULT_USER_COLUMNS, "locale"])}
+      />,
+    );
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    expect(screen.getByRole("button", { name: /Reset columns/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  });
+
+  it("leaves no row at all with neither a custom width nor changed columns", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    expect(screen.queryByTestId("users-columns-reset-row")).not.toBeInTheDocument();
   });
 });
 

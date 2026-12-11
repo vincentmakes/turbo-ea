@@ -9,7 +9,8 @@
  * a working `ref.current.api`, which every handler here reads.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 vi.mock("ag-grid-react", () => import("@/test/agGridStub").then((m) => m.agGridReactModule()));
@@ -25,7 +26,7 @@ import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { hookState } from "@/test/hooks";
 import { renderWithProviders } from "@/test/render";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
-import { resetExtensionHost } from "@/lib/extensionHost";
+import { registerExtension, resetExtensionHost, UI_SDK_VERSION } from "@/lib/extensionHost";
 import type { ArchitectureDecision, CardType } from "@/types";
 
 // ---------------------------------------------------------------------------
@@ -300,11 +301,16 @@ describe("AdrGrid grid options", () => {
 // ---------------------------------------------------------------------------
 
 describe("AdrGrid persisted layout and filters", () => {
-  it("restores the saved layout without hide/pinned and re-applies the filter model", () => {
+  // #1514: the snapshot owns sort only. Width and flex have their own pref
+  // (`columnWidths`, through `useColumnWidths`); a width restored from here
+  // lasted only until the first drag ended the restore window.
+  it("restores only the saved sort — no hide, pinned, width or flex — and re-applies the filter model", () => {
     localStorage.setItem(
       ADR_GRID_LS_KEY,
       JSON.stringify({
-        columnState: [{ colId: "title", width: 300, hide: true, pinned: "left", sort: "asc" }],
+        columnState: [
+          { colId: "title", width: 300, flex: 2, hide: true, pinned: "left", sort: "asc", sortIndex: 0 },
+        ],
         columnFilterModel: { title: { filterType: "text", type: "contains", filter: "post" } },
       }),
     );
@@ -316,7 +322,7 @@ describe("AdrGrid persisted layout and filters", () => {
       gridStub.fire("gridReady");
     });
     const api = gridStub.api();
-    expect(api.getColumnState()).toEqual([{ colId: "title", width: 300, sort: "asc" }]);
+    expect(api.getColumnState()).toEqual([{ colId: "title", sort: "asc", sortIndex: 0 }]);
     expect(api.getFilterModel()).toEqual({
       title: { filterType: "text", type: "contains", filter: "post" },
     });
@@ -388,6 +394,204 @@ describe("AdrGrid persisted layout and filters", () => {
     localStorage.setItem(ADR_GRID_LS_KEY, JSON.stringify({ groupBy: "status" }));
     renderGrid();
     expect(screen.getByRole("button", { name: /group by: status/i })).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Column widths (#1514): a prop pair owned by the panel
+// ---------------------------------------------------------------------------
+
+/** A finished resize the grid reports, from `source`, of one column to `width`. */
+function resize(colId: string, width: number, source = "uiColumnResized") {
+  act(() => {
+    gridStub.fire("columnResized", {
+      source,
+      finished: true,
+      columns: [{ getColId: () => colId, getActualWidth: () => width }],
+    });
+  });
+}
+
+/** The panel's half: the widths held in state and written to the prefs, as DecisionsPanel does. */
+function WidthsHost({
+  initial = {},
+  onChange,
+}: {
+  initial?: Record<string, number>;
+  onChange?: (next: Record<string, number>) => void;
+}) {
+  const [widths, setWidths] = useState(initial);
+  const [hidden, setHidden] = useState(new Set<string>());
+  return (
+    <>
+      <button type="button" data-testid="hide-status" onClick={() => setHidden(new Set(["status"]))} />
+      <button type="button" data-testid="drop-widths" onClick={() => setWidths({})} />
+      <AdrGrid
+        adrs={[DRAFT, SIGNED]}
+        metamodelTypes={TYPES}
+        loading={false}
+        quickFilterText=""
+        onQuickFilterChange={vi.fn()}
+        hiddenColumns={hidden}
+        onEdit={vi.fn()}
+        onPreview={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDelete={vi.fn()}
+        onExport={vi.fn()}
+        columnWidths={widths}
+        onColumnWidthsChange={(next) => {
+          onChange?.(next);
+          setWidths(next);
+        }}
+      />
+    </>
+  );
+}
+
+function renderWidths(props: React.ComponentProps<typeof WidthsHost> = {}) {
+  return renderWithProviders(<WidthsHost {...props} />, { route: "/grc" });
+}
+
+describe("AdrGrid column widths", () => {
+  it("stamps a user resize onto the colDef and hands it to the owner", async () => {
+    const onChange = vi.fn();
+    renderWidths({ onChange });
+    resize("createdBy", 210);
+    await waitFor(() => expect(gridStub.colDef("createdBy").width).toBe(210));
+    expect(gridStub.colDef("createdBy").flex).toBeNull();
+    expect(onChange).toHaveBeenLastCalledWith({ createdBy: 210 });
+
+    // A flex column stops flexing at the width the user gave it.
+    resize("title", 380);
+    await waitFor(() => expect(gridStub.colDef("title").width).toBe(380));
+    expect(gridStub.colDef("title").flex).toBeNull();
+    expect(onChange).toHaveBeenLastCalledWith({ createdBy: 210, title: 380 });
+  });
+
+  it.each(["flex", "api"])("records nothing for a %s resize", async (source) => {
+    const onChange = vi.fn();
+    renderWidths({ onChange });
+    resize("title", 380, source);
+    await act(async () => {});
+    expect(onChange).not.toHaveBeenCalled();
+    expect(gridStub.colDef("title").flex).toBe(1);
+    expect(gridStub.colDef("title").width).toBeUndefined();
+  });
+
+  it("applies the widths it is given on mount, leaving every other column as declared", () => {
+    renderWidths({ initial: { title: 333, created: 99 } });
+    expect(gridStub.colDef("title").width).toBe(333);
+    expect(gridStub.colDef("title").flex).toBeNull();
+    expect(gridStub.colDef("created").width).toBe(99);
+    expect(gridStub.colDef("decision").flex).toBe(1);
+    expect(gridStub.colDef("decision").width).toBeUndefined();
+    expect(gridStub.colDef("reference").width).toBe(160);
+  });
+
+  it("keeps a width through a column toggle (a colDefs rebuild)", async () => {
+    const { user } = renderWidths();
+    resize("title", 380);
+    await waitFor(() => expect(gridStub.colDef("title").width).toBe(380));
+    await user.click(screen.getByTestId("hide-status"));
+    await waitFor(() => expect(gridStub.colDef("status").hide).toBe(true));
+    expect(gridStub.colDef("title").width).toBe(380);
+    expect(gridStub.colDef("title").flex).toBeNull();
+  });
+
+  it("puts a column back to its colDef once the owner drops its width", async () => {
+    const { user } = renderWidths({ initial: { title: 333 } });
+    expect(gridStub.colDef("title").width).toBe(333);
+    await user.click(screen.getByTestId("drop-widths"));
+    await waitFor(() => expect(gridStub.colDef("title").flex).toBe(1));
+    expect(gridStub.colDef("title").width).toBeUndefined();
+  });
+
+  // The panel's Reset widths empties the map rather than calling the hook's
+  // `resetWidths`: that is enough only because every column declares its own
+  // `width` or `flex`, which AG Grid re-applies on the rebuild.
+  it("declares a width or a flex on every column, an extension's included", () => {
+    registerExtension("vs", {
+      key: "vs",
+      sdkVersion: UI_SDK_VERSION,
+      adrGridColumns: [{ id: "plain", label: "Plain", value: () => "x" }],
+    });
+    renderGrid();
+    expect(gridStub.colDef("ext-vs-plain").width).toBe(150);
+    for (const def of gridStub.colDefs()) {
+      expect(typeof def.width === "number" || typeof def.flex === "number").toBe(true);
+    }
+  });
+
+  it("keeps the stored widths when it writes a sort, a drag snapshot or a filter", () => {
+    localStorage.setItem(ADR_GRID_LS_KEY, JSON.stringify({ columnWidths: { title: 333 } }));
+    renderGrid({ columnWidths: { title: 333 } });
+    act(() => {
+      gridStub.fire("gridReady");
+    });
+    act(() => {
+      gridStub.api().applyColumnState({ state: [{ colId: "title", sort: "desc" }] });
+      gridStub.fire("sortChanged");
+    });
+    act(() => {
+      gridStub.fire("dragStopped");
+    });
+    act(() => {
+      gridStub.api().setFilterModel({ status: { filter: "Draft" } });
+      gridStub.fire("filterChanged");
+    });
+    expect(loadAdrGridPrefs()).toMatchObject({
+      columnWidths: { title: 333 },
+      columnState: [{ colId: "title", sort: "desc" }],
+      columnFilterModel: { status: { filter: "Draft" } },
+    });
+  });
+
+  it("does not let a width the snapshot still holds beat the width pref", () => {
+    localStorage.setItem(
+      ADR_GRID_LS_KEY,
+      JSON.stringify({ columnState: [{ colId: "title", width: 500, sort: "desc" }] }),
+    );
+    renderWidths({ initial: { title: 333 } });
+    act(() => {
+      gridStub.fire("gridReady");
+    });
+    expect(gridStub.api().getColumnState()).toEqual([{ colId: "title", sort: "desc" }]);
+    expect(gridStub.colDef("title").width).toBe(333);
+  });
+});
+
+describe("AdrGrid cut-off author hover", () => {
+  function measure(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  }
+
+  it("titles the author's name only while the column cuts it, and shows the same words", () => {
+    renderGrid();
+    renderCell("createdBy", DRAFT);
+    const name = screen.getByText("Ada");
+    expect(name).toHaveTextContent(/^Ada$/);
+    expect(name).toHaveStyle({ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
+    expect(name).not.toHaveAttribute("title");
+
+    measure(name, 60, 60);
+    fireEvent.mouseEnter(name);
+    expect(name).not.toHaveAttribute("title");
+
+    measure(name, 200, 60);
+    fireEvent.mouseEnter(name);
+    expect(name).toHaveAttribute("title", "Ada");
+  });
+
+  it("sets no title for a decision without an author", () => {
+    renderGrid();
+    const cell = renderCell("createdBy", adr({ creator_name: null }))!;
+    const span = cell.container.querySelector<HTMLElement>("span")!;
+    expect(span).toHaveTextContent(/^$/);
+    expect(span).toHaveStyle({ textOverflow: "ellipsis" });
+    measure(span, 200, 60);
+    fireEvent.mouseEnter(span);
+    expect(span).not.toHaveAttribute("title");
   });
 });
 

@@ -31,11 +31,13 @@ import {
   updateAdrGridPrefs,
 } from "@/features/ea-delivery/adrGridPrefs";
 import CreateAdrDialog from "@/features/ea-delivery/CreateAdrDialog";
+import { sanitizeWidths, widthsFromLayout } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useExtensionAdrGridColumns } from "@/lib/extensionHost";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
-import type { ArchitectureDecision } from "@/types";
+import type { ArchitectureDecision, ColumnLayoutItem } from "@/types";
 
 export default function DecisionsPanel() {
   const { t } = useTranslation(["grc", "delivery", "common"]);
@@ -96,6 +98,30 @@ export default function DecisionsPanel() {
     setColumnOrder(next);
     updateAdrGridPrefs({ columnOrder: next });
   }, []);
+  // Column widths the user set (colId → px), owned here for the same reason
+  // as the freeze; the grid stamps them on through `useColumnWidths`. A pref
+  // written before widths had their own key keeps the widths its layout
+  // snapshot held (`widthsFromLayout` skips flexing columns; entries that are
+  // only a column's own default are pruned by the hook once it sees them).
+  const [columnWidths, setColumnWidths] = useState<ColumnWidths>(() => {
+    const prefs = loadAdrGridPrefs();
+    // A stored `ColumnState` may carry `width: null`; `widthsFromLayout`
+    // drops any width that is not a positive number.
+    const layout = prefs?.columnState as ColumnLayoutItem[] | undefined;
+    return sanitizeWidths(prefs?.columnWidths) ?? widthsFromLayout(layout);
+  });
+  const handleColumnWidthsChange = useCallback((next: ColumnWidths) => {
+    setColumnWidths(next);
+    updateAdrGridPrefs({ columnWidths: next });
+  }, []);
+  // Reset widths: every ADR column declares its own `width` or `flex`
+  // (extension columns `width ?? 150`), so an empty map rebuilds every
+  // column at its colDef size — the same thing `useColumnWidths().resetWidths`
+  // does, without lifting the grid's ref up here.
+  const resetColumnWidths = useCallback(
+    () => handleColumnWidthsChange({}),
+    [handleColumnWidthsChange],
+  );
   const toggleFrozenColumn = useCallback(
     (colId: string) =>
       handleFrozenColumnsChange(
@@ -363,6 +389,8 @@ export default function DecisionsPanel() {
               columnOrder={columnOrder}
               onColumnOrderChange={handleColumnOrderChange}
               extensionColumns={extensionColumns}
+              hasCustomColumnWidths={Object.keys(columnWidths).length > 0}
+              onResetColumnWidths={resetColumnWidths}
             />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -377,6 +405,8 @@ export default function DecisionsPanel() {
               onFrozenColumnsChange={handleFrozenColumnsChange}
               columnOrder={columnOrder}
               onColumnOrderChange={handleColumnOrderChange}
+              columnWidths={columnWidths}
+              onColumnWidthsChange={handleColumnWidthsChange}
               onEdit={(adr) => navigate(`/ea-delivery/adr/${adr.id}`)}
               onPreview={(adr) => navigate(`/ea-delivery/adr/${adr.id}/preview`)}
               onDuplicate={handleDuplicate}
