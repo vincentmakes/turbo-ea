@@ -19,7 +19,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Collapse from "@mui/material/Collapse";
 import IconButton from "@mui/material/IconButton";
@@ -29,7 +28,7 @@ import Tabs from "@mui/material/Tabs";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import {
   FilterCheckboxList,
   FilterSectionHeader,
@@ -505,16 +504,14 @@ export default function ComplianceFilterSidebar({
             <Typography variant="caption" color="text.secondary">
               {tCards("compliance.columns.help")}
             </Typography>
-            <CaptionResetWidthsButton show={hasCustomColumnWidths} onReset={onResetColumnWidths} />
-            {columnsChanged && onResetColumns && (
-              <Button
-                size="small"
-                onClick={onResetColumns}
-                sx={{ textTransform: "none", fontSize: 12 }}
-              >
-                {tCards("compliance.columns.reset")}
-              </Button>
-            )}
+            <ColumnsResetMenu
+              label={tCards("compliance.columns.reset")}
+              canResetColumns={columnsChanged}
+              onResetColumns={onResetColumns}
+              hasCustomWidths={hasCustomColumnWidths}
+              onResetWidths={onResetColumnWidths}
+              sx={{ textTransform: "none", fontSize: 12 }}
+            />
           </Stack>
           <FilterCheckboxList
             items={COMPLIANCE_GRID_COLUMNS.map((c) => ({

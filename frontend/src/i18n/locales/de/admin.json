@@ -462,7 +462,6 @@
   "users.columns.createdAt": "Erstellt",
   "users.columns.locale": "Sprache",
   "users.columns.pendingSetup": "Einrichtung ausstehend",
-  "users.columns.reset": "Spalten zurücksetzen",
   "users.filter.title": "Filter",
   "users.filter.expand": "Filter einblenden",
   "users.filter.searchPlaceholder": "Benutzer suchen…",

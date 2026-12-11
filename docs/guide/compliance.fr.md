@@ -94,7 +94,7 @@ Lorsque le Risque lié atteint plus tard `mitigated`, `monitoring`, `closed` ou 
 
 ## Grille, filtrage et actions en lot
 
-La grille Conformité reflète celle de l'[Inventaire](inventory.md) : barre latérale de filtres avec bascules de visibilité de colonnes, tri persisté, recherche plein texte et un tiroir de détail par constat. Les largeurs de colonnes sont mémorisées colonne par colonne, **Réinitialiser les largeurs** dans l'onglet **Colonnes** de la barre latérale les ramène à leurs valeurs par défaut, et une cellule dont le texte est tronqué l'affiche en entier au survol.
+La grille Conformité reflète celle de l'[Inventaire](inventory.md) : barre latérale de filtres avec bascules de visibilité de colonnes, tri persisté, recherche plein texte et un tiroir de détail par constat. Les largeurs de colonnes sont mémorisées colonne par colonne, **Réinitialiser** → **Réinitialiser les largeurs** dans l'onglet **Colonnes** de la barre latérale les ramène à leurs valeurs par défaut, et une cellule dont le texte est tronqué l'affiche en entier au survol.
 
 Quand `compliance.manage` est accordé, la grille expose la multi-sélection consciente des filtres. Cochez la case du header pour sélectionner toutes les lignes correspondant aux filtres actifs, puis utilisez la barre d'outils épinglée :
 

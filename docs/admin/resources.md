@@ -50,7 +50,7 @@ The left sidebar mirrors the Inventory grid. All filtering, sorting, and paging 
 | **Archived cards** | **All** (default), **Active** only, or **Archived** only |
 | **Date added** | An inclusive from/to range |
 
-The **Columns** tab of the sidebar shows and hides grid columns, and its **Reset widths** button returns every column you resized to its default width. Your filters, column choices, column widths, sidebar width, and page size are remembered in your browser, and a cell whose text is cut off shows all of it when you hover it.
+The **Columns** tab of the sidebar shows and hides grid columns, and its **Reset** → **Reset widths** returns every column you resized to its default width. Your filters, column choices, column widths, sidebar width, and page size are remembered in your browser, and a cell whose text is cut off shows all of it when you hover it.
 
 !!! tip "Archived cards are included by default"
     Archiving a card does not delete its resources, and their files keep occupying database storage. They are therefore listed by default — otherwise **Storage used** would understate real consumption. Rows on an archived card carry an **Archived** chip.

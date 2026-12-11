@@ -39,7 +39,7 @@ import {
   FilterSectionHeader,
 } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
-import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -666,22 +666,15 @@ export default function SecurityLogFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("securityLog.filters.selectedCount", { count: visibleColumns.size })}
                 </Typography>
-                {onResetColumnWidths && (
-                  <CaptionResetWidthsButton
-                    show={hasCustomColumnWidths}
-                    onReset={onResetColumnWidths}
-                  />
-                )}
-                {columnsChanged && onResetColumns && (
-                  <Button
-                    size="small"
-                    onClick={onResetColumns}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                    sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
-                  >
-                    {t("securityLog.filters.reset")}
-                  </Button>
-                )}
+                <ColumnsResetMenu
+                  label={t("securityLog.filters.reset")}
+                  canResetColumns={columnsChanged}
+                  onResetColumns={onResetColumns}
+                  hasCustomWidths={hasCustomColumnWidths}
+                  onResetWidths={onResetColumnWidths}
+                  iconSize={14}
+                  sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
+                />
               </Box>
               <FilterSectionHeader
                 label={t("securityLog.filters.columnsHint")}

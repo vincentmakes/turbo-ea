@@ -92,7 +92,7 @@ describe("AdrFilterSidebar columns tab", () => {
     expect(screen.getAllByText("Always visible")).toHaveLength(2);
   });
 
-  it("shows Reset only when columns are hidden, and it clears the set", () => {
+  it("shows Reset only when columns are hidden, and it clears the set", async () => {
     const onChange = vi.fn();
     const { unmount } = renderSidebar({ onHiddenColumnsChange: onChange });
     openColumnsTab();
@@ -105,23 +105,28 @@ describe("AdrFilterSidebar columns tab", () => {
     });
     openColumnsTab();
     fireEvent.click(screen.getByText("Reset"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(onChange).toHaveBeenCalledWith(new Set());
   });
 
-  it("offers no Reset widths while no width is customised", () => {
-    renderSidebar({ onResetColumnWidths: vi.fn(), hiddenColumns: new Set(["decision"]) });
+  it("disables Reset widths while no width is customised", async () => {
+    const onResetColumnWidths = vi.fn();
+    renderSidebar({ onResetColumnWidths, hiddenColumns: new Set(["decision"]) });
     openColumnsTab();
-    expect(screen.getByText("Reset")).toBeInTheDocument();
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Reset"));
+    const widths = await screen.findByRole("menuitem", { name: "Reset widths" });
+    expect(widths).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(widths);
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
   });
 
-  it("offers no Reset widths without a handler, even with a custom width", () => {
+  it("offers no Reset without a width handler, even with a custom width", () => {
     renderSidebar({ hasCustomColumnWidths: true });
     openColumnsTab();
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
-  it("puts Reset widths before Reset in the caption row, and a click calls its handler alone", () => {
+  it("Reset sits in the shown-count row and its Reset widths calls the width reset alone", async () => {
     const onResetColumnWidths = vi.fn();
     const onHiddenColumnsChange = vi.fn();
     renderSidebar({
@@ -131,22 +136,31 @@ describe("AdrFilterSidebar columns tab", () => {
       onHiddenColumnsChange,
     });
     openColumnsTab();
-    const widths = screen.getByRole("button", { name: "Reset widths" });
-    expect(widths).toHaveAttribute("data-testid", "reset-column-widths");
-    const reset = screen.getByText("Reset").closest("button")!;
-    expect(widths.nextElementSibling).toBe(reset);
-    // Same row as the shown-count caption.
-    expect(widths.parentElement).toHaveTextContent(/columns shown/i);
-    fireEvent.click(widths);
+    const reset = screen.getByTestId("columns-reset-menu-button");
+    expect(reset).toHaveTextContent(/^restart_altReset$/);
+    // Same row as the shown-count caption, and the only control in it.
+    expect(reset.parentElement).toHaveTextContent(/columns shown/i);
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
     expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
     expect(onHiddenColumnsChange).not.toHaveBeenCalled();
   });
 
-  it("shows Reset widths on its own while every column is shown", () => {
-    renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+  it("shows Reset while only a width is customised, with Reset columns disabled", async () => {
+    const onHiddenColumnsChange = vi.fn();
+    renderSidebar({
+      hasCustomColumnWidths: true,
+      onResetColumnWidths: vi.fn(),
+      onHiddenColumnsChange,
+    });
     openColumnsTab();
-    expect(screen.getByTestId("reset-column-widths")).toBeInTheDocument();
-    expect(screen.queryByText("Reset")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Reset"));
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(columns);
+    expect(onHiddenColumnsChange).not.toHaveBeenCalled();
   });
 
   it("lists extension columns under an Extensions heading", () => {

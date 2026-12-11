@@ -31,7 +31,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Autocomplete from "@mui/material/Autocomplete";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
 import {
@@ -3092,20 +3092,16 @@ function ColumnsTab({
           <Typography variant="caption" color="text.secondary">
             {t("columns.selectedCount", { count: totalSelected })}
           </Typography>
-          {onResetColumnWidths && (
-            <CaptionResetWidthsButton show={showResetWidths} onReset={onResetColumnWidths} />
-          )}
           <Box sx={{ display: "flex", gap: 0.5 }}>
-            {columnsChanged && onResetColumns && (
-              <Button
-                size="small"
-                onClick={onResetColumns}
-                startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
-              >
-                {t("columns.reset")}
-              </Button>
-            )}
+            <ColumnsResetMenu
+              label={t("columns.reset")}
+              canResetColumns={!!columnsChanged}
+              onResetColumns={onResetColumns}
+              hasCustomWidths={showResetWidths}
+              onResetWidths={onResetColumnWidths}
+              iconSize={14}
+              sx={{ textTransform: "none", fontSize: 12, minWidth: 0, px: 1 }}
+            />
             <Button
               size="small"
               onClick={() => onSelectedColumnsChange(new Set(LOCKED_COLUMN_KEYS))}

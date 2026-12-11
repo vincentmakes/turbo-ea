@@ -93,7 +93,7 @@ When the linked Risk later reaches `mitigated`, `monitoring`, `closed` or `accep
 
 ## Grid, filtering and bulk actions
 
-The Compliance grid mirrors the [Inventory](inventory.md) grid: filter sidebar with column visibility toggles, persisted sort, full-text search, and a detail drawer per finding. Column widths are remembered per column, **Reset widths** in the sidebar's **Columns** tab returns them to their defaults, and a cell whose text is cut off shows all of it when you hover it.
+The Compliance grid mirrors the [Inventory](inventory.md) grid: filter sidebar with column visibility toggles, persisted sort, full-text search, and a detail drawer per finding. Column widths are remembered per column, **Reset** → **Reset widths** in the sidebar's **Columns** tab returns them to their defaults, and a cell whose text is cut off shows all of it when you hover it.
 
 When `compliance.manage` is granted, the grid exposes filter-aware multi-select. Tick the header checkbox to select every row matching the active filters, then use the sticky toolbar:
 

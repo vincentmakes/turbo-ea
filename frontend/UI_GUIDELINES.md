@@ -355,8 +355,11 @@ AG Grid re-applies a colDef's `width` / `flex` on every `columnDefs` update, and
 a snapshot's restore ends at the user's first drag, so a width kept only in the
 snapshot snapped back on the next rebuild (#1514). Keep a `colId → px` map as
 its own pref through `useColumnWidths` (`src/components/grid/useColumnWidths.ts`)
-and stamp it on between the display mapper and the freeze —
-`applyOrder(applyFrozen(applyWidths(displayColumns(cols))))` — with
+and stamp it on before the freeze —
+`applyOrder(applyFrozen(applyWidths(displayColumns(cols))))`, or on the raw
+defs before `displayColumns` (`columnWidths.applyWidths(rawColumnDefs)`: audit
+log, security log, risk register, EOL products; neither step touches what the
+other writes) — with
 `onColumnResized={columnWidths.onColumnResized}`. It records only a finished
 user resize (`uiColumnResized` drag, `autosizeColumns` double-click), and
 `applyWidths` writes `flex: null` on a sized column: `undefined` leaves a
@@ -734,8 +737,7 @@ Take colours from `theme/tokens.ts` (`STATUS_COLORS`, `SEVERITY_COLORS`, `LAYER_
 - The handle carries `{...attributes} {...listeners}` and **`touchAction: "none"`** — without it the browser claims a touch drag as a scroll and cancels it, so the feature is dead on a phone. Put the drag transform in an inline `style`, never `sx`: `stylis-plugin-rtl` flips X translations in emotion-processed CSS. Pass translated `accessibility.announcements` (dnd-kit's defaults are hardcoded English) and an `accessibility.container` inside the section, because the mobile filter Drawer is a MUI `Modal` and `aria-hidden`s the rest of `document.body` where dnd-kit would otherwise put its live region.
 - One `<MaterialSymbol>` per column in a second `<ListItemIcon>` (`minWidth: 24`) — the column picker is a list of glyph + label, not bare text.
 - An italic **Select all** row with an `indeterminate` checkbox.
-- A selected-count caption and a **Reset** button with a `restart_alt` icon.
-- **Reset widths** — `<ResetWidthsButton show onReset/>` (`src/components/grid/ResetWidthsButton.tsx`), an icon button (`fit_width`) with a tooltip, placed before Reset (in a sidebar's `space-between` caption row, the `CaptionResetWidthsButton` export, a direct child of the row: it pushes itself to the row's end and keeps Reset `gap: 0.5` away, so Reset needs no wrapper) and shown while a width is customised (`useColumnWidths().hasCustomWidths`; `onReset` = its `resetWidths`, or the page clearing its own widths map where the page owns the pref — the decisions grid).
+- A selected-count caption and a **Reset** that is `<ColumnsResetMenu>` (`src/components/grid/ColumnsResetMenu.tsx`): a text button styled like the sidebar's old Reset (its own label, `restart_alt` via `iconSize`, its `sx`), no wider, that opens a menu of **Reset columns** (`canResetColumns` / `onResetColumns` — the sidebar's old Reset rule) and **Reset widths** (`hasCustomWidths` / `onResetWidths` = `useColumnWidths().resetWidths`, or the page clearing its own widths map — the decisions grid). The button shows while either has something to reset; an item with nothing to reset is listed disabled. Never add a second control to the caption row.
 - Locked columns render checked + `disabled`, wrapped in a `<Tooltip placement="right">` explaining why, with `"&.Mui-disabled": { opacity: 0.7 }` so they stay readable.
 - **A freeze pin on every row** — `<ColumnFreezeToggle frozen onToggle/>` (`src/components/grid/ColumnFreezeToggle.tsx`), fed by the page's `columnFreeze.frozenColumns` / `toggleFrozen` (§3.6). It is the discoverable twin of the pin on the column header, and it must be a **sibling** of the `ListItemButton` inside a `Box sx={{ display: "flex" }}` — never a child, because a locked row disables its button and would swallow the pin's click, and a locked column is exactly the one worth freezing. Rows built with the shared `FilterCheckboxList` get it by passing `frozen` / `onToggleFrozen` on the item.
 

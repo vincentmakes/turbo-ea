@@ -173,7 +173,7 @@ Anche **Probabilità** e **Impatto** sono disponibili come colonne separate; son
 - **Filtrare una colonna** — usate i filtri nelle intestazioni, come nelle altre griglie.
 - **Bloccare una colonna** — cliccate sulla puntina nella sua intestazione per tenerla sul bordo sinistro mentre scorrete lateralmente; cliccatela di nuovo per sbloccarla.
 - **Riordinare le colonne** — trascinate l'intestazione di una colonna.
-- **Ridimensionare una colonna** — trascinate il bordo destro di un'intestazione, oppure fateci doppio clic per adattarla al contenuto; **Reimposta larghezze** nella scheda **Colonne** riporta ogni colonna alla larghezza predefinita. Una cella il cui testo è troncato lo mostra per intero al passaggio del mouse; le colonne **Rischio**, **Responsabile** e **Mitigazione** vanno invece a capo.
+- **Ridimensionare una colonna** — trascinate il bordo destro di un'intestazione, oppure fateci doppio clic per adattarla al contenuto; **Ripristina** → **Reimposta larghezze** nella scheda **Colonne** riporta ogni colonna alla larghezza predefinita. Una cella il cui testo è troncato lo mostra per intero al passaggio del mouse; le colonne **Rischio**, **Responsabile** e **Mitigazione** vanno invece a capo.
 - **Menu della cella** — cliccate con il tasto destro su una cella (pressione prolungata su un dispositivo touch) per lo stesso menu della cella delle altre griglie.
 
 #### Pannello dei filtri

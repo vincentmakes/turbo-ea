@@ -283,27 +283,53 @@ describe("columns tab", () => {
     return r;
   }
 
-  it("offers Reset widths only while a column has a custom width (#1514)", async () => {
+  const resetButton = () => screen.getByRole("button", { name: "restart_alt Reset" });
+
+  it("offers no Reset while neither the columns nor a width changed (#1514)", async () => {
     await openColumns({ hasCustomColumnWidths: false });
-    expect(screen.queryByRole("button", { name: "Reset widths" })).not.toBeInTheDocument();
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
-  it("puts Reset widths before Reset, and a click drops the widths only", async () => {
+  it("shows Reset while only a width is customised; Reset columns is disabled", async () => {
+    const { user, onVisibleColumnsChange } = await openColumns({ hasCustomColumnWidths: true });
+    await user.click(resetButton());
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(columns);
+    expect(onVisibleColumnsChange).not.toHaveBeenCalled();
+  });
+
+  it("Reset widths drops the widths only", async () => {
     const { user, onResetColumnWidths, onVisibleColumnsChange } = await openColumns({
       hasCustomColumnWidths: true,
-      // Every column shown, so the columns' own Reset is offered too.
+      // Every column shown, so the columns' own reset is offered too.
       visibleColumns: new Set(RISK_GRID_COLUMN_IDS),
     });
-    const resetWidths = screen.getByRole("button", { name: "Reset widths" });
-    expect(resetWidths).toHaveAttribute("data-testid", "reset-column-widths");
-    const reset = screen.getByRole("button", { name: "restart_alt Reset" });
-    expect(resetWidths.parentElement).toBe(reset.parentElement);
-    expect(resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    await user.click(resetWidths);
+    const reset = resetButton();
+    // The caption row holds the count and this one Reset, as on main.
+    expect(reset.parentElement).toHaveTextContent(/columns shown/i);
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    await user.click(reset);
+    await user.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
     expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
     expect(onVisibleColumnsChange).not.toHaveBeenCalled();
+  });
+
+  it("Reset columns puts back the default columns only", async () => {
+    const { user, onResetColumnWidths, onVisibleColumnsChange } = await openColumns({
+      hasCustomColumnWidths: false,
+      visibleColumns: new Set(RISK_GRID_COLUMN_IDS),
+    });
+    await user.click(resetButton());
+    expect(await screen.findByTestId("reset-column-widths")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Reset columns" }));
+    expect(onVisibleColumnsChange).toHaveBeenCalledTimes(1);
+    expect(onVisibleColumnsChange).toHaveBeenCalledWith(new Set(DEFAULT_VISIBLE_RISK_COLUMNS));
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
   });
   const columnRow = (id: string) =>
     document.querySelector(`[data-column-row="${id}"]`) as HTMLElement;
@@ -369,6 +395,7 @@ describe("columns tab", () => {
     onVisibleColumnsChange.mockClear();
     // Reset goes back to the default set, not to every column.
     await user.click(screen.getByRole("button", { name: /Reset/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect([...onVisibleColumnsChange.mock.lastCall![0]]).toEqual([
       "risk",
       "risk_score",

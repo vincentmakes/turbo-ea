@@ -50,7 +50,7 @@ La barre latérale gauche reprend celle de la grille Inventaire. Le filtrage, le
 | **Cartes archivées** | **Toutes** (par défaut), **Actives** seulement ou **Archivées** seulement |
 | **Date d'ajout** | Une plage du/au, bornes incluses |
 
-L'onglet **Colonnes** de la barre latérale affiche et masque les colonnes de la grille, et son bouton **Réinitialiser les largeurs** ramène à sa largeur par défaut chaque colonne que vous avez redimensionnée. Vos filtres, vos choix de colonnes, les largeurs de colonnes, la largeur de la barre latérale et la taille de page sont mémorisés dans votre navigateur, et une cellule dont le texte est tronqué l'affiche en entier au survol.
+L'onglet **Colonnes** de la barre latérale affiche et masque les colonnes de la grille, et son **Réinitialiser** → **Réinitialiser les largeurs** ramène à sa largeur par défaut chaque colonne que vous avez redimensionnée. Vos filtres, vos choix de colonnes, les largeurs de colonnes, la largeur de la barre latérale et la taille de page sont mémorisés dans votre navigateur, et une cellule dont le texte est tronqué l'affiche en entier au survol.
 
 !!! tip "Les fiches archivées sont incluses par défaut"
     Archiver une fiche ne supprime pas ses ressources, et leurs fichiers continuent d'occuper du stockage en base de données. Elles sont donc listées par défaut — sinon, **Stockage utilisé** sous-estimerait la consommation réelle. Les lignes portant sur une fiche archivée affichent une puce **Archivée**.

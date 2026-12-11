@@ -462,7 +462,6 @@
   "users.columns.createdAt": "创建时间",
   "users.columns.locale": "语言",
   "users.columns.pendingSetup": "待设置",
-  "users.columns.reset": "重置列",
   "users.filter.title": "筛选",
   "users.filter.expand": "展开筛选",
   "users.filter.searchPlaceholder": "搜索用户…",

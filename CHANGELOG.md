@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 - A cell whose text is cut off shows its full text on hover, in every table ([#1514](https://github.com/vincentmakes/turbo-ea/discussions/1514)).
-- A **Reset widths** icon in the Columns tab of every table returns all columns to their default width; it appears once a column has been resized ([#1514](https://github.com/vincentmakes/turbo-ea/discussions/1514)).
+- **Reset** in the Columns tab of every table offers **Reset columns** and **Reset widths**; **Reset widths** returns all columns to their default width once one has been resized ([#1514](https://github.com/vincentmakes/turbo-ea/discussions/1514)).
 - A workspace import lists the extensions the imported workspace uses that are not installed here, with a link to **Admin → Extensions**: what an extension added to cards travels with the transfer, the extension itself does not.
 
 ### Changed

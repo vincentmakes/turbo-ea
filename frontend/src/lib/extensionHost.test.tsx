@@ -24,7 +24,7 @@ import { isPpmCostField } from "@/lib/ppmCostFields";
 import { todayLifecycleMs } from "@/lib/relationLifecycle";
 import { itSourceScan } from "@/test/sourceScan";
 import type { User } from "@/types";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import TruncatedText from "@/components/grid/TruncatedText";
 import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
 import { useColumnWidths } from "@/components/grid/useColumnWidths";
@@ -142,8 +142,9 @@ describe("extensionHost", () => {
     expect(sdk.FilterSectionHeader).toBeDefined();
     expect(sdk.FilterCheckboxList).toBeDefined();
     expect(sdk.ColumnFreezeToggle).toBeDefined();
-    // 1.47 — the Columns tab's Reset widths, the same component core sidebars use.
-    expect(sdk.ResetWidthsButton).toBe(ResetWidthsButton);
+    // 1.47 — the Columns tab's Reset menu (Reset columns / Reset widths), the
+    // same component core sidebars use.
+    expect(sdk.ColumnsResetMenu).toBe(ColumnsResetMenu);
     expect(typeof sdk.loadReportExport).toBe("function");
     // 1.25 — the card-detail lifecycle line plus gantt arrow routing.
     expect(sdk.LifecycleSection).toBeTruthy();

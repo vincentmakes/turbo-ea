@@ -173,7 +173,7 @@ The risks are listed in a grid built like the [Inventory](inventory.md) and the 
 - **Filter a column** — use the header filters, as on the other grids.
 - **Freeze a column** — click the pin on its header to keep it at the left edge while you scroll sideways; click it again to release it.
 - **Reorder columns** — drag a column header.
-- **Resize a column** — drag a header's right edge, or double-click it to fit the content; **Reset widths** in the **Columns** tab returns every column to its default width. A cell whose text is cut off shows all of it when you hover it; the **Risk**, **Owner** and **Mitigation** columns wrap instead.
+- **Resize a column** — drag a header's right edge, or double-click it to fit the content; **Reset** → **Reset widths** in the **Columns** tab returns every column to its default width. A cell whose text is cut off shows all of it when you hover it; the **Risk**, **Owner** and **Mitigation** columns wrap instead.
 - **Cell menu** — right-click a cell (long-press on a touch device) for the same cell menu as on the other grids.
 
 #### Filter panel

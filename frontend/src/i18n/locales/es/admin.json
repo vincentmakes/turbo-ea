@@ -462,7 +462,6 @@
   "users.columns.createdAt": "Creado",
   "users.columns.locale": "Idioma",
   "users.columns.pendingSetup": "Configuración pendiente",
-  "users.columns.reset": "Restablecer columnas",
   "users.filter.title": "Filtros",
   "users.filter.expand": "Mostrar filtros",
   "users.filter.searchPlaceholder": "Buscar usuarios…",

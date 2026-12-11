@@ -61,7 +61,7 @@ La sotto-scheda **Sicurezza e amministrazione** elenca una voce per ogni azione 
 | **Origine** | Da dove proveniva la richiesta: web, API, strumento IA, estensione, ops o sistema |
 | **Ruolo assunto** | Quando un amministratore stava visualizzando l'app come un altro ruolo, quel ruolo. L'attore resta l'amministratore reale |
 
-Le colonne si possono mostrare, nascondere, riordinare, bloccare e ridimensionare come in qualsiasi altra tabella di dati; **Quando** e **Azione** sono sempre visibili. Una colonna mantiene la larghezza che le viene data, **Reimposta larghezze** nella scheda **Colonne** della barra laterale riporta ogni colonna alla larghezza predefinita, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
+Le colonne si possono mostrare, nascondere, riordinare, bloccare e ridimensionare come in qualsiasi altra tabella di dati; **Quando** e **Azione** sono sempre visibili. Una colonna mantiene la larghezza che le viene data, **Ripristina** → **Reimposta larghezze** nella scheda **Colonne** della barra laterale riporta ogni colonna alla larghezza predefinita, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
 
 ### Filtri
 

@@ -173,7 +173,7 @@ Les risques sont listés dans une grille construite comme l'[Inventaire](invento
 - **Filtrer une colonne** — utilisez les filtres des en-têtes, comme sur les autres grilles.
 - **Figer une colonne** — cliquez sur l'épingle de son en-tête pour la maintenir sur le bord gauche lors du défilement horizontal ; cliquez à nouveau pour la libérer.
 - **Réorganiser les colonnes** — faites glisser un en-tête de colonne.
-- **Redimensionner une colonne** — faites glisser le bord droit d'un en-tête, ou double-cliquez dessus pour l'ajuster au contenu ; **Réinitialiser les largeurs** dans l'onglet **Colonnes** ramène chaque colonne à sa largeur par défaut. Une cellule dont le texte est tronqué l'affiche en entier au survol ; les colonnes **Risque**, **Responsable** et **Atténuation** passent à la ligne à la place.
+- **Redimensionner une colonne** — faites glisser le bord droit d'un en-tête, ou double-cliquez dessus pour l'ajuster au contenu ; **Réinitialiser** → **Réinitialiser les largeurs** dans l'onglet **Colonnes** ramène chaque colonne à sa largeur par défaut. Une cellule dont le texte est tronqué l'affiche en entier au survol ; les colonnes **Risque**, **Responsable** et **Atténuation** passent à la ligne à la place.
 - **Menu de cellule** — faites un clic droit sur une cellule (appui long sur un appareil tactile) pour ouvrir le même menu contextuel que sur les autres grilles.
 
 #### Panneau de filtres

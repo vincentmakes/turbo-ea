@@ -314,6 +314,7 @@ describe("ResourcesFilterSidebar columns", () => {
     expect(spies.frozen).toHaveBeenLastCalledWith("name");
 
     await user.click(screen.getByRole("button", { name: /Reset/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(spies.resetColumns).toHaveBeenCalledTimes(1);
     await user.click(screen.getByTestId("order-reset"));
     expect(spies.resetOrder).toHaveBeenCalledTimes(1);
@@ -325,48 +326,73 @@ describe("ResourcesFilterSidebar columns", () => {
   });
 });
 
-describe("ResourcesFilterSidebar Reset widths", () => {
-  const RESET_WIDTHS = { name: "Reset widths" };
+describe("ResourcesFilterSidebar Reset menu: Reset widths", () => {
   async function openColumns(props: React.ComponentProps<typeof Harness>) {
     const user = userEvent.setup();
     render(<Harness {...props} />);
     await user.click(screen.getByRole("tab", { name: "Columns" }));
     return user;
   }
+  const resetButton = () => screen.getByRole("button", { name: "restart_alt Reset" });
+  const SOME_HIDDEN = () => new Set([...LOCKED_RESOURCE_COLUMNS, "size"]);
 
-  it("is absent while no width is customised", async () => {
-    await openColumns({ extra: { hasCustomColumnWidths: false, onResetColumnWidths: vi.fn() } });
-    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+  it("Reset is absent while neither the columns nor a width changed", async () => {
+    await openColumns({
+      initialColumns: ALL_COLUMNS,
+      extra: { hasCustomColumnWidths: false, onResetColumnWidths: vi.fn() },
+    });
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
-  it("defaults to absent when the page passes no flag", async () => {
-    await openColumns({ extra: { onResetColumnWidths: vi.fn() } });
-    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+  it("defaults to no custom width when the page passes no flag", async () => {
+    await openColumns({ initialColumns: ALL_COLUMNS, extra: { onResetColumnWidths: vi.fn() } });
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
-  it("is absent without a handler, even with a custom width", async () => {
-    await openColumns({ extra: { hasCustomColumnWidths: true } });
-    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
+  it("is absent without a width handler, even with a custom width", async () => {
+    await openColumns({ initialColumns: ALL_COLUMNS, extra: { hasCustomColumnWidths: true } });
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
-  it("sits before Reset in the caption row and calls the handler", async () => {
+  it("shows Reset while only a width is customised; Reset columns is disabled", async () => {
+    const user = await openColumns({
+      initialColumns: ALL_COLUMNS,
+      extra: { hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() },
+    });
+    await user.click(resetButton());
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(columns);
+    expect(spies.resetColumns).not.toHaveBeenCalled();
+  });
+
+  it("Reset widths calls the width reset alone, from the caption row's one Reset", async () => {
     const onResetColumnWidths = vi.fn();
     const user = await openColumns({
-      initialColumns: new Set([...LOCKED_RESOURCE_COLUMNS, "size"]),
+      initialColumns: SOME_HIDDEN(),
       extra: { hasCustomColumnWidths: true, onResetColumnWidths },
     });
-    const resetWidths = screen.getByRole("button", RESET_WIDTHS);
-    expect(resetWidths).toHaveAttribute("data-testid", "reset-column-widths");
-    const reset = screen.getByRole("button", { name: "restart_alt Reset" });
-    expect(resetWidths.parentElement).toBe(reset.parentElement);
-    expect(
-      resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    await user.click(resetWidths);
+    const reset = resetButton();
+    expect(reset.parentElement).toHaveTextContent("5 selected");
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    await user.click(reset);
+    await user.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
     expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
-    // Reset widths is not the columns Reset.
     expect(spies.resetColumns).not.toHaveBeenCalled();
+  });
+
+  it("Reset widths is disabled while no width is customised", async () => {
+    const onResetColumnWidths = vi.fn();
+    const user = await openColumns({
+      initialColumns: SOME_HIDDEN(),
+      extra: { hasCustomColumnWidths: false, onResetColumnWidths },
+    });
+    await user.click(resetButton());
+    const widths = await screen.findByTestId("reset-column-widths");
+    expect(widths).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(widths);
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
   });
 });
 

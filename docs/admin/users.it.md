@@ -29,7 +29,7 @@ Una barra laterale a due schede (**Filtri** e **Colonne**) si trova a sinistra d
 - **Solo configurazione password in attesa** — switch rapido per trovare utenti invitati che non hanno ancora completato l'onboarding.
 - Scheda **Colonne** — mostra/nascondi singole colonne.
 
-Lo stato dei filtri, le colonne visibili, le larghezze delle colonne, la larghezza della barra laterale e il suo stato compresso sono persistiti **per utente** in `localStorage` sotto la chiave `turboea_usersAdmin` — sopravvivono ai logout e ai ricaricamenti di pagina. **Reimposta larghezze** nella scheda **Colonne** riporta ogni colonna alla larghezza predefinita, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
+Lo stato dei filtri, le colonne visibili, le larghezze delle colonne, la larghezza della barra laterale e il suo stato compresso sono persistiti **per utente** in `localStorage` sotto la chiave `turboea_usersAdmin` — sopravvivono ai logout e ai ricaricamenti di pagina. **Ripristina** → **Reimposta larghezze** nella scheda **Colonne** riporta ogni colonna alla larghezza predefinita, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
 
 #### Creazione di un utente
 

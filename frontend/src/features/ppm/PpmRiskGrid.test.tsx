@@ -757,6 +757,7 @@ describe("sidebar", () => {
     expect(gridStub.colDef("owner_name").hide).toBe(true);
     // Reset brings back the default set.
     await user.click(sidebar().getByRole("button", { name: /Reset/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(stored().visibleColumns).toEqual([
       "risk",
       "risk_score",
@@ -1037,13 +1038,19 @@ describe("column widths (#1514)", () => {
   it("offers Reset widths once a column is sized, and it puts the colDefs back", async () => {
     const { user } = renderGrid();
     await user.click(sidebar().getByRole("tab", { name: "Columns" }));
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
 
     resize("uiColumnResized", "status", 240);
-    await user.click(await screen.findByTestId("reset-column-widths"));
+    // Columns at their defaults: Reset is there for the width alone.
+    await user.click(await screen.findByTestId("columns-reset-menu-button"));
+    expect(await screen.findByRole("menuitem", { name: "Reset columns" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByTestId("reset-column-widths"));
     await waitFor(() => expect(gridStub.colDef("status").width).toBe(120));
     expect(stored().columnWidths).toEqual({});
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
   it("offers Reset widths in the phone drawer too", async () => {
@@ -1053,7 +1060,8 @@ describe("column widths (#1514)", () => {
     await user.click(screen.getByRole("button", { name: "Show filters" }));
     const drawer = await screen.findByTestId("risk-filter-sidebar");
     await user.click(within(drawer).getByRole("tab", { name: "Columns" }));
-    await user.click(within(drawer).getByTestId("reset-column-widths"));
+    await user.click(within(drawer).getByTestId("columns-reset-menu-button"));
+    await user.click(await screen.findByTestId("reset-column-widths"));
     await waitFor(() => expect(gridStub.colDef("status").width).toBe(120));
     expect(stored().columnWidths).toEqual({});
   });

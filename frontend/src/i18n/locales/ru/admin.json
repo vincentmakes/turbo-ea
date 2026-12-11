@@ -482,7 +482,6 @@
   "users.columns.createdAt": "Создан",
   "users.columns.locale": "Локаль",
   "users.columns.pendingSetup": "Ожидает настройки",
-  "users.columns.reset": "Сбросить столбцы",
   "users.filter.title": "Фильтры",
   "users.filter.expand": "Развернуть фильтры",
   "users.filter.searchPlaceholder": "Поиск пользователей…",

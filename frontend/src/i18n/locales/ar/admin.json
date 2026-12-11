@@ -502,7 +502,6 @@
   "users.columns.createdAt": "تاريخ الإنشاء",
   "users.columns.locale": "اللغة",
   "users.columns.pendingSetup": "إعداد معلّق",
-  "users.columns.reset": "إعادة تعيين الأعمدة",
   "users.filter.title": "المرشّحات",
   "users.filter.expand": "توسيع المرشّحات",
   "users.filter.searchPlaceholder": "البحث عن المستخدمين…",

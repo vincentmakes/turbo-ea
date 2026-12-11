@@ -50,7 +50,7 @@ La barra laterale sinistra rispecchia la griglia dell'Inventario. Filtri, ordina
 | **Schede archiviate** | **Tutte** (predefinito), solo **Attive** oppure solo **Archiviate** |
 | **Data di aggiunta** | Un intervallo da/a inclusivo |
 
-La scheda **Colonne** della barra laterale mostra e nasconde le colonne della griglia, e il suo pulsante **Reimposta larghezze** riporta alla larghezza predefinita ogni colonna ridimensionata. I vostri filtri, la scelta delle colonne, le larghezze delle colonne, la larghezza della barra laterale e la dimensione della pagina vengono ricordati nel browser, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
+La scheda **Colonne** della barra laterale mostra e nasconde le colonne della griglia, e il suo **Ripristina** → **Reimposta larghezze** riporta alla larghezza predefinita ogni colonna ridimensionata. I vostri filtri, la scelta delle colonne, le larghezze delle colonne, la larghezza della barra laterale e la dimensione della pagina vengono ricordati nel browser, e una cella il cui testo è troncato lo mostra per intero al passaggio del mouse.
 
 !!! tip "Le schede archiviate sono incluse per impostazione predefinita"
     Archiviare una scheda non ne elimina le risorse, e i relativi file continuano a occupare spazio nel database. Per questo sono elencate per impostazione predefinita — altrimenti **Spazio utilizzato** sottostimerebbe il consumo reale. Le righe di una scheda archiviata riportano un chip **Archiviata**.

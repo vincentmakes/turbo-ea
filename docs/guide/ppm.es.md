@@ -173,7 +173,7 @@ Los riesgos se listan en una cuadrícula construida como el [Inventario](invento
 - **Filtrar una columna** — use los filtros de los encabezados, como en las demás cuadrículas.
 - **Fijar una columna** — haga clic en la chincheta de su encabezado para mantenerla en el borde izquierdo al desplazarse lateralmente; haga clic de nuevo para liberarla.
 - **Reordenar columnas** — arrastre el encabezado de una columna.
-- **Redimensionar una columna** — arrastre el borde derecho de un encabezado, o haga doble clic en él para ajustarlo al contenido; **Restablecer anchos** en la pestaña **Columnas** devuelve todas las columnas a su ancho predeterminado. Una celda cuyo texto está cortado muestra todo al pasar el cursor por encima; las columnas **Riesgo**, **Responsable** y **Mitigación** se ajustan en varias líneas en su lugar.
+- **Redimensionar una columna** — arrastre el borde derecho de un encabezado, o haga doble clic en él para ajustarlo al contenido; **Restablecer** → **Restablecer anchos** en la pestaña **Columnas** devuelve todas las columnas a su ancho predeterminado. Una celda cuyo texto está cortado muestra todo al pasar el cursor por encima; las columnas **Riesgo**, **Responsable** y **Mitigación** se ajustan en varias líneas en su lugar.
 - **Menú de celda** — haga clic derecho en una celda (pulsación larga en dispositivos táctiles) para abrir el mismo menú contextual que en las demás cuadrículas.
 
 #### Panel de filtros

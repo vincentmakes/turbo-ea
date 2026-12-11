@@ -164,19 +164,31 @@ describe("ComplianceFilterSidebar per-section clear, every section", () => {
   });
 });
 
-describe("ComplianceFilterSidebar Columns tab: Reset widths (#1514)", () => {
-  const RESET_WIDTHS = { name: "Reset widths" };
+describe("ComplianceFilterSidebar Columns tab: Reset menu (#1514)", () => {
   const openColumns = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole("tab", { name: i18n.t("cards:compliance.columns.title") }));
+  const HIDDEN_ONE = new Set(
+    COMPLIANCE_GRID_COLUMNS.map((c) => c.id).filter((id) => id !== "updated_at"),
+  );
+  const resetButton = () =>
+    screen.getByRole("button", { name: i18n.t("cards:compliance.columns.reset") });
 
-  it("is absent while no column has a custom width", async () => {
-    const { user } = setup({}, { hasCustomColumnWidths: false });
+  it("is absent while neither the columns nor a width changed", async () => {
+    const { user } = setup({}, { hasCustomColumnWidths: false, onResetColumns: vi.fn() });
     await openColumns(user);
-    expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
-  it("sits before Reset in the caption row and drops every width on click", async () => {
+  it("shows Reset while only a width is customised; Reset columns is disabled", async () => {
+    const { user } = setup({}, { hasCustomColumnWidths: true, onResetColumns: vi.fn() });
+    await openColumns(user);
+    await user.click(resetButton());
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("Reset widths drops every width and leaves the columns alone", async () => {
     const onResetColumnWidths = vi.fn();
     const onResetColumns = vi.fn();
     const { user } = setup(
@@ -185,22 +197,35 @@ describe("ComplianceFilterSidebar Columns tab: Reset widths (#1514)", () => {
         hasCustomColumnWidths: true,
         onResetColumnWidths,
         onResetColumns,
-        // One column hidden, so the columns' own Reset is offered too.
-        visibleColumns: new Set(
-          COMPLIANCE_GRID_COLUMNS.map((c) => c.id).filter((id) => id !== "updated_at"),
-        ),
+        visibleColumns: HIDDEN_ONE,
       },
     );
     await openColumns(user);
-    const resetWidths = screen.getByRole("button", RESET_WIDTHS);
-    expect(resetWidths).toHaveAttribute("data-testid", "reset-column-widths");
-    const reset = screen.getByRole("button", { name: i18n.t("cards:compliance.columns.reset") });
-    expect(resetWidths.parentElement).toBe(reset.parentElement);
-    expect(resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    await user.click(resetWidths);
+    const reset = resetButton();
+    // The caption row holds the help text and this one Reset, as on main.
+    expect(reset.parentElement).toHaveTextContent(i18n.t("cards:compliance.columns.help"));
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    await user.click(reset);
+    await user.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
     expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
-    // Widths only: the columns' own Reset keeps its meaning.
     expect(onResetColumns).not.toHaveBeenCalled();
+  });
+
+  it("Reset columns resets the columns and leaves the widths alone", async () => {
+    const onResetColumnWidths = vi.fn();
+    const onResetColumns = vi.fn();
+    const { user } = setup(
+      {},
+      { hasCustomColumnWidths: false, onResetColumnWidths, onResetColumns, visibleColumns: HIDDEN_ONE },
+    );
+    await openColumns(user);
+    await user.click(resetButton());
+    expect(await screen.findByTestId("reset-column-widths")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Reset columns" }));
+    expect(onResetColumns).toHaveBeenCalledTimes(1);
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
   });
 });

@@ -173,7 +173,7 @@ Die Risiken werden in einem Raster aufgelistet, das wie das [Inventar](inventory
 - **Spalte filtern** — verwenden Sie die Filter in den Spaltenüberschriften, wie in den anderen Rastern.
 - **Spalte fixieren** — klicken Sie auf den Pin in der Überschrift, um die Spalte beim seitlichen Scrollen am linken Rand zu halten; ein erneuter Klick löst sie wieder.
 - **Spalten neu anordnen** — ziehen Sie eine Spaltenüberschrift.
-- **Spaltenbreite ändern** — ziehen Sie den rechten Rand einer Überschrift oder doppelklicken Sie darauf, um sie an den Inhalt anzupassen; **Breiten zurücksetzen** auf dem Tab **Spalten** setzt jede Spalte auf ihre Standardbreite zurück. Eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text; die Spalten **Risiko**, **Verantwortlicher** und **Gegenmaßnahme** umbrechen stattdessen.
+- **Spaltenbreite ändern** — ziehen Sie den rechten Rand einer Überschrift oder doppelklicken Sie darauf, um sie an den Inhalt anzupassen; **Zurücksetzen** → **Breiten zurücksetzen** auf dem Tab **Spalten** setzt jede Spalte auf ihre Standardbreite zurück. Eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text; die Spalten **Risiko**, **Verantwortlicher** und **Gegenmaßnahme** umbrechen stattdessen.
 - **Zellenmenü** — klicken Sie mit der rechten Maustaste auf eine Zelle (langes Drücken auf Touch-Geräten), um dasselbe Zellenmenü wie in den anderen Rastern zu öffnen.
 
 #### Filterbereich

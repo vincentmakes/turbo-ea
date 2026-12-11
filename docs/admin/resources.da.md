@@ -50,7 +50,7 @@ Sidepanelet til venstre afspejler Lager-gitteret. Al filtrering, sortering og si
 | **Arkiverede kort** | **Alle** (standard), kun **Aktive** eller kun **Arkiverede** |
 | **Tilføjelsesdato** | Et inklusivt fra/til-interval |
 
-Sidepanelets fane **Kolonner** viser og skjuler kolonner i gitteret, og dens knap **Nulstil bredder** sætter alle kolonner, du har ændret bredden på, tilbage til standardbredden. Dine filtre, kolonnevalg, kolonnebredder, sidepanelets bredde og sidestørrelsen huskes i din browser, og en celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den.
+Sidepanelets fane **Kolonner** viser og skjuler kolonner i gitteret, og dens **Nulstil** → **Nulstil bredder** sætter alle kolonner, du har ændret bredden på, tilbage til standardbredden. Dine filtre, kolonnevalg, kolonnebredder, sidepanelets bredde og sidestørrelsen huskes i din browser, og en celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den.
 
 !!! tip "Arkiverede kort er inkluderet som standard"
     Arkivering af et kort sletter ikke dets ressourcer, og deres filer optager fortsat lagerplads i databasen. De vises derfor som standard — ellers ville **Anvendt lagerplads** undervurdere det reelle forbrug. Rækker på et arkiveret kort bærer en **Arkiveret**-chip.

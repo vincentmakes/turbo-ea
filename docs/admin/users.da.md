@@ -29,7 +29,7 @@ En to-faneblads-sidebar (**Filtre** og **Kolonner**) sidder til venstre for gitt
 - **Kun afventende adgangskodeopsætning** — hurtig omskifter til at finde inviterede brugere, der endnu ikke har gennemført onboarding.
 - Fanebladet **Kolonner** — vis/skjul individuelle kolonner.
 
-Filtertilstand, synlige kolonner, kolonnebredder, sidebarens bredde og dens sammenklappede tilstand gemmes **pr. bruger** i `localStorage` under nøglen `turboea_usersAdmin` — de overlever logout og sidegenindlæsninger. **Nulstil bredder** under fanen **Kolonner** sætter alle kolonner tilbage til standardbredden, og en celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den.
+Filtertilstand, synlige kolonner, kolonnebredder, sidebarens bredde og dens sammenklappede tilstand gemmes **pr. bruger** i `localStorage` under nøglen `turboea_usersAdmin` — de overlever logout og sidegenindlæsninger. **Nulstil** → **Nulstil bredder** under fanen **Kolonner** sætter alle kolonner tilbage til standardbredden, og en celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den.
 
 #### Oprettelse af en bruger
 

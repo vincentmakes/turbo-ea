@@ -756,6 +756,7 @@
   "grid.columnOrder.frozenHint": "Frosne kolonner vises altid forrest.",
   "grid.columnOrder.reset": "Nulstil rækkefølge",
   "grid.resetWidths": "Nulstil bredder",
+  "grid.resetColumns": "Nulstil kolonner",
   "grid.columnOrder.empty": "Ingen synlige kolonner.",
   "grid.reorderColumn": "Flyt {{label}}",
   "grid.columnOrder.a11y.instructions": "Tryk på mellemrumstasten for at begynde at flytte. Brug piletasterne til at flytte kolonnen, mellemrumstasten til at slippe den og Escape for at annullere.",

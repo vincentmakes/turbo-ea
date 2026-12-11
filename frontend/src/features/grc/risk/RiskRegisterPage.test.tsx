@@ -1007,6 +1007,7 @@ describe("RiskRegisterPage — persisted preferences", () => {
     expect(gridStub.colDef("reference").hide).toBe(false);
 
     await user.click(button(t("risks.columns.reset")));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     await waitFor(() => expect(gridStub.colDef("owner_name").hide).toBe(false));
 
     // Collapse the sidebar: the rail replaces the panel and the pref is written.
@@ -1150,13 +1151,19 @@ describe("RiskRegisterPage — column widths (#1514)", () => {
     const { user } = renderPage();
     await waitForRows();
     await user.click(screen.getByRole("tab", { name: t("risks.columns.title") }));
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
 
     resize("uiColumnResized", "status", 240);
-    await user.click(await screen.findByTestId("reset-column-widths"));
+    // Columns at their defaults: Reset is there for the width alone.
+    await user.click(await screen.findByTestId("columns-reset-menu-button"));
+    expect(await screen.findByRole("menuitem", { name: "Reset columns" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByTestId("reset-column-widths"));
     await waitFor(() => expect(gridStub.colDef("status").width).toBe(180));
     expect(stored().columnWidths).toEqual({});
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
   it("never puts a sort back on a colDef when a resize rebuilds the columns", async () => {

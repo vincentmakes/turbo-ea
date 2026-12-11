@@ -20,7 +20,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import { resetFilterKeys } from "@/lib/filterSections";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
@@ -604,29 +604,17 @@ export default function UsersFilterSidebar({
                 })}
               </List>
               {((onResetColumns && columnsChanged) || showResetWidths) && (
-                // Reset widths (an icon button that never shrinks) sits
-                // before Reset, which keeps the rest of the row.
-                <Box
-                  data-testid="users-columns-reset-row"
-                  sx={{ mt: 2, px: 0.5, display: "flex", alignItems: "center", gap: 0.5 }}
-                >
-                  {onResetColumnWidths && (
-                    <ResetWidthsButton
-                      show={!!hasCustomColumnWidths}
-                      onReset={onResetColumnWidths}
-                    />
-                  )}
-                  {onResetColumns && columnsChanged && (
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={onResetColumns}
-                      startIcon={<MaterialSymbol icon="restart_alt" size={16} />}
-                      sx={{ flex: 1, minWidth: 0 }}
-                    >
-                      {t("users.columns.reset")}
-                    </Button>
-                  )}
+                <Box sx={{ mt: 2, px: 0.5 }}>
+                  <ColumnsResetMenu
+                    label={t("common:actions.reset")}
+                    canResetColumns={columnsChanged}
+                    onResetColumns={onResetColumns}
+                    hasCustomWidths={showResetWidths}
+                    onResetWidths={onResetColumnWidths}
+                    iconSize={16}
+                    variant="outlined"
+                    fullWidth
+                  />
                 </Box>
               )}
             </>

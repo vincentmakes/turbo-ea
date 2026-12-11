@@ -184,7 +184,7 @@ import { DateField } from "@/components/DateField";
 // MUI-only leaf modules like FilterSelect, so static imports are safe: no
 // code-split graph is dragged into the eager bundle and no cycle back here.
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
-import ResetWidthsButton from "@/components/grid/ResetWidthsButton";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import { FilterCheckboxList, FilterSectionHeader } from "@/components/FilterSidebarSection";
 // SDK 1.25 — the card-detail lifecycle line, and gantt dependency-arrow
 // routing. `LifecycleSection` is props-driven (it commits through an `onSave`
@@ -240,8 +240,8 @@ import type {
 // opened saved report without deleting the viewer's localStorage auto-save.
 // SDK 1.47 — lasting column widths and cut-off text on hover for every grid
 // (#1514): `loadAgGrid()` also resolves `useColumnWidths`, `TruncatedText` and
-// `titleWhenTruncated`, and `ResetWidthsButton` is the Columns tab's Reset
-// widths. Plain cells get their hover text from `useColumnFreeze` unchanged.
+// `titleWhenTruncated`, and `ColumnsResetMenu` is the Columns tab's Reset
+// (a menu: Reset columns / Reset widths). Plain cells get their hover text from `useColumnFreeze` unchanged.
 export const UI_SDK_VERSION = "1.47";
 
 /**
@@ -1306,8 +1306,8 @@ export function initExtensionHost(): void {
       // header filter, quick filter and sort read (#1470), so an extension
       // grid filters on the text its cells show, not on keys or ids.
       // Since SDK 1.47 it also resolves `useColumnWidths` (a width the user
-      // sets survives every column-defs rebuild: `applyWidths` between
-      // `displayColumns` and `applyFrozen`, `onColumnResized` wired) and
+      // sets survives every column-defs rebuild: `applyWidths` before
+      // `applyFrozen`, `onColumnResized` wired) and
       // `TruncatedText` / `titleWhenTruncated` for a renderer cell's full text
       // on hover; a plain cell gets it from `useColumnFreeze`'s wrapper.
       loadAgGrid: () =>
@@ -1387,9 +1387,10 @@ export function initExtensionHost(): void {
       FilterSectionHeader,
       FilterCheckboxList,
       ColumnFreezeToggle,
-      // SDK 1.47 — the Columns tab's Reset widths (`show` =
-      // `useColumnWidths().hasCustomWidths`, `onReset` = its `resetWidths`).
-      ResetWidthsButton,
+      // SDK 1.47 — the Columns tab's Reset: a menu offering Reset columns
+      // (`canResetColumns` / `onResetColumns`) and Reset widths
+      // (`useColumnWidths().hasCustomWidths` / its `resetWidths`).
+      ColumnsResetMenu,
       // `loadReportExport` resolves core's own XLSX/PPTX report exporters.
       // An extension that wants a deck must NOT bundle a presentation
       // library: the engine that renders a core report to PowerPoint is the

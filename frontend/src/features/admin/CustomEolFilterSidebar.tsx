@@ -32,7 +32,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
-import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnOrderSection, { type ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import { EOL_STATUS_COLORS, EOL_STATUS_LABEL_KEYS, EOL_STATUSES } from "@/lib/eol";
 import { STATUS_COLORS } from "@/theme/tokens";
@@ -449,20 +449,17 @@ export default function CustomEolFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("eol.custom.filters.selectedCount", { count: visibleColumns.size })}
                 </Typography>
-                <CaptionResetWidthsButton
-                  show={hasCustomColumnWidths}
-                  onReset={onResetColumnWidths}
+                <ColumnsResetMenu
+                  label={t("eol.custom.filters.reset")}
+                  canResetColumns={columnsChanged}
+                  onResetColumns={() =>
+                    onVisibleColumnsChange(new Set(DEFAULT_VISIBLE_CUSTOM_EOL_COLUMNS))
+                  }
+                  hasCustomWidths={hasCustomColumnWidths}
+                  onResetWidths={onResetColumnWidths}
+                  iconSize={14}
+                  sx={SX.resetButton}
                 />
-                {columnsChanged && (
-                  <Button
-                    size="small"
-                    onClick={() => onVisibleColumnsChange(new Set(DEFAULT_VISIBLE_CUSTOM_EOL_COLUMNS))}
-                    startIcon={<MaterialSymbol icon="restart_alt" size={14} />}
-                    sx={SX.resetButton}
-                  >
-                    {t("eol.custom.filters.reset")}
-                  </Button>
-                )}
               </Box>
               <FilterSectionHeader
                 label={t("eol.custom.filters.columnsHint")}

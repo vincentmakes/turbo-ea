@@ -50,7 +50,7 @@ A barra lateral esquerda espelha a grade do Inventário. Toda a filtragem, orden
 | **Cartões arquivados** | **Todos** (padrão), somente **Ativos** ou somente **Arquivados** |
 | **Data de adição** | Um intervalo de/até inclusivo |
 
-A aba **Colunas** da barra lateral exibe e oculta colunas da grade, e o seu botão **Repor larguras** devolve à largura predefinida todas as colunas que redimensionou. Os seus filtros, as colunas escolhidas, as larguras das colunas, a largura da barra lateral e o tamanho da página ficam memorizados no seu navegador, e uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor.
+A aba **Colunas** da barra lateral exibe e oculta colunas da grade, e o seu **Redefinir** → **Repor larguras** devolve à largura predefinida todas as colunas que redimensionou. Os seus filtros, as colunas escolhidas, as larguras das colunas, a largura da barra lateral e o tamanho da página ficam memorizados no seu navegador, e uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor.
 
 !!! tip "Cartões arquivados são incluídos por padrão"
     Arquivar um cartão não exclui os seus recursos, e os arquivos correspondentes continuam ocupando armazenamento no banco de dados. Por isso eles são listados por padrão — caso contrário, **Armazenamento usado** subestimaria o consumo real. As linhas de um cartão arquivado exibem um chip **Arquivado**.

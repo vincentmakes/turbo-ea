@@ -61,7 +61,7 @@ The **Security & admin** sub-tab lists one entry per security-relevant action, n
 | **Origin** | Where the request came from: web, API, AI tool, extension, ops or system |
 | **Impersonated role** | When an administrator was viewing the app as another role, that role. The real administrator stays the actor |
 
-Columns can be shown, hidden, reordered, frozen and resized like on every other data table; **When** and **Action** are always shown. A column keeps the width you give it, **Reset widths** in the sidebar's **Columns** tab returns every column to its default width, and a cell whose text is cut off shows all of it when you hover it.
+Columns can be shown, hidden, reordered, frozen and resized like on every other data table; **When** and **Action** are always shown. A column keeps the width you give it, **Reset** → **Reset widths** in the sidebar's **Columns** tab returns every column to its default width, and a cell whose text is cut off shows all of it when you hover it.
 
 ### Filters
 

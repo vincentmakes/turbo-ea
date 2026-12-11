@@ -616,6 +616,7 @@ describe("ComplianceGrid — sidebar", () => {
     expect(gridStub.colDef("card_name").hide).toBe(false);
 
     await user.click(button(tcards("compliance.columns.reset")));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     await waitFor(() => expect(gridStub.colDef("regulation_article").hide).toBe(false));
   });
 
@@ -976,13 +977,19 @@ describe("ComplianceGrid — column widths (#1514)", () => {
   it("offers Reset widths once a column is sized, and it puts the colDefs back", async () => {
     const { user } = renderGrid();
     await user.click(screen.getByRole("tab", { name: tcards("compliance.columns.title") }));
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
 
     resize("uiColumnResized", "status", 240);
-    await user.click(await screen.findByTestId("reset-column-widths"));
+    // Columns at their defaults: Reset is there for the width alone.
+    await user.click(await screen.findByTestId("columns-reset-menu-button"));
+    expect(await screen.findByRole("menuitem", { name: "Reset columns" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByTestId("reset-column-widths"));
     await waitFor(() => expect(gridStub.colDef("status").width).toBe(170));
     expect(stored().columnWidths).toEqual({});
-    expect(screen.queryByTestId("reset-column-widths")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
   });
 
   it("wires the resize handler and declares no default sort on a colDef", () => {

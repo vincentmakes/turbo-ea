@@ -29,7 +29,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
-import { CaptionResetWidthsButton } from "@/components/grid/ResetWidthsButton";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -519,21 +519,14 @@ export default function AuditLogFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("auditLog.filters.columnsHint")}
                 </Typography>
-                {onResetColumnWidths && (
-                  <CaptionResetWidthsButton
-                    show={hasCustomColumnWidths}
-                    onReset={onResetColumnWidths}
-                  />
-                )}
-                {columnsChanged && onResetColumns && (
-                  <Button
-                    size="small"
-                    onClick={onResetColumns}
-                    sx={{ textTransform: "none", fontSize: 12 }}
-                  >
-                    {t("auditLog.filters.reset")}
-                  </Button>
-                )}
+                <ColumnsResetMenu
+                  label={t("auditLog.filters.reset")}
+                  canResetColumns={columnsChanged}
+                  onResetColumns={onResetColumns}
+                  hasCustomWidths={hasCustomColumnWidths}
+                  onResetWidths={onResetColumnWidths}
+                  sx={{ textTransform: "none", fontSize: 12 }}
+                />
               </Box>
               <List dense disablePadding sx={{ mb: 1 }}>
                 {AUDIT_GRID_COLUMNS.map((c) => {
