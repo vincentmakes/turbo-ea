@@ -755,6 +755,7 @@
   "grid.columnOrder.frozenGroup": "Fixadas",
   "grid.columnOrder.frozenHint": "As colunas fixadas são sempre apresentadas no início.",
   "grid.columnOrder.reset": "Repor ordem",
+  "grid.resetWidths": "Repor larguras",
   "grid.columnOrder.empty": "Nenhuma coluna visível.",
   "grid.reorderColumn": "Mover {{label}}",
   "grid.columnOrder.a11y.instructions": "Prima a barra de espaços para começar a reordenar. Utilize as setas para mover a coluna, a barra de espaços para a largar e Escape para cancelar.",

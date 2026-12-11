@@ -755,6 +755,7 @@
   "grid.columnOrder.frozenGroup": "Fixiert",
   "grid.columnOrder.frozenHint": "Fixierte Spalten werden immer am Anfang angezeigt.",
   "grid.columnOrder.reset": "Reihenfolge zurücksetzen",
+  "grid.resetWidths": "Breiten zurücksetzen",
   "grid.columnOrder.empty": "Keine sichtbaren Spalten.",
   "grid.reorderColumn": "{{label}} verschieben",
   "grid.columnOrder.a11y.instructions": "Drücken Sie die Leertaste, um mit dem Verschieben zu beginnen. Bewegen Sie die Spalte mit den Pfeiltasten, legen Sie sie mit der Leertaste ab, brechen Sie mit Escape ab.",
