@@ -1082,6 +1082,47 @@ describe("RiskRegisterPage — column widths (#1514)", () => {
     expect(stored().columnWidths).toEqual({ status: 240 });
   });
 
+  // Every column, none pinned: what the grid reports once a frozen column has
+  // been dragged wide enough for AG Grid to unpin it.
+  const unpinAll = () =>
+    gridStub.api().applyColumnState({
+      state: gridStub.colDefs().map((c) => ({ colId: c.colId ?? c.field, pinned: null })),
+    });
+  const resizeNow = (colId: string, width: number) =>
+    gridStub.fire("columnResized", {
+      source: "uiColumnResized",
+      finished: true,
+      columns: [{ getColId: () => colId, getActualWidth: () => width }],
+    });
+
+  it("keeps a width when the drag-stop's frozen sync writes in the same tick", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ frozenColumns: ["title"] }));
+    renderPage();
+    await waitForRows();
+    // No re-render between the two writes: the second used to rebuild the
+    // prefs from the render-time closure and store `columnWidths: {}`.
+    act(() => {
+      resizeNow("title", 900);
+      unpinAll();
+      gridStub.fire("dragStopped");
+    });
+    expect(stored().columnWidths).toEqual({ title: 900 });
+    expect(stored().frozenColumns).toEqual([]);
+  });
+
+  it("keeps a frozen-set change when a width write follows in the same tick", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ frozenColumns: ["title"] }));
+    renderPage();
+    await waitForRows();
+    act(() => {
+      unpinAll();
+      gridStub.fire("dragStopped");
+      resizeNow("status", 260);
+    });
+    expect(stored().frozenColumns).toEqual([]);
+    expect(stored().columnWidths).toEqual({ status: 260 });
+  });
+
   it("offers Reset widths once a column is sized, and it puts the colDefs back", async () => {
     const { user } = renderPage();
     await waitForRows();

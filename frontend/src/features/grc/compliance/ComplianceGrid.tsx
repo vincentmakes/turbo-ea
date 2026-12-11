@@ -340,19 +340,15 @@ export default function ComplianceGrid({
     // re-render the grid (we do — the parent updates findings).
   };
 
+  // The stored prefs as last written. Every write merges into it, never into
+  // render-time state: two writes in one tick (a resize that auto-unpins a
+  // column, then the drag-stop's frozen sync) would otherwise rebuild the
+  // object from the same stale closure and the second would drop the first.
+  const storedPrefsRef = useRef<CompliancePrefs>(initialPrefs);
   const persist = (next: Partial<CompliancePrefs>) => {
-    savePrefs({
-      groupMode,
-      filtersCollapsed,
-      visibleColumns: Array.from(visibleColumns),
-      frozenColumns,
-      columnOrder: columnOrderIds,
-      sortModel,
-      // Part of the base: every later write rebuilds the whole object from
-      // this closure, so a width left out here would be dropped by it.
-      columnWidths: columnWidthPrefs,
-      ...next,
-    });
+    const merged = { ...storedPrefsRef.current, ...next };
+    storedPrefsRef.current = merged;
+    savePrefs(merged);
   };
 
   // Per-column freeze toggles in the header, persisted alongside the other

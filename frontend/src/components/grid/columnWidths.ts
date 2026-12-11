@@ -51,15 +51,31 @@ export function sanitizeWidths(raw: unknown): ColumnWidths | undefined {
 }
 
 /**
- * Is `stored` just this column's own default — a non-flexing column whose
- * colDef `width` is that same number? Such an entry is not a width the user
- * chose: a layout snapshot saved before widths had their own pref lists every
- * column's width, defaults included. A flex column with a stored width is
+ * The width a non-flexing column renders at by its colDef alone: its `width`
+ * clamped to its own `minWidth` / `maxWidth`, as AG Grid clamps it. Undefined
+ * for a column with no `width` of its own.
+ */
+function renderedOwnWidth(col: ColDef): number | undefined {
+  if (col.width == null) return undefined;
+  let width = col.width;
+  if (col.maxWidth != null) width = Math.min(width, col.maxWidth);
+  if (col.minWidth != null) width = Math.max(width, col.minWidth);
+  return width;
+}
+
+/**
+ * Is `stored` just this column's own default — a non-flexing column that
+ * renders at that same number by its colDef alone (`width`, clamped to
+ * `minWidth` / `maxWidth`)? Such an entry is not a width the user chose: a
+ * layout snapshot saved before widths had their own pref lists every column's
+ * width, defaults included — and holds the clamped number where a column's
+ * `minWidth` is above its `width`. A flex column with a stored width is
  * always custom (the user stopped it flexing).
  */
 export function isOwnDefaultWidth(col: ColDef, stored: number): boolean {
   if ((col.flex ?? 0) > 0) return false;
-  return col.width === stored;
+  // The unclamped number too: stamped, it renders clamped, i.e. as the default.
+  return col.width === stored || renderedOwnWidth(col) === stored;
 }
 
 /**

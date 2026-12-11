@@ -130,6 +130,44 @@ describe("installCellHoverTitles", () => {
     expect(cell.hasAttribute("title")).toBe(false);
   });
 
+  it("removes its own stale title once a reused cell holds a renderer's output", () => {
+    const cell = grid(PLAIN).querySelector<HTMLElement>(".ag-cell")!;
+    measure(cell, 240, 120);
+    over(cell);
+    expect(cell.title).toBe("dana.longname@nexatech.example");
+    // AG Grid reuses the cell for a row whose renderer returns JSX.
+    cell.innerHTML = `<span title="Pat Other" data-testid="truncated-text">Pat Other</span>`;
+    over(cell.querySelector("span")!);
+    expect(cell.hasAttribute("title")).toBe(false);
+    expect(cell.hasAttribute(CELL_HOVER_TITLE_ATTR)).toBe(false);
+    expect(cell.querySelector("span")!.title).toBe("Pat Other");
+  });
+
+  it("removes its own stale title when the cell goes into inline editing", () => {
+    const cell = grid(PLAIN).querySelector<HTMLElement>(".ag-cell")!;
+    measure(cell, 240, 120);
+    over(cell);
+    expect(cell.title).toBe("dana.longname@nexatech.example");
+    cell.classList.add("ag-cell-inline-editing");
+    over(cell);
+    expect(cell.hasAttribute("title")).toBe(false);
+    expect(cell.hasAttribute(CELL_HOVER_TITLE_ATTR)).toBe(false);
+  });
+
+  it("never removes a foreign title on a renderer's or an edited cell", () => {
+    const rendered = grid(
+      `<div class="ag-cell ag-cell-value" title="Set by the page"><span>dana.longname@nexatech.example</span></div>`,
+    ).querySelector<HTMLElement>(".ag-cell")!;
+    over(rendered.querySelector("span")!);
+    expect(rendered.title).toBe("Set by the page");
+
+    const edited = grid(
+      `<div class="ag-cell ag-cell-value ag-cell-inline-editing" title="Set by the page">dana.longname@nexatech.example</div>`,
+    ).querySelector<HTMLElement>(".ag-cell")!;
+    over(edited);
+    expect(edited.title).toBe("Set by the page");
+  });
+
   it("gives an empty cell no title, and ignores hovers outside any cell", () => {
     const wrapper = grid(`<div class="ag-cell ag-cell-value"></div>`);
     const cell = wrapper.querySelector<HTMLElement>(".ag-cell")!;

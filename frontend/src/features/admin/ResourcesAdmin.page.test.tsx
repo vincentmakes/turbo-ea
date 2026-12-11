@@ -999,6 +999,28 @@ describe("ResourcesAdmin — column widths (#1514)", () => {
     expect(lastQuery("/resources?").get("sort_dir")).toBe("asc");
   });
 
+  it("a cleared sort shows the newest-first arrow again, with one request for it", async () => {
+    await renderPage();
+    userSorts("name", "asc");
+    await waitFor(() => expect(lastQuery("/resources?").get("sort_by")).toBe("name"));
+    await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-loading", "false"));
+    const calls = listCalls();
+
+    // The third header click: no column sorted any more.
+    userSorts("name", null as unknown as "asc");
+    expect(gridStub.api().getColumnState()).toEqual([{ colId: "created_at", sort: "desc" }]);
+    // AG Grid fires sortChanged again for that api change; it finds the default.
+    act(() => {
+      gridStub.fire("sortChanged");
+    });
+    await waitFor(() => expect(lastQuery("/resources?").get("sort_by")).toBe("created_at"));
+    expect(lastQuery("/resources?").get("sort_dir")).toBe("desc");
+    await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-loading", "false"));
+    expect(listCalls()).toBe(calls + 1);
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+    expect(colDef("created_at").sortingOrder).toEqual(["desc", "asc", null]);
+  });
+
   it("Reset widths drops every stored width", async () => {
     localStorage.setItem(PREFS, JSON.stringify({ columnWidths: { card_type: 260 } }));
     const { user } = await renderPage();

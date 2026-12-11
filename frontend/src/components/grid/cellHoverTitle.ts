@@ -15,7 +15,8 @@
  * Skipped: a cell being edited inline, a value element with element children
  * (a renderer's output — `TruncatedText`, a link, a chip — owns its own
  * hover), and a cell or value element that already carries a title of its
- * own. Wrapped / auto-height text grows downwards and is never cut, so it gets
+ * own — though a title this delegate set before the cell turned into one of
+ * those (AG Grid reuses cells across rows) is removed. Wrapped / auto-height text grows downwards and is never cut, so it gets
  * nothing by the rule itself.
  *
  * `useColumnFreeze` installs it on the wrapper it owns, so every core and
@@ -35,19 +36,29 @@ export function cellValueElement(cell: HTMLElement): HTMLElement | null {
 /** Sets or clears the delegate's title on the plain cell holding `target`. */
 export function updateCellHoverTitle(target: Element): void {
   const cell = target.closest<HTMLElement>(".ag-cell");
-  if (!cell || cell.classList.contains("ag-cell-inline-editing")) return;
+  if (!cell) return;
   const value = cellValueElement(cell);
-  if (!value || value.children.length > 0) return;
+  if (!value) return;
   const ours = value.hasAttribute(CELL_HOVER_TITLE_ATTR);
+  // An edited cell, or one a renderer now draws (AG Grid reuses a cell for
+  // another row): not ours to title — but a title we set earlier is stale.
+  if (cell.classList.contains("ag-cell-inline-editing") || value.children.length > 0) {
+    if (ours) clearOwnTitle(value);
+    return;
+  }
   if (!ours && (value.hasAttribute("title") || cell.hasAttribute("title"))) return;
   const text = value.textContent ?? "";
   if (text && isCutOff(value)) {
     value.title = text;
     value.setAttribute(CELL_HOVER_TITLE_ATTR, "");
   } else if (ours) {
-    value.removeAttribute("title");
-    value.removeAttribute(CELL_HOVER_TITLE_ATTR);
+    clearOwnTitle(value);
   }
+}
+
+function clearOwnTitle(value: HTMLElement): void {
+  value.removeAttribute("title");
+  value.removeAttribute(CELL_HOVER_TITLE_ATTR);
 }
 
 /** Installs the delegate on a grid wrapper; returns the uninstaller. */

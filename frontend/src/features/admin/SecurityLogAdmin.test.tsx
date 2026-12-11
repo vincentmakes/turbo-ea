@@ -6,7 +6,7 @@
  * escape hatches so each filter can be driven the way a user would (it has its
  * own test). The entry drawer is kept real — opening it is the row click's job.
  */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -430,6 +430,30 @@ describe("SecurityLogAdmin — load", () => {
 // ---------------------------------------------------------------------------
 // Display text (#1470)
 // ---------------------------------------------------------------------------
+
+describe("SecurityLogAdmin — ip cell hover", () => {
+  function measure(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  }
+
+  it("titles the address only while it is cut, showing the same text", async () => {
+    renderPage();
+    await loaded();
+    renderCell("ip", FAILED);
+    const cell = screen.getByTestId("cell-ip");
+    expect(cell).toHaveTextContent(/^203\.0\.113\.7$/);
+    const text = within(cell).getByTestId("truncated-text");
+    expect(text.querySelector("code")).toHaveTextContent("203.0.113.7");
+
+    measure(text, 120, 120);
+    fireEvent.mouseEnter(text);
+    expect(text).not.toHaveAttribute("title");
+    measure(text, 300, 120);
+    fireEvent.mouseEnter(text);
+    expect(text).toHaveAttribute("title", "203.0.113.7");
+  });
+});
 
 describe("SecurityLogAdmin — display text", () => {
   it("filters every column on the text its cell shows", async () => {

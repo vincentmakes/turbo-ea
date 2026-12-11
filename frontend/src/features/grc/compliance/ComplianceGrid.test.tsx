@@ -928,11 +928,49 @@ describe("ComplianceGrid — column widths (#1514)", () => {
     resize("uiColumnResized", "status", 240);
     await waitFor(() => expect(stored().columnWidths).toEqual({ status: 240 }));
 
-    // `persist` rebuilds the whole object from the component's state: the
-    // width has to be part of that base, or this write would drop it.
+    // `persist` merges into the stored prefs, so a later write keeps the width.
     await user.click(screen.getByRole("button", { name: "collapse" }));
     expect(stored().filtersCollapsed).toBe(true);
     expect(stored().columnWidths).toEqual({ status: 240 });
+  });
+
+  // Every column, none pinned: what the grid reports once a frozen column has
+  // been dragged wide enough for AG Grid to unpin it.
+  const unpinAll = () =>
+    gridStub.api().applyColumnState({
+      state: gridStub.colDefs().map((c) => ({ colId: c.colId ?? c.field, pinned: null })),
+    });
+
+  it("keeps a width when the drag-stop's frozen sync writes in the same tick", () => {
+    renderGrid();
+    // No re-render between the two writes: the second used to rebuild the
+    // prefs from the render-time closure and store `columnWidths: {}`.
+    act(() => {
+      gridStub.fire("columnResized", {
+        source: "uiColumnResized",
+        finished: true,
+        columns: [{ getColId: () => "card_name", getActualWidth: () => 900 }],
+      });
+      unpinAll();
+      gridStub.fire("dragStopped");
+    });
+    expect(stored().columnWidths).toEqual({ card_name: 900 });
+    expect(stored().frozenColumns).toEqual([]);
+  });
+
+  it("keeps a frozen-set change when a width write follows in the same tick", () => {
+    renderGrid();
+    act(() => {
+      unpinAll();
+      gridStub.fire("dragStopped");
+      gridStub.fire("columnResized", {
+        source: "uiColumnResized",
+        finished: true,
+        columns: [{ getColId: () => "status", getActualWidth: () => 260 }],
+      });
+    });
+    expect(stored().frozenColumns).toEqual([]);
+    expect(stored().columnWidths).toEqual({ status: 260 });
   });
 
   it("offers Reset widths once a column is sized, and it puts the colDefs back", async () => {

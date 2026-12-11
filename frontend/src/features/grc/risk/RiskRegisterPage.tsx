@@ -270,29 +270,16 @@ export default function RiskRegisterPage() {
     initialPrefs.columnWidths,
   );
 
-  const persistRiskPrefs = useCallback(
-    (next: Partial<RiskPrefs>) => {
-      saveRiskPrefs({
-        filtersCollapsed: sidebarCollapsed,
-        visibleColumns: Array.from(visibleColumns),
-        frozenColumns,
-        columnOrder: columnOrderIds,
-        sortModel,
-        groupBy,
-        columnWidths: columnWidthPrefs,
-        ...next,
-      });
-    },
-    [
-      sidebarCollapsed,
-      visibleColumns,
-      frozenColumns,
-      columnOrderIds,
-      sortModel,
-      groupBy,
-      columnWidthPrefs,
-    ],
-  );
+  // The stored prefs as last written. Every write merges into it, never into
+  // render-time state: two writes in one tick (a resize, then a drag-stop's
+  // frozen / order sync) would otherwise rebuild the object from the same
+  // stale closure and the second would drop the first.
+  const storedPrefsRef = useRef<RiskPrefs>(initialPrefs);
+  const persistRiskPrefs = useCallback((next: Partial<RiskPrefs>) => {
+    const merged = { ...storedPrefsRef.current, ...next };
+    storedPrefsRef.current = merged;
+    saveRiskPrefs(merged);
+  }, []);
 
   const setGroupBy = useCallback(
     (next: string | null) => {

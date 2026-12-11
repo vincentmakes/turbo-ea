@@ -31,6 +31,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import TruncatedText from "@/components/grid/TruncatedText";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { useColumnWidths } from "@/components/grid/useColumnWidths";
@@ -495,7 +496,13 @@ export default function SecurityLogAdmin() {
         width: 140,
         valueFormatter: (p) => (p.value as string | null) ?? empty,
         cellRenderer: (p: ICellRendererParams<SecurityLogEntry, string | null>) =>
-          p.value ? <code style={{ fontSize: 12 }}>{p.value}</code> : empty,
+          p.value ? (
+            <TruncatedText text={p.value}>
+              <code style={{ fontSize: 12 }}>{p.value}</code>
+            </TruncatedText>
+          ) : (
+            empty
+          ),
       },
       {
         field: "origin",

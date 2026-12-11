@@ -176,8 +176,9 @@ function savePrefs(p: ResourcePrefs) {
  * back over the user's. `partialColumnState` keeps AG Grid from resetting the
  * columns the state does not mention (their frozen pin).
  */
+const RESOURCES_DEFAULT_SORT = [{ colId: "created_at", sort: "desc" as const }];
 const RESOURCES_INITIAL_STATE = {
-  sort: { sortModel: [{ colId: "created_at", sort: "desc" as const }] },
+  sort: { sortModel: RESOURCES_DEFAULT_SORT },
   partialColumnState: true,
 };
 
@@ -740,6 +741,10 @@ export default function ResourcesAdmin() {
         width: 180,
         // Newest first is the grid's `initialState`, not a colDef `sort`:
         // every column rebuild would re-apply that over the user's sort.
+        // Descending first: a cleared sort shows newest first again
+        // (`handleSortChanged`), so the stock asc → desc → none cycle could
+        // never reach ascending from there.
+        sortingOrder: ["desc", "asc", null],
         valueFormatter: (p) => (p.value ? formatDateTime(p.value as string) : ""),
       },
       {
@@ -855,6 +860,10 @@ export default function ResourcesAdmin() {
     const sorted = e.api
       .getColumnState()
       .find((c) => c.sort === "asc" || c.sort === "desc");
+    // A cleared sort: the server falls back to newest first, so the grid
+    // shows that arrow again. The sortChanged this re-fires finds the same
+    // sort, so the state below does not change twice: one request.
+    if (!sorted) e.api.applyColumnState({ state: RESOURCES_DEFAULT_SORT });
     setSortBy(sorted?.colId ?? "created_at");
     setSortDir((sorted?.sort as "asc" | "desc") ?? "desc");
   }, []);

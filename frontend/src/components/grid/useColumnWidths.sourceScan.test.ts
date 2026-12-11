@@ -19,9 +19,9 @@ import { describeSourceScan, itSourceScan } from "@/test/sourceScan";
 import { SRC, parse, rel, walkSources } from "@/test/sourceScanners";
 
 /**
- * Grids that may skip the wiring, with the reason. TEMPORARY: the nine below
- * are wired in this same PR (#1516); each phase-2 change deletes its own
- * entry, and the stale-entry test forces it. Must be empty before the push.
+ * Grids that may skip the wiring: each entry needs a one-line reason, and the
+ * stale-entry test fails an entry whose file no longer renders a grid or is
+ * wired after all. No grid has such a reason today.
  */
 const NO_WIDTHS_OK: Record<string, string> = {
 };

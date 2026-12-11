@@ -77,6 +77,27 @@ describe("isOwnDefaultWidth", () => {
 
   it("is false for a column with no width of its own", () => {
     expect(isOwnDefaultWidth({ colId: "a" }, 200)).toBe(false);
+    expect(isOwnDefaultWidth({ colId: "a", minWidth: 200 }, 200)).toBe(false);
+  });
+
+  it("compares with the width the grid renders: the colDef width clamped to min / max", () => {
+    // A legacy snapshot holds the clamped number AG Grid rendered.
+    expect(isOwnDefaultWidth({ colId: "a", width: 100, minWidth: 140 }, 140)).toBe(true);
+    expect(isOwnDefaultWidth({ colId: "a", width: 300, maxWidth: 240 }, 240)).toBe(true);
+    // The unclamped number renders clamped too, so it is the default as well.
+    expect(isOwnDefaultWidth({ colId: "a", width: 100, minWidth: 140 }, 100)).toBe(true);
+    // Inside the bounds nothing is clamped; any other number is custom.
+    expect(isOwnDefaultWidth({ colId: "a", width: 160, minWidth: 140, maxWidth: 240 }, 140)).toBe(false);
+    expect(isOwnDefaultWidth({ colId: "a", width: 160, minWidth: 140, maxWidth: 240 }, 240)).toBe(false);
+    expect(isOwnDefaultWidth({ colId: "a", width: 100, minWidth: 140 }, 141)).toBe(false);
+    expect(isOwnDefaultWidth({ colId: "a", width: 300, maxWidth: 240 }, 239)).toBe(false);
+  });
+
+  it("prunes a clamped legacy width and leaves ids the grid does not know in the map", () => {
+    const cols = [{ colId: "a", width: 100, minWidth: 140 }, { colId: "b", width: 120 }];
+    const widths = { a: 140, b: 180, "ext.gone": 220 };
+    expect(defaultWidthIds(cols, widths)).toEqual(["a"]);
+    expect(applyWidths(cols, widths)[0]).toBe(cols[0]);
   });
 
   it("is false for a flex column, whatever its width", () => {
