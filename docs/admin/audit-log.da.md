@@ -61,7 +61,7 @@ Underfanen **Sikkerhed og administration** viser én post pr. sikkerhedsrelevant
 | **Oprindelse** | Hvor anmodningen kom fra: web, API, AI-værktøj, udvidelse, ops eller system |
 | **Overtaget rolle** | Når en administrator så appen som en anden rolle, den rolle. Aktøren er stadig den egentlige administrator |
 
-Kolonner kan vises, skjules, omarrangeres og fastfryses som i enhver anden datatabel; **Hvornår** og **Handling** vises altid.
+Kolonner kan vises, skjules, omarrangeres, fastfryses og ændres i bredden som i enhver anden datatabel; **Hvornår** og **Handling** vises altid. En kolonne bevarer den bredde, du giver den, **Nulstil bredder** under fanen **Kolonner** i sidepanelet sætter alle kolonner tilbage til standardbredden, og en celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den.
 
 ### Filtre
 

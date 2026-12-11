@@ -173,6 +173,7 @@ Risiciene vises i et gitter, der er bygget som [Inventory](inventory.md) og [Ris
 - **Filtrér en kolonne** — brug overskriftsfiltrene som i de andre gitre.
 - **Frys en kolonne** — klik på nålen i dens overskrift for at holde den ved venstre kant, mens du ruller til siden; klik igen for at frigive den.
 - **Omarrangér kolonner** — træk en kolonneoverskrift.
+- **Tilpas en kolonnes bredde** — træk i højre kant af en overskrift, eller dobbeltklik på den for at tilpasse indholdet; **Nulstil bredder** under fanen **Kolonner** sætter alle kolonner tilbage til standardbredden. En celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den; kolonnerne **Risiko**, **Ejer** og **Afbødning** ombryder i stedet teksten.
 - **Cellemenu** — højreklik på en celle (langt tryk på en berøringsenhed) for den samme cellemenu som i de andre gitre.
 
 #### Filterpanel
@@ -198,7 +199,7 @@ Værktøjslinjen viser, hvor mange risici der er på listen, og tilbyder:
 - **Importér** — indlæs risici fra en `.xlsx` (se nedenfor).
 - **Tilføj risiko** — åbn dialogen for at registrere en ny risiko.
 
-Sortering, frosne kolonner, kolonnerækkefølge, synlige kolonner, panelbredde og gruppering huskes i din browser.
+Sortering, frosne kolonner, kolonnerækkefølge, kolonnebredder, synlige kolonner, panelbredde og gruppering huskes i din browser.
 
 #### Eksport af risici til Excel
 

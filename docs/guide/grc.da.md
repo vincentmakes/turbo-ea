@@ -85,7 +85,7 @@ ADR-gitteret afspejler Inventar-gitter-layoutet:
 | **Truffet den** / **Gældende fra** / **Gyldig indtil** | Beslutningens [datoer](#decision-dates) |
 | **Beslutningstagere** | De personer, der traf beslutningen |
 
-Hver kolonne har et **kolonnefilter** — tekstfiltre på tekstkolonner, datofiltre på datokolonnerne — hver med sin egen **Reset**-knap. Så snart et kolonnefilter er aktivt, vises knappen **Ryd kolonnefiltre** i gitterets værktøjslinje, som rydder dem alle på én gang. Kolonnebredder, rækkefølge, sortering og aktive filtre huskes pr. browser.
+Hver kolonne har et **kolonnefilter** — tekstfiltre på tekstkolonner, datofiltre på datokolonnerne — hver med sin egen **Reset**-knap. Så snart et kolonnefilter er aktivt, vises knappen **Ryd kolonnefiltre** i gitterets værktøjslinje, som rydder dem alle på én gang. Kolonnebredder, rækkefølge, sortering og aktive filtre huskes pr. browser. En kolonne bevarer den bredde, du giver den (træk i højre kant af en overskrift, eller dobbeltklik på den for at tilpasse indholdet), når du sorterer, filtrerer eller skifter kolonner, **Nulstil bredder** under fanen **Kolonner** i sidepanelet sætter alle kolonner tilbage til standardbredden, og en celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den.
 
 #### Filtersidepanel
 

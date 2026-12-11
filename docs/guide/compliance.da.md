@@ -93,7 +93,7 @@ Når den linkede risiko senere når `mitigated`, `monitoring`, `closed` eller `a
 
 ## Gitter, filtrering og masse­handlinger
 
-Compliance-gitteret afspejler [Inventar](inventory.md)-gitteret: filtersidepanel med kolonnesynligheds-til/fra, vedvarende sortering, fuldtekstsøgning og en detaljeskuffe pr. fund.
+Compliance-gitteret afspejler [Inventar](inventory.md)-gitteret: filtersidepanel med kolonnesynligheds-til/fra, vedvarende sortering, fuldtekstsøgning og en detaljeskuffe pr. fund. Kolonnebredder huskes pr. kolonne, **Nulstil bredder** under fanen **Kolonner** i sidepanelet sætter dem tilbage til standardværdierne, og en celle, hvis tekst er afskåret, viser hele teksten, når du holder musen over den.
 
 Når `compliance.manage` er givet, eksponerer gitteret filter-bevidst multi-valg. Marker afkrydsningsfeltet i sidehovedet for at vælge hver række, der matcher de aktive filtre, og brug derefter den fastgjorte værktøjslinje:
 

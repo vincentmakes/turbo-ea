@@ -29,7 +29,7 @@ Una barra lateral de dos pestañas (**Filtros** y **Columnas**) se sitúa a la i
 - **Solo configuración de contraseña pendiente** — interruptor rápido para encontrar usuarios invitados que aún no han completado el onboarding.
 - Pestaña **Columnas** — mostrar/ocultar columnas individuales.
 
-El estado del filtro, las columnas visibles, el ancho de la barra lateral y su estado plegado se persisten **por usuario** en `localStorage` bajo la clave `turboea_usersAdmin` — sobreviven a cierres de sesión y recargas de página.
+El estado del filtro, las columnas visibles, el ancho de las columnas, el ancho de la barra lateral y su estado plegado se persisten **por usuario** en `localStorage` bajo la clave `turboea_usersAdmin` — sobreviven a cierres de sesión y recargas de página. **Restablecer anchos** en la pestaña **Columnas** devuelve todas las columnas a su ancho predeterminado, y una celda cuyo texto está cortado muestra todo al pasar el cursor por encima.
 
 #### Crear un Usuario
 

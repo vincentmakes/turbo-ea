@@ -61,7 +61,7 @@ La subpestaña **Seguridad y administración** muestra una entrada por cada acci
 | **Origen** | De dónde vino la solicitud: web, API, herramienta de IA, extensión, ops o sistema |
 | **Rol suplantado** | Cuando un administrador estaba viendo la aplicación como otro rol, ese rol. El actor sigue siendo el administrador real |
 
-Las columnas se pueden mostrar, ocultar, reordenar y fijar como en cualquier otra tabla de datos; **Cuándo** y **Acción** se muestran siempre.
+Las columnas se pueden mostrar, ocultar, reordenar, fijar y redimensionar como en cualquier otra tabla de datos; **Cuándo** y **Acción** se muestran siempre. Una columna conserva el ancho que le da, **Restablecer anchos** en la pestaña **Columnas** de la barra lateral devuelve todas las columnas a su ancho predeterminado, y una celda cuyo texto está cortado muestra todo al pasar el cursor por encima.
 
 ### Filtros
 

@@ -29,7 +29,7 @@ Uma barra lateral de duas abas (**Filtros** e **Colunas**) fica à esquerda da g
 - **Apenas configuração de senha pendente** — interruptor rápido para encontrar usuários convidados que ainda não concluíram o onboarding.
 - Aba **Colunas** — mostrar/ocultar colunas individuais.
 
-O estado do filtro, colunas visíveis, largura da barra lateral e seu estado recolhido são persistidos **por usuário** em `localStorage` sob a chave `turboea_usersAdmin` — sobrevivem a logouts e recargas de página.
+O estado do filtro, colunas visíveis, largura das colunas, largura da barra lateral e seu estado recolhido são persistidos **por usuário** em `localStorage` sob a chave `turboea_usersAdmin` — sobrevivem a logouts e recargas de página. **Repor larguras** na aba **Colunas** devolve todas as colunas à largura predefinida, e uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor.
 
 #### Criando um Usuário
 

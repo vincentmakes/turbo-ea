@@ -173,6 +173,7 @@ Os riscos são listados numa grelha construída como o [Inventário](inventory.m
 - **Filtrar uma coluna** — use os filtros dos cabeçalhos, como nas outras grelhas.
 - **Fixar uma coluna** — clique no pino do respetivo cabeçalho para a manter na margem esquerda enquanto desloca a tabela lateralmente; clique novamente para a libertar.
 - **Reordenar colunas** — arraste o cabeçalho de uma coluna.
+- **Redimensionar uma coluna** — arraste o limite direito de um cabeçalho ou faça duplo clique nele para ajustar ao conteúdo; **Repor larguras** no separador **Colunas** devolve todas as colunas à largura predefinida. Uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor; as colunas **Risco**, **Responsável** e **Mitigação** quebram o texto em várias linhas.
 - **Menu da célula** — clique com o botão direito numa célula (toque prolongado num dispositivo tátil) para o mesmo menu de célula das outras grelhas.
 
 #### Painel de filtros
@@ -198,7 +199,7 @@ A barra de ferramentas mostra quantos riscos estão listados e oferece:
 - **Importar** — carrega riscos a partir de um `.xlsx` (ver abaixo).
 - **Adicionar risco** — abre a caixa de diálogo para registar um novo risco.
 
-A ordenação, as colunas fixadas, a ordem das colunas, as colunas visíveis, a largura do painel e o agrupamento são memorizados no seu navegador.
+A ordenação, as colunas fixadas, a ordem das colunas, a largura das colunas, as colunas visíveis, a largura do painel e o agrupamento são memorizados no seu navegador.
 
 #### Exportar riscos para Excel
 

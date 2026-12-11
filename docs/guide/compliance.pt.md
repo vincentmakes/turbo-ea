@@ -94,7 +94,7 @@ Quando o Risco vinculado depois alcança `mitigated`, `monitoring`, `closed` ou 
 
 ## Grade, filtragem e ações em lote
 
-A grade Conformidade espelha a do [Inventário](inventory.md): barra lateral de filtros com chaves de visibilidade de colunas, ordenação persistida, busca de texto completo e um painel de detalhe por descoberta.
+A grade Conformidade espelha a do [Inventário](inventory.md): barra lateral de filtros com chaves de visibilidade de colunas, ordenação persistida, busca de texto completo e um painel de detalhe por descoberta. As larguras das colunas são memorizadas por coluna, **Repor larguras** no separador **Colunas** da barra lateral repõe-nas nos valores predefinidos, e uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor.
 
 Quando `compliance.manage` é concedido, a grade expõe seleção múltipla consciente de filtros. Marque a caixa do cabeçalho para selecionar todas as linhas que correspondem aos filtros ativos e então use a barra de ferramentas fixa:
 
