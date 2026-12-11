@@ -1479,7 +1479,11 @@ describe("UsersAdmin — column widths", () => {
       });
     });
     await waitFor(() => expect(storedPrefs().columnWidths).toEqual({ role: 220 }));
-    expect(gridStub.colDef("email").flex).toBe(1.2);
+    // Read the neighbour from the rebuild that stamped `role`, not the colDefs before it.
+    await waitFor(() => {
+      expect(gridStub.colDef("role").width).toBe(220);
+      expect(gridStub.colDef("email").flex).toBe(1.2);
+    });
   });
 
   it("applies a stored width on mount, keeps it across a remount, and leaves every other pref as stored", async () => {

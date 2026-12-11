@@ -131,21 +131,32 @@ describe("PpmRiskGrid on the real AG Grid", () => {
     // The same call, source and `finished` flag a header-edge drag ends with.
     act(() => api.setColumnWidths([{ key: "status", newWidth: 222 }], true, "uiColumnResized"));
     await waitFor(() => expect(stored().columnWidths).toEqual({ status: 222 }));
-    expect(api.getColumn("status")!.getActualWidth()).toBe(222);
+    // The stored width is written before React re-renders: wait for the colDef
+    // AG Grid holds, which only that commit changes, before reading the grid.
+    await waitFor(() => {
+      expect(api.getColumn("status")!.getColDef()).toMatchObject({ width: 222, flex: null });
+      expect(api.getColumn("status")!.getActualWidth()).toBe(222);
+    });
     // A flexing column sized by the user stops flexing.
     act(() => api.setColumnWidths([{ key: "risk", newWidth: 410 }], true, "uiColumnResized"));
     await waitFor(() => expect(stored().columnWidths).toEqual({ status: 222, risk: 410 }));
-    expect(api.getColumn("risk")!.getFlex()).toBeNull();
-    // That second write rebuilt the colDefs; the first width held.
-    expect(api.getColumn("status")!.getActualWidth()).toBe(222);
+    await waitFor(() => {
+      expect(api.getColumn("risk")!.getColDef()).toMatchObject({ width: 410, flex: null });
+      expect(api.getColumn("risk")!.getFlex()).toBeNull();
+      expect(api.getColumn("risk")!.getActualWidth()).toBe(410);
+      // That second write rebuilt the colDefs; the first width held.
+      expect(api.getColumn("status")!.getActualWidth()).toBe(222);
+    });
     first.unmount();
 
     const second = mount();
     await header(second.container, "status");
     const again = await apiOf(second.container);
-    await waitFor(() => expect(again.getColumn("status")!.getActualWidth()).toBe(222));
-    expect(again.getColumn("risk")!.getActualWidth()).toBe(410);
-    expect(again.getColumn("risk")!.getFlex()).toBeNull();
+    await waitFor(() => {
+      expect(again.getColumn("status")!.getActualWidth()).toBe(222);
+      expect(again.getColumn("risk")!.getActualWidth()).toBe(410);
+      expect(again.getColumn("risk")!.getFlex()).toBeNull();
+    });
     // The default sort is still applied beside the restored widths.
     expect((await header(second.container, "risk_score")).getAttribute("aria-sort")).toBe("descending");
   });
