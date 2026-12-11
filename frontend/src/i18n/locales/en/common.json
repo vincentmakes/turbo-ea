@@ -753,6 +753,7 @@
   "grid.columnOrder.frozenGroup": "Frozen",
   "grid.columnOrder.frozenHint": "Frozen columns always render at the leading edge.",
   "grid.columnOrder.reset": "Reset order",
+  "grid.resetWidths": "Reset widths",
   "grid.columnOrder.empty": "No visible columns.",
   "grid.reorderColumn": "Reorder {{label}}",
   "grid.columnOrder.a11y.instructions": "Press space bar to start reordering. Use the arrow keys to move the column, space bar to drop it, escape to cancel.",

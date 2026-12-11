@@ -35,7 +35,6 @@
   "columns.stakeholderRole": "干系人：{{role}}",
   "columns.stakeholderRoleTypes": "具有此角色的卡片类型：{{types}}",
   "columns.reset": "重置",
-  "columns.resetWidths": "重置列宽",
   "columns.alwaysVisible": "始终显示",
   "columns.parent": "父级",
   "columns.parentLabel": "关联类型",

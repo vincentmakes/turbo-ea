@@ -35,7 +35,6 @@
   "columns.stakeholderRole": "Interessenter: {{role}}",
   "columns.stakeholderRoleTypes": "Korttyper med denne rolle: {{types}}",
   "columns.reset": "Nulstil",
-  "columns.resetWidths": "Nulstil bredder",
   "columns.alwaysVisible": "Altid synlig",
   "columns.parent": "Overordnet",
   "columns.parentLabel": "Forbindelsestype",

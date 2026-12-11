@@ -1416,9 +1416,8 @@ describe("InventoryFilterSidebar — Columns tab", () => {
 
   it("offers Reset widths only while a column has a custom width", async () => {
     const onResetColumnWidths = vi.fn();
-    // MaterialSymbol renders its icon name as ligature text, so it is part of
-    // the button's accessible name.
-    const RESET_WIDTHS = { name: "fit_width Reset widths" };
+    // An icon button: its accessible name is its aria-label.
+    const RESET_WIDTHS = { name: "Reset widths" };
     const none = await renderSidebar({ hasCustomColumnWidths: false, onResetColumnWidths });
     openTab("Columns");
     expect(screen.queryByRole("button", RESET_WIDTHS)).not.toBeInTheDocument();
@@ -1444,7 +1443,22 @@ describe("InventoryFilterSidebar — Columns tab", () => {
     });
     openTab("Columns");
     expect(screen.getByText("0 columns shown")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "fit_width Reset widths" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset widths" })).toBeInTheDocument();
+  });
+
+  it("puts the Reset widths icon before Reset in the caption row", async () => {
+    await renderSidebar({
+      selectedColumns: new Set(["core_type", "core_name", "core_reference"]),
+      defaultColumns: new Set(["core_type", "core_name"]),
+      onResetColumns: () => {},
+      hasCustomColumnWidths: true,
+      onResetColumnWidths: () => {},
+    });
+    openTab("Columns");
+    const resetWidths = screen.getByRole("button", { name: "Reset widths" });
+    const reset = screen.getByRole("button", { name: "restart_alt Reset" });
+    expect(resetWidths.parentElement).toBe(reset.parentElement);
+    expect(resetWidths.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("hides the caption row when nothing is selected, changed or sized", async () => {
@@ -1456,17 +1470,6 @@ describe("InventoryFilterSidebar — Columns tab", () => {
     openTab("Columns");
     expect(screen.queryByText("0 columns shown")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument();
-  });
-
-  it("styles Reset widths like the caption row's other buttons", async () => {
-    await renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths: () => {} });
-    openTab("Columns");
-    const resetWidths = screen.getByRole("button", { name: "fit_width Reset widths" });
-    const clearAll = screen.getByRole("button", { name: "Clear all" });
-    // Sentence case at the caption's size, not MUI's default upper case.
-    expect(getComputedStyle(resetWidths).textTransform).toBe("none");
-    expect(getComputedStyle(resetWidths).fontSize).toBe(getComputedStyle(clearAll).fontSize);
-    expect(getComputedStyle(resetWidths).fontSize).toBe("12px");
   });
 
   it("offers Reset only when the columns differ from the defaults", async () => {

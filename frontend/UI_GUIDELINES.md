@@ -368,9 +368,17 @@ only explicit widths (`layoutWithExplicitWidths`); applied, its widths are
 handed to the hook as `offers` (`widthsFromLayout`), and `applyWidths` adopts
 an offer only where it differs from the column's own default, deciding once
 the column is on screen — a view saved with an earlier version lists
-every width, defaults included, and must not undo the user's. Text a narrow column
-cuts short shows in full on hover through `TruncatedText` (a native `title`,
-set only when the content is actually cut).
+every width, defaults included, and must not undo the user's.
+
+**Text a narrow column cuts short shows in full on hover, on every grid.** A
+cell a renderer draws wraps its text in `TruncatedText` (or, for an element
+that draws its own ellipsis such as a link, `titleWhenTruncated`). A plain cell
+needs nothing: the wrapper delegate `installCellHoverTitles`
+(`src/components/grid/cellHoverTitle.ts`), installed by `useColumnFreeze`, sets
+a native `title` on its value element. Both set the title only while the text
+is actually cut (`isCutOff`), so wrapped text never gets one. Never add an
+always-on `title`, a `tooltipValueGetter` or a `tooltipField` for text the cell
+already shows.
 
 **Every AG Grid filters and sorts on the text its cells show.** Typing what a
 cell displays into its header filter must find the row, and sorting a column
@@ -727,6 +735,7 @@ Take colours from `theme/tokens.ts` (`STATUS_COLORS`, `SEVERITY_COLORS`, `LAYER_
 - One `<MaterialSymbol>` per column in a second `<ListItemIcon>` (`minWidth: 24`) — the column picker is a list of glyph + label, not bare text.
 - An italic **Select all** row with an `indeterminate` checkbox.
 - A selected-count caption and a **Reset** button with a `restart_alt` icon.
+- **Reset widths** — `<ResetWidthsButton show onReset/>` (`src/components/grid/ResetWidthsButton.tsx`), an icon button (`fit_width`) with a tooltip, placed before Reset and shown while a width is customised (`useColumnWidths().hasCustomWidths`, `onReset` = its `resetWidths`).
 - Locked columns render checked + `disabled`, wrapped in a `<Tooltip placement="right">` explaining why, with `"&.Mui-disabled": { opacity: 0.7 }` so they stay readable.
 - **A freeze pin on every row** — `<ColumnFreezeToggle frozen onToggle/>` (`src/components/grid/ColumnFreezeToggle.tsx`), fed by the page's `columnFreeze.frozenColumns` / `toggleFrozen` (§3.6). It is the discoverable twin of the pin on the column header, and it must be a **sibling** of the `ListItemButton` inside a `Box sx={{ display: "flex" }}` — never a child, because a locked row disables its button and would swallow the pin's click, and a locked column is exactly the one worth freezing. Rows built with the shared `FilterCheckboxList` get it by passing `frozen` / `onToggleFrozen` on the item.
 

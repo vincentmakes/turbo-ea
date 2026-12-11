@@ -39,7 +39,6 @@
   "columns.stakeholderRole": "Заинтересованные стороны: {{role}}",
   "columns.stakeholderRoleTypes": "Типы карточек с этой ролью: {{types}}",
   "columns.reset": "Сбросить",
-  "columns.resetWidths": "Сбросить ширину",
   "columns.alwaysVisible": "Всегда видно",
   "columns.parent": "Родитель",
   "columns.parentLabel": "Тип связи",

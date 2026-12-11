@@ -35,7 +35,6 @@
   "columns.stakeholderRole": "Parties prenantes : {{role}}",
   "columns.stakeholderRoleTypes": "Types de fiche ayant ce rôle : {{types}}",
   "columns.reset": "Réinitialiser",
-  "columns.resetWidths": "Réinitialiser les largeurs",
   "columns.alwaysVisible": "Toujours visible",
   "columns.parent": "Parent",
   "columns.parentLabel": "Type de lien",

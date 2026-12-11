@@ -9,6 +9,8 @@ import { render, waitFor } from "@testing-library/react";
 import { useRef } from "react";
 import { AgGridReact } from "ag-grid-react";
 import { buildFreezeHeaderTemplate, useColumnFreeze } from "./useColumnFreeze";
+import TruncatedText from "./TruncatedText";
+import { cellValueElement } from "./cellHoverTitle";
 
 interface Row {
   name: string;
@@ -179,5 +181,73 @@ describe("freeze header template + AG Grid", () => {
     await waitFor(() => expect(pinnedIds()).toHaveLength(2));
     expect(pinnedIds()[0]).toContain("ag-Grid-SelectionColumn");
     expect(pinnedIds()[1]).toBe("name");
+  });
+});
+
+interface HoverRow {
+  name: string;
+  owner: string;
+}
+
+/** One plain column and one drawn by a renderer, wired through `useColumnFreeze`. */
+function HoverGrid() {
+  const gridRef = useRef<AgGridReact<HoverRow>>(null);
+  const freeze = useColumnFreeze<HoverRow>(gridRef);
+  return (
+    <div ref={freeze.containerRef} className="ag-theme-quartz" style={{ height: 400, width: 600 }}>
+      <AgGridReact<HoverRow>
+        ref={gridRef}
+        rowData={[{ name: "NexaCore Enterprise Resource Planning", owner: "Dana Longname" }]}
+        columnDefs={[
+          { field: "name", headerName: "Name" },
+          {
+            field: "owner",
+            headerName: "Owner",
+            cellRenderer: (p: { value: string }) => <TruncatedText text={p.value} />,
+          },
+        ]}
+        defaultColDef={{ headerComponentParams: freeze.headerComponentParams }}
+      />
+    </div>
+  );
+}
+
+/** jsdom measures nothing: report the widths a browser would for cut text. */
+function measureCut(el: HTMLElement) {
+  Object.defineProperty(el, "scrollWidth", { configurable: true, value: 400 });
+  Object.defineProperty(el, "clientWidth", { configurable: true, value: 100 });
+}
+
+describe("plain-cell hover titles + AG Grid", () => {
+  it("finds a real plain cell's value element, and leaves a renderer cell alone", async () => {
+    const { container } = render(<HoverGrid />);
+    const cellOf = (colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-row .ag-cell[col-id="${colId}"]`);
+    const name = await waitFor(() => {
+      const el = cellOf("name");
+      expect(el?.textContent).toBe("NexaCore Enterprise Resource Planning");
+      return el as HTMLElement;
+    });
+    await waitFor(() => expect(cellOf("owner")?.textContent).toBe("Dana Longname"));
+
+    // AG Grid's own value element for a plain cell: text only.
+    const value = cellValueElement(name)!;
+    expect(value).not.toBeNull();
+    expect(value.children).toHaveLength(0);
+    expect(value.textContent).toBe("NexaCore Enterprise Resource Planning");
+    measureCut(value);
+    name.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(value.title).toBe("NexaCore Enterprise Resource Planning");
+
+    // The renderer's cell: its value element holds the TruncatedText span.
+    const owner = cellOf("owner")!;
+    const ownerValue = cellValueElement(owner)!;
+    expect(ownerValue.children.length).toBeGreaterThan(0);
+    measureCut(ownerValue);
+    owner.querySelector("[data-testid='truncated-text']")!.dispatchEvent(
+      new MouseEvent("mouseover", { bubbles: true }),
+    );
+    expect(ownerValue.hasAttribute("title")).toBe(false);
+    expect(owner.hasAttribute("title")).toBe(false);
   });
 });
