@@ -66,6 +66,8 @@ De sidste to kom i version 2.232.0. En eksisterende installation beholder den ov
 
 **Seneste aktivitet** viser også, hvad der sker med beslutninger og Statements of Architecture Work — en beslutning oprettet eller tilknyttet et kort, underskrifter anmodet, underskrevet, tilbagekaldt eller afvist, en kommentar sendt — for læsere, der må åbne dem: beslutningshændelser kræver `adr.view` og SoAW-hændelser `soaw.view`. Gennemgangshændelser gemmes fra version 2.200.0; tidligere blev de aldrig gemt.
 
+Ændringer af frit tegnede [diagrammer](diagrams.md) — oprettet, opdateret eller slettet — vises også, og et klik åbner diagrammet (et slettet diagram nævnes ved navn uden link). De vises kun for læsere, der må se diagrammer (`diagrams.view`).
+
 Et klik på en søjle eller et udsnit i et diagram åbner det, der ligger bag: [Inventar](inventory.md) filtreret til de kort for en korttype eller en godkendelsesstatus, livscyklusrapporten for en livscyklusfase og datakvalitetsrapporten for et fuldstændighedsinterval.
 
 ### Rangliste over datakvalitet

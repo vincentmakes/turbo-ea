@@ -7,8 +7,12 @@ the admin summary, My Workspace (``/events/my-cards``) and a card's History
 (``adr.linked`` / ``adr.unlinked`` carry the card). Each event names the
 document — reference, title, who signed or rejected — so ``adr.*`` needs
 ``adr.view`` and ``soaw.*`` needs ``soaw.view``. The filter reads the role
-cache the route's own permission check filled: a reader who holds both
-permissions costs no extra query.
+cache the route's own permission check filled: a reader who holds every
+permission costs no extra query.
+
+A free-draw diagram event (``diagram.*``, no card) names the diagram and the
+feed links to it, so it needs ``diagrams.view`` (#1517). A process's BPMN
+(``process_diagram.*``) is a card event and is not matched.
 """
 
 from __future__ import annotations
@@ -26,14 +30,19 @@ READERS = {
     "neither": {},
     "adr_only": {"adr.view": True},
     "soaw_only": {"soaw.view": True},
-    "both": {"adr.view": True, "soaw.view": True},
+    "diagrams_only": {"diagrams.view": True},
+    "all": {"adr.view": True, "soaw.view": True, "diagrams.view": True},
 }
+CARD_EVENTS = {"card.updated", "process_diagram.saved"}
 EXPECTED = {
-    "neither": {"card.updated"},
-    "adr_only": {"card.updated", "adr.signed", "adr.linked"},
-    "soaw_only": {"card.updated", "soaw.signed"},
-    "both": {"card.updated", "adr.signed", "adr.linked", "soaw.signed"},
+    "neither": CARD_EVENTS,
+    "adr_only": CARD_EVENTS | {"adr.signed", "adr.linked"},
+    "soaw_only": CARD_EVENTS | {"soaw.signed"},
+    "diagrams_only": CARD_EVENTS | {"diagram.updated"},
+    "all": CARD_EVENTS | {"adr.signed", "adr.linked", "soaw.signed", "diagram.updated"},
 }
+# Card-less events: never in a feed of one card's or a person's cards' events.
+CARDLESS = {"adr.signed", "soaw.signed", "diagram.updated"}
 
 
 @pytest.fixture
@@ -52,6 +61,14 @@ async def env(db):
     db.add(Event(card_id=card.id, event_type="adr.linked", data={"title": "Use Postgres"}))
     db.add(Event(card_id=None, event_type="adr.signed", data={"title": "Use Postgres"}))
     db.add(Event(card_id=None, event_type="soaw.signed", data={"name": "Cloud SoAW"}))
+    db.add(Event(card_id=card.id, event_type="process_diagram.saved", data={"name": "Billing"}))
+    db.add(
+        Event(
+            card_id=None,
+            event_type="diagram.updated",
+            data={"id": "8d1c5f3e-0000-4000-8000-000000000001", "name": "Target state"},
+        )
+    )
     await db.flush()
     return {"users": users, "card": card}
 
@@ -82,19 +99,19 @@ async def test_my_workspace_feed(client, env, reader):
     """Card-less document events never reach My Workspace; a decision linked
     to a favourite card does, for a reader who may open decisions."""
     got = await _types(client, env["users"][reader], "/api/v1/events/my-cards")
-    assert got == EXPECTED[reader] - {"adr.signed", "soaw.signed"}
+    assert got == EXPECTED[reader] - CARDLESS
 
 
 @pytest.mark.parametrize("reader", list(READERS))
 async def test_card_history(client, env, reader):
     card_id = env["card"].id
     got = await _types(client, env["users"][reader], f"/api/v1/cards/{card_id}/history")
-    assert got == EXPECTED[reader] - {"adr.signed", "soaw.signed"}
+    assert got == EXPECTED[reader] - CARDLESS
 
 
 async def test_the_wildcard_role_sees_everything(client, env):
     got = await _types(client, env["users"]["admin"], "/api/v1/reports/dashboard", "recent_events")
-    assert got == EXPECTED["both"]
+    assert got == EXPECTED["all"]
 
 
 @pytest.mark.parametrize(
@@ -106,10 +123,10 @@ async def test_the_wildcard_role_sees_everything(client, env):
         "card-history",
     ],
 )
-@pytest.mark.parametrize("reader", ["both", "admin"])
+@pytest.mark.parametrize("reader", ["all", "admin"])
 async def test_a_full_reader_pays_no_extra_query(client, db, env, monkeypatch, url, reader):
     """The filter reads the role the route already loaded: for a reader who
-    holds both permissions the feed runs exactly the queries it ran without
+    holds every permission the feed runs exactly the queries it ran without
     the filter."""
     import app.api.v1.cards as cards_api
     import app.api.v1.events as events_api

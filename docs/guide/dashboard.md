@@ -66,6 +66,8 @@ The last two arrived in version 2.232.0. An existing installation keeps the Over
 
 **Recent activity** also lists what happens to decisions and Statements of Architecture Work — a decision created or linked to a card, signatures requested, signed, recalled or rejected, a comment posted — to readers who may open them: decision events need `adr.view` and SoAW events `soaw.view`. Review events are kept from version 2.200.0 on; earlier ones were never stored.
 
+Changes to free-draw [diagrams](diagrams.md) — one created, updated or deleted — are listed too, and clicking one opens the diagram (a deleted diagram is named without a link). They are shown only to readers who may view diagrams (`diagrams.view`).
+
 Clicking a bar or a slice of a chart opens what is behind it: the [Inventory](inventory.md) filtered to those cards for a card type or an approval status, the Lifecycle report for a lifecycle phase, the Data Quality report for a completion bucket.
 
 ### Data quality leaderboard

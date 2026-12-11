@@ -66,6 +66,8 @@ Los dos últimos llegaron con la versión 2.232.0. Una instalación existente co
 
 **Actividad reciente** también muestra lo que ocurre con las decisiones y las Declaraciones de Trabajo de Arquitectura —una decisión creada o vinculada a una ficha, firmas solicitadas, firmadas, retiradas o rechazadas, un comentario publicado— a los lectores que pueden abrirlas: los eventos de decisiones requieren `adr.view` y los de SoAW, `soaw.view`. Los eventos de revisión se conservan a partir de la versión 2.200.0; los anteriores nunca se almacenaron.
 
+Los cambios en los [diagramas](diagrams.md) de dibujo libre —creados, actualizados o eliminados— también se muestran, y al hacer clic en uno se abre el diagrama (un diagrama eliminado aparece por su nombre, sin enlace). Solo se muestran a los lectores que pueden ver diagramas (`diagrams.view`).
+
 Al hacer clic en una barra o en un sector de un gráfico se abre lo que hay detrás: el [Inventario](inventory.md) filtrado por esas fichas para un tipo de ficha o un estado de aprobación, el informe de Ciclo de vida para una fase del ciclo de vida y el informe de Calidad de datos para un tramo de completitud.
 
 ### Clasificación de calidad de datos
