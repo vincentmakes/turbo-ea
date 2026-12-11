@@ -13,9 +13,9 @@
  */
 import { describe, it, expect } from "vitest";
 import { render, waitFor, act } from "@testing-library/react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AgGridReact } from "ag-grid-react";
-import type { ColDef, GridApi } from "ag-grid-community";
+import type { ColDef, ColumnResizedEvent, GridApi } from "ag-grid-community";
 import { useColumnWidths } from "./useColumnWidths";
 import type { ColumnWidths } from "./columnWidths";
 
@@ -34,6 +34,12 @@ const COLS: ColDef[] = [
   { colId: "note", field: "note" },
 ];
 
+/** What one render of the fixture handed AG Grid: a fresh object per render. */
+interface Build {
+  nonce: number;
+  widths: ColumnWidths;
+}
+
 interface Handle {
   api: GridApi<Row>;
   /** A fresh `columnDefs` array — what any page-level rebuild hands AG Grid. */
@@ -42,6 +48,12 @@ interface Handle {
   /** Hand the hook a map from outside — a saved view being applied. */
   setWidths: (widths: ColumnWidths) => void;
   reset: () => void;
+  /** The latest render's build, stamped on each of its column defs as `context`. */
+  rendered: () => Build;
+  /** Every `columnResized` event AG Grid delivered to the page, in order. */
+  resized: () => ColumnResizedEvent[];
+  /** Every map `useColumnWidths` handed to `onWidthsChange`, in order. */
+  published: () => ColumnWidths[];
 }
 
 function Grid({ withHook, onReady }: { withHook: boolean; onReady: (h: Handle) => void }) {
@@ -50,11 +62,32 @@ function Grid({ withHook, onReady }: { withHook: boolean; onReady: (h: Handle) =
   const [widths, setWidths] = useState<ColumnWidths>({});
   const widthsRef = useRef(widths);
   widthsRef.current = widths;
-  const columnWidths = useColumnWidths<Row>(gridRef, { widths, onWidthsChange: setWidths });
+  const publishedRef = useRef<ColumnWidths[]>([]);
+  const resizedRef = useRef<ColumnResizedEvent[]>([]);
+  const columnWidths = useColumnWidths<Row>(gridRef, {
+    widths,
+    onWidthsChange: (next) => {
+      publishedRef.current.push(next);
+      setWidths(next);
+    },
+  });
   const resetRef = useRef(columnWidths.resetWidths);
   resetRef.current = columnWidths.resetWidths;
+  const hookOnResized = columnWidths.onColumnResized;
+  const onColumnResized = useCallback(
+    (event: ColumnResizedEvent) => {
+      resizedRef.current.push(event);
+      hookOnResized(event);
+    },
+    [hookOnResized],
+  );
+  // AgGridReact hands new column defs to the grid in a passive effect, after
+  // the commit: `landed` waits until the grid holds this render's `build`.
+  const build: Build = { nonce, widths };
+  const renderedRef = useRef(build);
+  renderedRef.current = build;
   // `nonce` only forces a new array identity, like an unrelated dependency.
-  const cols = COLS.map((c) => ({ ...c, headerName: `${c.colId}${nonce % 1}` }));
+  const cols = COLS.map((c) => ({ ...c, headerName: `${c.colId}${nonce % 1}`, context: build }));
   return (
     <div className="ag-theme-quartz" style={{ height: 300, width: 800 }}>
       <AgGridReact<Row>
@@ -62,7 +95,7 @@ function Grid({ withHook, onReady }: { withHook: boolean; onReady: (h: Handle) =
         rowData={ROWS}
         columnDefs={withHook ? columnWidths.applyWidths(cols) : cols}
         defaultColDef={{ resizable: true }}
-        onColumnResized={columnWidths.onColumnResized}
+        onColumnResized={onColumnResized}
         onGridReady={({ api }) =>
           onReady({
             api,
@@ -70,6 +103,9 @@ function Grid({ withHook, onReady }: { withHook: boolean; onReady: (h: Handle) =
             widths: () => widthsRef.current,
             setWidths,
             reset: () => resetRef.current(),
+            rendered: () => renderedRef.current,
+            resized: () => resizedRef.current,
+            published: () => publishedRef.current,
           })
         }
         getRowId={(p) => p.data.name}
@@ -87,15 +123,46 @@ async function mount(withHook: boolean): Promise<Handle & { container: HTMLEleme
 
 const widthOf = (api: GridApi<Row>, colId: string) => api.getColumn(colId)!.getActualWidth();
 
+/**
+ * Wait until AG Grid holds the column defs of the fixture's latest render.
+ * A state change (a rebuild, a recorded width) is rendered first and reaches
+ * the grid later, in AgGridReact's passive effect: a grid read taken before
+ * that reads the previous column defs, so it proves nothing about this one.
+ */
+async function landed(h: Handle): Promise<void> {
+  await waitFor(() => {
+    for (const column of h.api.getColumns()!) {
+      expect(column.getUserProvidedColDef()?.context).toBe(h.rendered());
+    }
+  });
+}
+
+/** The header element AG Grid renders for a column, once a later commit has drawn it. */
+async function headerPart(container: HTMLElement, selector: string): Promise<HTMLElement> {
+  return waitFor(() => {
+    const el = container.querySelector<HTMLElement>(selector);
+    expect(el).not.toBeNull();
+    return el!;
+  });
+}
+
+/** Rebuild the column defs and wait until the grid holds the rebuilt ones. */
+async function rebuildAndLand(h: Handle, times = 1): Promise<void> {
+  const nonce = h.rendered().nonce;
+  for (let i = 0; i < times; i++) act(() => h.rebuild());
+  expect(h.rendered().nonce).toBe(nonce + times);
+  await landed(h);
+}
+
 describe("column widths against the real AG Grid", () => {
   it("baseline: a user's width is lost on the next columnDefs rebuild without applyWidths", async () => {
     const h = await mount(false);
     act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 333 }], true, "uiColumnResized"));
     expect(widthOf(h.api, "owner")).toBe(333);
 
-    act(() => h.rebuild());
+    await rebuildAndLand(h);
     // AG Grid re-applied the colDef's `width: 120` over the user's 333.
-    await waitFor(() => expect(widthOf(h.api, "owner")).toBe(120));
+    expect(widthOf(h.api, "owner")).toBe(120);
   });
 
   it("records the user's width and keeps it through a rebuild", async () => {
@@ -103,8 +170,7 @@ describe("column widths against the real AG Grid", () => {
     act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 333 }], true, "uiColumnResized"));
     await waitFor(() => expect(h.widths()).toEqual({ owner: 333 }));
 
-    act(() => h.rebuild());
-    act(() => h.rebuild());
+    await rebuildAndLand(h, 2);
     expect(widthOf(h.api, "owner")).toBe(333);
   });
 
@@ -112,17 +178,18 @@ describe("column widths against the real AG Grid", () => {
     // AG Grid sizes the column under `uiColumnResized` and announces the
     // finished result once, under `autosizeColumns`.
     const h = await mount(true);
-    const edge = h.container.querySelector('[col-id="owner"] .ag-header-cell-resize');
-    expect(edge).not.toBeNull();
+    // The header is drawn by a commit after the grid api exists.
+    const edge = await headerPart(h.container, '[col-id="owner"] .ag-header-cell-resize');
     act(() => {
-      edge!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      edge.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     });
     await waitFor(() => expect(Object.keys(h.widths())).toEqual(["owner"]));
+    await landed(h);
     const autoWidth = widthOf(h.api, "owner");
     expect(autoWidth).not.toBe(120);
     expect(h.widths()).toEqual({ owner: autoWidth });
 
-    act(() => h.rebuild());
+    await rebuildAndLand(h);
     expect(widthOf(h.api, "owner")).toBe(autoWidth);
   });
 
@@ -130,12 +197,14 @@ describe("column widths against the real AG Grid", () => {
     const h = await mount(true);
     act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 333 }], true, "uiColumnResized"));
     await waitFor(() => expect(h.widths()).toEqual({ owner: 333 }));
+    await landed(h);
     act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 120 }], true, "uiColumnResized"));
     // 120 is the colDef's own width: not a choice, so not stored…
     await waitFor(() => expect(h.widths()).toEqual({}));
     // …and the grid, handed the plain colDef again, keeps it.
+    await landed(h);
     expect(widthOf(h.api, "owner")).toBe(120);
-    act(() => h.rebuild());
+    await rebuildAndLand(h);
     expect(widthOf(h.api, "owner")).toBe(120);
   });
 
@@ -144,6 +213,7 @@ describe("column widths against the real AG Grid", () => {
     const h = await mount(true);
     act(() => h.setWidths({ owner: 120, note: 280 }));
     await waitFor(() => expect(h.widths()).toEqual({ note: 280 }));
+    await landed(h);
     expect(widthOf(h.api, "owner")).toBe(120);
     expect(widthOf(h.api, "note")).toBe(280);
   });
@@ -155,15 +225,16 @@ describe("column widths against the real AG Grid", () => {
     // are skipped — useColumnWidths.test.tsx); jsdom measures no viewport, so
     // no flex reflow happens here.
     const h = await mount(true);
-    const cell = h.container.querySelector<HTMLElement>('.ag-header-cell[col-id="owner"]');
-    expect(cell).not.toBeNull();
+    // The header is drawn by a commit after the grid api exists.
+    const cell = await headerPart(h.container, '.ag-header-cell[col-id="owner"]');
     act(() => {
-      cell!.focus();
-      cell!.dispatchEvent(
+      cell.focus();
+      cell.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true }),
       );
     });
     await waitFor(() => expect(Object.keys(h.widths())).toEqual(["owner"]));
+    await landed(h);
     const width = widthOf(h.api, "owner");
     expect(width).toBeGreaterThan(120);
     expect(h.widths()).toEqual({ owner: width });
@@ -174,6 +245,20 @@ describe("column widths against the real AG Grid", () => {
     const h = await mount(true);
     act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 250 }], false, "uiColumnResized"));
     act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 260 }], true, "api"));
+    // AG Grid hands `onColumnResized` its events on a later timer: wait until
+    // both reached the hook before asserting it published nothing.
+    await waitFor(() =>
+      expect(
+        h
+          .resized()
+          .filter((e) => e.source === "uiColumnResized" || e.source === "api")
+          .map((e) => [e.source, e.finished, e.column?.getColId()]),
+      ).toEqual([
+        ["uiColumnResized", false, "owner"],
+        ["api", true, "owner"],
+      ]),
+    );
+    expect(h.published()).toEqual([]);
     expect(h.widths()).toEqual({});
   });
 
@@ -184,7 +269,7 @@ describe("column widths against the real AG Grid", () => {
     act(() => h.api.setColumnWidths([{ key: "name", newWidth: 410 }], true, "uiColumnResized"));
     await waitFor(() => expect(h.widths()).toEqual({ name: 410 }));
 
-    act(() => h.rebuild());
+    await rebuildAndLand(h);
     const name = h.api.getColumn("name")!;
     // Without `flex: null` the colDef's `flex: 1` is re-applied and the
     // column snaps back to whatever the flex gives it.
@@ -201,8 +286,17 @@ describe("column widths against the real AG Grid", () => {
 
     act(() => h.setWidths({ name: 455 }));
     await waitFor(() => expect(widthOf(h.api, "name")).toBe(455));
+    await landed(h);
     expect(h.api.getColumn("name")!.getFlex()).toBeNull();
-    // An external width is the page's to persist, never echoed back as a resize.
+    // An external width is the page's to persist, never echoed back as a
+    // resize: the grid reports it on a later timer, so wait until that report
+    // reached the hook before asserting the hook published nothing.
+    await waitFor(() =>
+      expect(
+        h.resized().map((e) => [e.source, e.finished, e.columns?.map((c) => c.getColId())]),
+      ).toContainEqual(["gridOptionsChanged", true, ["name"]]),
+    );
+    expect(h.published()).toEqual([]);
     expect(h.widths()).toEqual({ name: 455 });
   });
 
@@ -210,6 +304,7 @@ describe("column widths against the real AG Grid", () => {
     const h = await mount(true);
     act(() => h.setWidths({ name: 50 }));
     await waitFor(() => expect(h.api.getColumn("name")!.getFlex()).toBeNull());
+    await landed(h);
     expect(widthOf(h.api, "name")).toBe(220);
   });
 
@@ -219,10 +314,12 @@ describe("column widths against the real AG Grid", () => {
     act(() => h.api.setColumnWidths([{ key: "name", newWidth: 410 }], true, "uiColumnResized"));
     act(() => h.api.setColumnWidths([{ key: "note", newWidth: 280 }], true, "uiColumnResized"));
     await waitFor(() => expect(h.widths()).toEqual({ owner: 333, name: 410, note: 280 }));
-    act(() => h.rebuild());
+    // The grid now holds column defs stamped with all three widths.
+    await rebuildAndLand(h);
 
     act(() => h.reset());
     await waitFor(() => expect(h.widths()).toEqual({}));
+    await landed(h);
     expect(widthOf(h.api, "owner")).toBe(120);
     // A rebuild alone would leave this one at 280: its colDef's `width` is
     // `undefined`, which AG Grid does not re-apply.

@@ -16,6 +16,20 @@ interface Row {
   name: string;
 }
 
+/**
+ * A header cell once its header component is drawn. The cell is committed
+ * first; AG Grid hands it the header component (label, sort indicator, our
+ * pins) through state set during that commit, so the template is in the DOM
+ * only from a later one: wait for the label container, not just the cell.
+ */
+async function drawnHeader(container: HTMLElement, selector: string): Promise<HTMLElement> {
+  return waitFor(() => {
+    const el = container.querySelector<HTMLElement>(selector);
+    expect(el?.querySelector(".ag-header-cell-comp-wrapper .ag-cell-label-container")).toBeTruthy();
+    return el!;
+  });
+}
+
 /** A grid wired exactly the way the pages wire it. */
 function FreezableGrid() {
   const gridRef = useRef<AgGridReact<Row>>(null);
@@ -65,11 +79,7 @@ describe("freeze header template + AG Grid", () => {
       </div>,
     );
 
-    const header = await waitFor(() => {
-      const el = container.querySelector('.ag-header-cell[col-id="name"]');
-      expect(el).not.toBeNull();
-      return el as HTMLElement;
-    });
+    const header = await drawnHeader(container, '.ag-header-cell[col-id="name"]');
 
     // The stock header still works: label text and the sort indicator.
     expect(header.querySelector(".ag-header-cell-text")?.textContent).toBe("Name");
@@ -87,36 +97,35 @@ describe("freeze header template + AG Grid", () => {
   it("leaves the auto-generated selection column alone", async () => {
     const { container } = render(<FreezableGrid />);
 
-    await waitFor(() =>
-      expect(container.querySelector('.ag-header-cell[col-id="name"]')).not.toBeNull(),
-    );
-    const selectionHeader = container.querySelector(
+    // The pins are drawn on an ordinary column…
+    const name = await drawnHeader(container, '.ag-header-cell[col-id="name"]');
+    expect(name.querySelectorAll(".tea-freeze")).toHaveLength(2);
+    // …and the selection column's header component is drawn too, without them
+    // (an absence read before that commit would prove nothing).
+    const selectionHeader = await drawnHeader(
+      container,
       '.ag-header-cell[col-id^="ag-Grid-SelectionColumn"]',
     );
-    expect(selectionHeader).not.toBeNull();
-    expect(selectionHeader!.querySelector(".tea-freeze")).toBeNull();
+    expect(selectionHeader.querySelector(".tea-freeze")).toBeNull();
   });
 
   it("clicking the pin moves the column into the pinned region without sorting it", async () => {
     const { container } = render(<FreezableGrid />);
 
-    const header = await waitFor(() => {
-      const el = container.querySelector('.ag-header-cell[col-id="name"]');
-      expect(el).not.toBeNull();
-      return el as HTMLElement;
-    });
+    const header = await drawnHeader(container, '.ag-header-cell[col-id="name"]');
 
     const pin = header.querySelector(".tea-freeze-do") as HTMLElement;
     pin.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     pin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
-    const pinnedHeader = await waitFor(() => {
-      const el = container.querySelector('.ag-pinned-left-header [col-id="name"]');
-      expect(el).not.toBeNull();
-      return el as HTMLElement;
-    });
-    // The click was swallowed before AG Grid's own header handler saw it.
+    // The pinned region gets a new header cell, whose pins a later commit draws.
+    const pinnedHeader = await drawnHeader(container, '.ag-pinned-left-header [col-id="name"]');
+    // The click was swallowed before AG Grid's own header handler saw it. The
+    // sorted class is toggled only on a later sort event, which a cell created
+    // after the click never hears; `aria-sort` is stamped when the cell is
+    // wired, from the sort the column has at that moment.
     expect(pinnedHeader.classList.contains("ag-header-cell-sorted-asc")).toBe(false);
+    expect(pinnedHeader).toHaveAttribute("aria-sort", "none");
 
     // And clicking again releases it back into the scrolling region.
     const unpin = pinnedHeader.querySelector(".tea-freeze-undo") as HTMLElement;
@@ -133,11 +142,7 @@ describe("freeze header template + AG Grid", () => {
     // `click` never fires — the delegate must act on `touchend` itself, and
     // swallow the tap before it reaches the header cell.
     const { container } = render(<FreezableGrid />);
-    const header = await waitFor(() => {
-      const el = container.querySelector('.ag-header-cell[col-id="name"]');
-      expect(el).not.toBeNull();
-      return el as HTMLElement;
-    });
+    const header = await drawnHeader(container, '.ag-header-cell[col-id="name"]');
 
     const pin = header.querySelector(".tea-freeze-do") as HTMLElement;
     const start = new Event("touchstart", { bubbles: true, cancelable: true });
@@ -153,34 +158,35 @@ describe("freeze header template + AG Grid", () => {
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });
+    // `aria-sort` is what says the tap sorted nothing (see the click test).
     expect(pinnedHeader.classList.contains("ag-header-cell-sorted-asc")).toBe(false);
+    expect(pinnedHeader).toHaveAttribute("aria-sort", "none");
   });
 
   it("keeps the row-selection checkboxes ahead of a frozen column", async () => {
     const { container } = render(<FreezableGrid />);
 
-    const header = await waitFor(() => {
-      const el = container.querySelector('.ag-header-cell[col-id="name"]');
-      expect(el).not.toBeNull();
-      return el as HTMLElement;
-    });
+    const header = await drawnHeader(container, '.ag-header-cell[col-id="name"]');
 
-    // The selection column is pinned from the start, so it is already the
-    // only thing in the pinned region.
+    // The selection column is pinned from the start, so it is the only thing
+    // in the pinned region (a header container of its own, drawn by its own
+    // commit — not necessarily the one that drew Name).
     const pinnedIds = () =>
       [...container.querySelectorAll(".ag-pinned-left-header .ag-header-cell")].map((el) =>
         el.getAttribute("col-id"),
       );
-    expect(pinnedIds()).toEqual([expect.stringContaining("ag-Grid-SelectionColumn")]);
+    await waitFor(() =>
+      expect(pinnedIds()).toEqual([expect.stringContaining("ag-Grid-SelectionColumn")]),
+    );
 
     const pin = header.querySelector(".tea-freeze-do") as HTMLElement;
     pin.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     pin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
     // Freezing a column must not push the checkboxes to its right.
-    await waitFor(() => expect(pinnedIds()).toHaveLength(2));
-    expect(pinnedIds()[0]).toContain("ag-Grid-SelectionColumn");
-    expect(pinnedIds()[1]).toBe("name");
+    await waitFor(() =>
+      expect(pinnedIds()).toEqual([expect.stringContaining("ag-Grid-SelectionColumn"), "name"]),
+    );
   });
 });
 

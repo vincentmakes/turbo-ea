@@ -60,10 +60,16 @@ const pinnedIds = (c: HTMLElement) =>
     h.getAttribute("col-id"),
   );
 
+/**
+ * A header cell once its header component (label, sort indicator, freeze
+ * pins) is drawn. The cell is committed first and AG Grid hands it that
+ * component through state set during that commit, so the pins exist only
+ * from a later commit: a read of them (or of their absence) has to wait.
+ */
 async function header(c: HTMLElement, colId: string) {
   return waitFor(() => {
     const el = c.querySelector(`.ag-header-cell[col-id="${colId}"]`);
-    expect(el).not.toBeNull();
+    expect(el?.querySelector(".ag-header-cell-comp-wrapper .ag-cell-label-container")).toBeTruthy();
     return el as HTMLElement;
   });
 }
@@ -91,10 +97,7 @@ describe("PpmRiskGrid on the real AG Grid", () => {
     expect(
       (await header(second.container, "status")).getAttribute("aria-sort"),
     ).toBe("ascending");
-    expect(second.container.querySelector('.ag-header-cell[col-id="risk_score"]')).toHaveAttribute(
-      "aria-sort",
-      "none",
-    );
+    expect(await header(second.container, "risk_score")).toHaveAttribute("aria-sort", "none");
   });
 
   it("keeps a frozen column on a first visit's default sort too", async () => {
