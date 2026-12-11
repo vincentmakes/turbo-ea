@@ -3,7 +3,7 @@ title: "An extension that looks installed but shows Install in the Store came wi
 author: Claude
 date: 2026-12-10
 branch: claude/beautiful-babbage-q28yov
-cost: { minutes: 24, tokens: 187574 }
+cost: { minutes: 25, tokens: 189623 }
 id: l-3040750d
 scope: repo
 status: active
@@ -31,6 +31,7 @@ The reporter of #1515 said the extension had been installed by uploading the bun
 - Hover text shows the full text only while the cell is cut off. Cells drawn by a renderer do it themselves; plain cells get it from one listener on the table, so a new table or an extension's table has it with no wiring.
 - Reset widths is an icon button with a tooltip, placed before the Columns tab's Reset. The owner found a text button crowded the tab.
 - A default sort belongs in the grid's initial state, not on a column definition.
+- The owner chose that the Columns tab's existing Reset opens a small menu with two named items, Reset columns and Reset widths. One shared control in every table; an item with nothing to reset is disabled. The row keeps the layout it had before any width control existed.
 
 ## Tried and ruled out
 - A display bug in the status handling: both tabs read the same rows and only the Uninstall endpoint marks one removed; startup marks a broken install failed, which is still listed.
@@ -47,6 +48,8 @@ The reporter of #1515 said the extension had been installed by uploading the bun
 - The grid's own tooltips for "only when cut off": the option is ignored with browser tooltips and for any cell that has a renderer.
 - Keeping widths in the saved layout snapshot (what the decisions table did): the snapshot is re-applied over a newer width.
 - Building the whole preferences object from render-time state on each write: two writes in one tick (a resize that makes the grid unpin a frozen column, then the freeze sync) drop the width. A ref holding the latest stored object, merged into on each write, does not.
+- A text button "Reset widths" beside Reset: the owner found it crowded the tab.
+- An icon-only button with a tooltip: the owner rejected it too. It pushed the count and Clear all onto two lines in a narrow sidebar and showed no name.
 
 ## Watch out
 - When a user says something is installed and the product says it is not, look at their earlier issues for a migration or restore before reading more code. That is what found this.
@@ -75,3 +78,7 @@ The repo clone used for the trace was shallow (history from 2026-11-26), so rele
 - jsdom measures nothing, so "cut off" is only proven by the browser spec.
 
 In the code: `useColumnWidths` + `applyWidths` in `frontend/src/components/grid/`, pipeline `applyOrder(applyFrozen(applyWidths(displayColumns(cols))))`; `cellHoverTitle.ts` installed from `useColumnFreeze`; guard `useColumnWidths.sourceScan.test.ts`; browser check `frontend/e2e/grid-hover-title.spec.ts`; `flex: null` is needed to stop a sized column flexing; probe loop `npm run test:race -- <file>`, delay via `RACE_PROBE_DELAY_MS`.
+- Do not add another control to that row; a narrow sidebar has no room for one.
+- Reset now also shows when only a width is customised, so a test that expects no Reset must have no custom width either.
+
+In the code: `ColumnsResetMenu` in `frontend/src/components/grid/ColumnsResetMenu.tsx`, used by all ten `*FilterSidebar.tsx`; labels `common:grid.resetColumns` and `common:grid.resetWidths`; exposed to extensions through `frontend/src/lib/extensionHost.tsx`.
