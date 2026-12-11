@@ -188,6 +188,16 @@ describe("ComplianceFilterSidebar Columns tab: Reset menu (#1514)", () => {
     expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
   });
 
+  it("styles Reset as the caption row's text button: unshouted, 12px", async () => {
+    const { user } = setup({}, { hasCustomColumnWidths: true, onResetColumns: vi.fn() });
+    await openColumns(user);
+    // MUI's default Button is uppercase at 13px; the sidebar's sx overrides both.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+    });
+  });
+
   it("Reset widths drops every width and leaves the columns alone", async () => {
     const onResetColumnWidths = vi.fn();
     const onResetColumns = vi.fn();

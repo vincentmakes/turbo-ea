@@ -1437,6 +1437,20 @@ describe("InventoryFilterSidebar — Columns tab", () => {
     expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
   });
 
+  it("styles Reset as the caption row's compact text button", async () => {
+    await renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+    openTab("Columns");
+    // MUI's default small Button is uppercase, 13px, 64px wide with 5px sides;
+    // the sidebar's sx makes it a compact 12px text button.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+      minWidth: "0",
+      paddingLeft: "8px",
+      paddingRight: "8px",
+    });
+  });
+
   it("shows the caption row for Reset widths even with no column selected", async () => {
     await renderSidebar({
       selectedColumns: new Set(),

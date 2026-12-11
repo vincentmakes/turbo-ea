@@ -147,6 +147,16 @@ describe("AdrFilterSidebar columns tab", () => {
     expect(onHiddenColumnsChange).not.toHaveBeenCalled();
   });
 
+  it("styles Reset as the caption row's text button: unshouted, 12px", () => {
+    renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+    openColumnsTab();
+    // MUI's default Button is uppercase at 13px; the sidebar's sx overrides both.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+    });
+  });
+
   it("shows Reset while only a width is customised, with Reset columns disabled", async () => {
     const onHiddenColumnsChange = vi.fn();
     renderSidebar({

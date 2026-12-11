@@ -323,6 +323,15 @@ describe("Reset menu: Reset widths", () => {
     expect(onResetColumns).not.toHaveBeenCalled();
   });
 
+  it("styles Reset as the caption row's text button: unshouted, 12px", async () => {
+    await openColumns({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+    // MUI's default Button is uppercase at 13px; the sidebar's sx overrides both.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+    });
+  });
+
   it("Reset widths calls the width reset alone, from the caption row's one Reset", async () => {
     const onResetColumnWidths = vi.fn();
     const { user, onResetColumns } = await openColumns({

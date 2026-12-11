@@ -716,6 +716,19 @@ describe("Reset menu: Reset widths", () => {
     expect(onResetColumns).not.toHaveBeenCalled();
   });
 
+  it("styles Reset as the caption row's compact text button", async () => {
+    await openColumns({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+    // MUI's default small Button is uppercase, 13px, 64px wide with 5px sides;
+    // the sidebar's sx makes it a compact 12px text button.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+      minWidth: "0",
+      paddingLeft: "8px",
+      paddingRight: "8px",
+    });
+  });
+
   it("Reset widths calls the width reset alone, from the caption row's one Reset", async () => {
     const onResetColumnWidths = vi.fn();
     const { user, onResetColumns } = await openColumns({
