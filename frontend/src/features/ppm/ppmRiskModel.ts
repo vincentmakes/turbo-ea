@@ -7,6 +7,8 @@
  */
 import { RAG_COLORS } from "@/theme/tokens";
 import type { PpmRisk } from "@/types";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
 
 /** A translator bound to the `ppm` namespace (the caller hands in its own `t`). */
 type Translate = (key: string) => string;
@@ -276,6 +278,8 @@ export interface RiskGridPrefs {
   columnOrder: string[];
   sortModel: RiskGridSort[];
   groupBy: RiskGroupAxis | null;
+  /** colId → px the user sized, owned by `useColumnWidths` (#1514). */
+  columnWidths: ColumnWidths;
 }
 
 /** Highest score first until the user picks a sort of their own. */
@@ -291,6 +295,7 @@ export function defaultRiskGridPrefs(): RiskGridPrefs {
     columnOrder: [],
     sortModel: [],
     groupBy: null,
+    columnWidths: {},
   };
 }
 
@@ -347,6 +352,8 @@ export function loadRiskGridPrefs(): RiskGridPrefs {
       groupBy: (RISK_GROUP_AXES as readonly unknown[]).includes(o.groupBy)
         ? (o.groupBy as RiskGroupAxis)
         : null,
+      // Not filtered by the column list: the width hook ignores ids not on screen.
+      columnWidths: sanitizeWidths(o.columnWidths) ?? {},
     };
   } catch {
     return d;

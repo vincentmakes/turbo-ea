@@ -85,7 +85,7 @@ The ADR grid mirrors the Inventory grid layout:
 | **Decided on** / **Effective from** / **Valid until** | The decision's [dates](#decision-dates) |
 | **Decision makers** | The people who took the decision |
 
-Every column has a **header filter** — text filters on text columns, date filters on the date columns — each with its own **Reset** button. As soon as any column filter is active, a **Clear column filters** button appears in the grid toolbar to clear them all at once. Column widths, order, sorting, and active filters are remembered per browser.
+Every column has a **header filter** — text filters on text columns, date filters on the date columns — each with its own **Reset** button. As soon as any column filter is active, a **Clear column filters** button appears in the grid toolbar to clear them all at once. Column widths, order, sorting, and active filters are remembered per browser. A column keeps the width you give it (drag a header's right edge, or double-click it to fit the content) when you sort, filter or change columns, **Reset** → **Reset widths** in the sidebar's **Columns** tab returns every column to its default width, and a cell whose text is cut off shows all of it when you hover it.
 
 #### Filter sidebar
 

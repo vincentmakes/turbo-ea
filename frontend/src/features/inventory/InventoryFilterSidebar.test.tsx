@@ -1414,6 +1414,114 @@ describe("InventoryFilterSidebar — Columns tab", () => {
     expect(lastColumns()).toEqual(new Set(LOCKED_COLUMN_KEYS));
   });
 
+  it("Reset offers Reset widths only while a column has a custom width", async () => {
+    const onResetColumnWidths = vi.fn();
+    // Columns at their defaults, so Reset is there for the widths alone.
+    const none = await renderSidebar({ hasCustomColumnWidths: false, onResetColumnWidths });
+    openTab("Columns");
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+    none.unmount();
+
+    // A custom width but no handler: nothing to wire the choice to.
+    const noHandler = await renderSidebar({ hasCustomColumnWidths: true });
+    openTab("Columns");
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+    noHandler.unmount();
+
+    await renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths });
+    openTab("Columns");
+    fireEvent.click(screen.getByRole("button", { name: "restart_alt Reset" }));
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reset widths" }));
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+  });
+
+  it("styles Reset as the caption row's compact text button", async () => {
+    await renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+    openTab("Columns");
+    // MUI's default small Button is uppercase, 13px, 64px wide with 5px sides;
+    // the sidebar's sx makes it a compact 12px text button.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+      minWidth: "0",
+      paddingLeft: "8px",
+      paddingRight: "8px",
+    });
+  });
+
+  it("shows the caption row for Reset widths even with no column selected", async () => {
+    await renderSidebar({
+      selectedColumns: new Set(),
+      hasCustomColumnWidths: true,
+      onResetColumnWidths: () => {},
+    });
+    openTab("Columns");
+    expect(screen.getByText("0 columns shown")).toBeInTheDocument();
+    expect(screen.getByTestId("columns-reset-menu-button")).toBeInTheDocument();
+  });
+
+  it("keeps the caption row as on main: one Reset beside Clear all, both choices in its menu", async () => {
+    const onResetColumns = vi.fn();
+    const onResetColumnWidths = vi.fn();
+    await renderSidebar({
+      selectedColumns: new Set(["core_type", "core_name", "core_reference"]),
+      defaultColumns: new Set(["core_type", "core_name"]),
+      onResetColumns,
+      hasCustomColumnWidths: true,
+      onResetColumnWidths,
+    });
+    openTab("Columns");
+    const reset = screen.getByRole("button", { name: "restart_alt Reset" });
+    const clearAll = screen.getByRole("button", { name: "Clear all" });
+    // Reset and Clear all share the row's action group, and nothing else is in it.
+    expect(reset.parentElement).toBe(clearAll.parentElement);
+    expect(reset.nextElementSibling).toBe(clearAll);
+    expect(reset.parentElement!.children).toHaveLength(2);
+    expect(reset.parentElement!.parentElement).toHaveTextContent("3 columns shown");
+    expect(reset).toHaveStyle({ fontSize: "12px" });
+    expect(screen.getByText("restart_alt")).toHaveStyle({ fontSize: "14px" });
+
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    expect(onResetColumns).not.toHaveBeenCalled();
+
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
+    expect(onResetColumns).toHaveBeenCalledTimes(1);
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Reset widths while no width is customised", async () => {
+    const onResetColumnWidths = vi.fn();
+    await renderSidebar({
+      selectedColumns: new Set(["core_type", "core_name", "core_reference"]),
+      defaultColumns: new Set(["core_type", "core_name"]),
+      onResetColumns: () => {},
+      hasCustomColumnWidths: false,
+      onResetColumnWidths,
+    });
+    openTab("Columns");
+    fireEvent.click(screen.getByRole("button", { name: "restart_alt Reset" }));
+    const widths = await screen.findByTestId("reset-column-widths");
+    expect(widths).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(widths);
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
+  });
+
+  it("hides the caption row when nothing is selected, changed or sized", async () => {
+    await renderSidebar({
+      selectedColumns: new Set(),
+      hasCustomColumnWidths: false,
+      onResetColumnWidths: () => {},
+    });
+    openTab("Columns");
+    expect(screen.queryByText("0 columns shown")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument();
+  });
+
   it("offers Reset only when the columns differ from the defaults", async () => {
     const onResetColumns = vi.fn();
     const first = await renderSidebar({
@@ -1434,6 +1542,7 @@ describe("InventoryFilterSidebar — Columns tab", () => {
     expect(screen.getByRole("tab", { name: "Columns" }).querySelector("div > div")).toBeInTheDocument();
     openTab("Columns");
     fireEvent.click(screen.getByRole("button", { name: /Reset/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(onResetColumns).toHaveBeenCalledTimes(1);
     second.unmount();
 

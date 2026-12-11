@@ -758,6 +758,8 @@
   "grid.columnOrder.frozenGroup": "已冻结",
   "grid.columnOrder.frozenHint": "冻结的列始终显示在最前面。",
   "grid.columnOrder.reset": "重置顺序",
+  "grid.resetWidths": "重置列宽",
+  "grid.resetColumns": "重置列",
   "grid.columnOrder.empty": "没有可见的列。",
   "grid.reorderColumn": "移动{{label}}",
   "grid.columnOrder.a11y.instructions": "按空格键开始调整顺序。使用方向键移动列，按空格键放下，按 Esc 取消。",

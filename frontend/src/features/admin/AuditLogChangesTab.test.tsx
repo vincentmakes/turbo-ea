@@ -6,7 +6,7 @@
  * drawer is kept real: the rollback flow (dry-run plan → confirm → commit) is
  * the page's one write, and it lives there.
  */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -57,6 +57,8 @@ vi.mock("./AuditLogFilterSidebar", async () => {
       <button type="button" data-testid="sb-reset-order" onClick={() => p.onResetColumnOrder?.()} />
       <span data-testid="sb-order-items">{p.columnOrderItems.map((c) => c.colId).join(",")}</span>
       <span data-testid="sb-order-labels">{p.columnOrderItems.map((c) => c.label).join("|")}</span>
+      <span data-testid="sb-custom-widths">{String(p.hasCustomColumnWidths)}</span>
+      <button type="button" data-testid="sb-reset-widths" onClick={() => p.onResetColumnWidths?.()} />
     </div>
   );
   return { ...actual, default: Stub };
@@ -252,7 +254,12 @@ describe("AuditLogChangesTab — load", () => {
       "event_count",
       "actions",
     ]);
-    expect(gridStub.colDef("created_at").sort).toBe("desc");
+    // Newest first through the grid's initial state, never a colDef `sort`.
+    expect(gridStub.colDefs().every((d) => d.sort === undefined)).toBe(true);
+    expect(gridStub.lastProps().initialState).toEqual({
+      sort: { sortModel: [{ colId: "created_at", sort: "desc" }] },
+      partialColumnState: true,
+    });
     expect(gridStub.colDef("created_at").filter).toBe("agDateColumnFilter");
     expect(gridStub.colDef("actions").sortable).toBe(false);
     expect(gridStub.lastProps().getRowId({ data: COMMITTED })).toBe(COMMITTED.id);
@@ -287,6 +294,7 @@ describe("AuditLogChangesTab — load", () => {
 
     renderCell("tool_name", COMMITTED);
     expect(within(screen.getByTestId("cell-tool_name")).getByText("update_cards_bulk")).toBeInTheDocument();
+    expect(screen.getByTestId("cell-tool_name")).toHaveTextContent(/^update_cards_bulk$/);
 
     renderCell("origin", COMMITTED);
     expect(within(screen.getByTestId("cell-origin")).getByText("mcp")).toBeInTheDocument();
@@ -725,6 +733,7 @@ describe("AuditLogChangesTab — columns and persisted prefs", () => {
       // A reset order is re-published as the reconciled natural order.
       columnOrder: ["created_at", "tool_name", "origin", "actor_display_name", "status_derived", "event_count"],
       pageSize: 50,
+      columnWidths: {},
     });
     expect(saved.visibleColumns).toHaveLength(7);
   });
@@ -739,10 +748,20 @@ describe("AuditLogChangesTab — columns and persisted prefs", () => {
         frozenColumns: ["origin", "bogus"],
         columnOrder: ["event_count", "created_at", "bogus"],
         pageSize: 25,
+        // Any colId is kept; a width that is not a positive number is dropped.
+        columnWidths: { origin: 240, extension_col: 90, actor_display_name: 0, event_count: "x" },
       }),
     );
     renderPage();
     await loaded();
+    expect(gridStub.colDef("origin").width).toBe(240);
+    expect(gridStub.colDef("event_count").width).toBe(100);
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).columnWidths).toEqual({
+        origin: 240,
+        extension_col: 90,
+      }),
+    );
     expect(listQuery().get("page_size")).toBe("25");
     expect(gridStub.colDef("origin").hide).toBe(false);
     expect(gridStub.colDef("created_at").hide).toBe(false);
@@ -763,7 +782,7 @@ describe("AuditLogChangesTab — columns and persisted prefs", () => {
 
     localStorage.setItem(
       PREFS_KEY,
-      JSON.stringify({ visibleColumns: [], frozenColumns: "x", columnOrder: null, pageSize: 33, sidebarWidth: "wide" }),
+      JSON.stringify({ visibleColumns: [], frozenColumns: "x", columnOrder: null, pageSize: 33, sidebarWidth: "wide", columnWidths: [300] }),
     );
     gridStub.reset();
     mockApi.reset();
@@ -772,6 +791,126 @@ describe("AuditLogChangesTab — columns and persisted prefs", () => {
     await loaded();
     expect(listQuery().get("page_size")).toBe("50");
     expect(screen.getByTestId("audit-sidebar")).toHaveAttribute("data-width", "280");
+    expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).columnWidths).toEqual({});
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Column widths (#1514)
+// ---------------------------------------------------------------------------
+
+describe("AuditLogChangesTab — column widths", () => {
+  const resize = (colId: string, width: number, source = "uiColumnResized") =>
+    act(() => {
+      gridStub.fire("columnResized", {
+        source,
+        finished: true,
+        columns: [{ getColId: () => colId, getActualWidth: () => width }],
+      });
+    });
+  const storedPrefs = () => JSON.parse(localStorage.getItem(PREFS_KEY)!);
+
+  it("a user resize stamps the colDef and is stored beside every other pref", async () => {
+    const { user } = renderPage();
+    await loaded();
+    await user.click(screen.getByTestId("sb-width"));
+    await user.click(screen.getByTestId("sb-columns"));
+    await waitFor(() => expect(gridStub.colDef("origin").hide).toBe(true));
+    const before = storedPrefs();
+    expect(before.columnWidths).toEqual({});
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+
+    resize("tool_name", 320);
+    await waitFor(() => expect(gridStub.colDef("tool_name").width).toBe(320));
+    // A sized flex column stops flexing.
+    expect(gridStub.colDef("tool_name").flex).toBeNull();
+    expect(storedPrefs()).toEqual({ ...before, columnWidths: { tool_name: 320 } });
+    expect(storedPrefs().sidebarWidth).toBe(321);
+    expect(await screen.findByTestId("sb-custom-widths")).toHaveTextContent("true");
+    expect(gridStub.colDef("origin").hide).toBe(true);
+  });
+
+  it.each(["flex", "api"])("a %s resize records nothing", async (source) => {
+    renderPage();
+    await loaded();
+    resize("origin", 260, source);
+    await waitFor(() => expect(storedPrefs().pageSize).toBe(50));
+    expect(storedPrefs().columnWidths).toEqual({});
+    expect(gridStub.colDef("origin").width).toBe(130);
+  });
+
+  it("applies a stored width on mount and keeps it across a remount", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ pageSize: 25, columnWidths: { tool_name: 300 } }));
+    const first = renderPage();
+    await loaded();
+    expect(gridStub.colDef("tool_name").width).toBe(300);
+    expect(gridStub.colDef("tool_name").flex).toBeNull();
+    first.unmount();
+
+    gridStub.reset();
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("tool_name").width).toBe(300);
+    expect(storedPrefs()).toMatchObject({ pageSize: 25, columnWidths: { tool_name: 300 } });
+  });
+
+  it("a resize keeps the default sort off the colDefs and does not re-fetch", async () => {
+    renderPage();
+    await loaded();
+    resize("origin", 260);
+    await waitFor(() => expect(gridStub.colDef("origin").width).toBe(260));
+    expect(gridStub.colDefs().every((d) => d.sort === undefined)).toBe(true);
+    expect(gridStub.lastProps().initialState.sort.sortModel).toEqual([
+      { colId: "created_at", sort: "desc" },
+    ]);
+    expect(mockApi.callsOf("get", LIST_PATH)).toHaveLength(1);
+  });
+
+  it("Reset widths drops every stored width", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ columnWidths: { origin: 260 } }));
+    const { user } = renderPage();
+    await loaded();
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("true");
+    await user.click(screen.getByTestId("sb-reset-widths"));
+    await waitFor(() => expect(gridStub.colDef("origin").width).toBe(130));
+    expect(storedPrefs().columnWidths).toEqual({});
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+  });
+});
+
+describe("AuditLogChangesTab — tool cell hover", () => {
+  function measure(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  }
+
+  it("titles the tool name only while it is cut, showing the same text", async () => {
+    renderPage();
+    await loaded();
+    renderCell("tool_name", COMMITTED);
+    const cell = screen.getByTestId("cell-tool_name");
+    expect(cell).toHaveTextContent(/^update_cards_bulk$/);
+    const text = within(cell).getByTestId("truncated-text");
+    expect(text.querySelector("code")).toHaveTextContent("update_cards_bulk");
+    // The code text sits a size below the row text.
+    expect(text.querySelector("code")).toHaveStyle({ fontSize: "12px" });
+
+    measure(text, 120, 120);
+    fireEvent.mouseEnter(text);
+    expect(text).not.toHaveAttribute("title");
+    measure(text, 300, 120);
+    fireEvent.mouseEnter(text);
+    expect(text).toHaveAttribute("title", "update_cards_bulk");
+  });
+
+  it("never titles a cell with no tool name", async () => {
+    renderPage();
+    await loaded();
+    renderCell("tool_name", undefined);
+    const text = within(screen.getByTestId("cell-tool_name")).getByTestId("truncated-text");
+    measure(text, 300, 120);
+    fireEvent.mouseEnter(text);
+    expect(text).not.toHaveAttribute("title");
   });
 });
 

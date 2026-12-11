@@ -10,7 +10,7 @@
  * `/cards` search) and a dnd-kit column list, neither of which is this page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import i18n from "@/i18n";
@@ -79,6 +79,8 @@ vi.mock("./ResourcesFilterSidebar", async () => {
     cardTypeOptions: O[];
     categoryOptions: O[];
     creatorOptions: O[];
+    hasCustomColumnWidths?: boolean;
+    onResetColumnWidths?: () => void;
   }) => {
     const { filters: f, onFiltersChange: set } = props;
     return (
@@ -91,7 +93,9 @@ vi.mock("./ResourcesFilterSidebar", async () => {
         data-visible={Array.from(props.visibleColumns).join("|")}
         data-order={props.columnOrderItems.map((c) => c.colId).join("|")}
         data-frozen={Array.from(props.frozenColumns).join("|")}
+        data-custom-widths={String(props.hasCustomColumnWidths)}
       >
+        <button data-testid="reset-widths" onClick={() => props.onResetColumnWidths?.()} />
         <button data-testid="apply-search" onClick={() => set({ ...f, search: " Arch " })} />
         <button data-testid="apply-kind-file" onClick={() => set({ ...f, kinds: ["file"] })} />
         <button
@@ -564,7 +568,12 @@ describe("ResourcesAdmin — columns", () => {
     ]);
     // Wide enough for preview, download and delete side by side.
     expect(colDef("actions")).toMatchObject({ sortable: false, suppressMovable: true, width: 140 });
-    expect(colDef("created_at").sort).toBe("desc");
+    // Newest first through the grid's initial state, never a colDef `sort`.
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+    expect(gridStub.lastProps().initialState).toEqual({
+      sort: { sortModel: [{ colId: "created_at", sort: "desc" }] },
+      partialColumnState: true,
+    });
     expect(gridStub.lastProps().defaultColDef).toMatchObject({ sortable: true, filter: false });
   });
 
@@ -814,9 +823,20 @@ describe("ResourcesAdmin — preferences and stats panel", () => {
         columnOrder: ["size", "nope"],
         pageSize: 100,
         statsExpanded: true,
+        // Any colId is kept; a width that is not a positive number is dropped.
+        columnWidths: { size: 150, extension_col: 90, url: -1, mime_type: null },
       }),
     );
     await renderPage();
+    expect(colDef("size").width).toBe(150);
+    expect(colDef("mime_type").width).toBe(150);
+    expect(colDef("url").flex).toBe(1);
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem("turboea.resources.prefs")!).columnWidths).toEqual({
+        size: 150,
+        extension_col: 90,
+      }),
+    );
     expect(lastQuery("/resources?").get("page_size")).toBe("100");
     const sidebar = screen.getByTestId("filter-sidebar");
     expect(sidebar).toHaveAttribute("data-collapsed", "true");
@@ -837,12 +857,16 @@ describe("ResourcesAdmin — preferences and stats panel", () => {
     expect(screen.getByTestId("filter-sidebar")).toHaveAttribute("data-collapsed", "false");
     first.unmount();
 
-    localStorage.setItem("turboea.resources.prefs", JSON.stringify({ pageSize: 33 }));
+    localStorage.setItem(
+      "turboea.resources.prefs",
+      JSON.stringify({ pageSize: 33, columnWidths: "wide" }),
+    );
     mockApi.reset();
     scriptList();
     gridStub.reset();
     await renderPage();
     expect(lastQuery("/resources?").get("page_size")).toBe("50");
+    expect(JSON.parse(localStorage.getItem("turboea.resources.prefs")!).columnWidths).toEqual({});
   });
 
   it("persists the collapse toggle and the breakdown state", async () => {
@@ -862,5 +886,211 @@ describe("ResourcesAdmin — preferences and stats panel", () => {
     // Category and card-type keys resolve through the same labellers as the grid.
     expect(screen.getByText("Diagram")).toBeInTheDocument();
     expect(screen.getByText("Runbook link")).toBeInTheDocument();
+  });
+});
+
+describe("ResourcesAdmin — column widths (#1514)", () => {
+  const PREFS = "turboea.resources.prefs";
+  const storedPrefs = () => JSON.parse(localStorage.getItem(PREFS)!);
+  const listCalls = () => mockApi.callsOf("get", "/resources?*").length;
+  const resize = (colId: string, width: number, source = "uiColumnResized") =>
+    act(() => {
+      gridStub.fire("columnResized", {
+        source,
+        finished: true,
+        columns: [{ getColId: () => colId, getActualWidth: () => width }],
+      });
+    });
+  const userSorts = (colId: string, sort: "asc" | "desc") =>
+    act(() => {
+      gridStub.api().applyColumnState({ state: [{ colId, sort }] });
+      gridStub.fire("sortChanged");
+    });
+
+  it("a user resize stamps the colDef and is stored beside every other pref", async () => {
+    const { user } = await renderPage();
+    await user.click(screen.getByTestId("toggle-collapse"));
+    await user.click(screen.getByTestId("hide-url"));
+    await waitFor(() => expect(colDef("url").hide).toBe(true));
+    const before = storedPrefs();
+    expect(before.columnWidths).toEqual({});
+    expect(screen.getByTestId("filter-sidebar")).toHaveAttribute("data-custom-widths", "false");
+
+    resize("name", 320);
+    await waitFor(() => expect(colDef("name").width).toBe(320));
+    // A sized flex column stops flexing; its flexing neighbours keep flexing.
+    expect(colDef("name").flex).toBeNull();
+    expect(colDef("card_name").flex).toBe(1);
+    expect(storedPrefs()).toEqual({ ...before, columnWidths: { name: 320 } });
+    expect(storedPrefs().filtersCollapsed).toBe(true);
+    expect(await screen.findByTestId("filter-sidebar")).toHaveAttribute(
+      "data-custom-widths",
+      "true",
+    );
+    expect(colDef("url").hide).toBe(true);
+  });
+
+  it.each(["flex", "api"])("a %s resize records nothing", async (source) => {
+    await renderPage();
+    resize("card_type", 260, source);
+    await waitFor(() => expect(storedPrefs().pageSize).toBe(50));
+    expect(storedPrefs().columnWidths).toEqual({});
+    expect(colDef("card_type").width).toBe(160);
+  });
+
+  it("applies a stored width on mount and keeps it across a remount", async () => {
+    localStorage.setItem(PREFS, JSON.stringify({ pageSize: 25, columnWidths: { card_name: 240 } }));
+    const first = await renderPage();
+    expect(colDef("card_name").width).toBe(240);
+    expect(colDef("card_name").flex).toBeNull();
+    first.unmount();
+
+    gridStub.reset();
+    await renderPage();
+    expect(colDef("card_name").width).toBe(240);
+    expect(storedPrefs()).toMatchObject({ pageSize: 25, columnWidths: { card_name: 240 } });
+  });
+
+  it("keeps a width through the rebuild a page change causes", async () => {
+    scriptList([FILE_ROW, LINK_ROW], 120);
+    const { user } = await renderPage();
+    resize("url", 300);
+    await waitFor(() => expect(colDef("url").width).toBe(300));
+    await user.click(screen.getByRole("button", { name: "Go to page 2" }));
+    await waitFor(() => expect(lastQuery("/resources?").get("page")).toBe("2"));
+    await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-loading", "false"));
+    expect(colDef("url").width).toBe(300);
+    expect(colDef("url").flex).toBeNull();
+  });
+
+  it("first requests newest first, which is the sort the grid starts with", async () => {
+    await renderPage();
+    expect(listCalls()).toBe(1);
+    expect(lastQuery("/resources?").get("sort_by")).toBe("created_at");
+    expect(lastQuery("/resources?").get("sort_dir")).toBe("desc");
+    expect(gridStub.lastProps().initialState.sort.sortModel).toEqual([
+      { colId: "created_at", sort: "desc" },
+    ]);
+  });
+
+  it("a user's sort is requested as before, and later rebuilds never put the default back", async () => {
+    await renderPage();
+    userSorts("name", "asc");
+    await waitFor(() => expect(lastQuery("/resources?").get("sort_by")).toBe("name"));
+    expect(lastQuery("/resources?").get("sort_dir")).toBe("asc");
+    await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-loading", "false"));
+    // The grid keeps the user's arrow: the default is put back only when no
+    // column is sorted, never over a sort the user picked.
+    expect(gridStub.api().getColumnState()).toEqual([{ colId: "name", sort: "asc" }]);
+    // The sort change rebuilt the columns (the delete action closes over
+    // `load`); none of them may carry a sort the grid would re-apply.
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+  });
+
+  it("a resize neither re-fetches nor resets the user's sort", async () => {
+    await renderPage();
+    userSorts("name", "asc");
+    await waitFor(() => expect(lastQuery("/resources?").get("sort_by")).toBe("name"));
+    await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-loading", "false"));
+    const calls = listCalls();
+
+    resize("name", 320);
+    await waitFor(() => expect(colDef("name").width).toBe(320));
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+    expect(listCalls()).toBe(calls);
+    expect(lastQuery("/resources?").get("sort_by")).toBe("name");
+    expect(lastQuery("/resources?").get("sort_dir")).toBe("asc");
+  });
+
+  it("a cleared sort shows the newest-first arrow again, with one request for it", async () => {
+    await renderPage();
+    userSorts("name", "asc");
+    await waitFor(() => expect(lastQuery("/resources?").get("sort_by")).toBe("name"));
+    await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-loading", "false"));
+    const calls = listCalls();
+
+    // The third header click: no column sorted any more.
+    userSorts("name", null as unknown as "asc");
+    expect(gridStub.api().getColumnState()).toEqual([{ colId: "created_at", sort: "desc" }]);
+    // AG Grid fires sortChanged again for that api change; it finds the default.
+    act(() => {
+      gridStub.fire("sortChanged");
+    });
+    await waitFor(() => expect(lastQuery("/resources?").get("sort_by")).toBe("created_at"));
+    expect(lastQuery("/resources?").get("sort_dir")).toBe("desc");
+    await waitFor(() => expect(screen.getByTestId("ag-grid")).toHaveAttribute("data-loading", "false"));
+    expect(listCalls()).toBe(calls + 1);
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+    expect(colDef("created_at").sortingOrder).toEqual(["desc", "asc", null]);
+  });
+
+  it("Reset widths drops every stored width", async () => {
+    localStorage.setItem(PREFS, JSON.stringify({ columnWidths: { card_type: 260 } }));
+    const { user } = await renderPage();
+    expect(screen.getByTestId("filter-sidebar")).toHaveAttribute("data-custom-widths", "true");
+    await user.click(screen.getByTestId("reset-widths"));
+    await waitFor(() => expect(colDef("card_type").width).toBe(160));
+    expect(storedPrefs().columnWidths).toEqual({});
+    expect(screen.getByTestId("filter-sidebar")).toHaveAttribute("data-custom-widths", "false");
+  });
+});
+
+describe("ResourcesAdmin — cut-off name and card hover", () => {
+  function measure(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  }
+  /** Hover `el` once fitting and once cut; the title appears only when cut. */
+  function expectCutOnlyTitle(el: HTMLElement, text: string) {
+    measure(el, 120, 120);
+    fireEvent.mouseEnter(el);
+    expect(el).not.toHaveAttribute("title");
+    measure(el, 300, 120);
+    fireEvent.mouseEnter(el);
+    expect(el).toHaveAttribute("title", text);
+  }
+
+  it("a file's name button draws its own ellipsis and titles itself only when cut", async () => {
+    const { user } = await renderPage();
+    const cell = renderCell("name", FILE_ROW);
+    const button = cell.getByRole("button", { name: "Architecture.pdf" });
+    expect(button).toHaveTextContent(/^Architecture\.pdf$/);
+    const style = getComputedStyle(button);
+    expect(style.overflow).toBe("hidden");
+    expect(style.textOverflow).toBe("ellipsis");
+    expect(style.whiteSpace).toBe("nowrap");
+    expect(style.maxWidth).toBe("100%");
+    expectCutOnlyTitle(button, "Architecture.pdf");
+    // Still opens the file.
+    await user.click(button);
+    expect(await screen.findByTestId("file-preview")).toBeInTheDocument();
+  });
+
+  it("a link's name is a link inside cut-only hover text", async () => {
+    await renderPage();
+    const cell = renderCell("name", LINK_ROW);
+    const text = cell.getByTestId("truncated-text");
+    expect(text).toHaveTextContent(/^Runbook$/);
+    expect(within(text).getByRole("link", { name: "Runbook" })).toHaveAttribute(
+      "href",
+      LINK_ROW.url,
+    );
+    expectCutOnlyTitle(text, "Runbook");
+  });
+
+  it("the card name shrinks beside the archived chip and titles itself only when cut", async () => {
+    await renderPage();
+    const cell = renderCell("card_name", LINK_ROW);
+    const text = cell.getByTestId("truncated-text");
+    expect(text).toHaveTextContent(/^Old CRM$/);
+    expect(getComputedStyle(text).minWidth).toBe("0");
+    expect(within(text).getByRole("link", { name: "Old CRM" })).toHaveAttribute(
+      "href",
+      "/cards/card-2?tab=resources",
+    );
+    // The chip stays outside the cut text.
+    expect(within(text).queryByText(t("resources.archived"))).toBeNull();
+    expect(cell.getByText(t("resources.archived"))).toBeInTheDocument();
+    expectCutOnlyTitle(text, "Old CRM");
   });
 });

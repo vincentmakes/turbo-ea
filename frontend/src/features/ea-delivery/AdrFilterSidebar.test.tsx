@@ -15,6 +15,8 @@ function renderSidebar(overrides: {
   frozenColumns?: Set<string>;
   onToggleFrozen?: (colId: string) => void;
   extensionColumns?: { colId: string; label: string }[];
+  hasCustomColumnWidths?: boolean;
+  onResetColumnWidths?: () => void;
 } = {}) {
   return render(
     <AdrFilterSidebar
@@ -34,6 +36,8 @@ function renderSidebar(overrides: {
       columnOrder={overrides.columnOrder ?? []}
       onColumnOrderChange={overrides.onColumnOrderChange ?? vi.fn()}
       extensionColumns={overrides.extensionColumns ?? []}
+      hasCustomColumnWidths={overrides.hasCustomColumnWidths}
+      onResetColumnWidths={overrides.onResetColumnWidths}
     />,
   );
 }
@@ -88,7 +92,7 @@ describe("AdrFilterSidebar columns tab", () => {
     expect(screen.getAllByText("Always visible")).toHaveLength(2);
   });
 
-  it("shows Reset only when columns are hidden, and it clears the set", () => {
+  it("shows Reset only when columns are hidden, and it clears the set", async () => {
     const onChange = vi.fn();
     const { unmount } = renderSidebar({ onHiddenColumnsChange: onChange });
     openColumnsTab();
@@ -101,7 +105,72 @@ describe("AdrFilterSidebar columns tab", () => {
     });
     openColumnsTab();
     fireEvent.click(screen.getByText("Reset"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(onChange).toHaveBeenCalledWith(new Set());
+  });
+
+  it("disables Reset widths while no width is customised", async () => {
+    const onResetColumnWidths = vi.fn();
+    renderSidebar({ onResetColumnWidths, hiddenColumns: new Set(["decision"]) });
+    openColumnsTab();
+    fireEvent.click(screen.getByText("Reset"));
+    const widths = await screen.findByRole("menuitem", { name: "Reset widths" });
+    expect(widths).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(widths);
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
+  });
+
+  it("offers no Reset without a width handler, even with a custom width", () => {
+    renderSidebar({ hasCustomColumnWidths: true });
+    openColumnsTab();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("Reset sits in the shown-count row and its Reset widths calls the width reset alone", async () => {
+    const onResetColumnWidths = vi.fn();
+    const onHiddenColumnsChange = vi.fn();
+    renderSidebar({
+      hasCustomColumnWidths: true,
+      onResetColumnWidths,
+      hiddenColumns: new Set(["decision"]),
+      onHiddenColumnsChange,
+    });
+    openColumnsTab();
+    const reset = screen.getByTestId("columns-reset-menu-button");
+    expect(reset).toHaveTextContent(/^restart_altReset$/);
+    // Same row as the shown-count caption, and the only control in it.
+    expect(reset.parentElement).toHaveTextContent(/columns shown/i);
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    fireEvent.click(reset);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    expect(onHiddenColumnsChange).not.toHaveBeenCalled();
+  });
+
+  it("styles Reset as the caption row's text button: unshouted, 12px", () => {
+    renderSidebar({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+    openColumnsTab();
+    // MUI's default Button is uppercase at 13px; the sidebar's sx overrides both.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+    });
+  });
+
+  it("shows Reset while only a width is customised, with Reset columns disabled", async () => {
+    const onHiddenColumnsChange = vi.fn();
+    renderSidebar({
+      hasCustomColumnWidths: true,
+      onResetColumnWidths: vi.fn(),
+      onHiddenColumnsChange,
+    });
+    openColumnsTab();
+    fireEvent.click(screen.getByText("Reset"));
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(columns);
+    expect(onHiddenColumnsChange).not.toHaveBeenCalled();
   });
 
   it("lists extension columns under an Extensions heading", () => {

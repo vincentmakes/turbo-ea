@@ -109,6 +109,7 @@ def test_an_apply_result_totals_its_sections():
     assert result.as_dict() == {
         "dry_run": True,
         "sections": [a.as_dict(), b.as_dict()],
+        "missing_extensions": [],
         "totals": {"created": 17, "updated": 34, "skipped": 3, "conflict": 68, "failed": 136},
     }
     assert applier.ApplyResult(dry_run=False).as_dict()["totals"] == {

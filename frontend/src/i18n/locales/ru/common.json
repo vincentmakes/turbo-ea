@@ -824,6 +824,8 @@
   "grid.columnOrder.frozenGroup": "Закреплённые",
   "grid.columnOrder.frozenHint": "Закреплённые столбцы всегда отображаются в начале.",
   "grid.columnOrder.reset": "Сбросить порядок",
+  "grid.resetWidths": "Сбросить ширину",
+  "grid.resetColumns": "Сбросить столбцы",
   "grid.columnOrder.empty": "Нет видимых столбцов.",
   "grid.reorderColumn": "Переместить {{label}}",
   "grid.columnOrder.a11y.instructions": "Нажмите пробел, чтобы начать перемещение. Используйте стрелки для перемещения столбца, пробел — чтобы отпустить, Escape — чтобы отменить.",

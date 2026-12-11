@@ -5,10 +5,24 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.241.3] - 2026-12-11
+## [2.242.1] - 2026-12-11
 
 ### Fixed
 - Clicking a diagram change in **Recent activity** opens the diagram instead of a "Card not found" page; diagram changes have their own icon and wording, and are listed only for people who can view diagrams.
+
+## [2.242.0] - 2026-12-10
+
+### Added
+- A cell whose text is cut off shows its full text on hover, in every table ([#1514](https://github.com/vincentmakes/turbo-ea/discussions/1514)).
+- **Reset** in the Columns tab of every table offers **Reset columns** and **Reset widths**; **Reset widths** returns all columns to their default width once one has been resized ([#1514](https://github.com/vincentmakes/turbo-ea/discussions/1514)).
+- A workspace import lists the extensions the imported workspace uses that are not installed here, with a link to **Admin → Extensions**: what an extension added to cards travels with the transfer, the extension itself does not.
+
+### Changed
+- The Store tile of an installed extension that has a newer version shows the installed version next to "update available".
+
+### Fixed
+- A column width you set in any table, by dragging or double-clicking the header's edge, no longer snaps back: it is remembered per column and stays when you sort, page, filter, change columns, switch card type or open a saved view ([#1514](https://github.com/vincentmakes/turbo-ea/discussions/1514)).
+- In the Resources, Audit log and Security & admin log tables, the default newest-first sort no longer replaces a sort you have chosen.
 
 ## [2.241.2] - 2026-12-10
 

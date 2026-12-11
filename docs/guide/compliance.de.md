@@ -94,7 +94,7 @@ Wenn das verknüpfte Risiko später `mitigated`, `monitoring`, `closed` oder `ac
 
 ## Tabelle, Filterung und Bulk-Aktionen
 
-Die Compliance-Tabelle spiegelt die [Inventar](inventory.md)-Tabelle: Filter-Sidebar mit Spaltensichtbarkeits-Schaltern, persistierte Sortierung, Volltextsuche und eine Detail-Schublade pro Befund.
+Die Compliance-Tabelle spiegelt die [Inventar](inventory.md)-Tabelle: Filter-Sidebar mit Spaltensichtbarkeits-Schaltern, persistierte Sortierung, Volltextsuche und eine Detail-Schublade pro Befund. Spaltenbreiten werden pro Spalte gemerkt, **Zurücksetzen** → **Breiten zurücksetzen** auf dem Tab **Spalten** der Sidebar setzt sie auf die Standardwerte zurück, und eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text.
 
 Mit `compliance.manage` exponiert die Tabelle filter-bewusste Mehrfachauswahl. Tick die Header-Checkbox, um jede Zeile auszuwählen, die den aktiven Filtern entspricht, und nutze dann die fixierte Symbolleiste:
 

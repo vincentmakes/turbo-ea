@@ -8,6 +8,8 @@
 import { cycleStatus } from "@/lib/eolCustom";
 import type { EolStatusKey } from "@/lib/eol";
 import type { EolCustomCycle, EolCustomProduct } from "@/types";
+import { sanitizeWidths } from "@/components/grid/columnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
 import {
   CUSTOM_EOL_COLUMNS,
   DEFAULT_VISIBLE_CUSTOM_EOL_COLUMNS,
@@ -140,6 +142,8 @@ export interface CustomEolPrefs {
   visibleColumns: string[];
   frozenColumns: string[];
   columnOrder: string[];
+  /** colId → px the user sized, owned by `useColumnWidths` (#1514). */
+  columnWidths: ColumnWidths;
 }
 
 export const DEFAULT_PREFS: CustomEolPrefs = {
@@ -149,6 +153,7 @@ export const DEFAULT_PREFS: CustomEolPrefs = {
   // The column that says which row you are looking at stays in view.
   frozenColumns: ["product"],
   columnOrder: [],
+  columnWidths: {},
 };
 
 const knownIds = (v: unknown): string[] =>
@@ -176,6 +181,8 @@ export function loadPrefs(): CustomEolPrefs {
         ? knownIds(p.frozenColumns)
         : DEFAULT_PREFS.frozenColumns,
       columnOrder: knownIds(p.columnOrder),
+      // Not filtered by `knownIds`: the width hook ignores ids not on screen.
+      columnWidths: sanitizeWidths(p.columnWidths) ?? {},
     };
   } catch {
     return { ...DEFAULT_PREFS };

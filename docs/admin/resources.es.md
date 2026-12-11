@@ -50,7 +50,7 @@ La barra lateral izquierda replica la de la cuadrícula de Inventario. El filtra
 | **Tarjetas archivadas** | **Todas** (predeterminado), solo **Activas** o solo **Archivadas** |
 | **Fecha de adición** | Un rango desde/hasta, con ambos extremos incluidos |
 
-La pestaña **Columnas** de la barra lateral muestra y oculta columnas de la cuadrícula. Sus filtros, la elección de columnas, el ancho de la barra lateral y el tamaño de página se recuerdan en su navegador.
+La pestaña **Columnas** de la barra lateral muestra y oculta columnas de la cuadrícula, y su **Restablecer** → **Restablecer anchos** devuelve a su ancho predeterminado todas las columnas que haya redimensionado. Sus filtros, la elección de columnas, los anchos de columna, el ancho de la barra lateral y el tamaño de página se recuerdan en su navegador, y una celda cuyo texto está cortado muestra todo al pasar el cursor por encima.
 
 !!! tip "Las tarjetas archivadas se incluyen de forma predeterminada"
     Archivar una tarjeta no elimina sus recursos, y sus archivos siguen ocupando almacenamiento en la base de datos. Por eso se listan de forma predeterminada — de lo contrario, **Almacenamiento usado** subestimaría el consumo real. Las filas de una tarjeta archivada llevan un chip **Archivada**.

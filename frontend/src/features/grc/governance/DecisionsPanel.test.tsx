@@ -70,6 +70,8 @@ vi.mock("@/features/ea-delivery/AdrGrid", () => ({
     onExport,
     onQuickFilterChange,
     onFrozenColumnsChange,
+    columnWidths,
+    onColumnWidthsChange,
     autoHeight,
     loading,
   }: {
@@ -87,6 +89,8 @@ vi.mock("@/features/ea-delivery/AdrGrid", () => ({
     onExport: (a: ArchitectureDecision[]) => void;
     onQuickFilterChange: (s: string) => void;
     onFrozenColumnsChange?: (next: string[]) => void;
+    columnWidths?: Record<string, number>;
+    onColumnWidthsChange?: (next: Record<string, number>) => void;
     autoHeight?: boolean;
     loading?: boolean;
   }) => (
@@ -97,6 +101,7 @@ vi.mock("@/features/ea-delivery/AdrGrid", () => ({
       data-hidden={[...hiddenColumns].join(",")}
       data-frozen={(frozenColumns ?? []).join(",")}
       data-order={(columnOrder ?? []).join(",")}
+      data-widths={JSON.stringify(columnWidths)}
       data-quick={quickFilterText}
       data-auto-height={String(Boolean(autoHeight))}
       data-can-reopen={String(Boolean(onReopen))}
@@ -121,6 +126,11 @@ vi.mock("@/features/ea-delivery/AdrGrid", () => ({
       />
       <button type="button" data-testid="quick" onClick={() => onQuickFilterChange("sso")} />
       <button type="button" data-testid="grid-freeze" onClick={() => onFrozenColumnsChange?.(["title"])} />
+      <button
+        type="button"
+        data-testid="grid-resize"
+        onClick={() => onColumnWidthsChange?.({ ...columnWidths, title: 333 })}
+      />
     </div>
   ),
 }));
@@ -149,6 +159,8 @@ vi.mock("@/features/ea-delivery/AdrFilterSidebar", async () => {
       columnOrder,
       onColumnOrderChange,
       extensionColumns,
+      hasCustomColumnWidths,
+      onResetColumnWidths,
     }: {
       filters: Filters;
       onFiltersChange: (f: Filters) => void;
@@ -166,6 +178,8 @@ vi.mock("@/features/ea-delivery/AdrFilterSidebar", async () => {
       columnOrder: string[];
       onColumnOrderChange: (next: string[]) => void;
       extensionColumns: { colId: string; label: string }[];
+      hasCustomColumnWidths?: boolean;
+      onResetColumnWidths?: () => void;
     }) => (
       <div
         data-testid="adr-sidebar"
@@ -179,7 +193,9 @@ vi.mock("@/features/ea-delivery/AdrFilterSidebar", async () => {
         data-frozen={[...frozenColumns].join(",")}
         data-order={columnOrder.join(",")}
         data-ext={JSON.stringify(extensionColumns)}
+        data-custom-widths={String(hasCustomColumnWidths)}
       >
+        <button type="button" data-testid="reset-widths" onClick={() => onResetColumnWidths?.()} />
         <button type="button" data-testid="toggle-collapse" onClick={onToggleCollapse} />
         <button type="button" data-testid="set-width" onClick={() => onWidthChange(320)} />
         <button type="button" data-testid="hide-decision" onClick={() => onHiddenColumnsChange(new Set(["decision"]))} />
@@ -644,6 +660,94 @@ describe("DecisionsPanel — column prefs", () => {
     renderPanel();
     await waitFor(() => expect(gridIds()).toBe("a1,a2,a3"));
     expect(grid()).toHaveAttribute("data-order", "title");
+  });
+});
+
+describe("DecisionsPanel — column widths (#1514)", () => {
+  const prefs = () => JSON.parse(localStorage.getItem(ADR_GRID_LS_KEY) ?? "{}");
+  const gridWidths = () => JSON.parse(grid().getAttribute("data-widths") ?? "null");
+
+  it("starts with no widths and no Reset widths when nothing is stored", async () => {
+    renderPanel();
+    await waitFor(() => expect(gridIds()).toBe("a1,a2,a3"));
+    expect(gridWidths()).toEqual({});
+    expect(sidebar()).toHaveAttribute("data-custom-widths", "false");
+  });
+
+  it("seeds the widths from a legacy column-state snapshot, skipping flexing and unsized columns", async () => {
+    localStorage.setItem(
+      ADR_GRID_LS_KEY,
+      JSON.stringify({
+        columnState: [
+          { colId: "reference", width: 210, sort: "asc" },
+          { colId: "title", width: 412, flex: 1 },
+          { colId: "status", width: null },
+          { colId: null, width: 90 },
+          { colId: "ext-vs-savings", width: 175 },
+        ],
+      }),
+    );
+    renderPanel();
+    await waitFor(() => expect(gridIds()).toBe("a1,a2,a3"));
+    expect(gridWidths()).toEqual({ reference: 210, "ext-vs-savings": 175 });
+    expect(sidebar()).toHaveAttribute("data-custom-widths", "true");
+  });
+
+  it("prefers a stored widths map over the snapshot, dropping malformed entries", async () => {
+    localStorage.setItem(
+      ADR_GRID_LS_KEY,
+      JSON.stringify({
+        columnWidths: { title: 333, status: "wide", created: -4 },
+        columnState: [{ colId: "reference", width: 210 }],
+      }),
+    );
+    renderPanel();
+    await waitFor(() => expect(gridIds()).toBe("a1,a2,a3"));
+    expect(gridWidths()).toEqual({ title: 333 });
+  });
+
+  it("keeps an emptied widths map rather than falling back to the snapshot", async () => {
+    localStorage.setItem(
+      ADR_GRID_LS_KEY,
+      JSON.stringify({ columnWidths: {}, columnState: [{ colId: "reference", width: 210 }] }),
+    );
+    renderPanel();
+    await waitFor(() => expect(gridIds()).toBe("a1,a2,a3"));
+    expect(gridWidths()).toEqual({});
+    expect(sidebar()).toHaveAttribute("data-custom-widths", "false");
+  });
+
+  it("stores a grid resize beside the grid's own snapshot and filter model, and resets it from the sidebar", async () => {
+    const columnState = [{ colId: "title", sort: "desc" }];
+    const columnFilterModel = { title: { filterType: "text", type: "contains", filter: "x" } };
+    localStorage.setItem(
+      ADR_GRID_LS_KEY,
+      JSON.stringify({ columnState, columnFilterModel, hiddenColumns: ["signed"], groupBy: "status" }),
+    );
+    const { user } = renderPanel();
+    await waitFor(() => expect(gridIds()).toBe("a1,a2,a3"));
+
+    await user.click(screen.getByTestId("grid-resize"));
+    expect(gridWidths()).toEqual({ title: 333 });
+    expect(sidebar()).toHaveAttribute("data-custom-widths", "true");
+    expect(prefs()).toEqual({
+      columnState,
+      columnFilterModel,
+      hiddenColumns: ["signed"],
+      groupBy: "status",
+      columnWidths: { title: 333 },
+    });
+
+    await user.click(screen.getByTestId("reset-widths"));
+    expect(gridWidths()).toEqual({});
+    expect(sidebar()).toHaveAttribute("data-custom-widths", "false");
+    expect(prefs()).toEqual({
+      columnState,
+      columnFilterModel,
+      hiddenColumns: ["signed"],
+      groupBy: "status",
+      columnWidths: {},
+    });
   });
 });
 

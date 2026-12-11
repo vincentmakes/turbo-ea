@@ -29,7 +29,7 @@ Une barre latérale à deux onglets (**Filtres** et **Colonnes**) se trouve à g
 - **Configuration de mot de passe en attente uniquement** — bascule rapide pour trouver les utilisateurs invités qui n'ont pas encore terminé leur onboarding.
 - Onglet **Colonnes** — afficher/masquer les colonnes individuelles.
 
-L'état des filtres, les colonnes visibles, la largeur de la barre latérale et son état réduit sont persistés **par utilisateur** dans `localStorage` sous la clé `turboea_usersAdmin` — ils survivent aux déconnexions et aux rechargements de page.
+L'état des filtres, les colonnes visibles, la largeur des colonnes, la largeur de la barre latérale et son état réduit sont persistés **par utilisateur** dans `localStorage` sous la clé `turboea_usersAdmin` — ils survivent aux déconnexions et aux rechargements de page. **Réinitialiser** → **Réinitialiser les largeurs** dans l'onglet **Colonnes** ramène chaque colonne à sa largeur par défaut, et une cellule dont le texte est tronqué l'affiche en entier au survol.
 
 #### Créer un utilisateur
 

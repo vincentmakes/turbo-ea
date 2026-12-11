@@ -6,7 +6,7 @@
  * escape hatches so each filter can be driven the way a user would (it has its
  * own test). The entry drawer is kept real — opening it is the row click's job.
  */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -85,6 +85,8 @@ vi.mock("./SecurityLogFilterSidebar", async () => {
       <button type="button" data-testid="sb-order" onClick={() => p.onColumnOrderChange(["ip", "created_at"])} />
       <span data-testid="sb-order-items">{p.columnOrderItems.map((c) => c.colId).join(",")}</span>
       <span data-testid="sb-order-labels">{p.columnOrderItems.map((c) => c.label).join("|")}</span>
+      <span data-testid="sb-custom-widths">{String(p.hasCustomColumnWidths)}</span>
+      <button type="button" data-testid="sb-reset-widths" onClick={() => p.onResetColumnWidths?.()} />
     </div>
   );
   return { ...actual, default: Stub };
@@ -339,7 +341,12 @@ describe("SecurityLogAdmin — load", () => {
       "origin",
       "impersonated_role",
     ]);
-    expect(gridStub.colDef("created_at").sort).toBe("desc");
+    // Newest first through the grid's initial state, never a colDef `sort`.
+    expect(gridStub.colDefs().every((d) => d.sort === undefined)).toBe(true);
+    expect(gridStub.lastProps().initialState).toEqual({
+      sort: { sortModel: [{ colId: "created_at", sort: "desc" }] },
+      partialColumnState: true,
+    });
     expect(gridStub.lastProps().getRowId({ data: FAILED })).toBe("e1");
     expect(gridStub.colDefs().every((d) => !d.hide)).toBe(true);
   });
@@ -423,6 +430,32 @@ describe("SecurityLogAdmin — load", () => {
 // ---------------------------------------------------------------------------
 // Display text (#1470)
 // ---------------------------------------------------------------------------
+
+describe("SecurityLogAdmin — ip cell hover", () => {
+  function measure(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  }
+
+  it("titles the address only while it is cut, showing the same text", async () => {
+    renderPage();
+    await loaded();
+    renderCell("ip", FAILED);
+    const cell = screen.getByTestId("cell-ip");
+    expect(cell).toHaveTextContent(/^203\.0\.113\.7$/);
+    const text = within(cell).getByTestId("truncated-text");
+    expect(text.querySelector("code")).toHaveTextContent("203.0.113.7");
+    // The code text sits a size below the row text.
+    expect(text.querySelector("code")).toHaveStyle({ fontSize: "12px" });
+
+    measure(text, 120, 120);
+    fireEvent.mouseEnter(text);
+    expect(text).not.toHaveAttribute("title");
+    measure(text, 300, 120);
+    fireEvent.mouseEnter(text);
+    expect(text).toHaveAttribute("title", "203.0.113.7");
+  });
+});
 
 describe("SecurityLogAdmin — display text", () => {
   it("filters every column on the text its cell shows", async () => {
@@ -737,6 +770,9 @@ describe("SecurityLogAdmin — pagination and prefs", () => {
         frozenColumns: ["ip", 7],
         columnOrder: ["ip", "nope"],
         pageSize: 25,
+        // Any colId is kept (the hook ignores columns not on screen); a
+        // width that is not a positive number is dropped.
+        columnWidths: { ip: 260, extension_col: 90, category: -4, origin: "wide" },
       }),
     );
     expect(loadSecurityPrefs()).toEqual({
@@ -746,6 +782,7 @@ describe("SecurityLogAdmin — pagination and prefs", () => {
       frozenColumns: ["ip"],
       columnOrder: ["ip"],
       pageSize: 25,
+      columnWidths: { ip: 260, extension_col: 90 },
     });
     renderPage();
     await loaded();
@@ -765,6 +802,13 @@ describe("SecurityLogAdmin — pagination and prefs", () => {
     expect(p.visibleColumns).toHaveLength(10);
     expect(p.pageSize).toBe(50);
     expect(p.frozenColumns).toEqual([]);
+    expect(p.columnWidths).toEqual({});
+  });
+
+  it("defaults to no stored widths without prefs, or with a widths value that is not a map", () => {
+    expect(loadSecurityPrefs().columnWidths).toEqual({});
+    localStorage.setItem(SECURITY_PREFS_STORAGE_KEY, JSON.stringify({ columnWidths: [300] }));
+    expect(loadSecurityPrefs().columnWidths).toEqual({});
   });
 
   it("survives storage that throws", () => {
@@ -772,5 +816,88 @@ describe("SecurityLogAdmin — pagination and prefs", () => {
       throw new Error("denied");
     });
     expect(loadSecurityPrefs().pageSize).toBe(50);
+  });
+});
+
+describe("SecurityLogAdmin — column widths", () => {
+  const resize = (colId: string, width: number, source = "uiColumnResized") =>
+    act(() => {
+      gridStub.fire("columnResized", {
+        source,
+        finished: true,
+        columns: [{ getColId: () => colId, getActualWidth: () => width }],
+      });
+    });
+  const storedPrefs = () => JSON.parse(localStorage.getItem(SECURITY_PREFS_STORAGE_KEY)!);
+
+  it("a user resize stamps the colDef and is stored beside every other pref", async () => {
+    const { user } = renderPage();
+    await loaded();
+    await user.click(screen.getByTestId("sb-width"));
+    await user.click(screen.getByTestId("sb-columns"));
+    const before = storedPrefs();
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
+
+    resize("action", 300);
+    await waitFor(() => expect(gridStub.colDef("action").width).toBe(300));
+    // A sized flex column stops flexing.
+    expect(gridStub.colDef("action").flex).toBeNull();
+    expect(storedPrefs()).toEqual({ ...before, columnWidths: { action: 300 } });
+    expect(storedPrefs().sidebarWidth).toBe(333);
+    expect(storedPrefs().visibleColumns.sort()).toEqual(["action", "created_at", "ip"]);
+    expect(await screen.findByTestId("sb-custom-widths")).toHaveTextContent("true");
+    // The column hidden by the user stays hidden through the stamp.
+    expect(gridStub.colDef("category").hide).toBe(true);
+  });
+
+  it.each(["flex", "api"])("a %s resize records nothing", async (source) => {
+    renderPage();
+    await loaded();
+    resize("ip", 260, source);
+    await waitFor(() => expect(storedPrefs().pageSize).toBe(50));
+    expect(storedPrefs().columnWidths).toEqual({});
+    expect(gridStub.colDef("ip").width).toBe(140);
+  });
+
+  it("applies a stored width on mount and keeps it across a remount", async () => {
+    localStorage.setItem(
+      SECURITY_PREFS_STORAGE_KEY,
+      JSON.stringify({ pageSize: 25, columnWidths: { ip: 260 } }),
+    );
+    const first = renderPage();
+    await loaded();
+    expect(gridStub.colDef("ip").width).toBe(260);
+    expect(gridStub.colDef("ip").flex).toBeNull();
+    expect(gridStub.colDef("subject_email").width).toBe(200);
+    first.unmount();
+
+    gridStub.reset();
+    renderPage();
+    await loaded();
+    expect(gridStub.colDef("ip").width).toBe(260);
+    expect(storedPrefs()).toMatchObject({ pageSize: 25, columnWidths: { ip: 260 } });
+  });
+
+  it("a resize keeps the default sort off the colDefs and does not re-fetch", async () => {
+    renderPage();
+    await loaded();
+    resize("ip", 260);
+    await waitFor(() => expect(gridStub.colDef("ip").width).toBe(260));
+    expect(gridStub.colDefs().every((d) => d.sort === undefined)).toBe(true);
+    expect(gridStub.lastProps().initialState.sort.sortModel).toEqual([
+      { colId: "created_at", sort: "desc" },
+    ]);
+    expect(mockApi.callsOf("get", LIST_PATH)).toHaveLength(1);
+  });
+
+  it("Reset widths drops every stored width", async () => {
+    localStorage.setItem(SECURITY_PREFS_STORAGE_KEY, JSON.stringify({ columnWidths: { ip: 260 } }));
+    const { user } = renderPage();
+    await loaded();
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("true");
+    await user.click(screen.getByTestId("sb-reset-widths"));
+    await waitFor(() => expect(gridStub.colDef("ip").width).toBe(140));
+    expect(storedPrefs().columnWidths).toEqual({});
+    expect(screen.getByTestId("sb-custom-widths")).toHaveTextContent("false");
   });
 });

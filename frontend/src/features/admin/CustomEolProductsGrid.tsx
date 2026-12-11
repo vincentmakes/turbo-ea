@@ -34,6 +34,10 @@ import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
+import { useColumnWidths } from "@/components/grid/useColumnWidths";
+import type { ColumnWidths } from "@/components/grid/columnWidths";
+import TruncatedText from "@/components/grid/TruncatedText";
+import { titleWhenTruncated } from "@/components/grid/truncatedTitle";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useIsRtl } from "@/hooks/useIsRtl";
@@ -112,6 +116,9 @@ export default function CustomEolProductsGrid() {
   const [visibleColumns, setVisibleColumns] = useState(new Set(initialPrefs.visibleColumns));
   const [frozenColumns, setFrozenColumns] = useState<string[]>(initialPrefs.frozenColumns);
   const [columnOrderIds, setColumnOrderIds] = useState<string[]>(initialPrefs.columnOrder);
+  const [columnWidthPrefs, setColumnWidthPrefs] = useState<ColumnWidths>(
+    initialPrefs.columnWidths,
+  );
 
   useEffect(() => {
     savePrefs({
@@ -120,8 +127,9 @@ export default function CustomEolProductsGrid() {
       visibleColumns: Array.from(visibleColumns),
       frozenColumns,
       columnOrder: columnOrderIds,
+      columnWidths: columnWidthPrefs,
     });
-  }, [sidebarCollapsed, sidebarWidth, visibleColumns, frozenColumns, columnOrderIds]);
+  }, [sidebarCollapsed, sidebarWidth, visibleColumns, frozenColumns, columnOrderIds, columnWidthPrefs]);
 
   // ── Data ─────────────────────────────────────────────────────────────
   const { run } = useLatestRequest();
@@ -170,6 +178,13 @@ export default function CustomEolProductsGrid() {
   const columnOrder = useColumnOrder<Row>(gridRef, {
     order: columnOrderIds,
     onOrderChange: setColumnOrderIds,
+  });
+  // Widths the user sets by dragging a header edge: their own pref, stamped
+  // onto the colDefs on every build — the columns rebuild after every save
+  // (the upstream hints are re-fetched), and that must not reset them (#1514).
+  const columnWidths = useColumnWidths<Row>(gridRef, {
+    widths: columnWidthPrefs,
+    onWidthsChange: setColumnWidthPrefs,
   });
   const handleDragStopped = useCallback(() => {
     columnOrder.syncFromGrid();
@@ -222,7 +237,7 @@ export default function CustomEolProductsGrid() {
     [t],
   );
 
-  const columnDefs = useMemo<ColDef<Row>[]>(() => {
+  const rawColumnDefs = useMemo<ColDef<Row>[]>(() => {
     // Column filters match what the cell shows, not the stored value.
     const formattedDate = (p: { value?: unknown }) =>
       p.value ? formatDate(p.value as string) : "";
@@ -239,7 +254,14 @@ export default function CustomEolProductsGrid() {
           const match = matches[r.key];
           return (
             <Box sx={SX.productCell}>
-              <Typography variant="body2" fontWeight={600} noWrap sx={SX.productTitle}>
+              {/* `noWrap` draws the ellipsis; hovering a cut title shows it whole. */}
+              <Typography
+                variant="body2"
+                fontWeight={600}
+                noWrap
+                sx={SX.productTitle}
+                onMouseEnter={titleWhenTruncated(r.title)}
+              >
                 {r.title}
               </Typography>
               {match && (
@@ -334,8 +356,9 @@ export default function CustomEolProductsGrid() {
         headerName: t("eol.custom.columns.description"),
         width: 240,
         // Truncated, so plain text: a cut-off address is not a link (§3.14).
+        // A plain cell: its cut text shows on hover through the wrapper
+        // delegate `useColumnFreeze` installs, so it needs no tooltip here.
         valueGetter: (p) => p.data?.product.description ?? "",
-        tooltipValueGetter: (p) => p.value || undefined,
       },
       {
         colId: "link",
@@ -344,13 +367,22 @@ export default function CustomEolProductsGrid() {
         valueGetter: (p) => p.data?.product.link ?? "",
         cellRenderer: (p: { value?: string }) =>
           p.value && isValidEolLink(p.value) ? (
-            <Link href={p.value} target="_blank" rel="noopener noreferrer" underline="hover">
-              {p.value}
-            </Link>
+            <TruncatedText text={p.value}>
+              <Link href={p.value} target="_blank" rel="noopener noreferrer" underline="hover">
+                {p.value}
+              </Link>
+            </TruncatedText>
           ) : null,
       },
     ];
   }, [t, matches, canManage, formatDate, statusLabel]);
+
+  // The widths the user set, stamped onto the defs ahead of the display-text,
+  // visibility, freeze and order passes below — none of them touches a width.
+  const columnDefs = useMemo(
+    () => columnWidths.applyWidths(rawColumnDefs),
+    [rawColumnDefs, columnWidths],
+  );
 
   const visibleColumnDefs = useMemo(
     () =>
@@ -437,6 +469,8 @@ export default function CustomEolProductsGrid() {
           columnOrder={columnOrder.orderedIds}
           onColumnOrderChange={setColumnOrderIds}
           onResetColumnOrder={columnOrder.resetOrder}
+          hasCustomColumnWidths={columnWidths.hasCustomWidths}
+          onResetColumnWidths={columnWidths.resetWidths}
         />
         <Box ref={columnFreeze.containerRef} sx={{ ...SX.gridBox, ...columnFreeze.sx }}>
           <AgGridReact<Row>
@@ -456,6 +490,7 @@ export default function CustomEolProductsGrid() {
             onRowClicked={handleRowClicked}
             onCellKeyDown={handleCellKeyDown}
             onDragStopped={handleDragStopped}
+            onColumnResized={columnWidths.onColumnResized}
             overlayNoRowsTemplate={`<span>${escapeHtml(t(canManage ? "eol.custom.empty" : "eol.custom.emptyReadOnly"))}</span>`}
           />
         </Box>

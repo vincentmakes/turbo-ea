@@ -29,7 +29,7 @@ A two-tab sidebar (**Filters** and **Columns**) sits on the left of the grid:
 - **Pending password setup only** — quick toggle for finding invited users who haven't completed onboarding yet.
 - **Columns** tab — show/hide individual columns.
 
-Filter state, visible columns, the sidebar width and its collapsed state are persisted **per user** in `localStorage` under the `turboea_usersAdmin` key — they survive logouts and page reloads.
+Filter state, visible columns, column widths, the sidebar width and its collapsed state are persisted **per user** in `localStorage` under the `turboea_usersAdmin` key — they survive logouts and page reloads. **Reset** → **Reset widths** in the **Columns** tab returns every column to its default width, and a cell whose text is cut off shows all of it when you hover it.
 
 #### Creating a User
 

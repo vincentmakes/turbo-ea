@@ -26,6 +26,8 @@ function setup(over: Partial<React.ComponentProps<typeof CustomEolFilterSidebar>
     columnOrderItems: [],
     columnOrder: [],
     onColumnOrderChange: vi.fn(),
+    hasCustomColumnWidths: false,
+    onResetColumnWidths: vi.fn(),
     ...over,
   };
   const view = render(<CustomEolFilterSidebar {...props} />);
@@ -47,6 +49,8 @@ function propsWith(over: Partial<React.ComponentProps<typeof CustomEolFilterSide
     columnOrderItems: [],
     columnOrder: [],
     onColumnOrderChange: vi.fn(),
+    hasCustomColumnWidths: false,
+    onResetColumnWidths: vi.fn(),
     ...over,
   };
 }
@@ -282,6 +286,7 @@ describe("the Columns tab", () => {
       screen.getByTestId("change-dot"),
     );
     await userEvent.click(screen.getByRole("button", { name: /Reset/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(p.onVisibleColumnsChange).toHaveBeenLastCalledWith(
       new Set(DEFAULT_VISIBLE_CUSTOM_EOL_COLUMNS),
     );
@@ -300,6 +305,7 @@ describe("the Columns tab", () => {
     await userEvent.click(selectAll);
     expect(p.onVisibleColumnsChange).toHaveBeenLastCalledWith(ALL_COLUMNS());
     await userEvent.click(screen.getByRole("button", { name: /Reset/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(p.onVisibleColumnsChange).toHaveBeenCalledTimes(2);
     expect(p.onVisibleColumnsChange).toHaveBeenLastCalledWith(
       new Set(DEFAULT_VISIBLE_CUSTOM_EOL_COLUMNS),
@@ -375,5 +381,56 @@ describe("per-section clear, every section", () => {
     await userEvent.click(screen.getByRole("button", { name: `Clear ${section} filters` }));
     expect(p.onFiltersChange).toHaveBeenCalledTimes(1);
     expect(p.onFiltersChange.mock.calls[0][0]).toStrictEqual({ ...FULL, ...reset });
+  });
+});
+
+describe("the Columns tab: Reset menu (#1514)", () => {
+  const openColumnsTab = () => userEvent.click(screen.getByRole("tab", { name: /Columns/ }));
+  const resetButton = () => screen.getByRole("button", { name: "restart_alt Reset" });
+
+  it("is absent while neither the columns nor a width changed", async () => {
+    setup({ hasCustomColumnWidths: false });
+    await openColumnsTab();
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("shows Reset while only a width is customised; Reset columns is disabled", async () => {
+    const p = setup({ hasCustomColumnWidths: true });
+    await openColumnsTab();
+    await userEvent.click(resetButton());
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(columns);
+    expect(p.onVisibleColumnsChange).not.toHaveBeenCalled();
+  });
+
+  it("Reset widths drops the widths only", async () => {
+    const p = setup({
+      hasCustomColumnWidths: true,
+      visibleColumns: new Set(CUSTOM_EOL_COLUMNS.map((c) => c.id)),
+    });
+    await openColumnsTab();
+    const reset = resetButton();
+    // The caption row holds the count and this one Reset, as on main.
+    expect(reset.parentElement).toHaveTextContent(/columns shown/);
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    await userEvent.click(reset);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
+    expect(p.onResetColumnWidths).toHaveBeenCalledTimes(1);
+    expect(p.onVisibleColumnsChange).not.toHaveBeenCalled();
+  });
+
+  it("Reset widths is disabled while no width is customised", async () => {
+    const p = setup({
+      hasCustomColumnWidths: false,
+      visibleColumns: new Set(CUSTOM_EOL_COLUMNS.map((c) => c.id)),
+    });
+    await openColumnsTab();
+    await userEvent.click(resetButton());
+    const widths = await screen.findByTestId("reset-column-widths");
+    expect(widths).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(widths);
+    expect(p.onResetColumnWidths).not.toHaveBeenCalled();
   });
 });

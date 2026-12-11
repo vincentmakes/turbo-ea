@@ -273,6 +273,7 @@ describe("columns tab", () => {
     });
     expect(screen.getAllByTestId("change-dot")).toHaveLength(1);
     await user.click(screen.getByText(t("securityLog.filters.reset")));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(onResetColumns).toHaveBeenCalledTimes(1);
     await user.click(screen.getByText(t("securityLog.filters.selectAll")));
     expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(ALL_COLUMNS);
@@ -675,6 +676,87 @@ describe("columns tab detail", () => {
     await user.click(screen.getByRole("tab", { name: t("securityLog.filters.tabFilters") }));
     expect(screen.getByText(t("securityLog.filters.sectionSearch"))).toBeInTheDocument();
     expect(screen.queryByText(t("securityLog.filters.selectAll"))).not.toBeInTheDocument();
+  });
+});
+
+describe("Reset menu: Reset widths", () => {
+  async function openColumns(over: Partial<Props> = {}) {
+    const s = setup(over);
+    await s.user.click(screen.getByRole("tab", { name: t("securityLog.filters.tabColumns") }));
+    return s;
+  }
+  const resetButton = () => screen.getByText(t("securityLog.filters.reset")).closest("button")!;
+  const SOME_HIDDEN = () => new Set(["created_at", "action"]);
+
+  it("Reset is absent while neither the columns nor a width changed", async () => {
+    await openColumns({ hasCustomColumnWidths: false, onResetColumnWidths: vi.fn() });
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("defaults to no custom width when the page passes no flag", async () => {
+    await openColumns({ onResetColumnWidths: vi.fn() });
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("is absent without a width handler, even with a custom width", async () => {
+    await openColumns({ hasCustomColumnWidths: true });
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("shows Reset while only a width is customised; Reset columns is disabled", async () => {
+    const { user, onResetColumns } = await openColumns({
+      hasCustomColumnWidths: true,
+      onResetColumnWidths: vi.fn(),
+    });
+    await user.click(resetButton());
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(columns);
+    expect(onResetColumns).not.toHaveBeenCalled();
+  });
+
+  it("styles Reset as the caption row's compact text button", async () => {
+    await openColumns({ hasCustomColumnWidths: true, onResetColumnWidths: vi.fn() });
+    // MUI's default small Button is uppercase, 13px, 64px wide with 5px sides;
+    // the sidebar's sx makes it a compact 12px text button.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+      minWidth: "0",
+      paddingLeft: "8px",
+      paddingRight: "8px",
+    });
+  });
+
+  it("Reset widths calls the width reset alone, from the caption row's one Reset", async () => {
+    const onResetColumnWidths = vi.fn();
+    const { user, onResetColumns } = await openColumns({
+      visibleColumns: SOME_HIDDEN(),
+      hasCustomColumnWidths: true,
+      onResetColumnWidths,
+    });
+    const reset = resetButton();
+    expect(reset.parentElement).toHaveTextContent("2 columns shown");
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    await user.click(reset);
+    await user.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    expect(onResetColumns).not.toHaveBeenCalled();
+  });
+
+  it("Reset widths is disabled while no width is customised", async () => {
+    const onResetColumnWidths = vi.fn();
+    const { user } = await openColumns({
+      visibleColumns: SOME_HIDDEN(),
+      hasCustomColumnWidths: false,
+      onResetColumnWidths,
+    });
+    await user.click(resetButton());
+    const widths = await screen.findByTestId("reset-column-widths");
+    expect(widths).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(widths);
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
   });
 });
 

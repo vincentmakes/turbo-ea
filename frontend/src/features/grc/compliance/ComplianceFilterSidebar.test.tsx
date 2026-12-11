@@ -9,6 +9,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import i18n from "@/i18n";
 import ComplianceFilterSidebar, {
   COMPLIANCE_GRID_COLUMNS,
   type ComplianceFilters,
@@ -36,7 +37,9 @@ const NO_FILTER: ComplianceFilters = {
   includeResolved: false,
 };
 
-function setup(initial: Partial<ComplianceFilters> = {}) {
+type Props = React.ComponentProps<typeof ComplianceFilterSidebar>;
+
+function setup(initial: Partial<ComplianceFilters> = {}, over: Partial<Props> = {}) {
   const onFiltersChange = vi.fn<(f: ComplianceFilters) => void>();
   function Harness() {
     const [filters, setFilters] = useState<ComplianceFilters>({ ...NO_FILTER, ...initial });
@@ -56,6 +59,9 @@ function setup(initial: Partial<ComplianceFilters> = {}) {
         columnOrderItems={[]}
         columnOrder={[]}
         onColumnOrderChange={vi.fn()}
+        hasCustomColumnWidths={false}
+        onResetColumnWidths={vi.fn()}
+        {...over}
       />
     );
   }
@@ -148,10 +154,88 @@ describe("ComplianceFilterSidebar per-section clear, every section", () => {
         columnOrderItems={[]}
         columnOrder={[]}
         onColumnOrderChange={vi.fn()}
+        hasCustomColumnWidths={false}
+        onResetColumnWidths={vi.fn()}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: `Clear ${section} filters` }));
     expect(onFiltersChange).toHaveBeenCalledTimes(1);
     expect(onFiltersChange.mock.calls[0][0]).toStrictEqual({ ...EVERY, ...reset });
+  });
+});
+
+describe("ComplianceFilterSidebar Columns tab: Reset menu (#1514)", () => {
+  const openColumns = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("tab", { name: i18n.t("cards:compliance.columns.title") }));
+  const HIDDEN_ONE = new Set(
+    COMPLIANCE_GRID_COLUMNS.map((c) => c.id).filter((id) => id !== "updated_at"),
+  );
+  const resetButton = () =>
+    screen.getByRole("button", { name: i18n.t("cards:compliance.columns.reset") });
+
+  it("is absent while neither the columns nor a width changed", async () => {
+    const { user } = setup({}, { hasCustomColumnWidths: false, onResetColumns: vi.fn() });
+    await openColumns(user);
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("shows Reset while only a width is customised; Reset columns is disabled", async () => {
+    const { user } = setup({}, { hasCustomColumnWidths: true, onResetColumns: vi.fn() });
+    await openColumns(user);
+    await user.click(resetButton());
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("styles Reset as the caption row's text button: unshouted, 12px", async () => {
+    const { user } = setup({}, { hasCustomColumnWidths: true, onResetColumns: vi.fn() });
+    await openColumns(user);
+    // MUI's default Button is uppercase at 13px; the sidebar's sx overrides both.
+    expect(screen.getByTestId("columns-reset-menu-button")).toHaveStyle({
+      textTransform: "none",
+      fontSize: "12px",
+    });
+  });
+
+  it("Reset widths drops every width and leaves the columns alone", async () => {
+    const onResetColumnWidths = vi.fn();
+    const onResetColumns = vi.fn();
+    const { user } = setup(
+      {},
+      {
+        hasCustomColumnWidths: true,
+        onResetColumnWidths,
+        onResetColumns,
+        visibleColumns: HIDDEN_ONE,
+      },
+    );
+    await openColumns(user);
+    const reset = resetButton();
+    // The caption row holds the help text and this one Reset, as on main.
+    expect(reset.parentElement).toHaveTextContent(i18n.t("cards:compliance.columns.help"));
+    expect(reset.parentElement!.querySelectorAll("button")).toHaveLength(1);
+    await user.click(reset);
+    await user.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
+    expect(onResetColumnWidths).toHaveBeenCalledTimes(1);
+    expect(onResetColumns).not.toHaveBeenCalled();
+  });
+
+  it("Reset columns resets the columns and leaves the widths alone", async () => {
+    const onResetColumnWidths = vi.fn();
+    const onResetColumns = vi.fn();
+    const { user } = setup(
+      {},
+      { hasCustomColumnWidths: false, onResetColumnWidths, onResetColumns, visibleColumns: HIDDEN_ONE },
+    );
+    await openColumns(user);
+    await user.click(resetButton());
+    expect(await screen.findByTestId("reset-column-widths")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Reset columns" }));
+    expect(onResetColumns).toHaveBeenCalledTimes(1);
+    expect(onResetColumnWidths).not.toHaveBeenCalled();
   });
 });

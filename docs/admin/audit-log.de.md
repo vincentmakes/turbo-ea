@@ -61,7 +61,7 @@ Die Unterregisterkarte **Sicherheit & Administration** listet einen Eintrag pro 
 | **Herkunft** | Woher die Anfrage kam: Web, API, KI-Werkzeug, Erweiterung, Ops oder System |
 | **Übernommene Rolle** | Wenn eine Administratorin die App als andere Rolle betrachtete, diese Rolle. Akteur bleibt die tatsächliche Administratorin |
 
-Spalten lassen sich wie in jeder anderen Datentabelle ein- und ausblenden, umsortieren und fixieren; **Wann** und **Aktion** werden immer angezeigt.
+Spalten lassen sich wie in jeder anderen Datentabelle ein- und ausblenden, umsortieren, fixieren und in der Breite ändern; **Wann** und **Aktion** werden immer angezeigt. Eine Spalte behält die Breite, die Sie ihr geben, **Zurücksetzen** → **Breiten zurücksetzen** in der Registerkarte **Spalten** der Seitenleiste setzt jede Spalte auf ihre Standardbreite zurück, und eine Zelle mit abgeschnittenem Text zeigt beim Darüberfahren den vollständigen Text.
 
 ### Filter
 

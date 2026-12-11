@@ -335,8 +335,8 @@ const cols = useMemo(() => columnOrder.applyOrder(columnFreeze.applyFrozen(withH
 `applyOrder()` is the **single owner** of order. Never set `maintainColumnOrder`
 — it makes AG Grid ignore a colDefs order, which masks the preference entirely.
 If the page also persists a `getColumnState()` snapshot, restore it with
-`applyOrder: false`: that snapshot owns width and sort only, the same way it
-already stopped owning `hide` and `pinned`. Persist the colIds as their own
+`applyOrder: false`: that snapshot owns sort only, the same way it stopped
+owning `hide`, `pinned` and width. Persist the colIds as their own
 `columnOrder` pref beside `frozenColumns`, and seed it from the snapshot's
 positions so an existing user's arrangement carries over.
 
@@ -349,6 +349,39 @@ colDefs reorder from moving it. Pair `syncFromGrid` with
 `columnFreeze.syncFrozenFromGrid` on one `onDragStopped` — the same drag can
 move a column *and* pin it, and `onDragStopped` also fires for resizes, so both
 syncs no-op when nothing changed.
+
+**A column width the user sets is a preference, owned like freeze and order.**
+AG Grid re-applies a colDef's `width` / `flex` on every `columnDefs` update, and
+a snapshot's restore ends at the user's first drag, so a width kept only in the
+snapshot snapped back on the next rebuild (#1514). Keep a `colId → px` map as
+its own pref through `useColumnWidths` (`src/components/grid/useColumnWidths.ts`)
+and stamp it on before the freeze —
+`applyOrder(applyFrozen(applyWidths(displayColumns(cols))))`, or on the raw
+defs before `displayColumns` (`columnWidths.applyWidths(rawColumnDefs)`: audit
+log, security log, risk register, EOL products; neither step touches what the
+other writes) — with
+`onColumnResized={columnWidths.onColumnResized}`. It records only a finished
+user resize (`uiColumnResized` drag, `autosizeColumns` double-click), and
+`applyWidths` writes `flex: null` on a sized column: `undefined` leaves a
+flexing column flexing. A column in the event's `flexColumns` is never
+recorded (a keyboard resize lists reflowed flex neighbours in `columns` too).
+A stored width equal to the column's own colDef width is not a choice and is
+pruned. Strip `width` and `flex` from a restored snapshot. A saved view stores
+only explicit widths (`layoutWithExplicitWidths`); applied, its widths are
+handed to the hook as `offers` (`widthsFromLayout`), and `applyWidths` adopts
+an offer only where it differs from the column's own default, deciding once
+the column is on screen — a view saved with an earlier version lists
+every width, defaults included, and must not undo the user's.
+
+**Text a narrow column cuts short shows in full on hover, on every grid.** A
+cell a renderer draws wraps its text in `TruncatedText` (or, for an element
+that draws its own ellipsis such as a link, `titleWhenTruncated`). A plain cell
+needs nothing: the wrapper delegate `installCellHoverTitles`
+(`src/components/grid/cellHoverTitle.ts`), installed by `useColumnFreeze`, sets
+a native `title` on its value element. Both set the title only while the text
+is actually cut (`isCutOff`), so wrapped text never gets one. Never add an
+always-on `title`, a `tooltipValueGetter` or a `tooltipField` for text the cell
+already shows.
 
 **Every AG Grid filters and sorts on the text its cells show.** Typing what a
 cell displays into its header filter must find the row, and sorting a column
@@ -704,7 +737,7 @@ Take colours from `theme/tokens.ts` (`STATUS_COLORS`, `SEVERITY_COLORS`, `LAYER_
 - The handle carries `{...attributes} {...listeners}` and **`touchAction: "none"`** — without it the browser claims a touch drag as a scroll and cancels it, so the feature is dead on a phone. Put the drag transform in an inline `style`, never `sx`: `stylis-plugin-rtl` flips X translations in emotion-processed CSS. Pass translated `accessibility.announcements` (dnd-kit's defaults are hardcoded English) and an `accessibility.container` inside the section, because the mobile filter Drawer is a MUI `Modal` and `aria-hidden`s the rest of `document.body` where dnd-kit would otherwise put its live region.
 - One `<MaterialSymbol>` per column in a second `<ListItemIcon>` (`minWidth: 24`) — the column picker is a list of glyph + label, not bare text.
 - An italic **Select all** row with an `indeterminate` checkbox.
-- A selected-count caption and a **Reset** button with a `restart_alt` icon.
+- A selected-count caption and a **Reset** that is `<ColumnsResetMenu>` (`src/components/grid/ColumnsResetMenu.tsx`): a text button styled like the sidebar's old Reset (its own label, `restart_alt` via `iconSize`, its `sx`), no wider, that opens a menu of **Reset columns** (`canResetColumns` / `onResetColumns` — the sidebar's old Reset rule) and **Reset widths** (`hasCustomWidths` / `onResetWidths` = `useColumnWidths().resetWidths`, or the page clearing its own widths map — the decisions grid). The button shows while either has something to reset; an item with nothing to reset is listed disabled. Never add a second control to the caption row.
 - Locked columns render checked + `disabled`, wrapped in a `<Tooltip placement="right">` explaining why, with `"&.Mui-disabled": { opacity: 0.7 }` so they stay readable.
 - **A freeze pin on every row** — `<ColumnFreezeToggle frozen onToggle/>` (`src/components/grid/ColumnFreezeToggle.tsx`), fed by the page's `columnFreeze.frozenColumns` / `toggleFrozen` (§3.6). It is the discoverable twin of the pin on the column header, and it must be a **sibling** of the `ListItemButton` inside a `Box sx={{ display: "flex" }}` — never a child, because a locked row disables its button and would swallow the pin's click, and a locked column is exactly the one worth freezing. Rows built with the shared `FilterCheckboxList` get it by passing `frozen` / `onToggleFrozen` on the item.
 

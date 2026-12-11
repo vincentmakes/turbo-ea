@@ -81,7 +81,7 @@ A grade de ADR espelha o layout da grade de Inventário:
 | **Decidida em** / **Em vigor desde** / **Válida até** | As [datas](#decision-dates) da decisão |
 | **Decisores** | As pessoas que tomaram a decisão |
 
-Cada coluna possui um **filtro de cabeçalho** — filtros de texto nas colunas de texto, filtros de data nas colunas de data — cada um com seu próprio botão **Redefinir**. Assim que algum filtro de coluna está ativo, um botão **Limpar filtros de coluna** aparece na barra de ferramentas da grade para limpá-los todos de uma vez. Largura, ordem e ordenação das colunas e os filtros ativos são lembrados por navegador.
+Cada coluna possui um **filtro de cabeçalho** — filtros de texto nas colunas de texto, filtros de data nas colunas de data — cada um com seu próprio botão **Redefinir**. Assim que algum filtro de coluna está ativo, um botão **Limpar filtros de coluna** aparece na barra de ferramentas da grade para limpá-los todos de uma vez. Largura, ordem e ordenação das colunas e os filtros ativos são lembrados por navegador. Uma coluna mantém a largura que lhe der (arraste o limite direito de um cabeçalho ou faça duplo clique nele para ajustar ao conteúdo) quando ordena, filtra ou muda de colunas, **Redefinir** → **Repor larguras** no separador **Colunas** da barra lateral devolve todas as colunas à largura predefinida, e uma célula cujo texto está cortado mostra-o por inteiro ao passar o cursor.
 
 #### Barra lateral de filtros
 

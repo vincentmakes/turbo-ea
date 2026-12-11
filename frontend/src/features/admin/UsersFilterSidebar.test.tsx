@@ -60,6 +60,7 @@ const spies = {
   resetColumns: vi.fn(),
   order: vi.fn<(o: string[]) => void>(),
   resetOrder: vi.fn(),
+  resetWidths: vi.fn(),
 };
 
 function Harness({
@@ -68,12 +69,16 @@ function Harness({
   collapsed = false,
   frozen = new Set<string>(),
   withReset = true,
+  customWidths = false,
+  withResetWidths = true,
 }: {
   initialFilters?: UserFilters;
   initialColumns?: Set<string>;
   collapsed?: boolean;
   frozen?: Set<string>;
   withReset?: boolean;
+  customWidths?: boolean;
+  withResetWidths?: boolean;
 }) {
   const [filters, setFilters] = useState(initialFilters);
   const [columns, setColumns] = useState(initialColumns);
@@ -97,6 +102,8 @@ function Harness({
       frozenColumns={frozen}
       onToggleFrozen={spies.frozen}
       onResetColumns={withReset ? spies.resetColumns : undefined}
+      hasCustomColumnWidths={customWidths}
+      onResetColumnWidths={withResetWidths ? spies.resetWidths : undefined}
       columnOrderItems={USER_COLUMNS.map((c) => ({ colId: c.colId, label: c.key }))}
       columnOrder={USER_COLUMNS.map((c) => c.colId)}
       onColumnOrderChange={spies.order}
@@ -230,7 +237,7 @@ describe("UsersFilterSidebar columns", () => {
     expect(name).toHaveAttribute("aria-disabled", "true");
     expect(within(name).getByRole("checkbox")).toBeChecked();
     // The button's name carries its glyph too, so match the label as a substring.
-    expect(screen.queryByRole("button", { name: /Reset columns/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "restart_alt Reset" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Locale/ }));
     expect(lastColumns().has("locale")).toBe(true);
@@ -245,7 +252,8 @@ describe("UsersFilterSidebar columns", () => {
     await user.click(within(nameRow).getByRole("button", { name: "Freeze column" }));
     expect(spies.frozen).toHaveBeenLastCalledWith("display_name");
 
-    await user.click(screen.getByRole("button", { name: /Reset columns/ }));
+    await user.click(screen.getByRole("button", { name: "restart_alt Reset" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(spies.resetColumns).toHaveBeenCalledTimes(1);
     await user.click(screen.getByTestId("order-reset"));
     expect(spies.resetOrder).toHaveBeenCalledTimes(1);
@@ -255,7 +263,88 @@ describe("UsersFilterSidebar columns", () => {
     const user = userEvent.setup();
     render(<Harness withReset={false} initialColumns={new Set(["name"])} />);
     await user.click(screen.getByRole("tab", { name: "Columns" }));
-    expect(screen.queryByRole("button", { name: /Reset columns/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "restart_alt Reset" })).not.toBeInTheDocument();
+  });
+});
+
+describe("UsersFilterSidebar Reset menu: Reset widths", () => {
+  const CHANGED = () => new Set([...DEFAULT_USER_COLUMNS, "locale"]);
+  const trigger = () => screen.getByTestId("columns-reset-menu-button");
+
+  it("keeps a full-width outlined Reset below the list, named like the other sidebars", async () => {
+    const user = userEvent.setup();
+    render(<Harness initialColumns={CHANGED()} />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    const reset = screen.getByRole("button", { name: "restart_alt Reset" });
+    expect(reset).toBe(trigger());
+    expect(reset).toHaveClass("MuiButton-outlined");
+    expect(reset).toHaveClass("MuiButton-fullWidth");
+    expect(reset).toHaveTextContent(/^restart_altReset$/);
+    expect(screen.getByText("restart_alt")).toHaveStyle({ fontSize: "16px" });
+    // Alone in its wrapper, which sits right after the column list.
+    expect(reset.parentElement!.children).toHaveLength(1);
+    expect(reset.parentElement!.previousElementSibling!.tagName).toBe("UL");
+  });
+
+  it("disables Reset widths while no width is customised", async () => {
+    const user = userEvent.setup();
+    render(<Harness initialColumns={CHANGED()} />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    await user.click(trigger());
+    const widths = await screen.findByTestId("reset-column-widths");
+    expect(widths).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(widths);
+    expect(spies.resetWidths).not.toHaveBeenCalled();
+  });
+
+  it("Reset widths calls the width reset alone", async () => {
+    const user = userEvent.setup();
+    render(<Harness customWidths initialColumns={CHANGED()} />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    await user.click(trigger());
+    await user.click(await screen.findByRole("menuitem", { name: "Reset widths" }));
+    expect(spies.resetWidths).toHaveBeenCalledTimes(1);
+    expect(spies.resetColumns).not.toHaveBeenCalled();
+  });
+
+  it("shows Reset while only a width is customised; Reset columns is disabled", async () => {
+    const user = userEvent.setup();
+    render(<Harness customWidths />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    await user.click(trigger());
+    const columns = await screen.findByRole("menuitem", { name: "Reset columns" });
+    expect(columns).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("reset-column-widths")).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(columns);
+    expect(spies.resetColumns).not.toHaveBeenCalled();
+  });
+
+  it("is absent without a width handler, even with a custom width", async () => {
+    const user = userEvent.setup();
+    render(<Harness customWidths withResetWidths={false} />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("disables Reset widths without a width handler beside changed columns", async () => {
+    const user = userEvent.setup();
+    render(<Harness customWidths withResetWidths={false} initialColumns={CHANGED()} />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    await user.click(trigger());
+    expect(await screen.findByTestId("reset-column-widths")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("leaves no Reset at all with neither a custom width nor changed columns", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("tab", { name: "Columns" }));
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+    // Not even the empty wrapper: the column list ends the tab.
+    const list = screen.getByRole("button", { name: /Locale/ }).closest("ul")!;
+    expect(list.nextElementSibling).toBeNull();
   });
 });
 
@@ -425,7 +514,7 @@ describe("UsersFilterSidebar column changes", () => {
     render(<Harness initialColumns={new Set([...DEFAULT_USER_COLUMNS, "locale"])} />);
     await user.click(screen.getByRole("tab", { name: "Columns" }));
 
-    expect(screen.getByRole("button", { name: /Reset columns/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "restart_alt Reset" })).toBeInTheDocument();
     expect(hasChangeDot("Columns")).toBe(true);
   });
 
@@ -436,7 +525,7 @@ describe("UsersFilterSidebar column changes", () => {
     render(<Harness initialColumns={swapped} />);
     await user.click(screen.getByRole("tab", { name: "Columns" }));
 
-    expect(screen.getByRole("button", { name: /Reset columns/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "restart_alt Reset" })).toBeInTheDocument();
   });
 
   it("shows Name ticked even when it is missing from the selection, and other columns as stored", async () => {

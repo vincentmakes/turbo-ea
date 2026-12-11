@@ -149,6 +149,12 @@ class SectionResult:
 class ApplyResult:
     dry_run: bool
     sections: list[SectionResult] = field(default_factory=list)
+    # Extensions the imported workspace uses (an ``ext`` stamp on a card
+    # type's section, field or subtype) that are not installed here, sorted.
+    # A workspace bundle carries what an extension added — fields, values,
+    # calculations — but never the install itself, so the admin is told what
+    # to install again (#1515). Filled for a whole-workspace import only.
+    missing_extensions: list[str] = field(default_factory=list)
 
     @property
     def total_failed(self) -> int:
@@ -162,6 +168,7 @@ class ApplyResult:
         return {
             "dry_run": self.dry_run,
             "sections": [s.as_dict() for s in self.sections],
+            "missing_extensions": list(self.missing_extensions),
             "totals": {
                 "created": sum(s.created for s in self.sections),
                 "updated": sum(s.updated for s in self.sections),
@@ -212,11 +219,47 @@ def _update_if_changed(current: Any, data: dict[str, Any], cols, sr: SectionResu
 
 
 async def apply_bundle(db: AsyncSession, bundle: WorkspaceBundle, user: User) -> ApplyResult:
-    return await _run(db, bundle, user, dry_run=False)
+    missing = await missing_extensions(db, bundle)
+    result = await _run(db, bundle, user, dry_run=False)
+    result.missing_extensions = missing
+    return result
 
 
 async def diff_bundle(db: AsyncSession, bundle: WorkspaceBundle, user: User) -> ApplyResult:
-    return await _run(db, bundle, user, dry_run=True)
+    missing = await missing_extensions(db, bundle)
+    result = await _run(db, bundle, user, dry_run=True)
+    result.missing_extensions = missing
+    return result
+
+
+async def missing_extensions(db: AsyncSession, bundle: WorkspaceBundle) -> list[str]:
+    """The extension keys the bundle's card types are stamped with that have
+    no install on this instance (no ``extensions`` row other than
+    ``removed``; a disabled or failed install still counts), sorted.
+
+    Only the whole-workspace import asks: a content pack's own stamps name the
+    extension being installed, so :func:`apply_selected` never reports them.
+    A cell that does not parse names nothing here — the card-types pass
+    reports it.
+    """
+    from app.models.extension import Extension
+    from app.services.extensions.contribution_guard import stamps_in
+
+    used: set[str] = set()
+    for row in bundle.rows(schema.SHEET_CARD_TYPES):
+        try:
+            data = _coerce(row, ("fields_schema", "subtypes"), exp.CARD_TYPE_JSON)
+        except ValueError:
+            continue
+        used |= stamps_in(data.get("fields_schema"), data.get("subtypes"))
+    if not used:
+        return []
+    # Every live install, not only the used keys: the table holds a handful of
+    # rows, and the set difference below is what keeps the answer to ``used``.
+    installed = set(
+        (await db.execute(select(Extension.key).where(Extension.status != "removed"))).scalars()
+    )
+    return sorted(used - installed)
 
 
 async def apply_selected(

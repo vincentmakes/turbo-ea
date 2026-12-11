@@ -29,6 +29,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { FilterSectionHeader } from "@/components/FilterSidebarSection";
 import { resetFilterKeys } from "@/lib/filterSections";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnFreezeToggle from "@/components/grid/ColumnFreezeToggle";
 import ColumnOrderSection, {
   type ColumnOrderItem,
@@ -112,6 +113,10 @@ interface Props {
   columnOrder: string[];
   onColumnOrderChange: (next: string[]) => void;
   onResetColumnOrder?: () => void;
+  /** Whether any column width is customised (`useColumnWidths().hasCustomWidths`). */
+  hasCustomColumnWidths?: boolean;
+  /** Drops every stored column width (`useColumnWidths().resetWidths`). */
+  onResetColumnWidths?: () => void;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -134,6 +139,8 @@ export default function AuditLogFilterSidebar({
   columnOrder,
   onColumnOrderChange,
   onResetColumnOrder,
+  hasCustomColumnWidths = false,
+  onResetColumnWidths,
 }: Props) {
   const { t } = useTranslation("admin");
   const [tab, setTab] = useState<0 | 1>(0);
@@ -512,15 +519,14 @@ export default function AuditLogFilterSidebar({
                 <Typography variant="caption" color="text.secondary">
                   {t("auditLog.filters.columnsHint")}
                 </Typography>
-                {columnsChanged && onResetColumns && (
-                  <Button
-                    size="small"
-                    onClick={onResetColumns}
-                    sx={{ textTransform: "none", fontSize: 12 }}
-                  >
-                    {t("auditLog.filters.reset")}
-                  </Button>
-                )}
+                <ColumnsResetMenu
+                  label={t("auditLog.filters.reset")}
+                  canResetColumns={columnsChanged}
+                  onResetColumns={onResetColumns}
+                  hasCustomWidths={hasCustomColumnWidths}
+                  onResetWidths={onResetColumnWidths}
+                  sx={{ textTransform: "none", fontSize: 12 }}
+                />
               </Box>
               <List dense disablePadding sx={{ mb: 1 }}>
                 {AUDIT_GRID_COLUMNS.map((c) => {

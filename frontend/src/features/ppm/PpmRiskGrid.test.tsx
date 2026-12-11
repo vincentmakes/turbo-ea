@@ -757,6 +757,7 @@ describe("sidebar", () => {
     expect(gridStub.colDef("owner_name").hide).toBe(true);
     // Reset brings back the default set.
     await user.click(sidebar().getByRole("button", { name: /Reset/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset columns" }));
     expect(stored().visibleColumns).toEqual([
       "risk",
       "risk_score",
@@ -955,5 +956,124 @@ describe("phones", () => {
     const { user } = renderGrid();
     await user.hover(screen.getByRole("button", { name: "Show filters" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Show filters");
+  });
+});
+
+describe("column widths (#1514)", () => {
+  const resize = (source: string, colId: string, width: number) =>
+    act(() => {
+      gridStub.fire("columnResized", {
+        source,
+        finished: true,
+        columns: [{ getColId: () => colId, getActualWidth: () => width }],
+      });
+    });
+
+  it("stamps a user resize onto the colDef and stores it beside every other pref", async () => {
+    const prefs = {
+      filtersCollapsed: false,
+      sidebarWidth: 300,
+      visibleColumns: ["risk", "risk_score", "status", "mitigation", "actions"],
+      frozenColumns: ["status"],
+      columnOrder: ["mitigation", "risk"],
+      sortModel: [{ colId: "status", sort: "asc" }],
+      groupBy: "band",
+    };
+    localStorage.setItem(RISK_GRID_PREFS_KEY, JSON.stringify(prefs));
+    renderGrid();
+    // `risk` flexes until the user sizes it.
+    expect(gridStub.colDef("risk").flex).toBe(3);
+    const before = stored();
+
+    resize("uiColumnResized", "risk", 420);
+    await waitFor(() => expect(gridStub.colDef("risk").width).toBe(420));
+    expect(gridStub.colDef("risk").flex).toBeNull();
+    expect(stored()).toEqual({ ...before, columnWidths: { risk: 420 } });
+    expect(stored()).toMatchObject({
+      sidebarWidth: 300,
+      visibleColumns: prefs.visibleColumns,
+      frozenColumns: ["status"],
+      sortModel: prefs.sortModel,
+      groupBy: "band",
+    });
+  });
+
+  it("records nothing for a flex reflow or an api resize", async () => {
+    renderGrid();
+    resize("flex", "risk", 300);
+    resize("api", "status", 90);
+    await act(async () => {});
+    expect(stored()?.columnWidths ?? {}).toEqual({});
+    expect(gridStub.colDef("risk").flex).toBe(3);
+    expect(gridStub.colDef("status").width).toBe(120);
+  });
+
+  it("applies a stored width on mount and keeps it across a remount", async () => {
+    localStorage.setItem(RISK_GRID_PREFS_KEY, JSON.stringify({ columnWidths: { status: 222 } }));
+    const { unmount } = renderGrid();
+    expect(gridStub.colDef("status").width).toBe(222);
+
+    resize("uiColumnResized", "owner_name", 180);
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 222, owner_name: 180 }));
+
+    unmount();
+    gridStub.reset();
+    renderGrid();
+    expect(gridStub.colDef("status").width).toBe(222);
+    expect(gridStub.colDef("owner_name").width).toBe(180);
+  });
+
+  it("keeps a stored width when another pref is written later", async () => {
+    renderGrid();
+    resize("uiColumnResized", "status", 240);
+    await waitFor(() => expect(stored().columnWidths).toEqual({ status: 240 }));
+    gridStub.api().applyColumnState({ state: [{ colId: "impact", sort: "asc" }] });
+    act(() => {
+      gridStub.fire("sortChanged");
+    });
+    expect(stored().sortModel).toEqual([{ colId: "impact", sort: "asc" }]);
+    expect(stored().columnWidths).toEqual({ status: 240 });
+  });
+
+  it("offers Reset widths once a column is sized, and it puts the colDefs back", async () => {
+    const { user } = renderGrid();
+    await user.click(sidebar().getByRole("tab", { name: "Columns" }));
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+
+    resize("uiColumnResized", "status", 240);
+    // Columns at their defaults: Reset is there for the width alone.
+    await user.click(await screen.findByTestId("columns-reset-menu-button"));
+    expect(await screen.findByRole("menuitem", { name: "Reset columns" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByTestId("reset-column-widths"));
+    await waitFor(() => expect(gridStub.colDef("status").width).toBe(120));
+    expect(stored().columnWidths).toEqual({});
+    expect(screen.queryByTestId("columns-reset-menu-button")).not.toBeInTheDocument();
+  });
+
+  it("offers Reset widths in the phone drawer too", async () => {
+    setViewportWidth(390);
+    localStorage.setItem(RISK_GRID_PREFS_KEY, JSON.stringify({ columnWidths: { status: 240 } }));
+    const { user } = renderGrid();
+    await user.click(screen.getByRole("button", { name: "Show filters" }));
+    const drawer = await screen.findByTestId("risk-filter-sidebar");
+    await user.click(within(drawer).getByRole("tab", { name: "Columns" }));
+    await user.click(within(drawer).getByTestId("columns-reset-menu-button"));
+    await user.click(await screen.findByTestId("reset-column-widths"));
+    await waitFor(() => expect(gridStub.colDef("status").width).toBe(120));
+    expect(stored().columnWidths).toEqual({});
+  });
+
+  it("never puts a sort on a colDef when a resize rebuilds the columns", async () => {
+    renderGrid();
+    resize("uiColumnResized", "status", 240);
+    await waitFor(() => expect(gridStub.colDef("status").width).toBe(240));
+    expect(gridStub.colDefs().every((c) => c.sort === undefined)).toBe(true);
+    expect(gridStub.lastProps().initialState).toEqual({
+      sort: { sortModel: [{ colId: "risk_score", sort: "desc" }] },
+      partialColumnState: true,
+    });
   });
 });

@@ -19,7 +19,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Collapse from "@mui/material/Collapse";
 import IconButton from "@mui/material/IconButton";
@@ -29,6 +28,7 @@ import Tabs from "@mui/material/Tabs";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import {
   FilterCheckboxList,
   FilterSectionHeader,
@@ -98,6 +98,10 @@ interface Props {
   onResetColumnOrder?: () => void;
   /** Reset visible columns to the default (all columns). */
   onResetColumns?: () => void;
+  /** Whether the user has sized any column — shows the Reset widths button. */
+  hasCustomColumnWidths: boolean;
+  /** Drops every stored column width (`useColumnWidths().resetWidths`). */
+  onResetColumnWidths: () => void;
   width?: number;
 }
 
@@ -167,6 +171,8 @@ export default function ComplianceFilterSidebar({
   columnOrder,
   onColumnOrderChange,
   onResetColumnOrder,
+  hasCustomColumnWidths,
+  onResetColumnWidths,
   width = DEFAULT_WIDTH,
 }: Props) {
   const { t } = useTranslation("admin");
@@ -498,15 +504,14 @@ export default function ComplianceFilterSidebar({
             <Typography variant="caption" color="text.secondary">
               {tCards("compliance.columns.help")}
             </Typography>
-            {columnsChanged && onResetColumns && (
-              <Button
-                size="small"
-                onClick={onResetColumns}
-                sx={{ textTransform: "none", fontSize: 12 }}
-              >
-                {tCards("compliance.columns.reset")}
-              </Button>
-            )}
+            <ColumnsResetMenu
+              label={tCards("compliance.columns.reset")}
+              canResetColumns={columnsChanged}
+              onResetColumns={onResetColumns}
+              hasCustomWidths={hasCustomColumnWidths}
+              onResetWidths={onResetColumnWidths}
+              sx={{ textTransform: "none", fontSize: 12 }}
+            />
           </Stack>
           <FilterCheckboxList
             items={COMPLIANCE_GRID_COLUMNS.map((c) => ({
