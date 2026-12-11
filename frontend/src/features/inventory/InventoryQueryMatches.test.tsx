@@ -7,7 +7,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act, within } from "@testing-library/react";
+import { render, screen, waitFor, act, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 
@@ -296,12 +296,24 @@ describe("matched-cards columns", () => {
     const col = gridStub.colDef("via:0:0");
 
     const erp = render(col.cellRenderer({ value: gridStub.cellValue("via:0:0", ERP), data: ERP }));
-    expect(within(erp.container).getByText("PostgreSQL; Ubuntu LTS")).toHaveAttribute("title", "PostgreSQL; Ubuntu LTS");
+    const erpNames = within(erp.container).getByText("PostgreSQL; Ubuntu LTS");
+    expect(erpNames).toHaveAttribute("title", "PostgreSQL; Ubuntu LTS");
+    // The cell's own tooltip is always on: hovering a cell whose text fits
+    // keeps it.
+    Object.defineProperty(erpNames, "scrollWidth", { configurable: true, value: 100 });
+    Object.defineProperty(erpNames, "clientWidth", { configurable: true, value: 100 });
+    fireEvent.mouseEnter(erpNames);
+    expect(erpNames).toHaveAttribute("title", "PostgreSQL; Ubuntu LTS");
     expect(within(erp.container).getByText("memory")).toBeInTheDocument();
     erp.unmount();
 
     const crm = render(col.cellRenderer({ value: gridStub.cellValue("via:0:0", CRM), data: CRM }));
-    expect(within(crm.container).getByText("Ubuntu LTS; …")).toHaveAttribute("title", "Ubuntu LTS (first 1 shown)");
+    const crmNames = within(crm.container).getByText("Ubuntu LTS; …");
+    expect(crmNames).toHaveAttribute("title", "Ubuntu LTS (first 1 shown)");
+    Object.defineProperty(crmNames, "scrollWidth", { configurable: true, value: 100 });
+    Object.defineProperty(crmNames, "clientWidth", { configurable: true, value: 100 });
+    fireEvent.mouseEnter(crmNames);
+    expect(crmNames).toHaveAttribute("title", "Ubuntu LTS (first 1 shown)");
     crm.unmount();
 
     // A row with no match is blank.

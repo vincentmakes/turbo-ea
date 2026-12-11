@@ -425,6 +425,21 @@ function renderInventory(path = "/inventory") {
 }
 
 /** Mount a cell renderer's JSX on its own, with the router the Name cell needs. */
+/** Hover `el` while its text fits, then while the column cuts it: `title`
+ * must be absent first and `text` second. */
+function expectTitleOnlyWhenCut(el: HTMLElement, text: string) {
+  const measure = (scrollWidth: number, clientWidth: number) => {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: clientWidth });
+  };
+  measure(100, 100);
+  fireEvent.mouseEnter(el);
+  expect(el).not.toHaveAttribute("title");
+  measure(300, 100);
+  fireEvent.mouseEnter(el);
+  expect(el).toHaveAttribute("title", text);
+}
+
 function mount(ui: ReactElement) {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
 }
@@ -928,8 +943,10 @@ describe("InventoryPage indent children under parents", () => {
     );
     const frame = container.querySelector<HTMLElement>("[style*='padding-inline-start']")!;
     expect(frame.style.paddingInlineStart).toBe("20px");
+    // The ancestor chain shows on hover only when the column cuts it.
     const crumb = screen.getByText("ERP Core /");
-    expect(crumb).toHaveAttribute("title", "ERP Core");
+    expect(crumb).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(crumb, "ERP Core");
     // The card's own link and preview button are still there.
     expect(screen.getByRole("link", { name: "HR Portal" })).toHaveAttribute("href", `/cards/${HR.id}`);
     const chevron = screen.getByRole("button", { name: /Hide children of HR Portal/ });
@@ -953,7 +970,9 @@ describe("InventoryPage indent children under parents", () => {
       toggleParentCollapse: vi.fn(),
     };
     const { container } = mount(name.cellRenderer({ data: ERP, value: ERP.name, context }));
-    expect(screen.getByText("… / CRM Cloud /")).toHaveAttribute("title", "… / CRM Cloud");
+    const cutCrumb = screen.getByText("… / CRM Cloud /");
+    expect(cutCrumb).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(cutCrumb, "… / CRM Cloud");
     expect(screen.getByRole("button", { name: /Show children of ERP Core/ })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -3024,6 +3043,48 @@ describe("InventoryPage column definitions", () => {
     );
     await user.click(screen.getByTestId("relation-popover-close"));
     await waitFor(() => expect(screen.queryByTestId("relation-popover")).toBeNull());
+  });
+
+  it("shows a relation cell's names on hover only when the column cuts them", async () => {
+    mockApi.on("get", /^\/relations\?card_type=/, [REL_ERP_PG]);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await waitFor(() => expect(gridStub.cellValue("rel_relAppToITC__out", ERP)).toBe("PostgreSQL"));
+    const readOnly = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "PostgreSQL", data: ERP }),
+    );
+    const names = within(readOnly.container).getByText("PostgreSQL");
+    expect(names).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(names, "PostgreSQL");
+    readOnly.unmount();
+
+    await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
+    await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
+    const editing = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "PostgreSQL", data: ERP }),
+    );
+    const editNames = within(editing.container).getByText("PostgreSQL");
+    expect(editNames).not.toHaveAttribute("title");
+    expectTitleOnlyWhenCut(editNames, "PostgreSQL");
+    editing.unmount();
+  });
+
+  it("says a grid-edit relation cell is still loading, whatever its width", async () => {
+    mockApi.on("get", /^\/relations\?card_type=/, () => new Promise(() => {}));
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.gridEdit }));
+    await waitFor(() => expect(gridStub.colDef("core_name").editable).toBe(true));
+    const { container } = mount(
+      gridStub.colDef("rel_relAppToITC__out").cellRenderer({ value: "", data: CRM }),
+    );
+    const cell = container.querySelector<HTMLElement>("[title]")!;
+    expect(cell).toHaveAttribute("title", "Loading relations…");
+    expect(cell).toHaveTextContent("…");
+    Object.defineProperty(cell, "scrollWidth", { configurable: true, value: 100 });
+    Object.defineProperty(cell, "clientWidth", { configurable: true, value: 100 });
+    fireEvent.mouseEnter(cell);
+    expect(cell).toHaveAttribute("title", "Loading relations…");
   });
 
   it("builds one column per relation-type side, headed by its verb, each with its own cell", async () => {

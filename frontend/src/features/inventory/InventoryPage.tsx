@@ -568,7 +568,8 @@ function TreeNameFrame({
           variant="body2"
           color="text.secondary"
           noWrap
-          title={crumbParts.join(" / ")}
+          // The whole chain on hover, only when the column cuts it.
+          onMouseEnter={titleWhenTruncated(crumbParts.join(" / "))}
           sx={{ maxWidth: "50%", flexShrink: 1, minWidth: 0 }}
         >
           {`${crumbParts.join(" / ")} / `}
@@ -634,9 +635,9 @@ function urlHasFilterParams(searchParams: URLSearchParams): boolean {
 /**
  * The read-only face of a cell naming cards (a relation column outside grid
  * edit, a matched-cards column): the type's icon, then the names on one
- * ellipsised line, `title` (else the text) as the native tooltip. An empty
- * cell is blank, or a faint "…" while its data is still loading (an empty cell
- * would read as "none").
+ * ellipsised line, `title` as the native tooltip (else the text, on hover only
+ * when the column cuts it). An empty cell is blank, or a faint "…" while its
+ * data is still loading (an empty cell would read as "none").
  */
 function readOnlyNamesCell({
   type,
@@ -672,7 +673,10 @@ function readOnlyNamesCell({
       <Typography
         variant="body2"
         sx={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-        title={title ?? text}
+        // A caller's title says more than the cell shows: always on. Without
+        // one, the names show on hover only when the column cuts them.
+        title={title}
+        onMouseEnter={title === undefined ? titleWhenTruncated(text) : undefined}
       >
         {text}
       </Typography>
@@ -5150,7 +5154,12 @@ export default function InventoryPage() {
                 <Typography
                   variant="body2"
                   sx={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}
-                  title={relationsLoading && !p.value ? t("columns.relationsLoading") : p.value}
+                  // "Loading" explains the faint "…": always on. A value shows
+                  // on hover only when the column cuts it.
+                  title={relationsLoading && !p.value ? t("columns.relationsLoading") : undefined}
+                  onMouseEnter={
+                    relationsLoading && !p.value ? undefined : titleWhenTruncated(p.value ?? "")
+                  }
                 >
                   {p.value ||
                     (relationsLoading ? (
