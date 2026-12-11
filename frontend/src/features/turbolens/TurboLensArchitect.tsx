@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { alpha, type Theme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import Alert from "@mui/material/Alert";
@@ -45,6 +46,9 @@ import {
 } from "./utils";
 import LayeredDependencyView from "@/features/reports/LayeredDependencyView";
 import { CARD_TYPE_COLORS, MEDAL_COLORS, STATUS_COLORS } from "@/theme/tokens";
+
+/** The wash of the recommended option: the theme's primary, so it shows in both themes. */
+const recommendedWash = (theme: Theme) => alpha(theme.palette.primary.main, 0.08);
 
 // --- Option card component ---
 
@@ -443,7 +447,7 @@ function GapsView({
                         bgcolor: isSelected
                           ? "action.selected"
                           : rec.recommended
-                            ? "primary.50"
+                            ? recommendedWash
                             : undefined,
                         borderTop: 3,
                         borderColor:
@@ -1790,7 +1794,7 @@ export default function TurboLensArchitect() {
                             height: 28,
                             borderRadius: "50%",
                             bgcolor: "primary.main",
-                            color: "common.white",
+                            color: "primary.contrastText",
                             fontSize: 13,
                             fontWeight: 700,
                             display: "flex",
@@ -2179,7 +2183,7 @@ export default function TurboLensArchitect() {
                                     bgcolor: isSelected
                                       ? "action.selected"
                                       : opt.recommended
-                                        ? "primary.50"
+                                        ? recommendedWash
                                         : undefined,
                                     cursor: "pointer",
                                     outline: isSelected ? "2px solid" : undefined,

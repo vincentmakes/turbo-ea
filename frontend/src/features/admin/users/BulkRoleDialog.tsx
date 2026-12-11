@@ -14,6 +14,7 @@ import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";
 import Alert from "@mui/material/Alert";
 import type { AppRole } from "@/types";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 interface BulkRoleDialogProps {
   open: boolean;
@@ -30,6 +31,7 @@ export default function BulkRoleDialog({
   roles,
   selectedCount,
 }: BulkRoleDialogProps) {
+  const readable = useReadableColor();
   const { t } = useTranslation(["admin", "common"]);
   const activeRoles = roles.filter((r) => !r.is_archived);
   const [roleKey, setRoleKey] = useState(activeRoles[0]?.key ?? "member");
@@ -71,7 +73,7 @@ export default function BulkRoleDialog({
                     label={r.label}
                     sx={{
                       bgcolor: r.color + "22",
-                      color: r.color,
+                      color: readable(r.color),
                       fontWeight: 600,
                       border: `1px solid ${r.color}44`,
                       pointerEvents: "none",

@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { ThemeProvider } from "@mui/material/styles";
+import { buildTheme } from "@/theme";
+import { readableTypeColor } from "@/lib/color";
 import CardLogoAvatar, { cardLogoUrl } from "./CardLogoAvatar";
 
 const BASE = {
@@ -14,6 +17,22 @@ describe("CardLogoAvatar", () => {
 
     expect(screen.getByText("apps")).toBeInTheDocument();
     expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("draws the type icon in the type's hue on the light paper and lifted on the dark one", () => {
+    const navy = "#003399";
+    const light = render(<CardLogoAvatar {...BASE} typeColor={navy} />);
+    expect(screen.getByText("apps")).toHaveStyle({ color: navy });
+    light.unmount();
+
+    render(
+      <ThemeProvider theme={buildTheme("dark")}>
+        <CardLogoAvatar {...BASE} typeColor={navy} />
+      </ThemeProvider>,
+    );
+    const lifted = readableTypeColor(navy, true);
+    expect(lifted).not.toBe(navy);
+    expect(screen.getByText("apps")).toHaveStyle({ color: lifted });
   });
 
   it("renders the type icon when the type has logos switched off", () => {

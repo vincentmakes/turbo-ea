@@ -88,7 +88,7 @@ import CapabilityMapReport from "./CapabilityMapReport";
 
 /** A heat-scale shade as jsdom reports a computed colour, `rgb(r, g, b)`. */
 const shade = (scale: HeatScale, ratio: number): string => {
-  const n = parseInt(heatShade(scale, ratio).slice(1), 16);
+  const n = parseInt(heatShade(scale, ratio, "light").slice(1), 16);
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 };
 

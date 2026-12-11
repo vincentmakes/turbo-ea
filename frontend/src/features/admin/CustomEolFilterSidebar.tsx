@@ -36,6 +36,7 @@ import ColumnsResetMenu from "@/components/grid/ColumnsResetMenu";
 import ColumnOrderSection, { type ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import { EOL_STATUS_COLORS, EOL_STATUS_LABEL_KEYS, EOL_STATUSES } from "@/lib/eol";
 import { STATUS_COLORS } from "@/theme/tokens";
+import { useStateChipSx } from "@/components/filters/stateChipSx";
 
 export type UsageFilter = "any" | "linked" | "unused";
 
@@ -217,6 +218,7 @@ export default function CustomEolFilterSidebar({
   hasCustomColumnWidths,
   onResetColumnWidths,
 }: Props) {
+  const chipSx = useStateChipSx();
   const { t } = useTranslation(["admin", "reports"]);
   const [tab, setTab] = useState<0 | 1>(0);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
@@ -424,11 +426,7 @@ export default function CustomEolFilterSidebar({
                         label={t(o.labelKey)}
                         variant={selected ? "filled" : "outlined"}
                         onClick={() => onFiltersChange({ ...filters, usage: o.id })}
-                        sx={
-                          selected
-                            ? { bgcolor: o.color, color: "common.white", borderColor: o.color }
-                            : { borderColor: o.color, color: o.color }
-                        }
+                        sx={chipSx(o.color, selected)}
                       />
                     );
                   })}

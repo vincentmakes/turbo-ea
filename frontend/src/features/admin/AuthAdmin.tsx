@@ -25,6 +25,7 @@ import { useAuthContext } from "@/hooks/AuthContext";
 import { hasPermission } from "@/components/RequirePermission";
 import { useTheme } from "@mui/material/styles";
 import type { AppRole, SsoRoleMapEntry, SsoSettings } from "@/types";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 /** A role-map row in the form; `_rowId` is a stable React key, stripped on save. */
 interface RoleMapRow extends SsoRoleMapEntry {
@@ -45,13 +46,14 @@ function roleMapPayload(rows: RoleMapRow[]): SsoRoleMapEntry[] {
 }
 
 function RoleChip({ role }: { role: AppRole }) {
+  const readable = useReadableColor();
   return (
     <Chip
       size="small"
       label={role.label}
       sx={{
         bgcolor: role.color + "22",
-        color: role.color,
+        color: readable(role.color),
         fontWeight: 600,
         border: `1px solid ${role.color}44`,
         pointerEvents: "none",

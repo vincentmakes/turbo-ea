@@ -79,6 +79,7 @@ import { useOptionalAuthUser } from "@/hooks/AuthContext";
 import { hasPermission } from "@/components/RequirePermission";
 import type { Card, SoAW, SoAWSectionData, SoAWSignatory } from "@/types";
 import { DELIVERABLE_COLORS, RAG_COLORS, WARNING_STRONG_COLOR, brand } from "@/theme/tokens";
+import { paletteInk } from "@/lib/color";
 
 // ─── constants ──────────────────────────────────────────────────────────────
 
@@ -1399,7 +1400,7 @@ export default function SoAWEditor() {
                   <>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
                       <MaterialSymbol icon="verified" size={20} color={RAG_COLORS.green} />
-                      <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "success.dark" }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, color: paletteInk("success") }}>
                         {t("editor.sigApproved")}
                       </Typography>
                     </Box>
@@ -1419,7 +1420,7 @@ export default function SoAWEditor() {
                   <>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
                       <MaterialSymbol icon="pending" size={20} color={WARNING_STRONG_COLOR} />
-                      <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "warning.dark" }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, color: paletteInk("warning") }}>
                         {t("editor.sigPending")}
                       </Typography>
                     </Box>

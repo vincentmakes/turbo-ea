@@ -41,6 +41,7 @@ export { escapeHtml };
 import "bpmn-js/dist/assets/diagram-js.css";
 import "bpmn-js/dist/assets/bpmn-js.css";
 import "bpmn-js/dist/assets/bpmn-font/css/bpmn-embedded.css";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 /**
  * The subset of a process element this viewer actually reads.
@@ -119,6 +120,7 @@ export default function BpmnViewer({
 }: Props) {
   const { t } = useTranslation(["bpm", "common"]);
   const navigate = useNavigate();
+  const readable = useReadableColor();
   const dotColors = useMemo(() => ({ ...LINK_TYPE_COLORS, ...typeColors }), [typeColors]);
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
@@ -278,7 +280,7 @@ export default function BpmnViewer({
                   label={`${t("viewer.process")}: ${popover.element.business_process_name}`}
                   size="small"
                   variant="outlined"
-                  sx={{ borderColor: CALLED_PROCESS_COLOR, color: CALLED_PROCESS_COLOR }}
+                  sx={{ borderColor: readable(CALLED_PROCESS_COLOR), color: readable(CALLED_PROCESS_COLOR) }}
                   onClick={
                     popover.element.business_process_id
                       ? () => navigate(calledProcessPath(popover.element.business_process_id!))

@@ -26,17 +26,18 @@ import { useMentionLabels } from "../mentions/mentionLabels";
 import { getTemplateSections } from "../soawTemplate";
 import { versionPath, type ComparePair } from "./historyModel";
 import { decisionDiff, soawDiff, type DiffRow, type DiffSegment } from "./versionDiff";
+import { paletteInk } from "@/lib/color";
 
 const ADDED_SX = {
   bgcolor: (theme: Theme) => alpha(theme.palette.success.main, 0.18),
-  color: "success.dark",
+  color: paletteInk("success"),
   textDecoration: "none",
   borderRadius: 0.5,
 } as const;
 
 const REMOVED_SX = {
   bgcolor: (theme: Theme) => alpha(theme.palette.error.main, 0.14),
-  color: "error.dark",
+  color: paletteInk("error"),
   textDecoration: "line-through",
   borderRadius: 0.5,
 } as const;

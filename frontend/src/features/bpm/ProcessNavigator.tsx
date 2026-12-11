@@ -92,6 +92,7 @@ import type {
 } from "./ProcessNavigatorContext";
 import type { ProcessElement, ProcessFlowVersion } from "@/types";
 import { readableTextColor } from "@/lib/color";
+import { useReadableColor } from "@/hooks/useReadableColor";
 import {
   BPM_AUTOMATED_STEP_TINT,
   BPM_CALLED_PROCESS_COLOR,
@@ -2031,6 +2032,7 @@ function OverlayLegend({ overlay }: { overlay: ColorOverlay }) {
  */
 export function ProcessNavigatorBody() {
   const theme = useTheme();
+  const readable = useReadableColor();
   const { t } = useTranslation(["bpm", "common"]);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -2537,7 +2539,9 @@ export function ProcessNavigatorBody() {
                         variant="subtitle2"
                         sx={{
                           fontWeight: 700,
-                          color: rowOption.color,
+                          // The band's hue written on the page: lifted in
+                          // the dark theme, where the deep ones sink.
+                          color: readable(rowOption.color),
                           textTransform: "uppercase",
                           letterSpacing: 0.5,
                           fontSize: "0.75rem",

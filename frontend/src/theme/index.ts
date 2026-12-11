@@ -17,7 +17,11 @@ export function buildTheme(mode: "light" | "dark", direction: "ltr" | "rtl" = "l
     },
     palette: {
       mode,
-      primary: { main: brand.primary },
+      // The brand blue is too dark to read as text on the dark paper (3.6:1),
+      // so the dark theme takes its lighter step, as MUI's own dark palette
+      // does. MUI derives `contrastText` from it: dark on the light blue,
+      // which is why a primary fill never hard-codes white (UI_GUIDELINES §3.18).
+      primary: { main: mode === "dark" ? brand.primaryLight : brand.primary },
       success: { main: STATUS_COLORS.success },
       warning: { main: STATUS_COLORS.warning },
       error: { main: STATUS_COLORS.error },

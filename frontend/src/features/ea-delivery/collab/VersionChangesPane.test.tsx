@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
+import { buildTheme } from "@/theme";
 import { useState } from "react";
 import type { DecisionVersionContent, DocumentHistoryEntry, SoawVersionContent } from "@/types";
 
@@ -7,7 +9,7 @@ vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientMo
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
 
 import { mockApi } from "@/test/apiMock";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import VersionChangesPane from "./VersionChangesPane";
 
 function entry(id: string, created_at: string, has_content = true): DocumentHistoryEntry {
@@ -82,6 +84,35 @@ describe("VersionChangesPane", () => {
     expect(screen.queryByTestId("diff-context")).toBeNull();
     expect(screen.queryByTestId("diff-title")).toBeNull();
     expect(mockApi.callsOf("get").map((c) => c.path).sort()).toEqual(["/adr/a1/history/v1", "/adr/a1/history/v2"]);
+  });
+
+  it("writes added and removed words in the palette step that reads on each theme's paper", async () => {
+    const light = renderPane();
+    const lightRow = await screen.findByTestId("diff-decision");
+    const lightTheme = createTheme();
+    expect(lightRow.querySelector('[data-diff="added"]')).toHaveStyle({
+      color: lightTheme.palette.success.dark,
+    });
+    expect(lightRow.querySelector('[data-diff="removed"]')).toHaveStyle({
+      color: lightTheme.palette.error.dark,
+    });
+    light.unmount();
+
+    const darkTheme = buildTheme("dark");
+    render(
+      <ThemeProvider theme={darkTheme}>
+        {wrapWithProviders(
+          <VersionChangesPane owner={{ kind: "adr", id: "a1" }} pair={{ from: "v1", to: "v2" }} />,
+        )}
+      </ThemeProvider>,
+    );
+    const darkRow = await screen.findByTestId("diff-decision");
+    expect(darkRow.querySelector('[data-diff="added"]')).toHaveStyle({
+      color: darkTheme.palette.success.light,
+    });
+    expect(darkRow.querySelector('[data-diff="removed"]')).toHaveStyle({
+      color: darkTheme.palette.error.light,
+    });
   });
 
   it("compares another pair when the dialog picks one, never showing the previous pair's rows", async () => {

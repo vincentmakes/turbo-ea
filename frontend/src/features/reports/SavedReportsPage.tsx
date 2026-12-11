@@ -37,10 +37,12 @@ import {
   EXTENSION_REPORT_COLOR,
   UNKNOWN_REPORT_COLOR,
 } from "./savedReportStyles";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 export default function SavedReportsPage() {
   const { t } = useTranslation(["reports", "common"]);
   const navigate = useNavigate();
+  const readable = useReadableColor();
 
   const REPORT_TYPE_LABELS: Record<string, string> = useMemo(() => getReportTypeLabels(t), [t]);
   const VISIBILITY_LABELS: Record<string, string> = useMemo(() => getVisibilityLabels(t), [t]);
@@ -213,14 +215,14 @@ export default function SavedReportsPage() {
                         icon={<MaterialSymbol icon={style.icon} size={14} />}
                         label={metaLabel}
                         size="small"
-                        sx={{ height: 22, fontSize: "0.7rem", bgcolor: `${style.color}14`, color: style.color, fontWeight: 600 }}
+                        sx={{ height: 22, fontSize: "0.7rem", bgcolor: `${style.color}14`, color: readable(style.color), fontWeight: 600 }}
                       />
                       <Chip
                         icon={<MaterialSymbol icon={visStyle.icon} size={14} />}
                         label={visLabel}
                         size="small"
                         variant="outlined"
-                        sx={{ height: 22, fontSize: "0.7rem", color: visStyle.color, borderColor: `${visStyle.color}40` }}
+                        sx={{ height: 22, fontSize: "0.7rem", color: readable(visStyle.color), borderColor: `${visStyle.color}40` }}
                       />
                       {!report.is_owner && report.owner_name && (
                         <Typography variant="caption" color="text.secondary">
@@ -239,7 +241,7 @@ export default function SavedReportsPage() {
                       e.stopPropagation();
                       setMenuAnchor({ el: e.currentTarget, report });
                     }}
-                    sx={{ position: "absolute", top: 8, right: 8, bgcolor: (th) => alpha(th.palette.common.white, 0.85), "&:hover": { bgcolor: (th) => alpha(th.palette.common.white, 0.95) } }}
+                    sx={{ position: "absolute", top: 8, right: 8, bgcolor: (th) => alpha(th.palette.background.paper, 0.85), "&:hover": { bgcolor: (th) => alpha(th.palette.background.paper, 0.95) } }}
                   >
                     <MaterialSymbol icon="more_vert" size={18} />
                   </IconButton>

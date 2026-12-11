@@ -15,6 +15,7 @@
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 interface Props {
   cardId: string;
@@ -49,6 +50,7 @@ export default function CardLogoAvatar({
   badge = true,
 }: Props) {
   const [failed, setFailed] = useState(false);
+  const readable = useReadableColor();
   // A replaced logo is a new URL, so a past failure must not suppress it.
   useEffect(() => setFailed(false), [logoUpdatedAt, cardId]);
 
@@ -71,7 +73,8 @@ export default function CardLogoAvatar({
           justifyContent: "center",
         }}
       >
-        <MaterialSymbol icon={typeIcon} size={size * 0.6} color={typeColor} />
+        {/* The type's hue on a faint tint of the paper: lifted in the dark theme. */}
+        <MaterialSymbol icon={typeIcon} size={size * 0.6} color={readable(typeColor)} />
       </Box>
     );
   }

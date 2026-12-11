@@ -31,6 +31,7 @@ import {
   type EventDetail,
 } from "@/features/cards/sections/historyChanges";
 import { STATUS_COLORS } from "@/theme/tokens";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 // ── Tab: History ────────────────────────────────────────────────
 function getFieldLabels(t: (key: string) => string): Record<string, string> {
@@ -69,6 +70,7 @@ interface EventDetailViewProps {
 /** Renders the one-liner `eventDetailModel` decided on (relations, risks,
  *  documents, files, flow approvals, or the plain summary). */
 function EventDetailView({ detail, typeIconFor, t }: EventDetailViewProps) {
+  const readable = useReadableColor();
   if (!detail) return null;
   if (detail.kind === "plain") return <PlainSummary text={detail.text} />;
 
@@ -118,7 +120,7 @@ function EventDetailView({ detail, typeIconFor, t }: EventDetailViewProps) {
               height: 18,
               fontSize: "0.7rem",
               bgcolor: levelColor ? levelColor + "22" : undefined,
-              color: levelColor,
+              color: levelColor ? readable(levelColor) : undefined,
               textTransform: "capitalize",
             }}
           />
@@ -165,6 +167,7 @@ function PlainSummary({ text }: { text: string }) {
 function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
   const { t } = useTranslation(["cards", "common"]);
   const theme = useTheme();
+  const readable = useReadableColor();
   const { formatDateTime } = useDateFormat();
   const fieldLabels = getFieldLabels(t);
   const phaseLabels = getPhaseLabels(t);
@@ -289,7 +292,7 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
                           <Typography
                             variant="caption"
                             sx={{
-                              color: theme.palette.error.main, bgcolor: alpha(theme.palette.error.main, 0.1), borderRadius: 0.5, px: 0.75, py: 0.125,
+                              color: readable(theme.palette.error.main), bgcolor: alpha(theme.palette.error.main, 0.1), borderRadius: 0.5, px: 0.75, py: 0.125,
                               textDecoration: "line-through", maxWidth: 250, overflow: "hidden",
                               textOverflow: "ellipsis", whiteSpace: "nowrap",
                             }}
@@ -301,7 +304,7 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
                         <Typography
                           variant="caption"
                           sx={{
-                            color: theme.palette.success.main, bgcolor: alpha(theme.palette.success.main, 0.1), borderRadius: 0.5, px: 0.75, py: 0.125,
+                            color: readable(theme.palette.success.main), bgcolor: alpha(theme.palette.success.main, 0.1), borderRadius: 0.5, px: 0.75, py: 0.125,
                             fontWeight: 500, maxWidth: 250, overflow: "hidden",
                             textOverflow: "ellipsis", whiteSpace: "nowrap",
                           }}

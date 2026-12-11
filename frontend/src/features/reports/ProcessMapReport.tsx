@@ -8,7 +8,7 @@
  * Modeled after CapabilityMapReport.
  */
 import { useEffect, useState, useMemo, useCallback } from "react";
-import { alpha } from "@mui/material/styles";
+import { useTheme, type PaletteMode } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
@@ -48,11 +48,10 @@ import {
   CARD_TYPE_COLORS,
   CATEGORICAL_COLORS,
   RAG_COLORS,
-  SCREEN_INK,
   SEVERITY_COLORS,
   STATUS_COLORS,
 } from "@/theme";
-import { HEAT_EMPTY, heatShade } from "./heatScale";
+import { HEAT_EMPTY, heatInk, heatShade } from "./heatScale";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useSavedReport } from "@/hooks/useSavedReport";
 import { applyScope, useCardScope } from "@/hooks/useCardScope";
@@ -155,14 +154,14 @@ function metricValue(attrs: Record<string, unknown>, metric: Metric, appCount: n
   return 0;
 }
 
-function heatColor(value: number, max: number, metric: Metric): string {
+function heatColor(value: number, max: number, metric: Metric, mode: PaletteMode): string {
   if (max === 0 || value === 0) return HEAT_EMPTY;
   const ratio = Math.min(value / max, 1);
-  // Risk: white → red. Maturity / automation: white → green (higher is better).
-  // App count / cost: pale → deep blue.
-  if (metric === "risk") return heatShade("risk", ratio);
-  if (metric === "maturity" || metric === "automation") return heatShade("better", ratio);
-  return heatShade("amount", ratio);
+  // Risk: paper → red. Maturity / automation: paper → green (higher is better).
+  // App count / cost: the sequential blue. Each scale has a shade per theme.
+  if (metric === "risk") return heatShade("risk", ratio, mode);
+  if (metric === "maturity" || metric === "automation") return heatShade("better", ratio, mode);
+  return heatShade("amount", ratio, mode);
 }
 
 function metricLabel(attrs: Record<string, unknown>, metric: Metric, appCount: number, fmtCost: (v: number) => string, totalCost: number, tr: (key: string) => string): string {
@@ -393,7 +392,10 @@ function ProcessCard({
   const subtypeTKey = SUBTYPE_TKEYS[node.subtype || ""] || null;
   const { resolve: resolveProcessType } = useProcessTypeOptions();
   const processType = attrs.processType ? resolveProcessType(attrs.processType as string) : null;
-  const isHighContrast = val > maxVal * 0.65 && maxVal > 0;
+  // The header's shade decides the ink of everything on it (UI_GUIDELINES §3.18).
+  const theme = useTheme();
+  const headerFill = heatColor(val, maxVal, metric, theme.palette.mode);
+  const { ink, chip: chipWash } = heatInk(headerFill, theme);
 
   const relatedChips = showRelated === "apps" ? visibleApps : showRelated === "data_objects" ? visibleDOs : [];
 
@@ -415,7 +417,7 @@ function ProcessCard({
         <Box
           sx={{
             p: 1.5,
-            bgcolor: heatColor(val, maxVal, metric),
+            bgcolor: headerFill,
             borderBottom: relatedChips.length > 0 ? 1 : "none",
             borderColor: "divider",
             display: "flex",
@@ -430,21 +432,21 @@ function ProcessCard({
               fontWeight: 700,
               flex: 1,
               minWidth: CARD_TITLE_MIN_WIDTH,
-              color: isHighContrast ? "common.white" : SCREEN_INK.onLightFill,
+              color: ink,
             }}
             noWrap
           >
             {node.name}
           </Typography>
           {subtypeTKey && (
-            <Chip size="small" label={tr(subtypeTKey)} sx={{ height: 18, fontSize: "0.65rem", bgcolor: (th) => alpha(th.palette.common.white, 0.6) }} />
+            <Chip size="small" label={tr(subtypeTKey)} sx={{ height: 18, fontSize: "0.65rem", bgcolor: chipWash, color: ink }} />
           )}
           {processType && (
             <Chip size="small" label={processType.label}
               sx={{ height: 18, fontSize: "0.65rem", bgcolor: processType.color, color: readableTextColor(processType.color) }} />
           )}
           <Chip size="small" label={label}
-            sx={{ height: 20, fontSize: "0.7rem", bgcolor: (th) => alpha(th.palette.common.white, 0.7) }} />
+            sx={{ height: 20, fontSize: "0.7rem", bgcolor: chipWash, color: ink }} />
         </Box>
 
         {relatedChips.length > 0 && (
@@ -481,7 +483,7 @@ function ProcessCard({
       <Box
         sx={{
           p: 1.5,
-          bgcolor: heatColor(val, maxVal, metric),
+          bgcolor: headerFill,
           borderBottom: 1,
           borderColor: "divider",
           display: "flex",
@@ -499,17 +501,17 @@ function ProcessCard({
             fontWeight: 700,
             flex: 1,
             minWidth: CARD_TITLE_MIN_WIDTH,
-            color: isHighContrast ? "common.white" : SCREEN_INK.onLightFill,
+            color: ink,
           }}
           noWrap
         >
           {node.name}
         </Typography>
         {subtypeTKey && (
-          <Chip size="small" label={tr(subtypeTKey)} sx={{ height: 18, fontSize: "0.65rem", bgcolor: (th) => alpha(th.palette.common.white, 0.6) }} />
+          <Chip size="small" label={tr(subtypeTKey)} sx={{ height: 18, fontSize: "0.65rem", bgcolor: chipWash, color: ink }} />
         )}
         <Chip size="small" label={tr("processMap.apps", { count: node.deepAppCount })}
-          sx={{ height: 20, fontSize: "0.7rem", bgcolor: (th) => alpha(th.palette.common.white, 0.7) }} />
+          sx={{ height: 20, fontSize: "0.7rem", bgcolor: chipWash, color: ink }} />
       </Box>
 
       {relatedChips.length > 0 && (
@@ -566,6 +568,7 @@ function ProcessCard({
 
 export default function ProcessMapReport() {
   const { t } = useTranslation(["reports", "common"]);
+  const theme = useTheme();
   const { fmtShort } = useCurrency();
   const { options: processTypeOptions, resolve: resolveProcessType } = useProcessTypeOptions();
   const subtypeLabel = useCardSubtypeLabel();
@@ -976,7 +979,7 @@ export default function ProcessMapReport() {
               <Typography variant="caption" color="text.secondary">{t("processMap.low")}</Typography>
               <Box sx={{ display: "flex", height: 12 }}>
                 {[0, 0.25, 0.5, 0.75, 1].map((r) => (
-                  <Box key={r} sx={{ width: 28, height: 12, bgcolor: heatColor(r * maxVal, maxVal, metric) }} />
+                  <Box key={r} sx={{ width: 28, height: 12, bgcolor: heatColor(r * maxVal, maxVal, metric, theme.palette.mode) }} />
                 ))}
               </Box>
               <Typography variant="caption" color="text.secondary">{t("processMap.high")}</Typography>

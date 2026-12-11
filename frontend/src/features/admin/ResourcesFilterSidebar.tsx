@@ -44,6 +44,7 @@ import ColumnOrderSection, {
 import { ATTACHMENT_MIME_TYPES } from "@/lib/attachmentFormats";
 import { LAYER_COLORS, STATUS_COLORS } from "@/theme";
 import type { ResourceKind } from "@/types";
+import { useStateChipSx } from "@/components/filters/stateChipSx";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Types
@@ -249,6 +250,7 @@ export default function ResourcesFilterSidebar({
   hasCustomColumnWidths = false,
   onResetColumnWidths,
 }: Props) {
+  const chipSx = useStateChipSx();
   const { t } = useTranslation("admin");
   const [tab, setTab] = useState<0 | 1>(0);
   const [cardPickerOpen, setCardPickerOpen] = useState(false);
@@ -668,11 +670,7 @@ export default function ResourcesFilterSidebar({
                         label={t(o.labelKey)}
                         variant={selected ? "filled" : "outlined"}
                         onClick={() => setField("archived", o.id)}
-                        sx={
-                          selected
-                            ? { bgcolor: o.color, color: "common.white", borderColor: o.color }
-                            : { borderColor: o.color, color: o.color }
-                        }
+                        sx={chipSx(o.color, selected)}
                       />
                     );
                   })}

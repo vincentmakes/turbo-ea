@@ -86,7 +86,7 @@ import { HEAT_EMPTY, heatShade, type HeatScale } from "./heatScale";
 
 /** A heat-scale shade as jsdom reports a computed colour, `rgb(r, g, b)`. */
 const shade = (scale: HeatScale, ratio: number): string => {
-  const n = parseInt(heatShade(scale, ratio).slice(1), 16);
+  const n = parseInt(heatShade(scale, ratio, "light").slice(1), 16);
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 };
 
@@ -1288,13 +1288,40 @@ describe("chip colours", () => {
     expect(within(chart()).getByLabelText("Lo — Low Crit")).toHaveStyle({ color: SCREEN_INK.onLightFill });
   });
 
-  it("washes the value chip of a leaf and the app-count chip of a branch white", async () => {
-    serve(payload([cap("p", "Parent", null), cap("c1", "Child One", "p", [app("x", "X")])]));
+  it("writes an application with no value in the theme's text, on its translucent grey", async () => {
+    serve(COLOURED);
+    ctl.config = { showApps: true, colorBy: "criticality" };
+    renderMap();
+    await loaded("Pool");
+    // Gamma has no criticality: its chip is a wash, so white on it would be
+    // white on the card's own paper.
+    const gamma = within(chart()).getByLabelText("Gamma");
+    expect(bg(gamma)).toBe("rgba(158, 158, 158, 0.2)");
+    expect(gamma).toHaveStyle({ color: "rgba(0, 0, 0, 0.87)" });
+  });
+
+  it("washes the value chip of a leaf and the app-count chip of a branch away from their ink", async () => {
+    serve(
+      payload([
+        cap("p", "Parent", null),
+        cap("c1", "Child One", "p", [app("x", "X")]),
+        cap("c2", "Child Two", "p", [app("y", "Y")]),
+      ]),
+    );
     renderMap();
     await loaded("Child One");
-    for (const name of ["Parent", "Child One"]) {
-      const chip = header(name).querySelector(".MuiChip-root");
-      expect(chip).toHaveStyle({ backgroundColor: WASH, fontSize: "0.7rem" });
-    }
+    // Parent rolls up both apps and tops the blue scale: white ink, so its chip
+    // darkens the shade.
+    expect(header("Parent").querySelector(".MuiChip-root")).toHaveStyle({
+      backgroundColor: alpha(createTheme().palette.common.black, 0.3),
+      color: WHITE,
+      fontSize: "0.7rem",
+    });
+    // Child One is half way up, still pale: dark ink, so its chip is the white wash.
+    expect(header("Child One").querySelector(".MuiChip-root")).toHaveStyle({
+      backgroundColor: WASH,
+      color: SCREEN_INK.onLightFill,
+      fontSize: "0.7rem",
+    });
   });
 });

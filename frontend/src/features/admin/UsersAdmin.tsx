@@ -82,6 +82,7 @@ import {
 } from "./users/userRoleManaged";
 import { defaultRoleKey } from "./users/defaultRole";
 import { WARNING_STRONG_COLOR } from "@/theme/tokens";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 interface CreateUserFormState {
   email: string;
@@ -145,6 +146,7 @@ function savePrefs(prefs: UsersAdminPrefs) {
 }
 
 export default function UsersAdmin() {
+  const readable = useReadableColor();
   const { t, i18n } = useTranslation(["admin", "common"]);
   const { formatDate, formatDateTime } = useDateFormat();
   const { mode } = useThemeMode();
@@ -649,7 +651,7 @@ export default function UsersAdmin() {
             label={role.label}
             sx={{
               bgcolor: role.color + "22",
-              color: role.color,
+              color: readable(role.color),
               fontWeight: 600,
               border: `1px solid ${role.color}44`,
             }}
@@ -658,7 +660,7 @@ export default function UsersAdmin() {
       }
       return <Chip size="small" label={roleKey} variant="outlined" />;
     },
-    [roleMap],
+    [roleMap, readable],
   );
 
   // Map invitations by email so we can flag invited users in the main grid.
@@ -891,7 +893,7 @@ export default function UsersAdmin() {
                         label={r.label}
                         sx={{
                           bgcolor: r.color + "22",
-                          color: r.color,
+                          color: readable(r.color),
                           fontWeight: 600,
                           border: `1px solid ${r.color}44`,
                           pointerEvents: "none",
@@ -909,7 +911,7 @@ export default function UsersAdmin() {
                         label={r.label}
                         sx={{
                           bgcolor: r.color + "22",
-                          color: r.color,
+                          color: readable(r.color),
                           fontWeight: 600,
                           border: `1px solid ${r.color}44`,
                           pointerEvents: "none",
@@ -924,7 +926,7 @@ export default function UsersAdmin() {
                         label={roleMap.get(u.role)!.label}
                         sx={{
                           bgcolor: roleMap.get(u.role)!.color + "22",
-                          color: roleMap.get(u.role)!.color,
+                          color: readable(roleMap.get(u.role)!.color),
                           fontWeight: 600,
                           border: `1px solid ${roleMap.get(u.role)!.color}44`,
                           pointerEvents: "none",
@@ -1097,6 +1099,7 @@ export default function UsersAdmin() {
       handleResendInvitationRow,
       handleDeleteInvitation,
       handleUnlock,
+      readable,
     ],
   );
 
@@ -1477,7 +1480,7 @@ export default function UsersAdmin() {
                           label={r.label}
                           sx={{
                             bgcolor: r.color + "22",
-                            color: r.color,
+                            color: readable(r.color),
                             fontWeight: 600,
                             border: `1px solid ${r.color}44`,
                             pointerEvents: "none",
@@ -1624,7 +1627,7 @@ export default function UsersAdmin() {
                           label={r.label}
                           sx={{
                             bgcolor: r.color + "22",
-                            color: r.color,
+                            color: readable(r.color),
                             fontWeight: 600,
                             border: `1px solid ${r.color}44`,
                             pointerEvents: "none",
@@ -1639,7 +1642,7 @@ export default function UsersAdmin() {
                           label={roleMap.get(editForm.role)!.label}
                           sx={{
                             bgcolor: roleMap.get(editForm.role)!.color + "22",
-                            color: roleMap.get(editForm.role)!.color,
+                            color: readable(roleMap.get(editForm.role)!.color),
                             fontWeight: 600,
                             border: `1px solid ${roleMap.get(editForm.role)!.color}44`,
                             pointerEvents: "none",

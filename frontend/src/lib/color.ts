@@ -10,9 +10,9 @@
  * `alpha()` from `@mui/material/styles`; do not reimplement that here.
  */
 
-import { darken, lighten } from "@mui/material/styles";
+import { alpha, darken, lighten, type Theme } from "@mui/material/styles";
 
-import { CATEGORICAL_COLORS } from "@/theme/tokens";
+import { CATEGORICAL_COLORS, SCREEN_INK } from "@/theme/tokens";
 
 export const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -78,6 +78,56 @@ export function readableTextColor(bg: string): "#ffffff" | "#000000" {
   return relativeLuminance(bg) <= 0.6 ? "#ffffff" : "#000000";
 }
 
+/** The contrast body text must reach on what it sits on (WCAG AA). */
+export const TEXT_CONTRAST_MIN = 4.5;
+
+const WHITE = "#ffffff";
+const BLACK = "#000000";
+
+/**
+ * The ink for text on a fill the component paints itself (a heat step, a token
+ * hue): the fill decides it, never the theme and never the value behind the
+ * fill. UI_GUIDELINES.md §3.18.
+ *
+ * The first of the soft dark ink (`SCREEN_INK.onLightFill`) and white to reach
+ * `TEXT_CONTRAST_MIN`, so a pale fill reads as it always has and a deep one
+ * takes white. A mid-tone neither clears (the middle of a ramp) takes whichever
+ * of black and white contrasts more: one of the two is always above 4.5:1.
+ *
+ * Only an opaque `#rrggbb` fill has an ink of its own. A translucent wash shows
+ * the surface under it, so its text belongs to that surface: anything else
+ * answers `"inherit"`, the text colour of the theme surface it is drawn on.
+ */
+export function inkOn(fill: string): string {
+  if (!isHexColor(fill)) return "inherit";
+  if (contrastRatio(SCREEN_INK.onLightFill, fill) >= TEXT_CONTRAST_MIN) {
+    return SCREEN_INK.onLightFill;
+  }
+  if (contrastRatio(WHITE, fill) >= TEXT_CONTRAST_MIN) return WHITE;
+  return contrastRatio(WHITE, fill) >= contrastRatio(BLACK, fill) ? WHITE : BLACK;
+}
+
+/** How strongly `washOn` lightens a fill under dark ink, and darkens one under white ink. */
+export const WASH_UNDER_DARK_INK = 0.7;
+export const WASH_UNDER_WHITE_INK = 0.3;
+
+/**
+ * The background of a chip or badge sitting on a painted fill, whose text is
+ * that fill's `inkOn`: a wash that moves the fill AWAY from its ink (white
+ * under a dark ink, black under white), so the chip's text always contrasts at
+ * least as much as the text beside it. Never `alpha(white, …)` with inherited
+ * text: that is white on white in the dark theme (#1522).
+ *
+ * A fill with no ink of its own (see `inkOn`) has no wash either: `undefined`,
+ * and the caller washes with the theme surface instead.
+ */
+export function washOn(fill: string): string | undefined {
+  if (!isHexColor(fill)) return undefined;
+  return inkOn(fill) === WHITE
+    ? alpha(BLACK, WASH_UNDER_WHITE_INK)
+    : alpha(WHITE, WASH_UNDER_DARK_INK);
+}
+
 /**
  * Returns a card-type color that reads cleanly as an ACCENT (border, caption,
  * icon) against the active theme's paper. The seed palette is tuned for
@@ -96,6 +146,21 @@ export function readableTypeColor(hex: string, isDark: boolean): string {
   const lum = relativeLuminance(hex);
   if (isDark) return lum < 0.35 ? lighten(hex, 0.45) : hex;
   return lum > 0.8 ? darken(hex, 0.25) : hex;
+}
+
+/** The palette colours that carry `light` / `main` / `dark` steps. */
+export type PaletteInkColor = "primary" | "secondary" | "success" | "error" | "warning" | "info";
+
+/**
+ * The step of a theme palette colour that reads as TEXT on the paper, or on a
+ * faint tint of that colour over the paper: the `dark` step on the light
+ * paper, the `light` step on the dark one. Use it as an `sx` value
+ * (`color: paletteInk("success")`) wherever a caption was written in
+ * `"success.dark"`: that step is darker than `main`, so on the dark paper it
+ * sinks further (the dark theme's `primary.dark` sits at 3.2:1 on its own tint).
+ */
+export function paletteInk(color: PaletteInkColor): (theme: Theme) => string {
+  return (theme) => theme.palette[color][theme.palette.mode === "dark" ? "light" : "dark"];
 }
 
 /**

@@ -51,6 +51,7 @@ import {
   categoryColor,
   outcomeColor,
 } from "./SecurityLogTypes";
+import { useStateChipSx } from "@/components/filters/stateChipSx";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Types
@@ -182,6 +183,7 @@ function StateChips({
   selected: string;
   onToggle: (id: string) => void;
 }) {
+  const chipSx = useStateChipSx();
   return (
     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, my: 0.5, px: 0.5 }}>
       {options.map((o) => {
@@ -194,12 +196,7 @@ function StateChips({
             variant={on ? "filled" : "outlined"}
             aria-pressed={on}
             onClick={() => onToggle(o.id)}
-            sx={{
-              fontSize: 12,
-              ...(on
-                ? { bgcolor: o.color, color: "common.white", borderColor: o.color }
-                : { borderColor: o.color, color: o.color }),
-            }}
+            sx={{ fontSize: 12, ...chipSx(o.color, on) }}
           />
         );
       })}

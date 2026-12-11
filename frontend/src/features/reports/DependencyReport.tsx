@@ -81,6 +81,7 @@ import { api } from "@/api/client";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import type { CardType } from "@/types";
 import { compareByRank, searchRank } from "@/lib/searchRank";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 // GNode / GEdge are the Layered Dependency View's own input types, re-used here
 // rather than mirrored: this report is where they are fetched, and a local copy
@@ -215,6 +216,7 @@ function ChangeBadge({
   state: BadgeState;
   t: (key: string) => string;
 }) {
+  const readable = useReadableColor();
   if (isPresentAtDate(state)) return null;
   const labelKey =
     state === "planned" ? "dependency.plannedBadge" : "dependency.retiredBadge";
@@ -229,7 +231,7 @@ function ChangeBadge({
         fontWeight: 700,
         letterSpacing: 0.4,
         bgcolor: `${color}18`,
-        color,
+        color: readable(color),
         border: `1px solid ${color}55`,
         "& .MuiChip-label": { px: 0.6 },
       }}
@@ -2105,7 +2107,7 @@ export default function DependencyReport() {
                         fontWeight: active ? 700 : 400,
                         ...(active && {
                           bgcolor: color + "18",
-                          color: color,
+                          color: readableTypeColor(color, isDark),
                           borderColor: color,
                         }),
                       }}
@@ -2148,7 +2150,7 @@ export default function DependencyReport() {
               <Box sx={{ maxHeight: 420, overflow: "auto", px: 2.5, pb: 2 }}>
                 {pickerGroups.order.map((tk) => {
                   const items = pickerGroups.groups.get(tk)!;
-                  const color = tc(tk, types);
+                  const color = readableTypeColor(tc(tk, types), isDark);
                   return (
                     <Box key={tk} sx={{ mb: 2 }}>
                       <Box
