@@ -67,6 +67,7 @@ vi.mock("@/hooks/AuthContext", () => ({
 vi.mock("./adrPrint", () => ({ printAdr: vi.fn() }));
 
 import { api } from "@/api/client";
+import { createTheme } from "@mui/material/styles";
 import { printAdr } from "./adrPrint";
 import ADRPreview from "./ADRPreview";
 import { installClipboard } from "@/test/dom";
@@ -222,6 +223,10 @@ describe("ADRPreview — content", () => {
     // Two signed, two pending; emails only where present.
     expect(screen.getAllByText("Approved")).toHaveLength(2);
     expect(screen.getAllByText("Pending")).toHaveLength(2);
+    // Captions in a palette colour: the step that reads on the light paper.
+    const palette = createTheme().palette;
+    expect(screen.getAllByText("Approved")[0]).toHaveStyle({ color: palette.success.dark });
+    expect(screen.getAllByText("Pending")[0]).toHaveStyle({ color: palette.warning.dark });
     expect(screen.getByText("alice@example.com")).toBeInTheDocument();
     expect(screen.getByText("carol@example.com")).toBeInTheDocument();
     expect(screen.getByText("Signed: N/A")).toBeInTheDocument();

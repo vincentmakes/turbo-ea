@@ -15,6 +15,7 @@ import { api } from "@/api/client";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import { STATUS_COLORS } from "@/theme/tokens";
+import { useReadableColor } from "@/hooks/useReadableColor";
 
 interface SearchResult {
   id: string;
@@ -40,6 +41,7 @@ export default function SearchDialog({ open, onClose }: Props) {
   const { t } = useTranslation("nav");
   const { getType } = useMetamodel();
   const typeLabel = useTypeLabel();
+  const readable = useReadableColor();
 
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -255,7 +257,7 @@ export default function SearchDialog({ open, onClose }: Props) {
                         height: 20,
                         fontSize: "0.7rem",
                         bgcolor: typeConfig?.color ? `${typeConfig.color}18` : "action.selected",
-                        color: typeConfig?.color || "text.secondary",
+                        color: typeConfig?.color ? readable(typeConfig.color) : "text.secondary",
                         fontWeight: 600,
                         flexShrink: 0,
                       }}
