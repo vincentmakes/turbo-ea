@@ -3,7 +3,7 @@ title: "An extension that looks installed but shows Install in the Store came wi
 author: Claude
 date: 2026-12-10
 branch: claude/beautiful-babbage-q28yov
-cost: { minutes: 23, tokens: 184907 }
+cost: { minutes: 24, tokens: 187574 }
 id: l-3040750d
 scope: repo
 status: active
@@ -26,6 +26,11 @@ touches:
 Issue #1515 (10 Dec 2026): a free extension showed "Install" in the Store and was missing from the Installed tab, though its section and scores were on the cards. Cause: the reporter had moved the instance to production with Workspace Transfer (their issue #1435). A bundle carries what an extension added to card types (stamped with the extension key), the values and the calculations, but not the install, its files or the licence. The Store was right; nothing told the admin. The owner chose: a workspace import (preview and result) lists the extensions the workspace uses that are not installed here, with a link to Admin → Extensions; the manual lists installed extensions under what stays behind; the Store tile of an installed extension with a newer version says "Installed X · update available"; guard tests pin that every status except removed counts as installed on both tabs.
 Discussion #1514 (10 Dec 2026): a widened Name column snapped back to its minimum. Cause, confirmed against the real grid: width lived only in the saved layout snapshot, whose restore stops at the first drag, and AG Grid re-applies a column definition's width and flex every time the columns are rebuilt (card type switch, column toggle, grid edit, reorder, freeze). The owner chose a personal width per column, kept across card types, reloads and saved views. A saved view overrides it only for columns whose width its author set, and a view stores those widths only. The Columns tab has Reset widths. The snapshot carries sort only.
 The reporter of #1515 said the extension had been installed by uploading the bundle file, not through the Store button. The upload path was traced end to end and holds no defect: the cause recorded earlier stands (the workspace reached the instance by Workspace Transfer, or the upload was never applied there). The path is pinned by one test instead of a code change.
+- Discussion #1514 (a widened Inventory column snapped back; no hover text on a cut-off name). The owner then asked for every table to behave the same.
+- A width the user sets is their own preference, kept per column by the page and stamped onto the column definitions. It is not part of a layout snapshot and, in the Inventory, a saved view only offers the widths its author changed from the default.
+- Hover text shows the full text only while the cell is cut off. Cells drawn by a renderer do it themselves; plain cells get it from one listener on the table, so a new table or an extension's table has it with no wiring.
+- Reset widths is an icon button with a tooltip, placed before the Columns tab's Reset. The owner found a text button crowded the tab.
+- A default sort belongs in the grid's initial state, not on a column definition.
 
 ## Tried and ruled out
 - A display bug in the status handling: both tabs read the same rows and only the Uninstall endpoint marks one removed; startup marks a broken install failed, which is still listed.
@@ -39,6 +44,9 @@ The reporter of #1515 said the extension had been installed by uploading the bun
 - A difference between an uploaded and a Store-installed extension: both run the same verify, preview and apply steps and write the same install row. Only the audit action name and the stored filename differ; there is no source column, and the key and version always come from the signed manifest.
 - A half-installed state: an upload that is verified and previewed but not applied writes no install row, no contributed section and no pack card type. On apply the install row is committed before any content is applied, so a content failure leaves the row listed.
 - A boot path that hides the row: missing files or a failed signature turn the row to failed, which both tabs still list. Only Uninstall writes removed.
+- The grid's own tooltips for "only when cut off": the option is ignored with browser tooltips and for any cell that has a renderer.
+- Keeping widths in the saved layout snapshot (what the decisions table did): the snapshot is re-applied over a newer width.
+- Building the whole preferences object from render-time state on each write: two writes in one tick (a resize that makes the grid unpin a frozen column, then the freeze sync) drop the width. A ref holding the latest stored object, merged into on each write, does not.
 
 ## Watch out
 - When a user says something is installed and the product says it is not, look at their earlier issues for a migration or restore before reading more code. That is what found this.
@@ -61,3 +69,9 @@ The repo clone used for the trace was shallow (history from 2026-11-26), so rele
 - `backend/app/api/v1/extensions.py` (`_persist_upload`, the list and catalogue filters on `status != "removed"`), `backend/app/services/extensions/installer.py` (`install_bundle`, `uninstall`), `startup.py` (`_reconcile_rows`)
 - Test: `test_a_manual_upload_counts_as_installed_only_once_applied` in `backend/tests/api/test_extensions_api.py`
 - Audit actions that tell the two apart: `admin.extension.install.uploaded` and `admin.extension.store.installed`
+- AG Grid re-applies a column definition's width, flex and sort on every column-definition update. Anything left on the definition comes back after a reorder, freeze, page or sort.
+- A stored width equal to the column's default as rendered (clamped to its min / max) is the default, not a choice.
+- A test on the real grid that waits on the stored preference and then reads the grid reads the old state, and only CI's race probe shows it. Three gaps cause it: a header's contents are drawn one commit after the header cell; grid events reach the page on a later timer; new column definitions reach the grid in a passive effect after the commit, while the preference is written synchronously. Wait on what the grid holds (the column definition it was given), and run the probe 15 times in a row before trusting a pass, because one pass proves nothing for a timing failure.
+- jsdom measures nothing, so "cut off" is only proven by the browser spec.
+
+In the code: `useColumnWidths` + `applyWidths` in `frontend/src/components/grid/`, pipeline `applyOrder(applyFrozen(applyWidths(displayColumns(cols))))`; `cellHoverTitle.ts` installed from `useColumnFreeze`; guard `useColumnWidths.sourceScan.test.ts`; browser check `frontend/e2e/grid-hover-title.spec.ts`; `flex: null` is needed to stop a sized column flexing; probe loop `npm run test:race -- <file>`, delay via `RACE_PROBE_DELAY_MS`.
