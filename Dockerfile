@@ -124,7 +124,7 @@ COPY frontend/ ./
 RUN npm run build
 
 
-FROM alpine/git:v2.54.1 AS drawio
+FROM alpine/git:v2.56.1 AS drawio
 
 RUN git clone --depth 1 --branch v32.7.10 https://github.com/jgraph/drawio.git /drawio
 
