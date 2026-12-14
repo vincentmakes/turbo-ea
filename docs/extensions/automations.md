@@ -17,7 +17,7 @@ click.
 
 | | |
 |---|---|
-| **Licence** | Commercial — a signed entitlement is required |
+| **Licence** | **Free** from version 1.10.0: installs and runs with no licence. An older version needs its licence until you update it |
 | **Minimum Turbo EA version** | 2.128.0 |
 | **Permissions** | `ext.automations.view`, `ext.automations.manage` |
 | **Data access grants** | Cards (read + write), card and todo events, todos (read + write), the user directory, risks (read + write), decision records, notifications, stakeholder roles |

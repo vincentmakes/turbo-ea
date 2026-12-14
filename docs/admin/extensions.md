@@ -1,12 +1,14 @@
 # Extensions
 
-The **Extension Store** (Admin → Extensions) installs vendor-signed extensions that add customer-specific capabilities — extra metamodel content, integrations, background jobs, and even new pages — without changing the Turbo EA core ("clean core" principle).
+The **Extension Store** (Admin → Extensions) installs extensions that add capabilities to Turbo EA — extra metamodel content, integrations, background jobs, and even new pages — without changing the Turbo EA core ("clean core" principle).
 
-Extensions can be installed two ways: **one click from the built-in Store** (when your instance has internet access), or by **uploading the files directly** — the extension is a signed `.teax` bundle and the license is a signed text file, both typically sent by email. The file-based flow needs no store account or outbound connection, so the whole workflow works identically on **air-gapped** instances.
+Extensions can be installed two ways: **one click from the built-in Store** (when your instance has internet access), or by **uploading the file directly**. An extension is a signed `.teax` bundle. The file-based flow needs no store account or outbound connection, so the whole workflow works identically on **air-gapped** instances.
 
-The page has two tabs: **Store** browses your vendor's extension catalogue with one-click install, and **Installed** manages licenses and installs from files.
+The page has two tabs: **Store** browses the vendor's extension catalogue with one-click install, and **Installed** manages what is installed, installs from files and holds a license if you have one.
 
-**Extensions are built and signed by Turbo EA** — they are not self-built or open to third parties. If you need a capability tailored to your organisation, we can build and license it for you. See [Turbo EA consulting](https://www.turbo-ea.org/consulting).
+The extensions in the Store are **built and signed by Turbo EA, and free**: they install and run without a license. A license, a signed text file, is only needed for an extension that is sold. Licensing stays in the product for that case, and the page only shows license prompts when something on your instance needs one.
+
+You can also **build your own extension** for your instance, signed with your own key, at your own risk. See [Self-built extensions](#self-built-extensions). If you would rather have a capability built for you, see [Turbo EA consulting](https://www.turbo-ea.org/consulting).
 
 ## Guides for each extension
 
@@ -16,22 +18,70 @@ Every extension published in the store has its own user guide — what it does, 
 
 Two independent checks protect your instance:
 
-1. **Provenance (signature).** Every bundle carries an Ed25519 signature by the vendor's signing key. Turbo EA verifies it on upload *and again at every backend start*. Unsigned, tampered, or third-party bundles are rejected — an extension that installs is guaranteed to be exactly what the vendor built.
-2. **Activation (license).** A signed license file lists your entitlements — one per extension, each with its own expiry. An installed extension only runs while a usable entitlement exists. Licenses are **bound to your instance ID** — a license issued for a different instance is refused.
+1. **Provenance (signature).** Every bundle carries an Ed25519 signature. Turbo EA verifies it on upload *and again at every backend start*, against two sets of keys:
+    - the **vendor keys** built into Turbo EA, which sign the extensions in the Store;
+    - the **operator keys** listed in the backend setting `EXTENSION_LOCAL_PUBLIC_KEYS`, which sign your own [self-built extensions](#self-built-extensions). The list is empty unless you fill it.
+
+    The extension's key must match the kind of key that signed it: a bundle signed with an operator key must have a key starting with `local-`, and a vendor-signed bundle must not. Unsigned or tampered bundles, bundles signed by any other key, and bundles that break this rule are rejected. An extension that installs is exactly what its signer built.
+2. **Activation (license), for a paid extension.** A free extension, which includes every self-built one, runs as soon as it is installed. An extension that is sold runs only while a signed license file lists a usable entitlement for it. Each entitlement has its own expiry. Licenses are **bound to your instance ID**: a license issued for a different instance is refused. Operator keys can never sign a license.
 
    The pasted license file is stored encrypted with your instance's `SECRET_KEY`. If you rotate `SECRET_KEY`, or restore a database backup onto a host configured with a different one, each paid extension shows *The stored license could not be decrypted* and pauses until you paste its license file again; no extension data is touched.
 
+Where this page says an extension must be *licensed*, it means it has a usable entitlement. A free or self-built extension always has one; a paid extension has one while its license is current or in its grace window.
+
 ## Free extensions
 
-Some extensions are **free** and require no license at all. They install and run straight away — there is no purchase step and no license file to paste. Free extensions are marked with a **Free** badge on the Store and Installed tabs, and the **Buy** and **Renew** actions are hidden for them. The signature check still applies exactly as for paid extensions (a free extension is still vendor-signed), so provenance is guaranteed either way. Because they need no entitlement, free extensions never lapse or enter a grace window.
+A **free** extension requires no license at all. It installs and runs straight away: there is no purchase step and no license file to paste. Free extensions are marked with a **Free** badge on the Store and Installed tabs, and the **Buy** and **Renew** actions are hidden for them. The signature check still applies exactly as for paid extensions, so provenance is guaranteed either way. Because they need no entitlement, free extensions never lapse or enter a grace window.
+
+The extensions in the Store are free from a given release of each one. An older version you installed under a license keeps needing that license until you update it to a free release; the page of each extension under [Extensions](../extensions/index.md) names the release. A [self-built extension](#self-built-extensions) is always free.
+
+## Self-built extensions
+
+Your organisation can build an extension for its own Turbo EA instance and sign it with its own key. Turbo EA is not involved: you build it, sign it and install it yourself. The engineer who builds it follows the [extension authoring guide](extension-authoring.md); a small working sample is in [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello) in the repository.
+
+### What it can do, and the risk you take
+
+A self-built extension can do everything a Store extension can: add fields and subtypes to card types, ship content, add pages, card panels and other UI, run backend routes and scheduled jobs, and declare any data access grant.
+
+That is also the risk. Read it before you enable this:
+
+- **Backend code runs inside the Turbo EA backend.** It is imported into the backend process and has the same reach as Turbo EA's own code: the database, the instance's secrets and the network.
+- **UI code runs in every signed-in user's browser session**, with that user's access.
+- **Limiting an extension to the SDK is a convention, not a sandbox.** `teax lint` reports a backend import of Turbo EA internals other than the SDK, but nothing at runtime stops code that does it.
+- **Turbo EA does not review, support or warrant self-built extensions.** A Turbo EA upgrade can break one that reaches outside the SDK.
+
+Install only code you would be prepared to run as part of Turbo EA itself.
+
+### Enabling it
+
+Registering a key is an operator setting, deliberately not something an administrator can switch on in the app: whoever controls the key can run code on the server.
+
+1. Generate a key pair with `python scripts/extension-tools/teax.py keygen`. Keep the printed `TEAX_PRIVATE_KEY` secret; it signs your bundles.
+2. Set the backend environment variable `EXTENSION_LOCAL_PUBLIC_KEYS` to the printed `TEAX_PUBLIC_KEY`. Separate several keys with commas or spaces. With Docker Compose, add it to your `.env` (the compose file passes it to the backend); with Helm, set it under `backend.extraEnv`.
+3. Restart the backend.
+
+An entry that is not a valid public key, or that is one of the vendor's keys, is ignored and logged once.
+
+### The rules
+
+- **The extension key must start with `local-`** (for example `local-risk-sync`). Turbo EA requires that prefix on every bundle signed with a key from `EXTENSION_LOCAL_PUBLIC_KEYS`, and refuses it on a vendor-signed one. It checks this at install and again at every backend start. So a self-built extension can never replace, update or pose as a Store extension.
+- **No license is needed.** A `local-` extension runs as soon as it is installed.
+- **It is installed from a file.** Upload the `.teax` with **Install from file…** on the Installed tab. It never appears in the Store, and the Store cannot install a `local-` key.
+- **Your keys sign extensions only.** They are never used to check a license.
+
+On the Installed tab a self-built extension carries a **Self-built** chip. Its tooltip reads *Built and signed by your own organization. Not built or reviewed by Turbo EA.*
+
+### Removing a key
+
+If you take a key out of `EXTENSION_LOCAL_PUBLIC_KEYS`, the extensions it signed fail their signature check at the next backend start. They are marked as failed and are not loaded; the error is shown on the Installed tab. Their data, tables and card values are kept. Put the key back and restart the backend, and they load again.
 
 ## Your instance ID
 
-Every installation generates a unique **instance ID** (`TEA-XXXX-XXXX-XXXX`) once, shown at the top of Admin → Extensions with a copy button. It is your licensing identity: quote it when purchasing (the in-app Store sends it automatically; the storefront checkout asks for it) so that every extension bought for this instance — by any administrator, under any email — lands in one combined license. It identifies your instance only; it is never a credential, so it is safe to share with your vendor.
+Every installation generates a unique **instance ID** (`TEA-XXXX-XXXX-XXXX`) once, shown at the top of Admin → Extensions with a copy button. You only need it for a paid extension or a license issued to you. It is your licensing identity: quote it when purchasing (the in-app Store sends it automatically; the storefront checkout asks for it) so that every extension bought for this instance — by any administrator, under any email — lands in one combined license. It identifies your instance only; it is never a credential, so it is safe to share with your vendor.
 
 ![Extensions — Installed tab with the instance ID](../assets/img/en/93a_admin_extensions_installed.png)
 
-The ID travels with a workspace transfer, so moving to a new host keeps your license working. The installed extensions do not travel: a workspace bundle carries the fields, values and calculations an extension added, but not the extension itself, so on the new host its cards look complete while the Store offers **Install**. Install each extension again there (and paste the license again for a paid one) — the workspace import lists the extensions it found that the new host has not installed. After a **full reinstall** the instance gets a new ID — ask your vendor to re-issue your license for it (a quick "re-key" on their side).
+The ID travels with a workspace transfer, so moving to a new host keeps your license working. The installed extensions do not travel: a workspace bundle carries the fields, values and calculations an extension added, but not the extension itself, so on the new host its cards look complete while the Store offers **Install**. Install each extension again there (and paste the license again for a paid one; upload a self-built one again and register its key in `EXTENSION_LOCAL_PUBLIC_KEYS` on the new host) — the workspace import lists the extensions it found that the new host has not installed. After a **full reinstall** the instance gets a new ID — ask your vendor to re-issue your license for it (a quick "re-key" on their side).
 
 ## The Store tab
 
@@ -39,14 +89,18 @@ The **Store** tab works out of the box and lists the vendor's published extensio
 
 ![Extensions — Store tab](../assets/img/en/93_admin_extensions_store.png)
 
+A free listing offers **Install** only. The **Buy**, plan and trial actions below appear only on a listing that is sold.
+
 - **Buy** opens the payment page in a new browser tab. Once the payment is confirmed, your license applies automatically (a copy also arrives by email).
 - **Buy** is offered whenever no subscription renews the extension for you: when you hold no license for it, during and after a trial, and also when you hold a license with an end date that was issued to you directly (an evaluation or an offline license) — before that date, during its grace window and after it. So you can subscribe ahead of the end date and never have a gap. It is not offered while a subscription is renewing the extension, or for a license with no end date.
 - Some listings are sold on **two plans**: a monthly one and a yearly one, the yearly usually at a discount. Their details window then offers **Buy monthly** and **Buy yearly** instead of a single Buy, and either one takes you to the same checkout.
-- **Install** (or **Update** when a newer version is published) checks your license first — if the extension isn't licensed yet, a dialog offers to buy it or paste a license, then continues automatically — and downloads the bundle through the exact same signature verification and dry-run preview as a manual upload. Extensions with a demo show a **See it in action** link. The button reads **Update** only for an extension you already have installed; on anything else it is a plain **Install** that fetches the published version.
+- **Install** (or **Update** when a newer version is published) downloads the bundle. For a paid extension it checks your license first — if the extension isn't licensed yet, a dialog offers to buy it or paste a license, then continues automatically. The download goes through the exact same signature verification and dry-run preview as a manual upload. Extensions with a demo show a **See it in action** link. The button reads **Update** only for an extension you already have installed; on anything else it is a plain **Install** that fetches the published version.
 
 The catalogue is arranged in five sections — **Strategy, Planning & Transformation**, **Governance & Automation**, **Integrations**, **Regulations** and **Services** — each with its own heading, so you can see at a glance what kind of listing each one is; anything the catalogue has not classified appears under **Other** at the end. Within the sections, tag pills (free or commercial, plus topics such as integration) work as a filter: a filter bar appears above the list, clicking pills narrows it (several pills combine), sections with no match disappear, and **All** resets the view.
 
 A **service listing** — an offering with nothing to install, such as a support subscription — is sold and licensed like an extension but carries no bundle. Its tile and details window offer **Buy** only, show no version, and say so plainly; once the purchase is confirmed the same entitlement chip (*Renews on …*) appears on the tile, and your confirmation email explains how to use what you bought.
+
+The Store never lists or installs a self-built extension: an extension key starting with `local-` is refused from the Store, and so is a downloaded bundle whose extension key differs from the listing you installed. Self-built extensions are uploaded on the Installed tab.
 
 The Store tab is read-only and anonymous: no account, no token, and nothing about your instance is sent anywhere — it only reads the vendor's public catalogue. Air-gapped instances need no configuration — the tab simply shows a friendly hint — and use the file-based flow below; the vendor's storefront website offers the same purchases and downloads from any internet-connected browser. If something between your instance and the store blocks the request — a proxy, a firewall, or bot protection in front of the store — the tab says so and names the HTTP status it got back, so a blocked instance is never mistaken for an air-gapped one.
 
@@ -56,7 +110,7 @@ The tab also shows when the store was last read, and a **Check now** button that
 
 ## Trials
 
-Some paid extensions offer a **free 30-day trial** — look for the **Start 30-day trial** button on the Store tab (or the trial option on the store website). Starting a trial works like a purchase without the payment: no credit card is needed, your license updates automatically (a copy also arrives by email for air-gapped installs), and the extension runs with full functionality for 30 days.
+Trials apply only to an extension that is sold. Such an extension may offer a **free 30-day trial** — look for the **Start 30-day trial** button on the Store tab (or the trial option on the store website). Starting a trial works like a purchase without the payment: no credit card is needed, your license updates automatically (a copy also arrives by email for air-gapped installs), and the extension runs with full functionality for 30 days.
 
 - Each Turbo EA instance can trial a given extension **once**.
 - A trial ends exactly on its end date — there is no grace period. The extension then stops running until you subscribe; **your data is never deleted**, and everything comes back the moment a subscription license is applied.
@@ -65,8 +119,8 @@ Some paid extensions offer a **free 30-day trial** — look for the **Start 30-d
 
 ## Installing an extension
 
-1. If you have not done so yet, apply your license first (see below).
-2. Open **Admin → Extensions** and press **Install from file…** above the catalogue on the Store tab or above the list on the Installed tab (and inside the notice shown when the store cannot be reached), then upload the `.teax` file you received.
+1. For a paid extension, apply your license first if you have not done so yet (see below). A free or self-built extension needs none.
+2. Open **Admin → Extensions** and press **Install from file…** above the catalogue on the Store tab or above the list on the Installed tab (and inside the notice shown when the store cannot be reached), then upload the `.teax` file you received or built.
 3. Turbo EA verifies the signature and opens an **install dialog** with a **preview**: for content-carrying extensions this is a dry-run of every card type, tag group, card, and relation the extension would create or update — nothing is written yet.
 4. Review the preview — it scrolls inside the dialog — and press **Install extension** at the foot of the dialog, where the action stays put however long the preview is.
 5. If the extension carries backend code, a banner asks you to restart the backend container (`docker compose restart backend`). Content and UI extensions are active immediately — users pick up new UI on their next page load.
@@ -83,6 +137,10 @@ When the store publishes a newer version of an installed extension, the Installe
 When the update lands, everyone who can use the extension gets an **Extension Updated** notification in the bell, and can open the same release notes from it. It is on by default and never sent by email; each person can mute it under their notification preferences.
 
 ## Licenses and renewal
+
+This section applies to a paid extension, or to a license issued to you directly. Free and self-built extensions need none of it.
+
+When nothing on your instance needs a license (none is installed, every installed extension is free and the Store sells nothing), the Installed tab shows no license notice, only a plain **Enter license…** button. When something does need one and no license is installed yet, the tab shows the notice *No license installed* with the same button. The purchase hints on the Store tab and on the instance ID follow the same rule.
 
 Apply a license via **Enter license…** on the Installed tab (paste the text or upload the file) — the button also appears on each extension row that needs one. The page then shows the licensee and one chip per entitlement with its expiry date.
 
@@ -159,7 +217,7 @@ Most extensions only work with their own data. An extension that integrates with
 - `core.surveys.write` — send a data-maintenance survey to the stakeholders of a set of cards, for example a scheduled rule that asks the owners of every mission-critical application below the data-quality target to complete their cards — one request per person instead of one todo per card. Write implies read. The survey appears in **Admin → Surveys** with no author, its fields are exactly those the card type defines, and each person gets the usual survey notification. An extension can never close a survey or apply its answers — those stay with you — and rolling back the run that sent it (Admin → Audit log) closes the survey and withdraws the requests nobody had answered yet.
 - `core.agent.tools` — offer some of the extension's own operations to AI assistants through the [MCP server](mcp.md#extension-operations), such as listing or creating the extension's records. An assistant sees them only while the extension is installed, enabled and licensed, and only those its user's permissions allow; it calls them with that user's own sign-in, so the extension's permission checks apply as in the web app. Extension configuration — settings, credentials, connection tests, demo data — is never offered, and neither are file downloads.
 
-Grants ride inside the vendor-signed bundle, so they are fixed at packaging time and visible before you install. They only apply while the extension is installed, enabled and licensed — disabling it or letting the license lapse revokes access immediately, no restart needed. Every change an extension makes is recorded in **Admin → Audit log** under the **Extension** origin as an `ext:<key>` batch with per-field diffs, and can be rolled back from there like any other batch. A todo mirrored from an external tracker shows a chip linking to the external item.
+Grants ride inside the signed bundle, so they are fixed at packaging time and visible before you install. They only apply while the extension is installed, enabled and licensed — disabling it or letting the license lapse revokes access immediately, no restart needed. Every change an extension makes is recorded in **Admin → Audit log** under the **Extension** origin as an `ext:<key>` batch with per-field diffs, and can be rolled back from there like any other batch. A todo mirrored from an external tracker shows a chip linking to the external item.
 
 Operators keep the last word on inventory writes: setting the environment variable `EXTENSION_WRITES_ENABLED=false` pauses every extension write instantly (reads keep working, no restart needed), and `EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` cap how much a single extension can change per batch and per minute.
 

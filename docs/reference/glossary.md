@@ -31,9 +31,10 @@
 | **Cost Line** | A budget or actual cost entry (CapEx/OpEx) in a PPM initiative, used to track financial spending |
 | **Enterprise Architecture (EA)** | The discipline that organizes and documents an organization's business and technology structure |
 | **EOL (End of Life)** | The date when a technology product loses vendor support. Tracked via integration with endoflife.date |
-| **Extension** | A vendor-signed add-on installed via Admin → Extensions that adds customer-specific capabilities (content, integrations, pages) without changing the Turbo EA core. Requires a license entitlement to run |
-| **Extension Bundle (.teax)** | The signed zip file an extension is delivered as. Its Ed25519 signature is verified on upload and at every backend start; unsigned or tampered bundles are rejected |
+| **Extension** | A signed add-on installed via Admin → Extensions that adds capabilities (content, integrations, pages) without changing the Turbo EA core. The extensions in the Store are signed by Turbo EA and free; only an extension that is sold needs a license entitlement to run |
+| **Extension Bundle (.teax)** | The signed zip file an extension is delivered as. Its Ed25519 signature, by a Turbo EA key or by a key the operator registered for self-built extensions, is verified on upload and at every backend start; unsigned or tampered bundles are rejected |
 | **Entitlement** | One line of a signed extension license: the right to run a specific extension until an expiry date, followed by a grace window before soft-disable |
+| **Self-built Extension** | An extension an organisation builds for its own instance and signs with its own key, registered in the backend setting `EXTENSION_LOCAL_PUBLIC_KEYS`. Its key starts with `local-`, it needs no license, it never comes from the Store, and it runs at the organisation's own risk |
 | **Content Pack** | The data-only part of an extension: card types, tags, cards, and relations applied through the same idempotent engine as Workspace Transfer, with a dry-run preview |
 | **DAAF** | Digital Autonomy Assessment Framework — Utrecht University's method for scoring how exposed an application is to a supplier and how well that exposure can be mitigated. Reproduced by a free extension |
 | **Automation rule** | A rule the Automations extension runs for you: *when* a card, relation or todo changes or a schedule fires, *if* conditions built from dropdowns hold, *then* a list of actions runs. Every run is recorded as a mutation batch |

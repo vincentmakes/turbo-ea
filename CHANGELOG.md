@@ -5,6 +5,20 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.247.0] - 2026-12-16
+
+### Added
+- Self-built extensions: an operator can build an extension for their own instance, sign it with their own key registered in the new `EXTENSION_LOCAL_PUBLIC_KEYS` setting, and upload it on **Admin → Extensions → Installed**. Its key must start with `local-`, it needs no license, it is marked **Self-built**, and it runs at the operator's own risk.
+- An extension authoring guide in the user manual, and a small sample extension (`examples/extensions/local-hello`) to start from.
+- `teax lint` reports any backend import of Turbo EA internals other than the extension SDK.
+
+### Changed
+- The Extensions page shows license notices and purchase hints only when something on the instance needs a license; otherwise **Enter license…** is a plain button.
+- The documentation now states that the Store's extensions are free, each from a named release.
+
+### Security
+- Installing from the Store refuses a bundle whose extension key is not the one its listing names.
+
 ## [2.246.0] - 2026-12-16
 
 ### Added

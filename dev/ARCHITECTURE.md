@@ -64,6 +64,7 @@
 | `EXTENSION_WRITES_ENABLED` | `true` | Kill switch for the extension data bridge's write surface — set `false` to pause all extension inventory writes instantly (no restart; reads keep working). |
 | `EXTENSION_MAX_WRITES_PER_BATCH` | `500` | Per-batch cap on writes an extension may group into one audited mutation batch. |
 | `EXTENSION_MAX_BATCHES_PER_MINUTE` | `60` | Per-extension sliding-window cap on mutation batches per minute (implicit single-write batches included). |
+| `EXTENSION_LOCAL_PUBLIC_KEYS` | *(empty)* | Operator Ed25519 public keys (base64, as `teax keygen` prints `TEAX_PUBLIC_KEY`; comma- or whitespace-separated) trusted to sign self-built extension bundles. Bundle-only and scoped to `local-*` extension keys: never used for licences or store extensions. An invalid entry or a vendor key is ignored and logged once. Removing a key quarantines the extensions it signed at the next restart (data kept). Empty ⇒ vendor-signed bundles only. See `docs/admin/extension-authoring.md`. |
 
 For local frontend dev without Docker, create `frontend/.env.development`:
 ```
