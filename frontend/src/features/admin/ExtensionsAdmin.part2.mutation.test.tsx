@@ -965,7 +965,7 @@ describe("ExtensionsAdmin part 2 — Spanish locale", () => {
       screen.getByLabelText(/La identidad de licencia de esta instancia/),
     ).toBeInTheDocument();
     expect(screen.getByText(/sin cambiar el núcleo/)).toBeInTheDocument();
-    expect(screen.getByText(/Las extensiones las desarrolla y firma Turbo EA/)).toBeInTheDocument();
+    expect(screen.getByText(/Las extensiones de la Tienda las desarrolla y firma Turbo EA/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Más información aquí" })).toBeInTheDocument();
     expect(screen.getByText(/Reinicie el contenedor del backend/)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tienda" })).toBeInTheDocument();
