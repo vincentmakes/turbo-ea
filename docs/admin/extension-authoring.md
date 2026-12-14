@@ -4,6 +4,8 @@ This guide is for an engineer who builds an extension for their own organisation
 
 What an administrator needs to know to enable and install a self-built extension is on the [Extension Store](extensions.md#self-built-extensions) page. A complete, small sample lives in the repository at [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello): one card field, one page and one API route. Copying it is the fastest start.
 
+To share what you built with other Turbo EA users, see [Publishing to the community library](#publishing-to-the-community-library).
+
 ## When to build one, and what "at your own risk" means
 
 Build an extension when you need something Turbo EA does not do and that belongs to your organisation only: an integration with an internal system, a report on your own data, extra fields on a card type, a scheduled job. If the need is general, an issue or discussion on the Turbo EA repository may get it into the product instead.
@@ -466,6 +468,61 @@ When the backend could not load the extension (a failed import, a failed migrati
 To release a new version, raise `version` in `extension.json` (and in the wheel's `pyproject.toml` and the wheel file name in `backend.wheels`, if the backend changed), add a `CHANGELOG.md` entry, then lint, build, pack and upload again. Applying a bundle with a lower version than the installed one asks for confirmation first, because a downgrade may not understand data a newer version wrote.
 
 **Uninstall** on the Installed tab removes the extension's files and the sections and subtypes it added to card types, and hides the card types its content brought. Its tables, its settings, the values in card fields and the cards it created are kept; installing it again brings everything back. Backend code stays loaded until the next restart.
+
+## Publishing to the community library
+
+An extension you built can be shared with other Turbo EA users through the community library, the public repository [vincentmakes/turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions). Its extensions appear in the **Community** section of every instance's Store tab, marked as not built or reviewed by Turbo EA. How administrators install them is described under [Community library](extensions.md#community-library).
+
+The submission steps, the checks a submission must pass and the review rules are in the library's own `CONTRIBUTING.md`, in that repository. This section covers what Turbo EA itself requires.
+
+### The two kinds, and how to choose
+
+| | Adds data only | Full extension |
+|---|---|---|
+| Extension key | `community-<login>--<name>` | `local-<login>--<name>` |
+| What it may contain | Content and metamodel additions, within the limits below | Everything this guide describes |
+| Who signs it | The library, automatically, with its own key | You, with your own key |
+| Where it installs | On every instance whose Turbo EA release carries the library's key, after a preview and a risk confirmation | Only on instances whose operator has trusted your key |
+
+`<login>` is your GitHub login in lowercase. `<name>` is lowercase letters and digits, in words joined by single hyphens. The whole key is at most 64 characters. A GitHub login never holds two hyphens in a row, so `--` always marks where the login ends.
+
+Choose **adds data only** when what you share is reference data: card types, tags, cards and relations of a framework or a catalogue, or extra fields on existing card types. Administrators can install it without any server change. Choose a **full extension** when you need anything beyond the limits below: backend or UI code, grants, calculations, surveys, a logo, a custom field type, or content that updates what already exists. A full extension may also hold content only; it is the kind for anything a data pack cannot do.
+
+### What a data pack may contain
+
+Turbo EA holds a `community-*` bundle to these allow-lists at install and at every backend start. Anything not listed is refused, including things Turbo EA adds in a later release.
+
+- **Manifest keys**: `schema`, `key`, `key_id`, `name`, `version`, `vendor`, `description`, `homepage`, `license`, `changelog`, `core`, `sdk_version`, `entitlement_key`, `capabilities`, `content`, `metamodel`, `files`. Any other key, such as `backend`, `frontend`, `grants`, `permissions`, `notifications`, `logo` or `free`, refuses the bundle.
+- **Capabilities**: `content`, `metamodel` or both, and nothing else.
+- **Files**: the manifest and its signature, the content files (JSON under `content/`), and optionally `CHANGELOG.md`, `README.md` and `LICENSE` at the root. No other file, and no logo or image.
+- **Content sheets**: `CardTypeCategories`, `CardTypes`, `RelationTypes`, `StakeholderRoles`, `Principles`, `ComplianceRegs`, `ResourceTypes`, `TagGroups`, `Tags`, `Cards`, `CardTags` and `Relations`. `Calculations` and `Surveys` are not allowed: a calculation rewrites values on existing cards, and a survey addresses people.
+- **Field sections**: built-in field types only (`text`, `multiline_text`, `number`, `cost`, `boolean`, `date`, `url`, `single_select`, `multiple_select`, `percentage`). Subtypes are allowed.
+- **Links stay inside the pack**: a `Relations` or `CardTags` row may only name cards of the pack's own `Cards` sheet, `Tags` and `CardTags` rows only tag groups of its own `TagGroups` sheet, and a card with a `parent_path` only a parent card of the same type that the pack also ships.
+
+On top of these, **a data pack only adds**. The install preview and the install itself are refused, with nothing written, when any row would update or conflict with something that already exists on the instance. A row identical to the existing one is accepted, so a re-install changes nothing. Two consequences for you as author:
+
+- **A new version can add, never change.** A row an earlier version installed cannot be corrected by a later one; it would be refused as a change. Get names, labels and field lists right before you publish.
+- **A key someone already uses blocks the install.** A card type or tag group whose key exists on the instance with different content refuses the whole pack. Choose keys that are unlikely to exist already.
+
+Disabling or uninstalling a data pack does not hide the card types its content brought, so what an administrator installs stays until they delete it.
+
+### A full extension
+
+A full extension keeps everything in this guide: every capability, grant, SDK bridge, UI contribution and content sheet, with the normal content behaviour (rows are created or updated). Nothing in Turbo EA or in `teax lint` limits which parts of the SDK it uses. Only its key differs: `local-<login>--<name>`, for example `local-alice--risk-sync`.
+
+Sign it with your own key ([Set up a signing key](#set-up-a-signing-key)); the library never signs a full extension. Your public key is what an operator adds to `EXTENSION_LOCAL_PUBLIC_KEYS` as `<login>=<key>`. On their instance that key then signs only extensions named `local-<login>--…`, and only it can: their own keys cannot sign one of yours. Keep the private key safe: whoever holds it can sign a version that every instance trusting you will install. If you replace your key, instances that trust the old one show **Key does not match** for your extensions until their operators replace the entry.
+
+### Checking with `teax lint`
+
+For a `community-*` key, `teax lint` checks every limit in [What a data pack may contain](#what-a-data-pack-may-contain) and reports each breach as a problem, which also stops `teax pack`. It prints the note that only the community library's key (`community-1`) can sign the pack and that Turbo EA applies it append-only, and it does not warn about a missing logo. The append-only rule depends on the instance a pack is installed on, so lint cannot check it: install the pack on a test instance and read the preview.
+
+For a `local-<login>--<name>` key, lint behaves as for any self-built extension.
+
+### Waiting time, updates and withdrawal
+
+- A new extension or a new version becomes installable 72 hours after it is merged into the library.
+- An extension belongs to the GitHub account that first published it. Only that account can publish a new version, by raising `version` in the same folder; a published version is never replaced.
+- The library can withdraw an extension, some of its versions or all of a publisher's extensions. A withdrawn extension can no longer be installed or updated, and where it is installed, administrators see a notice and a notification. It is never disabled automatically.
 
 ## Troubleshooting
 

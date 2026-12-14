@@ -4,11 +4,13 @@ The **Extension Store** (Admin → Extensions) installs extensions that add capa
 
 Extensions can be installed two ways: **one click from the built-in Store** (when your instance has internet access), or by **uploading the file directly**. An extension is a signed `.teax` bundle. The file-based flow needs no store account or outbound connection, so the whole workflow works identically on **air-gapped** instances.
 
-The page has two tabs: **Store** browses the vendor's extension catalogue with one-click install, and **Installed** manages what is installed, installs from files and holds a license if you have one.
+The page has two tabs: **Store** browses the vendor's extension catalogue with one-click install, followed by the **Community** section, and **Installed** manages what is installed, installs from files and holds a license if you have one. On the Installed tab, an extension that does not come from the Store carries a chip naming where it comes from: **Self-built**, **Third-party · *publisher*** or **Community · *publisher***.
 
 The extensions in the Store are **built and signed by Turbo EA, and free**: they install and run without a license. A license, a signed text file, is only needed for an extension that is sold. Licensing stays in the product for that case, and the page only shows license prompts when something on your instance needs one.
 
 You can also **build your own extension** for your instance, signed with your own key, at your own risk. See [Self-built extensions](#self-built-extensions). If you would rather have a capability built for you, see [Turbo EA consulting](https://www.turbo-ea.org/consulting).
+
+Other Turbo EA users share extensions they built in the **community library**, listed in a **Community** section of the Store tab. Turbo EA does not build or review them, and you install them at your own risk. See [Community library](#community-library).
 
 ## Guides for each extension
 
@@ -18,16 +20,21 @@ Every extension published in the store has its own user guide — what it does, 
 
 Two independent checks protect your instance:
 
-1. **Provenance (signature).** Every bundle carries an Ed25519 signature. Turbo EA verifies it on upload *and again at every backend start*, against two sets of keys:
-    - the **vendor keys** built into Turbo EA, which sign the extensions in the Store;
-    - the **operator keys** listed in the backend setting `EXTENSION_LOCAL_PUBLIC_KEYS`, which sign your own [self-built extensions](#self-built-extensions). The list is empty unless you fill it.
+1. **Provenance (signature).** Every bundle carries an Ed25519 signature. Turbo EA verifies it on upload *and again at every backend start*. Each extension comes from one of four origins, and each origin has its own signer and its own shape of extension key:
 
-    The extension's key must match the kind of key that signed it: a bundle signed with an operator key must have a key starting with `local-`, and a vendor-signed bundle must not. Unsigned or tampered bundles, bundles signed by any other key, and bundles that break this rule are rejected. An extension that installs is exactly what its signer built.
-2. **Activation (license), for a paid extension.** A free extension, which includes every self-built one, runs as soon as it is installed. An extension that is sold runs only while a signed license file lists a usable entitlement for it. Each entitlement has its own expiry. Licenses are **bound to your instance ID**: a license issued for a different instance is refused. Operator keys can never sign a license.
+    | Origin | Signed by | Extension key |
+    |---|---|---|
+    | **Store** | the vendor keys built into Turbo EA | none of the shapes below |
+    | **Self-built** | an operator key listed in the backend setting `EXTENSION_LOCAL_PUBLIC_KEYS` (empty unless you fill it) | starts with `local-` |
+    | **Third-party** (a full extension from the [community library](#community-library)) | its author's key, listed as `<publisher>=<key>` in the same setting once you [trust that publisher](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Community** (a data-only pack from the community library) | the community library's key, built into the Turbo EA releases that offer data-only packs | `community-<publisher>--<name>` |
+
+    The extension's key must match the signer, in both directions: a key of one shape is refused from any other signer. A publisher's key signs only that publisher's extensions, your own operator keys never sign one of them, and the community library's key signs nothing but data-only packs. Unsigned or tampered bundles, bundles signed by any other key, and bundles that break this rule are rejected. An extension that installs is exactly what its signer built.
+2. **Activation (license), for a paid extension.** A free extension, which includes every self-built, third-party and community extension, runs as soon as it is installed. An extension that is sold runs only while a signed license file lists a usable entitlement for it. Each entitlement has its own expiry. Licenses are **bound to your instance ID**: a license issued for a different instance is refused. Only the vendor keys can sign a license: operator keys, publisher keys and the community library's key never can.
 
    The pasted license file is stored encrypted with your instance's `SECRET_KEY`. If you rotate `SECRET_KEY`, or restore a database backup onto a host configured with a different one, each paid extension shows *The stored license could not be decrypted* and pauses until you paste its license file again; no extension data is touched.
 
-Where this page says an extension must be *licensed*, it means it has a usable entitlement. A free or self-built extension always has one; a paid extension has one while its license is current or in its grace window.
+Where this page says an extension must be *licensed*, it means it has a usable entitlement. A free, self-built, third-party or community extension always has one; a paid extension has one while its license is current or in its grace window.
 
 ## Free extensions
 
@@ -75,6 +82,106 @@ On the Installed tab a self-built extension carries a **Self-built** chip. Its t
 
 If you take a key out of `EXTENSION_LOCAL_PUBLIC_KEYS`, the extensions it signed fail their signature check at the next backend start. They are marked as failed and are not loaded; the error is shown on the Installed tab. Their data, tables and card values are kept. Put the key back and restart the backend, and they load again.
 
+## Community library
+
+The **community library** is where Turbo EA users share the extensions they build. It is a public GitHub repository, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), and its extensions are listed in the **Community** section at the foot of the **Store** tab, under the notice *These extensions are shared by other Turbo EA users. They are not built or reviewed by Turbo EA: install them at your own risk.*
+
+What the library is, and what it is not:
+
+- **It is a place where authors publish their own work.** Automated checks run on every submission. Nobody at Turbo EA reviews, tests, supports or warrants what is published there.
+- **It is not the Store.** Store extensions are built and signed by Turbo EA. The Store never lists a community extension, and the Community section never lists a Store extension.
+- **Every extension in it belongs to the GitHub account that first published it.** Only that account can publish a new version of it.
+
+To share an extension of your own, see [Publishing to the community library](extension-authoring.md#publishing-to-the-community-library) in the authoring guide.
+
+### The two kinds of community extension
+
+Every entry carries one of two chips.
+
+**Adds data only.** A data pack adds to your metamodel and inventory: card types, relation types, stakeholder roles, principles, compliance regulations, resource types, tag groups, tags, cards, relations, and extra fields and subtypes on existing card types. The library checks and publishes these packs automatically and signs them with its own key. Turbo EA does not rely on those checks: it applies the following limits itself when the pack is installed, and checks the pack's files again at every backend start.
+
+- **It cannot run code.** A pack that carries backend or UI code, or any file besides its data and a readme, changelog or license, is refused.
+- **It only adds.** If installing it would change anything that already exists on your instance, such as a card type, a card or a tag, the install is refused and nothing is written. A row identical to one you already have is accepted, so installing the same pack twice changes nothing.
+- **It cannot attach anything to your own data.** Its relations and tags may only link cards and tag groups the pack itself brings, and a card it adds may only sit under a parent card the pack itself brings.
+- **It ships no calculations and no surveys.** A calculation rewrites values on existing cards, and a survey addresses people.
+- **Fields it adds to existing card types use the built-in field types only.**
+
+A Turbo EA release that does not carry the community library's key offers no data packs: the Community section then lists full extensions only, and a data pack is refused if you upload it as a file.
+
+**Full extension.** A full extension can do everything a Turbo EA extension can: run backend code, add pages and other UI, use every [data access grant](#data-access-grants) and change data through it. It has exactly the reach of a [self-built extension](#self-built-extensions), and the same risks. Its author signs it with their own key; the library never signs one. Your instance installs a full extension only after the person who operates your deployment has [trusted its publisher](#trusting-a-publisher). Until then, its tile offers **Trust publisher…** instead of **Install**.
+
+### Installing a community extension
+
+Anyone whose role grants `admin.manage_extensions` can install from the Community section.
+
+1. Open **Admin → Extensions**, stay on the **Store** tab and scroll to **Community**. Click a tile to see the extension's description, its **Publisher**, **Version**, what it **Contains**, its **Size**, when it was **Published** and which Turbo EA version it **Requires**, with a **Source** link to its files in the library and a **Report** link to report a problem with it.
+2. Press **Install**. A confirmation says who shared the extension and what it can do. Tick *I understand this extension is not built or reviewed by Turbo EA and I install it at my own risk.* and press **Continue to preview**.
+3. Turbo EA downloads the extension, checks that the file is exactly the one the library lists, verifies its signature and opens the install dialog with a preview of everything it would add. Nothing is written yet.
+4. Review the preview and press **Install extension**. A Store install can apply in one click; a community install always stops on the preview.
+
+A tile shows **Needs a newer Turbo EA** when the extension requires a newer version than yours, and **Key does not match** in the case described under [The key fingerprint](#the-key-fingerprint).
+
+You can also install a community extension with **Install from file…**, for example on an instance without internet access. The same signature check and the same limits apply, and a full extension still needs its publisher's entry in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+
+### Trusting a publisher
+
+Trusting a publisher is an operator setting, deliberately not something an administrator can do on the page: a full extension runs code on your server, so the decision belongs to whoever controls the server.
+
+1. On the full extension's tile or in its details, press **Trust publisher…**. The dialog shows the publisher, the **Key fingerprint** and the exact entry to add, in the form `<publisher>=<key>`, with a **Copy** button.
+2. Check the fingerprint (see [below](#the-key-fingerprint)).
+3. The operator adds the entry to the backend environment variable `EXTENSION_LOCAL_PUBLIC_KEYS`. Separate several entries with commas; keys already listed there for your self-built extensions stay as they are. With Docker Compose, edit your `.env`; with Helm, set it under `backend.extraEnv`.
+4. The operator restarts the backend.
+5. The tile now offers **Install**.
+
+You trust a key, not one extension. **Every extension that publisher signs, and every later version of it, can then be installed on your instance**, with the access shown in its install preview. You still see each version's preview before it is applied, but nobody at Turbo EA has reviewed it. The key is limited to that publisher: it signs only extensions named `local-<publisher>--<name>`, and never a Store extension, a self-built one, another publisher's extension or a license.
+
+An entry that is not a valid key, that repeats a key already listed, or that names a publisher a second time is ignored, and the backend log says so once.
+
+To stop trusting a publisher, remove the entry and restart the backend. The extensions their key signed then fail their signature check at start: they are marked as failed and not loaded, and their data is kept, as when you [remove a key](#removing-a-key) of your own.
+
+### The key fingerprint
+
+The fingerprint is a short summary of the publisher's key (its SHA-256 hash, shown in groups of four characters). It lets you check that the key you are about to trust is the one the publisher really uses, without comparing the long key itself. If you know the publisher, ask them for their fingerprint through a channel other than the library and compare the two.
+
+A tile shows **Key does not match** when the library lists a different key for a publisher than the one trusted on your instance: the publisher changed their key, or the key listed is not theirs. Nothing from that publisher can be installed or updated until the operator has checked with the publisher and replaced the entry. Replacing it makes the installed extensions the old key signed fail their check at the next restart, until you install their versions signed with the new key.
+
+### Updates
+
+When the library publishes a newer version of an extension you installed, its tile shows **Installed *version* · update available** and its button reads **Update to *version***. An update goes through the same confirmation and preview as a first install. A data pack's update may only add as well, so it never changes what an earlier version put on your instance.
+
+Only the GitHub account that first published an extension can publish a new version of it. The library makes a new extension or a new version available 72 hours after it is accepted. Turbo EA does not send a notification when a community extension has a newer version: open the Community section to see it.
+
+### Withdrawn extensions
+
+The library can withdraw an extension, some versions of it, or everything a publisher has published, and gives a reason. A withdrawn extension disappears from the Community section and can no longer be installed or updated, from the section or, once your instance has read the library's list, from a file.
+
+Where a withdrawn extension is installed, its row on the Installed tab shows *Withdrawn from the community library. It keeps running here; consider disabling or uninstalling it.* followed by the reason. **Turbo EA never disables it for you**: you decide whether to keep, disable or uninstall it.
+
+Once a day, while a community or third-party extension is installed, the instance reads the library's list of withdrawals. When an extension you run has been withdrawn, everyone whose role grants `admin.manage_extensions` gets one notification in the bell for that version, under the **Extension Update Available** type. This check runs with the Store's daily check and is switched off with it, under [Admin → Settings → Update notifications](settings.md#update-notifications).
+
+### Community extensions on the Installed tab
+
+A data pack carries a **Community · *publisher*** chip, and a full extension a **Third-party · *publisher*** chip. Hover over the chip to read where the extension comes from and that it was not built or reviewed by Turbo EA. Neither kind needs a license.
+
+Disabling or uninstalling a data pack removes the fields it added to existing card types (their values stay on the cards, as with any extension). Unlike other extensions, it does **not** hide the card types its content brought: those card types, and the cards, tags and relations it added, stay as they are. Delete them yourself if you no longer want them.
+
+### Switching the section off
+
+The backend environment variable `EXTENSION_COMMUNITY_URL` says where the library's index is read from. By default it points at the public library.
+
+- **To switch the section off**, set it to an empty value (`EXTENSION_COMMUNITY_URL=` in your `.env` with Docker Compose, an empty value under `backend.extraEnv` with Helm) and restart the backend. The Community section disappears, the daily check for withdrawn extensions stops and the instance no longer contacts the library. Extensions you installed keep running.
+- **To use a copy of the library**, set it to the address of that copy's `index.json`. The **Source** and **Report** links are then not shown.
+
+An instance without internet access that keeps the default shows *The community library could not be reached right now.* in the section; switch the section off to hide it.
+
+### What stays at your own risk
+
+- **Automated checks do not prove an extension is safe.** The library's checks and Turbo EA's own limits catch known problems. They cannot tell you what a full extension's code will do, or whether the data a pack adds is correct.
+- **Trusting a publisher trusts their future versions too**, for as long as their entry stays in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **A full extension carries every risk of a [self-built extension](#what-it-can-do-and-the-risk-you-take)**, written by someone outside your organisation.
+- **A data pack cannot run code or change your existing data, but it can add things you do not want.** Read the preview before you press **Install extension**.
+- **Uninstalling a data pack does not remove what it added.**
+
 ## Your instance ID
 
 Every installation generates a unique **instance ID** (`TEA-XXXX-XXXX-XXXX`) once, shown at the top of Admin → Extensions with a copy button. You only need it for a paid extension or a license issued to you. It is your licensing identity: quote it when purchasing (the in-app Store sends it automatically; the storefront checkout asks for it) so that every extension bought for this instance — by any administrator, under any email — lands in one combined license. It identifies your instance only; it is never a credential, so it is safe to share with your vendor.
@@ -100,7 +207,7 @@ The catalogue is arranged in five sections — **Strategy, Planning & Transforma
 
 A **service listing** — an offering with nothing to install, such as a support subscription — is sold and licensed like an extension but carries no bundle. Its tile and details window offer **Buy** only, show no version, and say so plainly; once the purchase is confirmed the same entitlement chip (*Renews on …*) appears on the tile, and your confirmation email explains how to use what you bought.
 
-The Store never lists or installs a self-built extension: an extension key starting with `local-` is refused from the Store, and so is a downloaded bundle whose extension key differs from the listing you installed. Self-built extensions are uploaded on the Installed tab.
+The Store never lists or installs a self-built or community extension: an extension key starting with `local-` or `community-` is refused from the Store, and so is a downloaded bundle whose extension key differs from the listing you installed. Self-built extensions are uploaded on the Installed tab, and community extensions are installed from the Community section below the Store's own listings.
 
 The Store tab is read-only and anonymous: no account, no token, and nothing about your instance is sent anywhere — it only reads the vendor's public catalogue. Air-gapped instances need no configuration — the tab simply shows a friendly hint — and use the file-based flow below; the vendor's storefront website offers the same purchases and downloads from any internet-connected browser. If something between your instance and the store blocks the request — a proxy, a firewall, or bot protection in front of the store — the tab says so and names the HTTP status it got back, so a blocked instance is never mistaken for an air-gapped one.
 
