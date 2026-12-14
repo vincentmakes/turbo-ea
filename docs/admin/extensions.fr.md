@@ -25,7 +25,7 @@ Deux vérifications indépendantes protègent votre instance :
     | Origine | Signée par | Clé de l'extension |
     |---|---|---|
     | **Boutique** | les clés de l'éditeur intégrées à Turbo EA | aucune des formes ci-dessous |
-    | **Auto-construite** | une clé d'opérateur listée dans le paramètre backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vide tant que vous ne la remplissez pas) | commence par `local-` |
+    | **Auto-construite** | une clé d'opérateur listée dans le paramètre backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vide tant que vous ne la remplissez pas) | commence par `local-` et ne contient pas `--` |
     | **Tiers** (une extension complète de la [bibliothèque communautaire](#community-library)) | la clé de son auteur, listée sous la forme `<publisher>=<key>` dans le même paramètre dès que vous [faites confiance à ce publicateur](#trusting-a-publisher) | `local-<publisher>--<name>` |
     | **Communauté** (un pack de données seules de la bibliothèque communautaire) | la clé de la bibliothèque communautaire, intégrée aux versions de Turbo EA qui proposent des packs de données seules | `community-<publisher>--<name>` |
 
@@ -71,7 +71,7 @@ Une entrée qui n'est pas une clé publique valide, ou qui est l'une des clés d
 
 ### Les règles
 
-- **La clé de l'extension doit commencer par `local-`** (par exemple `local-risk-sync`). Turbo EA exige ce préfixe sur tout paquet signé avec une clé de `EXTENSION_LOCAL_PUBLIC_KEYS`, et le refuse sur un paquet signé par l'éditeur. Il le vérifie à l'installation et de nouveau à chaque démarrage du backend. Une extension auto-construite ne peut donc jamais remplacer, mettre à jour ni se faire passer pour une extension de la Boutique.
+- **La clé de l'extension doit commencer par `local-`** (par exemple `local-risk-sync`). Turbo EA exige ce préfixe sur tout paquet signé avec une clé de `EXTENSION_LOCAL_PUBLIC_KEYS`, et le refuse sur un paquet signé par l'éditeur. Il le vérifie à l'installation et de nouveau à chaque démarrage du backend. Une extension auto-construite ne peut donc jamais remplacer, mettre à jour ni se faire passer pour une extension de la Boutique. Une clé contenant `--`, comme `local-alice--sync`, est réservée au publicateur qu'elle nomme : vos propres clés ne la signent jamais, même si vous n'avez pas fait confiance à ce publicateur.
 - **Aucune licence n'est nécessaire.** Une extension `local-` s'exécute dès son installation.
 - **Elle s'installe depuis un fichier.** Téléversez le `.teax` avec **Installer depuis un fichier…** dans l'onglet Installées. Elle n'apparaît jamais dans la Boutique, et la Boutique ne peut pas installer une clé `local-`.
 - **Vos clés ne signent que des extensions.** Elles ne servent jamais à vérifier une licence.
@@ -153,7 +153,7 @@ Seul le compte GitHub qui a publié une extension en premier peut en publier une
 
 ### Extensions retirées
 
-La bibliothèque peut retirer une extension, certaines de ses versions, ou tout ce qu'un publicateur a publié, et indique un motif. Une extension retirée disparaît de la section Communauté et ne peut plus être installée ni mise à jour, ni depuis la section, ni, une fois que votre instance a lu la liste de la bibliothèque, depuis un fichier.
+La bibliothèque peut retirer une extension, certaines de ses versions, ou tout ce qu'un publicateur a publié, et indique un motif. Une extension retirée disparaît de la section Communauté et ne peut plus être installée ni mise à jour depuis celle-ci. Une fois que votre instance a lu la liste de la bibliothèque, un paquet de données retiré est aussi refusé depuis un fichier ; une extension complète téléversée comme fichier ne l'est pas, car c'est vous qui décidez à quels publicateurs vous faites confiance.
 
 Lorsqu'une extension retirée est installée, sa ligne dans l'onglet Installées affiche *Retirée de la bibliothèque communautaire. Elle continue de fonctionner ici ; envisagez de la désactiver ou de la désinstaller.* suivi du motif. **Turbo EA ne la désactive jamais à votre place** : c'est à vous de décider de la conserver, de la désactiver ou de la désinstaller.
 
@@ -241,7 +241,7 @@ Lorsque la boutique publie une version plus récente d'une extension installée,
 - Mettre à jour une extension que vous avez délibérément **désactivée** la laisse désactivée — la nouvelle version est installée sur le disque, mais son contenu reste masqué et rien ne s'exécute tant que vous ne la réactivez pas.
 - Installer un paquet **plus ancien** que la version installée demande d'abord une confirmation explicite : une rétrogradation peut ne pas comprendre les données écrites par la version plus récente. Rien n'est supprimé dans les deux cas.
 
-Une fois la mise à jour appliquée, toutes les personnes qui peuvent utiliser l'extension reçoivent une notification **Extension mise à jour** dans la cloche et peuvent y ouvrir les mêmes notes de version. Elle est activée par défaut et n'est jamais envoyée par e-mail ; chacun peut la désactiver dans ses préférences de notification.
+Une fois la mise à jour appliquée, toutes les personnes qui peuvent utiliser l'extension reçoivent une notification **Extension mise à jour** dans la cloche et peuvent y ouvrir les mêmes notes de version. Un paquet de données communautaire fait exception : sa mise à jour n'envoie aucune notification, et seuls les administrateurs peuvent lire ses notes de version. Elle est activée par défaut et n'est jamais envoyée par e-mail ; chacun peut la désactiver dans ses préférences de notification.
 
 ## Licences et renouvellement
 

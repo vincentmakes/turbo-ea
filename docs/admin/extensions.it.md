@@ -25,7 +25,7 @@ Due verifiche indipendenti proteggono l'istanza:
     | Origine | Firmata da | Chiave dell'estensione |
     |---|---|---|
     | **Store** | le chiavi del fornitore integrate in Turbo EA | nessuna delle forme seguenti |
-    | **Autoprodotta** | una chiave dell'operatore elencata nell'impostazione del backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vuota finché non la compili) | inizia con `local-` |
+    | **Autoprodotta** | una chiave dell'operatore elencata nell'impostazione del backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vuota finché non la compili) | inizia con `local-` e non contiene `--` |
     | **Terze parti** (un'estensione completa dalla [libreria della community](#community-library)) | la chiave del suo autore, elencata come `<publisher>=<key>` nella stessa impostazione dopo che hai [considerato attendibile quel publisher](#trusting-a-publisher) | `local-<publisher>--<name>` |
     | **Community** (un pacchetto di soli dati dalla libreria della community) | la chiave della libreria della community, integrata nelle versioni di Turbo EA che offrono pacchetti di soli dati | `community-<publisher>--<name>` |
 
@@ -71,7 +71,7 @@ Una voce che non è una chiave pubblica valida, o che è una delle chiavi del fo
 
 ### Le regole
 
-- **La chiave dell'estensione deve iniziare con `local-`** (ad esempio `local-risk-sync`). Turbo EA richiede quel prefisso su ogni pacchetto firmato con una chiave di `EXTENSION_LOCAL_PUBLIC_KEYS` e lo rifiuta su uno firmato dal fornitore. Lo verifica all'installazione e di nuovo a ogni avvio del backend. Un'estensione autoprodotta non può quindi mai sostituire, aggiornare né spacciarsi per un'estensione dello Store.
+- **La chiave dell'estensione deve iniziare con `local-`** (ad esempio `local-risk-sync`). Turbo EA richiede quel prefisso su ogni pacchetto firmato con una chiave di `EXTENSION_LOCAL_PUBLIC_KEYS` e lo rifiuta su uno firmato dal fornitore. Lo verifica all'installazione e di nuovo a ogni avvio del backend. Un'estensione autoprodotta non può quindi mai sostituire, aggiornare né spacciarsi per un'estensione dello Store. Una chiave che contiene `--`, come `local-alice--sync`, è riservata al publisher che nomina: le tue chiavi non la firmano mai, anche se non hai dato fiducia a quel publisher.
 - **Non serve alcuna licenza.** Un'estensione `local-` funziona non appena è installata.
 - **Si installa da file.** Carica il `.teax` con **Installa da file…** nella scheda Installate. Non compare mai nello Store, e lo Store non può installare una chiave `local-`.
 - **Le tue chiavi firmano solo estensioni.** Non vengono mai usate per verificare una licenza.
@@ -153,7 +153,7 @@ Solo l'account GitHub che ha pubblicato per primo un'estensione può pubblicarne
 
 ### Estensioni ritirate
 
-La libreria può ritirare un'estensione, alcune sue versioni o tutto ciò che un publisher ha pubblicato, e fornisce un motivo. Un'estensione ritirata scompare dalla sezione Community e non può più essere installata né aggiornata, né dalla sezione né, una volta che la tua istanza ha letto l'elenco della libreria, da un file.
+La libreria può ritirare un'estensione, alcune sue versioni o tutto ciò che un publisher ha pubblicato, e fornisce un motivo. Un'estensione ritirata scompare dalla sezione Community e non può più essere installata né aggiornata da essa. Una volta che la tua istanza ha letto l'elenco della libreria, anche un pacchetto di dati ritirato viene rifiutato da un file; un'estensione completa caricata come file no, perché sei tu a decidere di quali publisher ti fidi.
 
 Dove è installata un'estensione ritirata, la sua riga nella scheda Installate mostra *Ritirata dalla libreria della community. Continua a funzionare qui; valuta di disattivarla o disinstallarla.* seguito dal motivo. **Turbo EA non la disattiva mai al posto tuo**: decidi tu se tenerla, disattivarla o disinstallarla.
 
@@ -241,7 +241,7 @@ Quando lo store pubblica una versione più recente di un'estensione installata, 
 - Aggiornare un'estensione che hai deliberatamente **disattivato** la lascia disattivata: la nuova versione arriva su disco, ma i suoi contenuti restano nascosti e nulla viene eseguito finché non la riattivi.
 - Installare un pacchetto **più vecchio** della versione installata richiede prima una conferma esplicita: un downgrade potrebbe non comprendere i dati scritti dalla versione più recente. In nessun caso viene eliminato qualcosa.
 
-Quando l'aggiornamento viene applicato, tutte le persone che possono usare l'estensione ricevono una notifica **Estensione aggiornata** nella campanella e possono aprire da lì le stesse note di rilascio. È attiva per impostazione predefinita e non viene mai inviata per e-mail; ognuno può silenziarla nelle proprie preferenze di notifica.
+Quando l'aggiornamento viene applicato, tutte le persone che possono usare l'estensione ricevono una notifica **Estensione aggiornata** nella campanella e possono aprire da lì le stesse note di rilascio. Un pacchetto di dati della community fa eccezione: il suo aggiornamento non invia alcuna notifica e solo gli amministratori possono leggerne le note di rilascio. È attiva per impostazione predefinita e non viene mai inviata per e-mail; ognuno può silenziarla nelle proprie preferenze di notifica.
 
 ## Licenze e rinnovo
 

@@ -25,7 +25,7 @@ Dos comprobaciones independientes protegen su instancia:
     | Origen | Firmada por | Clave de la extensión |
     |---|---|---|
     | **Tienda** | las claves del proveedor integradas en Turbo EA | ninguna de las formas siguientes |
-    | **Autoconstruida** | una clave de operador listada en el ajuste del backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vacío mientras no lo rellene) | empieza por `local-` |
+    | **Autoconstruida** | una clave de operador listada en el ajuste del backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vacío mientras no lo rellene) | empieza por `local-` y no contiene `--` |
     | **Tercero** (una extensión completa de la [biblioteca de la comunidad](#community-library)) | la clave de su autor, listada como `<publisher>=<key>` en el mismo ajuste una vez que [confía en ese editor](#trusting-a-publisher) | `local-<publisher>--<name>` |
     | **Comunidad** (un paquete de solo datos de la biblioteca de la comunidad) | la clave de la biblioteca de la comunidad, integrada en las versiones de Turbo EA que ofrecen paquetes de solo datos | `community-<publisher>--<name>` |
 
@@ -71,7 +71,7 @@ Una entrada que no sea una clave pública válida, o que sea una de las claves d
 
 ### Las reglas
 
-- **La clave de la extensión debe empezar por `local-`** (por ejemplo `local-risk-sync`). Turbo EA exige ese prefijo en todo paquete firmado con una clave de `EXTENSION_LOCAL_PUBLIC_KEYS` y lo rechaza en uno firmado por el proveedor. Lo comprueba al instalar y de nuevo en cada arranque del backend. Así, una extensión autoconstruida nunca puede sustituir, actualizar ni hacerse pasar por una extensión de la Tienda.
+- **La clave de la extensión debe empezar por `local-`** (por ejemplo `local-risk-sync`). Turbo EA exige ese prefijo en todo paquete firmado con una clave de `EXTENSION_LOCAL_PUBLIC_KEYS` y lo rechaza en uno firmado por el proveedor. Lo comprueba al instalar y de nuevo en cada arranque del backend. Así, una extensión autoconstruida nunca puede sustituir, actualizar ni hacerse pasar por una extensión de la Tienda. Una clave que contiene `--`, como `local-alice--sync`, está reservada al editor que nombra: sus propias claves nunca la firman, aunque no haya confiado en ese editor.
 - **No se necesita licencia.** Una extensión `local-` funciona en cuanto se instala.
 - **Se instala desde un archivo.** Suba el `.teax` con **Instalar desde archivo…** en la pestaña Instaladas. Nunca aparece en la Tienda, y la Tienda no puede instalar una clave `local-`.
 - **Sus claves solo firman extensiones.** Nunca se usan para comprobar una licencia.
@@ -153,7 +153,7 @@ Solo la cuenta de GitHub que publicó una extensión primero puede publicar una 
 
 ### Extensiones retiradas
 
-La biblioteca puede retirar una extensión, algunas de sus versiones o todo lo que un editor ha publicado, e indica un motivo. Una extensión retirada desaparece de la sección Comunidad y ya no puede instalarse ni actualizarse, ni desde la sección ni, una vez que su instancia ha leído la lista de la biblioteca, desde un archivo.
+La biblioteca puede retirar una extensión, algunas de sus versiones o todo lo que un editor ha publicado, e indica un motivo. Una extensión retirada desaparece de la sección Comunidad y ya no puede instalarse ni actualizarse desde ella. Una vez que su instancia ha leído la lista de la biblioteca, un paquete de datos retirado también se rechaza desde un archivo; una extensión completa cargada como archivo no, porque es usted quien decide en qué editores confía.
 
 Donde hay instalada una extensión retirada, su fila en la pestaña Instaladas muestra *Retirada de la biblioteca de la comunidad. Sigue funcionando aquí; considere desactivarla o desinstalarla.* seguido del motivo. **Turbo EA nunca la desactiva por usted**: usted decide si la conserva, la desactiva o la desinstala.
 
@@ -241,7 +241,7 @@ Cuando la tienda publica una versión más reciente de una extensión instalada,
 - Actualizar una extensión que usted ha **desactivado** deliberadamente la mantiene desactivada: la nueva versión se instala en el disco, pero su contenido permanece oculto y nada se ejecuta hasta que la vuelva a activar.
 - Instalar un paquete **más antiguo** que la versión instalada pide primero una confirmación explícita: una versión anterior puede no entender los datos escritos por la más reciente. En ningún caso se elimina nada.
 
-Cuando la actualización se aplica, todas las personas que pueden usar la extensión reciben una notificación **Extensión actualizada** en la campana y pueden abrir desde ella las mismas notas de la versión. Está activada de forma predeterminada y nunca se envía por correo electrónico; cada persona puede silenciarla en sus preferencias de notificación.
+Cuando la actualización se aplica, todas las personas que pueden usar la extensión reciben una notificación **Extensión actualizada** en la campana y pueden abrir desde ella las mismas notas de la versión. Un paquete de datos de la comunidad es la excepción: su actualización no envía ninguna notificación y solo los administradores pueden leer sus notas de la versión. Está activada de forma predeterminada y nunca se envía por correo electrónico; cada persona puede silenciarla en sus preferencias de notificación.
 
 ## Licencias y renovación
 

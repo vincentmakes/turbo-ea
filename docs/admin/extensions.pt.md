@@ -25,7 +25,7 @@ Duas verificações independentes protegem a sua instância:
     | Origem | Assinada por | Chave da extensão |
     |---|---|---|
     | **Loja** | as chaves do fornecedor integradas no Turbo EA | nenhuma das formas seguintes |
-    | **Criada internamente** | uma chave do operador listada na definição do backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vazia enquanto não a preencher) | começa por `local-` |
+    | **Criada internamente** | uma chave do operador listada na definição do backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vazia enquanto não a preencher) | começa por `local-` e não contém `--` |
     | **Terceiros** (uma extensão completa da [biblioteca da comunidade](#community-library)) | a chave do seu autor, listada como `<publisher>=<key>` na mesma definição depois de [confiar nesse publicador](#trusting-a-publisher) | `local-<publisher>--<name>` |
     | **Comunidade** (um pacote só de dados da biblioteca da comunidade) | a chave da biblioteca da comunidade, integrada nas versões do Turbo EA que oferecem pacotes só de dados | `community-<publisher>--<name>` |
 
@@ -71,7 +71,7 @@ Uma entrada que não seja uma chave pública válida, ou que seja uma das chaves
 
 ### As regras
 
-- **A chave da extensão tem de começar por `local-`** (por exemplo `local-risk-sync`). O Turbo EA exige esse prefixo em todos os pacotes assinados com uma chave de `EXTENSION_LOCAL_PUBLIC_KEYS` e recusa-o num assinado pelo fornecedor. Verifica-o na instalação e novamente em cada arranque do backend. Assim, uma extensão criada internamente nunca pode substituir, atualizar nem fazer-se passar por uma extensão da Loja.
+- **A chave da extensão tem de começar por `local-`** (por exemplo `local-risk-sync`). O Turbo EA exige esse prefixo em todos os pacotes assinados com uma chave de `EXTENSION_LOCAL_PUBLIC_KEYS` e recusa-o num assinado pelo fornecedor. Verifica-o na instalação e novamente em cada arranque do backend. Assim, uma extensão criada internamente nunca pode substituir, atualizar nem fazer-se passar por uma extensão da Loja. Uma chave que contém `--`, como `local-alice--sync`, está reservada ao publicador que nomeia: as suas próprias chaves nunca a assinam, mesmo que não tenha confiado nesse publicador.
 - **Não é necessária licença.** Uma extensão `local-` funciona assim que é instalada.
 - **Instala-se a partir de um ficheiro.** Carregue o `.teax` com **Instalar a partir de ficheiro…** no separador Instaladas. Nunca aparece na Loja, e a Loja não pode instalar uma chave `local-`.
 - **As suas chaves só assinam extensões.** Nunca são usadas para verificar uma licença.
@@ -153,7 +153,7 @@ Só a conta do GitHub que publicou uma extensão primeiro pode publicar uma nova
 
 ### Extensões retiradas
 
-A biblioteca pode retirar uma extensão, algumas das suas versões ou tudo o que um publicador publicou, e indica um motivo. Uma extensão retirada desaparece da secção Comunidade e já não pode ser instalada nem atualizada, nem a partir da secção nem, depois de a sua instância ter lido a lista da biblioteca, a partir de um ficheiro.
+A biblioteca pode retirar uma extensão, algumas das suas versões ou tudo o que um publicador publicou, e indica um motivo. Uma extensão retirada desaparece da secção Comunidade e já não pode ser instalada nem atualizada a partir dela. Depois de a sua instância ter lido a lista da biblioteca, um pacote de dados retirado também é recusado a partir de um ficheiro; uma extensão completa carregada como ficheiro não, porque é você quem decide em que publicadores confia.
 
 Onde está instalada uma extensão retirada, a sua linha no separador Instaladas mostra *Retirada da biblioteca da comunidade. Continua a funcionar aqui; considere desativá-la ou desinstalá-la.* seguido do motivo. **O Turbo EA nunca a desativa por si**: você decide se a mantém, desativa ou desinstala.
 
@@ -241,7 +241,7 @@ Quando a loja publica uma versão mais recente de uma extensão instalada, o sep
 - Atualizar uma extensão que você **desativou** deliberadamente mantém-na desativada: a nova versão chega ao disco, mas o seu conteúdo permanece oculto e nada é executado até que a reative.
 - Instalar um pacote **mais antigo** do que a versão instalada pede primeiro uma confirmação explícita: um downgrade pode não compreender os dados escritos pela versão mais recente. Em nenhum caso algo é eliminado.
 
-Quando a atualização é aplicada, todas as pessoas que podem usar a extensão recebem uma notificação **Extensão atualizada** no sino e podem abrir a partir dela as mesmas notas de versão. Está ativa por predefinição e nunca é enviada por e-mail; cada pessoa pode silenciá-la nas suas preferências de notificação.
+Quando a atualização é aplicada, todas as pessoas que podem usar a extensão recebem uma notificação **Extensão atualizada** no sino e podem abrir a partir dela as mesmas notas de versão. Um pacote de dados da comunidade é a exceção: a sua atualização não envia nenhuma notificação e só os administradores podem ler as suas notas de versão. Está ativa por predefinição e nunca é enviada por e-mail; cada pessoa pode silenciá-la nas suas preferências de notificação.
 
 ## Licenças e renovação
 

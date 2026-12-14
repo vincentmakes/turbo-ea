@@ -25,7 +25,7 @@ Zwei unabhängige Prüfungen schützen Ihre Instanz:
     | Herkunft | Signiert von | Erweiterungsschlüssel |
     |---|---|---|
     | **Store** | den in Turbo EA eingebauten Anbieter-Schlüsseln | keine der folgenden Formen |
-    | **Selbst gebaut** | einem Betreiber-Schlüssel aus der Backend-Einstellung `EXTENSION_LOCAL_PUBLIC_KEYS` (leer, solange Sie sie nicht füllen) | beginnt mit `local-` |
+    | **Selbst gebaut** | einem Betreiber-Schlüssel aus der Backend-Einstellung `EXTENSION_LOCAL_PUBLIC_KEYS` (leer, solange Sie sie nicht füllen) | beginnt mit `local-` und enthält kein `--` |
     | **Drittanbieter** (eine vollständige Erweiterung aus der [Community-Bibliothek](#community-library)) | dem Schlüssel ihres Autors, der als `<publisher>=<key>` in derselben Einstellung steht, sobald Sie [diesem Publisher vertrauen](#trusting-a-publisher) | `local-<publisher>--<name>` |
     | **Community** (ein reines Datenpaket aus der Community-Bibliothek) | dem Schlüssel der Community-Bibliothek, der in die Turbo-EA-Versionen eingebaut ist, die reine Datenpakete anbieten | `community-<publisher>--<name>` |
 
@@ -71,7 +71,7 @@ Ein Eintrag, der kein gültiger öffentlicher Schlüssel ist oder einer der Anbi
 
 ### Die Regeln
 
-- **Der Schlüssel der Erweiterung muss mit `local-` beginnen** (zum Beispiel `local-risk-sync`). Turbo EA verlangt dieses Präfix bei jedem Paket, das mit einem Schlüssel aus `EXTENSION_LOCAL_PUBLIC_KEYS` signiert ist, und verweigert es bei einem vom Anbieter signierten. Es prüft das bei der Installation und erneut bei jedem Backend-Start. Eine selbst gebaute Erweiterung kann also nie eine Store-Erweiterung ersetzen, aktualisieren oder sich als solche ausgeben.
+- **Der Schlüssel der Erweiterung muss mit `local-` beginnen** (zum Beispiel `local-risk-sync`). Turbo EA verlangt dieses Präfix bei jedem Paket, das mit einem Schlüssel aus `EXTENSION_LOCAL_PUBLIC_KEYS` signiert ist, und verweigert es bei einem vom Anbieter signierten. Es prüft das bei der Installation und erneut bei jedem Backend-Start. Eine selbst gebaute Erweiterung kann also nie eine Store-Erweiterung ersetzen, aktualisieren oder sich als solche ausgeben. Ein Schlüssel mit `--`, etwa `local-alice--sync`, ist dem Publisher vorbehalten, den er benennt: Ihre eigenen Schlüssel signieren ihn nie, auch wenn Sie diesen Publisher nicht als vertrauenswürdig eingestuft haben.
 - **Es ist keine Lizenz nötig.** Eine `local-`-Erweiterung läuft, sobald sie installiert ist.
 - **Sie wird aus einer Datei installiert.** Laden Sie die `.teax` mit **Aus Datei installieren…** im Tab Installiert hoch. Sie erscheint nie im Store, und der Store kann keinen `local-`-Schlüssel installieren.
 - **Ihre Schlüssel signieren nur Erweiterungen.** Sie werden nie zur Prüfung einer Lizenz verwendet.
@@ -153,7 +153,7 @@ Nur das GitHub-Konto, das eine Erweiterung zuerst veröffentlicht hat, kann eine
 
 ### Zurückgezogene Erweiterungen
 
-Die Bibliothek kann eine Erweiterung, einzelne Versionen davon oder alles, was ein Publisher veröffentlicht hat, zurückziehen und nennt dabei einen Grund. Eine zurückgezogene Erweiterung verschwindet aus dem Abschnitt Community und kann nicht mehr installiert oder aktualisiert werden, weder über den Abschnitt noch, sobald Ihre Instanz die Liste der Bibliothek gelesen hat, aus einer Datei.
+Die Bibliothek kann eine Erweiterung, einzelne Versionen davon oder alles, was ein Publisher veröffentlicht hat, zurückziehen und nennt dabei einen Grund. Eine zurückgezogene Erweiterung verschwindet aus dem Abschnitt Community und kann darüber nicht mehr installiert oder aktualisiert werden. Sobald Ihre Instanz die Liste der Bibliothek gelesen hat, wird auch ein zurückgezogenes Datenpaket aus einer Datei abgelehnt; eine als Datei hochgeladene vollständige Erweiterung dagegen nicht, weil Sie entscheiden, welchen Publishern Sie vertrauen.
 
 Ist eine zurückgezogene Erweiterung installiert, zeigt ihre Zeile im Tab Installiert *Aus der Community-Bibliothek zurückgezogen. Sie läuft hier weiter; erwägen Sie, sie zu deaktivieren oder zu deinstallieren.*, gefolgt vom Grund. **Turbo EA deaktiviert sie nie für Sie**: Sie entscheiden, ob Sie sie behalten, deaktivieren oder deinstallieren.
 
@@ -241,7 +241,7 @@ Veröffentlicht der Store eine neuere Version einer installierten Erweiterung, z
 - Die Aktualisierung einer bewusst **deaktivierten** Erweiterung lässt sie deaktiviert — die neue Version landet auf der Festplatte, aber ihre Inhalte bleiben verborgen und nichts läuft, bis Sie sie wieder aktivieren.
 - Die Installation eines Bundles, das **älter** ist als die installierte Version, verlangt zuerst eine ausdrückliche Bestätigung: Ein Downgrade versteht möglicherweise Daten nicht, die die neuere Version geschrieben hat. Gelöscht wird in keinem Fall etwas.
 
-Sobald die Aktualisierung abgeschlossen ist, erhalten alle, die die Erweiterung nutzen können, im Glockensymbol eine Benachrichtigung **Erweiterung aktualisiert** und können daraus dieselben Versionshinweise öffnen. Sie ist standardmäßig aktiviert und wird nie per E-Mail versendet; jede Person kann sie in ihren Benachrichtigungseinstellungen stummschalten.
+Sobald die Aktualisierung abgeschlossen ist, erhalten alle, die die Erweiterung nutzen können, im Glockensymbol eine Benachrichtigung **Erweiterung aktualisiert** und können daraus dieselben Versionshinweise öffnen. Eine Ausnahme ist ein Community-Datenpaket: Seine Aktualisierung löst keine Benachrichtigung aus, und nur Administratoren können seine Versionshinweise lesen. Sie ist standardmäßig aktiviert und wird nie per E-Mail versendet; jede Person kann sie in ihren Benachrichtigungseinstellungen stummschalten.
 
 ## Lizenzen und Verlängerung
 

@@ -25,7 +25,7 @@ To uafhængige kontroller beskytter din installation:
     | Oprindelse | Signeret af | Udvidelsens nøgle |
     |---|---|---|
     | **Butik** | de leverandørnøgler, der er indbygget i Turbo EA | ingen af formerne nedenfor |
-    | **Selvbygget** | en operatørnøgle, der er angivet i backend-indstillingen `EXTENSION_LOCAL_PUBLIC_KEYS` (tom, medmindre du udfylder den) | begynder med `local-` |
+    | **Selvbygget** | en operatørnøgle, der er angivet i backend-indstillingen `EXTENSION_LOCAL_PUBLIC_KEYS` (tom, medmindre du udfylder den) | begynder med `local-` og indeholder ikke `--` |
     | **Tredjepart** (en fuld udvidelse fra [fællesskabsbiblioteket](#community-library)) | forfatterens nøgle, angivet som `<publisher>=<key>` i samme indstilling, når du [har tillid til denne udgiver](#trusting-a-publisher) | `local-<publisher>--<name>` |
     | **Fællesskab** (en ren datapakke fra fællesskabsbiblioteket) | fællesskabsbibliotekets nøgle, indbygget i de Turbo EA-udgivelser, der tilbyder rene datapakker | `community-<publisher>--<name>` |
 
@@ -71,7 +71,7 @@ En post, der ikke er en gyldig offentlig nøgle, eller som er en af leverandøre
 
 ### Reglerne
 
-- **Udvidelsens nøgle skal begynde med `local-`** (for eksempel `local-risk-sync`). Turbo EA kræver det præfiks på enhver pakke signeret med en nøgle fra `EXTENSION_LOCAL_PUBLIC_KEYS` og afviser det på en leverandørsigneret pakke. Det kontrolleres ved installation og igen ved hver backend-start. En selvbygget udvidelse kan derfor aldrig erstatte, opdatere eller udgive sig for at være en Butik-udvidelse.
+- **Udvidelsens nøgle skal begynde med `local-`** (for eksempel `local-risk-sync`). Turbo EA kræver det præfiks på enhver pakke signeret med en nøgle fra `EXTENSION_LOCAL_PUBLIC_KEYS` og afviser det på en leverandørsigneret pakke. Det kontrolleres ved installation og igen ved hver backend-start. En selvbygget udvidelse kan derfor aldrig erstatte, opdatere eller udgive sig for at være en Butik-udvidelse. En nøgle, der indeholder `--`, såsom `local-alice--sync`, er forbeholdt den udgiver, den nævner: dine egne nøgler signerer den aldrig, selv om du ikke har stolet på den udgiver.
 - **Der kræves ingen licens.** En `local-`-udvidelse kører, så snart den er installeret.
 - **Den installeres fra en fil.** Upload `.teax` med **Installer fra fil…** på fanen Installerede. Den dukker aldrig op i Butikken, og Butikken kan ikke installere en `local-`-nøgle.
 - **Dine nøgler signerer kun udvidelser.** De bruges aldrig til at kontrollere en licens.
@@ -153,7 +153,7 @@ Kun den GitHub-konto, der udgav en udvidelse først, kan udgive en ny version af
 
 ### Tilbagetrukne udvidelser
 
-Biblioteket kan trække en udvidelse tilbage, nogle af dens versioner eller alt, hvad en udgiver har udgivet, og angiver en årsag. En tilbagetrukket udvidelse forsvinder fra sektionen Fællesskab og kan ikke længere installeres eller opdateres, hverken fra sektionen eller, når din instans har læst bibliotekets liste, fra en fil.
+Biblioteket kan trække en udvidelse tilbage, nogle af dens versioner eller alt, hvad en udgiver har udgivet, og angiver en årsag. En tilbagetrukket udvidelse forsvinder fra sektionen Fællesskab og kan ikke længere installeres eller opdateres derfra. Når din instans har læst bibliotekets liste, afvises en tilbagetrukket datapakke også fra en fil; en fuld udvidelse, der uploades som fil, afvises ikke, fordi du selv bestemmer, hvilke udgivere du stoler på.
 
 Hvor en tilbagetrukket udvidelse er installeret, viser dens række på fanen Installerede *Trukket tilbage fra fællesskabsbiblioteket. Den kører fortsat her; overvej at deaktivere eller afinstallere den.* efterfulgt af årsagen. **Turbo EA deaktiverer den aldrig for dig**: du afgør, om du beholder, deaktiverer eller afinstallerer den.
 
@@ -241,7 +241,7 @@ Når butikken udgiver en nyere version af en installeret udvidelse, viser fanen 
 - Opdatering af en udvidelse, du bevidst har **deaktiveret**, holder den deaktiveret — den nye version lander på disken, men dens indhold forbliver skjult, og intet kører, før du aktiverer den igen.
 - Installation af en pakke, der er **ældre** end den installerede version, kræver først en udtrykkelig bekræftelse: en nedgradering forstår muligvis ikke data skrevet af den nyere version. Intet slettes i nogen af tilfældene.
 
-Når opdateringen er anvendt, får alle, der kan bruge udvidelsen, en **Udvidelsen er opdateret**-notifikation i klokken og kan åbne de samme udgivelsesnoter derfra. Den er slået til som standard og sendes aldrig på e-mail; hver enkelt kan slå den fra under sine notifikationsindstillinger.
+Når opdateringen er anvendt, får alle, der kan bruge udvidelsen, en **Udvidelsen er opdateret**-notifikation i klokken og kan åbne de samme udgivelsesnoter derfra. En fællesskabsdatapakke er undtagelsen: dens opdatering sender ingen notifikation, og kun administratorer kan læse dens udgivelsesnoter. Den er slået til som standard og sendes aldrig på e-mail; hver enkelt kan slå den fra under sine notifikationsindstillinger.
 
 ## Licenser og fornyelse
 
