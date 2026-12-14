@@ -1,0 +1,54 @@
+---
+title: "People may build extensions for their own instance with their own signing key, at their own risk; store extensions are free for now and the licence machinery s…"
+author: Claude
+date: 2026-12-14
+branch: claude/exciting-cori-sfvksb
+cost: { minutes: 38, tokens: 563688 }
+id: l-f60285cb
+scope: repo
+status: active
+src: agent
+touches:
+  - Dockerfile
+  - CHANGELOG.md
+  - CLAUDE.md
+  - VERSION
+  - frontend/UI_GUIDELINES.md
+  - frontend/src/components/AiSuggestPanel.tsx
+  - frontend/src/components/CardLogoAvatar.test.tsx
+  - frontend/src/components/CardLogoAvatar.tsx
+  - frontend/src/components/EolLinkSection.tsx
+  - frontend/src/components/IconPicker.test.tsx
+---
+
+## Decided
+The owner decided (9–14 Dec 2026) two things together.
+
+1. Self-built extensions are supported without the vendor being involved. An operator registers their own public key on the server, signs a single bundle, and uploads it on the Installed tab. It is at their own risk: backend extension code runs inside the backend process and UI code runs in every user's session, so "limited to the SDK" is a convention the lint checks, not a sandbox. Nothing self-built ever appears in the store.
+2. Store extensions are free from now on. Charging may come back later, so licences, entitlements, the Buy / trial flows and the grant mechanism all stay in core and keep working; they are just not needed by most installs. The admin page only shows licence and purchase prompts when licensing is relevant on that instance.
+
+Rules that make the two coexist:
+- Operator keys are a separate list that only bundle verification reads. The vendor key map and the store address stay constants in code.
+- The extension key prefix is the origin, enforced in both directions at install and again at every boot: a locally signed bundle must be named `local-…`, a vendor-signed one must not. No database column, no migration.
+- A `local-…` extension runs without a licence by reusing the existing "free" state; the API reports an origin so the UI can mark it "Self-built".
+- A self-built extension may declare every grant a store extension can (owner's choice, 14 Dec).
+- The public repo carries one English-only authoring page and a small sample extension that a test packs and loads, so a core change that breaks self-builders is caught in CI. The vendor's own authoring guide stays private.
+
+## Tried and ruled out
+- Vendor-issued developer certificates (the vendor signs a statement that a customer key may sign bundles for one instance). It keeps a single root of trust and tells the vendor who is building, but the owner does not want to be involved at all.
+- Registering the key in the admin UI instead of the server environment: registering a key grants code execution on the server, so it belongs to whoever controls the host, not to anyone with an admin login.
+- Reserving the capability-unlock grants for vendor-signed extensions. It would have kept a lever for charging later; the owner chose the simpler rule.
+- A new entitlement state for local extensions: every gate already treats "free" correctly, and a new literal risks a missed check.
+- Running extensions out of process to make the SDK limit real: a rewrite of the bridge model, not worth it for this.
+- Publishing nothing beyond the admin page: authors would start from a blank folder and ask in Discussions.
+
+## Watch out
+- If the operator removes their key from the environment, installed `local-…` extensions fail the boot re-verification and are quarantined. Data is kept; that is the intended fail-closed behaviour and is documented.
+- The SDK is now a public contract for people the vendor cannot fix in lockstep: additive at a minor, removals only at a major.
+- A catalogue row or store download named `local-…` is refused, and a store download whose bundle key differs from the requested one is refused.
+- "Free" for a store extension lives in its signed manifest. A listing marked free before the free build is published makes Install fail for people without a licence, so the build is released first and the listing flipped second.
+
+In the code:
+- `EXTENSION_LOCAL_PUBLIC_KEYS` (backend setting), `backend/app/core/extension_signing.py` (`local_public_keys`, `verify_bundle_signature`), `backend/app/services/extensions/bundle.py` (`LOCAL_KEY_PREFIX`, `check_origin`), `loader.py` (`_verify_installed_dir`), `registry.py` (`entitlement`), `store_catalog.py` (`fetch_store_catalog`).
+- `scripts/extension-tools/teax.py` (prefix mirror, SDK-import lint), `examples/extensions/local-hello/`, `docs/admin/extension-authoring.md`.
+- `frontend/src/features/admin/extensions/` (`OriginChip`, `licensingRelevant` in `storeActionRules.ts`).
