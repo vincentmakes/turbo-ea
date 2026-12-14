@@ -3,7 +3,7 @@ title: "People may build extensions for their own instance with their own signin
 author: Claude
 date: 2026-12-14
 branch: claude/exciting-cori-sfvksb
-cost: { minutes: 38, tokens: 563688 }
+cost: { minutes: 77, tokens: 848331 }
 id: l-f60285cb
 scope: repo
 status: active
@@ -33,6 +33,7 @@ Rules that make the two coexist:
 - A `local-…` extension runs without a licence by reusing the existing "free" state; the API reports an origin so the UI can mark it "Self-built".
 - A self-built extension may declare every grant a store extension can (owner's choice, 14 Dec).
 - The public repo carries one English-only authoring page and a small sample extension that a test packs and loads, so a core change that breaks self-builders is caught in CI. The vendor's own authoring guide stays private.
+When an English UI string is reworded and /translate re-translates it, run the test files of the page that shows it, not only the i18n parity tests. Done on 14 Dec 2026 for the Extensions admin page.
 
 ## Tried and ruled out
 - Vendor-issued developer certificates (the vendor signs a statement that a customer key may sign bundles for one instance). It keeps a single root of trust and tells the vendor who is building, but the owner does not want to be involved at all.
@@ -52,3 +53,6 @@ In the code:
 - `EXTENSION_LOCAL_PUBLIC_KEYS` (backend setting), `backend/app/core/extension_signing.py` (`local_public_keys`, `verify_bundle_signature`), `backend/app/services/extensions/bundle.py` (`LOCAL_KEY_PREFIX`, `check_origin`), `loader.py` (`_verify_installed_dir`), `registry.py` (`entitlement`), `store_catalog.py` (`fetch_store_catalog`).
 - `scripts/extension-tools/teax.py` (prefix mirror, SDK-import lint), `examples/extensions/local-hello/`, `docs/admin/extension-authoring.md`.
 - `frontend/src/features/admin/extensions/` (`OriginChip`, `licensingRelevant` in `storeActionRules.ts`).
+The parity tests (src/i18n, check_locales.py) passed while a page test failed: it renders the page in Spanish and looks for a fragment of the old Spanish sentence. Nothing in the locale checks knows a test quotes a translation.
+
+In the code: frontend/src/features/admin/ExtensionsAdmin.part2.mutation.test.tsx ("Spanish locale > translates the page chrome") quotes es/admin.json `extensions.consulting`, `extensions.intro` and the instance-ID hint. `npx vitest run src/features/admin src/lib` covers it.
