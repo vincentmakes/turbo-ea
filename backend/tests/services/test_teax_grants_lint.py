@@ -684,6 +684,36 @@ COMMUNITY_CASES = [
         {},
         id="custom-field-type",
     ),
+    pytest.param(
+        {},
+        {
+            "Cards": [
+                {"type": "Application", "name": "Root"},
+                {"type": "Application", "name": "Mid", "parent_path": "Root"},
+                {"type": "Application", "name": "Leaf", "parent_path": "Root / Mid"},
+            ]
+        },
+        {},
+        id="nested-parents-shipped",
+    ),
+    pytest.param(
+        {},
+        {"Cards": [{"type": "Application", "name": "Child", "parent_path": "Theirs"}]},
+        {},
+        id="parent-not-shipped",
+    ),
+    pytest.param(
+        {},
+        {
+            "Cards": [
+                {"type": "ITComponent", "name": "Root"},
+                {"type": "Application", "name": "Leaf", "parent_path": "Root"},
+                {"type": "Application", "name": "Deep", "parent_path": "Root / Gone"},
+            ]
+        },
+        {},
+        id="parent-of-another-type-or-missing",
+    ),
 ]
 
 
@@ -715,6 +745,15 @@ class TestTeaxCommunityLint:
         assert not any("logo" in w for w in warnings)
         (note,) = teax._lint_notes(COMMUNITY_SOURCE)
         assert "community-1" in note and "append-only" in note
+
+    def test_a_card_under_a_parent_the_pack_does_not_ship_is_a_problem(self, teax, tmp_path):
+        sheets = {"Cards": [{"type": "Application", "name": "Child", "parent_path": "Theirs"}]}
+        src = write_community(tmp_path, COMMUNITY_SOURCE, sheets)
+        _, _, problems, _ = teax._lint_source(src)
+        assert (
+            "Cards row 1: the parent card 'Theirs' (Application) is not a card this pack ships"
+            in problems
+        )
 
     def test_a_badly_scoped_community_key_is_a_problem(self, teax, tmp_path):
         manifest = {**COMMUNITY_SOURCE, "key": "community-iso"}

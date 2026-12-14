@@ -451,6 +451,59 @@ class TestCommunityProblems:
         )
         assert problem.startswith("Relations row 1: the source card 'Vault' (ITComponent)")
 
+    def cards_problems(self, cards):
+        return self.problems(
+            self.manifest(), files={"content/pack.json": content_bytes({"Cards": cards})}
+        )
+
+    def test_a_child_of_a_shipped_parent(self):
+        assert (
+            self.cards_problems(
+                [
+                    {"type": "Application", "name": "Vault"},
+                    {"type": "Application", "name": "Child", "parent_path": "Vault"},
+                ]
+            )
+            == []
+        )
+
+    def test_two_levels_with_every_ancestor_shipped(self):
+        cards = [
+            {"type": "Application", "name": "Root"},
+            {"type": "Application", "name": "Mid", "parent_path": "Root"},
+            {"type": "Application", "name": "Leaf", "parent_path": "Root / Mid"},
+            {"type": "Application", "name": "Mod", "parent_path": "SAP S\\/4"},
+            {"type": "Application", "name": "SAP S/4"},
+        ]
+        assert self.cards_problems(cards) == []
+
+    def test_a_parent_the_pack_does_not_ship(self):
+        (problem,) = self.cards_problems(
+            [{"type": "Application", "name": "Child", "parent_path": "Admin's app"}]
+        )
+        assert problem == (
+            'Cards row 1: the parent card "Admin\'s app" (Application) is not a card this '
+            "pack ships"
+        )
+
+    def test_a_missing_middle_ancestor(self):
+        (problem,) = self.cards_problems(
+            [
+                {"type": "Application", "name": "Root"},
+                {"type": "Application", "name": "Leaf", "parent_path": "Root / Mid"},
+            ]
+        )
+        assert problem.startswith("Cards row 2: the parent card 'Root / Mid' (Application)")
+
+    def test_a_parent_of_another_type_does_not_count(self):
+        (problem,) = self.cards_problems(
+            [
+                {"type": "ITComponent", "name": "Vault"},
+                {"type": "Application", "name": "Child", "parent_path": "Vault"},
+            ]
+        )
+        assert problem.startswith("Cards row 2: the parent card 'Vault' (Application)")
+
     def test_card_tags_and_tags_need_the_packs_own_cards_and_groups(self):
         payload = dict(GOOD_CONTENT)
         payload["CardTags"] = [
@@ -517,6 +570,14 @@ class TestCommunityAtInstall:
     def test_a_signed_pack_with_grants_is_refused(self, tmp_path, signers):
         raw = community_teax(signers["community"], grants=["core.cards.read"])
         with pytest.raises(BundleError, match="manifest keys not allowed"):
+            read_bundle(write(tmp_path, raw), core_version=CORE_VERSION)
+
+    def test_a_card_under_a_parent_it_does_not_ship_is_refused(self, tmp_path, signers):
+        payload = {"Cards": [{"type": "Application", "name": "Child", "parent_path": "Theirs"}]}
+        raw = community_teax(
+            signers["community"], files={"content/pack.json": content_bytes(payload)}
+        )
+        with pytest.raises(BundleError, match="the parent card 'Theirs'"):
             read_bundle(write(tmp_path, raw), core_version=CORE_VERSION)
 
     def test_without_a_community_key_nothing_verifies(self, tmp_path, signers, monkeypatch):

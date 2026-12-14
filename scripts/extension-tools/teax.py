@@ -363,12 +363,15 @@ def _split_escaped_path(path):
     return out
 
 
-def _card_ref(type_key, parent_path, name):
+def _encode_ref(parts):
     def enc(segment):
         return segment.replace("\\", "\\\\").replace("/", "\\/")
 
-    parts = [*_split_escaped_path(parent_path), str(name or "")]
-    return str(type_key or ""), " / ".join(enc(p) for p in parts)
+    return " / ".join(enc(p) for p in parts)
+
+
+def _card_ref(type_key, parent_path, name):
+    return str(type_key or ""), _encode_ref([*_split_escaped_path(parent_path), str(name or "")])
 
 
 def _community_link_problems(sheets):
@@ -378,6 +381,18 @@ def _community_link_problems(sheets):
         for r in sheets.get("Cards", [])
         if isinstance(r, dict)
     }
+    for i, row in enumerate(sheets.get("Cards", [])):
+        if not isinstance(row, dict):
+            continue
+        segments = _split_escaped_path(row.get("parent_path"))
+        if not segments:
+            continue
+        parent = (str(row.get("type") or ""), _encode_ref(segments))
+        if parent not in cards:
+            problems.append(
+                f"Cards row {i + 1}: the parent card {parent[1]!r} ({parent[0]}) is not a card "
+                "this pack ships"
+            )
     groups = {r.get("name") for r in sheets.get("TagGroups", []) if isinstance(r, dict)}
     for i, row in enumerate(sheets.get("Relations", [])):
         if not isinstance(row, dict):

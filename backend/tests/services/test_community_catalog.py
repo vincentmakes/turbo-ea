@@ -156,6 +156,14 @@ class TestParseEntry:
     def test_a_bad_code_entry_is_dropped(self, change):
         assert cat.parse_entry(code_entry(PUBLIC, **change)) is None
 
+    def test_a_code_bundle_is_capped_far_below_the_upload_cap(self):
+        from app.services.extensions.bundle import MAX_BUNDLE_BYTES
+
+        assert cat.MAX_CODE_BUNDLE_BYTES == 20 * 1024 * 1024 < MAX_BUNDLE_BYTES
+        assert cat.parse_entry(code_entry(PUBLIC, size=20 * 1024 * 1024)) is not None
+        assert cat.parse_entry(code_entry(PUBLIC, size=20 * 1024 * 1024 + 1)) is None
+        assert cat.parse_entry(code_entry(PUBLIC, size=MAX_BUNDLE_BYTES)) is None
+
     @pytest.mark.parametrize("raw", [None, [], "x", 3])
     def test_not_an_object(self, raw):
         assert cat.parse_entry(raw) is None

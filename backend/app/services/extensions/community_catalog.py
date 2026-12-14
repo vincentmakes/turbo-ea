@@ -72,7 +72,6 @@ from app.services.extensions.bundle import (
     COMMUNITY_KEY_PREFIX,
     LOCAL_KEY_PREFIX,
     MANIFEST_NAME,
-    MAX_BUNDLE_BYTES,
     SIGNATURE_NAME,
     VALID_CAPABILITIES,
     key_origin,
@@ -90,7 +89,10 @@ MAX_INDEX_BYTES = 2 * 1024 * 1024
 MAX_ENTRIES = 2000
 MAX_REVOCATIONS = 2000
 MAX_DATA_BUNDLE_BYTES = 5 * 1024 * 1024
-MAX_CODE_BUNDLE_BYTES = MAX_BUNDLE_BYTES
+#: A code entry's bundle, downloaded on the say-so of a catalogue entry. Far
+#: below the manual-upload cap (``bundle.MAX_BUNDLE_BYTES``): an index entry
+#: must not be able to make an instance pull hundreds of megabytes.
+MAX_CODE_BUNDLE_BYTES = 20 * 1024 * 1024
 MAX_NAME_LENGTH = 100
 MAX_SUMMARY_LENGTH = 160
 MAX_DESCRIPTION_LENGTH = 2000
@@ -104,7 +106,8 @@ CACHE_TTL = timedelta(minutes=10)
 TIER_DATA = "data"
 TIER_CODE = "code"
 
-# Error codes (the frontend translates them).
+# Refusal codes: machine-readable, returned beside the plain-English ``message``
+# (:data:`MESSAGES`) that the frontend shows as is.
 DISABLED = "community_disabled"
 NOT_LISTED = "not_in_catalogue"
 REVOKED = "revoked"

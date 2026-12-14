@@ -22,7 +22,9 @@ from app.services.workspace_io.applier import ApplyResult, SectionResult
 from tests.conftest import (
     create_card,
     create_card_type,
+    create_relation_type,
     create_role,
+    create_stakeholder_role_def,
     create_tag_group,
     create_user,
 )
@@ -147,3 +149,92 @@ class TestCommunityVisibility:
         # The same declaration under a self-built key does hide it.
         local = {"key": "local-iso", "content": ["content/pack.json"]}
         assert await set_content_visibility(db, tmp_path, local, True) == 1
+
+
+def snapshot(row) -> dict:
+    """Every mapped column of ``row``, as stored."""
+    from sqlalchemy import inspect as sa_inspect
+
+    return {attr.key: getattr(row, attr.key) for attr in sa_inspect(row).mapper.column_attrs}
+
+
+async def reread(db, model, *where):
+    return (
+        (await db.execute(select(model).where(*where).execution_options(populate_existing=True)))
+        .scalars()
+        .one()
+    )
+
+
+class TestAppendOnlyAcrossSheets:
+    """A community pack that would change an existing row of any kind is refused
+    at the preview, and the stored row stays exactly as it was."""
+
+    async def refused(self, db, admin, sheets, model, *where):
+        before = snapshot(await reread(db, model, *where))
+        with pytest.raises(AppendOnlyError):
+            await preview_content(db, sheets, admin, append_only=True)
+        assert snapshot(await reread(db, model, *where)) == before
+
+    async def test_relation_type(self, db, admin):
+        from app.models.relation_type import RelationType
+
+        await create_card_type(db, key="ITComponent", label="IT Component")
+        await create_relation_type(db, key="relAppToITC", label="uses")
+        sheets = {
+            "RelationTypes": [
+                {
+                    "key": "relAppToITC",
+                    "label": "depends on",
+                    "reverse_label": "Reverse uses",
+                    "source_type_key": "Application",
+                    "target_type_key": "ITComponent",
+                }
+            ]
+        }
+        await self.refused(db, admin, sheets, RelationType, RelationType.key == "relAppToITC")
+
+    async def test_tag_group(self, db, admin):
+        await create_tag_group(db, name="ISO", description="Ours", mode="multi")
+        sheets = {"TagGroups": [{"name": "ISO", "description": "Ours", "mode": "single"}]}
+        await self.refused(db, admin, sheets, TagGroup, TagGroup.name == "ISO")
+
+    async def test_stakeholder_role(self, db, admin):
+        from app.models.stakeholder_role_definition import StakeholderRoleDefinition as Srd
+
+        await create_stakeholder_role_def(db, key="auditor", label="Auditor")
+        sheets = {
+            "StakeholderRoles": [
+                {"card_type_key": "Application", "key": "auditor", "label": "Lead auditor"}
+            ]
+        }
+        await self.refused(
+            db, admin, sheets, Srd, Srd.card_type_key == "Application", Srd.key == "auditor"
+        )
+
+    async def test_an_identical_row_is_a_no_op(self, db, admin):
+        await create_tag_group(db, name="ISO", description="Ours", mode="multi")
+        sheets = {"TagGroups": [{"name": "ISO", "description": "Ours", "mode": "multi"}]}
+        result = await preview_content(db, sheets, admin, append_only=True)
+        assert result.sections[0].skip_reasons == {"identical": 1}
+
+    async def test_a_card_with_the_same_name_keeps_its_content(self, db, admin):
+        await create_card(
+            db, name="Vault", description="Ours", attributes={"businessCriticality": "high"}
+        )
+        sheets = {
+            "Cards": [
+                {
+                    "type": "Application",
+                    "name": "Vault",
+                    "description": "From the pack",
+                    "attributes": {"businessCriticality": "low", "extra": 1},
+                }
+            ]
+        }
+        result = await apply_content(db, sheets, admin, append_only=True)
+        assert result.sections[0].skip_reasons == {"already_present": 1}
+        card = await reread(db, Card, Card.name == "Vault")
+        assert card.description == "Ours"
+        assert card.attributes == {"businessCriticality": "high"}
+        assert await vault_count(db) == 1

@@ -481,14 +481,34 @@ def _community_link_problems(sheets: dict[str, list[Any]]) -> list[str]:
     ``Cards`` sheet (by type and hierarchy reference, the way the importer
     resolves them), and ``Tags`` / ``CardTags`` only tag groups of its own
     ``TagGroups`` sheet — so a pack can never attach anything to a card or a
-    tag group an administrator owns.
+    tag group an administrator owns. A ``Cards`` row that names a parent
+    (``parent_path``) must find that parent among the same pack's cards of the
+    same type, so a pack never hangs a new card under a card an administrator
+    owns.
     """
+    from app.services.workspace_io import schema as ws_schema
+
     problems: list[str] = []
     cards = {
         _card_ref(r.get("type"), r.get("parent_path"), r.get("name"))
         for r in sheets.get("Cards", [])
         if isinstance(r, dict)
     }
+    for i, row in enumerate(sheets.get("Cards", [])):
+        if not isinstance(row, dict):
+            continue
+        segments = ws_schema.split_escaped_path(str(row.get("parent_path") or ""))
+        if not segments:
+            continue
+        parent = (
+            str(row.get("type") or ""),
+            ws_schema.build_ref_string(segments[:-1], segments[-1]),
+        )
+        if parent not in cards:
+            problems.append(
+                f"Cards row {i + 1}: the parent card {parent[1]!r} ({parent[0]}) is not a card "
+                "this pack ships"
+            )
     groups = {r.get("name") for r in sheets.get("TagGroups", []) if isinstance(r, dict)}
     for i, row in enumerate(sheets.get("Relations", [])):
         if not isinstance(row, dict):
