@@ -13,11 +13,14 @@ A ``.teax`` bundle is a zip::
 Verification order is strict and fail-closed:
 
 1. the signature over the exact ``manifest.json`` bytes must verify
-   against a vendor key or an operator-registered local key
+   against a vendor key, the community key, or an operator-registered key
    (provenance — nothing else is even parsed before this),
 2. the manifest schema must be understood, and its key must match the
-   tier that signed it (``local-*`` for a local key, anything else for a
-   vendor key — :func:`check_origin`),
+   signer (``local-*`` for an operator key, ``local-<publisher>--*`` for a
+   named publisher key, ``community-<publisher>--*`` for the community key,
+   anything else for a vendor key — :func:`check_origin`); a community
+   bundle must also stay inside the data-only limits
+   (:func:`community_problems`),
 3. every zip member must appear in ``manifest["files"]`` with a matching
    sha256 (and every listed file must exist) — no unsigned bytes can
    ride along,
@@ -31,16 +34,21 @@ import hashlib
 import json
 import re
 import zipfile
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
 from app.config import APP_VERSION
 from app.core.extension_signing import (
+    PUBLISHER_PATTERN,
     BundleOrigin,
+    BundleSigner,
+    community_public_keys,
+    identify_bundle_signer,
     local_public_keys,
+    publisher_public_keys,
     trusted_public_keys,
-    verify_bundle_signature,
 )
 from app.services.catalogue_common import version_tuple
 
@@ -260,6 +268,21 @@ class BundleError(ValueError):
 # tests/services/test_teax_grants_lint.py).
 LOCAL_KEY_PREFIX = "local-"
 
+# Extension-key prefix of the community repository's data-only packs, signed
+# with a key from ``DEFAULT_COMMUNITY_PUBLIC_KEYS``. The whole key is
+# ``community-<publisher>--<name>``. Mirrored in teax.py like LOCAL_KEY_PREFIX.
+COMMUNITY_KEY_PREFIX = "community-"
+
+# Between the publisher and the extension name in a scoped key. A publisher
+# name never holds two hyphens in a row, so the first ``--`` is the separator.
+PUBLISHER_SEPARATOR = "--"
+
+# The extension-name part of a scoped key.
+EXTENSION_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+# The largest bundle core accepts from an upload or a download.
+MAX_BUNDLE_BYTES = 200 * 1024 * 1024
+
 # What an unverifiable bundle's error says, for both install and boot.
 UNTRUSTED_SIGNATURE_HINT = (
     "this extension was not signed by a trusted vendor key, nor by an operator key "
@@ -273,22 +296,316 @@ def is_local_key(key: object) -> bool:
     return isinstance(key, str) and key.startswith(LOCAL_KEY_PREFIX)
 
 
-def check_origin(manifest: dict[str, Any], origin: BundleOrigin) -> None:
-    """Hold a verified manifest's key to the trust tier that signed it.
+def is_community_key(key: object) -> bool:
+    """True when ``key`` names a community data pack (``community-*``)."""
+    return isinstance(key, str) and key.startswith(COMMUNITY_KEY_PREFIX)
 
-    A bundle signed with an operator key must be named ``local-*``; a
-    vendor-signed one must not be. Raises :class:`BundleError` otherwise.
+
+def split_scoped_key(key: object, prefix: str) -> tuple[str, str] | None:
+    """``(publisher, name)`` of ``<prefix><publisher>--<name>``, else ``None``.
+
+    Both parts must match their patterns and the whole key core's
+    :data:`KEY_PATTERN`.
+    """
+    if not isinstance(key, str) or not key.startswith(prefix) or not KEY_PATTERN.match(key):
+        return None
+    publisher, sep, name = key[len(prefix) :].partition(PUBLISHER_SEPARATOR)
+    if not sep or not PUBLISHER_PATTERN.match(publisher):
+        return None
+    if not EXTENSION_NAME_PATTERN.match(name):
+        return None
+    return publisher, name
+
+
+def key_origin(
+    key: object, publishers: Iterable[str] | None = None
+) -> tuple[BundleOrigin, str | None]:
+    """``(origin, publisher)`` an extension key stands for.
+
+    A pure function of the key and the configured publisher names (read from
+    ``EXTENSION_LOCAL_PUBLIC_KEYS`` when ``publishers`` is not given), which
+    install and every boot hold to the key that signed the bundle.
+    """
+    if is_community_key(key):
+        scoped = split_scoped_key(key, COMMUNITY_KEY_PREFIX)
+        return "community", scoped[0] if scoped else None
+    if is_local_key(key):
+        names = set(publisher_public_keys() if publishers is None else publishers)
+        scoped = split_scoped_key(key, LOCAL_KEY_PREFIX)
+        if scoped is not None and scoped[0] in names:
+            return "publisher", scoped[0]
+        return "local", None
+    return "vendor", None
+
+
+def check_origin(
+    manifest: dict[str, Any], origin: BundleOrigin, publisher: str | None = None
+) -> None:
+    """Hold a verified manifest's key to the signer that signed it.
+
+    Each key prefix has exactly one class of signer, both ways:
+
+    - ``community-<publisher>--<name>`` ⇔ a community key;
+    - ``local-<publisher>--<name>`` of a configured publisher ⇔ that
+      publisher's own key;
+    - any other ``local-*`` ⇔ an unnamed operator key;
+    - anything else ⇔ a vendor key.
+
+    Raises :class:`BundleError` otherwise.
     """
     key = manifest.get("key")
-    if origin == "local" and not is_local_key(key):
+    if origin == "community":
+        if split_scoped_key(key, COMMUNITY_KEY_PREFIX) is None:
+            raise BundleError(
+                f"Bundle {key!r} is signed with the community key, so its extension key must "
+                f"be {COMMUNITY_KEY_PREFIX}<publisher>{PUBLISHER_SEPARATOR}<name>"
+            )
+        return
+    if is_community_key(key):
+        raise BundleError(
+            f"Bundle {key!r} uses the {COMMUNITY_KEY_PREFIX!r} key prefix, which is reserved "
+            "for packs signed by the community extension repository"
+        )
+    if origin == "vendor":
+        if is_local_key(key):
+            raise BundleError(
+                f"Bundle {key!r} is vendor-signed but uses the {LOCAL_KEY_PREFIX!r} key prefix, "
+                "which is reserved for self-built extensions"
+            )
+        return
+    if not is_local_key(key):
         raise BundleError(
             f"Bundle {key!r} is signed with a key from EXTENSION_LOCAL_PUBLIC_KEYS, so its "
             f"extension key must start with {LOCAL_KEY_PREFIX!r}"
         )
-    if origin == "vendor" and is_local_key(key):
+    key_tier, key_publisher = key_origin(key)
+    if origin == "publisher":
+        if key_tier != "publisher" or key_publisher != publisher:
+            raise BundleError(
+                f"Bundle {key!r} is signed with the key of publisher {publisher!r}, so its "
+                f"extension key must be {LOCAL_KEY_PREFIX}{publisher}{PUBLISHER_SEPARATOR}<name>"
+            )
+        return
+    if key_tier == "publisher":
         raise BundleError(
-            f"Bundle {key!r} is vendor-signed but uses the {LOCAL_KEY_PREFIX!r} key prefix, "
-            "which is reserved for self-built extensions"
+            f"Bundle {key!r} belongs to publisher {key_publisher!r}: only the key listed as "
+            f"{key_publisher}=<key> in EXTENSION_LOCAL_PUBLIC_KEYS may sign it"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Community (data-only) limits
+#
+# A community pack is signed by the community repository's pipeline, which core
+# does not trust beyond "it signed this": every limit below is an ALLOW-list,
+# checked at install, at every boot and (append-only) at apply. Mirrored in
+# scripts/extension-tools/teax.py, pinned by tests/services/test_teax_grants_lint.py.
+# ---------------------------------------------------------------------------
+
+#: Capabilities a community pack may declare.
+COMMUNITY_CAPABILITIES = frozenset({"content", "metamodel"})
+
+#: Manifest keys a community pack may carry: identity, version, compatibility,
+#: capabilities, its content and metamodel blocks, and descriptive metadata.
+#: Anything else — backend, frontend, grants, permissions, notifications,
+#: logo, free, or a key core does not know yet — refuses the bundle.
+COMMUNITY_MANIFEST_KEYS = frozenset(
+    {
+        "schema",
+        "key",
+        "key_id",
+        "name",
+        "version",
+        "vendor",
+        "description",
+        "homepage",
+        "license",
+        "changelog",
+        "core",
+        "sdk_version",
+        "entitlement_key",
+        "capabilities",
+        "content",
+        "metamodel",
+        "files",
+    }
+)
+
+#: Bundle members a community pack may carry besides its manifest, its
+#: signature and the content files its manifest lists.
+COMMUNITY_EXTRA_MEMBERS = frozenset({"CHANGELOG.md", "README.md", "LICENSE"})
+
+#: Where a community pack's content files live: JSON under ``content/``.
+COMMUNITY_CONTENT_PATH = re.compile(
+    r"^content/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.json$"
+)
+
+#: Content sheets a community pack may ship: the content-pack sheets minus
+#: ``Calculations`` (a calculation rewrites values on existing cards) and
+#: ``Surveys`` (a survey addresses people). Pinned against
+#: ``content_pack.CONTENT_ALLOWED_SHEETS`` by the tests.
+COMMUNITY_CONTENT_SHEETS = frozenset(
+    {
+        "CardTypeCategories",
+        "CardTypes",
+        "RelationTypes",
+        "StakeholderRoles",
+        "Principles",
+        "ComplianceRegs",
+        "ResourceTypes",
+        "TagGroups",
+        "Tags",
+        "Cards",
+        "CardTags",
+        "Relations",
+    }
+)
+
+# How many problems one refusal names before it summarises the rest.
+_MAX_PROBLEMS_SHOWN = 5
+
+
+def _card_ref(type_key: Any, parent_path: Any, name: Any) -> tuple[str, str]:
+    from app.services.workspace_io import schema as ws_schema
+
+    ref = ws_schema.build_ref_string(
+        ws_schema.split_escaped_path(str(parent_path or "")), str(name or "")
+    )
+    return str(type_key or ""), ref
+
+
+def _community_link_problems(sheets: dict[str, list[Any]]) -> list[str]:
+    """Link rows may only name what the same pack ships.
+
+    ``Relations`` and ``CardTags`` rows must reference cards of the pack's own
+    ``Cards`` sheet (by type and hierarchy reference, the way the importer
+    resolves them), and ``Tags`` / ``CardTags`` only tag groups of its own
+    ``TagGroups`` sheet — so a pack can never attach anything to a card or a
+    tag group an administrator owns.
+    """
+    problems: list[str] = []
+    cards = {
+        _card_ref(r.get("type"), r.get("parent_path"), r.get("name"))
+        for r in sheets.get("Cards", [])
+        if isinstance(r, dict)
+    }
+    groups = {r.get("name") for r in sheets.get("TagGroups", []) if isinstance(r, dict)}
+    for i, row in enumerate(sheets.get("Relations", [])):
+        if not isinstance(row, dict):
+            continue
+        for end in ("source", "target"):
+            ref = (str(row.get(f"{end}_type") or ""), str(row.get(f"{end}_ref") or ""))
+            if ref not in cards:
+                problems.append(
+                    f"Relations row {i + 1}: the {end} card {ref[1]!r} ({ref[0]}) is not a card "
+                    "this pack ships"
+                )
+    for i, row in enumerate(sheets.get("CardTags", [])):
+        if not isinstance(row, dict):
+            continue
+        ref = (str(row.get("card_type") or ""), str(row.get("card_ref") or ""))
+        if ref not in cards:
+            problems.append(
+                f"CardTags row {i + 1}: the card {ref[1]!r} ({ref[0]}) is not a card this pack "
+                "ships"
+            )
+        if row.get("group_name") not in groups:
+            problems.append(
+                f"CardTags row {i + 1}: the tag group {row.get('group_name')!r} is not a tag "
+                "group this pack ships"
+            )
+    for i, row in enumerate(sheets.get("Tags", [])):
+        if isinstance(row, dict) and row.get("group_name") not in groups:
+            problems.append(
+                f"Tags row {i + 1}: the tag group {row.get('group_name')!r} is not a tag group "
+                "this pack ships"
+            )
+    return problems
+
+
+def community_problems(
+    manifest: dict[str, Any], members: Iterable[str], read: Callable[[str], bytes]
+) -> list[str]:
+    """Everything that keeps ``manifest`` + ``members`` from being a community pack.
+
+    ``members`` are the bundle's member paths (zip entries at install, files
+    on disk at boot); ``read`` returns a member's bytes. Pure apart from
+    ``read``; an empty list means the pack is within the limits.
+    """
+    problems: list[str] = []
+    extra_keys = sorted(set(manifest) - COMMUNITY_MANIFEST_KEYS)
+    if extra_keys:
+        problems.append(f"manifest keys not allowed in a community pack: {extra_keys}")
+    capabilities = manifest.get("capabilities")
+    if not isinstance(capabilities, list) or not capabilities:
+        problems.append("a community pack must declare the content and/or metamodel capability")
+    else:
+        unknown = sorted({str(c) for c in capabilities} - COMMUNITY_CAPABILITIES)
+        if unknown:
+            problems.append(
+                f"capabilities not allowed in a community pack: {unknown} (only content and "
+                "metamodel)"
+            )
+
+    content = manifest.get("content") or []
+    if not isinstance(content, list) or not all(isinstance(c, str) for c in content):
+        problems.append("content must be a list of file paths")
+        content = []
+    bad_paths = sorted(c for c in content if not COMMUNITY_CONTENT_PATH.match(c))
+    if bad_paths:
+        problems.append(f"content files must be JSON under content/: {bad_paths}")
+    allowed_members = set(content) | COMMUNITY_EXTRA_MEMBERS | {MANIFEST_NAME, SIGNATURE_NAME}
+    stray = sorted(m for m in members if m not in allowed_members)
+    if stray:
+        problems.append(f"files not allowed in a community pack: {stray}")
+
+    block = manifest.get("metamodel")
+    if isinstance(block, dict):
+        for i, contrib in enumerate(block.get("field_sections") or []):
+            if not isinstance(contrib, dict):
+                continue
+            for j, field in enumerate(contrib.get("fields") or []):
+                ftype = field.get("type") if isinstance(field, dict) else None
+                if ftype not in _BUILTIN_FIELD_TYPES:
+                    problems.append(
+                        f"metamodel.field_sections[{i}].fields[{j}]: a community pack may only "
+                        f"use built-in field types, not {ftype!r}"
+                    )
+
+    sheets: dict[str, list[Any]] = {}
+    for rel in content:
+        if rel not in members or not COMMUNITY_CONTENT_PATH.match(rel):
+            continue
+        try:
+            payload = json.loads(read(rel).decode("utf-8"))
+        except (OSError, KeyError, ValueError, RecursionError):
+            problems.append(f"{rel} is not a readable JSON file")
+            continue
+        if not isinstance(payload, dict):
+            problems.append(f"{rel} must be an object of sheet -> rows")
+            continue
+        for sheet, rows in payload.items():
+            if sheet not in COMMUNITY_CONTENT_SHEETS:
+                problems.append(f"{rel}: sheet {sheet!r} is not allowed in a community pack")
+                continue
+            if isinstance(rows, list):
+                sheets.setdefault(sheet, []).extend(rows)
+    problems.extend(_community_link_problems(sheets))
+    return problems
+
+
+def check_community_limits(
+    manifest: dict[str, Any], members: Iterable[str], read: Callable[[str], bytes]
+) -> None:
+    """Raise :class:`BundleError` when a community pack breaks its limits."""
+    problems = community_problems(manifest, list(members), read)
+    if problems:
+        shown = "; ".join(problems[:_MAX_PROBLEMS_SHOWN])
+        more = len(problems) - _MAX_PROBLEMS_SHOWN
+        suffix = f" (and {more} more)" if more > 0 else ""
+        raise BundleError(
+            f"Community pack {manifest.get('key')!r} is outside the data-only limits: "
+            f"{shown}{suffix}"
         )
 
 
@@ -298,8 +615,11 @@ class VerifiedBundle:
 
     manifest: dict[str, Any]
     path: Path
-    # Which trust tier signed it: the vendor, or an operator key (self-built).
+    # Which trust tier signed it: the vendor, an operator key (self-built), a
+    # named publisher's key, or the community key.
     origin: BundleOrigin
+    # The publisher whose key signed it (``publisher`` tier only).
+    publisher: str | None = None
 
     @property
     def key(self) -> str:
@@ -549,7 +869,7 @@ def _validate_metamodel_block(manifest: dict[str, Any], ext_key: str) -> None:
                 )
 
 
-def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, Any], BundleOrigin]:
+def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, Any], BundleSigner]:
     names = zf.namelist()
     # Duplicate entry names let a bundle carry two members with the same path;
     # namelist() reports both while read(name) returns the last, so verify and
@@ -561,7 +881,12 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, An
     if SIGNATURE_NAME not in names:
         raise BundleError(f"Bundle is missing {SIGNATURE_NAME} — refusing unsigned extension")
 
-    if not trusted_public_keys() and not local_public_keys():
+    if not (
+        trusted_public_keys()
+        or local_public_keys()
+        or publisher_public_keys()
+        or community_public_keys()
+    ):
         raise BundleError(
             "This build has no extension vendor key configured — bundles cannot be verified"
         )
@@ -574,9 +899,9 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, An
     signature_b64 = zf.read(SIGNATURE_NAME).decode("ascii", errors="replace").strip()
     # Only vendor keys permitted to sign *bundles* are considered, so a
     # license-only key (store-1) can never validate installable code; then the
-    # operator's local keys, which are bundle-only by construction.
-    origin = verify_bundle_signature(manifest_bytes, signature_b64)
-    if origin is None:
+    # community and operator keys, which are bundle-only by construction.
+    signer = identify_bundle_signer(manifest_bytes, signature_b64)
+    if signer is None:
         raise BundleError(f"Bundle signature verification failed — {UNTRUSTED_SIGNATURE_HINT}")
 
     # Signature verified — the manifest bytes are now trusted input.
@@ -588,7 +913,7 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, An
         raise BundleError("Bundle manifest must be a JSON object")
 
     _validate_manifest(manifest, core_version)
-    check_origin(manifest, origin)
+    check_origin(manifest, signer.tier, signer.publisher)
 
     # The manifest carries hashes, not sizes, so the logo's size is checked
     # here where the zip entry is at hand. Once verified it is pinned by its
@@ -614,7 +939,10 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, An
     if missing:
         raise BundleError(f"Bundle is missing files listed in the manifest: {sorted(missing)}")
 
-    return manifest, origin
+    if signer.tier == "community":
+        check_community_limits(manifest, members, zf.read)
+
+    return manifest, signer
 
 
 def read_bundle(path: Path, *, core_version: str = APP_VERSION) -> VerifiedBundle:
@@ -625,10 +953,12 @@ def read_bundle(path: Path, *, core_version: str = APP_VERSION) -> VerifiedBundl
     """
     try:
         with zipfile.ZipFile(path) as zf:
-            manifest, origin = _verify_zip(zf, core_version=core_version)
+            manifest, signer = _verify_zip(zf, core_version=core_version)
     except zipfile.BadZipFile as exc:
         raise BundleError("Uploaded file is not a valid .teax bundle (bad zip)") from exc
-    return VerifiedBundle(manifest=manifest, path=Path(path), origin=origin)
+    return VerifiedBundle(
+        manifest=manifest, path=Path(path), origin=signer.tier, publisher=signer.publisher
+    )
 
 
 def read_bundle_fileobj(fileobj: BinaryIO, *, core_version: str = APP_VERSION) -> dict[str, Any]:

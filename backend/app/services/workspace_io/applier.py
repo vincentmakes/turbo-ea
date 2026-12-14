@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import functools
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timezone
 from typing import Any
@@ -269,6 +270,7 @@ async def apply_selected(
     *,
     sheets: set[str],
     dry_run: bool,
+    check: Callable[[ApplyResult], None] | None = None,
 ) -> ApplyResult:
     """Run the apply engine over a subset of sheets.
 
@@ -276,8 +278,14 @@ async def apply_selected(
     Store's content packs) that reuse the idempotent upsert engine —
     built-in protection, topo-sorted cards, dry-run via savepoint — over an in-memory
     :class:`WorkspaceBundle` carrying only the listed sheets.
+
+    ``check`` sees the result once every section has run and before anything
+    commits; raising from it aborts the run. In a dry run the savepoint is
+    rolled back as always; in a real apply nothing is committed and the
+    caller rolls the transaction back (a community content pack's append-only
+    rule uses this, so it holds at the real apply too).
     """
-    return await _run(db, bundle, user, dry_run=dry_run, sheets=sheets)
+    return await _run(db, bundle, user, dry_run=dry_run, sheets=sheets, check=check)
 
 
 async def _run(
@@ -287,6 +295,7 @@ async def _run(
     *,
     dry_run: bool,
     sheets: set[str] | None = None,
+    check: Callable[[ApplyResult], None] | None = None,
 ) -> ApplyResult:
     result = ApplyResult(dry_run=dry_run)
 
@@ -399,6 +408,8 @@ async def _run(
             schema.SHEET_CALCULATIONS,
         }:
             await _finalize_cards(db)
+        if check is not None:
+            check(result)
     finally:
         if root is not None:
             await root.rollback()

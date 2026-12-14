@@ -45,6 +45,14 @@ EXTENSION_STORE_URL = "https://store.turbo-ea.org"
 DEFAULT_LANGUAGE_CATALOGUE_URL = (
     "https://raw.githubusercontent.com/vincentmakes/turbo-ea-translations/main/index.json"
 )
+#: The index of the community extension catalogue
+#: (services/extensions/community_catalog.py), on the repository's ``dist`` branch.
+DEFAULT_EXTENSION_COMMUNITY_URL = (
+    "https://raw.githubusercontent.com/vincentmakes/turbo-ea-community-extensions/dist/index.json"
+)
+#: The community extension repository's web address, used for source and report
+#: links only while EXTENSION_COMMUNITY_URL is the default.
+COMMUNITY_REPO_URL = "https://github.com/vincentmakes/turbo-ea-community-extensions"
 
 
 def _parse_role_map(raw: str) -> list[tuple[str, str]]:
@@ -330,6 +338,16 @@ class Settings:
     # off (air-gapped installs). Packs are downloaded from beside it.
     LANGUAGE_CATALOGUE_URL: str = os.getenv(
         "LANGUAGE_CATALOGUE_URL", DEFAULT_LANGUAGE_CATALOGUE_URL
+    ).strip()
+
+    # The community extension catalogue's index.json (community-written
+    # extensions, not reviewed by the project). Read only when an administrator
+    # opens or refreshes the catalogue, installs from it, or — once a day, and
+    # only while a community or publisher extension is installed — to check for
+    # revocations. Empty switches the feature off (air-gapped installs).
+    # Bundles are downloaded from beside it.
+    EXTENSION_COMMUNITY_URL: str = os.getenv(
+        "EXTENSION_COMMUNITY_URL", DEFAULT_EXTENSION_COMMUNITY_URL
     ).strip()
 
     @property

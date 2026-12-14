@@ -27,7 +27,7 @@ import httpx
 
 from app.config import APP_VERSION
 from app.services.catalogue_common import version_tuple
-from app.services.extensions.bundle import is_local_key
+from app.services.extensions.bundle import is_community_key, is_local_key
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,8 @@ async def fetch_store_catalog(base_url: str) -> list[dict]:
     one we can neither install nor annotate. So are entries whose key starts
     with ``local-``: that prefix belongs to self-built extensions signed by the
     operator, which never come from the store (and a vendor-signed bundle
-    carrying it is refused anyway, ``bundle.check_origin``).
+    carrying it is refused anyway, ``bundle.check_origin``). The same goes for
+    ``community-``: community packs come from the community catalogue only.
     """
     url = base_url.rstrip("/") + "/catalog.json"
     async with store_client(STORE_CATALOG_TIMEOUT) as client:
@@ -97,7 +98,10 @@ async def fetch_store_catalog(base_url: str) -> list[dict]:
     return [
         item
         for item in items
-        if isinstance(item, dict) and item.get("key") and not is_local_key(str(item["key"]))
+        if isinstance(item, dict)
+        and item.get("key")
+        and not is_local_key(str(item["key"]))
+        and not is_community_key(str(item["key"]))
     ]
 
 

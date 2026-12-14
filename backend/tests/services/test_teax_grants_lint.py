@@ -560,3 +560,231 @@ class TestTeaxCollectFiles:
             "frontend/build/entry.js",
             "frontend/dist/entry.js",
         ]
+
+
+# ---------------------------------------------------------------------------
+# Publisher and community keys
+# ---------------------------------------------------------------------------
+
+
+COMMUNITY_SOURCE = {
+    "key": "community-alice--iso",
+    "name": "ISO controls",
+    "version": "1.0.0",
+    "capabilities": ["content"],
+    "core": {"min": "0.0.1"},
+    "content": ["content/pack.json"],
+}
+
+
+class TestTeaxCommunityMirror:
+    def test_constants_mirror_backend(self, teax):
+        from app.services.extensions import bundle as backend
+        from app.services.extensions.content_pack import CONTENT_ALLOWED_SHEETS
+
+        assert teax.COMMUNITY_KEY_PREFIX == backend.COMMUNITY_KEY_PREFIX == "community-"
+        assert teax.PUBLISHER_SEPARATOR == backend.PUBLISHER_SEPARATOR == "--"
+        assert teax.PUBLISHER_PATTERN.pattern == backend.PUBLISHER_PATTERN.pattern
+        assert teax.EXTENSION_NAME_PATTERN.pattern == backend.EXTENSION_NAME_PATTERN.pattern
+        assert teax.COMMUNITY_CAPABILITIES == set(backend.COMMUNITY_CAPABILITIES)
+        assert teax.COMMUNITY_MANIFEST_KEYS == set(backend.COMMUNITY_MANIFEST_KEYS)
+        assert teax.COMMUNITY_EXTRA_MEMBERS == set(backend.COMMUNITY_EXTRA_MEMBERS)
+        assert teax.COMMUNITY_CONTENT_PATH.pattern == backend.COMMUNITY_CONTENT_PATH.pattern
+        assert teax.COMMUNITY_CONTENT_SHEETS == set(backend.COMMUNITY_CONTENT_SHEETS)
+        assert teax.COMMUNITY_CONTENT_SHEETS == set(CONTENT_ALLOWED_SHEETS) - {
+            "Calculations",
+            "Surveys",
+        }
+
+    def test_community_key_id_matches_the_signing_constant(self, teax):
+        import inspect
+
+        from tests.teax_helpers import trust_community_key
+
+        default = inspect.signature(trust_community_key).parameters["key_id"].default
+        assert teax.COMMUNITY_KEY_ID == default == "community-1"
+
+    @pytest.mark.parametrize(
+        ("key", "expected"),
+        [
+            ("community-alice--iso", ("alice", "iso")),
+            ("community-a-b--c", ("a-b", "c")),
+            ("community-alice-iso", None),
+            ("community--iso", None),
+            ("community-alice--a--b", None),
+            ("community-Alice--iso", None),
+            ("local-alice--iso", None),
+            (7, None),
+        ],
+    )
+    def test_split_scoped_key_mirrors_backend(self, teax, key, expected):
+        from app.services.extensions.bundle import split_scoped_key
+
+        assert teax.split_scoped_key(key, "community-") == expected
+        assert split_scoped_key(key, "community-") == expected
+
+
+def write_community(tmp_path: Path, manifest: dict, sheets: dict, extra: dict | None = None):
+    (tmp_path / "extension.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (tmp_path / "content").mkdir()
+    (tmp_path / "content" / "pack.json").write_text(json.dumps(sheets), encoding="utf-8")
+    for rel, data in (extra or {}).items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return tmp_path
+
+
+COMMUNITY_CASES = [
+    pytest.param({}, {"Cards": [{"type": "Application", "name": "A"}]}, {}, id="clean"),
+    pytest.param({"grants": ["core.cards.read"]}, {"Cards": []}, {}, id="grants"),
+    pytest.param({"capabilities": ["content", "backend"]}, {"Cards": []}, {}, id="backend"),
+    pytest.param({"capabilities": []}, {"Cards": []}, {}, id="no-capability"),
+    pytest.param({}, {"Calculations": []}, {}, id="calculations"),
+    pytest.param({}, {"Surveys": []}, {}, id="surveys"),
+    pytest.param({}, {"Cards": []}, {"docs/x.md": b"x"}, id="stray-member"),
+    pytest.param({}, {"Cards": []}, {"README.md": b"r", "LICENSE": b"l"}, id="extras-ok"),
+    pytest.param(
+        {},
+        {
+            "Cards": [{"type": "Application", "name": "A"}],
+            "Relations": [
+                {
+                    "type": "r",
+                    "source_type": "Application",
+                    "source_ref": "A",
+                    "target_type": "Application",
+                    "target_ref": "B",
+                }
+            ],
+        },
+        {},
+        id="relation-to-foreign-card",
+    ),
+    pytest.param(
+        {},
+        {"CardTags": [{"card_type": "Application", "card_ref": "A", "group_name": "G"}]},
+        {},
+        id="card-tag-to-foreign-card",
+    ),
+    pytest.param(
+        {
+            "capabilities": ["metamodel"],
+            "metamodel": {
+                "field_sections": [
+                    {
+                        "card_type": "Application",
+                        "section": "S",
+                        "fields": [{"key": "a", "label": "A", "type": "ext.x.y"}],
+                    }
+                ]
+            },
+        },
+        {"Cards": []},
+        {},
+        id="custom-field-type",
+    ),
+]
+
+
+class TestTeaxCommunityLint:
+    @pytest.mark.parametrize(("overrides", "sheets", "extra"), COMMUNITY_CASES)
+    def test_problems_match_the_backend(self, teax, tmp_path, overrides, sheets, extra):
+        from app.services.extensions.bundle import community_problems as backend_problems
+
+        manifest = {**COMMUNITY_SOURCE, **overrides}
+        src = write_community(tmp_path, manifest, sheets, extra)
+        files = teax._collect_files(src)
+        expected = backend_problems(
+            manifest,
+            list(files) + ["manifest.json", "manifest.sig"],
+            lambda r: files[r].read_bytes(),
+        )
+        assert teax.community_problems(src, manifest) == expected
+        # ``lint`` reports exactly those, on top of the general checks.
+        _, _, problems, _ = teax._lint_source(src)
+        for p in expected:
+            assert p in problems
+
+    def test_a_clean_pack_lints_clean_without_a_logo_warning(self, teax, tmp_path):
+        src = write_community(
+            tmp_path, COMMUNITY_SOURCE, {"Cards": [{"type": "Application", "name": "A"}]}
+        )
+        _, _, problems, warnings = teax._lint_source(src)
+        assert problems == []
+        assert not any("logo" in w for w in warnings)
+        (note,) = teax._lint_notes(COMMUNITY_SOURCE)
+        assert "community-1" in note and "append-only" in note
+
+    def test_a_badly_scoped_community_key_is_a_problem(self, teax, tmp_path):
+        manifest = {**COMMUNITY_SOURCE, "key": "community-iso"}
+        src = write_community(tmp_path, manifest, {"Cards": []})
+        _, _, problems, _ = teax._lint_source(src)
+        assert any("community-<publisher>--<name>" in p for p in problems)
+
+    def test_pack_stamps_the_community_key_id(self, teax, tmp_path):
+        (tmp_path / "src").mkdir()
+        src = write_community(tmp_path / "src", COMMUNITY_SOURCE, {"Cards": []})
+        raw = Ed25519PrivateKey.generate().private_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PrivateFormat.Raw,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        out = tmp_path / "out.teax"
+        args = ["pack", str(src), "--key", base64.b64encode(raw).decode(), "--out", str(out)]
+        assert teax.main(args) == 0
+        manifest = json.loads(zipfile.ZipFile(out).read("manifest.json"))
+        assert manifest["key_id"] == "community-1"
+        from app.services.extensions.bundle import COMMUNITY_MANIFEST_KEYS
+
+        assert set(manifest) <= set(COMMUNITY_MANIFEST_KEYS)
+
+
+FULL_SOURCE = {
+    "name": "Full",
+    "version": "1.0.0",
+    "capabilities": ["content", "frontend", "metamodel"],
+    "core": {"min": "0.0.1"},
+    "sdk_version": "1.23",
+    "grants": sorted(BACKEND_VALID_GRANTS),
+    "frontend": {"entry": "frontend/entry.js"},
+    "metamodel": {
+        "field_sections": [
+            {
+                "card_type": "Application",
+                "section": "Extra",
+                "fields": [{"key": "score", "label": "Score", "type": "number"}],
+            }
+        ]
+    },
+}
+
+
+class TestTeaxPublisherIsLocal:
+    """§1a: ``local-<publisher>--<name>`` lints exactly like ``local-<name>``."""
+
+    def lint(self, teax, tmp_path, key):
+        src = tmp_path / key
+        src.mkdir()
+        write_source(src, {**FULL_SOURCE, "key": key})
+        (src / "content" / "pack.json").write_text(
+            json.dumps({"Calculations": [], "Cards": []}), encoding="utf-8"
+        )
+        (src / "frontend").mkdir()
+        (src / "frontend" / "entry.js").write_text("export default {};", encoding="utf-8")
+        (src / "notes").mkdir()
+        (src / "notes" / "anything.md").write_text("x", encoding="utf-8")
+        _, _, problems, warnings = teax._lint_source(src)
+        return problems, warnings, teax._lint_notes({"key": key})
+
+    def test_same_verdict_as_a_plain_local_key(self, teax, tmp_path):
+        local = self.lint(teax, tmp_path, "local-full")
+        published = self.lint(teax, tmp_path, "local-alice--full")
+
+        def neutral(verdict):
+            return [[s.replace(key, "K") for s in part] for part, key in verdict]
+
+        assert neutral((p, "local-full") for p in local) == neutral(
+            (p, "local-alice--full") for p in published
+        )
+        assert local[0] == []

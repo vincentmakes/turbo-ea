@@ -12,6 +12,8 @@
 ``DELETE /admin/extensions/install/{id}``   — discard an upload
 ``GET    /admin/extensions/store/catalog``  — proxy the vendor's public catalog.json
 ``POST   /admin/extensions/store/install``  — download a catalogue bundle → upload pipeline
+``GET    /admin/extensions/community/catalog`` — the community catalogue, annotated
+``POST   /admin/extensions/community/install`` — download a community bundle → upload pipeline
 ``PUT    /admin/extensions/{key}/enabled``  — enable/disable (soft, immediate)
 ``DELETE /admin/extensions/{key}``          — uninstall (files removed, data retained)
 ``GET    /extensions/status``               — non-admin: key/version/entitlement per extension
@@ -44,27 +46,42 @@ from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+)
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.config import settings
+from app.core.rate_limit import limiter
 from app.database import async_session, get_db
 from app.models.extension import Extension, ExtensionInstall, ExtensionLicense
 from app.models.user import User
 from app.services import audit_log
 from app.services.extensions import agent_tools as ext_agent_tools
+from app.services.extensions import community_catalog
 from app.services.extensions import installer as ext_installer
 from app.services.extensions.bundle import (
+    COMMUNITY_KEY_PREFIX,
     LOCAL_KEY_PREFIX,
     LOGO_EXTENSIONS,
     MANIFEST_NAME,
+    MAX_BUNDLE_BYTES,
     MAX_HASHED_FILE_BYTES,
     BundleError,
+    VerifiedBundle,
     extension_logo_path,
+    is_community_key,
     is_local_key,
+    key_origin,
     read_bundle,
 )
 from app.services.extensions.changelog_source import (
@@ -130,6 +147,10 @@ class EntitlementOut(BaseModel):
     trial: bool | None = None
 
 
+class RevokedOut(BaseModel):
+    reason: str
+
+
 class ExtensionOut(BaseModel):
     key: str
     name: str
@@ -143,10 +164,18 @@ class ExtensionOut(BaseModel):
     # ui-manifest covers only enabled + entitled *UI* plugins, and a content
     # pack or a lapsed extension still has a logo worth rendering.
     logo_url: str | None = None
-    # Who signed it: the vendor, or an operator key from
-    # EXTENSION_LOCAL_PUBLIC_KEYS ("local" — a self-built extension). Read off
-    # the key prefix, which install and every boot hold to the signing tier.
-    origin: Literal["vendor", "local"] = "vendor"
+    # Who signed it: the vendor, an operator key from
+    # EXTENSION_LOCAL_PUBLIC_KEYS ("local" — a self-built extension), a named
+    # publisher's key there ("publisher"), or the community key ("community").
+    # Read off the key (and the configured publisher names), which install and
+    # every boot hold to the signer.
+    origin: Literal["vendor", "local", "publisher", "community"] = "vendor"
+    # The publisher of a "publisher" or "community" extension.
+    publisher: str | None = None
+    # Set when the community catalogue revoked this extension (read from its
+    # cached index — the list never touches the network). Nothing is disabled
+    # automatically; the administrator decides.
+    revoked: RevokedOut | None = None
     entitlement: EntitlementOut
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -210,8 +239,10 @@ class ExtensionStatusOut(BaseModel):
     grants: list[str] = []
 
 
-def _extension_out(row: Extension) -> ExtensionOut:
+def _extension_out(row: Extension, revoked: community_catalog.Index | None = None) -> ExtensionOut:
     ent = extension_registry.entitlement(row.key)
+    origin, publisher = key_origin(row.key)
+    reason = community_catalog.revocation_for(revoked, row.key, row.version)
     # Re-run the validator rather than trusting the stored manifest: it is one
     # pure call, and it means a hand-edited row can never widen what the asset
     # route will serve.
@@ -225,7 +256,9 @@ def _extension_out(row: Extension) -> ExtensionOut:
         capabilities=list(row.capabilities or []),
         last_error=row.last_error,
         logo_url=(f"/api/v1/ext-assets/{row.key}/{row.version}/{logo_rel}" if logo_rel else None),
-        origin="local" if is_local_key(row.key) else "vendor",
+        origin=origin,
+        publisher=publisher,
+        revoked=RevokedOut(reason=reason) if reason is not None else None,
         entitlement=EntitlementOut(
             state=ent.state,
             expires_at=ent.expires_at,
@@ -275,7 +308,8 @@ async def list_extensions(
         .scalars()
         .all()
     )
-    return [_extension_out(row) for row in rows]
+    revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
+    return [_extension_out(row, revoked) for row in rows]
 
 
 @router.get("/instance", response_model=InstanceOut)
@@ -724,7 +758,7 @@ async def delete_install(
 # ---------------------------------------------------------------------------
 
 _STORE_BUNDLE_TIMEOUT = 120.0
-_STORE_BUNDLE_MAX_BYTES = 200 * 1024 * 1024  # generous; signature is the real gate
+_STORE_BUNDLE_MAX_BYTES = MAX_BUNDLE_BYTES  # generous; signature is the real gate
 
 
 class StoreItemOut(BaseModel):
@@ -1137,13 +1171,19 @@ async def store_changelog(
 def store_install_key_refusal(requested_key: str) -> str | None:
     """Why ``requested_key`` can never be installed from the store, else ``None``.
 
-    ``local-*`` names a self-built extension signed by the operator; the store
-    never serves one (``fetch_store_catalog`` drops such rows too).
+    ``local-*`` names a self-built extension signed by the operator and
+    ``community-*`` a community pack; the store never serves either
+    (``fetch_store_catalog`` drops such rows too).
     """
     if is_local_key(requested_key):
         return (
             f"Extensions whose key starts with {LOCAL_KEY_PREFIX!r} are self-built and never "
             "come from the store — upload the bundle on the Installed tab instead"
+        )
+    if is_community_key(requested_key):
+        return (
+            f"Extensions whose key starts with {COMMUNITY_KEY_PREFIX!r} come from the community "
+            "catalogue, never from the store — install it from the Community section instead"
         )
     return None
 
@@ -1278,6 +1318,158 @@ async def install_from_store(
 
 
 # ---------------------------------------------------------------------------
+# Community catalogue — community-written extensions, not reviewed by the
+# project. Read-only over public static files (EXTENSION_COMMUNITY_URL, empty =
+# off), every download checked against the index entry and then run through
+# the SAME verify → dry-run preview → apply pipeline as a manual upload.
+# ---------------------------------------------------------------------------
+
+
+class CommunityItemOut(BaseModel):
+    key: str
+    tier: Literal["data", "code"]
+    publisher: str
+    name: str
+    summary: str
+    description: str = ""
+    version: str
+    core_min: str
+    capabilities: list[str]
+    size: int
+    published_at: str
+    installed_version: str | None = None
+    update_available: bool = False
+    compatible: bool = True
+    # Code entries: "trusted" (the publisher is configured here with exactly
+    # this key), "untrusted" (not configured) or "key_mismatch". Null on data.
+    publisher_trust: Literal["trusted", "untrusted", "key_mismatch"] | None = None
+    publisher_key: str | None = None
+    publisher_key_fingerprint: str | None = None
+    # ``<publisher>=<publisher_key>``, the entry to add to EXTENSION_LOCAL_PUBLIC_KEYS.
+    trust_line: str | None = None
+    source_url: str | None = None
+    report_url: str | None = None
+
+
+class CommunityCatalogOut(BaseModel):
+    enabled: bool
+    status: Literal["ok", "unreachable", "invalid"] = "ok"
+    # True when the download failed and the last good copy is served.
+    stale: bool = False
+    fetched_at: str | None = None
+    repo_url: str | None = None
+    # False while this build carries no community signing key: data entries
+    # are then left out of ``items``.
+    data_tier_available: bool = False
+    items: list[CommunityItemOut] = []
+
+
+class CommunityInstallIn(BaseModel):
+    key: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9][a-z0-9-]{1,63}$")
+
+
+def _community_refused(exc: community_catalog.CommunityError) -> HTTPException:
+    """The store install's refusal shape, with a code from the contract."""
+    return HTTPException(
+        status_code=community_catalog.STATUS.get(exc.code, 502),
+        detail={"code": exc.code, "message": exc.message},
+    )
+
+
+# A refused download is worth a Security-log row: a checksum, key or tier
+# mismatch is what a tampered catalogue looks like.
+_COMMUNITY_TAMPER_CODES = frozenset(
+    {
+        community_catalog.BUNDLE_CHECKSUM,
+        community_catalog.BUNDLE_KEY_MISMATCH,
+        community_catalog.BUNDLE_TIER_MISMATCH,
+        community_catalog.BUNDLE_TOO_LARGE,
+    }
+)
+
+
+@router.get("/community/catalog", response_model=CommunityCatalogOut)
+@limiter.limit("30/minute")
+async def community_catalog_list(
+    request: Request,
+    refresh: bool = False,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> CommunityCatalogOut:
+    """The community catalogue, annotated for this instance.
+
+    The index is downloaded when ``refresh`` is asked or the cached copy is
+    older than a few minutes; a failed download serves the last good copy
+    with ``stale`` set. Revoked entries are never listed.
+    """
+    await PermissionService.require_permission(db, user, "admin.manage_extensions")
+    # Hand the pooled connection back: the service downloads with no session
+    # open and opens its own short ones.
+    await db.commit()
+    payload = await community_catalog.catalogue(settings.EXTENSION_COMMUNITY_URL, refresh=refresh)
+    return CommunityCatalogOut(**payload)
+
+
+@router.post("/community/install", response_model=ExtensionInstallOut, status_code=202)
+@limiter.limit("10/minute")
+async def install_from_community(
+    request: Request,
+    payload: CommunityInstallIn,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExtensionInstallOut:
+    """Download a community catalogue bundle and run it through the upload pipeline.
+
+    Before anything lands: the index is read afresh, the entry must be listed,
+    not revoked, compatible and installable here (a data entry needs the
+    community key, a code entry its publisher's key configured exactly as the
+    index states), and the download must match the entry's size and sha256,
+    carry the entry's key and verify as the entry's tier and publisher. The
+    background job then verifies everything else, as for a manual upload.
+    """
+    await PermissionService.require_permission(db, user, "admin.manage_extensions")
+    await db.commit()
+    try:
+        download = await community_catalog.download(settings.EXTENSION_COMMUNITY_URL, payload.key)
+    except community_catalog.CommunityError as exc:
+        if exc.code in _COMMUNITY_TAMPER_CODES:
+            await audit_log.record(
+                db,
+                action="admin.extension.community.installed",
+                category="admin",
+                outcome="failure",
+                actor=user,
+                target=("extension", payload.key, payload.key),
+                # An enumeration code, labelled through securityLog.values.*.
+                context={"refusal": exc.code},
+            )
+            await db.commit()
+        raise _community_refused(exc) from exc
+
+    entry = download.entry
+    install = await _persist_upload(db, download.filename, download.data, user.id)
+    await audit_log.record(
+        db,
+        action="admin.extension.community.installed",
+        category="admin",
+        actor=user,
+        target=("extension", entry["key"], entry["name"]),
+        context={
+            "version": entry["version"],
+            "tier": entry["tier"],
+            "publisher": entry["publisher"],
+            "sha256": entry["sha256"],
+            "file_size": install.file_size,
+            "reference": str(install.id),
+        },
+    )
+    await db.commit()
+    background_tasks.add_task(_verify_and_preview_job, str(install.id), str(user.id))
+    return _install_out(install)
+
+
+# ---------------------------------------------------------------------------
 # Enable / disable / uninstall
 # ---------------------------------------------------------------------------
 
@@ -1326,7 +1518,8 @@ async def set_extension_enabled(
     await db.commit()
     await db.refresh(row)
     await extension_registry.refresh_from_db(db)
-    return _extension_out(row)
+    revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
+    return _extension_out(row, revoked)
 
 
 @router.delete("/{key}", response_model=ExtensionOut)
@@ -1350,7 +1543,8 @@ async def uninstall_extension(
     await db.commit()
     await db.refresh(row)
     await extension_registry.refresh_from_db(db)
-    return _extension_out(row)
+    revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
+    return _extension_out(row, revoked)
 
 
 # ---------------------------------------------------------------------------
@@ -1660,6 +1854,21 @@ async def _detect_downgrade(db: AsyncSession, key: str | None, version: str | No
     return {"from": installed_row.version, "to": version}
 
 
+async def _refuse_if_revoked(db: AsyncSession, bundle: VerifiedBundle) -> None:
+    """Refuse a community or publisher bundle the community catalogue revoked.
+
+    Read from the cached index only (no network): a manual upload of a revoked
+    version is refused just as an install from the catalogue is, and an
+    instance that never read the catalogue (air-gapped) refuses nothing here.
+    """
+    index = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
+    reason = community_catalog.revocation_for(index, bundle.key, bundle.version)
+    if reason is not None:
+        raise BundleError(
+            f"{bundle.key} {bundle.version} has been revoked by the community catalogue: {reason}"
+        )
+
+
 async def run_verify_and_preview(db: AsyncSession, install: ExtensionInstall, user: User) -> None:
     """Verify a bundle upload and dry-run its content pack.
 
@@ -1677,9 +1886,14 @@ async def run_verify_and_preview(db: AsyncSession, install: ExtensionInstall, us
         install.extension_version = bundle.version
         # "turboea-extension/1" -> "1" (column width mirrors workspace_transfers)
         install.format_version = str(bundle.manifest.get("schema", "")).rsplit("/", 1)[-1][:16]
+        await _refuse_if_revoked(db, bundle)
         if "content" in bundle.capabilities:
             sheets = load_content_from_zip(storage, bundle.manifest)
-            result = await preview_content(db, sheets, user)
+            # A community pack may only add: the preview refuses it when any
+            # row would change what already exists.
+            result = await preview_content(
+                db, sheets, user, append_only=bundle.origin == "community"
+            )
             install.diff = result.as_dict()
         else:
             install.diff = {}
@@ -1729,18 +1943,32 @@ async def run_apply(db: AsyncSession, install: ExtensionInstall, user: User) -> 
         storage = Path(install.storage_path)
         # Re-verify from disk — the upload could predate a core upgrade.
         bundle = read_bundle(storage)
+        await _refuse_if_revoked(db, bundle)
+        community = bundle.origin == "community"
         # Read before install_bundle overwrites the row: this is what separates
         # an update worth announcing from a first install.
         previous_version = await _installed_version(db, bundle.key)
+        sheets = (
+            load_content_from_zip(storage, bundle.manifest)
+            if "content" in bundle.capabilities
+            else None
+        )
+        if community and sheets is not None:
+            # Append-only, checked against the workspace as it is NOW (it may
+            # have changed since the preview) before the extension row and its
+            # files are written, so a refusal leaves nothing behind.
+            await preview_content(db, sheets, user, append_only=True)
 
         # Register the extension (extract files + upsert row) and commit it first
         # so the row exists to govern anything the content pack commits next.
         extension = await install_bundle(db, bundle, user.id)
         await db.commit()
 
-        if "content" in bundle.capabilities:
-            sheets = load_content_from_zip(storage, bundle.manifest)
-            result = await apply_content(db, sheets, user)
+        if sheets is not None:
+            # The real apply holds the rule again, before its commit: a row
+            # that changed between the check above and here refuses the apply
+            # and rolls back every content write.
+            result = await apply_content(db, sheets, user, append_only=community)
             install.result = result.as_dict()
             if result.total_failed:
                 install.status = "failed"

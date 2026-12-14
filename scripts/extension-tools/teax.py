@@ -74,6 +74,53 @@ SOURCE_MANIFEST = "extension.json"
 # locally signed bundle and refuses it on a vendor-signed one. Deliberately
 # duplicated from backend/app/services/extensions/bundle.py (LOCAL_KEY_PREFIX).
 LOCAL_KEY_PREFIX = "local-"
+# Extension-key prefix of community data packs: `community-<publisher>--<name>`,
+# signed by the community repository's key and held to the data-only limits
+# below (core checks them at install, at every boot and at apply). Mirrored from
+# bundle.py, pinned by tests/services/test_teax_grants_lint.py.
+COMMUNITY_KEY_PREFIX = "community-"
+COMMUNITY_KEY_ID = "community-1"
+PUBLISHER_SEPARATOR = "--"
+PUBLISHER_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$")
+EXTENSION_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+COMMUNITY_CAPABILITIES = {"content", "metamodel"}
+COMMUNITY_MANIFEST_KEYS = {
+    "schema",
+    "key",
+    "key_id",
+    "name",
+    "version",
+    "vendor",
+    "description",
+    "homepage",
+    "license",
+    "changelog",
+    "core",
+    "sdk_version",
+    "entitlement_key",
+    "capabilities",
+    "content",
+    "metamodel",
+    "files",
+}
+COMMUNITY_EXTRA_MEMBERS = {"CHANGELOG.md", "README.md", "LICENSE"}
+COMMUNITY_CONTENT_PATH = re.compile(
+    r"^content/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.json$"
+)
+COMMUNITY_CONTENT_SHEETS = {
+    "CardTypeCategories",
+    "CardTypes",
+    "RelationTypes",
+    "StakeholderRoles",
+    "Principles",
+    "ComplianceRegs",
+    "ResourceTypes",
+    "TagGroups",
+    "Tags",
+    "Cards",
+    "CardTags",
+    "Relations",
+}
 # The one module tree of core an extension's backend code may import.
 SDK_MODULE = "app.services.extensions.sdk"
 VALID_CAPABILITIES = {"content", "backend", "frontend", "metamodel"}
@@ -266,6 +313,175 @@ CONTENT_SHEETS = {
 }
 
 
+def split_scoped_key(key, prefix):
+    """`(publisher, name)` of `<prefix><publisher>--<name>`, else None."""
+    if not isinstance(key, str) or not key.startswith(prefix) or not KEY_PATTERN.match(key):
+        return None
+    publisher, sep, name = key[len(prefix) :].partition(PUBLISHER_SEPARATOR)
+    if not sep or not PUBLISHER_PATTERN.match(publisher):
+        return None
+    if not EXTENSION_NAME_PATTERN.match(name):
+        return None
+    return publisher, name
+
+
+def _split_escaped_path(path):
+    """A `parent_path` cell's segment names (the workspace format's ` / ` with
+    `\\` escapes) — mirrors workspace_io.schema.split_escaped_path."""
+    if not path or not str(path).strip():
+        return []
+    path = str(path)
+    segments, buf, i = [], [], 0
+    while i < len(path):
+        ch = path[i]
+        if ch == "\\" and i + 1 < len(path):
+            buf.append(path[i : i + 2])
+            i += 2
+            continue
+        if path[i : i + 3] == " / ":
+            segments.append("".join(buf))
+            buf = []
+            i += 3
+            continue
+        buf.append(ch)
+        i += 1
+    segments.append("".join(buf))
+    out = []
+    for seg in segments:
+        seg = seg.strip()
+        if not seg:
+            continue
+        chars, j = [], 0
+        while j < len(seg):
+            if seg[j] == "\\" and j + 1 < len(seg):
+                chars.append(seg[j + 1])
+                j += 2
+                continue
+            chars.append(seg[j])
+            j += 1
+        out.append("".join(chars))
+    return out
+
+
+def _card_ref(type_key, parent_path, name):
+    def enc(segment):
+        return segment.replace("\\", "\\\\").replace("/", "\\/")
+
+    parts = [*_split_escaped_path(parent_path), str(name or "")]
+    return str(type_key or ""), " / ".join(enc(p) for p in parts)
+
+
+def _community_link_problems(sheets):
+    problems = []
+    cards = {
+        _card_ref(r.get("type"), r.get("parent_path"), r.get("name"))
+        for r in sheets.get("Cards", [])
+        if isinstance(r, dict)
+    }
+    groups = {r.get("name") for r in sheets.get("TagGroups", []) if isinstance(r, dict)}
+    for i, row in enumerate(sheets.get("Relations", [])):
+        if not isinstance(row, dict):
+            continue
+        for end in ("source", "target"):
+            ref = (str(row.get(f"{end}_type") or ""), str(row.get(f"{end}_ref") or ""))
+            if ref not in cards:
+                problems.append(
+                    f"Relations row {i + 1}: the {end} card {ref[1]!r} ({ref[0]}) is not a card "
+                    "this pack ships"
+                )
+    for i, row in enumerate(sheets.get("CardTags", [])):
+        if not isinstance(row, dict):
+            continue
+        ref = (str(row.get("card_type") or ""), str(row.get("card_ref") or ""))
+        if ref not in cards:
+            problems.append(
+                f"CardTags row {i + 1}: the card {ref[1]!r} ({ref[0]}) is not a card this pack "
+                "ships"
+            )
+        if row.get("group_name") not in groups:
+            problems.append(
+                f"CardTags row {i + 1}: the tag group {row.get('group_name')!r} is not a tag "
+                "group this pack ships"
+            )
+    for i, row in enumerate(sheets.get("Tags", [])):
+        if isinstance(row, dict) and row.get("group_name") not in groups:
+            problems.append(
+                f"Tags row {i + 1}: the tag group {row.get('group_name')!r} is not a tag group "
+                "this pack ships"
+            )
+    return problems
+
+
+def community_problems(src: Path, manifest: dict) -> list[str]:
+    """Everything that keeps the source dir `src` (with its `manifest`) from
+    being a community data pack. Mirrors bundle.community_problems in core;
+    `lint` and `pack` report these for a `community-*` key."""
+    problems = []
+    key = manifest.get("key")
+    if split_scoped_key(key, COMMUNITY_KEY_PREFIX) is None:
+        problems.append(
+            f"a community pack's key must be {COMMUNITY_KEY_PREFIX}<publisher>"
+            f"{PUBLISHER_SEPARATOR}<name> (publisher: a lower-case GitHub login)"
+        )
+    extra_keys = sorted(set(manifest) - COMMUNITY_MANIFEST_KEYS)
+    if extra_keys:
+        problems.append(f"manifest keys not allowed in a community pack: {extra_keys}")
+    capabilities = manifest.get("capabilities")
+    if not isinstance(capabilities, list) or not capabilities:
+        problems.append("a community pack must declare the content and/or metamodel capability")
+    else:
+        unknown = sorted({str(c) for c in capabilities} - COMMUNITY_CAPABILITIES)
+        if unknown:
+            problems.append(
+                f"capabilities not allowed in a community pack: {unknown} (only content and "
+                "metamodel)"
+            )
+    content = manifest.get("content") or []
+    if not isinstance(content, list) or not all(isinstance(c, str) for c in content):
+        problems.append("content must be a list of file paths")
+        content = []
+    bad_paths = sorted(c for c in content if not COMMUNITY_CONTENT_PATH.match(c))
+    if bad_paths:
+        problems.append(f"content files must be JSON under content/: {bad_paths}")
+    members = set(_collect_files(src))
+    allowed = set(content) | COMMUNITY_EXTRA_MEMBERS | {MANIFEST_NAME, SIGNATURE_NAME}
+    stray = sorted(m for m in members if m not in allowed)
+    if stray:
+        problems.append(f"files not allowed in a community pack: {stray}")
+    block = manifest.get("metamodel")
+    if isinstance(block, dict):
+        for i, contrib in enumerate(block.get("field_sections") or []):
+            if not isinstance(contrib, dict):
+                continue
+            for j, field in enumerate(contrib.get("fields") or []):
+                ftype = field.get("type") if isinstance(field, dict) else None
+                if ftype not in BUILTIN_FIELD_TYPES:
+                    problems.append(
+                        f"metamodel.field_sections[{i}].fields[{j}]: a community pack may only "
+                        f"use built-in field types, not {ftype!r}"
+                    )
+    sheets = {}
+    for rel in content:
+        if rel not in members or not COMMUNITY_CONTENT_PATH.match(rel):
+            continue
+        try:
+            payload = json.loads((src / rel).read_bytes().decode("utf-8"))
+        except (OSError, ValueError, RecursionError):
+            problems.append(f"{rel} is not a readable JSON file")
+            continue
+        if not isinstance(payload, dict):
+            problems.append(f"{rel} must be an object of sheet -> rows")
+            continue
+        for sheet, rows in payload.items():
+            if sheet not in COMMUNITY_CONTENT_SHEETS:
+                problems.append(f"{rel}: sheet {sheet!r} is not allowed in a community pack")
+                continue
+            if isinstance(rows, list):
+                sheets.setdefault(sheet, []).extend(rows)
+    problems.extend(_community_link_problems(sheets))
+    return problems
+
+
 def _fail(message: str) -> "sys.NoReturn":
     print(f"error: {message}", file=sys.stderr)
     sys.exit(1)
@@ -434,6 +650,11 @@ def _lint_notes(manifest: dict) -> list[str]:
     """Things worth knowing about a valid manifest (never a failure)."""
     notes: list[str] = []
     key = manifest.get("key")
+    if isinstance(key, str) and key.startswith(COMMUNITY_KEY_PREFIX):
+        notes.append(
+            f"{key!r} is a community data pack: only the community repository's key "
+            f"({COMMUNITY_KEY_ID}) can sign it, and Turbo EA applies it append-only"
+        )
     if isinstance(key, str) and key.startswith(LOCAL_KEY_PREFIX):
         notes.append(
             f"{key!r} is a self-built extension: sign it with a key whose public half is "
@@ -484,7 +705,10 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
     # through verbatim, so a root logo.png is already hashed into `files` and
     # zipped — lint is the only place that needs to know about it.
     logo = manifest.get("logo")
-    if logo is None:
+    is_community = str(key).startswith(COMMUNITY_KEY_PREFIX)
+    if logo is None and is_community:
+        pass  # a community pack carries no logo
+    elif logo is None:
         warnings.append(
             "no logo declared — the Store and Installed tabs will show a generated tile"
         )
@@ -705,6 +929,9 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
 
     problems.extend(sdk_import_problems(src))
 
+    if is_community:
+        problems.extend(community_problems(src, manifest))
+
     return manifest, files, problems, warnings
 
 
@@ -742,9 +969,11 @@ def cmd_pack(args) -> int:
     # a newer-minor warning there).
     manifest.setdefault("sdk_version", "1.6")
     # key_id only selects among vendor keys; a self-built bundle is checked
-    # against every operator key, so it carries none unless asked to.
+    # against every operator key, so it carries none unless asked to. A
+    # community pack is signed with the community key, `community-1`.
     is_local = str(manifest["key"]).startswith(LOCAL_KEY_PREFIX)
-    key_id = args.key_id or (None if is_local else "vendor-1")
+    is_community = str(manifest["key"]).startswith(COMMUNITY_KEY_PREFIX)
+    key_id = args.key_id or (COMMUNITY_KEY_ID if is_community else None if is_local else "vendor-1")
     if key_id:
         manifest["key_id"] = key_id
     manifest["files"] = {

@@ -22,7 +22,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.extensions.bundle import is_local_key
+from app.services.extensions.bundle import is_community_key, is_local_key
 from app.services.extensions.license import (
     LicenseDocument,
     LicenseError,
@@ -175,7 +175,9 @@ class ExtensionRegistry:
         # from EXTENSION_LOCAL_PUBLIC_KEYS carry it, at install and at every
         # boot, and refuses it on a vendor-signed one. Keyed on the prefix, not
         # on a registered row, so apply_install sees it before the row exists.
-        if is_local_key(key):
+        # A community pack (``community-*``) is the same case: free, and the
+        # prefix is held to the community key by the same check.
+        if is_local_key(key) or is_community_key(key):
             return EntitlementStatus(state="free")
         # Free extensions require no license: the manifest's ``free`` flag rides
         # inside the Ed25519-signed bundle, so this is anchored to verified

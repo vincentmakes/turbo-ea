@@ -12,7 +12,9 @@ Consequences:
 Provenance is re-checked on every boot: each installed extension's
 ``manifest.sig`` is verified against the vendor keys (or, for a
 self-built ``local-*`` extension, the operator keys in
-``EXTENSION_LOCAL_PUBLIC_KEYS``) again, so dropping files onto the
+``EXTENSION_LOCAL_PUBLIC_KEYS``; for a ``community-*`` pack, the community
+key — and its data-only limits are checked against every file in its
+directory) again, so dropping files onto the
 extensions volume bypasses nothing — and removing an operator key
 quarantines the extensions it signed on the next boot. Any failure —
 signature, SDK mismatch, import error, protocol violation — quarantines
@@ -26,6 +28,7 @@ import importlib
 import json
 import logging
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,13 +36,14 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from app.config import APP_VERSION
-from app.core.extension_signing import verify_bundle_signature
+from app.core.extension_signing import identify_bundle_signer
 from app.services.extensions.bundle import (
     MANIFEST_NAME,
     SIGNATURE_NAME,
     UNTRUSTED_SIGNATURE_HINT,
     BundleError,
     _validate_manifest,
+    check_community_limits,
     check_origin,
     verify_files_on_disk,
 )
@@ -95,8 +99,8 @@ def _verify_installed_dir(ext_dir: Path) -> dict[str, Any]:
         raise BundleError("Installed extension is missing its signed manifest")
     manifest_bytes = manifest_path.read_bytes()
     signature_b64 = signature_path.read_text(encoding="ascii", errors="replace").strip()
-    origin = verify_bundle_signature(manifest_bytes, signature_b64)
-    if origin is None:
+    signer = identify_bundle_signer(manifest_bytes, signature_b64)
+    if signer is None:
         raise BundleError(
             "Installed extension failed signature re-verification — refusing to load: "
             f"{UNTRUSTED_SIGNATURE_HINT}"
@@ -105,9 +109,29 @@ def _verify_installed_dir(ext_dir: Path) -> dict[str, Any]:
     if not isinstance(manifest, dict):
         raise BundleError("Installed extension manifest must be a JSON object")
     _validate_manifest(manifest, APP_VERSION)
-    check_origin(manifest, origin)
+    check_origin(manifest, signer.tier, signer.publisher)
     verify_files_on_disk(manifest, ext_dir)
+    if signer.tier == "community":
+        # Every file on the volume counts, not only the signed ones: a file
+        # dropped beside a community pack's signed members refuses it here.
+        check_community_limits(manifest, _files_on_disk(ext_dir), _reader(ext_dir))
     return manifest
+
+
+def _files_on_disk(ext_dir: Path) -> list[str]:
+    """Every regular file under ``ext_dir`` as a relative POSIX path (links included)."""
+    return sorted(
+        p.relative_to(ext_dir).as_posix()
+        for p in ext_dir.rglob("*")
+        if p.is_file() or p.is_symlink()
+    )
+
+
+def _reader(ext_dir: Path) -> Callable[[str], bytes]:
+    def read(rel: str) -> bytes:
+        return (ext_dir / rel).read_bytes()
+
+    return read
 
 
 def _resolve_entrypoint(ext_dir: Path, manifest: dict[str, Any]) -> TurboExtension:
