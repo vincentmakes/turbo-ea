@@ -272,6 +272,22 @@ describe("licensingRelevant", () => {
     expect(licensingRelevant(null, [ext("free")], catalog([FREE_ITEM]))).toBe(false);
   });
 
+  it("counts self-built, third-party and community extensions as nothing to license", () => {
+    const origin = (o: ExtensionInfo["origin"], publisher: string | null): ExtensionInfo => ({
+      ...ext("free"),
+      key: `${o}-ext`,
+      origin: o,
+      publisher,
+    });
+    expect(
+      licensingRelevant(
+        null,
+        [origin("local", null), origin("publisher", "bob"), origin("community", "alice")],
+        catalog([FREE_ITEM]),
+      ),
+    ).toBe(false);
+  });
+
   it("is false when the catalogue is empty, unloaded or unreachable", () => {
     expect(licensingRelevant(null, [ext("free")], null)).toBe(false);
     expect(licensingRelevant(null, [], catalog([]))).toBe(false);

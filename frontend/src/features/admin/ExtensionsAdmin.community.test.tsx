@@ -1,0 +1,286 @@
+/**
+ * The Community section on the Extensions page: it loads on its own, never
+ * holds up the vendor catalogue, starts its install through the page's
+ * pipeline (stopping on the preview), and the Installed tab marks community
+ * and third-party extensions and withdrawn ones.
+ */
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import ExtensionsAdmin from "./ExtensionsAdmin";
+
+vi.mock("@/api/client", () => ({
+  api: {
+    get: vi.fn(),
+    post: vi.fn(),
+    put: vi.fn(),
+    delete: vi.fn(),
+    upload: vi.fn(),
+  },
+  isAbortError: () => false,
+  ApiError: class ApiError extends Error {
+    status: number;
+    detail: unknown;
+    constructor(message: string, status: number, detail: unknown) {
+      super(message);
+      this.status = status;
+      this.detail = detail;
+    }
+  },
+}));
+vi.mock("@/hooks/useMetamodel", () => ({
+  invalidateCache: vi.fn().mockResolvedValue(undefined),
+}));
+
+import { api, ApiError } from "@/api/client";
+import { communityCatalog, communityItem } from "@/test/fixtures/community";
+
+const mockGet = api.get as ReturnType<typeof vi.fn>;
+const mockPost = api.post as ReturnType<typeof vi.fn>;
+
+const STORE_ITEM = {
+  key: "esg-pack",
+  name: "ESG Content Pack",
+  description: "Adds ESG capabilities to your metamodel.",
+  price: "",
+  payment_link: "",
+  version: "1.0.0",
+  installed_version: null,
+  update_available: false,
+  entitlement_state: "free",
+  free: true,
+};
+
+const STORE_CATALOG = {
+  configured: true,
+  reachable: true,
+  store_url: "https://store.test",
+  items: [STORE_ITEM],
+};
+
+const COMMUNITY_PATH = "/admin/extensions/community/catalog";
+
+function primeGets({
+  extensions = [] as unknown[],
+  community = communityCatalog() as unknown,
+  install = null as unknown,
+} = {}) {
+  mockGet.mockImplementation(async (path: string) => {
+    if (path === "/admin/extensions") return extensions;
+    if (path === "/admin/extensions/license") throw new Error("No license installed");
+    if (path === "/admin/extensions/store/catalog") return STORE_CATALOG;
+    if (path === "/admin/extensions/instance") return { instance_id: "" };
+    if (path === "/settings/extension-store-status") throw new Error("Forbidden");
+    if (path === "/settings/date-format") return { date_format: "YYYY-MM-DD" };
+    if (path.startsWith("/admin/extensions/store/changelog/")) throw new Error("offline");
+    if (path === COMMUNITY_PATH) {
+      if (community instanceof Error) throw community;
+      if (community === "hang") return new Promise(() => {});
+      return community;
+    }
+    if (path.startsWith("/admin/extensions/install/") && install) return install;
+    throw new Error(`unexpected GET ${path}`);
+  });
+}
+
+function renderPage(initialPath = "/admin/extensions") {
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <ExtensionsAdmin />
+    </MemoryRouter>,
+  );
+}
+
+async function confirmCommunityInstall() {
+  const user = userEvent.setup();
+  const section = await screen.findByRole("region", { name: "Community" });
+  await user.click(await within(section).findByRole("button", { name: /Install$/ }));
+  const confirm = await screen.findByRole("dialog", { name: "Install ISO 27001 controls?" });
+  await user.click(within(confirm).getByRole("checkbox"));
+  await user.click(within(confirm).getByRole("button", { name: /Continue to preview$/ }));
+}
+
+describe("ExtensionsAdmin — community library", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it("still renders the vendor catalogue when the community call fails", async () => {
+    primeGets({ community: new Error("boom") });
+    renderPage();
+    expect(await screen.findByText("ESG Content Pack")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockGet).toHaveBeenCalledWith(COMMUNITY_PATH, expect.anything()),
+    );
+    expect(screen.queryByRole("heading", { name: "Community" })).not.toBeInTheDocument();
+  });
+
+  it("does not wait for a slow community call to show the vendor catalogue", async () => {
+    primeGets({ community: "hang" });
+    renderPage();
+    expect(await screen.findByText("ESG Content Pack")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Community" })).not.toBeInTheDocument();
+  });
+
+  it("shows the community section below the vendor catalogue", async () => {
+    primeGets();
+    renderPage();
+    const heading = await screen.findByRole("heading", { name: "Community" });
+    const vendor = screen.getByText("ESG Content Pack");
+    expect(
+      vendor.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText("ISO 27001 controls")).toBeInTheDocument();
+  });
+
+  it("installs through the community route and stops on the preview for review", async () => {
+    primeGets({
+      install: {
+        id: "c1",
+        filename: "community-alice--iso27001-controls-1.2.0.teax",
+        status: "previewed",
+        diff: { totals: { created: 3, updated: 0, skipped: 0, conflict: 0, failed: 0 } },
+      },
+    });
+    mockPost.mockImplementation(async (path: string) => {
+      if (path === "/admin/extensions/community/install")
+        return { id: "c1", filename: "x.teax", status: "verifying" };
+      throw new Error(`unexpected POST ${path}`);
+    });
+    renderPage();
+    await confirmCommunityInstall();
+
+    expect(mockPost).toHaveBeenCalledWith("/admin/extensions/community/install", {
+      key: "community-alice--iso27001-controls",
+    });
+    // The preview arrives, and the admin applies it: no auto-apply.
+    expect(
+      await screen.findByRole("button", { name: /Install extension$/ }, { timeout: 5000 }),
+    ).toBeEnabled();
+    expect(mockPost).not.toHaveBeenCalledWith("/admin/extensions/install/c1/apply");
+    expect(mockPost).not.toHaveBeenCalledWith(
+      "/admin/extensions/store/install",
+      expect.anything(),
+    );
+  });
+
+  it("never posts an install before the risk is ticked", async () => {
+    primeGets();
+    renderPage();
+    const user = userEvent.setup();
+    const section = await screen.findByRole("region", { name: "Community" });
+    await user.click(await within(section).findByRole("button", { name: /Install$/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Install ISO 27001 controls?" });
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /Install ISO/ })).not.toBeInTheDocument(),
+    );
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's refusal message, as the store install does", async () => {
+    primeGets();
+    mockPost.mockRejectedValue(
+      new ApiError("This extension has been withdrawn.", 409, {
+        code: "revoked",
+        message: "This extension has been withdrawn.",
+      }),
+    );
+    renderPage();
+    await confirmCommunityInstall();
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText("This extension has been withdrawn."),
+    ).toBeInTheDocument();
+  });
+
+  it("names the code of a refusal that carries no message", async () => {
+    primeGets();
+    mockPost.mockRejectedValue(
+      new ApiError("Bad Request", 400, { code: "publisher_not_trusted" }),
+    );
+    renderPage();
+    await confirmCommunityInstall();
+    expect(
+      await screen.findByText("The install was refused (publisher_not_trusted)."),
+    ).toBeInTheDocument();
+  });
+
+  it("refreshes the community section after an install lands", async () => {
+    let installed = false;
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === "/admin/extensions") return [];
+      if (path === "/admin/extensions/license") throw new Error("none");
+      if (path === "/admin/extensions/store/catalog") return STORE_CATALOG;
+      if (path === "/admin/extensions/instance") return { instance_id: "" };
+      if (path === "/settings/date-format") return { date_format: "YYYY-MM-DD" };
+      if (path === COMMUNITY_PATH)
+        return communityCatalog({
+          items: [communityItem({ installed_version: installed ? "1.2.0" : null })],
+        });
+      if (path.startsWith("/admin/extensions/install/")) {
+        installed = true;
+        return { id: "c1", filename: "x.teax", status: "installed" };
+      }
+      throw new Error(`unexpected GET ${path}`);
+    });
+    mockPost.mockResolvedValue({ id: "c1", filename: "x.teax", status: "applying" });
+    renderPage();
+    await confirmCommunityInstall();
+    expect(await screen.findByText("Installed 1.2.0", {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("marks community and third-party extensions, and warns on a withdrawn one", async () => {
+    primeGets({
+      extensions: [
+        {
+          key: "community-alice--iso27001-controls",
+          name: "ISO 27001 controls",
+          version: "1.2.0",
+          status: "installed",
+          enabled: true,
+          capabilities: ["content"],
+          entitlement: { state: "free" },
+          origin: "community",
+          publisher: "alice",
+          revoked: { reason: "Ships a broken relation type." },
+        },
+        {
+          key: "local-bob--sync",
+          name: "Bob's sync",
+          version: "0.1.0",
+          status: "installed",
+          enabled: true,
+          capabilities: ["backend"],
+          entitlement: { state: "free" },
+          origin: "publisher",
+          publisher: "bob",
+          revoked: null,
+        },
+      ],
+    });
+    renderPage("/admin/extensions?tab=installed");
+    const communityRow = (await screen.findByText("community-alice--iso27001-controls", {
+      exact: false,
+    })).closest("tr")!;
+    expect(within(communityRow).getByText("Community · alice")).toBeInTheDocument();
+    expect(within(communityRow).getByRole("alert")).toHaveTextContent(
+      "Withdrawn from the community library.",
+    );
+    expect(within(communityRow).getByRole("alert")).toHaveTextContent(
+      "Ships a broken relation type.",
+    );
+    // Informational only: the extension stays enabled and can be toggled.
+    expect(within(communityRow).getByRole("checkbox")).toBeChecked();
+    expect(within(communityRow).getByRole("checkbox")).toBeEnabled();
+
+    const publisherRow = screen.getByText("local-bob--sync", { exact: false }).closest("tr")!;
+    expect(within(publisherRow).getByText("Third-party · bob")).toBeInTheDocument();
+    expect(within(publisherRow).queryByRole("alert")).not.toBeInTheDocument();
+    // Both are free: nothing to license, so no licence prompt.
+    expect(screen.queryByText(/No license installed/)).not.toBeInTheDocument();
+  });
+});

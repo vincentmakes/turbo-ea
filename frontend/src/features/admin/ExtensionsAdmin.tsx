@@ -60,6 +60,9 @@ import StoreCheckStatusLine from "./extensions/StoreCheckStatusLine";
 import StoreDetailDialog from "./extensions/StoreDetailDialog";
 import StoreTile from "./extensions/StoreTile";
 import { droppedEntitlements } from "./extensions/licenseErrors";
+import CommunitySection from "./extensions/CommunitySection";
+import { refusalMessage } from "./extensions/communityRules";
+import RevokedNotice from "./extensions/RevokedNotice";
 import {
   canBuy,
   licensingRelevant,
@@ -320,6 +323,9 @@ export default function ExtensionsAdmin() {
 
   // Bundle install pipeline (shared by store install + manual upload).
   const [install, setInstall] = useState<ExtensionInstall | null>(null);
+  // Bumped when an install or uninstall lands, so the Community section
+  // re-reads its installed / update-available state (it loads on its own).
+  const [communityRev, setCommunityRev] = useState(0);
   const [installBusy, setInstallBusy] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
   const bundleFileRef = useRef<HTMLInputElement>(null);
@@ -527,6 +533,7 @@ export default function ExtensionsAdmin() {
               // a full page reload.
               invalidateExtensionCapabilities();
               void loadAll();
+              setCommunityRev((n) => n + 1);
             } else if (next.status === "previewed" && autoApplyRef.current) {
               // One-click store install: apply automatically unless the
               // dry-run flagged failures (then fall back to manual review) or
@@ -558,16 +565,19 @@ export default function ExtensionsAdmin() {
     [clearPoll, pollRequest, loadAll, applyInstall, openUpdateConfirm],
   );
 
-  const startStoreInstall = useCallback(
-    async (itemKey: string) => {
+  // One pipeline start for both catalogues. A store install is one-click
+  // (auto-applies through the preview); a community install stops on the
+  // preview so the admin reviews what an unreviewed extension adds or runs.
+  const startCatalogInstall = useCallback(
+    async (itemKey: string, source: "store" | "community") => {
       setStoreBusyKey(itemKey);
       setActiveStoreKey(itemKey);
       setInstallError(null);
       setInstall(null);
-      autoApplyRef.current = true; // one-click through to installed
+      autoApplyRef.current = source === "store";
       try {
         const created = await api.post<ExtensionInstall>(
-          "/admin/extensions/store/install",
+          `/admin/extensions/${source}/install`,
           {
             key: itemKey,
           },
@@ -577,12 +587,26 @@ export default function ExtensionsAdmin() {
       } catch (err) {
         autoApplyRef.current = false;
         setActiveStoreKey(null);
-        setInstallError(err instanceof Error ? err.message : String(err));
+        setInstallError(
+          refusalMessage(err, (code) =>
+            t("extensions.community.refusedCode", "The install was refused ({{code}}).", {
+              code,
+            }),
+          ),
+        );
       } finally {
         setStoreBusyKey(null);
       }
     },
-    [poll],
+    [poll, t],
+  );
+  const startStoreInstall = useCallback(
+    (itemKey: string) => startCatalogInstall(itemKey, "store"),
+    [startCatalogInstall],
+  );
+  const startCommunityInstall = useCallback(
+    (itemKey: string) => void startCatalogInstall(itemKey, "community"),
+    [startCatalogInstall],
   );
 
   // Every opening starts from an empty paste and no error.
@@ -925,6 +949,7 @@ export default function ExtensionsAdmin() {
       await api.delete(`/admin/extensions/${uninstallKey}`);
       invalidateExtensionCapabilities();
       await loadAll();
+      setCommunityRev((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1428,6 +1453,12 @@ export default function ExtensionsAdmin() {
               )}
             </>
           )}
+          <CommunitySection
+            onInstall={startCommunityInstall}
+            busyKey={busyKey}
+            isWorking={pipelineBusy}
+            refreshKey={communityRev}
+          />
         </>
       )}
 
@@ -1594,6 +1625,9 @@ export default function ExtensionsAdmin() {
                                 />
                               </Tooltip>
                             )}
+                            {ext.revoked && (
+                              <RevokedNotice reason={ext.revoked.reason} />
+                            )}
                           </TableCell>
                           <TableCell>
                             {ext.version}
@@ -1653,7 +1687,10 @@ export default function ExtensionsAdmin() {
                                 ent={ext.entitlement}
                                 showFree={showFree}
                               />
-                              <OriginChip origin={ext.origin} />
+                              <OriginChip
+                                origin={ext.origin}
+                                publisher={ext.publisher}
+                              />
                             </Stack>
                           </TableCell>
                           <TableCell align="center">
