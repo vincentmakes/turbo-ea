@@ -18,7 +18,7 @@ wird, entfernt er sich nie unbemerkt von der Realität.
 
 | | |
 |---|---|
-| **Lizenz** | Kommerziell — eine signierte Berechtigung ist erforderlich |
+| **Lizenz** | **Kostenlos** ab Version 1.38.0: wird ohne Lizenz installiert und ausgeführt. Eine ältere Version benötigt ihre Lizenz, bis Sie sie aktualisieren |
 | **Mindestversion von Turbo EA** | 2.119.0 |
 | **Berechtigungen** | `ext.roadmap-studio.view`, `.manage`, `.apply`, `.admin` |
 | **Datenzugriffs-Grants** | Karten (lesen + schreiben), Kartenereignisse, Aufgaben (lesen + schreiben), das Benutzerverzeichnis, Entscheidungsdokumente |

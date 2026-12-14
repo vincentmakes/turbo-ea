@@ -1,12 +1,14 @@
 # Extensions
 
-Le **magasin d'extensions** (Admin → Extensions) installe des extensions signées par l'éditeur qui ajoutent des capacités spécifiques au client — contenu de métamodèle supplémentaire, intégrations, tâches d'arrière-plan et même de nouvelles pages — sans modifier le cœur de Turbo EA (principe « clean core »).
+La **Boutique d'extensions** (Admin → Extensions) installe des extensions qui ajoutent des fonctionnalités à Turbo EA — contenu de métamodèle supplémentaire, intégrations, tâches d'arrière-plan et même nouvelles pages — sans modifier le cœur de Turbo EA (principe du « clean core »).
 
-Les extensions s'installent de deux manières : **en un clic depuis la Boutique intégrée** (si l'instance a accès à Internet) ou en **téléversant directement les fichiers** — l'extension est un paquet `.teax` signé et la licence un fichier texte signé, tous deux généralement envoyés par e-mail. Le flux par fichiers ne nécessite ni compte de magasin ni connexion sortante ; il fonctionne donc à l'identique sur des instances **isolées (air-gapped)**.
+Les extensions peuvent s'installer de deux façons : **en un clic depuis la Boutique intégrée** (lorsque votre instance a accès à Internet), ou en **téléversant directement le fichier**. Une extension est un paquet `.teax` signé. Le parcours par fichiers ne nécessite ni compte de boutique ni connexion sortante : tout le processus fonctionne donc à l'identique sur les instances **isolées (air-gapped)**.
 
-La page comporte deux onglets : **Boutique** parcourt le catalogue d'extensions de votre fournisseur avec installation en un clic, et **Installées** gère les licences et installe à partir de fichiers.
+La page comporte deux onglets : **Boutique** parcourt le catalogue d'extensions de l'éditeur avec installation en un clic, et **Installées** gère ce qui est installé, installe à partir de fichiers et contient une licence si vous en avez une.
 
-**Les extensions sont conçues et signées par Turbo EA** — elles ne sont ni auto-développées ni ouvertes à des tiers. Si vous avez besoin d'une fonctionnalité adaptée à votre organisation, nous pouvons la développer et la licencier pour vous. Voir [le conseil Turbo EA](https://www.turbo-ea.org/consulting).
+Les extensions de la Boutique sont **créées et signées par Turbo EA, et gratuites** : elles s'installent et s'exécutent sans licence. Une licence, un fichier texte signé, n'est nécessaire que pour une extension vendue. La gestion des licences reste dans le produit pour ce cas, et la page n'affiche d'invites de licence que lorsque quelque chose sur votre instance en requiert une.
+
+Vous pouvez aussi **créer votre propre extension** pour votre instance, signée avec votre propre clé, à vos risques. Voir [Extensions auto-construites](#self-built-extensions). Si vous préférez qu'on vous construise une fonctionnalité, voir [le conseil Turbo EA](https://www.turbo-ea.org/consulting).
 
 ## Guides pour chaque extension
 
@@ -16,22 +18,70 @@ Chaque extension publiée dans la boutique dispose de son propre guide : ce qu'e
 
 Deux vérifications indépendantes protègent votre instance :
 
-1. **Provenance (signature).** Chaque paquet porte une signature Ed25519 de la clé de l'éditeur. Turbo EA la vérifie au téléversement *et à chaque démarrage du backend*. Les paquets non signés, altérés ou tiers sont refusés — une extension installée est garantie être exactement ce que l'éditeur a construit.
-2. **Activation (licence).** Un fichier de licence signé liste vos droits — un par extension, chacun avec sa propre échéance. Une extension installée ne fonctionne que tant qu'un droit utilisable existe. Les licences sont **liées à l'ID de votre instance** — une licence émise pour une autre instance est refusée.
+1. **Provenance (signature).** Chaque paquet porte une signature Ed25519. Turbo EA la vérifie au téléversement *et de nouveau à chaque démarrage du backend*, par rapport à deux ensembles de clés :
+    - les **clés de l'éditeur** intégrées à Turbo EA, qui signent les extensions de la Boutique ;
+    - les **clés de l'opérateur** listées dans le paramètre backend `EXTENSION_LOCAL_PUBLIC_KEYS`, qui signent vos propres [extensions auto-construites](#self-built-extensions). La liste est vide tant que vous ne la remplissez pas.
+
+    La clé de l'extension doit correspondre au type de clé qui l'a signée : un paquet signé avec une clé d'opérateur doit avoir une clé commençant par `local-`, et un paquet signé par l'éditeur ne doit pas en avoir. Les paquets non signés ou altérés, les paquets signés par toute autre clé et ceux qui enfreignent cette règle sont refusés. Une extension qui s'installe est exactement ce que son signataire a produit.
+2. **Activation (licence), pour une extension payante.** Une extension gratuite, ce qui inclut toute extension auto-construite, s'exécute dès son installation. Une extension vendue ne s'exécute que tant qu'un fichier de licence signé liste un droit utilisable pour elle. Chaque droit a sa propre échéance. Les licences sont **liées à l'ID de votre instance** : une licence émise pour une autre instance est refusée. Les clés d'opérateur ne peuvent jamais signer une licence.
 
    Le fichier de licence collé est stocké chiffré avec le `SECRET_KEY` de votre instance. Si vous changez `SECRET_KEY`, ou si vous restaurez une sauvegarde de la base sur un hôte configuré avec une clé différente, chaque extension payante affiche *La licence enregistrée n'a pas pu être déchiffrée* et se met en pause jusqu'à ce que vous colliez à nouveau son fichier de licence ; aucune donnée d'extension n'est modifiée.
 
+Lorsque cette page dit qu'une extension doit être *licenciée*, cela signifie qu'elle a un droit utilisable. Une extension gratuite ou auto-construite en a toujours un ; une extension payante en a un tant que sa licence est à jour ou dans son délai de grâce.
+
 ## Extensions gratuites
 
-Certaines extensions sont **gratuites** et ne nécessitent aucune licence. Elles s'installent et s'exécutent immédiatement : aucune étape d'achat, aucun fichier de licence à coller. Les extensions gratuites sont signalées par un badge **Gratuit** dans les onglets Boutique et Installées, et les actions **Acheter** et **Renouveler** sont masquées pour elles. La vérification de signature s'applique toujours exactement comme pour les extensions payantes (une extension gratuite est elle aussi signée par l'éditeur), de sorte que la provenance est garantie dans tous les cas. Comme elles ne requièrent aucun droit, les extensions gratuites n'expirent jamais et n'entrent jamais dans une période de grâce.
+Une extension **gratuite** ne requiert aucune licence. Elle s'installe et s'exécute immédiatement : il n'y a ni étape d'achat ni fichier de licence à coller. Les extensions gratuites sont signalées par un badge **Gratuite** dans les onglets Boutique et Installées, et les actions **Acheter** et **Renouveler** sont masquées pour elles. La vérification de signature s'applique exactement comme pour les extensions payantes : la provenance est donc garantie dans tous les cas. Comme elles ne nécessitent aucun droit, les extensions gratuites n'expirent jamais et n'entrent jamais en délai de grâce.
+
+Les extensions de la Boutique sont gratuites à partir d'une version donnée de chacune. Une version plus ancienne que vous avez installée sous licence continue d'avoir besoin de cette licence jusqu'à ce que vous la mettiez à jour vers une version gratuite ; la page de chaque extension sous [Extensions](../extensions/index.md) indique la version. Une [extension auto-construite](#self-built-extensions) est toujours gratuite.
+
+## Extensions auto-construites {: #self-built-extensions }
+
+Votre organisation peut construire une extension pour sa propre instance Turbo EA et la signer avec sa propre clé. Turbo EA n'intervient pas : vous la construisez, la signez et l'installez vous-même. L'ingénieur qui la construit suit le [guide de création d'extensions](extension-authoring.md) ; un petit exemple fonctionnel se trouve dans [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello) dans le dépôt.
+
+### Ce qu'elle peut faire, et le risque que vous prenez
+
+Une extension auto-construite peut faire tout ce que peut faire une extension de la Boutique : ajouter des champs et des sous-types aux types de fiches, livrer du contenu, ajouter des pages, des panneaux de fiche et d'autres éléments d'interface, exécuter des routes backend et des tâches planifiées, et déclarer n'importe quel grant d'accès aux données.
+
+C'est aussi le risque. Lisez ceci avant de l'activer :
+
+- **Le code backend s'exécute dans le backend de Turbo EA.** Il est importé dans le processus du backend et a la même portée que le code de Turbo EA lui-même : la base de données, les secrets de l'instance et le réseau.
+- **Le code d'interface s'exécute dans la session de navigateur de chaque utilisateur connecté**, avec les accès de cet utilisateur.
+- **Limiter une extension au SDK est une convention, pas un bac à sable.** `teax lint` signale un import backend d'éléments internes de Turbo EA autres que le SDK, mais rien n'empêche à l'exécution un code de le faire.
+- **Turbo EA n'examine pas, ne prend pas en charge et ne garantit pas les extensions auto-construites.** Une mise à niveau de Turbo EA peut casser une extension qui sort du SDK.
+
+N'installez que du code que vous seriez prêt à exécuter comme partie de Turbo EA lui-même.
+
+### L'activer
+
+L'enregistrement d'une clé est un paramètre d'opérateur, volontairement pas quelque chose qu'un administrateur peut activer dans l'application : celui qui contrôle la clé peut exécuter du code sur le serveur.
+
+1. Générez une paire de clés avec `python scripts/extension-tools/teax.py keygen`. Gardez secrète la `TEAX_PRIVATE_KEY` affichée ; elle signe vos paquets.
+2. Définissez la variable d'environnement du backend `EXTENSION_LOCAL_PUBLIC_KEYS` avec la `TEAX_PUBLIC_KEY` affichée. Séparez plusieurs clés par des virgules ou des espaces. Avec Docker Compose, ajoutez-la à votre `.env` (le fichier compose la transmet au backend) ; avec Helm, définissez-la sous `backend.extraEnv`.
+3. Redémarrez le backend.
+
+Une entrée qui n'est pas une clé publique valide, ou qui est l'une des clés de l'éditeur, est ignorée et consignée une fois.
+
+### Les règles
+
+- **La clé de l'extension doit commencer par `local-`** (par exemple `local-risk-sync`). Turbo EA exige ce préfixe sur tout paquet signé avec une clé de `EXTENSION_LOCAL_PUBLIC_KEYS`, et le refuse sur un paquet signé par l'éditeur. Il le vérifie à l'installation et de nouveau à chaque démarrage du backend. Une extension auto-construite ne peut donc jamais remplacer, mettre à jour ni se faire passer pour une extension de la Boutique.
+- **Aucune licence n'est nécessaire.** Une extension `local-` s'exécute dès son installation.
+- **Elle s'installe depuis un fichier.** Téléversez le `.teax` avec **Installer depuis un fichier…** dans l'onglet Installées. Elle n'apparaît jamais dans la Boutique, et la Boutique ne peut pas installer une clé `local-`.
+- **Vos clés ne signent que des extensions.** Elles ne servent jamais à vérifier une licence.
+
+Dans l'onglet Installées, une extension auto-construite porte une pastille **Auto-construite**. Son infobulle indique *Créée et signée par votre propre organisation. Non créée ni examinée par Turbo EA.*
+
+### Retirer une clé
+
+Si vous retirez une clé de `EXTENSION_LOCAL_PUBLIC_KEYS`, les extensions qu'elle a signées échouent à leur vérification de signature au prochain démarrage du backend. Elles sont marquées comme en échec et ne sont pas chargées ; l'erreur s'affiche dans l'onglet Installées. Leurs données, tables et valeurs de fiches sont conservées. Remettez la clé et redémarrez le backend, et elles se chargent de nouveau.
 
 ## L'ID de votre instance
 
-Chaque installation génère une seule fois un **ID d'instance** unique (`TEA-XXXX-XXXX-XXXX`), affiché en haut d'Admin → Extensions avec un bouton de copie. C'est votre identité de licence : indiquez-le lors de l'achat (la Boutique intégrée l'envoie automatiquement ; le paiement de la boutique en ligne le demande) afin que chaque extension achetée pour cette instance — par n'importe quel administrateur, sous n'importe quelle adresse e-mail — aboutisse dans une licence unique combinée. Il identifie seulement votre instance ; ce n'est jamais un identifiant secret, vous pouvez donc le partager sans risque avec votre fournisseur.
+Chaque installation génère une seule fois un **ID d'instance** unique (`TEA-XXXX-XXXX-XXXX`), affiché en haut d'Admin → Extensions avec un bouton de copie. Vous n'en avez besoin que pour une extension payante ou une licence qui vous est délivrée. C'est votre identité de licence : indiquez-le lors de l'achat (la Boutique intégrée l'envoie automatiquement ; le paiement de la boutique en ligne le demande) afin que chaque extension achetée pour cette instance — par n'importe quel administrateur, sous n'importe quelle adresse e-mail — aboutisse dans une licence unique combinée. Il identifie seulement votre instance ; ce n'est jamais un identifiant secret, vous pouvez donc le partager sans risque avec votre fournisseur.
 
 ![Extensions — onglet Installées avec l'identifiant d'instance](../assets/img/fr/93a_admin_extensions_installees.png)
 
-L'ID voyage avec un transfert d'espace de travail : une migration vers un nouvel hôte conserve donc une licence valide. Les extensions installées, elles, ne voyagent pas : un bundle d'espace de travail contient les champs, les valeurs et les calculs ajoutés par une extension, mais pas l'extension elle-même ; sur le nouvel hôte, ses fiches semblent donc complètes alors que la Boutique propose **Installer**. Réinstallez-y chaque extension (et collez de nouveau la licence pour une extension payante) — l'import de l'espace de travail liste les extensions détectées que le nouvel hôte n'a pas installées. Après une **réinstallation complète**, l'instance reçoit un nouvel ID — demandez à votre fournisseur de réémettre votre licence pour celui-ci (un simple « re-key » de son côté).
+L'ID voyage avec un transfert d'espace de travail : une migration vers un nouvel hôte conserve donc une licence valide. Les extensions installées, elles, ne voyagent pas : un bundle d'espace de travail contient les champs, les valeurs et les calculs ajoutés par une extension, mais pas l'extension elle-même ; sur le nouvel hôte, ses fiches semblent donc complètes alors que la Boutique propose **Installer**. Réinstallez-y chaque extension (et collez de nouveau la licence pour une extension payante ; téléversez de nouveau une extension auto-construite et enregistrez sa clé dans `EXTENSION_LOCAL_PUBLIC_KEYS` sur le nouvel hôte) — l'import de l'espace de travail liste les extensions détectées que le nouvel hôte n'a pas installées. Après une **réinstallation complète**, l'instance reçoit un nouvel ID — demandez à votre fournisseur de réémettre votre licence pour celui-ci (un simple « re-key » de son côté).
 
 ## L'onglet Boutique
 
@@ -39,14 +89,18 @@ L'onglet **Boutique** fonctionne sans aucune configuration et liste les extensio
 
 ![Extensions — onglet Boutique](../assets/img/fr/93_admin_extensions_boutique.png)
 
+Une offre gratuite propose uniquement **Installer**. Les actions Acheter, formule et essai ci-dessous n'apparaissent que sur une offre vendue.
+
 - **Acheter** ouvre la page de paiement dans un nouvel onglet du navigateur. Dès que le paiement est confirmé, votre licence s'applique automatiquement (une copie arrive aussi par e-mail).
 - **Acheter** est proposé dès qu'aucun abonnement ne renouvelle l'extension pour vous : lorsque vous ne détenez aucune licence pour elle, pendant et après un essai, et aussi lorsque vous détenez une licence avec date de fin qui vous a été délivrée directement (une licence d'évaluation ou hors ligne) — avant cette date, pendant son délai de grâce et après. Vous pouvez ainsi vous abonner avant la date de fin sans jamais avoir d'interruption. Il n'est pas proposé tant qu'un abonnement renouvelle l'extension, ni pour une licence sans date de fin.
 - Certaines offres sont vendues selon **deux formules** : mensuelle et annuelle, l'annuelle étant généralement remisée. Leur fenêtre de détails propose alors **Achat mensuel** et **Achat annuel** au lieu d'un seul bouton ; les deux mènent au même paiement.
-- **Installer** (ou **Mettre à jour** lorsqu'une version plus récente est publiée) vérifie d'abord votre licence — si l'extension n'est pas encore licenciée, une boîte de dialogue propose d'acheter ou de coller une licence, puis continue automatiquement — et télécharge le paquet via exactement la même vérification de signature et le même aperçu à blanc qu'un téléversement manuel. Les extensions avec démo affichent un lien **Voir en action**. Le bouton indique **Mettre à jour** uniquement pour une extension déjà installée ; sinon il s'agit d'un simple **Installer** qui récupère la version publiée.
+- **Installer** (ou **Mettre à jour** lorsqu'une version plus récente est publiée) télécharge le paquet. Pour une extension payante, il vérifie d'abord votre licence — si l'extension n'est pas encore licenciée, une boîte de dialogue propose d'acheter ou de coller une licence, puis continue automatiquement. Le téléchargement passe par exactement la même vérification de signature et le même aperçu à blanc qu'un téléversement manuel. Les extensions avec démo affichent un lien **Voir en action**. Le bouton indique **Mettre à jour** uniquement pour une extension déjà installée ; sinon il s'agit d'un simple **Installer** qui récupère la version publiée.
 
 Le catalogue est organisé en cinq sections — **Stratégie, planification & transformation**, **Gouvernance & automatisation**, **Intégrations**, **Réglementations** et **Services** — chacune avec son propre titre, pour voir d'un coup d'œil de quel type d'offre il s'agit ; tout ce que le catalogue n'a pas classé apparaît sous **Autres** à la fin. Dans les sections, les pastilles de tags (gratuit ou commercial, plus des thèmes comme intégration) servent de filtre : une barre de filtres apparaît au-dessus de la liste, cliquer sur des pastilles la restreint (plusieurs pastilles se combinent), les sections sans correspondance disparaissent et **Tous** réinitialise la vue.
 
 Une **offre de service** — quelque chose qui ne s'installe pas, comme un abonnement de support — se vend et se licencie comme une extension, mais sans bundle. Sa tuile et sa fenêtre de détails ne proposent que **Acheter**, n'affichent aucune version et le disent clairement ; une fois l'achat confirmé, la même pastille de licence (*Se renouvelle le …*) apparaît sur la tuile, et votre e-mail de confirmation explique comment utiliser ce que vous avez acheté.
+
+La Boutique ne liste ni n'installe jamais une extension auto-construite : une clé d'extension commençant par `local-` est refusée par la Boutique, tout comme un paquet téléchargé dont la clé d'extension diffère de l'offre que vous avez installée. Les extensions auto-construites se téléversent dans l'onglet Installées.
 
 L'onglet Boutique est en lecture seule et anonyme : pas de compte, pas de jeton, et aucune information sur votre instance n'est transmise — seul le catalogue public du fournisseur est lu. Les instances isolées n'ont rien à configurer — l'onglet affiche alors simplement une indication conviviale — et utilisent le flux basé sur les fichiers ci-dessous ; le site de la boutique du fournisseur offre les mêmes achats et téléchargements depuis n'importe quel navigateur connecté à Internet. Si quelque chose entre votre instance et la boutique bloque la requête — un proxy, un pare-feu ou une protection anti-bots devant la boutique —, l'onglet le signale et indique le statut HTTP reçu, afin qu'une instance bloquée ne soit jamais confondue avec une instance isolée.
 
@@ -56,7 +110,7 @@ L'onglet indique également quand la boutique a été lue pour la dernière fois
 
 ## Essais
 
-Certaines extensions payantes proposent un **essai gratuit de 30 jours** — repérez le bouton **Démarrer l'essai de 30 jours** dans l'onglet Boutique (ou l'option d'essai sur le site de la boutique). Démarrer un essai fonctionne comme un achat sans paiement : aucune fiche bancaire n'est requise, votre licence se met à jour automatiquement (une copie arrive aussi par e-mail pour les installations isolées), et l'extension fonctionne avec toutes ses fonctionnalités pendant 30 jours.
+Les essais ne concernent qu'une extension vendue. Une telle extension peut proposer un **essai gratuit de 30 jours** — repérez le bouton **Démarrer l'essai de 30 jours** dans l'onglet Boutique (ou l'option d'essai sur le site de la boutique). Démarrer un essai fonctionne comme un achat sans paiement : aucune fiche bancaire n'est requise, votre licence se met à jour automatiquement (une copie arrive aussi par e-mail pour les installations isolées), et l'extension fonctionne avec toutes ses fonctionnalités pendant 30 jours.
 
 - Chaque instance Turbo EA peut essayer une extension donnée **une seule fois**.
 - Un essai se termine exactement à sa date de fin — il n'y a pas de période de grâce. L'extension cesse alors de fonctionner jusqu'à ce que vous vous abonniez ; **vos données ne sont jamais supprimées**, et tout revient dès qu'une licence d'abonnement est appliquée.
@@ -65,8 +119,8 @@ Certaines extensions payantes proposent un **essai gratuit de 30 jours** — rep
 
 ## Installer une extension
 
-1. Si ce n'est pas déjà fait, appliquez d'abord votre licence (voir ci-dessous).
-2. Ouvrez **Admin → Extensions**, cliquez sur **Installer depuis un fichier…** au-dessus du catalogue dans l'onglet Boutique ou au-dessus de la liste dans l'onglet Installées (et dans le message affiché lorsque la boutique est injoignable) et téléversez le fichier `.teax` reçu.
+1. Pour une extension payante, appliquez d'abord votre licence si ce n'est pas déjà fait (voir ci-dessous). Une extension gratuite ou auto-construite n'en nécessite aucune.
+2. Ouvrez **Admin → Extensions**, cliquez sur **Installer depuis un fichier…** au-dessus du catalogue dans l'onglet Boutique ou au-dessus de la liste dans l'onglet Installées (et dans le message affiché lorsque la boutique est injoignable) et téléversez le fichier `.teax` reçu ou construit.
 3. Turbo EA vérifie la signature et ouvre une **boîte de dialogue d'installation** avec un **aperçu** : pour les extensions de contenu, il s'agit d'une simulation de chaque type de fiche, groupe d'étiquettes, fiche et relation que l'extension créerait ou mettrait à jour — rien n'est encore écrit.
 4. Vérifiez l'aperçu — il défile à l'intérieur de la boîte de dialogue — puis cliquez sur **Installer l'extension** en bas de celle-ci : le bouton y reste, quelle que soit la longueur de l'aperçu.
 5. Si l'extension contient du code backend, un bandeau demande de redémarrer le conteneur backend (`docker compose restart backend`). Les extensions de contenu et d'interface sont actives immédiatement — les utilisateurs voient la nouvelle interface au prochain chargement de page.
@@ -83,6 +137,10 @@ Lorsque la boutique publie une version plus récente d'une extension installée,
 Une fois la mise à jour appliquée, toutes les personnes qui peuvent utiliser l'extension reçoivent une notification **Extension mise à jour** dans la cloche et peuvent y ouvrir les mêmes notes de version. Elle est activée par défaut et n'est jamais envoyée par e-mail ; chacun peut la désactiver dans ses préférences de notification.
 
 ## Licences et renouvellement
+
+Cette section s'applique à une extension payante ou à une licence qui vous est délivrée directement. Les extensions gratuites et auto-construites n'en ont pas besoin.
+
+Lorsque rien sur votre instance ne requiert de licence (aucune n'est installée, toutes les extensions installées sont gratuites et la Boutique ne vend rien), l'onglet Installées n'affiche aucun avis de licence, seulement un simple bouton **Saisir la licence…**. Lorsque quelque chose en requiert une et qu'aucune licence n'est encore installée, l'onglet affiche l'avis *Aucune licence installée* avec le même bouton. Les indications d'achat de l'onglet Boutique et de l'ID d'instance suivent la même règle.
 
 Appliquez une licence via **Saisir la licence…** dans l'onglet Installées (collez le texte ou téléversez le fichier) — le bouton apparaît aussi sur chaque ligne d'extension qui en a besoin. La page affiche ensuite le titulaire et une pastille par droit avec sa date d'expiration.
 
@@ -159,7 +217,7 @@ La plupart des extensions ne travaillent qu'avec leurs propres données. Une ext
 - `core.surveys.write` — envoyer une enquête de maintenance des données aux parties prenantes d'un ensemble de fiches, par exemple une règle planifiée qui demande aux responsables de chaque application critique sous l'objectif de qualité des données de compléter leur fiche — une demande par personne au lieu d'un todo par fiche. L'écriture inclut la lecture. L'enquête apparaît dans **Admin → Enquêtes** sans auteur, ses champs sont exactement ceux que définit le type de fiche, et chaque personne reçoit la notification d'enquête habituelle. Une extension ne peut jamais clore une enquête ni appliquer ses réponses — cela reste à vous — et annuler l'exécution qui l'a envoyée (Admin → Journal d'audit) clôt l'enquête et retire les demandes auxquelles personne n'avait encore répondu.
 - `core.agent.tools` — proposer certaines des opérations propres à l'extension aux assistants IA via le [serveur MCP](mcp.md#extension-operations), comme lister ou créer les enregistrements de l'extension. Un assistant ne les voit que tant que l'extension est installée, activée et sous licence, et seulement celles que les permissions de son utilisateur autorisent ; il les appelle avec la propre connexion de cet utilisateur, de sorte que les contrôles de permission de l'extension s'appliquent comme dans l'application web. La configuration de l'extension — paramètres, identifiants, tests de connexion, données de démonstration — n'est jamais proposée, pas plus que les téléchargements de fichiers.
 
-Les grants font partie du bundle signé par l'éditeur : ils sont figés à l'empaquetage et visibles avant l'installation. Ils ne s'appliquent que tant que l'extension est installée, activée et sous licence — la désactiver ou laisser la licence expirer révoque l'accès immédiatement, sans redémarrage. Chaque modification effectuée par une extension est consignée dans **Admin → Journal d'audit** sous l'origine **Extension**, et un todo miroité depuis un outil externe affiche une puce pointant vers l'élément externe.
+Les grants font partie du bundle signé : ils sont figés à l'empaquetage et visibles avant l'installation. Ils ne s'appliquent que tant que l'extension est installée, activée et sous licence — la désactiver ou laisser la licence expirer révoque l'accès immédiatement, sans redémarrage. Chaque modification effectuée par une extension est consignée dans **Admin → Journal d'audit** sous l'origine **Extension**, et un todo miroité depuis un outil externe affiche une puce pointant vers l'élément externe.
 
 Chaque modification faite par une extension apparaît dans **Admin → Journal d'audit** sous forme de lot `ext:<clé>` avec les différences champ par champ, et peut y être annulée comme n'importe quel autre lot. Les opérateurs gardent le dernier mot : la variable d'environnement `EXTENSION_WRITES_ENABLED=false` suspend instantanément toutes les écritures des extensions (les lectures continuent, sans redémarrage), et `EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` plafonnent ce qu'une extension peut modifier par lot et par minute.
 

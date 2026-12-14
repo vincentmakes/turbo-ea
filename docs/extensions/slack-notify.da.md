@@ -14,7 +14,7 @@ udgangspunkt.**
 
 | | |
 |---|---|
-| **Licens** | Kommerciel — kræver en signeret licensrettighed |
+| **Licens** | **Gratis** fra version 1.4.0: installeres og kører uden licens. En ældre version har brug for sin licens, indtil du opdaterer den |
 | **Mindste Turbo EA-version** | 2.89.1 |
 | **Rettighed** | `ext.slack-notify.admin` |
 | **Tilladelser til dataadgang** | `core.notifications.channel`, `core.users.read` |

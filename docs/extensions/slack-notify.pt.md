@@ -14,7 +14,7 @@ predefinição.**
 
 | | |
 |---|---|
-| **Licença** | Comercial — é necessário um direito assinado |
+| **Licença** | **Gratuita** a partir da versão 1.4.0: instala-se e funciona sem licença. Uma versão mais antiga precisa da sua licença até a atualizar |
 | **Versão mínima do Turbo EA** | 2.89.1 |
 | **Permissão** | `ext.slack-notify.admin` |
 | **Autorizações de acesso a dados** | `core.notifications.channel`, `core.users.read` |
