@@ -125,7 +125,9 @@ backend:
   trustProxyHeaders: true
   #
   # Extra environment for SMTP_*, TURBO_EA_PROXY_AUTH_*, NVD_API_KEY,
-  # EXTENSION_*, … — the same names as docker-compose.yml.
+  # EXTENSION_*, … — the same names as docker-compose.yml. For example
+  # EXTENSION_LOCAL_PUBLIC_KEYS: public keys allowed to sign self-built
+  # `local-*` extensions (see docs/admin/extension-authoring.md).
   extraEnv: []
   #  - name: SMTP_HOST
   #    value: smtp.example.com

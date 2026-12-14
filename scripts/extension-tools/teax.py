@@ -19,6 +19,11 @@ Commands
   verify-license <file> --pubkey <pub>       Verify a license file
   lint <dir>                        Sanity-check an extension source dir
 
+Self-built extensions: an operator building for their own instance runs
+`keygen`, sets the printed TEAX_PUBLIC_KEY in the backend's
+EXTENSION_LOCAL_PUBLIC_KEYS, names the extension `local-<something>` and
+packs with the private key. See docs/admin/extension-authoring.md.
+
 The source dir layout expected by `pack`/`lint`:
 
   my-extension/
@@ -64,6 +69,13 @@ LICENSE_SCHEMA = "turboea-license/1"
 MANIFEST_NAME = "manifest.json"
 SIGNATURE_NAME = "manifest.sig"
 SOURCE_MANIFEST = "extension.json"
+# Extension-key prefix of self-built extensions, signed with an operator key
+# listed in the backend's EXTENSION_LOCAL_PUBLIC_KEYS. Core requires it on a
+# locally signed bundle and refuses it on a vendor-signed one. Deliberately
+# duplicated from backend/app/services/extensions/bundle.py (LOCAL_KEY_PREFIX).
+LOCAL_KEY_PREFIX = "local-"
+# The one module tree of core an extension's backend code may import.
+SDK_MODULE = "app.services.extensions.sdk"
 VALID_CAPABILITIES = {"content", "backend", "frontend", "metamodel"}
 # Core capability / data-scope strings a manifest may declare under `grants`.
 # Deliberately duplicated from backend/app/services/extensions/bundle.py
@@ -305,8 +317,14 @@ def cmd_keygen(_args) -> int:
         )
     ).decode()
     print("# Keep the private key OFFLINE (or in a protected CI environment secret).")
-    print("# Bake the public key into backend/app/core/extension_signing.py")
-    print("# (DEFAULT_VENDOR_PUBLIC_KEYS, keyed by key id) before building release images.")
+    print("#")
+    print("# Building extensions for your own instance: put TEAX_PUBLIC_KEY in the")
+    print("# backend's EXTENSION_LOCAL_PUBLIC_KEYS (comma-separated for several keys),")
+    print(f"# give the extension a key starting with {LOCAL_KEY_PREFIX!r}, and pack it with")
+    print("# TEAX_PRIVATE_KEY. Such a key signs bundles only, never licences.")
+    print("#")
+    print("# Only a fork that replaces the vendor bakes the public key into")
+    print("# backend/app/core/extension_signing.py (DEFAULT_VENDOR_PUBLIC_KEYS).")
     print(f"TEAX_PRIVATE_KEY={private_b64}")
     print(f"TEAX_PUBLIC_KEY={_b64_public(private)}")
     return 0
@@ -317,6 +335,14 @@ def cmd_keygen(_args) -> int:
 # ---------------------------------------------------------------------------
 
 
+def _is_build_debris(rel: str) -> bool:
+    """Python byte-code and in-tree wheel-build output, never part of a bundle."""
+    parts = PurePosixPath(rel).parts
+    if any(p == "__pycache__" or p.endswith(".egg-info") for p in parts):
+        return True
+    return parts[:2] == ("backend", "build")
+
+
 def _collect_files(src: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
     for path in sorted(src.rglob("*")):
@@ -325,8 +351,95 @@ def _collect_files(src: Path) -> dict[str, Path]:
         rel = path.relative_to(src).as_posix()
         if rel in (SOURCE_MANIFEST, MANIFEST_NAME, SIGNATURE_NAME) or rel.startswith("."):
             continue
+        if _is_build_debris(rel):
+            continue
         files[rel] = path
     return files
+
+
+def _sdk_import_allowed(module: str, names: list[str] | None = None) -> bool:
+    """Whether importing ``module`` (or ``names`` from it) stays on the SDK.
+
+    ``names`` is given for ``from module import names``; the only allowed
+    form of that on a parent package is ``from app.services.extensions import sdk``.
+    """
+    if module == SDK_MODULE or module.startswith(SDK_MODULE + "."):
+        return True
+    if names is not None and module == SDK_MODULE.rpartition(".")[0]:
+        return all(n == "sdk" for n in names)
+    return False
+
+
+# Directories the SDK-import check never reads: build output, caches and the
+# extension's own tests (a test may reach into core to set up fixtures; it is
+# not shipped in the wheel).
+_SDK_SCAN_SKIP_DIRS = {"build", "dist", "tests", "test", "__pycache__", "node_modules"}
+
+
+def sdk_import_problems(src: Path) -> list[str]:
+    """Imports of core outside the SDK in the extension's backend sources.
+
+    Walks every ``*.py`` under ``<src>/backend`` (skipping build output,
+    ``*.egg-info``, dot-directories and tests) and flags ``import app.x`` /
+    ``from app.x import ...`` unless it is the SDK module
+    (``app.services.extensions.sdk``, a submodule, or
+    ``from app.services.extensions import sdk``). Relative imports and
+    third-party imports are fine. The SDK is the semver'd contract; anything
+    else under ``app`` is core-internal and may change in any release.
+    """
+    import ast
+
+    root = src / "backend"
+    if not root.is_dir():
+        return []
+    problems: list[str] = []
+    for path in sorted(root.rglob("*.py")):
+        rel_parts = path.relative_to(root).parts[:-1]
+        if any(
+            p in _SDK_SCAN_SKIP_DIRS or p.startswith(".") or p.endswith(".egg-info")
+            for p in rel_parts
+        ):
+            continue
+        if path.name == "conftest.py" or path.name.startswith("test_"):
+            continue
+        rel = path.relative_to(src).as_posix()
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        except (SyntaxError, UnicodeDecodeError) as exc:
+            problems.append(f"{rel}: cannot be parsed ({exc})")
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    name = alias.name
+                    if (name == "app" or name.startswith("app.")) and not _sdk_import_allowed(name):
+                        problems.append(
+                            f"{rel}:{node.lineno}: imports {name!r} — extension code may only "
+                            f"import core through {SDK_MODULE}"
+                        )
+            elif isinstance(node, ast.ImportFrom):
+                module = node.module or ""
+                if node.level or not (module == "app" or module.startswith("app.")):
+                    continue
+                names = [a.name for a in node.names]
+                if not _sdk_import_allowed(module, names):
+                    problems.append(
+                        f"{rel}:{node.lineno}: imports from {module!r} — extension code may "
+                        f"only import core through {SDK_MODULE}"
+                    )
+    return problems
+
+
+def _lint_notes(manifest: dict) -> list[str]:
+    """Things worth knowing about a valid manifest (never a failure)."""
+    notes: list[str] = []
+    key = manifest.get("key")
+    if isinstance(key, str) and key.startswith(LOCAL_KEY_PREFIX):
+        notes.append(
+            f"{key!r} is a self-built extension: sign it with a key whose public half is "
+            "listed in the backend's EXTENSION_LOCAL_PUBLIC_KEYS, or the instance refuses it"
+        )
+    return notes
 
 
 def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]]:
@@ -590,11 +703,15 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
         if not _safe_member(rel):
             problems.append(f"unsafe file path: {rel}")
 
+    problems.extend(sdk_import_problems(src))
+
     return manifest, files, problems, warnings
 
 
 def cmd_lint(args) -> int:
-    _, files, problems, warnings = _lint_source(Path(args.source_dir))
+    manifest, files, problems, warnings = _lint_source(Path(args.source_dir))
+    for n in _lint_notes(manifest):
+        print(f"lint: note: {n}")
     for w in warnings:
         print(f"lint: warning: {w}")
     for p in problems:
@@ -624,8 +741,12 @@ def cmd_pack(args) -> int:
     # check is major-only, so a 1.6 default still loads on a 1.1 core (with
     # a newer-minor warning there).
     manifest.setdefault("sdk_version", "1.6")
-    if args.key_id:
-        manifest["key_id"] = args.key_id
+    # key_id only selects among vendor keys; a self-built bundle is checked
+    # against every operator key, so it carries none unless asked to.
+    is_local = str(manifest["key"]).startswith(LOCAL_KEY_PREFIX)
+    key_id = args.key_id or (None if is_local else "vendor-1")
+    if key_id:
+        manifest["key_id"] = key_id
     manifest["files"] = {
         rel: hashlib.sha256(path.read_bytes()).hexdigest() for rel, path in files.items()
     }
@@ -646,6 +767,8 @@ def cmd_pack(args) -> int:
         f"{manifest.get('key_id', 'default')})"
     )
     print(f"public key for this signature: {_b64_public(private)}")
+    for n in _lint_notes(manifest):
+        print(f"note: {n}")
     return 0
 
 
@@ -791,7 +914,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("source_dir")
     p.add_argument("--key", help="base64 raw Ed25519 private key")
     p.add_argument("--key-file", help="file containing the base64 private key")
-    p.add_argument("--key-id", default="vendor-1", help="trusted key id this bundle is signed with")
+    p.add_argument(
+        "--key-id",
+        default=None,
+        help="trusted vendor key id this bundle is signed with (default: vendor-1; "
+        "none for a local-* extension)",
+    )
     p.add_argument("--out", help="output path (default: <key>-<version>.teax)")
 
     p = sub.add_parser("verify", help="verify a .teax bundle offline")

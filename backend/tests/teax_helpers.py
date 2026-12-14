@@ -17,7 +17,18 @@ from typing import Any
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from app.config import settings
 from app.core import extension_signing
+
+
+def trust_local_key(monkeypatch, *public_b64: str) -> None:
+    """Register ``public_b64`` as the operator's ``EXTENSION_LOCAL_PUBLIC_KEYS``.
+
+    The setting is read on every verification, so this takes effect at once and
+    leaves the vendor trust map alone. A bundle signed with one of these keys
+    must carry a ``local-`` extension key.
+    """
+    monkeypatch.setattr(settings, "EXTENSION_LOCAL_PUBLIC_KEYS", ",".join(public_b64))
 
 
 def trust_test_key(monkeypatch, public_b64: str, *, key_id: str = "test") -> None:

@@ -1,0 +1,45 @@
+{
+  "key": "local-hello",
+  "name": "Hello (self-built sample)",
+  "version": "1.0.0",
+  "vendor": "Your organisation",
+  "description": "The smallest self-built extension: one card field, one page, one API route.",
+  "logo": "logo.svg",
+  "core": {
+    "min": "2.244.0"
+  },
+  "sdk_version": "1.23",
+  "capabilities": [
+    "backend",
+    "frontend",
+    "metamodel"
+  ],
+  "backend": {
+    "entrypoint": "turbo_ext_local_hello:extension",
+    "wheels": [
+      "wheels/turbo_ext_local_hello-1.0.0-py3-none-any.whl"
+    ]
+  },
+  "frontend": {
+    "entry": "frontend/entry.js"
+  },
+  "permissions": {
+    "ext.local-hello.view": "View the Hello sample page"
+  },
+  "metamodel": {
+    "field_sections": [
+      {
+        "card_type": "Application",
+        "section": "Hello sample",
+        "placement": "before:relations",
+        "fields": [
+          {
+            "key": "helloNote",
+            "label": "Hello note",
+            "type": "text"
+          }
+        ]
+      }
+    ]
+  }
+}

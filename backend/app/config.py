@@ -293,6 +293,15 @@ class Settings:
     # constant by design (see the module-level comment) — no env override.
     EXTENSION_STORE_URL: str = EXTENSION_STORE_URL
 
+    # Operator-registered Ed25519 public keys (base64 raw 32 bytes, as
+    # ``teax keygen`` prints them; comma- or whitespace-separated) that may
+    # sign the operator's OWN extension bundles. Bundle-only and scoped to
+    # ``local-*`` extension keys: they never verify a licence and never a
+    # store extension (``extension_signing.local_public_keys``). Empty — the
+    # default — means only vendor-signed bundles install. Operator-level on
+    # purpose: a backend extension runs code inside this process.
+    EXTENSION_LOCAL_PUBLIC_KEYS: str = os.getenv("EXTENSION_LOCAL_PUBLIC_KEYS", "")
+
     # Extension write-bridge guardrails (SDK 1.5). Mirrors the MCP_* write
     # guardrails: a kill switch that pauses all extension writes without a
     # restart (reads keep working), a per-batch write cap, and an in-process

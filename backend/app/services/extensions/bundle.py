@@ -13,9 +13,11 @@ A ``.teax`` bundle is a zip::
 Verification order is strict and fail-closed:
 
 1. the signature over the exact ``manifest.json`` bytes must verify
-   against the vendor public key (provenance — nothing else is even
-   parsed before this),
-2. the manifest schema must be understood,
+   against a vendor key or an operator-registered local key
+   (provenance — nothing else is even parsed before this),
+2. the manifest schema must be understood, and its key must match the
+   tier that signed it (``local-*`` for a local key, anything else for a
+   vendor key — :func:`check_origin`),
 3. every zip member must appear in ``manifest["files"]`` with a matching
    sha256 (and every listed file must exist) — no unsigned bytes can
    ride along,
@@ -34,7 +36,12 @@ from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
 from app.config import APP_VERSION
-from app.core.extension_signing import trusted_public_keys, verify_with_trusted
+from app.core.extension_signing import (
+    BundleOrigin,
+    local_public_keys,
+    trusted_public_keys,
+    verify_bundle_signature,
+)
 from app.services.catalogue_common import version_tuple
 
 TEAX_SCHEMA = "turboea-extension/1"
@@ -245,12 +252,54 @@ class BundleError(ValueError):
     """Raised when a ``.teax`` bundle is unsigned, tampered, or malformed."""
 
 
+# Extension-key prefix reserved for self-built extensions signed with an
+# operator key from ``EXTENSION_LOCAL_PUBLIC_KEYS``. The prefix IS the origin,
+# enforced both ways by :func:`check_origin` at install and at every boot, so a
+# local extension can never collide with, update or impersonate a store one.
+# Mirrored in scripts/extension-tools/teax.py (pinned by
+# tests/services/test_teax_grants_lint.py).
+LOCAL_KEY_PREFIX = "local-"
+
+# What an unverifiable bundle's error says, for both install and boot.
+UNTRUSTED_SIGNATURE_HINT = (
+    "this extension was not signed by a trusted vendor key, nor by an operator key "
+    "listed in EXTENSION_LOCAL_PUBLIC_KEYS (a self-built bundle needs its public key "
+    "there, and a key starting with 'local-')"
+)
+
+
+def is_local_key(key: object) -> bool:
+    """True when ``key`` names a self-built (``local-*``) extension."""
+    return isinstance(key, str) and key.startswith(LOCAL_KEY_PREFIX)
+
+
+def check_origin(manifest: dict[str, Any], origin: BundleOrigin) -> None:
+    """Hold a verified manifest's key to the trust tier that signed it.
+
+    A bundle signed with an operator key must be named ``local-*``; a
+    vendor-signed one must not be. Raises :class:`BundleError` otherwise.
+    """
+    key = manifest.get("key")
+    if origin == "local" and not is_local_key(key):
+        raise BundleError(
+            f"Bundle {key!r} is signed with a key from EXTENSION_LOCAL_PUBLIC_KEYS, so its "
+            f"extension key must start with {LOCAL_KEY_PREFIX!r}"
+        )
+    if origin == "vendor" and is_local_key(key):
+        raise BundleError(
+            f"Bundle {key!r} is vendor-signed but uses the {LOCAL_KEY_PREFIX!r} key prefix, "
+            "which is reserved for self-built extensions"
+        )
+
+
 @dataclass(frozen=True)
 class VerifiedBundle:
     """A bundle whose signature, hashes, and manifest all checked out."""
 
     manifest: dict[str, Any]
     path: Path
+    # Which trust tier signed it: the vendor, or an operator key (self-built).
+    origin: BundleOrigin
 
     @property
     def key(self) -> str:
@@ -500,7 +549,7 @@ def _validate_metamodel_block(manifest: dict[str, Any], ext_key: str) -> None:
                 )
 
 
-def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> dict[str, Any]:
+def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, Any], BundleOrigin]:
     names = zf.namelist()
     # Duplicate entry names let a bundle carry two members with the same path;
     # namelist() reports both while read(name) returns the last, so verify and
@@ -512,8 +561,7 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> dict[str, Any]:
     if SIGNATURE_NAME not in names:
         raise BundleError(f"Bundle is missing {SIGNATURE_NAME} — refusing unsigned extension")
 
-    trusted = trusted_public_keys()
-    if not trusted:
+    if not trusted_public_keys() and not local_public_keys():
         raise BundleError(
             "This build has no extension vendor key configured — bundles cannot be verified"
         )
@@ -524,15 +572,12 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> dict[str, Any]:
         raise BundleError("Bundle manifest is implausibly large")
     manifest_bytes = zf.read(MANIFEST_NAME)
     signature_b64 = zf.read(SIGNATURE_NAME).decode("ascii", errors="replace").strip()
-    # key_id lives inside the (not yet trusted) manifest; it is only a key
-    # SELECTOR — a wrong or forged value just makes verification fail. Only keys
-    # permitted to sign *bundles* are considered, so a license-only key (store-1)
-    # can never validate installable code.
-    if not verify_with_trusted(manifest_bytes, signature_b64, None, trusted, artifact="bundle"):
-        raise BundleError(
-            "Bundle signature verification failed — this extension was not signed by "
-            "a trusted vendor key"
-        )
+    # Only vendor keys permitted to sign *bundles* are considered, so a
+    # license-only key (store-1) can never validate installable code; then the
+    # operator's local keys, which are bundle-only by construction.
+    origin = verify_bundle_signature(manifest_bytes, signature_b64)
+    if origin is None:
+        raise BundleError(f"Bundle signature verification failed — {UNTRUSTED_SIGNATURE_HINT}")
 
     # Signature verified — the manifest bytes are now trusted input.
     try:
@@ -543,6 +588,7 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> dict[str, Any]:
         raise BundleError("Bundle manifest must be a JSON object")
 
     _validate_manifest(manifest, core_version)
+    check_origin(manifest, origin)
 
     # The manifest carries hashes, not sizes, so the logo's size is checked
     # here where the zip entry is at hand. Once verified it is pinned by its
@@ -568,7 +614,7 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> dict[str, Any]:
     if missing:
         raise BundleError(f"Bundle is missing files listed in the manifest: {sorted(missing)}")
 
-    return manifest
+    return manifest, origin
 
 
 def read_bundle(path: Path, *, core_version: str = APP_VERSION) -> VerifiedBundle:
@@ -579,16 +625,16 @@ def read_bundle(path: Path, *, core_version: str = APP_VERSION) -> VerifiedBundl
     """
     try:
         with zipfile.ZipFile(path) as zf:
-            manifest = _verify_zip(zf, core_version=core_version)
+            manifest, origin = _verify_zip(zf, core_version=core_version)
     except zipfile.BadZipFile as exc:
         raise BundleError("Uploaded file is not a valid .teax bundle (bad zip)") from exc
-    return VerifiedBundle(manifest=manifest, path=Path(path))
+    return VerifiedBundle(manifest=manifest, path=Path(path), origin=origin)
 
 
 def read_bundle_fileobj(fileobj: BinaryIO, *, core_version: str = APP_VERSION) -> dict[str, Any]:
     """Verify a bundle from an open binary stream and return its manifest."""
     try:
         with zipfile.ZipFile(fileobj) as zf:
-            return _verify_zip(zf, core_version=core_version)
+            return _verify_zip(zf, core_version=core_version)[0]
     except zipfile.BadZipFile as exc:
         raise BundleError("Uploaded file is not a valid .teax bundle (bad zip)") from exc

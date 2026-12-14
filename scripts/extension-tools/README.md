@@ -25,11 +25,36 @@ python scripts/extension-tools/teax.py sign-license payload.json --key-file vend
 python scripts/extension-tools/teax.py verify-license acme.tealic --pubkey <pub>
 ```
 
-Signatures are verified in core against the public keys baked into
-`backend/app/core/extension_signing.py` (`DEFAULT_VENDOR_PUBLIC_KEYS`,
-keyed by `key_id`). Public keys are safe to keep in the repo — they only
-*verify*, never sign. Shipping your own commercial extensions means
-forking — replace the keys in `DEFAULT_VENDOR_PUBLIC_KEYS` and rebuild.
+Signatures are verified in core against two sets of public keys (they
+only *verify*, never sign, so they are safe to publish):
+
+- the **vendor keys** baked into `backend/app/core/extension_signing.py`
+  (`DEFAULT_VENDOR_PUBLIC_KEYS`, keyed by `key_id`) — store extensions and
+  licences;
+- the **operator's own keys** in the backend setting
+  `EXTENSION_LOCAL_PUBLIC_KEYS` — self-built extensions for that instance.
+
+### Building an extension for your own instance
+
+1. `teax keygen` once; keep `TEAX_PRIVATE_KEY` private and set
+   `EXTENSION_LOCAL_PUBLIC_KEYS=<TEAX_PUBLIC_KEY>` on the backend
+   (comma-separated for several keys), then restart it.
+2. Give the extension a key starting with `local-` (core requires that prefix
+   on a bundle signed with an operator key, and refuses it on a vendor one).
+3. `teax lint <dir>`, then `teax pack <dir> --key-file my.key` and upload the
+   `.teax` on Admin → Extensions → Installed. No licence is needed.
+
+Such a key signs bundles only — never a licence, never a store extension.
+Removing it from the setting quarantines the extensions it signed at the
+next restart (data is kept). Backend extension code runs inside the backend
+process, so this is at your own risk. `lint` flags any backend import of
+`app.*` other than the SDK (`app.services.extensions.sdk`), which is the only
+supported, versioned surface.
+
+A worked example is in [`examples/extensions/local-hello/`](../../examples/extensions/local-hello/),
+and the full guide is [`docs/admin/extension-authoring.md`](../../docs/admin/extension-authoring.md).
+Replacing `DEFAULT_VENDOR_PUBLIC_KEYS` is only for a fork that replaces the
+vendor itself.
 
 ## SDK 1.2: grants, todos bridge, events, secrets
 
@@ -43,8 +68,8 @@ validates:
   `backend/app/services/extensions/bundle.py`): the metamodel authoring
   grants plus `core.todos.read`, `core.todos.write` (write implies read)
   and `core.events.todo`. An unknown grant is a hard lint/verify error.
-- `sdk_version` — `pack` defaults it to the SDK this teax ships with
-  (currently `1.4`). The loader is major-only, so a newer-minor bundle
+- `sdk_version` — `pack` defaults it to `1.6` when the manifest omits it;
+  set it to the SDK line your code is written against. The loader is major-only, so a newer-minor bundle
   still loads on an older 1.x core (with a newer-minor warning in the
   core logs).
 
@@ -94,9 +119,9 @@ credentials still go through `set_secret`.
 
 ## Authoring extensions & vendor operations
 
-The full authoring guide (content packs, backend/UI SDK), signing/key
-custody, the CI release pipeline, and the license-issuance runbook live in
-the vendor's **private extensions repository** — not here. This directory
-ships only the tool and its formats. Customer-facing usage (installing
-extensions and licenses) is documented in the user manual:
+Authoring your own extensions is covered by
+[`docs/admin/extension-authoring.md`](../../docs/admin/extension-authoring.md).
+The vendor's key custody, release pipeline and license-issuance runbook
+live in the vendor's private extensions repository — not here. Installing
+extensions and licenses is documented in
 [`docs/admin/extensions.md`](../../docs/admin/extensions.md).

@@ -6,16 +6,21 @@ new grants lint."""
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
+import zipfile
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.services.extensions.bundle import _BUILTIN_FIELD_TYPES as BACKEND_FIELD_TYPES
 from app.services.extensions.bundle import (
     DEFAULT_SECTION_PLACEMENT as BACKEND_DEFAULT_PLACEMENT,
 )
+from app.services.extensions.bundle import LOCAL_KEY_PREFIX as BACKEND_LOCAL_KEY_PREFIX
 from app.services.extensions.bundle import LOGO_EXTENSIONS as BACKEND_LOGO_EXTENSIONS
 from app.services.extensions.bundle import MAX_LOGO_BYTES as BACKEND_MAX_LOGO_BYTES
 from app.services.extensions.bundle import (
@@ -376,3 +381,182 @@ class TestTeaxNotificationTypesLint:
         )
         assert not [p for p in problems if "notifications" in p]
         assert not any("notifications.types" in w for w in warnings)
+
+
+def write_backend_module(src: Path, rel: str, code: str) -> Path:
+    path = src / "backend" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(code, encoding="utf-8")
+    return path
+
+
+class TestTeaxLocalExtensions:
+    def test_local_key_prefix_mirrors_backend(self, teax):
+        assert teax.LOCAL_KEY_PREFIX == BACKEND_LOCAL_KEY_PREFIX == "local-"
+
+    def test_sdk_module_is_the_real_sdk(self, teax):
+        import app.services.extensions.sdk as sdk
+
+        assert teax.SDK_MODULE == sdk.__name__
+
+    def test_local_key_gets_a_note_not_a_problem(self, teax, tmp_path):
+        src = write_source(tmp_path, {**BASE_MANIFEST, "key": "local-sample"})
+        manifest, _, problems, warnings = teax._lint_source(src)
+        assert problems == []
+        assert not any("EXTENSION_LOCAL_PUBLIC_KEYS" in w for w in warnings)
+        notes = teax._lint_notes(manifest)
+        assert len(notes) == 1
+        assert "EXTENSION_LOCAL_PUBLIC_KEYS" in notes[0]
+
+    def test_vendor_key_gets_no_note(self, teax, tmp_path):
+        assert teax._lint_notes({"key": "sample-ext"}) == []
+        assert teax._lint_notes({"key": "sample-local-ext"}) == []
+        assert teax._lint_notes({}) == []
+
+    def test_lint_command_prints_the_note(self, teax, tmp_path, capsys):
+        src = write_source(tmp_path, {**BASE_MANIFEST, "key": "local-sample"})
+        assert teax.main(["lint", str(src)]) == 0
+        assert "lint: note:" in capsys.readouterr().out
+
+    def test_keygen_explains_the_local_route_first(self, teax, capsys):
+        assert teax.main(["keygen"]) == 0
+        out = capsys.readouterr().out
+        assert "EXTENSION_LOCAL_PUBLIC_KEYS" in out
+        assert "'local-'" in out
+        assert out.index("EXTENSION_LOCAL_PUBLIC_KEYS") < out.index("DEFAULT_VENDOR_PUBLIC_KEYS")
+        assert "TEAX_PUBLIC_KEY=" in out and "TEAX_PRIVATE_KEY=" in out
+
+    @pytest.mark.parametrize(
+        ("key", "key_id_arg", "expected"),
+        [
+            ("local-sample", [], None),
+            ("sample-ext", [], "vendor-1"),
+            ("local-sample", ["--key-id", "mine"], "mine"),
+            ("sample-ext", ["--key-id", "vendor-2"], "vendor-2"),
+        ],
+    )
+    def test_pack_stamps_a_key_id_only_for_vendor_bundles(
+        self, teax, tmp_path, key, key_id_arg, expected
+    ):
+        (tmp_path / "src").mkdir()
+        src = write_source(tmp_path / "src", {**BASE_MANIFEST, "key": key})
+        raw = Ed25519PrivateKey.generate().private_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PrivateFormat.Raw,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        out = tmp_path / "out.teax"
+        args = ["pack", str(src), "--key", base64.b64encode(raw).decode(), "--out", str(out)]
+        assert teax.main(args + key_id_arg) == 0
+        manifest = json.loads(zipfile.ZipFile(out).read("manifest.json"))
+        assert manifest.get("key_id") == expected
+
+
+class TestTeaxSdkImportLint:
+    """Extension backend code may import core only through the SDK."""
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "from app.services.extensions.sdk import ExtensionContext\n",
+            "from app.services.extensions.sdk.sub import thing\n",
+            "import app.services.extensions.sdk\n",
+            "import app.services.extensions.sdk as sdk\n",
+            "from app.services.extensions import sdk\n",
+            "from . import helpers\nfrom .models import Thing\n",
+            "import fastapi\nfrom sqlalchemy import select\nimport application\n",
+            "from apps.x import y\n",
+        ],
+    )
+    def test_allowed_imports_are_clean(self, teax, tmp_path, code):
+        write_backend_module(tmp_path, "pkg/__init__.py", code)
+        assert teax.sdk_import_problems(tmp_path) == []
+
+    @pytest.mark.parametrize(
+        ("code", "module"),
+        [
+            ("from app.models import Card\n", "app.models"),
+            ("import app.models.card\n", "app.models.card"),
+            ("import app\n", "app"),
+            ("from app import models\n", "app"),
+            ("from app.services.extensions import bundle\n", "app.services.extensions"),
+            ("from app.services.extensions import sdk, bundle\n", "app.services.extensions"),
+            ("from app.services.extensions.sdkx import y\n", "app.services.extensions.sdkx"),
+            ("import app.services.extensions.sdkx\n", "app.services.extensions.sdkx"),
+            ("def f():\n    from app.core import permissions\n", "app.core"),
+        ],
+    )
+    def test_core_internals_are_a_problem(self, teax, tmp_path, code, module):
+        write_backend_module(tmp_path, "pkg/mod.py", code)
+        problems = teax.sdk_import_problems(tmp_path)
+        assert len(problems) == 1
+        assert problems[0].startswith("backend/pkg/mod.py:")
+        assert repr(module) in problems[0]
+        assert "app.services.extensions.sdk" in problems[0]
+
+    def test_problem_names_the_line(self, teax, tmp_path):
+        write_backend_module(tmp_path, "pkg/mod.py", "import os\n\nfrom app.models import X\n")
+        assert teax.sdk_import_problems(tmp_path)[0].startswith("backend/pkg/mod.py:3:")
+
+    def test_every_offending_import_is_reported(self, teax, tmp_path):
+        write_backend_module(tmp_path, "a.py", "import app.models\nimport app.core\n")
+        write_backend_module(tmp_path, "b.py", "from app.database import get_db\n")
+        assert len(teax.sdk_import_problems(tmp_path)) == 3
+
+    @pytest.mark.parametrize(
+        "rel",
+        [
+            "build/lib/pkg/mod.py",
+            "dist/pkg/mod.py",
+            "tests/test_mod.py",
+            "test/helpers.py",
+            "pkg/tests/fixtures.py",
+            "pkg/test_mod.py",
+            "conftest.py",
+            "pkg.egg-info/mod.py",
+            ".venv/lib/mod.py",
+            "__pycache__/mod.py",
+            "node_modules/x/mod.py",
+        ],
+    )
+    def test_build_output_and_tests_are_not_scanned(self, teax, tmp_path, rel):
+        write_backend_module(tmp_path, rel, "from app.models import Card\n")
+        assert teax.sdk_import_problems(tmp_path) == []
+
+    def test_unparseable_file_is_a_problem(self, teax, tmp_path):
+        write_backend_module(tmp_path, "pkg/broken.py", "def (:\n")
+        problems = teax.sdk_import_problems(tmp_path)
+        assert len(problems) == 1 and "cannot be parsed" in problems[0]
+
+    def test_no_backend_dir_is_clean(self, teax, tmp_path):
+        assert teax.sdk_import_problems(tmp_path) == []
+
+    def test_lint_source_reports_it(self, teax, tmp_path):
+        src = write_source(tmp_path, BASE_MANIFEST)
+        write_backend_module(src, "pkg/mod.py", "from app.models import Card\n")
+        _, _, problems, _ = teax._lint_source(src)
+        assert any("app.models" in p for p in problems)
+
+
+class TestTeaxCollectFiles:
+    def test_build_debris_is_not_packed(self, teax, tmp_path):
+        src = write_source(tmp_path, BASE_MANIFEST)
+        for rel in (
+            "backend/pkg/__init__.py",
+            "backend/pyproject.toml",
+            "backend/build/lib/pkg/__init__.py",
+            "backend/pkg.egg-info/PKG-INFO",
+            "backend/pkg/__pycache__/x.cpython-312.pyc",
+            "frontend/dist/entry.js",
+            "frontend/build/entry.js",
+        ):
+            path = src / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+        assert sorted(teax._collect_files(src)) == [
+            "backend/pkg/__init__.py",
+            "backend/pyproject.toml",
+            "content/pack.json",
+            "frontend/build/entry.js",
+            "frontend/dist/entry.js",
+        ]

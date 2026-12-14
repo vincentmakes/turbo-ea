@@ -8548,6 +8548,15 @@
             "title": "Name",
             "type": "string"
           },
+          "origin": {
+            "default": "vendor",
+            "enum": [
+              "vendor",
+              "local"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"

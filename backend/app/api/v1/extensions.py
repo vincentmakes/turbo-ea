@@ -17,9 +17,11 @@
 ``GET    /extensions/status``               — non-admin: key/version/entitlement per extension
 
 Admin routes are gated by ``admin.manage_extensions``. Bundles must be
-signed by the vendor key (verified in the background job and re-verified
-at every boot by the loader); applying additionally requires a usable
-license entitlement for the extension key. Everything works from files —
+signed by the vendor key, or — for a self-built ``local-*`` extension — by
+an operator key listed in ``EXTENSION_LOCAL_PUBLIC_KEYS`` (verified in the
+background job and re-verified at every boot by the loader); applying
+additionally requires a usable license entitlement for the extension key,
+which a free or ``local-*`` extension has without a licence. Everything works from files —
 no network — so air-gapped installs are first-class. The Store tab is a
 read-only convenience over public static vendor hosting (see the Store
 section below); its catalogue URL is a code constant, not configuration,
@@ -28,13 +30,17 @@ and an unreachable store degrades to a friendly offline hint.
 
 from __future__ import annotations
 
+import io
+import json
 import logging
 import re
 import uuid
+import zipfile
+import zlib
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -52,9 +58,13 @@ from app.services import audit_log
 from app.services.extensions import agent_tools as ext_agent_tools
 from app.services.extensions import installer as ext_installer
 from app.services.extensions.bundle import (
+    LOCAL_KEY_PREFIX,
     LOGO_EXTENSIONS,
+    MANIFEST_NAME,
+    MAX_HASHED_FILE_BYTES,
     BundleError,
     extension_logo_path,
+    is_local_key,
     read_bundle,
 )
 from app.services.extensions.changelog_source import (
@@ -110,7 +120,7 @@ _UPLOAD_DIR = Path("data/extension_installs")
 
 
 class EntitlementOut(BaseModel):
-    state: str  # active | grace | expired | unlicensed
+    state: str  # active | grace | expired | unlicensed | free
     expires_at: datetime | None = None
     grace_until: datetime | None = None
     # Whether the backing store subscription renews at period end; None on
@@ -133,6 +143,10 @@ class ExtensionOut(BaseModel):
     # ui-manifest covers only enabled + entitled *UI* plugins, and a content
     # pack or a lapsed extension still has a logo worth rendering.
     logo_url: str | None = None
+    # Who signed it: the vendor, or an operator key from
+    # EXTENSION_LOCAL_PUBLIC_KEYS ("local" — a self-built extension). Read off
+    # the key prefix, which install and every boot hold to the signing tier.
+    origin: Literal["vendor", "local"] = "vendor"
     entitlement: EntitlementOut
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -211,6 +225,7 @@ def _extension_out(row: Extension) -> ExtensionOut:
         capabilities=list(row.capabilities or []),
         last_error=row.last_error,
         logo_url=(f"/api/v1/ext-assets/{row.key}/{row.version}/{logo_rel}" if logo_rel else None),
+        origin="local" if is_local_key(row.key) else "vendor",
         entitlement=EntitlementOut(
             state=ent.state,
             expires_at=ent.expires_at,
@@ -629,7 +644,8 @@ async def apply_install(
         )
     # Second gate: installing an extension requires a usable entitlement for
     # its key (a valid signature alone is provenance, not activation) — UNLESS
-    # the bundle is free. The extension row does not exist yet at apply time, so
+    # the bundle is free or self-built (``local-*`` keys are entitled by the
+    # registry on the key alone). The extension row does not exist yet at apply time, so
     # the registry can't see the manifest's free flag; re-read the on-disk
     # bundle (which re-verifies the signature) to honour it here.
     await extension_registry.refresh_from_db(db)
@@ -1118,6 +1134,64 @@ async def store_changelog(
     return ExtensionNotesOut(**notes)
 
 
+def store_install_key_refusal(requested_key: str) -> str | None:
+    """Why ``requested_key`` can never be installed from the store, else ``None``.
+
+    ``local-*`` names a self-built extension signed by the operator; the store
+    never serves one (``fetch_store_catalog`` drops such rows too).
+    """
+    if is_local_key(requested_key):
+        return (
+            f"Extensions whose key starts with {LOCAL_KEY_PREFIX!r} are self-built and never "
+            "come from the store — upload the bundle on the Installed tab instead"
+        )
+    return None
+
+
+def store_bundle_key_refusal(requested_key: str, raw: bytes) -> str | None:
+    """Why a downloaded store bundle does not match the listing, else ``None``.
+
+    Reads the key out of the bundle's ``manifest.json`` WITHOUT verifying the
+    signature: the answer is only ever used to refuse, never to trust, and the
+    verify job checks the signature of anything that passes. Reading just the
+    manifest keeps a full re-hash of up to 200 MB out of the request handler.
+    A bundle whose manifest cannot be read at all is left to the verify job,
+    which reports why on the upload row like any other unverifiable bundle.
+    A bundle with two ``manifest.json`` members is read here as the last one;
+    the verify job refuses duplicate entry names, so that cannot pass as the
+    other key.
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            if zf.getinfo(MANIFEST_NAME).file_size > MAX_HASHED_FILE_BYTES:
+                return None
+            manifest = json.loads(zf.read(MANIFEST_NAME))
+    except (
+        # Every way reading and parsing an untrusted, unverified member fails:
+        # not a zip / no manifest (BadZipFile, KeyError), bad JSON or bytes
+        # (ValueError), corrupt deflate data (zlib.error), a truncated stream
+        # (EOFError, OSError), an unsupported compression method
+        # (NotImplementedError), an encrypted member (RuntimeError) and JSON
+        # nested past the parser's depth (RecursionError, a RuntimeError).
+        zipfile.BadZipFile,
+        KeyError,
+        ValueError,
+        zlib.error,
+        EOFError,
+        OSError,
+        NotImplementedError,
+        RuntimeError,
+    ):
+        return None
+    bundle_key = manifest.get("key") if isinstance(manifest, dict) else None
+    if bundle_key != requested_key:
+        return (
+            f"The store's bundle for {requested_key!r} is for a different extension "
+            f"({bundle_key!r}) — refusing to install it"
+        )
+    return None
+
+
 @router.post("/store/install", response_model=ExtensionInstallOut, status_code=202)
 async def install_from_store(
     payload: StoreInstallIn,
@@ -1134,6 +1208,9 @@ async def install_from_store(
     hosted elsewhere must be installed via manual upload.
     """
     await PermissionService.require_permission(db, user, "admin.manage_extensions")
+    refusal = store_install_key_refusal(payload.key)
+    if refusal:
+        raise HTTPException(status_code=400, detail=refusal)
     base_url = settings.EXTENSION_STORE_URL.strip()
     if not base_url:
         raise HTTPException(status_code=400, detail="No extension store is configured")
@@ -1175,6 +1252,9 @@ async def install_from_store(
         raise HTTPException(status_code=502, detail="Bundle download was empty")
     if len(raw) > _STORE_BUNDLE_MAX_BYTES:
         raise HTTPException(status_code=502, detail="Bundle download exceeds the size limit")
+    refusal = store_bundle_key_refusal(payload.key, raw)
+    if refusal:
+        raise HTTPException(status_code=400, detail=refusal)
 
     filename = Path(urlsplit(bundle_url).path).name or f"{payload.key}.teax"
     install = await _persist_upload(db, filename, raw, user.id)

@@ -10,8 +10,11 @@ Consequences:
   restart (surfaced as the ``needs_restart`` status in the admin UI).
 
 Provenance is re-checked on every boot: each installed extension's
-``manifest.sig`` is verified against the vendor key again, so dropping
-files onto the extensions volume bypasses nothing. Any failure —
+``manifest.sig`` is verified against the vendor keys (or, for a
+self-built ``local-*`` extension, the operator keys in
+``EXTENSION_LOCAL_PUBLIC_KEYS``) again, so dropping files onto the
+extensions volume bypasses nothing — and removing an operator key
+quarantines the extensions it signed on the next boot. Any failure —
 signature, SDK mismatch, import error, protocol violation — quarantines
 that one extension (recorded, surfaced in the admin UI at startup) and
 never prevents core from booting.
@@ -30,12 +33,14 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from app.config import APP_VERSION
-from app.core.extension_signing import trusted_public_keys, verify_with_trusted
+from app.core.extension_signing import verify_bundle_signature
 from app.services.extensions.bundle import (
     MANIFEST_NAME,
     SIGNATURE_NAME,
+    UNTRUSTED_SIGNATURE_HINT,
     BundleError,
     _validate_manifest,
+    check_origin,
     verify_files_on_disk,
 )
 from app.services.extensions.gate import require_extension
@@ -90,15 +95,17 @@ def _verify_installed_dir(ext_dir: Path) -> dict[str, Any]:
         raise BundleError("Installed extension is missing its signed manifest")
     manifest_bytes = manifest_path.read_bytes()
     signature_b64 = signature_path.read_text(encoding="ascii", errors="replace").strip()
-    trusted = trusted_public_keys()
-    if not trusted or not verify_with_trusted(
-        manifest_bytes, signature_b64, None, trusted, artifact="bundle"
-    ):
-        raise BundleError("Installed extension failed signature re-verification — refusing to load")
+    origin = verify_bundle_signature(manifest_bytes, signature_b64)
+    if origin is None:
+        raise BundleError(
+            "Installed extension failed signature re-verification — refusing to load: "
+            f"{UNTRUSTED_SIGNATURE_HINT}"
+        )
     manifest = json.loads(manifest_bytes)
     if not isinstance(manifest, dict):
         raise BundleError("Installed extension manifest must be a JSON object")
     _validate_manifest(manifest, APP_VERSION)
+    check_origin(manifest, origin)
     verify_files_on_disk(manifest, ext_dir)
     return manifest
 
