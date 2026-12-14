@@ -374,6 +374,17 @@ def _card_ref(type_key, parent_path, name):
     return str(type_key or ""), _encode_ref([*_split_escaped_path(parent_path), str(name or "")])
 
 
+def _shipped(name, names):
+    """Whether `name` is one of `names` — never hashing a non-string, which a
+    hostile content file may put anywhere. Mirrors bundle._shipped."""
+    return isinstance(name, str) and name in names
+
+
+def _as_list(value):
+    """`value` when it is a list, else empty (mirrors bundle._as_list)."""
+    return value if isinstance(value, list) else []
+
+
 def _community_link_problems(sheets):
     problems = []
     cards = {
@@ -393,7 +404,11 @@ def _community_link_problems(sheets):
                 f"Cards row {i + 1}: the parent card {parent[1]!r} ({parent[0]}) is not a card "
                 "this pack ships"
             )
-    groups = {r.get("name") for r in sheets.get("TagGroups", []) if isinstance(r, dict)}
+    groups = {
+        r.get("name")
+        for r in sheets.get("TagGroups", [])
+        if isinstance(r, dict) and isinstance(r.get("name"), str)
+    }
     for i, row in enumerate(sheets.get("Relations", [])):
         if not isinstance(row, dict):
             continue
@@ -413,13 +428,13 @@ def _community_link_problems(sheets):
                 f"CardTags row {i + 1}: the card {ref[1]!r} ({ref[0]}) is not a card this pack "
                 "ships"
             )
-        if row.get("group_name") not in groups:
+        if not _shipped(row.get("group_name"), groups):
             problems.append(
                 f"CardTags row {i + 1}: the tag group {row.get('group_name')!r} is not a tag "
                 "group this pack ships"
             )
     for i, row in enumerate(sheets.get("Tags", [])):
-        if isinstance(row, dict) and row.get("group_name") not in groups:
+        if isinstance(row, dict) and not _shipped(row.get("group_name"), groups):
             problems.append(
                 f"Tags row {i + 1}: the tag group {row.get('group_name')!r} is not a tag group "
                 "this pack ships"
@@ -431,6 +446,8 @@ def community_problems(src: Path, manifest: dict) -> list[str]:
     """Everything that keeps the source dir `src` (with its `manifest`) from
     being a community data pack. Mirrors bundle.community_problems in core;
     `lint` and `pack` report these for a `community-*` key."""
+    if not isinstance(manifest, dict):
+        return [f"{SOURCE_MANIFEST} must be a JSON object"]
     problems = []
     key = manifest.get("key")
     if split_scoped_key(key, COMMUNITY_KEY_PREFIX) is None:
@@ -465,12 +482,12 @@ def community_problems(src: Path, manifest: dict) -> list[str]:
         problems.append(f"files not allowed in a community pack: {stray}")
     block = manifest.get("metamodel")
     if isinstance(block, dict):
-        for i, contrib in enumerate(block.get("field_sections") or []):
+        for i, contrib in enumerate(_as_list(block.get("field_sections"))):
             if not isinstance(contrib, dict):
                 continue
-            for j, field in enumerate(contrib.get("fields") or []):
+            for j, field in enumerate(_as_list(contrib.get("fields"))):
                 ftype = field.get("type") if isinstance(field, dict) else None
-                if ftype not in BUILTIN_FIELD_TYPES:
+                if not isinstance(ftype, str) or ftype not in BUILTIN_FIELD_TYPES:
                     problems.append(
                         f"metamodel.field_sections[{i}].fields[{j}]: a community pack may only "
                         f"use built-in field types, not {ftype!r}"
@@ -636,7 +653,9 @@ def sdk_import_problems(src: Path) -> list[str]:
         rel = path.relative_to(src).as_posix()
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
-        except (SyntaxError, UnicodeDecodeError) as exc:
+        except (SyntaxError, ValueError, RecursionError, OSError) as exc:
+            # ValueError covers bad UTF-8 and null bytes; RecursionError a
+            # file nested deeper than the parser goes.
             problems.append(f"{rel}: cannot be parsed ({exc})")
             continue
         for node in ast.walk(tree):
@@ -678,6 +697,74 @@ def _lint_notes(manifest: dict) -> list[str]:
     return notes
 
 
+# Manifest fields `lint` reads structurally, by the JSON type each must have
+# when present. A manifest is untrusted input (the community repository lints
+# files anyone can open a pull request with), so a wrong type is a problem
+# line, never an exception further down.
+_FIELD_TYPE_RULES = (
+    ("name", str, "a string"),
+    ("version", str, "a string"),
+    ("capabilities", list, "a list of strings"),
+    ("core", dict, "an object"),
+    ("content", list, "a list of file paths"),
+    ("backend", dict, "an object"),
+    ("frontend", dict, "an object"),
+    ("metamodel", dict, "an object"),
+    ("files", dict, "an object"),
+)
+_NESTED_TYPE_RULES = (
+    ("core", "min", str, "a string"),
+    ("core", "max_exclusive", str, "a string"),
+    ("backend", "entrypoint", str, "a string"),
+    ("backend", "wheels", list, "a list of file paths"),
+    ("frontend", "entry", str, "a string"),
+    ("metamodel", "field_sections", list, "a list"),
+    ("metamodel", "subtypes", list, "a list"),
+)
+# List fields whose entries must be strings.
+_STRING_LISTS = {"capabilities", "content", "wheels"}
+
+
+def manifest_type_problems(manifest: dict) -> tuple[list[str], set[str]]:
+    """Wrong-typed manifest fields, as problem lines, and their dotted names.
+
+    Each wrong-typed field is removed from ``manifest`` (in place; a nested
+    block is copied first, so a shallow copy taken before this call keeps the
+    values as written) so the rest of `lint` reads it as absent and never
+    trips over it; the names returned
+    let `lint` skip its "missing" message for a field already reported.
+    `null` counts as absent, as it always has.
+    """
+    problems: list[str] = []
+    bad: set[str] = set()
+
+    def wrong(value, kind, field):
+        if not isinstance(value, kind):
+            return True
+        return field in _STRING_LISTS and not all(isinstance(v, str) for v in value)
+
+    for field, kind, what in _FIELD_TYPE_RULES:
+        value = manifest.get(field)
+        if value is not None and wrong(value, kind, field):
+            problems.append(f"manifest field `{field}` must be {what}")
+            bad.add(field)
+            del manifest[field]
+    for parent, field, kind, what in _NESTED_TYPE_RULES:
+        block = manifest.get(parent)
+        value = block.get(field) if isinstance(block, dict) else None
+        if value is not None and wrong(value, kind, field):
+            problems.append(f"manifest field `{parent}.{field}` must be {what}")
+            bad.add(f"{parent}.{field}")
+            manifest[parent] = block = dict(block)
+            del block[field]
+    permissions = manifest.get("permissions")
+    if permissions is not None and not isinstance(permissions, (dict, list)):
+        problems.append("manifest field `permissions` must be an object")
+        bad.add("permissions")
+        del manifest["permissions"]
+    return problems, bad
+
+
 def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]]:
     problems: list[str] = []
     warnings: list[str] = []
@@ -686,23 +773,29 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
         _fail(f"{src} has no {SOURCE_MANIFEST}")
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:  # bad JSON, bad UTF-8, too deep
         _fail(f"{SOURCE_MANIFEST} is not valid JSON: {exc}")
+    if not isinstance(manifest, dict):
+        problems.append(f"{SOURCE_MANIFEST} must be a JSON object")
+        manifest = {}
+    as_written = dict(manifest)
+    type_problems, bad = manifest_type_problems(manifest)
+    problems.extend(type_problems)
 
     key = manifest.get("key", "")
     if not isinstance(key, str) or not KEY_PATTERN.match(key):
         problems.append("key must be 2-64 chars of lowercase letters, digits, hyphens")
     for field in ("name", "version"):
-        if not str(manifest.get(field, "")).strip():
+        if field not in bad and not str(manifest.get(field, "")).strip():
             problems.append(f"manifest is missing {field}")
     capabilities = manifest.get("capabilities") or []
     unknown = set(capabilities) - VALID_CAPABILITIES
-    if not capabilities:
+    if not capabilities and "capabilities" not in bad:
         problems.append("manifest must declare at least one capability")
     if unknown:
         problems.append(f"unknown capabilities: {sorted(unknown)}")
     core = manifest.get("core") or {}
-    if not core.get("min"):
+    if not core.get("min") and not bad & {"core", "core.min"}:
         problems.append("manifest is missing core.min (compatibility range)")
     if core.get("max_exclusive"):
         warnings.append(
@@ -740,7 +833,7 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
 
     if "content" in capabilities:
         content = manifest.get("content") or [p for p in files if p.startswith("content/")]
-        if not content:
+        if not content and "content" not in bad:
             problems.append("content capability declared but no content/*.json present")
         for rel in content:
             if rel not in files:
@@ -762,10 +855,10 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
     if "backend" in capabilities:
         backend = manifest.get("backend") or {}
         entrypoint = str(backend.get("entrypoint", ""))
-        if ":" not in entrypoint:
+        if ":" not in entrypoint and not bad & {"backend", "backend.entrypoint"}:
             problems.append('backend capability needs backend.entrypoint "pkg.module:attr"')
         wheels = backend.get("wheels") or [p for p in files if p.startswith("wheels/")]
-        if not wheels:
+        if not wheels and not bad & {"backend", "backend.wheels"}:
             problems.append("backend capability declared but no wheels/*.whl present")
         for rel in wheels:
             if rel not in files:
@@ -781,7 +874,7 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
         if not entry:
             candidates = [p for p in files if p.startswith("frontend/") and p.endswith(".js")]
             entry = candidates[0] if len(candidates) == 1 else ""
-        if not entry or entry not in files:
+        if (not entry or entry not in files) and not bad & {"frontend", "frontend.entry"}:
             problems.append("frontend capability needs frontend.entry pointing at a bundled file")
         else:
             frontend["entry"] = entry
@@ -791,8 +884,10 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
         block = manifest.get("metamodel") or {}
         sections = block.get("field_sections")
         subtype_rows = block.get("subtypes")
-        if (not isinstance(sections, list) or not sections) and (
-            not isinstance(subtype_rows, list) or not subtype_rows
+        if (
+            (not isinstance(sections, list) or not sections)
+            and (not isinstance(subtype_rows, list) or not subtype_rows)
+            and not bad & {"metamodel", "metamodel.field_sections", "metamodel.subtypes"}
         ):
             problems.append("metamodel capability needs field_sections and/or subtypes")
         for i, contrib in enumerate(subtype_rows if isinstance(subtype_rows, list) else []):
@@ -854,8 +949,11 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
             problems.append(f"permission {perm!r} must be namespaced ext.{key}.*")
 
     if "notifications" in manifest:
+        declared_grants = manifest.get("grants")
         problem = notification_types_error(
-            manifest["notifications"], key, list(manifest.get("grants") or [])
+            manifest["notifications"],
+            key,
+            declared_grants if isinstance(declared_grants, list) else [],
         )
         if problem:
             problems.append(problem)
@@ -945,7 +1043,13 @@ def _lint_source(src: Path) -> tuple[dict, dict[str, Path], list[str], list[str]
     problems.extend(sdk_import_problems(src))
 
     if is_community:
-        problems.extend(community_problems(src, manifest))
+        # The community limits read a wrong-typed field as written, as core
+        # does; everything else as lint completed it (the content list).
+        community_view = dict(manifest)
+        for field, value in as_written.items():
+            if field in bad or any(b.startswith(f"{field}.") for b in bad):
+                community_view[field] = value
+        problems.extend(community_problems(src, community_view))
 
     return manifest, files, problems, warnings
 
@@ -1043,10 +1147,17 @@ def cmd_verify(args) -> int:
     signature = zf.read(SIGNATURE_NAME).decode("ascii", errors="replace").strip()
     if not _verify_signature(manifest_bytes, signature, args.pubkey):
         _fail("signature verification FAILED — bundle was not signed by this key")
-    manifest = json.loads(manifest_bytes)
+    try:
+        manifest = json.loads(manifest_bytes)
+    except (ValueError, RecursionError) as exc:  # bad JSON, bad UTF-8, too deep
+        _fail(f"manifest.json is not valid JSON: {exc}")
+    if not isinstance(manifest, dict):
+        _fail("manifest.json must be a JSON object")
     if manifest.get("schema") != TEAX_SCHEMA:
         _fail(f"unsupported schema {manifest.get('schema')!r}")
-    file_hashes: dict[str, str] = manifest.get("files") or {}
+    file_hashes = manifest.get("files") or {}
+    if not isinstance(file_hashes, dict):
+        _fail("manifest field `files` must be an object")
     members = [n for n in names if n not in (MANIFEST_NAME, SIGNATURE_NAME) and not n.endswith("/")]
     for member in members:
         if not _safe_member(member):
@@ -1059,10 +1170,11 @@ def cmd_verify(args) -> int:
     missing = set(file_hashes) - set(members)
     if missing:
         _fail(f"files listed in manifest but missing from bundle: {sorted(missing)}")
+    core = manifest.get("core")
     print(
         f"OK: {manifest.get('key')} {manifest.get('version')} — signature valid, "
         f"{len(members)} file(s) intact, core compat "
-        f">= {((manifest.get('core') or {}).get('min'))}"
+        f">= {core.get('min') if isinstance(core, dict) else None}"
     )
     return 0
 

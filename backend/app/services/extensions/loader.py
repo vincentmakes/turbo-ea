@@ -25,7 +25,6 @@ never prevents core from booting.
 from __future__ import annotations
 
 import importlib
-import json
 import logging
 import sys
 from collections.abc import Callable
@@ -45,6 +44,7 @@ from app.services.extensions.bundle import (
     _validate_manifest,
     check_community_limits,
     check_origin,
+    parse_manifest_bytes,
     verify_files_on_disk,
 )
 from app.services.extensions.gate import require_extension
@@ -105,9 +105,7 @@ def _verify_installed_dir(ext_dir: Path) -> dict[str, Any]:
             "Installed extension failed signature re-verification — refusing to load: "
             f"{UNTRUSTED_SIGNATURE_HINT}"
         )
-    manifest = json.loads(manifest_bytes)
-    if not isinstance(manifest, dict):
-        raise BundleError("Installed extension manifest must be a JSON object")
+    manifest = parse_manifest_bytes(manifest_bytes)
     _validate_manifest(manifest, APP_VERSION)
     check_origin(manifest, signer.tier, signer.publisher)
     verify_files_on_disk(manifest, ext_dir)

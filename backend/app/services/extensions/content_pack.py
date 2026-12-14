@@ -161,7 +161,10 @@ def _parse_content(
             payload = json.loads(read(str(rel)).decode("utf-8"))
         except (FileNotFoundError, KeyError) as exc:
             raise ContentPackError(f"Content file missing: {rel}") from exc
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        except (ValueError, RecursionError) as exc:
+            # ValueError covers bad JSON and bad UTF-8 (both subclass it) and an
+            # integer literal too long to read; RecursionError a file nested
+            # deeper than the parser goes.
             raise ContentPackError(f"Content file {rel} is not valid JSON: {exc}") from exc
         if not isinstance(payload, dict):
             raise ContentPackError(f"Content file {rel} must be an object of sheet -> rows")

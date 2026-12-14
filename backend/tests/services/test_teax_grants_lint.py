@@ -714,6 +714,54 @@ COMMUNITY_CASES = [
         {},
         id="parent-of-another-type-or-missing",
     ),
+    # Wrong-shaped content: a hostile pack may put any JSON value anywhere,
+    # and both copies must report it rather than raise.
+    pytest.param({}, {"Cards": {"type": "Application"}}, {}, id="sheet-is-an-object"),
+    pytest.param({}, {"Cards": ["Application"], "Tags": [7]}, {}, id="rows-are-not-objects"),
+    pytest.param(
+        {},
+        {"Cards": [{"type": ["Application"], "name": {"a": 1}, "parent_path": [1]}]},
+        {},
+        id="card-type-is-a-list",
+    ),
+    pytest.param(
+        {},
+        {
+            "TagGroups": [{"name": ["G"]}, {"name": {"a": 1}}],
+            "Tags": [{"group_name": ["G"]}],
+            "CardTags": [{"card_type": [], "card_ref": {}, "group_name": {"a": 1}}],
+        },
+        {},
+        id="tag-group-names-are-not-strings",
+    ),
+    pytest.param(
+        {},
+        {"Relations": [{"source_type": [1], "source_ref": {}, "target_type": None}]},
+        {},
+        id="relation-ends-are-not-strings",
+    ),
+    pytest.param(
+        {
+            "capabilities": ["metamodel"],
+            "metamodel": {
+                "field_sections": [
+                    {"card_type": "Application", "section": "S", "fields": {"a": 1}},
+                    {"card_type": "Application", "section": "T", "fields": [{"type": ["x"]}]},
+                ]
+            },
+        },
+        {"Cards": []},
+        {},
+        id="field-type-is-a-list",
+    ),
+    pytest.param(
+        {"capabilities": ["metamodel"], "metamodel": {"field_sections": {"a": 1}}},
+        {"Cards": []},
+        {},
+        id="field-sections-is-an-object",
+    ),
+    pytest.param({"capabilities": [["content"]]}, {"Cards": []}, {}, id="capability-is-a-list"),
+    pytest.param({"content": {"a": 1}}, {"Cards": []}, {}, id="content-is-an-object"),
 ]
 
 

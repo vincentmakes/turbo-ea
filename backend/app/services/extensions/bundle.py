@@ -474,6 +474,12 @@ def _card_ref(type_key: Any, parent_path: Any, name: Any) -> tuple[str, str]:
     return str(type_key or ""), ref
 
 
+def _shipped(name: Any, names: set[Any]) -> bool:
+    """Whether ``name`` is one of ``names`` — never hashing a non-string, which
+    a hostile content file may put anywhere."""
+    return isinstance(name, str) and name in names
+
+
 def _community_link_problems(sheets: dict[str, list[Any]]) -> list[str]:
     """Link rows may only name what the same pack ships.
 
@@ -509,7 +515,11 @@ def _community_link_problems(sheets: dict[str, list[Any]]) -> list[str]:
                 f"Cards row {i + 1}: the parent card {parent[1]!r} ({parent[0]}) is not a card "
                 "this pack ships"
             )
-    groups = {r.get("name") for r in sheets.get("TagGroups", []) if isinstance(r, dict)}
+    groups = {
+        r.get("name")
+        for r in sheets.get("TagGroups", [])
+        if isinstance(r, dict) and isinstance(r.get("name"), str)
+    }
     for i, row in enumerate(sheets.get("Relations", [])):
         if not isinstance(row, dict):
             continue
@@ -529,18 +539,24 @@ def _community_link_problems(sheets: dict[str, list[Any]]) -> list[str]:
                 f"CardTags row {i + 1}: the card {ref[1]!r} ({ref[0]}) is not a card this pack "
                 "ships"
             )
-        if row.get("group_name") not in groups:
+        if not _shipped(row.get("group_name"), groups):
             problems.append(
                 f"CardTags row {i + 1}: the tag group {row.get('group_name')!r} is not a tag "
                 "group this pack ships"
             )
     for i, row in enumerate(sheets.get("Tags", [])):
-        if isinstance(row, dict) and row.get("group_name") not in groups:
+        if isinstance(row, dict) and not _shipped(row.get("group_name"), groups):
             problems.append(
                 f"Tags row {i + 1}: the tag group {row.get('group_name')!r} is not a tag group "
                 "this pack ships"
             )
     return problems
+
+
+def _as_list(value: Any) -> list[Any]:
+    """``value`` when it is a list, else empty: a wrong-typed block is reported
+    by the manifest checks, never iterated."""
+    return value if isinstance(value, list) else []
 
 
 def community_problems(
@@ -581,12 +597,12 @@ def community_problems(
 
     block = manifest.get("metamodel")
     if isinstance(block, dict):
-        for i, contrib in enumerate(block.get("field_sections") or []):
+        for i, contrib in enumerate(_as_list(block.get("field_sections"))):
             if not isinstance(contrib, dict):
                 continue
-            for j, field in enumerate(contrib.get("fields") or []):
+            for j, field in enumerate(_as_list(contrib.get("fields"))):
                 ftype = field.get("type") if isinstance(field, dict) else None
-                if ftype not in _BUILTIN_FIELD_TYPES:
+                if not isinstance(ftype, str) or ftype not in _BUILTIN_FIELD_TYPES:
                     problems.append(
                         f"metamodel.field_sections[{i}].fields[{j}]: a community pack may only "
                         f"use built-in field types, not {ftype!r}"
@@ -722,6 +738,54 @@ def verify_files_on_disk(manifest: dict[str, Any], base_dir: Path) -> None:
             raise BundleError(f"Installed extension file hash mismatch (tampered?): {member}")
 
 
+#: Optional manifest blocks core reads structurally, by the JSON type each
+#: must have when present (``grants``, ``notifications``, ``metamodel``,
+#: ``logo`` and ``files`` have checks of their own). A signed manifest is
+#: still untrusted input (a community key is assumed hostile), so a wrong type
+#: is refused here as a BundleError rather than left to raise something else
+#: further down.
+_FIELD_TYPES: dict[str, tuple[type, str]] = {
+    "content": (list, "a list of file paths"),
+    "backend": (dict, "an object"),
+    "frontend": (dict, "an object"),
+    "core": (dict, "an object"),
+}
+
+
+def _check_field_types(manifest: dict[str, Any]) -> None:
+    """Refuse an optional manifest field of the wrong JSON type."""
+    for name, (kind, what) in _FIELD_TYPES.items():
+        value = manifest.get(name)
+        if value is not None and not isinstance(value, kind):
+            raise BundleError(f"Bundle manifest field `{name}` must be {what}")
+    content = manifest.get("content")
+    if isinstance(content, list) and not all(isinstance(c, str) for c in content):
+        raise BundleError("Bundle manifest field `content` must be a list of file paths")
+    backend = manifest.get("backend") or {}
+    if "entrypoint" in backend and not isinstance(backend["entrypoint"], str):
+        raise BundleError("Bundle manifest field `backend.entrypoint` must be a string")
+    wheels = backend.get("wheels")
+    if wheels is not None and (
+        not isinstance(wheels, list) or not all(isinstance(w, str) for w in wheels)
+    ):
+        raise BundleError("Bundle manifest field `backend.wheels` must be a list of file paths")
+    frontend = manifest.get("frontend") or {}
+    if "entry" in frontend and not isinstance(frontend["entry"], str):
+        raise BundleError("Bundle manifest field `frontend.entry` must be a string")
+
+
+def _manifest_version(value: Any, field_name: str) -> tuple[int, ...]:
+    """A manifest version string as a comparable tuple; BundleError when it is not one."""
+    if not isinstance(value, str) or len(value) > 64:
+        raise BundleError(f"Bundle manifest field `{field_name}` must be a version like 2.244.0")
+    try:
+        return version_tuple(value)
+    except ValueError as exc:  # e.g. a digit int() cannot read, or thousands of them
+        raise BundleError(
+            f"Bundle manifest field `{field_name}` must be a version like 2.244.0"
+        ) from exc
+
+
 def _validate_manifest(manifest: dict[str, Any], core_version: str) -> None:
     if manifest.get("schema") != TEAX_SCHEMA:
         raise BundleError("Bundle manifest has an unsupported or missing schema")
@@ -736,6 +800,8 @@ def _validate_manifest(manifest: dict[str, Any], core_version: str) -> None:
     capabilities = manifest.get("capabilities")
     if not isinstance(capabilities, list) or not capabilities:
         raise BundleError("Bundle manifest must declare at least one capability")
+    if not all(isinstance(c, str) for c in capabilities):
+        raise BundleError("Bundle manifest field `capabilities` must be a list of strings")
     unknown = set(capabilities) - VALID_CAPABILITIES
     if unknown:
         raise BundleError(f"Bundle declares unknown capabilities: {sorted(unknown)}")
@@ -773,6 +839,7 @@ def _validate_manifest(manifest: dict[str, Any], core_version: str) -> None:
     if "sdk_version" in manifest and not re.fullmatch(r"\d+\.\d+", str(manifest["sdk_version"])):
         raise BundleError("Bundle manifest field `sdk_version` must look like `1.2`")
 
+    _check_field_types(manifest)
     if "content" in capabilities and not manifest.get("content"):
         raise BundleError("Bundle declares the content capability but lists no content files")
     if "backend" in capabilities:
@@ -812,12 +879,12 @@ def _validate_manifest(manifest: dict[str, Any], core_version: str) -> None:
     if not isinstance(core, dict) or not core.get("min"):
         raise BundleError("Bundle manifest is missing the core compatibility range")
     running = version_tuple(core_version)
-    if running < version_tuple(str(core["min"])):
+    if running < _manifest_version(core["min"], "core.min"):
         raise BundleError(
             f"Extension requires Turbo EA >= {core['min']} (this instance runs {core_version})"
         )
     max_exclusive = core.get("max_exclusive")
-    if max_exclusive and running >= version_tuple(str(max_exclusive)):
+    if max_exclusive and running >= _manifest_version(max_exclusive, "core.max_exclusive"):
         raise BundleError(
             f"Extension supports Turbo EA < {max_exclusive} (this instance runs {core_version})"
         )
@@ -841,6 +908,8 @@ def _validate_metamodel_block(manifest: dict[str, Any], ext_key: str) -> None:
         raise BundleError(
             "metamodel block must declare a non-empty field_sections and/or subtypes list"
         )
+    if sections is not None and not isinstance(sections, list):
+        raise BundleError("metamodel.field_sections must be a list")
     if subtype_rows is not None:
         if not isinstance(subtype_rows, list):
             raise BundleError("metamodel.subtypes must be a list")
@@ -889,6 +958,21 @@ def _validate_metamodel_block(manifest: dict[str, Any], ext_key: str) -> None:
                 )
 
 
+def parse_manifest_bytes(manifest_bytes: bytes) -> dict[str, Any]:
+    """The verified ``manifest.json`` as an object; BundleError on anything else.
+
+    ``ValueError`` covers bad JSON, bad UTF-8 and an integer literal too long
+    to read; ``RecursionError`` a document nested deeper than the parser goes.
+    """
+    try:
+        manifest = json.loads(manifest_bytes)
+    except (ValueError, RecursionError) as exc:
+        raise BundleError("Bundle manifest is not valid JSON") from exc
+    if not isinstance(manifest, dict):
+        raise BundleError("Bundle manifest must be a JSON object")
+    return manifest
+
+
 def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, Any], BundleSigner]:
     names = zf.namelist()
     # Duplicate entry names let a bundle carry two members with the same path;
@@ -925,12 +1009,7 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, An
         raise BundleError(f"Bundle signature verification failed — {UNTRUSTED_SIGNATURE_HINT}")
 
     # Signature verified — the manifest bytes are now trusted input.
-    try:
-        manifest = json.loads(manifest_bytes)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise BundleError("Bundle manifest is not valid JSON") from exc
-    if not isinstance(manifest, dict):
-        raise BundleError("Bundle manifest must be a JSON object")
+    manifest = parse_manifest_bytes(manifest_bytes)
 
     _validate_manifest(manifest, core_version)
     check_origin(manifest, signer.tier, signer.publisher)
