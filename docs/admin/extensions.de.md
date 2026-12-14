@@ -4,11 +4,13 @@ Der **Extension Store** (Admin → Erweiterungen) installiert Erweiterungen, die
 
 Erweiterungen lassen sich auf zwei Wegen installieren: **mit einem Klick aus dem integrierten Store** (sofern die Instanz Internetzugang hat) oder durch **direktes Hochladen der Datei**. Eine Erweiterung ist ein signiertes `.teax`-Paket. Der dateibasierte Weg benötigt weder Store-Konto noch ausgehende Verbindung, sodass der gesamte Ablauf identisch auf **abgeschotteten (air-gapped)** Instanzen funktioniert.
 
-Die Seite hat zwei Tabs: **Store** durchsucht den Erweiterungskatalog des Anbieters mit Ein-Klick-Installation, **Installiert** verwaltet das Installierte, installiert aus Dateien und enthält eine Lizenz, falls Sie eine haben.
+Die Seite hat zwei Tabs: **Store** durchsucht den Erweiterungskatalog des Anbieters mit Ein-Klick-Installation, gefolgt vom Abschnitt **Community**, und **Installiert** verwaltet das Installierte, installiert aus Dateien und enthält eine Lizenz, falls Sie eine haben. Im Tab Installiert trägt eine Erweiterung, die nicht aus dem Store stammt, einen Chip, der ihre Herkunft nennt: **Selbst gebaut**, **Drittanbieter · *Publisher*** oder **Community · *Publisher***.
 
 Die Erweiterungen im Store werden **von Turbo EA erstellt und signiert und sind kostenlos**: Sie werden ohne Lizenz installiert und ausgeführt. Eine Lizenz, eine signierte Textdatei, wird nur für eine verkaufte Erweiterung benötigt. Für diesen Fall bleibt die Lizenzverwaltung im Produkt; die Seite zeigt Lizenzhinweise nur, wenn etwas auf Ihrer Instanz eine Lizenz braucht.
 
 Sie können auch **eine eigene Erweiterung bauen**, signiert mit Ihrem eigenen Schlüssel, auf eigenes Risiko. Siehe [Selbst gebaute Erweiterungen](#self-built-extensions). Wenn Sie eine Funktion lieber für sich erstellen lassen möchten, siehe [Turbo-EA-Beratung](https://www.turbo-ea.org/consulting).
+
+Andere Turbo-EA-Nutzer teilen selbst gebaute Erweiterungen in der **Community-Bibliothek**, die in einem Abschnitt **Community** des Store-Tabs aufgelistet ist. Turbo EA erstellt oder prüft sie nicht, und Sie installieren sie auf eigenes Risiko. Siehe [Community-Bibliothek](#community-library).
 
 ## Anleitungen zu den einzelnen Erweiterungen
 
@@ -18,16 +20,21 @@ Zu jeder im Store veröffentlichten Erweiterung gibt es eine eigene Anleitung �
 
 Zwei unabhängige Prüfungen schützen Ihre Instanz:
 
-1. **Herkunft (Signatur).** Jedes Paket trägt eine Ed25519-Signatur. Turbo EA prüft sie beim Hochladen *und erneut bei jedem Backend-Start* anhand von zwei Schlüsselmengen:
-    - den in Turbo EA eingebauten **Anbieter-Schlüsseln**, die die Erweiterungen im Store signieren;
-    - den **Betreiber-Schlüsseln** aus der Backend-Einstellung `EXTENSION_LOCAL_PUBLIC_KEYS`, die Ihre eigenen [selbst gebauten Erweiterungen](#self-built-extensions) signieren. Die Liste ist leer, solange Sie sie nicht füllen.
+1. **Herkunft (Signatur).** Jedes Paket trägt eine Ed25519-Signatur. Turbo EA prüft sie beim Hochladen *und erneut bei jedem Backend-Start*. Jede Erweiterung stammt aus einer von vier Herkünften, und jede Herkunft hat ihren eigenen Signierer und ihre eigene Form des Erweiterungsschlüssels:
 
-    Der Schlüssel der Erweiterung muss zur Art des Schlüssels passen, der sie signiert hat: Ein mit einem Betreiber-Schlüssel signiertes Paket muss einen mit `local-` beginnenden Schlüssel haben, ein vom Anbieter signiertes darf das nicht. Unsignierte oder manipulierte Pakete, Pakete, die mit einem anderen Schlüssel signiert wurden, und Pakete, die diese Regel verletzen, werden abgelehnt. Eine installierte Erweiterung ist genau das, was ihr Signierer gebaut hat.
-2. **Aktivierung (Lizenz), für eine kostenpflichtige Erweiterung.** Eine kostenlose Erweiterung, wozu jede selbst gebaute zählt, läuft, sobald sie installiert ist. Eine verkaufte Erweiterung läuft nur, solange eine signierte Lizenzdatei eine gültige Berechtigung für sie enthält. Jede Berechtigung hat ein eigenes Ablaufdatum. Lizenzen sind **an Ihre Instanz-ID gebunden**: Eine für eine andere Instanz ausgestellte Lizenz wird abgelehnt. Betreiber-Schlüssel können niemals eine Lizenz signieren.
+    | Herkunft | Signiert von | Erweiterungsschlüssel |
+    |---|---|---|
+    | **Store** | den in Turbo EA eingebauten Anbieter-Schlüsseln | keine der folgenden Formen |
+    | **Selbst gebaut** | einem Betreiber-Schlüssel aus der Backend-Einstellung `EXTENSION_LOCAL_PUBLIC_KEYS` (leer, solange Sie sie nicht füllen) | beginnt mit `local-` |
+    | **Drittanbieter** (eine vollständige Erweiterung aus der [Community-Bibliothek](#community-library)) | dem Schlüssel ihres Autors, der als `<publisher>=<key>` in derselben Einstellung steht, sobald Sie [diesem Publisher vertrauen](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Community** (ein reines Datenpaket aus der Community-Bibliothek) | dem Schlüssel der Community-Bibliothek, der in die Turbo-EA-Versionen eingebaut ist, die reine Datenpakete anbieten | `community-<publisher>--<name>` |
+
+    Der Schlüssel der Erweiterung muss in beide Richtungen zum Signierer passen: Ein Schlüssel einer Form wird von jedem anderen Signierer abgelehnt. Der Schlüssel eines Publishers signiert nur die Erweiterungen dieses Publishers, Ihre eigenen Betreiber-Schlüssel signieren nie eine davon, und der Schlüssel der Community-Bibliothek signiert ausschließlich reine Datenpakete. Unsignierte oder manipulierte Pakete, Pakete, die mit einem anderen Schlüssel signiert wurden, und Pakete, die diese Regel verletzen, werden abgelehnt. Eine installierte Erweiterung ist genau das, was ihr Signierer gebaut hat.
+2. **Aktivierung (Lizenz), für eine kostenpflichtige Erweiterung.** Eine kostenlose Erweiterung, wozu jede selbst gebaute, jede Drittanbieter- und jede Community-Erweiterung zählt, läuft, sobald sie installiert ist. Eine verkaufte Erweiterung läuft nur, solange eine signierte Lizenzdatei eine gültige Berechtigung für sie enthält. Jede Berechtigung hat ein eigenes Ablaufdatum. Lizenzen sind **an Ihre Instanz-ID gebunden**: Eine für eine andere Instanz ausgestellte Lizenz wird abgelehnt. Nur die Anbieter-Schlüssel können eine Lizenz signieren: Betreiber-Schlüssel, Publisher-Schlüssel und der Schlüssel der Community-Bibliothek können das nie.
 
    Die eingefügte Lizenzdatei wird mit dem `SECRET_KEY` Ihrer Instanz verschlüsselt gespeichert. Wenn Sie `SECRET_KEY` rotieren oder eine Datenbanksicherung auf einem Host mit einem anderen Schlüssel wiederherstellen, zeigt jede kostenpflichtige Erweiterung *Die gespeicherte Lizenz konnte nicht entschlüsselt werden* und pausiert, bis Sie ihre Lizenzdatei erneut einfügen; Erweiterungsdaten werden dabei nicht angetastet.
 
-Wo diese Seite sagt, dass eine Erweiterung *lizenziert* sein muss, ist gemeint, dass sie eine gültige Berechtigung hat. Eine kostenlose oder selbst gebaute Erweiterung hat immer eine; eine kostenpflichtige hat eine, solange ihre Lizenz aktuell ist oder in der Kulanzfrist liegt.
+Wo diese Seite sagt, dass eine Erweiterung *lizenziert* sein muss, ist gemeint, dass sie eine gültige Berechtigung hat. Eine kostenlose, selbst gebaute, Drittanbieter- oder Community-Erweiterung hat immer eine; eine kostenpflichtige hat eine, solange ihre Lizenz aktuell ist oder in der Kulanzfrist liegt.
 
 ## Kostenlose Erweiterungen
 
@@ -39,7 +46,7 @@ Die Erweiterungen im Store sind ab einer bestimmten Version kostenlos. Eine ält
 
 Ihre Organisation kann eine Erweiterung für ihre eigene Turbo-EA-Instanz bauen und mit einem eigenen Schlüssel signieren. Turbo EA ist daran nicht beteiligt: Sie bauen, signieren und installieren sie selbst. Die Ingenieurin oder der Ingenieur, die sie baut, folgt dem [Leitfaden zur Erweiterungsentwicklung](extension-authoring.md); ein kleines funktionierendes Beispiel liegt im Repository unter [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello).
 
-### Was sie kann und welches Risiko Sie eingehen
+### Was sie kann und welches Risiko Sie eingehen {: #what-it-can-do-and-the-risk-you-take }
 
 Eine selbst gebaute Erweiterung kann alles, was eine Store-Erweiterung kann: Felder und Subtypen zu Kartentypen hinzufügen, Inhalte ausliefern, Seiten, Kartenpanels und weitere Oberfläche ergänzen, Backend-Routen und geplante Jobs ausführen und beliebige Datenzugriffs-Grants deklarieren.
 
@@ -71,9 +78,109 @@ Ein Eintrag, der kein gültiger öffentlicher Schlüssel ist oder einer der Anbi
 
 Im Tab Installiert trägt eine selbst gebaute Erweiterung ein **Selbst gebaut**-Chip. Sein Tooltip lautet *Von Ihrer eigenen Organisation erstellt und signiert. Nicht von Turbo EA erstellt oder geprüft.*
 
-### Einen Schlüssel entfernen
+### Einen Schlüssel entfernen {: #removing-a-key }
 
 Wenn Sie einen Schlüssel aus `EXTENSION_LOCAL_PUBLIC_KEYS` entfernen, bestehen die von ihm signierten Erweiterungen beim nächsten Backend-Start die Signaturprüfung nicht mehr. Sie werden als fehlgeschlagen markiert und nicht geladen; der Fehler wird im Tab Installiert angezeigt. Ihre Daten, Tabellen und Kartenwerte bleiben erhalten. Tragen Sie den Schlüssel wieder ein und starten Sie das Backend neu, dann werden sie wieder geladen.
+
+## Community-Bibliothek {: #community-library }
+
+Die **Community-Bibliothek** ist der Ort, an dem Turbo-EA-Nutzer die Erweiterungen teilen, die sie gebaut haben. Sie ist ein öffentliches GitHub-Repository, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), und ihre Erweiterungen stehen im Abschnitt **Community** am Ende des **Store**-Tabs, unter dem Hinweis *Diese Erweiterungen werden von anderen Turbo-EA-Nutzern geteilt. Sie werden nicht von Turbo EA erstellt oder geprüft: Die Installation erfolgt auf eigenes Risiko.*
+
+Was die Bibliothek ist und was nicht:
+
+- **Sie ist ein Ort, an dem Autoren ihre eigene Arbeit veröffentlichen.** Bei jeder Einreichung laufen automatisierte Prüfungen. Niemand bei Turbo EA prüft, testet, unterstützt oder gewährleistet, was dort veröffentlicht wird.
+- **Sie ist nicht der Store.** Store-Erweiterungen werden von Turbo EA erstellt und signiert. Der Store listet nie eine Community-Erweiterung, und der Abschnitt Community listet nie eine Store-Erweiterung.
+- **Jede Erweiterung in ihr gehört dem GitHub-Konto, das sie zuerst veröffentlicht hat.** Nur dieses Konto kann eine neue Version davon veröffentlichen.
+
+Wie Sie eine eigene Erweiterung teilen, steht unter [Veröffentlichen in der Community-Bibliothek](extension-authoring.md#publishing-to-the-community-library) im Leitfaden zur Erweiterungsentwicklung.
+
+### Die zwei Arten von Community-Erweiterungen
+
+Jeder Eintrag trägt einen von zwei Chips.
+
+**Fügt nur Daten hinzu.** Ein Datenpaket ergänzt Ihr Metamodell und Ihr Inventar: Kartentypen, Beziehungstypen, Stakeholder-Rollen, Prinzipien, Compliance-Vorschriften, Ressourcentypen, Tag-Gruppen, Tags, Karten, Beziehungen sowie zusätzliche Felder und Untertypen für bestehende Kartentypen. Die Bibliothek prüft und veröffentlicht diese Pakete automatisch und signiert sie mit ihrem eigenen Schlüssel. Turbo EA verlässt sich nicht auf diese Prüfungen: Es wendet die folgenden Grenzen bei der Installation des Pakets selbst an und prüft die Dateien des Pakets bei jedem Backend-Start erneut.
+
+- **Es kann keinen Code ausführen.** Ein Paket, das Backend- oder UI-Code enthält oder irgendeine Datei außer seinen Daten und einer Readme-, Changelog- oder Lizenzdatei, wird abgelehnt.
+- **Es fügt nur hinzu.** Würde die Installation etwas verändern, das auf Ihrer Instanz bereits existiert, etwa einen Kartentyp, eine Karte oder ein Tag, wird die Installation abgelehnt und nichts geschrieben. Eine Zeile, die mit einer bereits vorhandenen identisch ist, wird akzeptiert, sodass die zweimalige Installation desselben Pakets nichts ändert.
+- **Es kann nichts an Ihre eigenen Daten anhängen.** Seine Beziehungen und Tags dürfen nur Karten und Tag-Gruppen verbinden, die das Paket selbst mitbringt, und eine von ihm hinzugefügte Karte darf nur unter einer Elternkarte liegen, die das Paket selbst mitbringt.
+- **Es liefert keine Berechnungen und keine Umfragen.** Eine Berechnung überschreibt Werte auf bestehenden Karten, und eine Umfrage richtet sich an Personen.
+- **Felder, die es zu bestehenden Kartentypen hinzufügt, verwenden nur die eingebauten Feldtypen.**
+
+Eine Turbo-EA-Version, die den Schlüssel der Community-Bibliothek nicht enthält, bietet keine Datenpakete an: Der Abschnitt Community listet dann nur vollständige Erweiterungen, und ein Datenpaket wird abgelehnt, wenn Sie es als Datei hochladen.
+
+**Vollständige Erweiterung.** Eine vollständige Erweiterung kann alles, was eine Turbo-EA-Erweiterung kann: Backend-Code ausführen, Seiten und weitere UI hinzufügen, jeden [Datenzugriffs-Grant](#data-access-grants) nutzen und darüber Daten ändern. Sie hat genau die Reichweite einer [selbst gebauten Erweiterung](#self-built-extensions) und dieselben Risiken. Ihr Autor signiert sie mit seinem eigenen Schlüssel; die Bibliothek signiert nie eine solche. Ihre Instanz installiert eine vollständige Erweiterung erst, nachdem die Person, die Ihre Bereitstellung betreibt, [ihrem Publisher vertraut](#trusting-a-publisher) hat. Bis dahin bietet ihre Kachel **Publisher vertrauen…** statt **Installieren** an.
+
+### Eine Community-Erweiterung installieren
+
+Jeder, dessen Rolle `admin.manage_extensions` gewährt, kann aus dem Abschnitt Community installieren.
+
+1. Öffnen Sie **Admin → Erweiterungen**, bleiben Sie im Tab **Store** und scrollen Sie zu **Community**. Klicken Sie auf eine Kachel, um die Beschreibung der Erweiterung, ihren **Publisher**, die **Version**, ihren Inhalt (**Enthält**), ihre **Größe**, das Datum der Veröffentlichung (**Veröffentlicht**) und die benötigte Turbo-EA-Version (**Voraussetzung**) zu sehen, dazu einen Link **Quelle** zu ihren Dateien in der Bibliothek und einen Link **Melden**, um ein Problem damit zu melden.
+2. Klicken Sie auf **Installieren**. Eine Bestätigung nennt, wer die Erweiterung geteilt hat und was sie kann. Setzen Sie das Häkchen bei *Ich verstehe, dass diese Erweiterung nicht von Turbo EA erstellt oder geprüft wurde, und installiere sie auf eigenes Risiko.* und klicken Sie auf **Weiter zur Vorschau**.
+3. Turbo EA lädt die Erweiterung herunter, prüft, dass die Datei genau die von der Bibliothek aufgeführte ist, verifiziert ihre Signatur und öffnet den Installationsdialog mit einer Vorschau von allem, was sie hinzufügen würde. Noch wird nichts geschrieben.
+4. Prüfen Sie die Vorschau und klicken Sie auf **Erweiterung installieren**. Eine Store-Installation kann mit einem Klick angewendet werden; eine Community-Installation hält immer bei der Vorschau an.
+
+Eine Kachel zeigt **Erfordert ein neueres Turbo EA**, wenn die Erweiterung eine neuere Version verlangt als Ihre, und **Schlüssel stimmt nicht überein** in dem Fall, der unter [Der Schlüssel-Fingerabdruck](#the-key-fingerprint) beschrieben ist.
+
+Sie können eine Community-Erweiterung auch mit **Aus Datei installieren…** installieren, zum Beispiel auf einer Instanz ohne Internetzugang. Es gelten dieselbe Signaturprüfung und dieselben Grenzen, und eine vollständige Erweiterung braucht weiterhin den Eintrag ihres Publishers in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+
+### Einem Publisher vertrauen {: #trusting-a-publisher }
+
+Einem Publisher zu vertrauen ist eine Betreiber-Einstellung und ausdrücklich nichts, was ein Administrator auf der Seite tun kann: Eine vollständige Erweiterung führt Code auf Ihrem Server aus, daher liegt die Entscheidung bei dem, der den Server kontrolliert.
+
+1. Klicken Sie auf der Kachel der vollständigen Erweiterung oder in ihren Details auf **Publisher vertrauen…**. Der Dialog zeigt den Publisher, den **Schlüssel-Fingerabdruck** und den genauen hinzuzufügenden Eintrag in der Form `<publisher>=<key>`, mit einer Schaltfläche **Kopieren**.
+2. Prüfen Sie den Fingerabdruck (siehe [unten](#the-key-fingerprint)).
+3. Der Betreiber fügt den Eintrag der Backend-Umgebungsvariable `EXTENSION_LOCAL_PUBLIC_KEYS` hinzu. Trennen Sie mehrere Einträge mit Kommas; die dort bereits für Ihre selbst gebauten Erweiterungen aufgeführten Schlüssel bleiben unverändert. Bei Docker Compose bearbeiten Sie Ihre `.env`; bei Helm setzen Sie sie unter `backend.extraEnv`.
+4. Der Betreiber startet das Backend neu.
+5. Die Kachel bietet nun **Installieren** an.
+
+Sie vertrauen einem Schlüssel, nicht einer einzelnen Erweiterung. **Jede Erweiterung, die dieser Publisher signiert, und jede spätere Version davon kann danach auf Ihrer Instanz installiert werden**, mit dem in ihrer Installationsvorschau gezeigten Zugriff. Sie sehen weiterhin die Vorschau jeder Version, bevor sie angewendet wird, doch niemand bei Turbo EA hat sie geprüft. Der Schlüssel ist auf diesen Publisher beschränkt: Er signiert nur Erweiterungen mit dem Namen `local-<publisher>--<name>` und nie eine Store-Erweiterung, eine selbst gebaute, die Erweiterung eines anderen Publishers oder eine Lizenz.
+
+Ein Eintrag, der kein gültiger Schlüssel ist, der einen bereits aufgeführten Schlüssel wiederholt oder der einen Publisher ein zweites Mal nennt, wird ignoriert, und das Backend-Log meldet das einmal.
+
+Um einem Publisher nicht mehr zu vertrauen, entfernen Sie den Eintrag und starten das Backend neu. Die Erweiterungen, die sein Schlüssel signiert hat, scheitern dann beim Start an der Signaturprüfung: Sie werden als fehlgeschlagen markiert und nicht geladen, und ihre Daten bleiben erhalten, wie wenn Sie [einen eigenen Schlüssel entfernen](#removing-a-key).
+
+### Der Schlüssel-Fingerabdruck {: #the-key-fingerprint }
+
+Der Fingerabdruck ist eine kurze Zusammenfassung des Schlüssels des Publishers (sein SHA-256-Hash, in Vierergruppen dargestellt). Er lässt Sie prüfen, dass der Schlüssel, dem Sie gleich vertrauen, der ist, den der Publisher wirklich verwendet, ohne den langen Schlüssel selbst zu vergleichen. Wenn Sie den Publisher kennen, bitten Sie ihn über einen anderen Kanal als die Bibliothek um seinen Fingerabdruck und vergleichen Sie beide.
+
+Eine Kachel zeigt **Schlüssel stimmt nicht überein**, wenn die Bibliothek für einen Publisher einen anderen Schlüssel aufführt als den, dem Ihre Instanz vertraut: Der Publisher hat seinen Schlüssel gewechselt, oder der aufgeführte Schlüssel ist nicht seiner. Von diesem Publisher kann nichts installiert oder aktualisiert werden, bis der Betreiber sich beim Publisher vergewissert und den Eintrag ersetzt hat. Das Ersetzen führt dazu, dass die vom alten Schlüssel signierten installierten Erweiterungen beim nächsten Neustart an der Prüfung scheitern, bis Sie ihre mit dem neuen Schlüssel signierten Versionen installieren.
+
+### Updates
+
+Veröffentlicht die Bibliothek eine neuere Version einer Erweiterung, die Sie installiert haben, zeigt ihre Kachel **Installiert *Version* · Update verfügbar**, und ihre Schaltfläche lautet **Auf *Version* aktualisieren**. Ein Update durchläuft dieselbe Bestätigung und dieselbe Vorschau wie eine Erstinstallation. Auch das Update eines Datenpakets darf nur hinzufügen, sodass es nie ändert, was eine frühere Version auf Ihrer Instanz abgelegt hat.
+
+Nur das GitHub-Konto, das eine Erweiterung zuerst veröffentlicht hat, kann eine neue Version davon veröffentlichen. Die Bibliothek stellt eine neue Erweiterung oder eine neue Version 72 Stunden nach ihrer Annahme bereit. Turbo EA sendet keine Benachrichtigung, wenn eine Community-Erweiterung eine neuere Version hat: Öffnen Sie den Abschnitt Community, um sie zu sehen.
+
+### Zurückgezogene Erweiterungen
+
+Die Bibliothek kann eine Erweiterung, einzelne Versionen davon oder alles, was ein Publisher veröffentlicht hat, zurückziehen und nennt dabei einen Grund. Eine zurückgezogene Erweiterung verschwindet aus dem Abschnitt Community und kann nicht mehr installiert oder aktualisiert werden, weder über den Abschnitt noch, sobald Ihre Instanz die Liste der Bibliothek gelesen hat, aus einer Datei.
+
+Ist eine zurückgezogene Erweiterung installiert, zeigt ihre Zeile im Tab Installiert *Aus der Community-Bibliothek zurückgezogen. Sie läuft hier weiter; erwägen Sie, sie zu deaktivieren oder zu deinstallieren.*, gefolgt vom Grund. **Turbo EA deaktiviert sie nie für Sie**: Sie entscheiden, ob Sie sie behalten, deaktivieren oder deinstallieren.
+
+Einmal täglich, solange eine Community- oder Drittanbieter-Erweiterung installiert ist, liest die Instanz die Liste der Rückzüge der Bibliothek. Wurde eine von Ihnen betriebene Erweiterung zurückgezogen, erhält jeder, dessen Rolle `admin.manage_extensions` gewährt, für diese Version eine Benachrichtigung in der Glocke unter der Art **Erweiterungs-Update verfügbar**. Diese Prüfung läuft mit der täglichen Prüfung des Stores und wird mit ihr abgeschaltet, unter [Admin → Einstellungen → Update-Benachrichtigungen](settings.md#update-notifications).
+
+### Community-Erweiterungen im Tab Installiert
+
+Ein Datenpaket trägt einen Chip **Community · *Publisher***, eine vollständige Erweiterung einen Chip **Drittanbieter · *Publisher***. Fahren Sie mit der Maus über den Chip, um zu lesen, woher die Erweiterung stammt und dass sie nicht von Turbo EA erstellt oder geprüft wurde. Keine der beiden Arten braucht eine Lizenz.
+
+Das Deaktivieren oder Deinstallieren eines Datenpakets entfernt die Felder, die es zu bestehenden Kartentypen hinzugefügt hat (ihre Werte bleiben wie bei jeder Erweiterung auf den Karten). Anders als andere Erweiterungen blendet es die von seinem Inhalt mitgebrachten Kartentypen **nicht** aus: Diese Kartentypen sowie die von ihm hinzugefügten Karten, Tags und Beziehungen bleiben, wie sie sind. Löschen Sie sie selbst, wenn Sie sie nicht mehr wollen.
+
+### Den Abschnitt abschalten
+
+Die Backend-Umgebungsvariable `EXTENSION_COMMUNITY_URL` legt fest, woher der Index der Bibliothek gelesen wird. Standardmäßig zeigt sie auf die öffentliche Bibliothek.
+
+- **Um den Abschnitt abzuschalten**, setzen Sie sie auf einen leeren Wert (`EXTENSION_COMMUNITY_URL=` in Ihrer `.env` bei Docker Compose, ein leerer Wert unter `backend.extraEnv` bei Helm) und starten das Backend neu. Der Abschnitt Community verschwindet, die tägliche Prüfung auf zurückgezogene Erweiterungen endet, und die Instanz kontaktiert die Bibliothek nicht mehr. Von Ihnen installierte Erweiterungen laufen weiter.
+- **Um eine Kopie der Bibliothek zu verwenden**, setzen Sie sie auf die Adresse der `index.json` dieser Kopie. Die Links **Quelle** und **Melden** werden dann nicht angezeigt.
+
+Eine Instanz ohne Internetzugang, die den Standard beibehält, zeigt im Abschnitt *Die Community-Bibliothek ist derzeit nicht erreichbar.*; schalten Sie den Abschnitt ab, um ihn auszublenden.
+
+### Was auf eigenes Risiko bleibt
+
+- **Automatisierte Prüfungen beweisen nicht, dass eine Erweiterung sicher ist.** Die Prüfungen der Bibliothek und die eigenen Grenzen von Turbo EA fangen bekannte Probleme ab. Sie können Ihnen nicht sagen, was der Code einer vollständigen Erweiterung tun wird oder ob die von einem Paket hinzugefügten Daten korrekt sind.
+- **Einem Publisher zu vertrauen heißt auch, seinen künftigen Versionen zu vertrauen**, solange sein Eintrag in `EXTENSION_LOCAL_PUBLIC_KEYS` bleibt.
+- **Eine vollständige Erweiterung trägt jedes Risiko einer [selbst gebauten Erweiterung](#what-it-can-do-and-the-risk-you-take)**, geschrieben von jemandem außerhalb Ihrer Organisation.
+- **Ein Datenpaket kann keinen Code ausführen und Ihre vorhandenen Daten nicht ändern, aber es kann Dinge hinzufügen, die Sie nicht wollen.** Lesen Sie die Vorschau, bevor Sie auf **Erweiterung installieren** klicken.
+- **Das Deinstallieren eines Datenpakets entfernt nicht, was es hinzugefügt hat.**
 
 ## Ihre Instanz-ID
 
@@ -100,7 +207,7 @@ Der Katalog ist in fünf Bereiche gegliedert — **Strategie, Planung & Transfor
 
 Ein **Service-Angebot** — etwas, das nicht installiert wird, etwa ein Support-Abonnement — wird wie eine Erweiterung verkauft und lizenziert, enthält aber kein Bundle. Kachel und Detailfenster bieten nur **Kaufen** an, zeigen keine Version und sagen das auch; nach Bestätigung des Kaufs erscheint derselbe Lizenz-Chip (*Verlängert sich am …*) auf der Kachel, und Ihre Bestätigungs-E-Mail erklärt, wie Sie das Gekaufte nutzen.
 
-Der Store listet oder installiert nie eine selbst gebaute Erweiterung: Ein mit `local-` beginnender Erweiterungsschlüssel wird vom Store abgelehnt, ebenso ein heruntergeladenes Paket, dessen Erweiterungsschlüssel vom installierten Angebot abweicht. Selbst gebaute Erweiterungen werden im Tab Installiert hochgeladen.
+Der Store listet oder installiert nie eine selbst gebaute oder Community-Erweiterung: Ein mit `local-` oder `community-` beginnender Erweiterungsschlüssel wird vom Store abgelehnt, ebenso ein heruntergeladenes Paket, dessen Erweiterungsschlüssel vom installierten Angebot abweicht. Selbst gebaute Erweiterungen werden im Tab Installiert hochgeladen, und Community-Erweiterungen werden im Abschnitt Community unterhalb der Store-eigenen Angebote installiert.
 
 Der Store-Tab ist schreibgeschützt und anonym: kein Konto, kein Token, und es werden keinerlei Informationen über Ihre Instanz übertragen — es wird nur der öffentliche Katalog des Anbieters gelesen. Abgeschottete Instanzen brauchen keine Konfiguration — der Tab zeigt dann einfach einen freundlichen Hinweis — und nutzen den dateibasierten Ablauf unten; die Storefront-Website des Anbieters bietet dieselben Käufe und Downloads von jedem Browser mit Internetzugang. Wenn etwas zwischen Ihrer Instanz und dem Store die Anfrage blockiert — ein Proxy, eine Firewall oder ein Bot-Schutz vor dem Store —, sagt der Tab dies und nennt den zurückgegebenen HTTP-Status, sodass eine blockierte Instanz nie mit einer abgeschotteten verwechselt wird.
 
@@ -195,7 +302,7 @@ Die Sperre gilt **nur, solange die Erweiterung aktiviert und lizenziert ist**. W
 
 Der **Feld-Hilfetext** — ein aufklappbarer Hinweis unter einem Feld, der bei der Dateneingabe angezeigt wird — braucht keine Erweiterung: Seit Version 2.174.0 verfasst ihn jeder Metamodell-Administrator im Feldeditor (siehe [Metamodell](metamodel.md)). Eine Erweiterung kann weiterhin Hilfetexte mit den Feldern liefern, die sie beisteuert; dieser Hilfetext wird im Feldeditor schreibgeschützt angezeigt.
 
-## Datenzugriffs-Grants
+## Datenzugriffs-Grants {: #data-access-grants }
 
 Die meisten Erweiterungen arbeiten nur mit ihren eigenen Daten. Eine Erweiterung, die Kerndaten integriert — zum Beispiel ein Konnektor, der Todos mit einem externen Task-Tracker wie Jira oder MS Planner synchronisiert ([#921](https://github.com/vincentmakes/turbo-ea/discussions/921)) — muss in ihrem signierten Manifest **Grants** deklarieren:
 

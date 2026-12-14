@@ -4,11 +4,13 @@ A **Loja de extensões** (Admin → Extensões) instala extensões que acrescent
 
 As extensões podem ser instaladas de duas formas: **com um clique a partir da Loja integrada** (quando a sua instância tem acesso à internet) ou **carregando diretamente o ficheiro**. Uma extensão é um pacote `.teax` assinado. O fluxo baseado em ficheiros não precisa de conta na loja nem de ligação de saída, pelo que todo o processo funciona de forma idêntica em instâncias **isoladas (air-gapped)**.
 
-A página tem dois separadores: **Loja** percorre o catálogo de extensões do fornecedor com instalação num clique, e **Instaladas** gere o que está instalado, instala a partir de ficheiros e guarda uma licença, se tiver uma.
+A página tem dois separadores: **Loja** percorre o catálogo de extensões do fornecedor com instalação num clique, seguido da secção **Comunidade**, e **Instaladas** gere o que está instalado, instala a partir de ficheiros e contém uma licença, se tiver uma. No separador Instaladas, uma extensão que não vem da Loja traz uma etiqueta que indica a sua origem: **Criada internamente**, **Terceiros · *publicador*** ou **Comunidade · *publicador***.
 
 As extensões da Loja são **criadas e assinadas pela Turbo EA, e gratuitas**: instalam-se e funcionam sem licença. Uma licença, um ficheiro de texto assinado, só é necessária para uma extensão que é vendida. Para esse caso o licenciamento continua no produto, e a página só mostra pedidos de licença quando algo na sua instância precisa de uma.
 
 Também pode **criar a sua própria extensão** para a sua instância, assinada com a sua própria chave, por sua conta e risco. Consulte [Extensões criadas internamente](#self-built-extensions). Se preferir que uma capacidade seja criada para si, consulte a [consultoria Turbo EA](https://www.turbo-ea.org/consulting).
+
+Outros utilizadores do Turbo EA partilham as extensões que criaram na **biblioteca da comunidade**, listada numa secção **Comunidade** do separador Loja. A Turbo EA não as cria nem as revê, e você instala-as por sua conta e risco. Consulte [Biblioteca da comunidade](#community-library).
 
 ## Guias de cada extensão
 
@@ -18,16 +20,21 @@ Cada extensão publicada na loja tem o seu próprio guia: o que faz, como config
 
 Duas verificações independentes protegem a sua instância:
 
-1. **Proveniência (assinatura).** Cada pacote traz uma assinatura Ed25519. O Turbo EA verifica-a no carregamento *e novamente em cada arranque do backend*, em relação a dois conjuntos de chaves:
-    - as **chaves do fornecedor** integradas no Turbo EA, que assinam as extensões da Loja;
-    - as **chaves do operador** listadas na definição do backend `EXTENSION_LOCAL_PUBLIC_KEYS`, que assinam as suas próprias [extensões criadas internamente](#self-built-extensions). A lista está vazia enquanto não a preencher.
+1. **Proveniência (assinatura).** Cada pacote traz uma assinatura Ed25519. A Turbo EA verifica-a no carregamento *e de novo em cada arranque do backend*. Cada extensão provém de uma de quatro origens, e cada origem tem o seu próprio signatário e a sua própria forma de chave da extensão:
 
-    A chave da extensão tem de corresponder ao tipo de chave que a assinou: um pacote assinado com uma chave do operador tem de ter uma chave que comece por `local-`, e um assinado pelo fornecedor não. Os pacotes não assinados ou adulterados, os assinados por qualquer outra chave e os que quebrem esta regra são rejeitados. Uma extensão que se instala é exatamente o que o seu signatário criou.
-2. **Ativação (licença), para uma extensão paga.** Uma extensão gratuita, o que inclui toda a extensão criada internamente, funciona assim que é instalada. Uma extensão que é vendida só funciona enquanto um ficheiro de licença assinado listar um direito utilizável para ela. Cada direito tem a sua própria validade. As licenças estão **associadas ao ID da sua instância**: uma licença emitida para outra instância é recusada. As chaves do operador nunca podem assinar uma licença.
+    | Origem | Assinada por | Chave da extensão |
+    |---|---|---|
+    | **Loja** | as chaves do fornecedor integradas no Turbo EA | nenhuma das formas seguintes |
+    | **Criada internamente** | uma chave do operador listada na definição do backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vazia enquanto não a preencher) | começa por `local-` |
+    | **Terceiros** (uma extensão completa da [biblioteca da comunidade](#community-library)) | a chave do seu autor, listada como `<publisher>=<key>` na mesma definição depois de [confiar nesse publicador](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Comunidade** (um pacote só de dados da biblioteca da comunidade) | a chave da biblioteca da comunidade, integrada nas versões do Turbo EA que oferecem pacotes só de dados | `community-<publisher>--<name>` |
+
+    A chave da extensão tem de corresponder ao signatário, nos dois sentidos: uma chave de uma forma é recusada por qualquer outro signatário. A chave de um publicador assina apenas as extensões desse publicador, as suas próprias chaves de operador nunca assinam nenhuma delas, e a chave da biblioteca da comunidade assina apenas pacotes só de dados. Pacotes não assinados ou adulterados, pacotes assinados por qualquer outra chave e pacotes que infrinjam esta regra são rejeitados. Uma extensão que se instala é exatamente o que o seu signatário criou.
+2. **Ativação (licença), para uma extensão paga.** Uma extensão gratuita, o que inclui toda a extensão criada internamente, de terceiros ou da comunidade, funciona assim que é instalada. Uma extensão vendida só funciona enquanto um ficheiro de licença assinado listar um direito utilizável para ela. Cada direito tem o seu próprio prazo. As licenças ficam **associadas ao ID da sua instância**: uma licença emitida para outra instância é recusada. Só as chaves do fornecedor podem assinar uma licença: as chaves do operador, as chaves de publicador e a chave da biblioteca da comunidade nunca podem.
 
    O ficheiro de licença colado é guardado cifrado com o `SECRET_KEY` da sua instância. Se rodar o `SECRET_KEY`, ou restaurar uma cópia de segurança da base de dados num anfitrião configurado com outro, cada extensão paga mostra *Não foi possível decifrar a licença guardada* e fica em pausa até colar novamente o seu ficheiro de licença; nenhum dado das extensões é alterado.
 
-Onde esta página diz que uma extensão tem de estar *licenciada*, quer dizer que tem um direito utilizável. Uma extensão gratuita ou criada internamente tem sempre um; uma paga tem um enquanto a sua licença estiver atual ou no período de tolerância.
+Quando esta página diz que uma extensão tem de estar *licenciada*, quer dizer que tem um direito utilizável. Uma extensão gratuita, criada internamente, de terceiros ou da comunidade tem sempre um; uma paga tem um enquanto a sua licença estiver em vigor ou no período de tolerância.
 
 ## Extensões gratuitas
 
@@ -39,7 +46,7 @@ As extensões da Loja são gratuitas a partir de uma determinada versão de cada
 
 A sua organização pode criar uma extensão para a sua própria instância do Turbo EA e assiná-la com a sua própria chave. O Turbo EA não intervém: você cria-a, assina-a e instala-a. O engenheiro que a cria segue o [guia de criação de extensões](extension-authoring.md); há um pequeno exemplo funcional em [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello), no repositório.
 
-### O que pode fazer e o risco que assume
+### O que pode fazer e o risco que assume {: #what-it-can-do-and-the-risk-you-take }
 
 Uma extensão criada internamente pode fazer tudo o que uma extensão da Loja faz: acrescentar campos e subtipos a tipos de cartão, fornecer conteúdo, acrescentar páginas, painéis de cartão e outra interface, executar rotas de backend e tarefas agendadas e declarar qualquer grant de acesso a dados.
 
@@ -71,9 +78,109 @@ Uma entrada que não seja uma chave pública válida, ou que seja uma das chaves
 
 No separador Instaladas, uma extensão criada internamente tem uma etiqueta **Criada internamente**. A sua dica diz *Criada e assinada pela sua própria organização. Não foi criada nem revista pela Turbo EA.*
 
-### Remover uma chave
+### Remover uma chave {: #removing-a-key }
 
 Se retirar uma chave de `EXTENSION_LOCAL_PUBLIC_KEYS`, as extensões que ela assinou falham a verificação da assinatura no próximo arranque do backend. Ficam marcadas como falhadas e não são carregadas; o erro é mostrado no separador Instaladas. Os seus dados, tabelas e valores de cartão são mantidos. Volte a colocar a chave e reinicie o backend, e voltam a ser carregadas.
+
+## Biblioteca da comunidade {: #community-library }
+
+A **biblioteca da comunidade** é o local onde os utilizadores do Turbo EA partilham as extensões que criam. É um repositório público do GitHub, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), e as suas extensões estão listadas na secção **Comunidade**, no fundo do separador **Loja**, sob o aviso *Estas extensões são partilhadas por outros utilizadores do Turbo EA. Não são criadas nem revistas pela Turbo EA: instale-as por sua conta e risco.*
+
+O que a biblioteca é, e o que não é:
+
+- **É um local onde os autores publicam o seu próprio trabalho.** Em cada submissão correm verificações automáticas. Ninguém na Turbo EA revê, testa, presta suporte nem garante o que lá é publicado.
+- **Não é a Loja.** As extensões da Loja são criadas e assinadas pela Turbo EA. A Loja nunca lista uma extensão da comunidade, e a secção Comunidade nunca lista uma extensão da Loja.
+- **Cada extensão que contém pertence à conta do GitHub que a publicou primeiro.** Só essa conta pode publicar uma nova versão da mesma.
+
+Para partilhar uma extensão sua, consulte [Publicar na biblioteca da comunidade](extension-authoring.md#publishing-to-the-community-library) no guia de criação.
+
+### Os dois tipos de extensão da comunidade
+
+Cada entrada traz uma de duas etiquetas.
+
+**Só acrescenta dados.** Um pacote de dados acrescenta ao seu metamodelo e inventário: tipos de ficha, tipos de relação, funções de partes interessadas, princípios, regulamentos de conformidade, tipos de recurso, grupos de etiquetas, etiquetas, fichas, relações e campos e subtipos adicionais em tipos de ficha existentes. A biblioteca verifica e publica estes pacotes automaticamente e assina-os com a sua própria chave. O Turbo EA não depende dessas verificações: aplica ele próprio os limites seguintes quando o pacote é instalado e volta a verificar os ficheiros do pacote em cada arranque do backend.
+
+- **Não pode executar código.** Um pacote que traga código de backend ou de interface, ou qualquer ficheiro além dos seus dados e de um ficheiro readme, changelog ou de licença, é recusado.
+- **Só acrescenta.** Se a sua instalação alterasse algo que já existe na sua instância, como um tipo de ficha, uma ficha ou uma etiqueta, a instalação é recusada e nada é escrito. Uma linha idêntica a uma que já tem é aceite, pelo que instalar duas vezes o mesmo pacote não altera nada.
+- **Não pode ligar nada aos seus próprios dados.** As suas relações e etiquetas só podem ligar fichas e grupos de etiquetas que o próprio pacote traz, e uma ficha que acrescenta só pode ficar sob uma ficha-mãe que o próprio pacote traz.
+- **Não inclui cálculos nem inquéritos.** Um cálculo reescreve valores em fichas existentes, e um inquérito dirige-se a pessoas.
+- **Os campos que acrescenta a tipos de ficha existentes usam apenas os tipos de campo integrados.**
+
+Uma versão do Turbo EA que não inclua a chave da biblioteca da comunidade não oferece pacotes de dados: a secção Comunidade lista então apenas extensões completas, e um pacote de dados é recusado se o carregar como ficheiro.
+
+**Extensão completa.** Uma extensão completa pode fazer tudo o que uma extensão do Turbo EA pode fazer: executar código de backend, acrescentar páginas e outra interface, usar cada [concessão de acesso a dados](#data-access-grants) e alterar dados através dela. Tem exatamente o alcance de uma [extensão criada internamente](#self-built-extensions) e os mesmos riscos. O seu autor assina-a com a sua própria chave; a biblioteca nunca assina nenhuma. A sua instância só instala uma extensão completa depois de a pessoa que opera a sua implementação ter [confiado no respetivo publicador](#trusting-a-publisher). Até lá, o seu mosaico oferece **Confiar no publicador…** em vez de **Instalar**.
+
+### Instalar uma extensão da comunidade
+
+Qualquer pessoa cujo perfil conceda `admin.manage_extensions` pode instalar a partir da secção Comunidade.
+
+1. Abra **Admin → Extensões**, mantenha-se no separador **Loja** e desloque-se até **Comunidade**. Clique num mosaico para ver a descrição da extensão, o seu **Publicador**, a **Versão**, o que **Contém**, o seu **Tamanho**, quando foi **Publicada** e que versão do Turbo EA **Requer**, com uma ligação **Origem** para os seus ficheiros na biblioteca e uma ligação **Denunciar** para comunicar um problema.
+2. Prima **Instalar**. Uma confirmação indica quem partilhou a extensão e o que ela pode fazer. Marque *Compreendo que esta extensão não é criada nem revista pela Turbo EA e instalo-a por minha conta e risco.* e prima **Continuar para a pré-visualização**.
+3. O Turbo EA descarrega a extensão, verifica que o ficheiro é exatamente o que a biblioteca lista, verifica a sua assinatura e abre a caixa de instalação com uma pré-visualização de tudo o que acrescentaria. Ainda não se escreve nada.
+4. Reveja a pré-visualização e prima **Instalar extensão**. Uma instalação a partir da Loja pode aplicar-se num clique; uma instalação da comunidade pára sempre na pré-visualização.
+
+Um mosaico mostra **Requer um Turbo EA mais recente** quando a extensão exige uma versão mais recente do que a sua, e **A chave não corresponde** no caso descrito em [A impressão digital da chave](#the-key-fingerprint).
+
+Também pode instalar uma extensão da comunidade com **Instalar a partir de ficheiro…**, por exemplo numa instância sem acesso à internet. Aplicam-se a mesma verificação de assinatura e os mesmos limites, e uma extensão completa continua a precisar da entrada do seu publicador em `EXTENSION_LOCAL_PUBLIC_KEYS`.
+
+### Confiar num publicador {: #trusting-a-publisher }
+
+Confiar num publicador é uma definição do operador, deliberadamente não algo que um administrador possa fazer na página: uma extensão completa executa código no seu servidor, pelo que a decisão cabe a quem controla o servidor.
+
+1. No mosaico da extensão completa ou nos seus detalhes, prima **Confiar no publicador…**. A caixa mostra o publicador, a **Impressão digital da chave** e a entrada exata a acrescentar, na forma `<publisher>=<key>`, com um botão **Copiar**.
+2. Verifique a impressão digital (veja [abaixo](#the-key-fingerprint)).
+3. O operador acrescenta a entrada à variável de ambiente do backend `EXTENSION_LOCAL_PUBLIC_KEYS`. Separe várias entradas com vírgulas; as chaves já aí listadas para as suas extensões criadas internamente mantêm-se como estão. Com Docker Compose, edite o seu `.env`; com Helm, defina-a em `backend.extraEnv`.
+4. O operador reinicia o backend.
+5. O mosaico passa a oferecer **Instalar**.
+
+Você confia numa chave, não numa única extensão. **Toda a extensão que esse publicador assine, e toda a versão posterior da mesma, pode então ser instalada na sua instância**, com o acesso mostrado na sua pré-visualização de instalação. Continua a ver a pré-visualização de cada versão antes de ser aplicada, mas ninguém na Turbo EA a reviu. A chave está limitada a esse publicador: só assina extensões com o nome `local-<publisher>--<name>`, e nunca uma extensão da Loja, uma criada internamente, a extensão de outro publicador nem uma licença.
+
+Uma entrada que não seja uma chave válida, que repita uma chave já listada ou que nomeie um publicador uma segunda vez é ignorada, e o registo do backend di-lo uma só vez.
+
+Para deixar de confiar num publicador, remova a entrada e reinicie o backend. As extensões que a sua chave assinou falham então a verificação de assinatura no arranque: ficam marcadas como falhadas e não são carregadas, e os seus dados são mantidos, tal como quando [remove uma chave](#removing-a-key) sua.
+
+### A impressão digital da chave {: #the-key-fingerprint }
+
+A impressão digital é um resumo curto da chave do publicador (o seu hash SHA-256, mostrado em grupos de quatro carateres). Permite verificar que a chave em que está prestes a confiar é a que o publicador realmente usa, sem comparar a chave longa em si. Se conhecer o publicador, peça-lhe a impressão digital por um canal diferente da biblioteca e compare as duas.
+
+Um mosaico mostra **A chave não corresponde** quando a biblioteca lista para um publicador uma chave diferente da que é de confiança na sua instância: o publicador mudou de chave, ou a chave listada não é a dele. Nada desse publicador pode ser instalado ou atualizado até o operador ter verificado com o publicador e substituído a entrada. A substituição faz com que as extensões instaladas que a chave antiga assinou falhem a verificação no reinício seguinte, até instalar as suas versões assinadas com a chave nova.
+
+### Atualizações
+
+Quando a biblioteca publica uma versão mais recente de uma extensão que instalou, o seu mosaico mostra **Instalada *versão* · atualização disponível** e o seu botão diz **Atualizar para *versão***. Uma atualização passa pela mesma confirmação e pela mesma pré-visualização que uma primeira instalação. A atualização de um pacote de dados também só pode acrescentar, pelo que nunca altera o que uma versão anterior deixou na sua instância.
+
+Só a conta do GitHub que publicou uma extensão primeiro pode publicar uma nova versão da mesma. A biblioteca disponibiliza uma extensão nova ou uma versão nova 72 horas depois de aceite. O Turbo EA não envia uma notificação quando uma extensão da comunidade tem uma versão mais recente: abra a secção Comunidade para a ver.
+
+### Extensões retiradas
+
+A biblioteca pode retirar uma extensão, algumas das suas versões ou tudo o que um publicador publicou, e indica um motivo. Uma extensão retirada desaparece da secção Comunidade e já não pode ser instalada nem atualizada, nem a partir da secção nem, depois de a sua instância ter lido a lista da biblioteca, a partir de um ficheiro.
+
+Onde está instalada uma extensão retirada, a sua linha no separador Instaladas mostra *Retirada da biblioteca da comunidade. Continua a funcionar aqui; considere desativá-la ou desinstalá-la.* seguido do motivo. **O Turbo EA nunca a desativa por si**: você decide se a mantém, desativa ou desinstala.
+
+Uma vez por dia, enquanto estiver instalada uma extensão da comunidade ou de terceiros, a instância lê a lista de retiradas da biblioteca. Quando uma extensão que executa foi retirada, todas as pessoas cujo perfil concede `admin.manage_extensions` recebem uma notificação no sino para essa versão, com o tipo **Atualização de extensão disponível**. Esta verificação corre com a verificação diária da Loja e é desligada com ela, em [Admin → Definições → Notificações de atualização](settings.md#update-notifications).
+
+### Extensões da comunidade no separador Instaladas
+
+Um pacote de dados traz uma etiqueta **Comunidade · *publicador***, e uma extensão completa uma etiqueta **Terceiros · *publicador***. Passe o cursor sobre a etiqueta para ler de onde vem a extensão e que não foi criada nem revista pela Turbo EA. Nenhum dos dois tipos precisa de licença.
+
+Desativar ou desinstalar um pacote de dados remove os campos que acrescentou a tipos de ficha existentes (os seus valores permanecem nas fichas, como com qualquer extensão). Ao contrário de outras extensões, **não** oculta os tipos de ficha que o seu conteúdo trouxe: esses tipos de ficha, e as fichas, etiquetas e relações que acrescentou, ficam como estão. Elimine-os você mesmo se já não os quiser.
+
+### Desligar a secção
+
+A variável de ambiente do backend `EXTENSION_COMMUNITY_URL` indica de onde é lido o índice da biblioteca. Por predefinição, aponta para a biblioteca pública.
+
+- **Para desligar a secção**, defina-a como um valor vazio (`EXTENSION_COMMUNITY_URL=` no seu `.env` com Docker Compose, um valor vazio em `backend.extraEnv` com Helm) e reinicie o backend. A secção Comunidade desaparece, a verificação diária de extensões retiradas pára e a instância deixa de contactar a biblioteca. As extensões que instalou continuam a funcionar.
+- **Para usar uma cópia da biblioteca**, defina-a com o endereço do `index.json` dessa cópia. As ligações **Origem** e **Denunciar** deixam então de ser mostradas.
+
+Uma instância sem acesso à internet que mantenha a predefinição mostra *Não foi possível contactar a biblioteca da comunidade neste momento.* na secção; desligue a secção para a ocultar.
+
+### O que continua por sua conta e risco
+
+- **As verificações automáticas não provam que uma extensão seja segura.** As verificações da biblioteca e os próprios limites do Turbo EA apanham problemas conhecidos. Não lhe podem dizer o que o código de uma extensão completa fará, nem se os dados que um pacote acrescenta estão corretos.
+- **Confiar num publicador é confiar também nas suas versões futuras**, enquanto a sua entrada permanecer em `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Uma extensão completa acarreta todos os riscos de uma [extensão criada internamente](#what-it-can-do-and-the-risk-you-take)**, escrita por alguém fora da sua organização.
+- **Um pacote de dados não pode executar código nem alterar os seus dados existentes, mas pode acrescentar coisas que não quer.** Leia a pré-visualização antes de premir **Instalar extensão**.
+- **Desinstalar um pacote de dados não remove o que acrescentou.**
 
 ## O ID da sua instância
 
@@ -100,7 +207,7 @@ O catálogo está organizado em cinco secções — **Estratégia, planeamento e
 
 Uma **oferta de serviço** — algo que não se instala, como uma subscrição de suporte — é vendida e licenciada como uma extensão, mas sem pacote. O seu mosaico e a janela de detalhes oferecem apenas **Comprar**, não mostram versão e dizem-no claramente; confirmada a compra, o mesmo chip de licença (*Renova a …*) aparece no mosaico e o e-mail de confirmação explica como usar o que comprou.
 
-A Loja nunca lista nem instala uma extensão criada internamente: uma chave de extensão que comece por `local-` é recusada pela Loja, tal como um pacote descarregado cuja chave de extensão difira da oferta que instalou. As extensões criadas internamente são carregadas no separador Instaladas.
+A Loja nunca lista nem instala uma extensão criada internamente ou da comunidade: a Loja recusa uma chave de extensão que comece por `local-` ou `community-`, tal como um pacote descarregado cuja chave de extensão difira da oferta que instalou. As extensões criadas internamente são carregadas no separador Instaladas, e as extensões da comunidade são instaladas a partir da secção Comunidade, por baixo das ofertas próprias da Loja.
 
 O separador Loja é só de leitura e anónimo: sem conta, sem token, e nada sobre a sua instância é enviado — apenas o catálogo público do fornecedor é lido. As instâncias isoladas não precisam de configuração — o separador mostra então simplesmente uma indicação amigável — e usam o fluxo baseado em ficheiros abaixo; o site da loja do fornecedor oferece as mesmas compras e transferências a partir de qualquer navegador com ligação à Internet. Se algo entre a sua instância e a loja bloquear o pedido — um proxy, uma firewall ou uma proteção anti-bots à frente da loja —, o separador indica-o e mostra o estado HTTP recebido, para que uma instância bloqueada nunca seja confundida com uma isolada.
 
@@ -195,7 +302,7 @@ O bloqueio mantém-se **apenas enquanto a extensão estiver ativada e licenciada
 
 O **texto de ajuda do campo** — uma orientação recolhível exibida abaixo de um campo durante a entrada de dados — não precisa de extensão: desde a versão 2.174.0, qualquer administrador do metamodelo o escreve no editor de campos (consulte [Metamodelo](metamodel.md)). Uma extensão ainda pode trazer texto de ajuda nos campos que adiciona; essa ajuda aparece como somente leitura no editor de campos.
 
-## Concessões de acesso a dados
+## Concessões de acesso a dados {: #data-access-grants }
 
 A maioria das extensões trabalha apenas com os seus próprios dados. Uma extensão que se integra com os dados do núcleo — por exemplo, um conector que sincroniza os todos com um gestor de tarefas externo como o Jira ou o MS Planner ([#921](https://github.com/vincentmakes/turbo-ea/discussions/921)) — precisa declarar **grants** no seu manifesto assinado:
 

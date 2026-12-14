@@ -4,11 +4,13 @@
 
 Udvidelser kan installeres på to måder: **med ét klik fra den indbyggede Butik** (når din instans har internetadgang) eller ved at **uploade filen direkte**. En udvidelse er en signeret `.teax`-pakke. Den filbaserede vej kræver hverken en butikskonto eller en udgående forbindelse, så hele forløbet fungerer identisk på **isolerede (air-gapped)** instanser.
 
-Siden har to faner: **Butik** gennemser leverandørens udvidelseskatalog med installation med ét klik, og **Installerede** administrerer det installerede, installerer fra filer og rummer en licens, hvis du har en.
+Siden har to faner: **Butik** gennemser leverandørens udvidelseskatalog med installation med ét klik, efterfulgt af sektionen **Fællesskab**, og **Installerede** administrerer det installerede, installerer fra filer og rummer en licens, hvis du har en. På fanen Installerede bærer en udvidelse, der ikke kommer fra Butikken, en chip, der angiver, hvor den kommer fra: **Selvbygget**, **Tredjepart · *udgiver*** eller **Fællesskab · *udgiver***.
 
 Udvidelserne i Butikken er **bygget og signeret af Turbo EA og gratis**: de installeres og kører uden licens. En licens, en signeret tekstfil, er kun nødvendig for en udvidelse, der sælges. Licenshåndteringen forbliver i produktet til det tilfælde, og siden viser kun licensprompter, når noget på din instans har brug for en.
 
 Du kan også **bygge din egen udvidelse** til din instans, signeret med din egen nøgle, på eget ansvar. Se [Selvbyggede udvidelser](#self-built-extensions). Hvis du hellere vil have en funktion bygget til dig, se [Turbo EA-rådgivning](https://www.turbo-ea.org/consulting).
+
+Andre Turbo EA-brugere deler de udvidelser, de har bygget, i **fællesskabsbiblioteket**, som vises i en sektion **Fællesskab** på fanen Butik. Turbo EA bygger eller gennemgår dem ikke, og du installerer dem på eget ansvar. Se [Fællesskabsbibliotek](#community-library).
 
 ## Vejledninger til hver udvidelse
 
@@ -18,16 +20,21 @@ Hver udvidelse, der er offentliggjort i butikken, har sin egen brugervejledning 
 
 To uafhængige kontroller beskytter din installation:
 
-1. **Oprindelse (signatur).** Hver pakke bærer en Ed25519-signatur. Turbo EA verificerer den ved upload *og igen ved hver backend-start* mod to sæt nøgler:
-    - de **leverandørnøgler**, der er indbygget i Turbo EA, og som signerer udvidelserne i Butikken;
-    - de **operatørnøgler**, der er angivet i backend-indstillingen `EXTENSION_LOCAL_PUBLIC_KEYS`, og som signerer dine egne [selvbyggede udvidelser](#self-built-extensions). Listen er tom, medmindre du udfylder den.
+1. **Oprindelse (signatur).** Hver pakke bærer en Ed25519-signatur. Turbo EA verificerer den ved upload *og igen ved hver backend-start*. Hver udvidelse kommer fra en af fire oprindelser, og hver oprindelse har sin egen signatar og sin egen form for udvidelsesnøgle:
 
-    Udvidelsens nøgle skal svare til den slags nøgle, der signerede den: en pakke signeret med en operatørnøgle skal have en nøgle, der begynder med `local-`, og en leverandørsigneret pakke må ikke. Usignerede eller manipulerede pakker, pakker signeret af en anden nøgle og pakker, der bryder denne regel, afvises. En udvidelse, der installeres, er præcis det, dens signatør har bygget.
-2. **Aktivering (licens), for en betalt udvidelse.** En gratis udvidelse, hvilket omfatter enhver selvbygget, kører, så snart den er installeret. En udvidelse, der sælges, kører kun, så længe en signeret licensfil angiver en brugbar rettighed til den. Hver rettighed har sin egen udløbsdato. Licenser er **bundet til dit instans-ID**: en licens udstedt til en anden instans afvises. Operatørnøgler kan aldrig signere en licens.
+    | Oprindelse | Signeret af | Udvidelsens nøgle |
+    |---|---|---|
+    | **Butik** | de leverandørnøgler, der er indbygget i Turbo EA | ingen af formerne nedenfor |
+    | **Selvbygget** | en operatørnøgle, der er angivet i backend-indstillingen `EXTENSION_LOCAL_PUBLIC_KEYS` (tom, medmindre du udfylder den) | begynder med `local-` |
+    | **Tredjepart** (en fuld udvidelse fra [fællesskabsbiblioteket](#community-library)) | forfatterens nøgle, angivet som `<publisher>=<key>` i samme indstilling, når du [har tillid til denne udgiver](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Fællesskab** (en ren datapakke fra fællesskabsbiblioteket) | fællesskabsbibliotekets nøgle, indbygget i de Turbo EA-udgivelser, der tilbyder rene datapakker | `community-<publisher>--<name>` |
+
+    Udvidelsens nøgle skal passe til signataren, i begge retninger: en nøgle af én form afvises af enhver anden signatar. En udgivers nøgle signerer kun denne udgivers udvidelser, dine egne operatørnøgler signerer aldrig nogen af dem, og fællesskabsbibliotekets nøgle signerer kun rene datapakker. Usignerede eller manipulerede pakker, pakker signeret af en anden nøgle og pakker, der bryder denne regel, afvises. En udvidelse, der installeres, er præcis det, dens signatar har bygget.
+2. **Aktivering (licens), for en betalt udvidelse.** En gratis udvidelse, hvilket omfatter enhver selvbygget, tredjeparts- og fællesskabsudvidelse, kører, så snart den er installeret. En udvidelse, der sælges, kører kun, så længe en signeret licensfil angiver en brugbar ret til den. Hver ret har sin egen udløbsdato. Licenser er **bundet til dit instans-ID**: en licens udstedt til en anden instans afvises. Kun leverandørnøglerne kan signere en licens: operatørnøgler, udgivernøgler og fællesskabsbibliotekets nøgle kan aldrig gøre det.
 
    Den indsatte licensfil gemmes krypteret med din instans' `SECRET_KEY`. Hvis du roterer `SECRET_KEY`, eller gendanner en databasebackup på en vært konfigureret med en anden, viser hver betalt udvidelse *Den gemte licens kunne ikke dekrypteres* og sættes på pause, indtil du indsætter dens licensfil igen; ingen udvidelsesdata berøres.
 
-Hvor denne side siger, at en udvidelse skal være *licenseret*, menes der, at den har en brugbar rettighed. En gratis eller selvbygget udvidelse har altid en; en betalt har en, så længe dens licens er gyldig eller i sin henstandsperiode.
+Hvor denne side siger, at en udvidelse skal være *licenseret*, mener den, at den har en brugbar ret. En gratis, selvbygget, tredjeparts- eller fællesskabsudvidelse har altid en; en betalt udvidelse har en, mens dens licens er gældende eller i sin henstandsperiode.
 
 ## Gratis udvidelser
 
@@ -39,7 +46,7 @@ Udvidelserne i Butikken er gratis fra en bestemt udgivelse af hver. En ældre ve
 
 Din organisation kan bygge en udvidelse til sin egen Turbo EA-instans og signere den med sin egen nøgle. Turbo EA er ikke involveret: du bygger, signerer og installerer den selv. Den ingeniør, der bygger den, følger [vejledningen til udvikling af udvidelser](extension-authoring.md); et lille fungerende eksempel findes i [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello) i repositoriet.
 
-### Hvad den kan, og den risiko du tager
+### Hvad den kan, og den risiko du tager {: #what-it-can-do-and-the-risk-you-take }
 
 En selvbygget udvidelse kan alt, hvad en Butik-udvidelse kan: tilføje felter og undertyper til korttyper, levere indhold, tilføje sider, kortpaneler og anden brugerflade, køre backend-ruter og planlagte job og deklarere ethvert dataadgangs-grant.
 
@@ -71,9 +78,109 @@ En post, der ikke er en gyldig offentlig nøgle, eller som er en af leverandøre
 
 På fanen Installerede bærer en selvbygget udvidelse en **Selvbygget**-chip. Dens værktøjstip lyder *Bygget og signeret af din egen organisation. Ikke bygget eller gennemgået af Turbo EA.*
 
-### Fjernelse af en nøgle
+### Fjernelse af en nøgle {: #removing-a-key }
 
 Hvis du fjerner en nøgle fra `EXTENSION_LOCAL_PUBLIC_KEYS`, består de udvidelser, den signerede, ikke signaturkontrollen ved næste backend-start. De markeres som fejlede og indlæses ikke; fejlen vises på fanen Installerede. Deres data, tabeller og kortværdier bevares. Sæt nøglen tilbage og genstart backend'en, så indlæses de igen.
+
+## Fællesskabsbibliotek {: #community-library }
+
+**Fællesskabsbiblioteket** er stedet, hvor Turbo EA-brugere deler de udvidelser, de bygger. Det er et offentligt GitHub-repository, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), og dets udvidelser vises i sektionen **Fællesskab** nederst på fanen **Butik**, under beskeden *Disse udvidelser deles af andre Turbo EA-brugere. De er ikke bygget eller gennemgået af Turbo EA: installér dem på eget ansvar.*
+
+Hvad biblioteket er, og hvad det ikke er:
+
+- **Det er et sted, hvor forfattere udgiver deres eget arbejde.** Automatiske kontroller kører ved hver indsendelse. Ingen hos Turbo EA gennemgår, tester, supporterer eller garanterer det, der udgives dér.
+- **Det er ikke Butikken.** Butikkens udvidelser bygges og signeres af Turbo EA. Butikken viser aldrig en fællesskabsudvidelse, og sektionen Fællesskab viser aldrig en Butiksudvidelse.
+- **Hver udvidelse i det tilhører den GitHub-konto, der udgav den først.** Kun den konto kan udgive en ny version af den.
+
+For at dele en udvidelse af din egen, se [Udgivelse i fællesskabsbiblioteket](extension-authoring.md#publishing-to-the-community-library) i forfattervejledningen.
+
+### De to slags fællesskabsudvidelser
+
+Hver post bærer en af to chips.
+
+**Tilføjer kun data.** En datapakke tilføjer til din metamodel og dit inventar: korttyper, relationstyper, interessentroller, principper, compliance-forordninger, ressourcetyper, tag-grupper, tags, kort, relationer samt ekstra felter og undertyper på eksisterende korttyper. Biblioteket kontrollerer og udgiver disse pakker automatisk og signerer dem med sin egen nøgle. Turbo EA stoler ikke på disse kontroller: det anvender selv følgende begrænsninger, når pakken installeres, og kontrollerer pakkens filer igen ved hver backend-start.
+
+- **Den kan ikke køre kode.** En pakke, der indeholder backend- eller UI-kode eller en hvilken som helst fil ud over sine data og en readme-, changelog- eller licensfil, afvises.
+- **Den tilføjer kun.** Hvis installationen ville ændre noget, der allerede findes på din instans, såsom en korttype, et kort eller et tag, afvises installationen, og intet skrives. En række, der er identisk med en, du allerede har, accepteres, så installation af den samme pakke to gange ændrer intet.
+- **Den kan ikke knytte noget til dine egne data.** Dens relationer og tags må kun forbinde kort og tag-grupper, som selve pakken medbringer, og et kort, den tilføjer, må kun ligge under et overordnet kort, som selve pakken medbringer.
+- **Den leverer hverken beregninger eller undersøgelser.** En beregning omskriver værdier på eksisterende kort, og en undersøgelse henvender sig til personer.
+- **Felter, den tilføjer til eksisterende korttyper, bruger kun de indbyggede felttyper.**
+
+En Turbo EA-udgivelse, der ikke indeholder fællesskabsbibliotekets nøgle, tilbyder ingen datapakker: sektionen Fællesskab viser da kun fulde udvidelser, og en datapakke afvises, hvis du uploader den som fil.
+
+**Fuld udvidelse.** En fuld udvidelse kan gøre alt, hvad en Turbo EA-udvidelse kan: køre backend-kode, tilføje sider og anden UI, bruge enhver [dataadgangs-grant](#data-access-grants) og ændre data gennem den. Den har præcis samme rækkevidde som en [selvbygget udvidelse](#self-built-extensions) og de samme risici. Dens forfatter signerer den med sin egen nøgle; biblioteket signerer aldrig nogen. Din instans installerer en fuld udvidelse først, når den, der driver din udrulning, har [stolet på dens udgiver](#trusting-a-publisher). Indtil da tilbyder dens felt **Stol på udgiver…** i stedet for **Installer**.
+
+### Installation af en fællesskabsudvidelse
+
+Enhver, hvis rolle giver `admin.manage_extensions`, kan installere fra sektionen Fællesskab.
+
+1. Åbn **Admin → Udvidelser**, bliv på fanen **Butik** og rul til **Fællesskab**. Klik på et felt for at se udvidelsens beskrivelse, dens **Udgiver**, **Version**, hvad den **Indeholder**, dens **Størrelse**, hvornår den blev **Udgivet**, og hvilken Turbo EA-version den **Kræver**, med et **Kilde**-link til dens filer i biblioteket og et **Rapportér**-link til at rapportere et problem med den.
+2. Tryk på **Installer**. En bekræftelse siger, hvem der har delt udvidelsen, og hvad den kan. Sæt kryds ved *Jeg forstår, at denne udvidelse ikke er bygget eller gennemgået af Turbo EA, og jeg installerer den på eget ansvar.* og tryk på **Fortsæt til forhåndsvisning**.
+3. Turbo EA downloader udvidelsen, kontrollerer, at filen er præcis den, biblioteket angiver, verificerer dens signatur og åbner installationsdialogen med en forhåndsvisning af alt, hvad den ville tilføje. Intet skrives endnu.
+4. Gennemgå forhåndsvisningen og tryk på **Installer udvidelse**. En Butiksinstallation kan anvendes med ét klik; en fællesskabsinstallation stopper altid ved forhåndsvisningen.
+
+Et felt viser **Kræver en nyere Turbo EA**, når udvidelsen kræver en nyere version end din, og **Nøglen passer ikke** i det tilfælde, der er beskrevet under [Nøglens fingeraftryk](#the-key-fingerprint).
+
+Du kan også installere en fællesskabsudvidelse med **Installer fra fil…**, for eksempel på en instans uden internetadgang. Samme signaturkontrol og samme begrænsninger gælder, og en fuld udvidelse kræver stadig sin udgivers post i `EXTENSION_LOCAL_PUBLIC_KEYS`.
+
+### At stole på en udgiver {: #trusting-a-publisher }
+
+At stole på en udgiver er en operatørindstilling, bevidst ikke noget, en administrator kan gøre på siden: en fuld udvidelse kører kode på din server, så beslutningen tilhører den, der kontrollerer serveren.
+
+1. På den fulde udvidelses felt eller i dens detaljer skal du trykke på **Stol på udgiver…**. Dialogen viser udgiveren, **Nøglens fingeraftryk** og den præcise post, der skal tilføjes, i formen `<publisher>=<key>`, med en **Kopiér**-knap.
+2. Kontrollér fingeraftrykket (se [nedenfor](#the-key-fingerprint)).
+3. Operatøren tilføjer posten til backend-miljøvariablen `EXTENSION_LOCAL_PUBLIC_KEYS`. Adskil flere poster med kommaer; nøgler, der allerede er angivet dér til dine selvbyggede udvidelser, forbliver, som de er. Med Docker Compose redigerer du din `.env`; med Helm sætter du den under `backend.extraEnv`.
+4. Operatøren genstarter backend.
+5. Feltet tilbyder nu **Installer**.
+
+Du stoler på en nøgle, ikke på én udvidelse. **Hver udvidelse, som den udgiver signerer, og hver senere version af den, kan derefter installeres på din instans**, med den adgang, der vises i dens installationsvisning. Du ser stadig hver versions forhåndsvisning, før den anvendes, men ingen hos Turbo EA har gennemgået den. Nøglen er begrænset til den udgiver: den signerer kun udvidelser med navnet `local-<publisher>--<name>` og aldrig en Butiksudvidelse, en selvbygget, en anden udgivers udvidelse eller en licens.
+
+En post, der ikke er en gyldig nøgle, der gentager en nøgle, som allerede er angivet, eller som nævner en udgiver en anden gang, ignoreres, og backend-loggen siger det én gang.
+
+For at holde op med at stole på en udgiver skal du fjerne posten og genstarte backend. De udvidelser, som udgiverens nøgle signerede, fejler da signaturkontrollen ved start: de markeres som fejlede og indlæses ikke, og deres data bevares, som når du [fjerner en nøgle](#removing-a-key) af din egen.
+
+### Nøglens fingeraftryk {: #the-key-fingerprint }
+
+Fingeraftrykket er en kort sammenfatning af udgiverens nøgle (dens SHA-256-hash, vist i grupper på fire tegn). Det lader dig kontrollere, at den nøgle, du er ved at stole på, er den, udgiveren faktisk bruger, uden at sammenligne selve den lange nøgle. Hvis du kender udgiveren, kan du bede om vedkommendes fingeraftryk via en anden kanal end biblioteket og sammenligne de to.
+
+Et felt viser **Nøglen passer ikke**, når biblioteket angiver en anden nøgle for en udgiver end den, der er tillid til på din instans: udgiveren har skiftet nøgle, eller den angivne nøgle er ikke deres. Intet fra den udgiver kan installeres eller opdateres, før operatøren har tjekket med udgiveren og erstattet posten. Udskiftningen får de installerede udvidelser, som den gamle nøgle signerede, til at fejle kontrollen ved næste genstart, indtil du installerer deres versioner signeret med den nye nøgle.
+
+### Opdateringer
+
+Når biblioteket udgiver en nyere version af en udvidelse, du har installeret, viser dens felt **Installeret *version* · opdatering tilgængelig**, og dens knap lyder **Opdater til *version***. En opdatering gennemgår den samme bekræftelse og forhåndsvisning som en første installation. En datapakkes opdatering må også kun tilføje, så den aldrig ændrer det, en tidligere version har lagt på din instans.
+
+Kun den GitHub-konto, der udgav en udvidelse først, kan udgive en ny version af den. Biblioteket gør en ny udvidelse eller en ny version tilgængelig 72 timer efter, at den er accepteret. Turbo EA sender ikke en notifikation, når en fællesskabsudvidelse har en nyere version: åbn sektionen Fællesskab for at se den.
+
+### Tilbagetrukne udvidelser
+
+Biblioteket kan trække en udvidelse tilbage, nogle af dens versioner eller alt, hvad en udgiver har udgivet, og angiver en årsag. En tilbagetrukket udvidelse forsvinder fra sektionen Fællesskab og kan ikke længere installeres eller opdateres, hverken fra sektionen eller, når din instans har læst bibliotekets liste, fra en fil.
+
+Hvor en tilbagetrukket udvidelse er installeret, viser dens række på fanen Installerede *Trukket tilbage fra fællesskabsbiblioteket. Den kører fortsat her; overvej at deaktivere eller afinstallere den.* efterfulgt af årsagen. **Turbo EA deaktiverer den aldrig for dig**: du afgør, om du beholder, deaktiverer eller afinstallerer den.
+
+Én gang om dagen, mens en fællesskabs- eller tredjepartsudvidelse er installeret, læser instansen bibliotekets liste over tilbagetrækninger. Når en udvidelse, du kører, er blevet trukket tilbage, får enhver, hvis rolle giver `admin.manage_extensions`, én notifikation i klokken for den version, under typen **Udvidelsesopdatering tilgængelig**. Denne kontrol kører sammen med Butikkens daglige kontrol og slås fra med den, under [Admin → Indstillinger → Opdateringsnotifikationer](settings.md#update-notifications).
+
+### Fællesskabsudvidelser på fanen Installerede
+
+En datapakke bærer en **Fællesskab · *udgiver***-chip, og en fuld udvidelse en **Tredjepart · *udgiver***-chip. Hold musen over chippen for at læse, hvor udvidelsen kommer fra, og at den ikke er bygget eller gennemgået af Turbo EA. Ingen af de to slags kræver en licens.
+
+Deaktivering eller afinstallation af en datapakke fjerner de felter, den tilføjede til eksisterende korttyper (deres værdier bliver på kortene, som med enhver udvidelse). I modsætning til andre udvidelser skjuler den **ikke** de korttyper, dens indhold medbragte: de korttyper samt de kort, tags og relationer, den tilføjede, forbliver, som de er. Slet dem selv, hvis du ikke længere vil have dem.
+
+### Slå sektionen fra
+
+Backend-miljøvariablen `EXTENSION_COMMUNITY_URL` angiver, hvorfra bibliotekets indeks læses. Som standard peger den på det offentlige bibliotek.
+
+- **For at slå sektionen fra** sætter du den til en tom værdi (`EXTENSION_COMMUNITY_URL=` i din `.env` med Docker Compose, en tom værdi under `backend.extraEnv` med Helm) og genstarter backend. Sektionen Fællesskab forsvinder, den daglige kontrol for tilbagetrukne udvidelser stopper, og instansen kontakter ikke længere biblioteket. Udvidelser, du har installeret, bliver ved med at køre.
+- **For at bruge en kopi af biblioteket** sætter du den til adressen på den kopis `index.json`. Linkene **Kilde** og **Rapportér** vises da ikke.
+
+En instans uden internetadgang, der beholder standarden, viser *Fællesskabsbiblioteket kunne ikke nås lige nu.* i sektionen; slå sektionen fra for at skjule det.
+
+### Hvad der forbliver på eget ansvar
+
+- **Automatiske kontroller beviser ikke, at en udvidelse er sikker.** Bibliotekets kontroller og Turbo EA's egne begrænsninger fanger kendte problemer. De kan ikke fortælle dig, hvad en fuld udvidelses kode vil gøre, eller om de data, en pakke tilføjer, er korrekte.
+- **At stole på en udgiver er også at stole på deres fremtidige versioner**, så længe deres post bliver i `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **En fuld udvidelse bærer alle risici ved en [selvbygget udvidelse](#what-it-can-do-and-the-risk-you-take)**, skrevet af en person uden for din organisation.
+- **En datapakke kan ikke køre kode eller ændre dine eksisterende data, men den kan tilføje ting, du ikke ønsker.** Læs forhåndsvisningen, før du trykker på **Installer udvidelse**.
+- **Afinstallation af en datapakke fjerner ikke det, den tilføjede.**
 
 ## Din instans-ID
 
@@ -100,7 +207,7 @@ Kataloget er inddelt i fem sektioner — **Strategi, planlægning & transformati
 
 Et **tjenestetilbud** — noget, der ikke installeres, fx et supportabonnement — sælges og licenseres som en udvidelse, men uden bundle. Dets flise og detaljevindue tilbyder kun **Køb**, viser ingen version og siger det ligeud; når købet er bekræftet, vises den samme licenschip (*Fornyes den …*) på flisen, og din bekræftelsesmail forklarer, hvordan du bruger det, du har købt.
 
-Butikken viser eller installerer aldrig en selvbygget udvidelse: en udvidelsesnøgle, der begynder med `local-`, afvises af Butikken, og det samme gælder en downloadet pakke, hvis udvidelsesnøgle afviger fra det tilbud, du installerede. Selvbyggede udvidelser uploades på fanen Installerede.
+Butikken viser eller installerer aldrig en selvbygget udvidelse eller en fællesskabsudvidelse: Butikken afviser en udvidelsesnøgle, der begynder med `local-` eller `community-`, og det samme gør en downloadet pakke, hvis udvidelsesnøgle afviger fra det tilbud, du installerede. Selvbyggede udvidelser uploades på fanen Installerede, og fællesskabsudvidelser installeres fra sektionen Fællesskab under Butikkens egne tilbud.
 
 Fanen Butik er skrivebeskyttet og anonym: ingen konto, intet token, og intet om din instans sendes nogen steder hen — kun leverandørens offentlige katalog læses. Isolerede instanser behøver ingen konfiguration — fanen viser i stedet blot et venligt hint — og bruger det filbaserede forløb nedenfor; leverandørens butikswebsted tilbyder de samme køb og downloads fra enhver browser med internetadgang. Hvis noget mellem din instans og butikken blokerer anmodningen — en proxy, en firewall eller botbeskyttelse foran butikken — siger fanen det og nævner den HTTP-status, den fik tilbage, så en blokeret instans aldrig forveksles med en isoleret.
 
@@ -195,7 +302,7 @@ Låsen gælder **kun, mens udvidelsen er aktiveret og licenseret**. Hvis den dea
 
 **Felthjælpetekst** — en sammenklappelig vejledning under et felt under dataindtastning — kræver ingen udvidelse: Siden version 2.174.0 skriver enhver metamodel-administrator den i felteditoren (se [Metamodel](metamodel.md)). En udvidelse kan stadig levere hjælpetekst med de felter, den bidrager med; den hjælpetekst vises skrivebeskyttet i felteditoren.
 
-## Dataadgangs-grants
+## Dataadgangs-grants {: #data-access-grants }
 
 De fleste udvidelser arbejder kun med deres egne data. En udvidelse, der integrerer med kernedata — for eksempel en connector, der synkroniserer todos med et eksternt opgavesystem som Jira eller MS Planner ([#921](https://github.com/vincentmakes/turbo-ea/discussions/921)) — skal deklarere **grants** i sit signerede manifest:
 

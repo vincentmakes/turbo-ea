@@ -4,11 +4,13 @@ Lo **Store delle estensioni** (Admin → Estensioni) installa estensioni che agg
 
 Le estensioni si possono installare in due modi: **con un clic dallo Store integrato** (quando la tua istanza ha accesso a internet) oppure **caricando direttamente il file**. Un'estensione è un pacchetto `.teax` firmato. Il flusso basato su file non richiede né un account dello store né una connessione in uscita, quindi l'intero processo funziona in modo identico sulle istanze **isolate (air-gapped)**.
 
-La pagina ha due schede: **Store** sfoglia il catalogo di estensioni del fornitore con installazione in un clic, e **Installate** gestisce ciò che è installato, installa da file e ospita una licenza, se ne hai una.
+La pagina ha due schede: **Store** sfoglia il catalogo di estensioni del fornitore con installazione in un clic, seguito dalla sezione **Community**, e **Installate** gestisce ciò che è installato, installa da file e contiene una licenza se ne hai una. Nella scheda Installate, un'estensione che non proviene dallo Store porta un chip che indica la sua origine: **Autoprodotta**, **Terze parti · *publisher*** o **Community · *publisher***.
 
 Le estensioni dello Store sono **create e firmate da Turbo EA, e gratuite**: si installano e funzionano senza licenza. Una licenza, un file di testo firmato, serve solo per un'estensione venduta. Per quel caso la gestione delle licenze resta nel prodotto, e la pagina mostra richieste di licenza solo quando qualcosa sulla tua istanza ne ha bisogno.
 
 Puoi anche **creare la tua estensione** per la tua istanza, firmata con la tua chiave, a tuo rischio. Vedi [Estensioni autoprodotte](#self-built-extensions). Se preferisci che una funzionalità ti venga realizzata, vedi la [consulenza Turbo EA](https://www.turbo-ea.org/consulting).
+
+Altri utenti di Turbo EA condividono le estensioni che hanno creato nella **libreria della community**, elencata in una sezione **Community** della scheda Store. Turbo EA non le crea né le verifica, e le installi a tuo rischio. Vedi [Libreria della community](#community-library).
 
 ## Guide per ogni estensione
 
@@ -18,16 +20,21 @@ Ogni estensione pubblicata nello store ha la propria guida: che cosa fa, come co
 
 Due verifiche indipendenti proteggono l'istanza:
 
-1. **Provenienza (firma).** Ogni pacchetto porta una firma Ed25519. Turbo EA la verifica al caricamento *e di nuovo a ogni avvio del backend*, rispetto a due insiemi di chiavi:
-    - le **chiavi del fornitore** integrate in Turbo EA, che firmano le estensioni dello Store;
-    - le **chiavi dell'operatore** elencate nell'impostazione del backend `EXTENSION_LOCAL_PUBLIC_KEYS`, che firmano le tue [estensioni autoprodotte](#self-built-extensions). L'elenco è vuoto finché non lo compili.
+1. **Provenienza (firma).** Ogni pacchetto porta una firma Ed25519. Turbo EA la verifica al caricamento *e di nuovo a ogni avvio del backend*. Ogni estensione proviene da una di quattro origini, e ogni origine ha il proprio firmatario e la propria forma di chiave dell'estensione:
 
-    La chiave dell'estensione deve corrispondere al tipo di chiave che l'ha firmata: un pacchetto firmato con una chiave dell'operatore deve avere una chiave che inizia con `local-`, e uno firmato dal fornitore no. I pacchetti non firmati o manomessi, quelli firmati da qualsiasi altra chiave e quelli che violano questa regola vengono rifiutati. Un'estensione che si installa è esattamente ciò che il suo firmatario ha prodotto.
-2. **Attivazione (licenza), per un'estensione a pagamento.** Un'estensione gratuita, che include ogni estensione autoprodotta, funziona non appena è installata. Un'estensione venduta funziona solo finché un file di licenza firmato elenca per essa un diritto utilizzabile. Ogni diritto ha la propria scadenza. Le licenze sono **vincolate all'ID della tua istanza**: una licenza emessa per un'altra istanza viene rifiutata. Le chiavi dell'operatore non possono mai firmare una licenza.
+    | Origine | Firmata da | Chiave dell'estensione |
+    |---|---|---|
+    | **Store** | le chiavi del fornitore integrate in Turbo EA | nessuna delle forme seguenti |
+    | **Autoprodotta** | una chiave dell'operatore elencata nell'impostazione del backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vuota finché non la compili) | inizia con `local-` |
+    | **Terze parti** (un'estensione completa dalla [libreria della community](#community-library)) | la chiave del suo autore, elencata come `<publisher>=<key>` nella stessa impostazione dopo che hai [considerato attendibile quel publisher](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Community** (un pacchetto di soli dati dalla libreria della community) | la chiave della libreria della community, integrata nelle versioni di Turbo EA che offrono pacchetti di soli dati | `community-<publisher>--<name>` |
+
+    La chiave dell'estensione deve corrispondere al firmatario, in entrambe le direzioni: una chiave di una forma viene rifiutata da qualsiasi altro firmatario. La chiave di un publisher firma solo le estensioni di quel publisher, le tue chiavi dell'operatore non ne firmano mai nessuna, e la chiave della libreria della community firma solo pacchetti di soli dati. I pacchetti non firmati o manomessi, i pacchetti firmati da qualsiasi altra chiave e i pacchetti che violano questa regola vengono rifiutati. Un'estensione che si installa è esattamente ciò che il suo firmatario ha creato.
+2. **Attivazione (licenza), per un'estensione a pagamento.** Un'estensione gratuita, il che include ogni estensione autoprodotta, di terze parti e della community, viene eseguita non appena è installata. Un'estensione venduta viene eseguita solo finché un file di licenza firmato elenca per essa un diritto utilizzabile. Ogni diritto ha la propria scadenza. Le licenze sono **vincolate all'ID della tua istanza**: una licenza emessa per un'altra istanza viene rifiutata. Solo le chiavi del fornitore possono firmare una licenza: le chiavi dell'operatore, le chiavi dei publisher e la chiave della libreria della community non possono mai farlo.
 
    Il file di licenza incollato viene memorizzato cifrato con il `SECRET_KEY` della tua istanza. Se ruoti `SECRET_KEY`, o ripristini un backup del database su un host configurato con una chiave diversa, ogni estensione a pagamento mostra *Impossibile decifrare la licenza memorizzata* e viene messa in pausa finché non incolli di nuovo il suo file di licenza; nessun dato delle estensioni viene toccato.
 
-Dove questa pagina dice che un'estensione deve essere *licenziata*, intende che ha un diritto utilizzabile. Un'estensione gratuita o autoprodotta ne ha sempre uno; una a pagamento ne ha uno finché la sua licenza è valida o nel periodo di tolleranza.
+Dove questa pagina dice che un'estensione deve essere *licenziata*, intende che ha un diritto utilizzabile. Un'estensione gratuita, autoprodotta, di terze parti o della community ne ha sempre uno; una a pagamento ne ha uno finché la sua licenza è valida o nel periodo di tolleranza.
 
 ## Estensioni gratuite
 
@@ -39,7 +46,7 @@ Le estensioni dello Store sono gratuite a partire da una determinata versione di
 
 La tua organizzazione può creare un'estensione per la propria istanza di Turbo EA e firmarla con la propria chiave. Turbo EA non è coinvolto: la crei, la firmi e la installi tu stesso. L'ingegnere che la crea segue la [guida alla creazione di estensioni](extension-authoring.md); un piccolo esempio funzionante si trova in [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello) nel repository.
 
-### Che cosa può fare e il rischio che ti assumi
+### Che cosa può fare e il rischio che ti assumi {: #what-it-can-do-and-the-risk-you-take }
 
 Un'estensione autoprodotta può fare tutto ciò che fa un'estensione dello Store: aggiungere campi e sottotipi ai tipi di scheda, fornire contenuti, aggiungere pagine, pannelli di scheda e altra interfaccia, eseguire route di backend e job pianificati e dichiarare qualsiasi grant di accesso ai dati.
 
@@ -71,9 +78,109 @@ Una voce che non è una chiave pubblica valida, o che è una delle chiavi del fo
 
 Nella scheda Installate un'estensione autoprodotta porta un chip **Autoprodotta**. Il suo tooltip recita *Creata e firmata dalla tua organizzazione. Non creata né verificata da Turbo EA.*
 
-### Rimuovere una chiave
+### Rimuovere una chiave {: #removing-a-key }
 
 Se rimuovi una chiave da `EXTENSION_LOCAL_PUBLIC_KEYS`, le estensioni da essa firmate non superano la verifica della firma al successivo avvio del backend. Vengono contrassegnate come non riuscite e non vengono caricate; l'errore compare nella scheda Installate. I loro dati, le tabelle e i valori delle schede vengono conservati. Rimetti la chiave e riavvia il backend, e verranno caricate di nuovo.
+
+## Libreria della community {: #community-library }
+
+La **libreria della community** è il luogo in cui gli utenti di Turbo EA condividono le estensioni che creano. È un repository GitHub pubblico, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), e le sue estensioni sono elencate nella sezione **Community** in fondo alla scheda **Store**, sotto l'avviso *Queste estensioni sono condivise da altri utenti di Turbo EA. Non sono create né verificate da Turbo EA: installale a tuo rischio.*
+
+Che cos'è la libreria e che cosa non è:
+
+- **È un luogo in cui gli autori pubblicano il proprio lavoro.** A ogni invio vengono eseguiti controlli automatici. Nessuno in Turbo EA verifica, testa, supporta o garantisce ciò che vi viene pubblicato.
+- **Non è lo Store.** Le estensioni dello Store sono create e firmate da Turbo EA. Lo Store non elenca mai un'estensione della community, e la sezione Community non elenca mai un'estensione dello Store.
+- **Ogni estensione al suo interno appartiene all'account GitHub che l'ha pubblicata per primo.** Solo quell'account può pubblicarne una nuova versione.
+
+Per condividere un'estensione tua, vedi [Pubblicare nella libreria della community](extension-authoring.md#publishing-to-the-community-library) nella guida alla creazione.
+
+### I due tipi di estensione della community
+
+Ogni voce porta uno di due chip.
+
+**Aggiunge solo dati.** Un pacchetto di dati aggiunge contenuti al tuo metamodello e al tuo inventario: tipi di scheda, tipi di relazione, ruoli degli stakeholder, principi, normative di conformità, tipi di risorsa, gruppi di tag, tag, schede, relazioni, e campi e sottotipi aggiuntivi sui tipi di scheda esistenti. La libreria controlla e pubblica questi pacchetti automaticamente e li firma con la propria chiave. Turbo EA non si affida a questi controlli: applica da sé i limiti seguenti quando il pacchetto viene installato e ricontrolla i file del pacchetto a ogni avvio del backend.
+
+- **Non può eseguire codice.** Un pacchetto che contiene codice backend o di interfaccia, o qualsiasi file oltre ai suoi dati e a un file readme, changelog o di licenza, viene rifiutato.
+- **Aggiunge soltanto.** Se la sua installazione modificasse qualcosa che esiste già sulla tua istanza, come un tipo di scheda, una scheda o un tag, l'installazione viene rifiutata e non viene scritto nulla. Una riga identica a una che hai già viene accettata, quindi installare due volte lo stesso pacchetto non cambia nulla.
+- **Non può collegare nulla ai tuoi dati.** Le sue relazioni e i suoi tag possono collegare solo schede e gruppi di tag che il pacchetto stesso porta, e una scheda che aggiunge può stare solo sotto una scheda padre che il pacchetto stesso porta.
+- **Non include calcoli né sondaggi.** Un calcolo riscrive valori su schede esistenti, e un sondaggio si rivolge alle persone.
+- **I campi che aggiunge ai tipi di scheda esistenti usano solo i tipi di campo integrati.**
+
+Una versione di Turbo EA che non contiene la chiave della libreria della community non offre pacchetti di dati: la sezione Community elenca allora solo estensioni complete, e un pacchetto di dati viene rifiutato se lo carichi come file.
+
+**Estensione completa.** Un'estensione completa può fare tutto ciò che può fare un'estensione di Turbo EA: eseguire codice backend, aggiungere pagine e altra interfaccia, usare ogni [grant di accesso ai dati](#data-access-grants) e modificare dati tramite esso. Ha esattamente la portata di un'[estensione autoprodotta](#self-built-extensions) e gli stessi rischi. Il suo autore la firma con la propria chiave; la libreria non ne firma mai una. La tua istanza installa un'estensione completa solo dopo che chi gestisce la tua distribuzione ha [considerato attendibile il suo publisher](#trusting-a-publisher). Fino ad allora, il suo riquadro offre **Fidati del publisher…** invece di **Installa**.
+
+### Installare un'estensione della community
+
+Chiunque abbia un ruolo che concede `admin.manage_extensions` può installare dalla sezione Community.
+
+1. Apri **Admin → Estensioni**, resta nella scheda **Store** e scorri fino a **Community**. Fai clic su un riquadro per vedere la descrizione dell'estensione, il suo **Publisher**, la **Versione**, che cosa **Contiene**, la sua **Dimensione**, quando è stata **Pubblicata** e quale versione di Turbo EA **Richiede**, con un link **Sorgente** ai suoi file nella libreria e un link **Segnala** per segnalare un problema.
+2. Premi **Installa**. Una conferma indica chi ha condiviso l'estensione e che cosa può fare. Seleziona *Capisco che questa estensione non è creata né verificata da Turbo EA e la installo a mio rischio.* e premi **Continua con l'anteprima**.
+3. Turbo EA scarica l'estensione, verifica che il file sia esattamente quello elencato dalla libreria, ne verifica la firma e apre la finestra di installazione con un'anteprima di tutto ciò che aggiungerebbe. Non viene ancora scritto nulla.
+4. Esamina l'anteprima e premi **Installa estensione**. Un'installazione dallo Store può essere applicata in un clic; un'installazione dalla community si ferma sempre sull'anteprima.
+
+Un riquadro mostra **Richiede un Turbo EA più recente** quando l'estensione richiede una versione più recente della tua, e **Chiave non corrispondente** nel caso descritto in [L'impronta della chiave](#the-key-fingerprint).
+
+Puoi anche installare un'estensione della community con **Installa da file…**, per esempio su un'istanza senza accesso a Internet. Valgono la stessa verifica della firma e gli stessi limiti, e un'estensione completa richiede comunque la voce del suo publisher in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+
+### Considerare attendibile un publisher {: #trusting-a-publisher }
+
+Considerare attendibile un publisher è un'impostazione dell'operatore, deliberatamente non qualcosa che un amministratore può fare dalla pagina: un'estensione completa esegue codice sul tuo server, quindi la decisione spetta a chi controlla il server.
+
+1. Nel riquadro dell'estensione completa o nei suoi dettagli, premi **Fidati del publisher…**. La finestra mostra il publisher, l'**Impronta della chiave** e la voce esatta da aggiungere, nella forma `<publisher>=<key>`, con un pulsante **Copia**.
+2. Controlla l'impronta (vedi [sotto](#the-key-fingerprint)).
+3. L'operatore aggiunge la voce alla variabile d'ambiente del backend `EXTENSION_LOCAL_PUBLIC_KEYS`. Separa più voci con virgole; le chiavi già elencate per le tue estensioni autoprodotte restano come sono. Con Docker Compose modifica il tuo `.env`; con Helm impostala in `backend.extraEnv`.
+4. L'operatore riavvia il backend.
+5. Il riquadro ora offre **Installa**.
+
+Ti fidi di una chiave, non di una sola estensione. **Ogni estensione che quel publisher firma, e ogni sua versione successiva, può poi essere installata sulla tua istanza**, con l'accesso mostrato nella sua anteprima di installazione. Vedi comunque l'anteprima di ogni versione prima che venga applicata, ma nessuno in Turbo EA l'ha verificata. La chiave è limitata a quel publisher: firma solo estensioni chiamate `local-<publisher>--<name>`, e mai un'estensione dello Store, una autoprodotta, l'estensione di un altro publisher o una licenza.
+
+Una voce che non è una chiave valida, che ripete una chiave già elencata o che nomina un publisher una seconda volta viene ignorata, e il log del backend lo segnala una sola volta.
+
+Per smettere di fidarti di un publisher, rimuovi la voce e riavvia il backend. Le estensioni firmate dalla sua chiave falliscono allora la verifica della firma all'avvio: vengono contrassegnate come non riuscite e non caricate, e i loro dati vengono conservati, come quando [rimuovi una chiave](#removing-a-key) tua.
+
+### L'impronta della chiave {: #the-key-fingerprint }
+
+L'impronta è un breve riepilogo della chiave del publisher (il suo hash SHA-256, mostrato in gruppi di quattro caratteri). Ti permette di verificare che la chiave di cui stai per fidarti sia quella che il publisher usa davvero, senza confrontare la chiave lunga. Se conosci il publisher, chiedigli la sua impronta attraverso un canale diverso dalla libreria e confronta le due.
+
+Un riquadro mostra **Chiave non corrispondente** quando la libreria elenca per un publisher una chiave diversa da quella considerata attendibile sulla tua istanza: il publisher ha cambiato chiave, oppure la chiave elencata non è la sua. Nulla di quel publisher può essere installato o aggiornato finché l'operatore non ha verificato con il publisher e sostituito la voce. La sostituzione fa fallire il controllo, al riavvio successivo, delle estensioni installate firmate dalla vecchia chiave, finché non installi le loro versioni firmate con la nuova chiave.
+
+### Aggiornamenti
+
+Quando la libreria pubblica una versione più recente di un'estensione che hai installato, il suo riquadro mostra **Installata *versione* · aggiornamento disponibile** e il suo pulsante riporta **Aggiorna a *versione***. Un aggiornamento passa per la stessa conferma e la stessa anteprima di una prima installazione. Anche l'aggiornamento di un pacchetto di dati può solo aggiungere, quindi non cambia mai ciò che una versione precedente ha messo sulla tua istanza.
+
+Solo l'account GitHub che ha pubblicato per primo un'estensione può pubblicarne una nuova versione. La libreria rende disponibile una nuova estensione o una nuova versione 72 ore dopo la sua accettazione. Turbo EA non invia una notifica quando un'estensione della community ha una versione più recente: apri la sezione Community per vederla.
+
+### Estensioni ritirate
+
+La libreria può ritirare un'estensione, alcune sue versioni o tutto ciò che un publisher ha pubblicato, e fornisce un motivo. Un'estensione ritirata scompare dalla sezione Community e non può più essere installata né aggiornata, né dalla sezione né, una volta che la tua istanza ha letto l'elenco della libreria, da un file.
+
+Dove è installata un'estensione ritirata, la sua riga nella scheda Installate mostra *Ritirata dalla libreria della community. Continua a funzionare qui; valuta di disattivarla o disinstallarla.* seguito dal motivo. **Turbo EA non la disattiva mai al posto tuo**: decidi tu se tenerla, disattivarla o disinstallarla.
+
+Una volta al giorno, finché è installata un'estensione della community o di terze parti, l'istanza legge l'elenco dei ritiri della libreria. Quando un'estensione che esegui è stata ritirata, chiunque abbia un ruolo che concede `admin.manage_extensions` riceve una notifica nella campanella per quella versione, con il tipo **Aggiornamento estensione disponibile**. Questo controllo viene eseguito insieme al controllo giornaliero dello Store e si disattiva con esso, in [Admin → Impostazioni → Notifiche di aggiornamento](settings.md#update-notifications).
+
+### Estensioni della community nella scheda Installate
+
+Un pacchetto di dati porta un chip **Community · *publisher***, e un'estensione completa un chip **Terze parti · *publisher***. Passa il mouse sul chip per leggere da dove proviene l'estensione e che non è stata creata né verificata da Turbo EA. Nessuno dei due tipi richiede una licenza.
+
+Disattivare o disinstallare un pacchetto di dati rimuove i campi che ha aggiunto ai tipi di scheda esistenti (i loro valori restano sulle schede, come con qualsiasi estensione). A differenza di altre estensioni, **non** nasconde i tipi di scheda portati dal suo contenuto: quei tipi di scheda, e le schede, i tag e le relazioni che ha aggiunto, restano come sono. Eliminali tu se non li vuoi più.
+
+### Disattivare la sezione
+
+La variabile d'ambiente del backend `EXTENSION_COMMUNITY_URL` indica da dove viene letto l'indice della libreria. Per impostazione predefinita punta alla libreria pubblica.
+
+- **Per disattivare la sezione**, impostala su un valore vuoto (`EXTENSION_COMMUNITY_URL=` nel tuo `.env` con Docker Compose, un valore vuoto in `backend.extraEnv` con Helm) e riavvia il backend. La sezione Community scompare, il controllo giornaliero delle estensioni ritirate si ferma e l'istanza non contatta più la libreria. Le estensioni che hai installato continuano a funzionare.
+- **Per usare una copia della libreria**, impostala sull'indirizzo dell'`index.json` di quella copia. I link **Sorgente** e **Segnala** non vengono allora mostrati.
+
+Un'istanza senza accesso a Internet che mantiene il valore predefinito mostra *La libreria della community non è raggiungibile al momento.* nella sezione; disattiva la sezione per nasconderlo.
+
+### Che cosa resta a tuo rischio
+
+- **I controlli automatici non dimostrano che un'estensione sia sicura.** I controlli della libreria e i limiti propri di Turbo EA individuano i problemi noti. Non possono dirti che cosa farà il codice di un'estensione completa, né se i dati che un pacchetto aggiunge siano corretti.
+- **Fidarsi di un publisher significa fidarsi anche delle sue versioni future**, finché la sua voce resta in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Un'estensione completa comporta tutti i rischi di un'[estensione autoprodotta](#what-it-can-do-and-the-risk-you-take)**, scritta da qualcuno esterno alla tua organizzazione.
+- **Un pacchetto di dati non può eseguire codice né modificare i tuoi dati esistenti, ma può aggiungere cose che non vuoi.** Leggi l'anteprima prima di premere **Installa estensione**.
+- **Disinstallare un pacchetto di dati non rimuove ciò che ha aggiunto.**
 
 ## L'ID della tua istanza
 
@@ -100,7 +207,7 @@ Il catalogo è organizzato in cinque sezioni — **Strategia, pianificazione e t
 
 Un'**offerta di servizio** — qualcosa che non si installa, come un abbonamento di supporto — si vende e si licenzia come un'estensione, ma senza bundle. La sua scheda e la finestra dei dettagli offrono solo **Acquista**, non mostrano alcuna versione e lo dicono chiaramente; confermato l'acquisto, sulla scheda compare lo stesso chip di licenza (*Si rinnova il …*) e l'e-mail di conferma spiega come usare ciò che avete acquistato.
 
-Lo Store non elenca né installa mai un'estensione autoprodotta: una chiave di estensione che inizia con `local-` viene rifiutata dallo Store, così come un pacchetto scaricato la cui chiave di estensione differisce dall'offerta che hai installato. Le estensioni autoprodotte si caricano nella scheda Installate.
+Lo Store non elenca né installa mai un'estensione autoprodotta o della community: lo Store rifiuta una chiave di estensione che inizia con `local-` o `community-`, così come un pacchetto scaricato la cui chiave di estensione differisce dall'offerta che hai installato. Le estensioni autoprodotte si caricano nella scheda Installate, e le estensioni della community si installano dalla sezione Community sotto le offerte proprie dello Store.
 
 La scheda Store è in sola lettura e anonima: nessun account, nessun token, e nulla della tua istanza viene inviato — viene letto solo il catalogo pubblico del fornitore. Le istanze isolate non richiedono alcuna configurazione — la scheda mostra allora semplicemente un avviso cordiale — e usano il flusso basato su file qui sotto; il sito dello store del fornitore offre gli stessi acquisti e download da qualsiasi browser connesso a Internet. Se qualcosa tra la tua istanza e lo store blocca la richiesta — un proxy, un firewall o una protezione anti-bot davanti allo store —, la scheda lo segnala e indica lo stato HTTP ricevuto, così un'istanza bloccata non viene mai scambiata per una isolata.
 
@@ -195,7 +302,7 @@ Il blocco vale **solo finché l'estensione è abilitata e con licenza**. Disabil
 
 Il **testo di aiuto del campo** — una guida comprimibile mostrata sotto un campo durante l'inserimento dei dati — non richiede alcuna estensione: dalla versione 2.174.0 qualsiasi amministratore del metamodello lo scrive nell'editor dei campi (vedi [Metamodello](metamodel.md)). Un'estensione può comunque fornire un testo di aiuto con i campi che aggiunge; quel testo compare in sola lettura nell'editor dei campi.
 
-## Grant di accesso ai dati
+## Grant di accesso ai dati {: #data-access-grants }
 
 La maggior parte delle estensioni lavora solo con i propri dati. Un'estensione che si integra con i dati del core — ad esempio un connettore che sincronizza i todo con un task tracker esterno come Jira o MS Planner ([#921](https://github.com/vincentmakes/turbo-ea/discussions/921)) — deve dichiarare dei **grant** nel proprio manifest firmato:
 

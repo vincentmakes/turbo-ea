@@ -4,11 +4,13 @@ La **Boutique d'extensions** (Admin → Extensions) installe des extensions qui 
 
 Les extensions peuvent s'installer de deux façons : **en un clic depuis la Boutique intégrée** (lorsque votre instance a accès à Internet), ou en **téléversant directement le fichier**. Une extension est un paquet `.teax` signé. Le parcours par fichiers ne nécessite ni compte de boutique ni connexion sortante : tout le processus fonctionne donc à l'identique sur les instances **isolées (air-gapped)**.
 
-La page comporte deux onglets : **Boutique** parcourt le catalogue d'extensions de l'éditeur avec installation en un clic, et **Installées** gère ce qui est installé, installe à partir de fichiers et contient une licence si vous en avez une.
+La page comporte deux onglets : **Boutique** parcourt le catalogue d'extensions de l'éditeur avec installation en un clic, suivi de la section **Communauté**, et **Installées** gère ce qui est installé, installe à partir de fichiers et contient une licence si vous en avez une. Dans l'onglet Installées, une extension qui ne provient pas de la Boutique porte une pastille indiquant son origine : **Auto-construite**, **Tiers · *publicateur*** ou **Communauté · *publicateur***.
 
 Les extensions de la Boutique sont **créées et signées par Turbo EA, et gratuites** : elles s'installent et s'exécutent sans licence. Une licence, un fichier texte signé, n'est nécessaire que pour une extension vendue. La gestion des licences reste dans le produit pour ce cas, et la page n'affiche d'invites de licence que lorsque quelque chose sur votre instance en requiert une.
 
 Vous pouvez aussi **créer votre propre extension** pour votre instance, signée avec votre propre clé, à vos risques. Voir [Extensions auto-construites](#self-built-extensions). Si vous préférez qu'on vous construise une fonctionnalité, voir [le conseil Turbo EA](https://www.turbo-ea.org/consulting).
+
+D'autres utilisateurs de Turbo EA partagent les extensions qu'ils ont créées dans la **bibliothèque communautaire**, listée dans une section **Communauté** de l'onglet Boutique. Turbo EA ne les crée ni ne les vérifie, et vous les installez à vos propres risques. Voir [Bibliothèque communautaire](#community-library).
 
 ## Guides pour chaque extension
 
@@ -18,16 +20,21 @@ Chaque extension publiée dans la boutique dispose de son propre guide : ce qu'e
 
 Deux vérifications indépendantes protègent votre instance :
 
-1. **Provenance (signature).** Chaque paquet porte une signature Ed25519. Turbo EA la vérifie au téléversement *et de nouveau à chaque démarrage du backend*, par rapport à deux ensembles de clés :
-    - les **clés de l'éditeur** intégrées à Turbo EA, qui signent les extensions de la Boutique ;
-    - les **clés de l'opérateur** listées dans le paramètre backend `EXTENSION_LOCAL_PUBLIC_KEYS`, qui signent vos propres [extensions auto-construites](#self-built-extensions). La liste est vide tant que vous ne la remplissez pas.
+1. **Provenance (signature).** Chaque paquet porte une signature Ed25519. Turbo EA la vérifie au téléversement *et à nouveau à chaque démarrage du backend*. Chaque extension provient de l'une de quatre origines, et chaque origine a son propre signataire et sa propre forme de clé d'extension :
 
-    La clé de l'extension doit correspondre au type de clé qui l'a signée : un paquet signé avec une clé d'opérateur doit avoir une clé commençant par `local-`, et un paquet signé par l'éditeur ne doit pas en avoir. Les paquets non signés ou altérés, les paquets signés par toute autre clé et ceux qui enfreignent cette règle sont refusés. Une extension qui s'installe est exactement ce que son signataire a produit.
-2. **Activation (licence), pour une extension payante.** Une extension gratuite, ce qui inclut toute extension auto-construite, s'exécute dès son installation. Une extension vendue ne s'exécute que tant qu'un fichier de licence signé liste un droit utilisable pour elle. Chaque droit a sa propre échéance. Les licences sont **liées à l'ID de votre instance** : une licence émise pour une autre instance est refusée. Les clés d'opérateur ne peuvent jamais signer une licence.
+    | Origine | Signée par | Clé de l'extension |
+    |---|---|---|
+    | **Boutique** | les clés de l'éditeur intégrées à Turbo EA | aucune des formes ci-dessous |
+    | **Auto-construite** | une clé d'opérateur listée dans le paramètre backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vide tant que vous ne la remplissez pas) | commence par `local-` |
+    | **Tiers** (une extension complète de la [bibliothèque communautaire](#community-library)) | la clé de son auteur, listée sous la forme `<publisher>=<key>` dans le même paramètre dès que vous [faites confiance à ce publicateur](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Communauté** (un pack de données seules de la bibliothèque communautaire) | la clé de la bibliothèque communautaire, intégrée aux versions de Turbo EA qui proposent des packs de données seules | `community-<publisher>--<name>` |
+
+    La clé de l'extension doit correspondre au signataire, dans les deux sens : une clé d'une forme est refusée de tout autre signataire. La clé d'un publicateur ne signe que les extensions de ce publicateur, vos propres clés d'opérateur n'en signent jamais aucune, et la clé de la bibliothèque communautaire ne signe que des packs de données seules. Les paquets non signés ou altérés, les paquets signés par toute autre clé et les paquets qui enfreignent cette règle sont refusés. Une extension qui s'installe est exactement ce que son signataire a construit.
+2. **Activation (licence), pour une extension payante.** Une extension gratuite, ce qui inclut toute extension auto-construite, tierce ou communautaire, s'exécute dès qu'elle est installée. Une extension vendue ne s'exécute que tant qu'un fichier de licence signé liste un droit utilisable pour elle. Chaque droit a sa propre expiration. Les licences sont **liées à l'ID de votre instance** : une licence émise pour une autre instance est refusée. Seules les clés de l'éditeur peuvent signer une licence : les clés d'opérateur, les clés de publicateur et la clé de la bibliothèque communautaire ne le peuvent jamais.
 
    Le fichier de licence collé est stocké chiffré avec le `SECRET_KEY` de votre instance. Si vous changez `SECRET_KEY`, ou si vous restaurez une sauvegarde de la base sur un hôte configuré avec une clé différente, chaque extension payante affiche *La licence enregistrée n'a pas pu être déchiffrée* et se met en pause jusqu'à ce que vous colliez à nouveau son fichier de licence ; aucune donnée d'extension n'est modifiée.
 
-Lorsque cette page dit qu'une extension doit être *licenciée*, cela signifie qu'elle a un droit utilisable. Une extension gratuite ou auto-construite en a toujours un ; une extension payante en a un tant que sa licence est à jour ou dans son délai de grâce.
+Lorsque cette page dit qu'une extension doit être *licenciée*, cela signifie qu'elle dispose d'un droit utilisable. Une extension gratuite, auto-construite, tierce ou communautaire en a toujours un ; une extension payante en a un tant que sa licence est en cours ou dans sa période de grâce.
 
 ## Extensions gratuites
 
@@ -39,7 +46,7 @@ Les extensions de la Boutique sont gratuites à partir d'une version donnée de 
 
 Votre organisation peut construire une extension pour sa propre instance Turbo EA et la signer avec sa propre clé. Turbo EA n'intervient pas : vous la construisez, la signez et l'installez vous-même. L'ingénieur qui la construit suit le [guide de création d'extensions](extension-authoring.md) ; un petit exemple fonctionnel se trouve dans [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello) dans le dépôt.
 
-### Ce qu'elle peut faire, et le risque que vous prenez
+### Ce qu'elle peut faire, et le risque que vous prenez {: #what-it-can-do-and-the-risk-you-take }
 
 Une extension auto-construite peut faire tout ce que peut faire une extension de la Boutique : ajouter des champs et des sous-types aux types de fiches, livrer du contenu, ajouter des pages, des panneaux de fiche et d'autres éléments d'interface, exécuter des routes backend et des tâches planifiées, et déclarer n'importe quel grant d'accès aux données.
 
@@ -71,9 +78,109 @@ Une entrée qui n'est pas une clé publique valide, ou qui est l'une des clés d
 
 Dans l'onglet Installées, une extension auto-construite porte une pastille **Auto-construite**. Son infobulle indique *Créée et signée par votre propre organisation. Non créée ni examinée par Turbo EA.*
 
-### Retirer une clé
+### Retirer une clé {: #removing-a-key }
 
 Si vous retirez une clé de `EXTENSION_LOCAL_PUBLIC_KEYS`, les extensions qu'elle a signées échouent à leur vérification de signature au prochain démarrage du backend. Elles sont marquées comme en échec et ne sont pas chargées ; l'erreur s'affiche dans l'onglet Installées. Leurs données, tables et valeurs de fiches sont conservées. Remettez la clé et redémarrez le backend, et elles se chargent de nouveau.
+
+## Bibliothèque communautaire {: #community-library }
+
+La **bibliothèque communautaire** est l'endroit où les utilisateurs de Turbo EA partagent les extensions qu'ils créent. C'est un dépôt GitHub public, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), et ses extensions sont listées dans la section **Communauté** au bas de l'onglet **Boutique**, sous l'avis *Ces extensions sont partagées par d'autres utilisateurs de Turbo EA. Elles ne sont ni créées ni vérifiées par Turbo EA : installez-les à vos propres risques.*
+
+Ce qu'est la bibliothèque, et ce qu'elle n'est pas :
+
+- **C'est un endroit où les auteurs publient leur propre travail.** Des contrôles automatisés s'exécutent à chaque soumission. Personne chez Turbo EA ne vérifie, ne teste, ne prend en charge ni ne garantit ce qui y est publié.
+- **Ce n'est pas la Boutique.** Les extensions de la Boutique sont créées et signées par Turbo EA. La Boutique ne liste jamais une extension communautaire, et la section Communauté ne liste jamais une extension de la Boutique.
+- **Chaque extension qu'elle contient appartient au compte GitHub qui l'a publiée en premier.** Seul ce compte peut en publier une nouvelle version.
+
+Pour partager une extension de votre cru, voir [Publier dans la bibliothèque communautaire](extension-authoring.md#publishing-to-the-community-library) dans le guide de création.
+
+### Les deux types d'extensions communautaires
+
+Chaque entrée porte l'une de deux pastilles.
+
+**Ajoute uniquement des données.** Un pack de données enrichit votre métamodèle et votre inventaire : types de fiches, types de relations, rôles de parties prenantes, principes, réglementations de conformité, types de ressources, groupes de tags, tags, fiches, relations, ainsi que des champs et sous-types supplémentaires sur des types de fiches existants. La bibliothèque vérifie et publie ces packs automatiquement et les signe avec sa propre clé. Turbo EA ne s'appuie pas sur ces contrôles : il applique lui-même les limites suivantes à l'installation du pack, et revérifie les fichiers du pack à chaque démarrage du backend.
+
+- **Il ne peut pas exécuter de code.** Un pack qui contient du code backend ou d'interface, ou tout fichier autre que ses données et un fichier readme, changelog ou licence, est refusé.
+- **Il ne fait qu'ajouter.** Si son installation modifiait quoi que ce soit qui existe déjà sur votre instance, comme un type de fiche, une fiche ou un tag, l'installation est refusée et rien n'est écrit. Une ligne identique à une que vous avez déjà est acceptée : installer deux fois le même pack ne change donc rien.
+- **Il ne peut rien rattacher à vos propres données.** Ses relations et ses tags ne peuvent relier que des fiches et des groupes de tags que le pack apporte lui-même, et une fiche qu'il ajoute ne peut se trouver que sous une fiche parente que le pack apporte lui-même.
+- **Il n'embarque ni calculs ni enquêtes.** Un calcul réécrit des valeurs sur des fiches existantes, et une enquête s'adresse à des personnes.
+- **Les champs qu'il ajoute à des types de fiches existants n'utilisent que les types de champs intégrés.**
+
+Une version de Turbo EA qui ne contient pas la clé de la bibliothèque communautaire ne propose aucun pack de données : la section Communauté ne liste alors que des extensions complètes, et un pack de données est refusé si vous le téléversez comme fichier.
+
+**Extension complète.** Une extension complète peut faire tout ce que peut faire une extension Turbo EA : exécuter du code backend, ajouter des pages et d'autres éléments d'interface, utiliser chaque [autorisation d'accès aux données](#data-access-grants) et modifier des données par ce biais. Elle a exactement la portée d'une [extension auto-construite](#self-built-extensions), et les mêmes risques. Son auteur la signe avec sa propre clé ; la bibliothèque n'en signe jamais. Votre instance n'installe une extension complète qu'après que la personne qui exploite votre déploiement a [fait confiance à son publicateur](#trusting-a-publisher). Jusque-là, sa vignette propose **Faire confiance au publicateur…** au lieu de **Installer**.
+
+### Installer une extension communautaire
+
+Toute personne dont le rôle accorde `admin.manage_extensions` peut installer depuis la section Communauté.
+
+1. Ouvrez **Admin → Extensions**, restez sur l'onglet **Boutique** et faites défiler jusqu'à **Communauté**. Cliquez sur une vignette pour voir la description de l'extension, son **Publicateur**, sa **Version**, ce qu'elle **Contient**, sa **Taille**, sa date de publication (**Publiée**) et la version de Turbo EA qu'elle **Nécessite**, avec un lien **Source** vers ses fichiers dans la bibliothèque et un lien **Signaler** pour signaler un problème.
+2. Appuyez sur **Installer**. Une confirmation indique qui a partagé l'extension et ce qu'elle peut faire. Cochez *Je comprends que cette extension n'est ni créée ni vérifiée par Turbo EA et je l'installe à mes propres risques.* puis appuyez sur **Continuer vers l'aperçu**.
+3. Turbo EA télécharge l'extension, vérifie que le fichier est exactement celui que la bibliothèque liste, vérifie sa signature et ouvre la boîte de dialogue d'installation avec un aperçu de tout ce qu'elle ajouterait. Rien n'est encore écrit.
+4. Examinez l'aperçu et appuyez sur **Installer l'extension**. Une installation depuis la Boutique peut s'appliquer en un clic ; une installation communautaire s'arrête toujours sur l'aperçu.
+
+Une vignette affiche **Nécessite un Turbo EA plus récent** lorsque l'extension exige une version plus récente que la vôtre, et **La clé ne correspond pas** dans le cas décrit sous [L'empreinte de la clé](#the-key-fingerprint).
+
+Vous pouvez aussi installer une extension communautaire avec **Installer depuis un fichier…**, par exemple sur une instance sans accès à Internet. La même vérification de signature et les mêmes limites s'appliquent, et une extension complète exige toujours l'entrée de son publicateur dans `EXTENSION_LOCAL_PUBLIC_KEYS`.
+
+### Faire confiance à un publicateur {: #trusting-a-publisher }
+
+Faire confiance à un publicateur est un réglage d'opérateur, volontairement pas quelque chose qu'un administrateur peut faire sur la page : une extension complète exécute du code sur votre serveur, la décision revient donc à celui qui contrôle le serveur.
+
+1. Sur la vignette de l'extension complète ou dans ses détails, appuyez sur **Faire confiance au publicateur…**. La boîte de dialogue affiche le publicateur, l'**Empreinte de la clé** et l'entrée exacte à ajouter, sous la forme `<publisher>=<key>`, avec un bouton **Copier**.
+2. Vérifiez l'empreinte (voir [ci-dessous](#the-key-fingerprint)).
+3. L'opérateur ajoute l'entrée à la variable d'environnement du backend `EXTENSION_LOCAL_PUBLIC_KEYS`. Séparez plusieurs entrées par des virgules ; les clés déjà listées pour vos extensions auto-construites restent inchangées. Avec Docker Compose, modifiez votre `.env` ; avec Helm, définissez-la sous `backend.extraEnv`.
+4. L'opérateur redémarre le backend.
+5. La vignette propose maintenant **Installer**.
+
+Vous faites confiance à une clé, pas à une seule extension. **Toute extension que ce publicateur signe, et toute version ultérieure de celle-ci, peut ensuite être installée sur votre instance**, avec l'accès indiqué dans son aperçu d'installation. Vous voyez toujours l'aperçu de chaque version avant qu'elle soit appliquée, mais personne chez Turbo EA ne l'a vérifiée. La clé est limitée à ce publicateur : elle ne signe que des extensions nommées `local-<publisher>--<name>`, et jamais une extension de la Boutique, une extension auto-construite, l'extension d'un autre publicateur ni une licence.
+
+Une entrée qui n'est pas une clé valide, qui répète une clé déjà listée ou qui nomme un publicateur une seconde fois est ignorée, et le journal du backend l'indique une seule fois.
+
+Pour cesser de faire confiance à un publicateur, supprimez l'entrée et redémarrez le backend. Les extensions que sa clé a signées échouent alors à la vérification de signature au démarrage : elles sont marquées comme en échec et non chargées, et leurs données sont conservées, comme lorsque vous [retirez une clé](#removing-a-key) qui vous appartient.
+
+### L'empreinte de la clé {: #the-key-fingerprint }
+
+L'empreinte est un court résumé de la clé du publicateur (son hachage SHA-256, affiché en groupes de quatre caractères). Elle vous permet de vérifier que la clé à laquelle vous allez faire confiance est bien celle que le publicateur utilise vraiment, sans comparer la longue clé elle-même. Si vous connaissez le publicateur, demandez-lui son empreinte par un autre canal que la bibliothèque et comparez les deux.
+
+Une vignette affiche **La clé ne correspond pas** lorsque la bibliothèque liste pour un publicateur une clé différente de celle à laquelle votre instance fait confiance : le publicateur a changé de clé, ou la clé listée n'est pas la sienne. Rien de ce publicateur ne peut être installé ni mis à jour tant que l'opérateur n'a pas vérifié auprès du publicateur et remplacé l'entrée. Le remplacement fait échouer à la vérification, au prochain redémarrage, les extensions installées que l'ancienne clé avait signées, jusqu'à ce que vous installiez leurs versions signées avec la nouvelle clé.
+
+### Mises à jour
+
+Lorsque la bibliothèque publie une version plus récente d'une extension que vous avez installée, sa vignette affiche **Installée *version* · mise à jour disponible** et son bouton indique **Mettre à jour vers *version***. Une mise à jour passe par la même confirmation et le même aperçu qu'une première installation. La mise à jour d'un pack de données ne peut elle aussi qu'ajouter, si bien qu'elle ne modifie jamais ce qu'une version antérieure a déposé sur votre instance.
+
+Seul le compte GitHub qui a publié une extension en premier peut en publier une nouvelle version. La bibliothèque rend une nouvelle extension ou une nouvelle version disponible 72 heures après son acceptation. Turbo EA n'envoie pas de notification lorsqu'une extension communautaire a une version plus récente : ouvrez la section Communauté pour la voir.
+
+### Extensions retirées
+
+La bibliothèque peut retirer une extension, certaines de ses versions, ou tout ce qu'un publicateur a publié, et indique un motif. Une extension retirée disparaît de la section Communauté et ne peut plus être installée ni mise à jour, ni depuis la section, ni, une fois que votre instance a lu la liste de la bibliothèque, depuis un fichier.
+
+Lorsqu'une extension retirée est installée, sa ligne dans l'onglet Installées affiche *Retirée de la bibliothèque communautaire. Elle continue de fonctionner ici ; envisagez de la désactiver ou de la désinstaller.* suivi du motif. **Turbo EA ne la désactive jamais à votre place** : c'est à vous de décider de la conserver, de la désactiver ou de la désinstaller.
+
+Une fois par jour, tant qu'une extension communautaire ou tierce est installée, l'instance lit la liste des retraits de la bibliothèque. Lorsqu'une extension que vous exécutez a été retirée, toute personne dont le rôle accorde `admin.manage_extensions` reçoit une notification dans la cloche pour cette version, sous le type **Mise à jour d'extension disponible**. Cette vérification s'exécute avec la vérification quotidienne de la Boutique et se désactive avec elle, sous [Admin → Paramètres → Notifications de mise à jour](settings.md#update-notifications).
+
+### Extensions communautaires dans l'onglet Installées
+
+Un pack de données porte une pastille **Communauté · *publicateur***, et une extension complète une pastille **Tiers · *publicateur***. Survolez la pastille pour lire d'où vient l'extension et qu'elle n'a été ni créée ni vérifiée par Turbo EA. Aucun des deux types ne nécessite de licence.
+
+Désactiver ou désinstaller un pack de données retire les champs qu'il a ajoutés aux types de fiches existants (leurs valeurs restent sur les fiches, comme pour toute extension). Contrairement aux autres extensions, il ne masque **pas** les types de fiches que son contenu a apportés : ces types de fiches, ainsi que les fiches, tags et relations qu'il a ajoutés, restent tels quels. Supprimez-les vous-même si vous n'en voulez plus.
+
+### Désactiver la section
+
+La variable d'environnement du backend `EXTENSION_COMMUNITY_URL` indique d'où l'index de la bibliothèque est lu. Par défaut, elle pointe vers la bibliothèque publique.
+
+- **Pour désactiver la section**, donnez-lui une valeur vide (`EXTENSION_COMMUNITY_URL=` dans votre `.env` avec Docker Compose, une valeur vide sous `backend.extraEnv` avec Helm) et redémarrez le backend. La section Communauté disparaît, la vérification quotidienne des extensions retirées s'arrête et l'instance ne contacte plus la bibliothèque. Les extensions que vous avez installées continuent de fonctionner.
+- **Pour utiliser une copie de la bibliothèque**, donnez-lui l'adresse du `index.json` de cette copie. Les liens **Source** et **Signaler** ne sont alors pas affichés.
+
+Une instance sans accès à Internet qui conserve la valeur par défaut affiche *La bibliothèque communautaire est injoignable pour le moment.* dans la section ; désactivez la section pour la masquer.
+
+### Ce qui reste à vos propres risques
+
+- **Les contrôles automatisés ne prouvent pas qu'une extension est sûre.** Les contrôles de la bibliothèque et les limites propres à Turbo EA détectent les problèmes connus. Ils ne peuvent pas vous dire ce que fera le code d'une extension complète, ni si les données ajoutées par un pack sont correctes.
+- **Faire confiance à un publicateur, c'est aussi faire confiance à ses versions futures**, tant que son entrée reste dans `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Une extension complète comporte tous les risques d'une [extension auto-construite](#what-it-can-do-and-the-risk-you-take)**, écrite par quelqu'un en dehors de votre organisation.
+- **Un pack de données ne peut ni exécuter de code ni modifier vos données existantes, mais il peut ajouter des éléments dont vous ne voulez pas.** Lisez l'aperçu avant d'appuyer sur **Installer l'extension**.
+- **Désinstaller un pack de données ne supprime pas ce qu'il a ajouté.**
 
 ## L'ID de votre instance
 
@@ -100,7 +207,7 @@ Le catalogue est organisé en cinq sections — **Stratégie, planification & tr
 
 Une **offre de service** — quelque chose qui ne s'installe pas, comme un abonnement de support — se vend et se licencie comme une extension, mais sans bundle. Sa tuile et sa fenêtre de détails ne proposent que **Acheter**, n'affichent aucune version et le disent clairement ; une fois l'achat confirmé, la même pastille de licence (*Se renouvelle le …*) apparaît sur la tuile, et votre e-mail de confirmation explique comment utiliser ce que vous avez acheté.
 
-La Boutique ne liste ni n'installe jamais une extension auto-construite : une clé d'extension commençant par `local-` est refusée par la Boutique, tout comme un paquet téléchargé dont la clé d'extension diffère de l'offre que vous avez installée. Les extensions auto-construites se téléversent dans l'onglet Installées.
+La Boutique ne liste ni n'installe jamais une extension auto-construite ou communautaire : une clé d'extension commençant par `local-` ou `community-` est refusée par la Boutique, de même qu'un paquet téléchargé dont la clé d'extension diffère de l'offre que vous avez installée. Les extensions auto-construites se téléversent dans l'onglet Installées, et les extensions communautaires s'installent depuis la section Communauté située sous les offres propres de la Boutique.
 
 L'onglet Boutique est en lecture seule et anonyme : pas de compte, pas de jeton, et aucune information sur votre instance n'est transmise — seul le catalogue public du fournisseur est lu. Les instances isolées n'ont rien à configurer — l'onglet affiche alors simplement une indication conviviale — et utilisent le flux basé sur les fichiers ci-dessous ; le site de la boutique du fournisseur offre les mêmes achats et téléchargements depuis n'importe quel navigateur connecté à Internet. Si quelque chose entre votre instance et la boutique bloque la requête — un proxy, un pare-feu ou une protection anti-bots devant la boutique —, l'onglet le signale et indique le statut HTTP reçu, afin qu'une instance bloquée ne soit jamais confondue avec une instance isolée.
 
@@ -195,7 +302,7 @@ Le verrou ne tient **que tant que l'extension est activée et sous licence**. La
 
 Le **texte d'aide de champ** — une aide repliable affichée sous un champ pendant la saisie — ne demande aucune extension : depuis la version 2.174.0, tout administrateur du métamodèle le rédige dans l'éditeur de champ (voir [Métamodèle](metamodel.md)). Une extension peut toujours fournir un texte d'aide avec les champs qu'elle apporte ; cette aide s'affiche en lecture seule dans l'éditeur de champ.
 
-## Autorisations d'accès aux données
+## Autorisations d'accès aux données {: #data-access-grants }
 
 La plupart des extensions ne travaillent qu'avec leurs propres données. Une extension qui s'intègre aux données du cœur — par exemple un connecteur qui synchronise les todos avec un outil de suivi externe comme Jira ou MS Planner ([#921](https://github.com/vincentmakes/turbo-ea/discussions/921)) — doit déclarer des **grants** dans son manifeste signé :
 
