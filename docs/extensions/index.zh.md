@@ -15,24 +15,24 @@
 
 | 扩展 | 功能 | 许可 |
 |------|------|------|
-| [Digital Autonomy Assessment](digital-autonomy.md) | 依据乌得勒支大学的 Digital Autonomy Assessment Framework 评估每个应用——22 项加权指标、自动生成的 1–10 自主性评分，以及风险/缓解四象限图 | **免费** |
-| [EA Value Tracker](value-savings.md) | 把架构决策变成可审计的财务台账：分类的节省申报、四眼原则的实现审批，以及价值仪表板 | **免费**（自 1.12.0 起） |
-| [Roadmap Studio](roadmap-studio.md) | 以假设方案规划架构版图的多种未来，逐个里程平台推演，按成本与生命周期终止风险敞口进行比较，并推动其经过评审直至评审委员会作出决策 | **免费**（自 1.38.0 起） |
-| [Automations](automations.md) | 运行由下拉选项搭建的治理规则——当卡片、关系或待办发生变化或计划到点时，若条件成立，则设置字段、标签和角色、创建待办、提出风险、创建决策草稿、通知人员或调用 webhook——每一次运行都是一个可回滚的审计批次 | **免费**（自 1.10.0 起） |
+| [Digital Autonomy Assessment](digital-autonomy.md) | 依据乌得勒支大学的 Digital Autonomy Assessment Framework 评估每个应用——22 项加权指标、自动生成的 1–10 自主性评分，以及风险/缓解四象限图 | 无需许可证 |
+| [EA Value Tracker](value-savings.md) | 把架构决策变成可审计的财务台账：分类的节省申报、四眼原则的实现审批，以及价值仪表板 | 自 1.12.0 起无需许可证 |
+| [Roadmap Studio](roadmap-studio.md) | 以假设方案规划架构版图的多种未来，逐个里程平台推演，按成本与生命周期终止风险敞口进行比较，并推动其经过评审直至评审委员会作出决策 | 自 1.38.0 起无需许可证 |
+| [Automations](automations.md) | 运行由下拉选项搭建的治理规则——当卡片、关系或待办发生变化或计划到点时，若条件成立，则设置字段、标签和角色、创建待办、提出风险、创建决策草稿、通知人员或调用 webhook——每一次运行都是一个可回滚的审计批次 | 自 1.10.0 起无需许可证 |
 
 ### 集成
 
 | 扩展 | 功能 | 许可 |
 |------|------|------|
-| [Jira Todo Sync](jira-todos.md) | 让 Turbo EA 待办事项与 Jira Cloud 项目双向保持一致——状态、标题、截止日期与负责人 | **免费**（自 1.2.0 起） |
-| [Slack Notifications](slack-notify.md) | 以 Slack 私信向每个人投递其 Turbo EA 通知，按人、按类型自愿开启 | **免费**（自 1.4.0 起） |
+| [Jira Todo Sync](jira-todos.md) | 让 Turbo EA 待办事项与 Jira Cloud 项目双向保持一致——状态、标题、截止日期与负责人 | 自 1.2.0 起无需许可证 |
+| [Slack Notifications](slack-notify.md) | 以 Slack 私信向每个人投递其 Turbo EA 通知，按人、按类型自愿开启 | 自 1.4.0 起无需许可证 |
 
 ### 法规
 
 | 扩展 | 功能 | 许可 |
 |------|------|------|
-| [DORA Register of Information](dora-roi.md) | 在既有卡片上维护欧盟 DORA 第 28 条的信息登记册，对照 EBA 报表以及可离线运行的 EBA 规则进行检查，并导出按 EBA 框架 4.0 分类法构建的 xBRL-CSV 报告包 | **免费**（自 2.8.0 起） |
-| [EU AI Act Register](eu-ai-act.md) | 通过引用条款的分类向导记录哪些系统属于 AI 系统及其各自的风险等级，在既有卡片上跟踪由此产生的义务及其分阶段期限，并将登记册冻结为快照，支持导出 Excel、Annex IV 和 FRIA | **免费**（自 1.9.0 起） |
+| [DORA Register of Information](dora-roi.md) | 在既有卡片上维护欧盟 DORA 第 28 条的信息登记册，对照 EBA 报表以及可离线运行的 EBA 规则进行检查，并导出按 EBA 框架 4.0 分类法构建的 xBRL-CSV 报告包 | 自 2.8.0 起无需许可证 |
+| [EU AI Act Register](eu-ai-act.md) | 通过引用条款的分类向导记录哪些系统属于 AI 系统及其各自的风险等级，在既有卡片上跟踪由此产生的义务及其分阶段期限，并将登记册冻结为快照，支持导出 Excel、Annex IV 和 FRIA | 自 1.9.0 起无需许可证 |
 
 ## 所有扩展的共同点
 

@@ -18,7 +18,7 @@ tatsächlich tun?*
 
 | | |
 |---|---|
-| **Lizenz** | **Kostenlos** — läuft ohne Lizenzberechtigung |
+| **Lizenz** | Keine Lizenz erforderlich: wird ohne Lizenzberechtigung installiert und ausgeführt |
 | **Mindestversion von Turbo EA** | 2.17.0 |
 | **Berechtigung** | `ext.digital-autonomy.view` |
 | **Datenzugriffs-Grants** | keine |

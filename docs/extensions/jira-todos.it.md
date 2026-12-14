@@ -11,7 +11,7 @@ sincronizzano in entrambe le direzioni.
 
 | | |
 |---|---|
-| **Licenza** | **Gratuita** dalla versione 1.2.0: si installa e viene eseguita senza licenza. Una versione precedente richiede la propria licenza finché non la aggiornate |
+| **Licenza** | Nessuna licenza necessaria dalla versione 1.2.0. Una versione precedente richiede la propria licenza finché non la aggiornate |
 | **Versione minima di Turbo EA** | 2.68.0 |
 | **Permesso** | `ext.jira-todos.admin` |
 | **Autorizzazioni di accesso ai dati** | `core.todos.read`, `core.todos.write`, `core.events.todo`, `core.users.read` |

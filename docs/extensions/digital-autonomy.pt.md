@@ -23,7 +23,7 @@ fazer?*
 
 | | |
 |---|---|
-| **Licença** | **Gratuita** — funciona sem qualquer direito de licença |
+| **Licença** | Não é necessária licença: instala-se e funciona sem qualquer direito de licença |
 | **Versão mínima do Turbo EA** | 2.17.0 |
 | **Permissão** | `ext.digital-autonomy.view` |
 | **Autorizações de acesso a dados** | nenhuma |

@@ -18,7 +18,7 @@ potremmo davvero fare?*
 
 | | |
 |---|---|
-| **Licenza** | **Gratuita** — funziona senza alcun diritto di licenza |
+| **Licenza** | Nessuna licenza necessaria: si installa e funziona senza alcun diritto di licenza |
 | **Versione minima di Turbo EA** | 2.17.0 |
 | **Permesso** | `ext.digital-autonomy.view` |
 | **Autorizzazioni di accesso ai dati** | nessuna |

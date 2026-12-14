@@ -11,7 +11,7 @@ responsáveis sincronizam-se nos dois sentidos.
 
 | | |
 |---|---|
-| **Licença** | **Gratuita** a partir da versão 1.2.0: instala-se e funciona sem licença. Uma versão mais antiga precisa da sua licença até a atualizar |
+| **Licença** | Não é necessária licença a partir da versão 1.2.0. Uma versão mais antiga precisa da sua licença até a atualizar |
 | **Versão mínima do Turbo EA** | 2.68.0 |
 | **Permissão** | `ext.jira-todos.admin` |
 | **Autorizações de acesso a dados** | `core.todos.read`, `core.todos.write`, `core.events.todo`, `core.users.read` |

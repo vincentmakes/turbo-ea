@@ -11,7 +11,7 @@ fechas de vencimiento y personas asignadas se sincronizan en ambos sentidos.
 
 | | |
 |---|---|
-| **Licencia** | **Gratuita** desde la versión 1.2.0: se instala y se ejecuta sin licencia. Una versión anterior necesita su licencia hasta que la actualice |
+| **Licencia** | No se necesita licencia desde la versión 1.2.0. Una versión anterior necesita su licencia hasta que la actualice |
 | **Versión mínima de Turbo EA** | 2.68.0 |
 | **Permiso** | `ext.jira-todos.admin` |
 | **Permisos de acceso a datos** | `core.todos.read`, `core.todos.write`, `core.events.todo`, `core.users.read` |

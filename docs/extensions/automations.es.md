@@ -18,7 +18,7 @@ clic.
 
 | | |
 |---|---|
-| **Licencia** | **Gratuita** desde la versión 1.10.0: se instala y se ejecuta sin licencia. Una versión anterior necesita su licencia hasta que la actualice |
+| **Licencia** | No se necesita licencia desde la versión 1.10.0. Una versión anterior necesita su licencia hasta que la actualice |
 | **Versión mínima de Turbo EA** | 2.128.0 |
 | **Permisos** | `ext.automations.view`, `ext.automations.manage` |
 | **Concesiones de acceso a datos** | Tarjetas (lectura + escritura), eventos de tarjeta y de tarea, tareas (lectura + escritura), el directorio de usuarios, riesgos (lectura + escritura), registros de decisión, notificaciones, roles de parte interesada |

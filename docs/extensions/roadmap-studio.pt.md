@@ -18,7 +18,7 @@ afasta em silêncio da realidade.
 
 | | |
 |---|---|
-| **Licença** | **Gratuita** a partir da versão 1.38.0: instala-se e funciona sem licença. Uma versão mais antiga precisa da sua licença até a atualizar |
+| **Licença** | Não é necessária licença a partir da versão 1.38.0. Uma versão mais antiga precisa da sua licença até a atualizar |
 | **Versão mínima do Turbo EA** | 2.119.0 |
 | **Permissões** | `ext.roadmap-studio.view`, `.manage`, `.apply`, `.admin` |
 | **Concessões de acesso a dados** | Cartões (leitura + escrita), eventos de cartão, tarefas (leitura + escrita), o diretório de utilizadores, os registos de decisão |

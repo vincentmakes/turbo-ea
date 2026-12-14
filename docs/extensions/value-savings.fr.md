@@ -15,7 +15,7 @@ comité budgétaire tient dans un rapport, plus dans une fouille de tableurs.
 
 | | |
 |---|---|
-| **Licence** | **Gratuite** à partir de la version 1.12.0 : s'installe et s'exécute sans licence. Une version plus ancienne a besoin de sa licence jusqu'à sa mise à jour |
+| **Licence** | Aucune licence requise à partir de la version 1.12.0. Une version plus ancienne a besoin de sa licence jusqu'à sa mise à jour |
 | **Version minimale de Turbo EA** | 2.14.0 |
 | **Permissions** | `ext.value-savings.record`, `ext.value-savings.approve` |
 | **Autorisations d'accès aux données** | aucune |

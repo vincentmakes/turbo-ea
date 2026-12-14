@@ -19,24 +19,24 @@ instans-id'er, installation, opdateringer og prøveperioder — er beskrevet und
 
 | Udvidelse | Hvad den gør | Licens |
 |-----------|--------------|--------|
-| [Digital Autonomy Assessment](digital-autonomy.md) | Vurderer hver applikation efter Utrecht Universitets Digital Autonomy Assessment Framework — 22 vægtede indikatorer, en automatisk autonomi-score fra 1 til 10 og en risiko/afbødnings-kvadrant | **Gratis** |
-| [EA Value Tracker](value-savings.md) | Gør arkitekturbeslutninger til et revisionsegnet økonomisk regnskab: kategoriserede besparelser, godkendelse af realiseringen efter fire-øjne-princippet og et værdi-dashboard | **Gratis** fra 1.12.0 |
-| [Roadmap Studio](roadmap-studio.md) | Planlægger alternative fremtider for landskabet som scenarier, går gennem overgangsplateauer, sammenligner dem på omkostning og end-of-life-eksponering og fører dem gennem gennemgang til et udvalgs beslutning | **Gratis** fra 1.38.0 |
-| [Automations](automations.md) | Kører governance-regler bygget af dropdowns — når et kort, en relation eller en opgave ændres, eller en tidsplan indtræffer, hvis betingelserne er opfyldt, så sættes felter, tags og roller, oprettes opgaver, rejses risici, arkiveres beslutningsudkast, gives personer besked eller kaldes en webhook — hver kørsel en auditbatch med tilbagerulning | **Gratis** fra 1.10.0 |
+| [Digital Autonomy Assessment](digital-autonomy.md) | Vurderer hver applikation efter Utrecht Universitets Digital Autonomy Assessment Framework — 22 vægtede indikatorer, en automatisk autonomi-score fra 1 til 10 og en risiko/afbødnings-kvadrant | Ingen licens påkrævet |
+| [EA Value Tracker](value-savings.md) | Gør arkitekturbeslutninger til et revisionsegnet økonomisk regnskab: kategoriserede besparelser, godkendelse af realiseringen efter fire-øjne-princippet og et værdi-dashboard | Ingen licens påkrævet fra 1.12.0 |
+| [Roadmap Studio](roadmap-studio.md) | Planlægger alternative fremtider for landskabet som scenarier, går gennem overgangsplateauer, sammenligner dem på omkostning og end-of-life-eksponering og fører dem gennem gennemgang til et udvalgs beslutning | Ingen licens påkrævet fra 1.38.0 |
+| [Automations](automations.md) | Kører governance-regler bygget af dropdowns — når et kort, en relation eller en opgave ændres, eller en tidsplan indtræffer, hvis betingelserne er opfyldt, så sættes felter, tags og roller, oprettes opgaver, rejses risici, arkiveres beslutningsudkast, gives personer besked eller kaldes en webhook — hver kørsel en auditbatch med tilbagerulning | Ingen licens påkrævet fra 1.10.0 |
 
 ### Integrationer
 
 | Udvidelse | Hvad den gør | Licens |
 |-----------|--------------|--------|
-| [Jira Todo Sync](jira-todos.md) | Holder Turbo EA-todos og et Jira Cloud-projekt afstemt i begge retninger — status, titel, frist og ansvarlig | **Gratis** fra 1.2.0 |
-| [Slack Notifications](slack-notify.md) | Leverer den enkeltes Turbo EA-notifikationer som direkte besked i Slack, med frivillig tilmelding pr. person og pr. type | **Gratis** fra 1.4.0 |
+| [Jira Todo Sync](jira-todos.md) | Holder Turbo EA-todos og et Jira Cloud-projekt afstemt i begge retninger — status, titel, frist og ansvarlig | Ingen licens påkrævet fra 1.2.0 |
+| [Slack Notifications](slack-notify.md) | Leverer den enkeltes Turbo EA-notifikationer som direkte besked i Slack, med frivillig tilmelding pr. person og pr. type | Ingen licens påkrævet fra 1.4.0 |
 
 ### Regulering
 
 | Udvidelse | Hvad den gør | Licens |
 |-----------|--------------|--------|
-| [DORA Register of Information](dora-roi.md) | Fører informationsregistret efter DORA art. 28 på jeres eksisterende kort, kontrollerer det mod EBA's skemaer og de EBA-regler, der kan køre offline, og eksporterer en xBRL-CSV-rapportpakke bygget efter taksonomien i EBA-rammen 4.0 | **Gratis** fra 2.8.0 |
-| [EU AI Act Register](eu-ai-act.md) | Registrerer, hvilke af jeres systemer der er AI-systemer, og hvilket risikoniveau hvert enkelt har, med en klassificeringsguide, der citerer artiklerne, følger de deraf følgende forpligtelser og deres trinvise frister på jeres eksisterende kort og fryser registret til øjebliksbilleder med eksport til Excel, Annex IV og FRIA | **Gratis** fra 1.9.0 |
+| [DORA Register of Information](dora-roi.md) | Fører informationsregistret efter DORA art. 28 på jeres eksisterende kort, kontrollerer det mod EBA's skemaer og de EBA-regler, der kan køre offline, og eksporterer en xBRL-CSV-rapportpakke bygget efter taksonomien i EBA-rammen 4.0 | Ingen licens påkrævet fra 2.8.0 |
+| [EU AI Act Register](eu-ai-act.md) | Registrerer, hvilke af jeres systemer der er AI-systemer, og hvilket risikoniveau hvert enkelt har, med en klassificeringsguide, der citerer artiklerne, følger de deraf følgende forpligtelser og deres trinvise frister på jeres eksisterende kort og fryser registret til øjebliksbilleder med eksport til Excel, Annex IV og FRIA | Ingen licens påkrævet fra 1.9.0 |
 
 ## Det alle udvidelser har til fælles
 

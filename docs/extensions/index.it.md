@@ -19,24 +19,24 @@ veda [Amministrazione → Store delle estensioni](../admin/extensions.md).
 
 | Estensione | Che cosa fa | Licenza |
 |------------|-------------|---------|
-| [Digital Autonomy Assessment](digital-autonomy.md) | Valuta ogni applicazione secondo il Digital Autonomy Assessment Framework dell'Università di Utrecht — 22 indicatori ponderati, un punteggio di autonomia automatico da 1 a 10 e un quadrante rischio/mitigazione | **Gratuita** |
-| [EA Value Tracker](value-savings.md) | Trasforma le decisioni di architettura in un registro finanziario verificabile: risparmi dichiarati per categoria, approvazione della realizzazione a quattro occhi e un cruscotto del valore | **Gratuita** da 1.12.0 |
-| [Roadmap Studio](roadmap-studio.md) | Pianifica futuri alternativi del panorama come scenari, percorre i plateau di transizione, li confronta per costo ed esposizione al fine vita e li porta dalla revisione alla decisione di un comitato | **Gratuita** da 1.38.0 |
-| [Automations](automations.md) | Esegue regole di governance costruite da menu a tendina: quando una scheda, una relazione o un todo cambia o scatta una pianificazione, se le condizioni valgono, allora imposta campi, tag e ruoli, crea todo, apre rischi, deposita bozze di decisione, notifica persone o chiama un webhook — ogni esecuzione è un batch di audit con Rollback | **Gratuita** da 1.10.0 |
+| [Digital Autonomy Assessment](digital-autonomy.md) | Valuta ogni applicazione secondo il Digital Autonomy Assessment Framework dell'Università di Utrecht — 22 indicatori ponderati, un punteggio di autonomia automatico da 1 a 10 e un quadrante rischio/mitigazione | Nessuna licenza necessaria |
+| [EA Value Tracker](value-savings.md) | Trasforma le decisioni di architettura in un registro finanziario verificabile: risparmi dichiarati per categoria, approvazione della realizzazione a quattro occhi e un cruscotto del valore | Nessuna licenza necessaria da 1.12.0 |
+| [Roadmap Studio](roadmap-studio.md) | Pianifica futuri alternativi del panorama come scenari, percorre i plateau di transizione, li confronta per costo ed esposizione al fine vita e li porta dalla revisione alla decisione di un comitato | Nessuna licenza necessaria da 1.38.0 |
+| [Automations](automations.md) | Esegue regole di governance costruite da menu a tendina: quando una scheda, una relazione o un todo cambia o scatta una pianificazione, se le condizioni valgono, allora imposta campi, tag e ruoli, crea todo, apre rischi, deposita bozze di decisione, notifica persone o chiama un webhook — ogni esecuzione è un batch di audit con Rollback | Nessuna licenza necessaria da 1.10.0 |
 
 ### Integrazioni
 
 | Estensione | Che cosa fa | Licenza |
 |------------|-------------|---------|
-| [Jira Todo Sync](jira-todos.md) | Mantiene allineati in entrambe le direzioni i todo di Turbo EA e un progetto Jira Cloud — stato, titolo, scadenza e assegnatario | **Gratuita** da 1.2.0 |
-| [Slack Notifications](slack-notify.md) | Recapita a ciascuno le proprie notifiche di Turbo EA come messaggio diretto Slack, con adesione volontaria per persona e per tipo | **Gratuita** da 1.4.0 |
+| [Jira Todo Sync](jira-todos.md) | Mantiene allineati in entrambe le direzioni i todo di Turbo EA e un progetto Jira Cloud — stato, titolo, scadenza e assegnatario | Nessuna licenza necessaria da 1.2.0 |
+| [Slack Notifications](slack-notify.md) | Recapita a ciascuno le proprie notifiche di Turbo EA come messaggio diretto Slack, con adesione volontaria per persona e per tipo | Nessuna licenza necessaria da 1.4.0 |
 
 ### Normative
 
 | Estensione | Che cosa fa | Licenza |
 |------------|-------------|---------|
-| [DORA Register of Information](dora-roi.md) | Tiene il registro delle informazioni previsto dall'art. 28 DORA sulle vostre schede esistenti, lo verifica rispetto ai modelli EBA e alle regole EBA eseguibili offline ed esporta un pacchetto di report xBRL-CSV costruito secondo la tassonomia del quadro EBA 4.0 | **Gratuita** da 2.8.0 |
-| [EU AI Act Register](eu-ai-act.md) | Registra quali tra i vostri sistemi sono sistemi di IA e il livello di rischio di ciascuno con una procedura guidata di classificazione che cita gli articoli, tiene traccia degli obblighi che ne derivano e delle relative scadenze scaglionate sulle vostre schede esistenti, e congela il registro in snapshot con esportazioni in Excel, Annex IV e FRIA | **Gratuita** da 1.9.0 |
+| [DORA Register of Information](dora-roi.md) | Tiene il registro delle informazioni previsto dall'art. 28 DORA sulle vostre schede esistenti, lo verifica rispetto ai modelli EBA e alle regole EBA eseguibili offline ed esporta un pacchetto di report xBRL-CSV costruito secondo la tassonomia del quadro EBA 4.0 | Nessuna licenza necessaria da 2.8.0 |
+| [EU AI Act Register](eu-ai-act.md) | Registra quali tra i vostri sistemi sono sistemi di IA e il livello di rischio di ciascuno con una procedura guidata di classificazione che cita gli articoli, tiene traccia degli obblighi che ne derivano e delle relative scadenze scaglionate sulle vostre schede esistenti, e congela il registro in snapshot con esportazioni in Excel, Annex IV e FRIA | Nessuna licenza necessaria da 1.9.0 |
 
 ## Che cosa hanno in comune tutte le estensioni
 

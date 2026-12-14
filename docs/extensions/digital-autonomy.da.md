@@ -17,7 +17,7 @@ vi rent faktisk gøre?*
 
 | | |
 |---|---|
-| **Licens** | **Gratis** — kører uden nogen licensrettighed |
+| **Licens** | Ingen licens påkrævet: installeres og kører uden nogen licensrettighed |
 | **Mindste Turbo EA-version** | 2.17.0 |
 | **Rettighed** | `ext.digital-autonomy.view` |
 | **Tilladelser til dataadgang** | ingen |
