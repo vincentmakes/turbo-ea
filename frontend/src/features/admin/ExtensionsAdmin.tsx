@@ -54,12 +54,13 @@ function readStoredTab(): TabKey | null {
 }
 import { ExtensionBoundary, useExtensionUI } from "@/lib/extensionHost";
 import EntitlementChip from "./extensions/EntitlementChip";
+import OriginChip from "./extensions/OriginChip";
 import ExtensionLogo from "./extensions/ExtensionLogo";
 import StoreCheckStatusLine from "./extensions/StoreCheckStatusLine";
 import StoreDetailDialog from "./extensions/StoreDetailDialog";
 import StoreTile from "./extensions/StoreTile";
 import { droppedEntitlements } from "./extensions/licenseErrors";
-import { canBuy } from "./extensions/storeActionRules";
+import { canBuy, licensingRelevant } from "./extensions/storeActionRules";
 import { groupStoreItems } from "./extensions/storeCategories";
 import ExtensionChangelog from "@/components/ExtensionChangelog";
 import type { BuyPlan, StoreActionHandlers } from "./extensions/StoreActions";
@@ -128,7 +129,7 @@ function InstallFromFileButton({
     <Tooltip
       title={t(
         "extensions.store.installFromFileHint",
-        "For bespoke extensions and air-gapped installs: upload a signed .teax bundle you received from the vendor.",
+        "For air-gapped installs and bespoke or self-built extensions: upload a signed .teax bundle, whether you received it from the vendor or built and signed it yourself.",
       )}
     >
       {/* A disabled button swallows the pointer events the Tooltip listens
@@ -989,6 +990,9 @@ export default function ExtensionsAdmin() {
   };
 
   const needsRestart = extensions.some((x) => x.status === "needs_restart");
+  // Store extensions are free: licence and purchase prompts show only where a
+  // licence exists, an installed extension needs one, or something is for sale.
+  const licensing = licensingRelevant(license, extensions, catalog);
   const isWorking = install ? !TERMINAL.has(install.status) : false;
   // During a one-click store install the "previewed" state is transient
   // (auto-apply kicks in), so treat it as still-working for the UI.
@@ -1180,10 +1184,17 @@ export default function ExtensionsAdmin() {
         </Typography>
         {instanceId && (
           <Tooltip
-            title={t(
-              "extensions.instanceIdHint",
-              "This instance's licensing identity. Quote it when purchasing or requesting a license — checkout asks for it.",
-            )}
+            title={
+              licensing
+                ? t(
+                    "extensions.instanceIdHint",
+                    "This instance's licensing identity. Quote it when purchasing or requesting a license — checkout asks for it.",
+                  )
+                : t(
+                    "extensions.instanceIdHintNeutral",
+                    "Identifies this instance. You only need it if you are ever issued a license for it.",
+                  )
+            }
           >
             <Chip
               variant="outlined"
@@ -1219,7 +1230,7 @@ export default function ExtensionsAdmin() {
       <Alert severity="info" icon={<MaterialSymbol icon="handshake" />}>
         {t(
           "extensions.consulting",
-          "Extensions are built and signed by Turbo EA — they aren't self-built or open to third parties. We can build and tailor one to address your specific business needs.",
+          "Store extensions are built and signed by Turbo EA. You can also build and sign your own for this instance, at your own risk — they are marked Self-built. We can also build one tailored to your needs.",
         )}{" "}
         <Link
           href="https://www.turbo-ea.org/consulting"
@@ -1388,12 +1399,14 @@ export default function ExtensionsAdmin() {
                   </Box>
                 </Box>
               ))}
-              <Typography variant="caption" color="text.secondary">
-                {t(
-                  "extensions.store.afterPurchase",
-                  "Payment opens in a new tab and your license applies automatically once the payment is confirmed (a copy also arrives by email). Bundles are verified against the vendor signature before anything is applied.",
-                )}
-              </Typography>
+              {licensing && (
+                <Typography variant="caption" color="text.secondary">
+                  {t(
+                    "extensions.store.afterPurchase",
+                    "Payment opens in a new tab and your license applies automatically once the payment is confirmed (a copy also arrives by email). Bundles are verified against the vendor signature before anything is applied.",
+                  )}
+                </Typography>
+              )}
             </>
           )}
         </>
@@ -1441,7 +1454,7 @@ export default function ExtensionsAdmin() {
               </Button>
             </Stack>
           )}
-          {!license && (
+          {!license && licensing && (
             <Alert
               severity="info"
               action={
@@ -1459,6 +1472,15 @@ export default function ExtensionsAdmin() {
                 "No license installed. Paste the license text you received (or upload the license file) to activate extensions.",
               )}
             </Alert>
+          )}
+          {/* Nothing here needs a licence: no notice, but manual and
+              enterprise licences still exist, so the way in stays. */}
+          {!license && !licensing && (
+            <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+              <Button size="small" onClick={() => openLicenseDialog(null)}>
+                {t("extensions.rows.enterLicense", "Enter license…")}
+              </Button>
+            </Box>
           )}
 
           <Card variant="outlined">
@@ -1598,6 +1620,7 @@ export default function ExtensionsAdmin() {
                           </TableCell>
                           <TableCell>
                             <EntitlementChip ent={ext.entitlement} />
+                            <OriginChip origin={ext.origin} />
                           </TableCell>
                           <TableCell align="center">
                             <Switch

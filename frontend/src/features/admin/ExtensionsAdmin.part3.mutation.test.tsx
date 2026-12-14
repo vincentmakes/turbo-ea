@@ -650,7 +650,8 @@ describe("ExtensionsAdmin — translated (es)", () => {
   });
 
   it("translates the no-license hint and the empty list", async () => {
-    prime({ extensions: [], license: null });
+    // A paid listing makes licensing relevant, so the hint shows.
+    prime({ extensions: [], license: null, catalog: online([STORE_ITEM]) });
     renderPage();
     expect(await screen.findByText("Aún no hay extensiones instaladas.")).toBeInTheDocument();
     expect(screen.getByText(/^No hay licencia instalada\./)).toBeInTheDocument();

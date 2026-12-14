@@ -184,7 +184,7 @@ describe("ExtensionsAdmin part 2 — page chrome", () => {
     prime({ license: null });
     renderPage("/admin/extensions");
     const link = await screen.findByRole("link", { name: "More info here" });
-    expect(link.closest("[role=alert]")).toHaveTextContent("specific business needs. More info here.");
+    expect(link.closest("[role=alert]")).toHaveTextContent("tailored to your needs. More info here.");
   });
 
   it("flips the instance-ID chip to a check while the copy is fresh, then back", async () => {
@@ -220,6 +220,92 @@ describe("ExtensionsAdmin part 2 — page chrome", () => {
     expect(await screen.findByText("Sample Extension")).toBeInTheDocument();
     expect(screen.getByText("Installed extensions")).toBeInTheDocument();
     expect(screen.queryByText(/failed to render/)).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Licensing prompts only where licensing matters; self-built rows
+// ---------------------------------------------------------------------------
+
+describe("ExtensionsAdmin part 2 — licensing prompts and origin", () => {
+  const FREE_EXT = { ...EXT, key: "free-ext", name: "Free Extension", entitlement: { state: "free" } };
+  const FREE_ITEM = {
+    ...STORE_ITEM,
+    key: "free-item",
+    name: "Free Item",
+    price: "Free",
+    payment_link: "",
+    free: true,
+    entitlement_state: "free",
+  };
+  const NO_LICENSE = /No license installed/;
+  const AFTER_PURCHASE = /Payment opens in a new tab/;
+  const PURCHASE_HINT = /Quote it when purchasing/;
+  const NEUTRAL_HINT =
+    "Identifies this instance. You only need it if you are ever issued a license for it.";
+
+  it("drops the licence notice when nothing needs a licence, but keeps the way in", async () => {
+    prime({ extensions: [FREE_EXT], license: null, catalog: catalogOf([FREE_ITEM]) });
+    const { user } = renderPage();
+    expect(await screen.findByText("Free Extension")).toBeInTheDocument();
+    expect(screen.queryByText(NO_LICENSE)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Enter license…" }));
+    expect(await screen.findByRole("dialog", { name: "Apply a license" })).toBeInTheDocument();
+  });
+
+  it("drops the after-purchase caption from an all-free store", async () => {
+    prime({ extensions: [FREE_EXT], license: null, catalog: catalogOf([FREE_ITEM]) });
+    renderPage("/admin/extensions");
+    expect(await screen.findByText("Free Item")).toBeInTheDocument();
+    expect(screen.queryByText(AFTER_PURCHASE)).not.toBeInTheDocument();
+  });
+
+  it("describes the instance ID neutrally when nothing is for sale", async () => {
+    prime({ extensions: [FREE_EXT], license: null, catalog: catalogOf([FREE_ITEM]), instanceId: INSTANCE });
+    renderPage();
+    expect(await screen.findByRole("button", { name: NEUTRAL_HINT })).toHaveTextContent(
+      `Instance ID: ${INSTANCE}`,
+    );
+    expect(screen.queryByRole("button", { name: PURCHASE_HINT })).not.toBeInTheDocument();
+  });
+
+  it("keeps every licence prompt while a paid listing is on offer", async () => {
+    prime({ extensions: [FREE_EXT], license: null, catalog: catalogOf([FREE_ITEM, STORE_ITEM]), instanceId: INSTANCE });
+    const { user } = renderPage("/admin/extensions");
+    expect(await screen.findByText(AFTER_PURCHASE)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: PURCHASE_HINT })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Installed" }));
+    const notice = await screen.findByText(NO_LICENSE);
+    // The enter-licence action rides the notice, not a second button beside it.
+    expect(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Enter license…" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Enter license…" })).toHaveLength(1);
+  });
+
+  it("keeps the licence notice when an installed extension needs one, store or no store", async () => {
+    prime({
+      extensions: [FREE_EXT, { ...EXT, entitlement: { state: "unlicensed" } }],
+      license: null,
+    });
+    renderPage();
+    expect(await screen.findByText(NO_LICENSE)).toBeInTheDocument();
+  });
+
+  it("marks a self-built row and leaves a vendor row unmarked", async () => {
+    prime({
+      extensions: [
+        { ...EXT, origin: "vendor" },
+        { ...FREE_EXT, key: "local-hello", name: "Local Hello", origin: "local" },
+      ],
+      license: null,
+    });
+    renderPage();
+    const localRow = (await screen.findByText("Local Hello")).closest("tr") as HTMLElement;
+    expect(within(localRow).getByText("Self-built")).toBeInTheDocument();
+    const vendorRow = screen.getByText("Sample Extension").closest("tr") as HTMLElement;
+    expect(within(vendorRow).queryByText("Self-built")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Self-built")).toHaveLength(1);
   });
 });
 

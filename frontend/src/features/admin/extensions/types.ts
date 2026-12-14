@@ -32,6 +32,10 @@ export interface ExtensionInfo {
   // Available for a disabled or unlicensed extension too — artwork is not
   // code, and the Installed tab lists both.
   logo_url?: string | null;
+  // Who signed the bundle: the vendor (store extensions) or this instance's
+  // own operator-registered key (a self-built `local-*` extension, always
+  // `free`). Optional so an older backend still type-checks; absent = vendor.
+  origin?: "vendor" | "local";
 }
 
 export interface LicenseInfo {

@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { canBuy, canBuyMonthly, canTrial, isUpdate, tileActions } from "./storeActionRules";
-import type { StoreItem } from "./types";
+import {
+  canBuy,
+  canBuyMonthly,
+  canTrial,
+  isUpdate,
+  licensingRelevant,
+  tileActions,
+} from "./storeActionRules";
+import type { ExtensionInfo, LicenseInfo, StoreCatalog, StoreItem } from "./types";
 
 const PAID: StoreItem = {
   key: "a-ext",
@@ -195,5 +202,91 @@ describe("a second billing plan", () => {
     // The tile shows at most two buttons; a plan choice is not worth
     // evicting Try free or Install, so it lives in the drawer.
     expect(tileActions(MONTHLY, null)).toEqual(tileActions(PAID, null));
+  });
+});
+
+describe("licensingRelevant", () => {
+  const FREE_ITEM: StoreItem = { ...PAID, key: "f-ext", free: true, payment_link: "", price: "Free" };
+  const LICENSE: LicenseInfo = {
+    licensee: "Acme",
+    customer_id: "c1",
+    grace_days: 30,
+    entitlements: [],
+  };
+  const ext = (state: ExtensionInfo["entitlement"]["state"]): ExtensionInfo => ({
+    key: `ext-${state}`,
+    name: "Ext",
+    version: "1.0.0",
+    status: "installed",
+    enabled: true,
+    capabilities: [],
+    entitlement: { state },
+  });
+  const catalog = (items: StoreItem[]): StoreCatalog => ({
+    configured: true,
+    reachable: true,
+    store_url: "https://store.test",
+    items,
+  });
+
+  it("is true whenever a licence is installed, even with nothing else", () => {
+    expect(licensingRelevant(LICENSE, [], null)).toBe(true);
+    expect(licensingRelevant(LICENSE, [ext("free")], catalog([FREE_ITEM]))).toBe(true);
+  });
+
+  it.each(["active", "grace", "expired", "unlicensed"] as const)(
+    "is true when an installed extension is %s",
+    (state) => {
+      expect(licensingRelevant(null, [ext("free"), ext(state)], catalog([FREE_ITEM]))).toBe(true);
+    },
+  );
+
+  it("is true when a non-free listing has a payment link", () => {
+    expect(licensingRelevant(null, [], catalog([FREE_ITEM, PAID]))).toBe(true);
+  });
+
+  it("is true when a non-free listing has only a monthly payment link", () => {
+    const monthly = { ...PAID, payment_link: "", monthly_payment_link: "https://buy.test/m" };
+    expect(licensingRelevant(null, [], catalog([monthly]))).toBe(true);
+  });
+
+  it("is true when a non-free listing has only a trial link", () => {
+    const trial = { ...PAID, payment_link: "", trial_link: "https://buy.test/trial" };
+    expect(licensingRelevant(null, [], catalog([trial]))).toBe(true);
+  });
+
+  it("is true for a non-free service listing", () => {
+    const service = { ...PAID, payment_link: "", service: true };
+    expect(licensingRelevant(null, [], catalog([service]))).toBe(true);
+  });
+
+  it("is false for a non-free listing with nothing to buy it with", () => {
+    // No link and not a service: there is no purchase on offer.
+    expect(licensingRelevant(null, [], catalog([{ ...PAID, payment_link: "" }]))).toBe(false);
+  });
+
+  it("is false with no licence, only free extensions and an all-free catalogue", () => {
+    expect(licensingRelevant(null, [ext("free")], catalog([FREE_ITEM]))).toBe(false);
+  });
+
+  it("is false when the catalogue is empty, unloaded or unreachable", () => {
+    expect(licensingRelevant(null, [ext("free")], null)).toBe(false);
+    expect(licensingRelevant(null, [], catalog([]))).toBe(false);
+    expect(
+      licensingRelevant(null, [], { ...catalog([]), reachable: false, reason: "offline" }),
+    ).toBe(false);
+  });
+
+  it("ignores a stray payment, trial or service flag on a free listing", () => {
+    // Pinned: canBuy / canTrial refuse a free listing, so there is no
+    // purchase to talk about whatever links it still carries.
+    const stray: StoreItem = {
+      ...FREE_ITEM,
+      payment_link: "https://buy.test/pl_stray",
+      monthly_payment_link: "https://buy.test/m",
+      trial_link: "https://buy.test/t",
+      service: true,
+    };
+    expect(licensingRelevant(null, [ext("free")], catalog([stray]))).toBe(false);
   });
 });

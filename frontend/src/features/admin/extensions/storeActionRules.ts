@@ -6,7 +6,7 @@
  * and "a trialing customer may still convert" is precisely the kind of rule
  * that drifts when it is written twice.
  */
-import type { StoreItem } from "./types";
+import type { ExtensionInfo, LicenseInfo, StoreCatalog, StoreItem } from "./types";
 
 export function canTrial(item: StoreItem, claimingKey: string | null): boolean {
   return (
@@ -127,3 +127,37 @@ export function tileActions(item: StoreItem, claimingKey: string | null): TileAc
   return actions;
 }
 
+
+/**
+ * Does licensing matter on this instance right now?
+ *
+ * Store extensions are free, so most instances hold no licence and need
+ * none; the page only talks about licences and buying when one of these is
+ * true:
+ *
+ * - a licence is installed (it can lapse, be renewed or be removed);
+ * - an installed extension needs one — any entitlement state but `free`;
+ * - the catalogue offers something one pays for: a non-free listing with a
+ *   payment or trial link, or a non-free service.
+ *
+ * A `free` listing never counts, even with a stray payment link: `canBuy` and
+ * `canTrial` refuse it too, so there is no purchase on offer to talk about.
+ * An unconfigured, unreachable or not-yet-loaded catalogue (`null`, or no
+ * items) adds nothing — it answers from the licence and the installed rows.
+ */
+export function licensingRelevant(
+  license: LicenseInfo | null,
+  extensions: readonly ExtensionInfo[],
+  catalog: StoreCatalog | null,
+): boolean {
+  if (license) return true;
+  if (extensions.some((ext) => ext.entitlement.state !== "free")) return true;
+  return (catalog?.items ?? []).some(
+    (item) =>
+      !item.free &&
+      (Boolean(item.payment_link) ||
+        Boolean(item.monthly_payment_link) ||
+        Boolean(item.trial_link) ||
+        Boolean(item.service)),
+  );
+}
