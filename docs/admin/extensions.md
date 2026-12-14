@@ -25,7 +25,7 @@ Two independent checks protect your instance:
     | Origin | Signed by | Extension key |
     |---|---|---|
     | **Store** | the vendor keys built into Turbo EA | none of the shapes below |
-    | **Self-built** | an operator key listed in the backend setting `EXTENSION_LOCAL_PUBLIC_KEYS` (empty unless you fill it) | starts with `local-` |
+    | **Self-built** | an operator key listed in the backend setting `EXTENSION_LOCAL_PUBLIC_KEYS` (empty unless you fill it) | starts with `local-` and holds no `--` |
     | **Third-party** (a full extension from the [community library](#community-library)) | its author's key, listed as `<publisher>=<key>` in the same setting once you [trust that publisher](#trusting-a-publisher) | `local-<publisher>--<name>` |
     | **Community** (a data-only pack from the community library) | the community library's key, built into the Turbo EA releases that offer data-only packs | `community-<publisher>--<name>` |
 
@@ -71,7 +71,7 @@ An entry that is not a valid public key, or that is one of the vendor's keys, is
 
 ### The rules
 
-- **The extension key must start with `local-`** (for example `local-risk-sync`). Turbo EA requires that prefix on every bundle signed with a key from `EXTENSION_LOCAL_PUBLIC_KEYS`, and refuses it on a vendor-signed one. It checks this at install and again at every backend start. So a self-built extension can never replace, update or pose as a Store extension.
+- **The extension key must start with `local-`** (for example `local-risk-sync`). Turbo EA requires that prefix on every bundle signed with a key from `EXTENSION_LOCAL_PUBLIC_KEYS`, and refuses it on a vendor-signed one. It checks this at install and again at every backend start. So a self-built extension can never replace, update or pose as a Store extension. A key containing `--`, such as `local-alice--sync`, is reserved for the publisher it names: your own keys never sign it, even if you have not trusted that publisher.
 - **No license is needed.** A `local-` extension runs as soon as it is installed.
 - **It is installed from a file.** Upload the `.teax` with **Install from file…** on the Installed tab. It never appears in the Store, and the Store cannot install a `local-` key.
 - **Your keys sign extensions only.** They are never used to check a license.
@@ -153,7 +153,7 @@ Only the GitHub account that first published an extension can publish a new vers
 
 ### Withdrawn extensions
 
-The library can withdraw an extension, some versions of it, or everything a publisher has published, and gives a reason. A withdrawn extension disappears from the Community section and can no longer be installed or updated, from the section or, once your instance has read the library's list, from a file.
+The library can withdraw an extension, some versions of it, or everything a publisher has published, and gives a reason. A withdrawn extension disappears from the Community section and can no longer be installed or updated from it. Once your instance has read the library's list, a withdrawn data pack is also refused from a file; a full extension uploaded as a file is not, because you decide which publishers you trust.
 
 Where a withdrawn extension is installed, its row on the Installed tab shows *Withdrawn from the community library. It keeps running here; consider disabling or uninstalling it.* followed by the reason. **Turbo EA never disables it for you**: you decide whether to keep, disable or uninstall it.
 
@@ -241,7 +241,7 @@ When the store publishes a newer version of an installed extension, the Installe
 - Updating an extension you have deliberately **disabled** keeps it disabled — the new version lands on disk, but its content stays hidden and nothing runs until you enable it again.
 - Installing a bundle **older** than the installed version asks for an explicit confirmation first: a downgrade may not understand data written by the newer version. Nothing is deleted either way.
 
-When the update lands, everyone who can use the extension gets an **Extension Updated** notification in the bell, and can open the same release notes from it. It is on by default and never sent by email; each person can mute it under their notification preferences.
+When the update lands, everyone who can use the extension gets an **Extension Updated** notification in the bell, and can open the same release notes from it. A community data pack is the exception: its update sends no notification, and only administrators can read its release notes. It is on by default and never sent by email; each person can mute it under their notification preferences.
 
 ## Licenses and renewal
 

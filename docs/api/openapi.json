@@ -35832,7 +35832,7 @@
     },
     "/api/v1/extensions/{key}/release-notes": {
       "get": {
-        "description": "What changed in an extension release, for the person who was told about it.\n\nAuthenticated but **not** permission-gated, exactly as ``/settings/whats-new``\nis: everyone who receives the \"extension updated\" notification has to be\nable to read what changed, and a changelog is not privileged information \u2014\nthe same text is on the vendor's public store page.\n\nPrefers the installed bundle: this describes a release that has *landed on\nthis instance*, so the bytes on disk are the authority, not whatever the\ncatalogue has moved on to since.",
+        "description": "What changed in an extension release, for the person who was told about it.\n\nAuthenticated but **not** permission-gated, exactly as ``/settings/whats-new``\nis: everyone who receives the \"extension updated\" notification has to be\nable to read what changed, and a changelog is not privileged information \u2014\nthe same text is on the vendor's public store page. A ``community-*`` pack\nis the exception: its changelog is a stranger's text, announced to no one,\nso reading it needs ``admin.manage_extensions``.\n\nPrefers the installed bundle: this describes a release that has *landed on\nthis instance*, so the bytes on disk are the authority, not whatever the\ncatalogue has moved on to since.",
         "operationId": "extension_release_notes_api_v1_extensions__key__release_notes_get",
         "parameters": [
           {

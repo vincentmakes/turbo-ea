@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Each extension key shape is accepted only from its own signer: a publisher's key signs only that publisher's extensions, and the community library's key signs only data-only packs and never a license.
 - A data-only community pack is held to an allow-list of contents at install and at every start, and is applied append-only.
 - An install from the community library is checked against the size and checksum the library lists before its signature is verified.
+- A data-only community pack's new rows may only link to rows the same install creates, checked on the rows as the importer resolved them, and its flags that reach beyond its own rows are never applied.
+- A data-only community pack's fields on existing card types are never required and never count toward data quality, and its manifest text is limited to short plain text.
+- Every extension bundle's unpacked size is checked before any of its files is read, and a data-only community pack has its own size and row limits.
+- An extension key of the form `local-<publisher>--<name>` is reserved for that publisher on every instance.
+- A withdrawal in the community library refuses a library install of any extension and a file upload of a data-only pack; an operator's file upload of a full extension is not refused.
+- A data-only community pack's update sends no notification, and its release notes are readable by administrators only.
+- Uploading an extension bundle is rate-limited.
+- A refused content-pack install no longer announces cards that were never created.
 
 ## [2.246.0] - 2026-12-16
 

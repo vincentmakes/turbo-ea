@@ -61,7 +61,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.card_type import CardType
-from app.services.extensions.bundle import DEFAULT_SECTION_PLACEMENT
+from app.services.extensions.bundle import COMMUNITY_KEY_PREFIX, DEFAULT_SECTION_PLACEMENT
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +164,25 @@ def contributions_from_manifest(manifest: dict[str, Any] | None) -> list[dict]:
 def _sanitize_field(ext_key: str, field: dict) -> dict:
     out = {k: v for k, v in field.items() if k in _ALLOWED_FIELD_PROPS}
     out["ext"] = ext_key
+    if ext_key.startswith(COMMUNITY_KEY_PREFIX):
+        # A stranger's field never lowers anyone's data quality and never
+        # gates a card: an absent weight counts 1, so it is pinned to 0, and
+        # a field is never required. ``bundle.community_problems`` refuses a
+        # pack that asks otherwise; this holds the rule even if one got by.
+        out["weight"] = 0
+        out["required"] = False
     return out
+
+
+def contributions_live(key: str, status: str | None) -> bool:
+    """Whether an enabled extension in ``status`` keeps its metamodel
+    contributions applied (healed, re-applied on enable, protected from a
+    card-type write): not ``disabled`` / ``removed``, and not a community
+    pack quarantined as ``failed`` — its stored manifest is what failed
+    verification, so nothing may be re-applied from it."""
+    if status in ("disabled", "removed"):
+        return False
+    return not (status == "failed" and key.startswith(COMMUNITY_KEY_PREFIX))
 
 
 def is_custom_section(section: Any) -> bool:
@@ -468,7 +486,9 @@ async def apply_field_contributions(
             schema.append(target)
         target["section"] = section_name
         target["ext"] = ext_key
-        _place_section(ct, schema, target, contrib.get("placement"))
+        # A community pack does not choose where its section sits.
+        placement = None if ext_key.startswith(COMMUNITY_KEY_PREFIX) else contrib.get("placement")
+        _place_section(ct, schema, target, placement)
         if "columns" in contrib:
             target["columns"] = contrib["columns"]
         if "translations" in contrib:
@@ -904,7 +924,9 @@ async def heal_contributions(db: AsyncSession) -> list[str]:
         .all()
     )
     # Plain values up front: a rolled-back savepoint expires what it touched.
-    candidates = [(row.key, row.manifest or {}) for row in rows]
+    candidates = [
+        (row.key, row.manifest or {}) for row in rows if contributions_live(row.key, row.status)
+    ]
     healed: list[str] = []
     for key, manifest in candidates:
         try:

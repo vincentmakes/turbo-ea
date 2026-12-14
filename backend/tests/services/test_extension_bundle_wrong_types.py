@@ -233,7 +233,13 @@ def _community_files(payload) -> dict[str, bytes]:
 @pytest.mark.parametrize(("payload", "problem"), WRONG_CONTENT)
 def test_community_problems_on_wrong_shaped_content(payload, problem):
     raw = _community_files(payload)["content/pack.json"]
-    manifest = {"key": KEYS["community"], "capabilities": ["content"], "content": list(FILES)}
+    manifest = {
+        "key": KEYS["community"],
+        "name": "ISO",
+        "version": "1.0.0",
+        "capabilities": ["content"],
+        "content": list(FILES),
+    }
     problems = community_problems(manifest, ["content/pack.json"], lambda _r: raw)
     if problem is None:
         assert problems == []

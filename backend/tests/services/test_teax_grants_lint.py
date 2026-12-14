@@ -591,6 +591,24 @@ class TestTeaxCommunityMirror:
         assert teax.COMMUNITY_EXTRA_MEMBERS == set(backend.COMMUNITY_EXTRA_MEMBERS)
         assert teax.COMMUNITY_CONTENT_PATH.pattern == backend.COMMUNITY_CONTENT_PATH.pattern
         assert teax.COMMUNITY_CONTENT_SHEETS == set(backend.COMMUNITY_CONTENT_SHEETS)
+        assert teax.COMMUNITY_MAX_ROWS == backend.COMMUNITY_MAX_ROWS == 5000
+        assert teax.COMMUNITY_MAX_UNPACKED_BYTES == backend.COMMUNITY_MAX_UNPACKED_BYTES
+        # The community repository accepts 5 MiB of source: core is never lower.
+        assert backend.COMMUNITY_MAX_UNPACKED_BYTES >= 5 * 1024 * 1024
+        assert teax.COMMUNITY_REFUSED_VALUES == backend.COMMUNITY_REFUSED_VALUES
+        assert teax.COMMUNITY_FIELD_KEY.pattern == backend.COMMUNITY_FIELD_KEY.pattern
+        assert teax.HIDDEN_CHARACTERS == backend.HIDDEN_CHARACTERS
+        for name in (
+            "COMMUNITY_MAX_LABEL",
+            "COMMUNITY_MAX_HELP",
+            "COMMUNITY_MAX_NAME",
+            "COMMUNITY_MAX_DESCRIPTION",
+            "COMMUNITY_MAX_FIELDS",
+            "COMMUNITY_MAX_OPTIONS",
+            "COMMUNITY_MAX_SUBTYPES",
+            "COMMUNITY_MAX_TRANSLATIONS",
+        ):
+            assert getattr(teax, name) == getattr(backend, name), name
         assert teax.COMMUNITY_CONTENT_SHEETS == set(CONTENT_ALLOWED_SHEETS) - {
             "Calculations",
             "Surveys",
@@ -762,6 +780,83 @@ COMMUNITY_CASES = [
     ),
     pytest.param({"capabilities": [["content"]]}, {"Cards": []}, {}, id="capability-is-a-list"),
     pytest.param({"content": {"a": 1}}, {"Cards": []}, {}, id="content-is-an-object"),
+    # Columns with workspace-wide effect (B): refused, readable; the two flags
+    # that are clamped only (is_active, is_enabled) are not.
+    pytest.param(
+        {},
+        {
+            "CardTypes": [{"key": "T", "label": "T", "built_in": True, "role_permissions": {}}],
+            "RelationTypes": [{"key": "r", "source_mandatory": True, "target_mandatory": 1}],
+            "TagGroups": [{"name": "G", "mandatory": True}],
+            "Cards": [{"type": "T", "name": "A", "approval_status": "APPROVED"}],
+            "CardTypeCategories": [{"key": "c", "built_in": True}],
+            "ComplianceRegs": [{"key": "k", "is_enabled": True, "built_in": True}],
+            "ResourceTypes": [{"key": "k", "built_in": True}],
+            "Principles": [{"title": "P", "is_active": True}],
+        },
+        {},
+        id="workspace-wide-columns",
+    ),
+    pytest.param(
+        {},
+        {"Cards": [{"type": "Application", "name": f"c{i}"} for i in range(5001)]},
+        {},
+        id="too-many-rows",
+    ),
+    # Field contributions (C).
+    pytest.param(
+        {
+            "capabilities": ["metamodel"],
+            "metamodel": {
+                "field_sections": [
+                    {
+                        "card_type": "Application",
+                        "section": "Visit https://evil.example",
+                        "placement": "start",
+                        "columns": 9,
+                        "translations": {"xx-not-a-locale!": "x", "de": "www.evil.example"},
+                        "fields": [
+                            {
+                                "key": "x",
+                                "label": "Pay here",
+                                "type": "single_select",
+                                "required": True,
+                                "weight": 100,
+                                "help": "https://evil.example",
+                                "options": [{"key": "a b", "label": "\u202eA", "color": "red"}],
+                                "config": {"a": [1]},
+                                "column": 7,
+                            },
+                            {"key": "comm_ok", "label": "L" * 81, "type": "text", "weight": 0},
+                        ],
+                    }
+                ],
+                "subtypes": [
+                    {"card_type": "Application", "subtypes": [{"key": "s", "label": "a\u200bb"}]}
+                ],
+            },
+        },
+        {"Cards": []},
+        {},
+        id="field-contribution-limits",
+    ),
+    # Manifest text (I).
+    pytest.param(
+        {
+            "version": "1.0.0\n2026-12-14 CRITICAL",
+            "name": "Turbo EA \u202eetadpU" + "A" * 200,
+            "description": "d" * 2001,
+            "vendor": "line\nbreak",
+            "homepage": "http://example.com",
+            "entitlement_key": "community-alice--other",
+            "key_id": "vendor-1",
+            "sdk_version": "x",
+            "core": {"min": "0.0.1", "other": 1},
+        },
+        {"Cards": []},
+        {},
+        id="manifest-text",
+    ),
 ]
 
 
@@ -862,6 +957,11 @@ class TestTeaxPublisherIsLocal:
         (src / "notes").mkdir()
         (src / "notes" / "anything.md").write_text("x", encoding="utf-8")
         _, _, problems, warnings = teax._lint_source(src)
+        # The one difference: a warning that the scoped shape is reserved for
+        # its named publisher (F) — a warning, never a problem.
+        reserved = [w for w in warnings if "reserved for a named publisher" in w]
+        assert len(reserved) == (1 if "--" in key else 0)
+        warnings = [w for w in warnings if w not in reserved]
         return problems, warnings, teax._lint_notes({"key": key})
 
     def test_same_verdict_as_a_plain_local_key(self, teax, tmp_path):

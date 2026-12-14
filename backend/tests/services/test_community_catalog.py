@@ -662,3 +662,26 @@ def test_fresh_cache_window():
     assert not cat._is_fresh(cat.Cached(cat.Index(), "garbage"))
     assert not cat._is_fresh(cat.Cached(cat.Index(), None))
     assert not cat._is_fresh(None)
+
+
+async def test_a_hostile_redirect_with_a_malformed_port_is_unreachable(monkeypatch):
+    """The security review's proof: a Location whose port httpx cannot parse
+    raised ``httpx.InvalidURL``, which is not an ``HTTPError`` and escaped
+    every except clause (a 500 on the catalogue route)."""
+    import httpx
+
+    from app.services import language_catalogue as lc
+
+    def redirect(_request):
+        return httpx.Response(
+            302, headers={"location": "https://catalogue.example:x9/dist/index.json"}
+        )
+
+    monkeypatch.setattr(
+        lc,
+        "_client",
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(redirect), follow_redirects=False),
+    )
+    with pytest.raises(cat.CommunityError) as err:
+        await cat.fetch_index(URL)
+    assert err.value.code == cat.UNREACHABLE

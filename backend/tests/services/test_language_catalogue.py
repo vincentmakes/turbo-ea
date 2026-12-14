@@ -85,6 +85,8 @@ class TestUrls:
             "https://example.org/a b.json",
             "https://example.org/\x00.json",
             "https://[::1/index.json",
+            "https://example.org:x9/index.json",
+            "https://example.org:99999/index.json",
             "/relative/index.json",
             "",
             None,
@@ -395,6 +397,9 @@ class TestFetch:
             "//evil.example/index.json",
             "https://raw.githubusercontent.com.evil.example/index.json",
             "https://raw.githubusercontent.com:8443/o/r/main/index.json",
+            # A malformed port: urlsplit raises on it, httpx refuses it with
+            # InvalidURL (not an HTTPError). Both must end as "unreachable".
+            "https://raw.githubusercontent.com:x9/o/r/main/index.json",
         ],
     )
     async def test_a_redirect_elsewhere_is_refused(self, library, location):

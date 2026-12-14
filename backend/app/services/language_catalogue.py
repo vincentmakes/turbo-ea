@@ -147,6 +147,7 @@ def is_https_url(url: Any) -> bool:
     try:
         parts = urlsplit(url)
         hostname = parts.hostname
+        _ = parts.port  # raises ValueError on a malformed port
     except ValueError:
         return False
     return parts.scheme == "https" and bool(hostname) and "@" not in parts.netloc
@@ -206,7 +207,9 @@ async def fetch_limited(url: str, limit: int, *, unreachable: str, too_large: st
     try:
         async with asyncio.timeout(TOTAL_TIMEOUT):
             return await _download(url, limit, unreachable=unreachable, too_large=too_large)
-    except (httpx.HTTPError, TimeoutError) as exc:
+    except (httpx.HTTPError, httpx.InvalidURL, TimeoutError) as exc:
+        # InvalidURL is not an HTTPError: a URL httpx refuses (a hostile
+        # redirect's Location) is unreachable like any other.
         logger.warning("Language library download failed: %s", type(exc).__name__)
         raise CatalogueError(unreachable) from exc
 

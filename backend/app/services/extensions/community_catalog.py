@@ -36,6 +36,7 @@ compressed body, a size cap counted while the bytes stream.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -70,6 +71,7 @@ from app.services import language_pack as lp
 from app.services.extensions.bundle import (
     COMMUNITY_CAPABILITIES,
     COMMUNITY_KEY_PREFIX,
+    HIDDEN_CHARACTERS,
     LOCAL_KEY_PREFIX,
     MANIFEST_NAME,
     SIGNATURE_NAME,
@@ -172,11 +174,15 @@ MESSAGES = {
 
 _VERSION = re.compile(
     r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})"
-    r"(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$"
+    r"(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?\Z"
 )
-_STAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_BIDI = frozenset("‪‫‬‭‮⁦⁧⁨⁩")
+_STAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
+_SHA256 = re.compile(r"^[0-9a-f]{64}\Z")
+#: Characters no catalogue text may hold besides control characters: the
+#: one set ``bundle.HIDDEN_CHARACTERS`` (line / paragraph separators, the
+#: zero-width and directional marks, bidi embeddings, overrides and isolates,
+#: the byte-order mark).
+_HIDDEN = HIDDEN_CHARACTERS
 
 
 class CommunityError(Exception):
@@ -209,7 +215,7 @@ def _is_text(value: Any, max_length: int, *, multiline: bool = False) -> bool:
     for ch in value:
         if multiline and ch in "\n\t":
             continue
-        if unicodedata.category(ch) in ("Cc", "Cs") or ch in _BIDI:
+        if unicodedata.category(ch) in ("Cc", "Cs") or ch in _HIDDEN:
             return False
     return True
 
@@ -664,7 +670,19 @@ async def refresh_cache(url: str) -> Index:
 
 
 async def installed_versions(db: AsyncSession) -> dict[str, str]:
-    rows = (await db.execute(select(Extension).where(Extension.status != "removed"))).scalars()
+    """Installed key -> version, for the rows that stand for the catalogue
+    entry of the same key.
+
+    The key shape is the origin (``bundle.key_origin``), and install and every
+    boot hold a row's signer to it (``check_origin``); a row whose signer does
+    not match — an operator's unnamed-key ``local-foo--tool`` once the shape
+    became reserved for publisher ``foo``, or anything else quarantined — is
+    ``failed``. Such a row is not reported as the entry installed, so the
+    catalogue never offers it an "update" from a different signer.
+    """
+    rows = (
+        await db.execute(select(Extension).where(Extension.status.not_in(("removed", "failed"))))
+    ).scalars()
     return {row.key: row.version for row in rows}
 
 
@@ -715,6 +733,10 @@ def check_installable(entry: Mapping[str, Any], publishers: Mapping[str, str]) -
         raise CommunityError(INCOMPATIBLE)
 
 
+#: A base64 Ed25519 signature is 88 characters; anything near this is junk.
+_MAX_SIGNATURE_BYTES = 4096
+
+
 def bundle_refusal(entry: Mapping[str, Any], raw: bytes) -> str | None:
     """Why downloaded bundle bytes are not what ``entry`` describes, else ``None``.
 
@@ -728,7 +750,10 @@ def bundle_refusal(entry: Mapping[str, Any], raw: bytes) -> str | None:
     """
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-            if zf.getinfo(MANIFEST_NAME).file_size > MAX_INDEX_BYTES:
+            if (
+                zf.getinfo(MANIFEST_NAME).file_size > MAX_INDEX_BYTES
+                or zf.getinfo(SIGNATURE_NAME).file_size > _MAX_SIGNATURE_BYTES
+            ):
                 return BUNDLE_TIER_MISMATCH
             manifest_bytes = zf.read(MANIFEST_NAME)
             signature = zf.read(SIGNATURE_NAME).decode("ascii", errors="replace").strip()
@@ -741,7 +766,7 @@ def bundle_refusal(entry: Mapping[str, Any], raw: bytes) -> str | None:
         EOFError,
         OSError,
         NotImplementedError,
-        RuntimeError,
+        RuntimeError,  # RecursionError included
     ):
         return BUNDLE_TIER_MISMATCH
     if not isinstance(manifest, dict) or manifest.get("key") != entry["key"]:
@@ -798,7 +823,9 @@ async def download(url: str, key: str) -> Download:
         raise CommunityError(exc.code) from exc
     if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
         raise CommunityError(BUNDLE_CHECKSUM)
-    refusal = bundle_refusal(entry, data)
+    # Parsing the zip's central directory is CPU work proportional to its
+    # entry count: off the event loop (no session is open here).
+    refusal = await asyncio.to_thread(bundle_refusal, entry, data)
     if refusal is not None:
         raise CommunityError(refusal)
     return Download(entry=entry, data=data, filename=f"{entry['key']}-{entry['version']}.teax")

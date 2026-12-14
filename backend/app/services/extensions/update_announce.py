@@ -45,6 +45,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
+from app.services.extensions.bundle import COMMUNITY_KEY_PREFIX
 from app.services.extensions.registry import extension_registry
 from app.services.extensions.store_catalog import store_update_available
 from app.services.notification_recipients import users_with_permission_prefix
@@ -106,6 +107,11 @@ async def build_update_digest(
     ``GET /extensions/{key}/release-notes``, so the notifications table does
     not grow by release notes × users × release.
     """
+    if key.startswith(COMMUNITY_KEY_PREFIX):
+        # A community pack's name and changelog are a stranger's text: never
+        # pushed to the whole user base. Admins see the update on the
+        # Installed tab.
+        return []
     if not from_version or not store_update_available(to_version, from_version):
         return []
     if not extension_registry.entitlement(key).usable:

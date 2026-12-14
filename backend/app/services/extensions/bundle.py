@@ -111,7 +111,7 @@ NOTIFICATION_TYPE_GRANT = "core.notifications.send"
 MAX_NOTIFICATION_TYPES_PER_EXTENSION = 5
 MAX_NOTIFICATION_TYPE_LABEL_LENGTH = 80
 MAX_NOTIFICATION_TYPE_KEY_LENGTH = 50
-_NOTIFICATION_TYPE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+_NOTIFICATION_TYPE_NAME = re.compile(r"^[a-z][a-z0-9_]*\Z")
 
 
 def notification_types_error(block: Any, ext_key: str, grants: list[str]) -> str | None:
@@ -188,7 +188,7 @@ _BUILTIN_FIELD_TYPES = frozenset(
         "percentage",
     }
 )
-KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
+KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}\Z")
 
 # Artwork an extension may ship as its own logo, shown on the Store and
 # Installed tabs. Raster or SVG; the suffix allowlist is what stops a manifest
@@ -255,6 +255,10 @@ MAX_LOGO_BYTES = 512 * 1024
 # legitimate extension member approaches this.
 MAX_HASHED_FILE_BYTES = 64 * 1024 * 1024
 
+# Everything a bundle inflates to, summed over its members' declared sizes
+# before any member is read (every tier).
+MAX_UNPACKED_BUNDLE_BYTES = 512 * 1024 * 1024
+
 
 class BundleError(ValueError):
     """Raised when a ``.teax`` bundle is unsigned, tampered, or malformed."""
@@ -278,7 +282,7 @@ COMMUNITY_KEY_PREFIX = "community-"
 PUBLISHER_SEPARATOR = "--"
 
 # The extension-name part of a scoped key.
-EXTENSION_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+EXTENSION_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 # The largest bundle core accepts from an upload or a download.
 MAX_BUNDLE_BYTES = 200 * 1024 * 1024
@@ -317,23 +321,25 @@ def split_scoped_key(key: object, prefix: str) -> tuple[str, str] | None:
     return publisher, name
 
 
-def key_origin(
-    key: object, publishers: Iterable[str] | None = None
-) -> tuple[BundleOrigin, str | None]:
+def key_origin(key: object) -> tuple[BundleOrigin, str | None]:
     """``(origin, publisher)`` an extension key stands for.
 
-    A pure function of the key and the configured publisher names (read from
-    ``EXTENSION_LOCAL_PUBLIC_KEYS`` when ``publishers`` is not given), which
-    install and every boot hold to the key that signed the bundle.
+    A pure function of the key alone, which install and every boot hold to
+    the key that signed the bundle. The shape ``local-<publisher>--<name>`` is
+    reserved for that named publisher **whether or not the publisher is
+    configured here**: an unnamed operator key never verifies it, so trusting
+    publisher ``foo`` later can never take over an extension the operator
+    built under that name.
     """
     if is_community_key(key):
         scoped = split_scoped_key(key, COMMUNITY_KEY_PREFIX)
         return "community", scoped[0] if scoped else None
     if is_local_key(key):
-        names = set(publisher_public_keys() if publishers is None else publishers)
-        scoped = split_scoped_key(key, LOCAL_KEY_PREFIX)
-        if scoped is not None and scoped[0] in names:
-            return "publisher", scoped[0]
+        if PUBLISHER_SEPARATOR in str(key):
+            # Scoped, or a malformed scoped shape (``local-a--b--c``) no
+            # signer verifies: never an unnamed key's.
+            scoped = split_scoped_key(key, LOCAL_KEY_PREFIX)
+            return "publisher", scoped[0] if scoped else None
         return "local", None
     return "vendor", None
 
@@ -346,8 +352,8 @@ def check_origin(
     Each key prefix has exactly one class of signer, both ways:
 
     - ``community-<publisher>--<name>`` ⇔ a community key;
-    - ``local-<publisher>--<name>`` of a configured publisher ⇔ that
-      publisher's own key;
+    - ``local-<publisher>--<name>`` ⇔ that publisher's own key (configured
+      or not: the shape is reserved);
     - any other ``local-*`` ⇔ an unnamed operator key;
     - anything else ⇔ a vendor key.
 
@@ -386,6 +392,12 @@ def check_origin(
                 f"extension key must be {LOCAL_KEY_PREFIX}{publisher}{PUBLISHER_SEPARATOR}<name>"
             )
         return
+    if key_tier == "publisher" and key_publisher is None:
+        raise BundleError(
+            f"Bundle {key!r} uses {PUBLISHER_SEPARATOR!r}, which is reserved for "
+            f"{LOCAL_KEY_PREFIX}<publisher>{PUBLISHER_SEPARATOR}<name> keys signed by that "
+            "publisher's own key"
+        )
     if key_tier == "publisher":
         raise BundleError(
             f"Bundle {key!r} belongs to publisher {key_publisher!r}: only the key listed as "
@@ -437,7 +449,7 @@ COMMUNITY_EXTRA_MEMBERS = frozenset({"CHANGELOG.md", "README.md", "LICENSE"})
 
 #: Where a community pack's content files live: JSON under ``content/``.
 COMMUNITY_CONTENT_PATH = re.compile(
-    r"^content/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.json$"
+    r"^content/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.json\Z"
 )
 
 #: Content sheets a community pack may ship: the content-pack sheets minus
@@ -463,6 +475,350 @@ COMMUNITY_CONTENT_SHEETS = frozenset(
 
 # How many problems one refusal names before it summarises the rest.
 _MAX_PROBLEMS_SHOWN = 5
+
+#: Size and row caps of a community pack. The community repository accepts at
+#: most 5000 content rows and 5 MiB of source; core is never stricter. The byte
+#: cap counts every member as it inflates (declared sizes at install, file
+#: sizes on disk at boot).
+COMMUNITY_MAX_ROWS = 5000
+COMMUNITY_MAX_UNPACKED_BYTES = 8 * 1024 * 1024
+
+#: Columns of a community pack's content rows whose effect reaches beyond the
+#: row, and the only values the pack may give them (absent or ``null`` is
+#: always fine). The engine also clamps them on every row an append-only run
+#: creates (``workspace_io.append_only.APPEND_ONLY_CLAMPS``), so a value that
+#: slipped past this readable refusal still never lands.
+COMMUNITY_REFUSED_VALUES: dict[str, dict[str, tuple[Any, ...]]] = {
+    "CardTypeCategories": {"built_in": (False,)},
+    "CardTypes": {"built_in": (False,), "role_permissions": ({},)},
+    "RelationTypes": {
+        "built_in": (False,),
+        "source_mandatory": (False,),
+        "target_mandatory": (False,),
+    },
+    "TagGroups": {"mandatory": (False,)},
+    "Cards": {"approval_status": ("", "DRAFT")},
+    "ComplianceRegs": {"built_in": (False,)},
+    "ResourceTypes": {"built_in": (False,)},
+}
+
+#: A field a community pack contributes to a card type is named
+#: ``comm_<name>``: the prefix is reserved for community packs, so a pack can
+#: never take a key a vendor or core field adopts later.
+COMMUNITY_FIELD_KEY = re.compile(r"^comm_[A-Za-z0-9_]{1,59}\Z")
+COMMUNITY_MAX_LABEL = 80
+COMMUNITY_MAX_HELP = 200
+COMMUNITY_MAX_NAME = 100
+COMMUNITY_MAX_DESCRIPTION = 2000
+COMMUNITY_MAX_FIELDS = 100
+COMMUNITY_MAX_OPTIONS = 200
+COMMUNITY_MAX_SUBTYPES = 50
+COMMUNITY_MAX_TRANSLATIONS = 50
+_COMMUNITY_VERSION = re.compile(r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\Z")
+_COMMUNITY_KEY_ID = re.compile(r"^community-[0-9]{1,4}\Z")
+_LOCALE = re.compile(r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?\Z")
+_OPTION_KEY = re.compile(r"^[A-Za-z0-9_.-]{1,64}\Z")
+_COLOR = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\Z")
+_SDK_VERSION = re.compile(r"^[0-9]{1,4}\.[0-9]{1,4}\Z")
+
+#: Characters no community text may hold: line and paragraph separators, the
+#: zero-width and directional marks, the bidi embeddings, overrides and
+#: isolates, and the byte-order mark. (Control characters are refused by
+#: category.) Mirrored by ``community_catalog`` for catalogue text.
+HIDDEN_CHARACTERS = frozenset(
+    "\u2028\u2029\u200b\u200c\u200d\u200e\u200f"
+    "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff"
+)
+
+
+def is_plain_text(value: Any, max_length: int) -> bool:
+    """A non-empty, trimmed, single-line string of at most ``max_length``
+    characters with no control, bidi, zero-width or separator character."""
+    import unicodedata
+
+    if not isinstance(value, str) or not value.strip() or value != value.strip():
+        return False
+    if len(value) > max_length:
+        return False
+    return not any(
+        unicodedata.category(ch) in ("Cc", "Cs") or ch in HIDDEN_CHARACTERS for ch in value
+    )
+
+
+def _label_problem(value: Any, where: str, max_length: int = COMMUNITY_MAX_LABEL) -> str | None:
+    """Why ``value`` is not a community label, else ``None``: plain text of at
+    most ``max_length`` characters that carries no link."""
+    if not is_plain_text(value, max_length):
+        return (
+            f"{where} must be plain single-line text of at most {max_length} characters "
+            "(no control, bidi or zero-width characters)"
+        )
+    lowered = value.lower()
+    if "://" in lowered or "www." in lowered:
+        return f"{where} may not carry a link"
+    return None
+
+
+def _translations_problems(
+    value: Any, where: str, max_length: int = COMMUNITY_MAX_LABEL
+) -> list[str]:
+    """A ``{locale: text}`` map of community labels, else what is wrong with it."""
+    if value is None:
+        return []
+    if not isinstance(value, dict) or len(value) > COMMUNITY_MAX_TRANSLATIONS:
+        return [
+            f"{where} must be an object of at most {COMMUNITY_MAX_TRANSLATIONS} "
+            "locale -> text entries"
+        ]
+    problems = []
+    for locale, text in value.items():
+        if not _LOCALE.match(locale):
+            problems.append(f"{where}: {locale!r} is not a locale code")
+            continue
+        problem = _label_problem(text, f"{where}.{locale}", max_length)
+        if problem:
+            problems.append(problem)
+    return problems
+
+
+def _is_whole(value: Any, low: int, high: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+def _community_field_problems(field: Any, where: str) -> list[str]:
+    if not isinstance(field, dict):
+        return []  # the shape check refuses it
+    problems: list[str] = []
+    key = field.get("key")
+    if not isinstance(key, str) or not COMMUNITY_FIELD_KEY.match(key):
+        problems.append(
+            f"{where}: a community field key must be comm_<name> (letters, digits, _), not {key!r}"
+        )
+    if field.get("required") not in (None, False):
+        problems.append(f"{where}: a community field may not be required")
+    if field.get("weight") not in (None, 0):
+        problems.append(
+            f"{where}: a community field may not weigh in data quality (weight must be 0)"
+        )
+    for name, max_length in (("label", COMMUNITY_MAX_LABEL), ("group", COMMUNITY_MAX_LABEL)):
+        if name in field or name == "label":
+            problem = _label_problem(field.get(name), f"{where}.{name}", max_length)
+            if problem:
+                problems.append(problem)
+    for name, max_length in (("help", COMMUNITY_MAX_HELP), ("badge", COMMUNITY_MAX_LABEL)):
+        if field.get(name) is not None:
+            problem = _label_problem(field[name], f"{where}.{name}", max_length)
+            if problem:
+                problems.append(problem)
+    for name, max_length in (
+        ("translations", COMMUNITY_MAX_LABEL),
+        ("helpTranslations", COMMUNITY_MAX_HELP),
+        ("badgeTranslations", COMMUNITY_MAX_LABEL),
+    ):
+        problems.extend(_translations_problems(field.get(name), f"{where}.{name}", max_length))
+    if "column" in field and not _is_whole(field["column"], 0, 3):
+        problems.append(f"{where}.column must be a whole number from 0 to 3")
+    if "readonly" in field and not isinstance(field["readonly"], bool):
+        problems.append(f"{where}.readonly must be true or false")
+    config = field.get("config")
+    if config is not None and (
+        not isinstance(config, dict)
+        or len(config) > 20
+        or not all(
+            isinstance(k, str)
+            and len(k) <= 64
+            and (
+                v is None
+                or isinstance(v, (bool, int, float))
+                or (isinstance(v, str) and len(v) <= COMMUNITY_MAX_HELP)
+            )
+            for k, v in config.items()
+        )
+    ):
+        problems.append(
+            f"{where}.config must be an object of at most 20 plain values (text, number, "
+            "true / false)"
+        )
+    options = field.get("options")
+    if options is not None:
+        if not isinstance(options, list) or len(options) > COMMUNITY_MAX_OPTIONS:
+            problems.append(
+                f"{where}.options must be a list of at most {COMMUNITY_MAX_OPTIONS} options"
+            )
+        else:
+            for k, option in enumerate(options):
+                problems.extend(_option_problems(option, f"{where}.options[{k}]"))
+    return problems
+
+
+def _option_problems(option: Any, where: str) -> list[str]:
+    """A select option (or a subtype): ``key``, ``label``, ``color``, ``translations``."""
+    if not isinstance(option, dict):
+        return [f"{where} must be an object"]
+    problems: list[str] = []
+    key = option.get("key")
+    if not isinstance(key, str) or not _OPTION_KEY.match(key):
+        problems.append(f"{where}.key must be 1-64 letters, digits, '_', '.' or '-'")
+    problem = _label_problem(option.get("label"), f"{where}.label")
+    if problem:
+        problems.append(problem)
+    color = option.get("color")
+    if color is not None and (not isinstance(color, str) or not _COLOR.match(color)):
+        problems.append(f"{where}.color must be a #rgb or #rrggbb colour")
+    problems.extend(_translations_problems(option.get("translations"), f"{where}.translations"))
+    return problems
+
+
+def _community_metamodel_problems(block: Any) -> list[str]:
+    """What a community pack's ``metamodel`` block may not do.
+
+    Contributing fields and subtypes to existing card types is the point of
+    the tier, so the limits keep it harmless to what is already there: no
+    field is required or weighs in data quality, no section picks its own
+    place, field keys carry the reserved ``comm_`` prefix, and every label is
+    short plain text with no link.
+    """
+    if not isinstance(block, dict):
+        return []
+    problems: list[str] = []
+    for i, contrib in enumerate(_as_list(block.get("field_sections"))):
+        where = f"metamodel.field_sections[{i}]"
+        if not isinstance(contrib, dict):
+            continue
+        if "placement" in contrib:
+            problems.append(f"{where}: a community pack may not choose a section placement")
+        problem = _label_problem(contrib.get("section"), f"{where}.section")
+        if problem:
+            problems.append(problem)
+        if "columns" in contrib and not _is_whole(contrib["columns"], 1, 4):
+            problems.append(f"{where}.columns must be a whole number from 1 to 4")
+        problems.extend(
+            _translations_problems(contrib.get("translations"), f"{where}.translations")
+        )
+        groups = contrib.get("groupTranslations")
+        if groups is not None:
+            if not isinstance(groups, dict) or len(groups) > 20:
+                problems.append(f"{where}.groupTranslations must be an object of at most 20 groups")
+            else:
+                for group, labels in groups.items():
+                    problems.extend(
+                        _translations_problems(labels, f"{where}.groupTranslations.{group}")
+                    )
+        fields = _as_list(contrib.get("fields"))
+        if len(fields) > COMMUNITY_MAX_FIELDS:
+            problems.append(f"{where}.fields may hold at most {COMMUNITY_MAX_FIELDS} fields")
+        for j, field in enumerate(fields):
+            fw = f"{where}.fields[{j}]"
+            ftype = field.get("type") if isinstance(field, dict) else None
+            if not isinstance(ftype, str) or ftype not in _BUILTIN_FIELD_TYPES:
+                problems.append(
+                    f"{fw}: a community pack may only use built-in field types, not {ftype!r}"
+                )
+            problems.extend(_community_field_problems(field, fw))
+    for i, contrib in enumerate(_as_list(block.get("subtypes"))):
+        where = f"metamodel.subtypes[{i}]"
+        if not isinstance(contrib, dict):
+            continue
+        rows = _as_list(contrib.get("subtypes"))
+        if len(rows) > COMMUNITY_MAX_SUBTYPES:
+            problems.append(f"{where}.subtypes may hold at most {COMMUNITY_MAX_SUBTYPES} subtypes")
+        for j, subtype in enumerate(rows):
+            problems.extend(_option_problems(subtype, f"{where}.subtypes[{j}]"))
+    return problems
+
+
+def _https_url(value: Any) -> bool:
+    from urllib.parse import urlsplit
+
+    if not is_plain_text(value, 500) or any(ch.isspace() for ch in value):
+        return False
+    parts = urlsplit(value)
+    return parts.scheme == "https" and bool(parts.hostname)
+
+
+def _community_manifest_problems(manifest: dict[str, Any]) -> list[str]:
+    """The text and values of a community manifest: what a stranger writes and
+    an administrator reads (name, description) stays plain and short, and
+    every other allowed key has the one shape core expects."""
+    problems: list[str] = []
+    key = manifest.get("key")
+    version = manifest.get("version")
+    if not isinstance(version, str) or not _COMMUNITY_VERSION.match(version):
+        problems.append("version must be MAJOR.MINOR.PATCH, for example 1.0.0")
+    if not is_plain_text(manifest.get("name"), COMMUNITY_MAX_NAME):
+        problems.append(
+            f"name must be plain single-line text of at most {COMMUNITY_MAX_NAME} characters "
+            "(no control, bidi or zero-width characters)"
+        )
+    for field_name, max_length in (
+        ("description", COMMUNITY_MAX_DESCRIPTION),
+        ("vendor", COMMUNITY_MAX_NAME),
+        ("license", COMMUNITY_MAX_NAME),
+        ("changelog", COMMUNITY_MAX_HELP),
+    ):
+        if manifest.get(field_name) is not None and not is_plain_text(
+            manifest[field_name], max_length
+        ):
+            problems.append(
+                f"{field_name} must be plain single-line text of at most {max_length} "
+                "characters (no control, bidi or zero-width characters)"
+            )
+    if manifest.get("homepage") is not None and not _https_url(manifest["homepage"]):
+        problems.append("homepage must be an https:// URL")
+    if manifest.get("entitlement_key") not in (None, key):
+        problems.append("entitlement_key must be absent or equal to the key")
+    key_id = manifest.get("key_id")
+    if key_id is not None and (not isinstance(key_id, str) or not _COMMUNITY_KEY_ID.match(key_id)):
+        problems.append("key_id must be absent or a community key id such as community-1")
+    sdk = manifest.get("sdk_version")
+    if sdk is not None and (not isinstance(sdk, str) or not _SDK_VERSION.match(sdk)):
+        problems.append("sdk_version must be absent or look like 1.2")
+    core = manifest.get("core")
+    if isinstance(core, dict):
+        extra = sorted(set(core) - {"min", "max_exclusive"})
+        if extra:
+            problems.append(f"core may only hold min and max_exclusive, not {extra}")
+        for bound in ("min", "max_exclusive"):
+            value = core.get(bound)
+            if value is not None and (
+                not isinstance(value, str) or not _COMMUNITY_VERSION.match(value)
+            ):
+                problems.append(f"core.{bound} must be MAJOR.MINOR.PATCH, for example 2.244.0")
+    return problems
+
+
+def community_size_problem(total_bytes: int) -> str | None:
+    """Why ``total_bytes`` of files is too much for a community pack, else ``None``."""
+    if total_bytes > COMMUNITY_MAX_UNPACKED_BYTES:
+        return (
+            f"a community pack may hold at most {COMMUNITY_MAX_UNPACKED_BYTES // (1024 * 1024)} "
+            f"MiB of files (this one has {total_bytes} bytes)"
+        )
+    return None
+
+
+def _community_row_problems(sheets: dict[str, list[Any]]) -> list[str]:
+    """Row count, and the columns that reach beyond the row
+    (:data:`COMMUNITY_REFUSED_VALUES`)."""
+    problems: list[str] = []
+    total = sum(len(rows) for rows in sheets.values())
+    if total > COMMUNITY_MAX_ROWS:
+        problems.append(
+            f"a community pack may ship at most {COMMUNITY_MAX_ROWS} content rows "
+            f"(this one has {total})"
+        )
+    for sheet in sorted(COMMUNITY_REFUSED_VALUES):
+        for i, row in enumerate(sheets.get(sheet, [])):
+            if not isinstance(row, dict):
+                continue
+            for col, allowed in COMMUNITY_REFUSED_VALUES[sheet].items():
+                value = row.get(col)
+                if value is not None and value not in allowed:
+                    problems.append(
+                        f"{sheet} row {i + 1}: a community pack may not set {col} to "
+                        f"{value!r} (allowed: absent or {' / '.join(map(repr, allowed))})"
+                    )
+    return problems
 
 
 def _card_ref(type_key: Any, parent_path: Any, name: Any) -> tuple[str, str]:
@@ -569,6 +925,7 @@ def community_problems(
     ``read``; an empty list means the pack is within the limits.
     """
     problems: list[str] = []
+    problems.extend(_community_manifest_problems(manifest))
     extra_keys = sorted(set(manifest) - COMMUNITY_MANIFEST_KEYS)
     if extra_keys:
         problems.append(f"manifest keys not allowed in a community pack: {extra_keys}")
@@ -595,18 +952,7 @@ def community_problems(
     if stray:
         problems.append(f"files not allowed in a community pack: {stray}")
 
-    block = manifest.get("metamodel")
-    if isinstance(block, dict):
-        for i, contrib in enumerate(_as_list(block.get("field_sections"))):
-            if not isinstance(contrib, dict):
-                continue
-            for j, field in enumerate(_as_list(contrib.get("fields"))):
-                ftype = field.get("type") if isinstance(field, dict) else None
-                if not isinstance(ftype, str) or ftype not in _BUILTIN_FIELD_TYPES:
-                    problems.append(
-                        f"metamodel.field_sections[{i}].fields[{j}]: a community pack may only "
-                        f"use built-in field types, not {ftype!r}"
-                    )
+    problems.extend(_community_metamodel_problems(manifest.get("metamodel")))
 
     sheets: dict[str, list[Any]] = {}
     for rel in content:
@@ -626,6 +972,7 @@ def community_problems(
                 continue
             if isinstance(rows, list):
                 sheets.setdefault(sheet, []).extend(rows)
+    problems.extend(_community_row_problems(sheets))
     problems.extend(_community_link_problems(sheets))
     return problems
 
@@ -984,6 +1331,18 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, An
         raise BundleError(f"Bundle is missing {MANIFEST_NAME}")
     if SIGNATURE_NAME not in names:
         raise BundleError(f"Bundle is missing {SIGNATURE_NAME} — refusing unsigned extension")
+    # Bound what the bundle inflates to before any member is read: each
+    # member's declared size (a member never inflates past it; zipfile stops
+    # there and the CRC check fails) and their running total.
+    unpacked = 0
+    for info in zf.infolist():
+        if info.file_size > MAX_HASHED_FILE_BYTES:
+            raise BundleError(f"Bundle member is implausibly large: {info.filename}")
+        unpacked += info.file_size
+        if unpacked > MAX_UNPACKED_BUNDLE_BYTES:
+            raise BundleError(
+                f"Bundle inflates to more than {MAX_UNPACKED_BUNDLE_BYTES // (1024 * 1024)} MiB"
+            )
 
     if not (
         trusted_public_keys()
@@ -1020,6 +1379,11 @@ def _verify_zip(zf: zipfile.ZipFile, *, core_version: str) -> tuple[dict[str, An
     logo_rel = extension_logo_path(manifest)
     if logo_rel is not None and zf.getinfo(logo_rel).file_size > MAX_LOGO_BYTES:
         raise BundleError(f"Bundle logo is larger than {MAX_LOGO_BYTES // 1024} KB: {logo_rel}")
+
+    if signer.tier == "community":
+        problem = community_size_problem(unpacked)
+        if problem:
+            raise BundleError(f"Community pack {manifest.get('key')!r}: {problem}")
 
     files: dict[str, str] = manifest["files"]
     members = [n for n in names if n not in (MANIFEST_NAME, SIGNATURE_NAME) and not n.endswith("/")]

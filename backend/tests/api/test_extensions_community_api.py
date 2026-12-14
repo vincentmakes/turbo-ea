@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from typing import Any
@@ -11,9 +12,13 @@ from sqlalchemy import select
 
 from app.api.v1 import extensions as ext_api
 from app.config import settings
-from app.models.extension import ExtensionInstall
+from app.core.rate_limit import limiter
+from app.models.extension import Extension, ExtensionInstall
 from app.services.extensions import community_catalog as cat
 from app.services.extensions import installer as ext_installer
+from app.services.extensions.bundle import read_bundle
+from app.services.extensions.installer import extract_bundle_to_dir
+from app.services.extensions.loader import load_extensions
 from app.services.extensions.registry import extension_registry
 from tests.api.test_extensions_api import (
     CONTENT_PACK,
@@ -416,3 +421,216 @@ class TestRevocationAndOtherRoutes:
             "/api/v1/admin/extensions/store/catalog", headers=auth_headers(admin)
         )
         assert [i["key"] for i in res.json()["items"]] == ["sample-ext"]
+
+
+# ---------------------------------------------------------------------------
+# After the security review of the community and publisher tiers: revocations
+# refuse a catalogue install of either tier and a manual upload of a community
+# pack, never an operator's upload of a publisher bundle; a community pack's
+# changelog is for administrators only; the upload route is rate limited;
+# verifying runs off the event loop; ``local-<p>--<n>`` is reserved for <p>.
+# ---------------------------------------------------------------------------
+
+
+class TestRevocations:
+    async def test_an_operators_upload_of_a_revoked_publisher_bundle_is_not_refused(
+        self, client, db, keys, server
+    ):
+        admin = await make_admin(db)
+        publish(server, revoked=[revoke(CODE_KEY, ["1.0.0"])])
+        await client.get(CATALOG, headers=auth_headers(admin))
+        install = await upload_and_preview(client, db, admin, keys["bob"], key=CODE_KEY)
+        assert install.status == "previewed", install.error_message
+
+    async def test_a_catalogue_install_of_a_revoked_publisher_extension_is_refused(
+        self, client, db, keys, server
+    ):
+        admin = await make_admin(db)
+        raw = code_bundle(keys["bob"])
+        entry = entry_for(raw, CODE_KEY, publisher_key=keys["bob_pub"])
+        publish(server, (raw, entry), revoked=[revoke(CODE_KEY, ["1.0.0"])])
+        res = await client.post(INSTALL, json={"key": CODE_KEY}, headers=auth_headers(admin))
+        assert (res.status_code, res.json()["detail"]["code"]) == (409, "revoked")
+
+    async def test_a_revoked_publisher_still_shows_on_the_installed_tab(
+        self, client, db, keys, server
+    ):
+        admin = await make_admin(db)
+        install = await upload_and_preview(client, db, admin, keys["bob"], key=CODE_KEY)
+        await ext_api.run_apply(db, install, admin)
+        publish(
+            server,
+            revoked_publishers=[
+                {"publisher": "bob", "reason": "Key leaked.", "revoked_at": "2026-12-01T00:00:00Z"}
+            ],
+        )
+        await client.get(CATALOG, params={"refresh": True}, headers=auth_headers(admin))
+        res = await client.get("/api/v1/admin/extensions", headers=auth_headers(admin))
+        (row,) = res.json()
+        assert row["revoked"] is not None and row["enabled"] is True
+
+
+class TestReleaseNotes:
+    async def test_a_community_packs_changelog_needs_manage_extensions(self, client, db, keys):
+        member = await make_member(db)
+        res = await client.get(
+            f"/api/v1/extensions/{DATA_KEY}/release-notes",
+            params={"version": "1.0.1"},
+            headers=auth_headers(member),
+        )
+        assert res.status_code == 403
+
+    async def test_an_admin_reads_it(self, client, db, keys):
+        admin = await make_admin(db)
+        res = await client.get(
+            f"/api/v1/extensions/{DATA_KEY}/release-notes",
+            params={"version": "1.0.1"},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 200
+
+    async def test_another_extensions_changelog_stays_open(self, client, db, keys):
+        member = await make_member(db)
+        res = await client.get(
+            "/api/v1/extensions/local-x/release-notes",
+            params={"version": "1.0.1"},
+            headers=auth_headers(member),
+        )
+        assert res.status_code == 200
+
+    async def test_a_malformed_version_is_rejected(self, client, db, keys):
+        admin = await make_admin(db)
+        res = await client.get(
+            f"/api/v1/extensions/{DATA_KEY}/release-notes",
+            params={"version": "one"},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 422
+
+
+def test_the_upload_route_is_rate_limited_like_the_community_install():
+    limits = limiter._route_limits
+    upload = [str(lim.limit) for lim in limits["app.api.v1.extensions.upload_bundle"]]
+    community = [str(lim.limit) for lim in limits["app.api.v1.extensions.install_from_community"]]
+    assert upload == community
+
+
+class TestOffTheEventLoop:
+    async def test_the_preview_verifies_in_a_worker_thread(self, client, db, keys, monkeypatch):
+        ran: list[str] = []
+        real = asyncio.to_thread
+
+        async def spy(fn, *args, **kwargs):
+            ran.append(fn.__name__)
+            return await real(fn, *args, **kwargs)
+
+        monkeypatch.setattr(ext_api.asyncio, "to_thread", spy)
+        admin = await make_admin(db)
+        install = await upload_and_preview(
+            client,
+            db,
+            admin,
+            keys["community"],
+            key=DATA_KEY,
+            files={"content/pack.json": json.dumps(PACK).encode()},
+        )
+        assert install.status == "previewed", install.error_message
+        assert ran == ["_read_verified"]
+        await ext_api.run_apply(db, install, admin)
+        assert ran == ["_read_verified", "_read_verified"]
+
+    async def test_the_catalogue_download_checks_the_bundle_in_a_worker_thread(
+        self, client, db, keys, server, monkeypatch
+    ):
+        ran: list[str] = []
+        real = asyncio.to_thread
+
+        async def spy(fn, *args, **kwargs):
+            ran.append(fn.__name__)
+            return await real(fn, *args, **kwargs)
+
+        monkeypatch.setattr(cat.asyncio, "to_thread", spy)
+        raw = community_bundle(keys["community"])
+        publish(server, (raw, entry_for(raw, DATA_KEY)))
+        download = await cat.download(settings.EXTENSION_COMMUNITY_URL, DATA_KEY)
+        assert download.data == raw
+        assert ran == ["bundle_refusal"]
+
+
+class TestPublisherNamespace:
+    async def test_an_unnamed_key_never_signs_the_scoped_shape(self, client, db, keys, monkeypatch):
+        """The reviewer's proof B1: the operator's own ``local-foo--tool``."""
+        local, local_pub = make_keypair()
+        monkeypatch.setattr(settings, "EXTENSION_LOCAL_PUBLIC_KEYS", local_pub)
+        admin = await make_admin(db)
+        install = await upload_and_preview(client, db, admin, local, key="local-foo--tool")
+        assert install.status == "failed"
+        assert "only the key listed as foo=<key>" in install.error_message
+
+    async def test_an_installed_one_is_quarantined_and_not_offered_to_publisher_foo(
+        self, client, db, keys, server, tmp_path, monkeypatch
+    ):
+        """The reviewer's proof B2/B3: once publisher ``foo`` is trusted, the
+        operator's extension built under that name before the rule is not
+        taken over: it fails at boot, and the catalogue does not report it as
+        the installed version of foo's entry."""
+        from app.services.extensions import bundle as bundle_mod
+
+        local, local_pub = make_keypair()
+        foo, foo_pub = make_keypair()
+        monkeypatch.setattr(settings, "EXTENSION_LOCAL_PUBLIC_KEYS", local_pub)
+        # The bundle as it was installed under the old rule.
+        path = tmp_path / "own.teax"
+        path.write_bytes(
+            build_teax(local, key="local-foo--tool", files={"content/p.json": b'{"Cards": []}'})
+        )
+        with pytest.MonkeyPatch.context() as old_rule:
+            old_rule.setattr(bundle_mod, "check_origin", lambda *a, **k: None)
+            bundle = read_bundle(path, core_version="9.0.0")
+        extract_bundle_to_dir(bundle, tmp_path / "ext" / "x")
+
+        # The operator now trusts publisher foo beside their own unnamed key.
+        trust_publisher_key(monkeypatch, "foo", foo_pub, local_pub)
+        (failure,) = load_extensions(tmp_path / "ext").failed
+        assert "only the key listed as foo=<key>" in failure.error
+
+        db.add(
+            Extension(
+                key="local-foo--tool",
+                name="Tool",
+                version="1.0.0",
+                status="failed",
+                enabled=True,
+                capabilities=["content"],
+                manifest={},
+            )
+        )
+        await db.flush()
+        assert "local-foo--tool" not in await cat.installed_versions(db)
+
+
+async def test_installed_versions_lists_a_healthy_row(db):
+    db.add(
+        Extension(
+            key="local-foo--tool",
+            name="Tool",
+            version="1.0.0",
+            status="installed",
+            enabled=True,
+            capabilities=["content"],
+            manifest={},
+        )
+    )
+    await db.flush()
+    assert (await cat.installed_versions(db))["local-foo--tool"] == "1.0.0"
+
+
+async def test_no_extension_install_row_is_left_by_a_refused_route(client, db, keys):
+    member = await make_member(db)
+    res = await client.post(
+        "/api/v1/admin/extensions/install",
+        files={"file": ("x.teax", b"x", "application/zip")},
+        headers=auth_headers(member),
+    )
+    assert res.status_code == 403
+    assert (await db.execute(select(ExtensionInstall))).first() is None

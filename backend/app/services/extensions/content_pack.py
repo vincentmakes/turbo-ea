@@ -89,9 +89,11 @@ _MAX_NAMED = 5
 
 
 def append_only_problems(result: ApplyResult) -> list[str]:
-    """What in ``result`` breaks the append-only rule: per sheet, the rows that
-    would be updated and the conflicts, with the engine's own messages."""
-    problems: list[str] = []
+    """What in ``result`` breaks the append-only rule: the rows the engine
+    refused to create because each would attach to something the run did not
+    create (or sits on a sheet the rule refuses), then, per sheet, the rows
+    that would be updated and the conflicts, with the engine's own messages."""
+    problems: list[str] = list(result.append_only_problems)
     for section in result.sections:
         if not section.updated and not section.conflict:
             continue
@@ -111,7 +113,9 @@ def require_append_only(result: ApplyResult) -> None:
     Passed to the engine as its ``check``, so it runs after every section and
     before anything commits — at the preview and at the real apply, which may
     meet a workspace that changed in between. Rows identical to what exists
-    are fine, so a re-install is a no-op.
+    are fine, so a re-install is a no-op. A created row that would attach to
+    an existing card, tag, tag group or card type is refused too: the engine
+    holds that on the ids it resolved (``workspace_io.append_only``).
     """
     problems = append_only_problems(result)
     if problems:
@@ -205,6 +209,7 @@ async def preview_content(
         sheets=set(sheets),
         dry_run=True,
         check=require_append_only if append_only else None,
+        append_only=append_only,
     )
 
 
@@ -227,6 +232,7 @@ async def apply_content(
         sheets=set(sheets),
         dry_run=False,
         check=require_append_only if append_only else None,
+        append_only=append_only,
     )
 
 

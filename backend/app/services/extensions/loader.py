@@ -44,6 +44,7 @@ from app.services.extensions.bundle import (
     _validate_manifest,
     check_community_limits,
     check_origin,
+    community_size_problem,
     parse_manifest_bytes,
     verify_files_on_disk,
 )
@@ -112,7 +113,11 @@ def _verify_installed_dir(ext_dir: Path) -> dict[str, Any]:
     if signer.tier == "community":
         # Every file on the volume counts, not only the signed ones: a file
         # dropped beside a community pack's signed members refuses it here.
-        check_community_limits(manifest, _files_on_disk(ext_dir), _reader(ext_dir))
+        on_disk = _files_on_disk(ext_dir)
+        problem = community_size_problem(sum((ext_dir / rel).lstat().st_size for rel in on_disk))
+        if problem:
+            raise BundleError(f"Community pack {manifest.get('key')!r}: {problem}")
+        check_community_limits(manifest, on_disk, _reader(ext_dir))
     return manifest
 
 

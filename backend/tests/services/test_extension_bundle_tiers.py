@@ -124,13 +124,15 @@ class TestKeyShapes:
         assert split_scoped_key(key, prefix) == expected
 
     def test_key_origin(self):
-        names = ["alice"]
-        assert key_origin("sample", names) == ("vendor", None)
-        assert key_origin("local-x", names) == ("local", None)
-        assert key_origin("local-bob--x", names) == ("local", None)
-        assert key_origin("local-alice--x", names) == ("publisher", "alice")
-        assert key_origin("community-alice--x", names) == ("community", "alice")
-        assert key_origin("community-bad", names) == ("community", None)
+        assert key_origin("sample") == ("vendor", None)
+        assert key_origin("local-x") == ("local", None)
+        # The scoped shape is reserved for its publisher, configured or not.
+        assert key_origin("local-bob--x") == ("publisher", "bob")
+        assert key_origin("local-alice--x") == ("publisher", "alice")
+        # A malformed scoped shape is nobody's: no signer verifies it.
+        assert key_origin("local-a--b--c") == ("publisher", None)
+        assert key_origin("community-alice--x") == ("community", "alice")
+        assert key_origin("community-bad") == ("community", None)
         assert is_community_key("community-x") and not is_community_key("local-x")
 
 
@@ -157,8 +159,8 @@ ALLOWED = {
     ("vendor-a", ("vendor", None)),
     ("local-a", ("local", None)),
     ("local-alice--x", ("publisher", "alice")),
-    # bob is not a configured publisher: an ordinary self-built key.
-    ("local-bob--x", ("local", None)),
+    # local-bob--x is reserved for publisher bob whether or not bob is
+    # configured: no signer here may sign it (an unnamed key never does).
     ("community-alice--x", ("community", None)),
 }
 
@@ -186,7 +188,6 @@ class TestScopedVerification:
         ("signer", "key", "origin", "publisher"),
         [
             ("alice", "local-alice--x", "publisher", "alice"),
-            ("local", "local-bob--x", "local", None),
             ("local", "local-plain", "local", None),
             ("community", COMMUNITY_KEY, "community", None),
             ("vendor", "sample-ext", "vendor", None),
@@ -202,6 +203,10 @@ class TestScopedVerification:
         ("signer", "key", "message"),
         [
             ("local", "local-alice--x", "only the key listed as alice="),
+            # Reserved for publisher bob although bob is not configured here.
+            ("local", "local-bob--x", "only the key listed as bob="),
+            ("local", "local-alice--a--b", "reserved for local-<publisher>--<name>"),
+            ("alice", "local-alice--a--b", "publisher 'alice'"),
             ("carol", "local-alice--x", "publisher 'carol'"),
             ("alice", "local-plain", "publisher 'alice'"),
             ("alice", COMMUNITY_KEY, "reserved for packs signed by the community"),
@@ -405,8 +410,8 @@ class TestCommunityProblems:
                     "card_type": "Application",
                     "section": "S",
                     "fields": [
-                        {"key": "a", "label": "A", "type": "text"},
-                        {"key": "b", "label": "B", "type": f"ext.{COMMUNITY_KEY}.x"},
+                        {"key": "comm_a", "label": "A", "type": "text"},
+                        {"key": "comm_b", "label": "B", "type": f"ext.{COMMUNITY_KEY}.x"},
                     ],
                 }
             ]

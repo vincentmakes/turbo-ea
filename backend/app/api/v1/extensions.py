@@ -32,6 +32,7 @@ and an unreachable store degrades to a friendly offline hint.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -99,6 +100,7 @@ from app.services.extensions.content_pack import (
 from app.services.extensions.field_contributions import (
     apply_field_contributions,
     apply_subtype_contributions,
+    contributions_live,
     remove_field_contributions,
     remove_subtype_contributions,
 )
@@ -596,7 +598,9 @@ async def _install_audit_label(db: AsyncSession, install: ExtensionInstall) -> s
 
 
 @router.post("/install", response_model=ExtensionInstallOut, status_code=202)
+@limiter.limit("10/minute")
 async def upload_bundle(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
@@ -867,7 +871,7 @@ def _resolve_screenshots(base_url: str, raw: object) -> list[str]:
 # Category tags are external catalogue data: keep only short kebab-case slugs
 # and cap the list so a tampered catalogue can't inject markup-ish strings or
 # unbounded payloads into the Store tab's filter pills.
-_STORE_TAG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+_STORE_TAG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}\Z")
 _STORE_TAG_MAX = 16
 
 
@@ -983,7 +987,7 @@ class StoreClaimOut(BaseModel):
     license: LicenseOut | None = None
 
 
-_CLAIM_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+_CLAIM_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}\Z")
 
 
 @router.post("/store/claim", response_model=StoreClaimOut)
@@ -1502,8 +1506,11 @@ async def set_extension_enabled(
     # extension's sections/fields from card types on disable (attribute
     # values untouched), re-merge them on enable.
     if payload.enabled:
-        await apply_field_contributions(db, key, row.manifest or {})
-        await apply_subtype_contributions(db, key, row.manifest or {})
+        # A quarantined community pack's stored manifest failed verification:
+        # nothing is re-applied from it (``contributions_live``).
+        if contributions_live(row.key, row.status):
+            await apply_field_contributions(db, key, row.manifest or {})
+            await apply_subtype_contributions(db, key, row.manifest or {})
     else:
         await remove_field_contributions(db, key)
         await remove_subtype_contributions(db, key)
@@ -1592,13 +1599,19 @@ async def extension_release_notes(
     Authenticated but **not** permission-gated, exactly as ``/settings/whats-new``
     is: everyone who receives the "extension updated" notification has to be
     able to read what changed, and a changelog is not privileged information —
-    the same text is on the vendor's public store page.
+    the same text is on the vendor's public store page. A ``community-*`` pack
+    is the exception: its changelog is a stranger's text, announced to no one,
+    so reading it needs ``admin.manage_extensions``.
 
     Prefers the installed bundle: this describes a release that has *landed on
     this instance*, so the bytes on disk are the authority, not whatever the
     catalogue has moved on to since.
     """
-    del user  # authentication is the gate; a changelog is not privileged
+    if key.startswith(COMMUNITY_KEY_PREFIX):
+        # A community pack's changelog is a stranger's text: only the people
+        # who install extensions read it (no update digest announces one).
+        await PermissionService.require_permission(db, user, "admin.manage_extensions")
+        await db.commit()  # never hold the session across the notes fetch
     if not valid_version(version) or (from_version and not valid_version(from_version)):
         raise HTTPException(status_code=422, detail="Malformed version")
     del db  # the resolver opens nothing — bundle on disk, or an outbound fetch
@@ -1855,18 +1868,40 @@ async def _detect_downgrade(db: AsyncSession, key: str | None, version: str | No
 
 
 async def _refuse_if_revoked(db: AsyncSession, bundle: VerifiedBundle) -> None:
-    """Refuse a community or publisher bundle the community catalogue revoked.
+    """Refuse a ``community-*`` bundle the community catalogue revoked.
 
     Read from the cached index only (no network): a manual upload of a revoked
-    version is refused just as an install from the catalogue is, and an
+    community pack is refused just as an install from the catalogue is, and an
     instance that never read the catalogue (air-gapped) refuses nothing here.
+
+    A publisher-tier bundle is not refused here: uploading one is the
+    operator's own decision about a key they listed by name, so a poisoned
+    cached list cannot block a publisher the operator trusts. A catalogue
+    install of either tier is refused by ``community_catalog.download``
+    against a fresh index, and the Installed tab still flags a revoked
+    publisher extension (``ExtensionOut.revoked``).
     """
+    if bundle.origin != "community":
+        return
     index = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
     reason = community_catalog.revocation_for(index, bundle.key, bundle.version)
     if reason is not None:
         raise BundleError(
             f"{bundle.key} {bundle.version} has been revoked by the community catalogue: {reason}"
         )
+
+
+def _read_verified(storage: Path) -> tuple[VerifiedBundle, dict | None]:
+    """Verify the bundle at ``storage`` and load its content sheets (``None``
+    without the content capability). Plain CPU and disk work, run off the
+    event loop by the two install jobs with no transaction open."""
+    bundle = read_bundle(storage)
+    sheets = (
+        load_content_from_zip(storage, bundle.manifest)
+        if "content" in bundle.capabilities
+        else None
+    )
+    return bundle, sheets
 
 
 async def run_verify_and_preview(db: AsyncSession, install: ExtensionInstall, user: User) -> None:
@@ -1881,14 +1916,16 @@ async def run_verify_and_preview(db: AsyncSession, install: ExtensionInstall, us
         if not install.storage_path:
             raise BundleError("Upload has no stored bundle file")
         storage = Path(install.storage_path)
-        bundle = read_bundle(storage)
+        # Verifying is seconds of CPU on a large bundle: off the event loop,
+        # and with no transaction held across it.
+        await db.commit()
+        bundle, sheets = await asyncio.to_thread(_read_verified, storage)
         install.extension_key = bundle.key
         install.extension_version = bundle.version
         # "turboea-extension/1" -> "1" (column width mirrors workspace_transfers)
         install.format_version = str(bundle.manifest.get("schema", "")).rsplit("/", 1)[-1][:16]
         await _refuse_if_revoked(db, bundle)
-        if "content" in bundle.capabilities:
-            sheets = load_content_from_zip(storage, bundle.manifest)
+        if sheets is not None:
             # A community pack may only add: the preview refuses it when any
             # row would change what already exists.
             result = await preview_content(
@@ -1941,18 +1978,15 @@ async def run_apply(db: AsyncSession, install: ExtensionInstall, user: User) -> 
         if not install.storage_path:
             raise BundleError("Upload has no stored bundle file")
         storage = Path(install.storage_path)
-        # Re-verify from disk — the upload could predate a core upgrade.
-        bundle = read_bundle(storage)
+        # Re-verify from disk — the upload could predate a core upgrade. Off
+        # the event loop, with no transaction held across it.
+        await db.commit()
+        bundle, sheets = await asyncio.to_thread(_read_verified, storage)
         await _refuse_if_revoked(db, bundle)
         community = bundle.origin == "community"
         # Read before install_bundle overwrites the row: this is what separates
         # an update worth announcing from a first install.
         previous_version = await _installed_version(db, bundle.key)
-        sheets = (
-            load_content_from_zip(storage, bundle.manifest)
-            if "content" in bundle.capabilities
-            else None
-        )
         if community and sheets is not None:
             # Append-only, checked against the workspace as it is NOW (it may
             # have changed since the preview) before the extension row and its

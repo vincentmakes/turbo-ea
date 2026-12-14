@@ -3,7 +3,7 @@ title: "People may build extensions for their own instance with their own signin
 author: Claude
 date: 2026-12-14
 branch: claude/exciting-cori-sfvksb
-cost: { minutes: 101, tokens: 1080899 }
+cost: { minutes: 110, tokens: 1207415 }
 id: l-f60285cb
 scope: repo
 status: active
@@ -43,6 +43,13 @@ The owner asked (2026-12-14) for a community library where people share extensio
 - The repository carries the full scanner pipeline, and the checks block.
 
 Why the split works without review: automation is trusted only with a tier that cannot run code, and core enforces that limit itself at install and at every boot. A compromise of the pipeline or its signing key can then add unwanted data an admin previews, and nothing more. Code stays behind a key the operator chose, signed by the author offline; the pipeline never signs code.
+- An independent security review (14 Dec 2026) proved that checking a community pack's sheets by name was not enough: the importer matches a row to an existing card or tag group case-insensitively and splits a parent path its own way, so a pack could list an admin's card in its own Cards sheet and then attach relations, tags and child cards to it, all counted as "created" with nothing "updated".
+- The rule is now held in the importer, on resolved ids: under append-only, a row the run creates may reference only cards, tags, tag groups and (for stakeholder roles) card types the same run created. Types are vocabulary: a new card of an existing card type is fine.
+- Any sheet that does not report what it attaches to is refused under append-only, so a section added to the engine later is refused until someone adds it on purpose.
+- Flags that reach beyond the row (built-in, mandatory, approval status, active principle, enabled regulation) are fixed on created rows and left out of the comparison with an existing row, so an admin who activates a pack's principle does not turn a re-install into a refusal.
+- Fields a community pack adds to existing card types: never required, weight 0, no placement, key prefix `comm_`.
+- A key `local-<publisher>--<name>` belongs to the publisher tier whether or not that publisher is configured. Otherwise trusting publisher foo later would hand it an extension the operator built under `local-foo--x`.
+- A revocation refuses a catalogue install of either tier and a file upload of a community pack, but not a file upload of a publisher-tier bundle: the cached list can be poisoned, and the operator chose that key.
 
 ## Tried and ruled out
 - Vendor-issued developer certificates (the vendor signs a statement that a customer key may sign bundles for one instance). It keeps a single root of trust and tells the vendor who is building, but the owner does not want to be involved at all.
@@ -57,6 +64,9 @@ Why the split works without review: automation is trusted only with a tier that 
 - Calculations and surveys in community packs: a calculation rewrites values on existing cards and a survey addresses people.
 - Remote logos and screenshots in community listings (first version): unreviewed images on every instance.
 - A revocation that disables an installed extension automatically: a hostile list could then switch things off. Revocation blocks installs and updates and flags what is installed.
+- Keeping the name-based checker as the only gate: any difference between how the checker and the importer read a cell is a bypass.
+- Recording which pack created which row (provenance), so a later version could link to an earlier version's cards: needs a table and a migration; left out. Consequence accepted: a later version of a community pack can add self-contained content only.
+- Making a revoked upload a confirmable warning: needs a frontend change; the tier split does the job.
 
 ## Watch out
 - If the operator removes their key from the environment, installed `local-…` extensions fail the boot re-verification and are quarantined. Data is kept; that is the intended fail-closed behaviour and is documented.
@@ -76,3 +86,8 @@ In the code: frontend/src/features/admin/ExtensionsAdmin.part2.mutation.test.tsx
 - The index is untrusted input: nothing in it steers a download, and every entry is validated field by field.
 
 In the code: `backend/app/core/extension_signing.py`, `backend/app/services/extensions/bundle.py` (`check_origin`), `backend/app/services/extensions/community_catalog.py`, setting `EXTENSION_COMMUNITY_URL`, repository `vincentmakes/turbo-ea-community-extensions`.
+- The checker in bundle.py (and its teax mirror) is the readable early refusal; the importer is the rule. Change both.
+- An absent field weight counts 1 and lowers existing cards' data quality.
+- An install row records no source, so a publisher bundle downloaded from the catalogue is not re-checked against a revocation that arrives between download and apply.
+
+In the code: backend/app/services/workspace_io/append_only.py (ledger, APPEND_ONLY_SECTIONS, APPEND_ONLY_CLAMPS, COLUMN_CLASSES), applier.py, bundle.py (COMMUNITY_REFUSED_VALUES, key_origin), field_contributions.py (contributions_live), tests test_extension_community_append_only_resolved.py, test_append_only_columns.py.

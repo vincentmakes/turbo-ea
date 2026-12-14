@@ -165,7 +165,7 @@ def _raw_public_key(value: str) -> bytes | None:
 
 #: A publisher name: a lower-cased GitHub login. Never two hyphens in a row, so
 #: ``--`` separates the publisher from the extension name unambiguously.
-PUBLISHER_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$")
+PUBLISHER_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}\Z")
 
 
 def _split_named_entry(entry: str) -> tuple[str, str] | None:
