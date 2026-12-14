@@ -277,4 +277,82 @@ describe("StoreDetailDialog", () => {
     // ...and never the bare label that would leave the interval unsaid
     expect(screen.queryByRole("button", { name: /^Buy$/ })).not.toBeInTheDocument();
   });
+
+  describe("the Free chip follows the licensing verdict", () => {
+    const FREE_ITEM: StoreItem = {
+      ...ITEM,
+      key: "free-pack",
+      name: "Free Pack",
+      price: "No charge",
+      payment_link: "",
+      free: true,
+      entitlement_state: "free",
+      screenshots: [],
+      tags: ["free", "esg"],
+    };
+
+    it("shows Free on a free listing by default and while licensing is relevant", async () => {
+      const { unmount } = renderDialog(FREE_ITEM);
+      const dlg = await screen.findByRole("dialog");
+      expect(within(dlg).getByText("Free")).toBeInTheDocument();
+      unmount();
+
+      renderDialog(FREE_ITEM, { showFree: true });
+      expect(within(await screen.findByRole("dialog")).getByText("Free")).toBeInTheDocument();
+    });
+
+    it("shows no Free chip on a free listing while licensing is not relevant", async () => {
+      renderDialog(FREE_ITEM, { showFree: false });
+      const dlg = await screen.findByRole("dialog");
+      // The dialog rendered: its topical tag is there.
+      expect(within(dlg).getByText("esg")).toBeInTheDocument();
+      expect(within(dlg).queryByText(/^free$/i)).not.toBeInTheDocument();
+      expect(within(dlg).queryByText("No charge")).not.toBeInTheDocument();
+    });
+
+    it.each(["Free", "Gratis"])(
+      "hides a free listing's price %s while the label is hidden",
+      async (price) => {
+        renderDialog({ ...FREE_ITEM, price }, { showFree: false });
+        const dlg = await screen.findByRole("dialog");
+        expect(within(dlg).getByText("esg")).toBeInTheDocument();
+        expect(within(dlg).queryByText(price)).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(["Free", "Gratis"])(
+      "shows a free listing's price %s while the label shows",
+      async (price) => {
+        renderDialog({ ...FREE_ITEM, price }, { showFree: true });
+        const dlg = await screen.findByRole("dialog");
+        // For "Free" the chip and the price both read it.
+        expect(within(dlg).getAllByText(price)).toHaveLength(price === "Free" ? 2 : 1);
+      },
+    );
+
+    it("always shows the price of a listing that is not free", async () => {
+      renderDialog(ITEM, { showFree: false });
+      expect(
+        within(await screen.findByRole("dialog")).getByText("990 EUR / year"),
+      ).toBeInTheDocument();
+    });
+
+    it("hides the free entitlement chip of a listing not marked free", async () => {
+      const item = { ...FREE_ITEM, free: false };
+      const { unmount } = renderDialog(item, { showFree: true });
+      expect(within(await screen.findByRole("dialog")).getByText("Free")).toBeInTheDocument();
+      unmount();
+
+      renderDialog(item, { showFree: false });
+      const dlg = await screen.findByRole("dialog");
+      // Not marked free, so its price stays.
+      expect(within(dlg).getByText("No charge")).toBeInTheDocument();
+      expect(within(dlg).queryByText("Free")).not.toBeInTheDocument();
+    });
+
+    it("keeps a non-free entitlement chip whatever the verdict", async () => {
+      renderDialog({ ...ITEM, entitlement_state: "expired" }, { showFree: false });
+      expect(within(await screen.findByRole("dialog")).getByText("Expired")).toBeInTheDocument();
+    });
+  });
 });

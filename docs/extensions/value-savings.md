@@ -16,7 +16,7 @@ through spreadsheets.
 
 | | |
 |---|---|
-| **Licence** | **Free** from version 1.12.0: installs and runs with no licence. An older version needs its licence until you update it |
+| **Licence** | No licence needed from version 1.12.0. An older version needs its licence until you update it |
 | **Minimum Turbo EA version** | 2.14.0 |
 | **Permissions** | `ext.value-savings.record`, `ext.value-savings.approve` |
 | **Data access grants** | None |

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - The Extensions page shows license notices and purchase hints only when something on the instance needs a license; otherwise **Enter license…** is a plain button.
+- The Extensions page shows the **Free** label, and the price of a free listing, only when something on the instance or in the Store needs a license.
 - The documentation now states that the Store's extensions are free, each from a named release.
 
 ### Security

@@ -24,7 +24,6 @@ export default function OriginChip({ origin }: { origin: ExtensionInfo["origin"]
         size="small"
         variant="outlined"
         label={t("extensions.origin.local", "Self-built")}
-        sx={{ ml: 1 }}
       />
     </Tooltip>
   );

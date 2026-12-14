@@ -43,9 +43,13 @@ function handlers(): StoreActionHandlers {
   };
 }
 
-function renderTile(it: StoreItem, h: StoreActionHandlers = handlers()) {
+function renderTile(
+  it: StoreItem,
+  h: StoreActionHandlers = handlers(),
+  showFree?: boolean,
+) {
   const onOpen = vi.fn();
-  render(<StoreTile item={it} handlers={h} onOpen={onOpen} />);
+  render(<StoreTile item={it} handlers={h} onOpen={onOpen} showFree={showFree} />);
   return { h, onOpen };
 }
 
@@ -171,6 +175,86 @@ describe("StoreTile state chip and action", () => {
       } finally {
         i18n.addResource("en", "admin", KEY, bundled);
       }
+    });
+  });
+
+  describe("the Free chip follows the licensing verdict", () => {
+    it("shows Free on a free listing while licensing is relevant", () => {
+      renderTile(item({ installed_version: null }), handlers(), true);
+      expect(screen.getByText("Free")).toBeInTheDocument();
+      expect(screen.getByTestId("store-tile-state")).not.toBeEmptyDOMElement();
+    });
+
+    it("shows no chip at all on a free listing while licensing is not relevant", () => {
+      renderTile(item({ installed_version: null }), handlers(), false);
+      expect(screen.getByRole("button", { name: /Install$/ })).toBeInTheDocument();
+      expect(screen.queryByText("Free")).not.toBeInTheDocument();
+      // The entitlement chip is not reached instead: it would say Free again.
+      expect(screen.getByTestId("store-tile-state")).toBeEmptyDOMElement();
+    });
+
+    it("hides the free entitlement chip of a listing the catalogue does not mark free", () => {
+      renderTile(item({ free: false, installed_version: null }), handlers(), false);
+      expect(screen.queryByText("Free")).not.toBeInTheDocument();
+      expect(screen.getByTestId("store-tile-state")).toBeEmptyDOMElement();
+    });
+
+    it("shows the free entitlement chip of such a listing while licensing is relevant", () => {
+      renderTile(item({ free: false, installed_version: null }), handlers(), true);
+      expect(screen.getByText("Free")).toBeInTheDocument();
+    });
+
+    it.each(["Free", "Gratis"])(
+      "hides a free listing's price %s while the label is hidden",
+      (price) => {
+        renderTile(item({ installed_version: null, price }), handlers(), false);
+        expect(screen.getByRole("button", { name: /Install$/ })).toBeInTheDocument();
+        expect(screen.queryByText(price)).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(["Free", "Gratis"])(
+      "shows a free listing's price %s while the label shows",
+      (price) => {
+        renderTile(item({ installed_version: null, price }), handlers(), true);
+        // The chip says "Free" too, so count: chip + price for "Free".
+        expect(screen.getAllByText(price)).toHaveLength(price === "Free" ? 2 : 1);
+      },
+    );
+
+    it("always shows the price of a listing that is not free", () => {
+      renderTile(
+        item({ free: false, price: "990 EUR / year", entitlement_state: "unlicensed" }),
+        handlers(),
+        false,
+      );
+      expect(screen.getByText("990 EUR / year")).toBeInTheDocument();
+    });
+
+    it("keeps the Installed chip whatever the verdict", () => {
+      renderTile(item({ installed_version: "2.0.0" }), handlers(), false);
+      expect(screen.getByText("Installed 2.0.0")).toBeInTheDocument();
+    });
+
+    it.each([
+      ["an active licence", { entitlement_state: "active" }, /^Active$/],
+      ["an expired licence", { entitlement_state: "expired" }, /^Expired$/],
+      [
+        "an active trial",
+        {
+          entitlement_state: "active",
+          entitlement_trial: true,
+          entitlement_expires_at: "2027-01-31T00:00:00Z",
+        },
+        /^Trial until /,
+      ],
+    ] as const)("keeps %s whatever the verdict", (_label, ent, chip) => {
+      renderTile(
+        item({ free: false, price: "990 EUR / year", ...(ent as Partial<StoreItem>) }),
+        handlers(),
+        false,
+      );
+      expect(screen.getByText(chip)).toBeInTheDocument();
     });
   });
 });

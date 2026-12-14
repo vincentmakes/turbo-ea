@@ -161,3 +161,43 @@ export function licensingRelevant(
         Boolean(item.service)),
   );
 }
+
+/**
+ * Should the "Free" label show?
+ *
+ * "Free" says something only beside something that is not free. With every
+ * store extension free and every self-built one free, a label on every row
+ * and every tile is noise, so it follows the same verdict as the licence
+ * prompts: pass `licensingRelevant(...)` and the label is back on its own the
+ * moment a licence is installed, an installed extension needs one or the
+ * catalogue sells something. It covers the `free` entitlement state of
+ * `EntitlementChip`, the store tile's and the detail dialog's Free chip, and
+ * the `free` filter pill. Every other entitlement state always shows.
+ */
+export function showFreeLabel(licensing: boolean): boolean {
+  return licensing;
+}
+
+/** The commercial-model tag the catalogue gives every free listing. */
+export const FREE_TAG = "free";
+
+/**
+ * The tags the store's filter bar offers (and applies), given the licensing
+ * verdict: without licensing every listing is free, so a `free` pill would be
+ * a filter that matches everything — it is dropped with the other Free labels.
+ */
+export function storeFilterTags(tags: readonly string[], licensing: boolean): string[] {
+  return showFreeLabel(licensing) ? [...tags] : tags.filter((tag) => tag !== FREE_TAG);
+}
+
+/**
+ * Should a listing's catalogue price text show?
+ *
+ * For a free listing the catalogue's price is its own way of saying "Free"
+ * (in whatever words, unlocalized), so it follows the label: hidden while
+ * `showFree` is false. Decided on `item.free`, never on the text. A listing
+ * that is not free always shows its price.
+ */
+export function showPrice(item: Pick<StoreItem, "free">, showFree: boolean): boolean {
+  return !item.free || showFree;
+}

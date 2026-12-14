@@ -310,6 +310,127 @@ describe("ExtensionsAdmin part 2 — licensing prompts and origin", () => {
 });
 
 // ---------------------------------------------------------------------------
+// The Free label follows the licensing verdict
+// ---------------------------------------------------------------------------
+
+describe("ExtensionsAdmin part 2 — the Free label", () => {
+  const FREE_EXT = { ...EXT, key: "free-ext", name: "Free Extension", entitlement: { state: "free" } };
+  const LOCAL_EXT = { ...FREE_EXT, key: "local-hello", name: "Local Hello", origin: "local" };
+  // The catalogue's price string is the item's own text, not the label: a
+  // neutral one keeps "no Free text anywhere" about the label alone.
+  const FREE_ITEM = {
+    ...STORE_ITEM,
+    key: "free-item",
+    name: "Free Item",
+    price: "Included",
+    payment_link: "",
+    free: true,
+    entitlement_state: "free",
+    tags: ["free", "governance"],
+  };
+  const FREE = /^free$/i;
+
+  it("shows no Free label on either tab while nothing needs a licence", async () => {
+    prime({ extensions: [FREE_EXT, LOCAL_EXT], license: null, catalog: catalogOf([FREE_ITEM]) });
+    const { user } = renderPage("/admin/extensions");
+    expect(await screen.findByText("Free Item")).toBeInTheDocument();
+    // The filter bar rendered, without the free pill.
+    expect(screen.getByText("governance")).toBeInTheDocument();
+    expect(screen.queryByText(FREE)).not.toBeInTheDocument();
+    // Nor the catalogue's price text, its own way of saying free.
+    expect(screen.queryByText("Included")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open details for Free Item" }));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).getByRole("heading", { name: "Free Item" })).toBeInTheDocument();
+    expect(screen.queryByText(FREE)).not.toBeInTheDocument();
+    expect(screen.queryByText("Included")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Installed" }));
+    const localRow = (await screen.findByText("Local Hello")).closest("tr") as HTMLElement;
+    expect(screen.getByText("Free Extension")).toBeInTheDocument();
+    expect(screen.queryByText(FREE)).not.toBeInTheDocument();
+    // The Self-built chip is then the only one in its cell, with nothing
+    // before it to sit a margin against.
+    const chip = within(localRow).getByText("Self-built").closest(".MuiChip-root") as HTMLElement;
+    expect(chip.parentElement?.children).toHaveLength(1);
+  });
+
+  it("shows Free on the free rows once an installed extension needs a licence", async () => {
+    prime({
+      extensions: [FREE_EXT, { ...EXT, entitlement: { state: "unlicensed" } }],
+      license: null,
+    });
+    renderPage();
+    const row = (await screen.findByText("Free Extension")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Free")).toBeInTheDocument();
+    const paidRow = screen.getByText("Sample Extension").closest("tr") as HTMLElement;
+    expect(within(paidRow).getByText("Unlicensed")).toBeInTheDocument();
+  });
+
+  it("shows Free on the free tiles, the dialog, the rows and the pill once something is sold", async () => {
+    prime({
+      extensions: [FREE_EXT],
+      license: null,
+      catalog: catalogOf([FREE_ITEM, { ...STORE_ITEM, tags: ["commercial"] }]),
+    });
+    const { user } = renderPage("/admin/extensions");
+    const tile = (await screen.findByText("Free Item")).closest(".MuiCard-root") as HTMLElement;
+    expect(within(tile).getByText("Free")).toBeInTheDocument();
+    expect(within(tile).getByText("Included")).toBeInTheDocument();
+    // The free pill is back in the filter bar.
+    expect(screen.getByText("free")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open details for Free Item" }));
+    expect(within(await screen.findByRole("dialog")).getByText("Free")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Installed" }));
+    const row = (await screen.findByText("Free Extension")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Free")).toBeInTheDocument();
+  });
+
+  it("stops applying a picked free tag once its pill is gone", async () => {
+    let lic: unknown = LICENSE;
+    prime({
+      extensions: [FREE_EXT],
+      catalog: catalogOf([FREE_ITEM, { ...FREE_ITEM, key: "other", name: "Other Item", tags: ["governance"] }]),
+    });
+    mockApi.on("get", "/admin/extensions/license", () => {
+      if (!lic) throw new ApiError("none", 404, null);
+      return lic;
+    });
+    mockApi.on("delete", "/admin/extensions/license", () => {
+      lic = null;
+      return undefined;
+    });
+    const { user } = renderPage("/admin/extensions");
+    await screen.findByText("Other Item");
+
+    // A licence is installed, so the free pill is offered and filters.
+    await user.click(screen.getByText("free"));
+    await waitFor(() => expect(screen.queryByText("Other Item")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Installed" }));
+    await user.click(await screen.findByRole("button", { name: "Remove license" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /Remove license$/ }));
+    await screen.findByText(/License removed\./);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Store" }));
+    expect(await screen.findByText("Other Item")).toBeInTheDocument();
+    expect(screen.getByText("Free Item")).toBeInTheDocument();
+    expect(screen.queryByText(FREE)).not.toBeInTheDocument();
+    // With the hidden tag no longer applied, All reads as selected again.
+    expect(screen.getByText("All").closest(".MuiChip-root")).toHaveClass("MuiChip-filled");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Store tab states
 // ---------------------------------------------------------------------------
 

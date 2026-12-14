@@ -60,7 +60,12 @@ import StoreCheckStatusLine from "./extensions/StoreCheckStatusLine";
 import StoreDetailDialog from "./extensions/StoreDetailDialog";
 import StoreTile from "./extensions/StoreTile";
 import { droppedEntitlements } from "./extensions/licenseErrors";
-import { canBuy, licensingRelevant } from "./extensions/storeActionRules";
+import {
+  canBuy,
+  licensingRelevant,
+  showFreeLabel,
+  storeFilterTags,
+} from "./extensions/storeActionRules";
 import { groupStoreItems } from "./extensions/storeCategories";
 import ExtensionChangelog from "@/components/ExtensionChangelog";
 import type { BuyPlan, StoreActionHandlers } from "./extensions/StoreActions";
@@ -199,24 +204,40 @@ export default function ExtensionsAdmin() {
   const [extensions, setExtensions] = useState<ExtensionInfo[]>([]);
   const [license, setLicense] = useState<LicenseInfo | null>(null);
   const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
+  // Store extensions are free: licence and purchase prompts show only where a
+  // licence exists, an installed extension needs one, or something is for sale.
+  // The "Free" label follows the same verdict — beside nothing that is not
+  // free it says nothing — on the Installed rows, the tiles, the detail dialog
+  // and the tag filter alike.
+  const licensing = licensingRelevant(license, extensions, catalog);
+  const showFree = showFreeLabel(licensing);
   // Multi-select AND filter over the catalogue's category tags. Empty = All.
   const [activeTags, setActiveTags] = useState<string[]>([]);
   const allTags = useMemo(() => {
     const union = new Set(
       (catalog?.items ?? []).flatMap((item) => item.tags ?? []),
     );
-    return [
-      ...MODEL_TAGS.filter((tag) => union.has(tag)),
-      ...[...union].filter((tag) => !MODEL_TAGS.includes(tag)).sort(),
-    ];
-  }, [catalog]);
+    return storeFilterTags(
+      [
+        ...MODEL_TAGS.filter((tag) => union.has(tag)),
+        ...[...union].filter((tag) => !MODEL_TAGS.includes(tag)).sort(),
+      ],
+      licensing,
+    );
+  }, [catalog, licensing]);
+  // A hidden pill is never applied either: a `free` tag picked while it was
+  // offered stops filtering once its pill is gone.
+  const appliedTags = useMemo(
+    () => storeFilterTags(activeTags, licensing),
+    [activeTags, licensing],
+  );
   const filteredItems = useMemo(() => {
     const items = catalog?.items ?? [];
-    if (activeTags.length === 0) return items;
+    if (appliedTags.length === 0) return items;
     return items.filter((item) =>
-      activeTags.every((tag) => (item.tags ?? []).includes(tag)),
+      appliedTags.every((tag) => (item.tags ?? []).includes(tag)),
     );
-  }, [catalog, activeTags]);
+  }, [catalog, appliedTags]);
   const toggleTag = (tag: string) =>
     setActiveTags((current) =>
       current.includes(tag)
@@ -990,9 +1011,6 @@ export default function ExtensionsAdmin() {
   };
 
   const needsRestart = extensions.some((x) => x.status === "needs_restart");
-  // Store extensions are free: licence and purchase prompts show only where a
-  // licence exists, an installed extension needs one, or something is for sale.
-  const licensing = licensingRelevant(license, extensions, catalog);
   const isWorking = install ? !TERMINAL.has(install.status) : false;
   // During a one-click store install the "previewed" state is transient
   // (auto-apply kicks in), so treat it as still-working for the UI.
@@ -1332,8 +1350,8 @@ export default function ExtensionsAdmin() {
                     <Chip
                       size="small"
                       label={t("extensions.store.allTags", "All")}
-                      color={activeTags.length === 0 ? "primary" : "default"}
-                      variant={activeTags.length === 0 ? "filled" : "outlined"}
+                      color={appliedTags.length === 0 ? "primary" : "default"}
+                      variant={appliedTags.length === 0 ? "filled" : "outlined"}
                       onClick={() => setActiveTags([])}
                     />
                     {allTags.map((tag) => (
@@ -1394,6 +1412,7 @@ export default function ExtensionsAdmin() {
                         bundleLogoUrl={installedLogos[item.key]}
                         handlers={storeHandlers}
                         onOpen={setDetailKey}
+                        showFree={showFree}
                       />
                     ))}
                   </Box>
@@ -1619,8 +1638,23 @@ export default function ExtensionsAdmin() {
                             />
                           </TableCell>
                           <TableCell>
-                            <EntitlementChip ent={ext.entitlement} />
-                            <OriginChip origin={ext.origin} />
+                            {/* A flex row with a gap, not a margin on the
+                                second chip: the Free chip can be absent, and
+                                the Self-built chip must not then start on a
+                                stray margin. */}
+                            <Stack
+                              direction="row"
+                              spacing={1}
+                              useFlexGap
+                              flexWrap="wrap"
+                              alignItems="center"
+                            >
+                              <EntitlementChip
+                                ent={ext.entitlement}
+                                showFree={showFree}
+                              />
+                              <OriginChip origin={ext.origin} />
+                            </Stack>
                           </TableCell>
                           <TableCell align="center">
                             <Switch
@@ -1988,6 +2022,7 @@ export default function ExtensionsAdmin() {
         handlers={storeHandlers}
         onClose={() => setDetailKey(null)}
         onToggleTag={toggleTag}
+        showFree={showFree}
       />
 
       <Dialog

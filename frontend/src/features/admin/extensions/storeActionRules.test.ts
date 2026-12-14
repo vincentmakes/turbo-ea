@@ -5,6 +5,9 @@ import {
   canTrial,
   isUpdate,
   licensingRelevant,
+  showFreeLabel,
+  showPrice,
+  storeFilterTags,
   tileActions,
 } from "./storeActionRules";
 import type { ExtensionInfo, LicenseInfo, StoreCatalog, StoreItem } from "./types";
@@ -288,5 +291,49 @@ describe("licensingRelevant", () => {
       service: true,
     };
     expect(licensingRelevant(null, [ext("free")], catalog([stray]))).toBe(false);
+  });
+});
+
+describe("showFreeLabel", () => {
+  it("shows the label only while licensing is relevant", () => {
+    expect(showFreeLabel(true)).toBe(true);
+    expect(showFreeLabel(false)).toBe(false);
+  });
+});
+
+describe("storeFilterTags", () => {
+  const TAGS = ["free", "commercial", "governance", "strategy"];
+
+  it("keeps every tag, in order, while licensing is relevant", () => {
+    expect(storeFilterTags(TAGS, true)).toEqual(TAGS);
+  });
+
+  it("drops only the free tag while licensing is not relevant", () => {
+    expect(storeFilterTags(TAGS, false)).toEqual(["commercial", "governance", "strategy"]);
+  });
+
+  it("returns a copy, never the array it was given", () => {
+    const tags = ["free", "governance"];
+    const out = storeFilterTags(tags, true);
+    out.push("x");
+    expect(tags).toEqual(["free", "governance"]);
+  });
+
+  it("leaves a list without the free tag as it is", () => {
+    expect(storeFilterTags(["governance"], false)).toEqual(["governance"]);
+    expect(storeFilterTags([], false)).toEqual([]);
+  });
+});
+
+describe("showPrice", () => {
+  it("hides a free listing's price only while the Free label is hidden", () => {
+    expect(showPrice({ free: true }, false)).toBe(false);
+    expect(showPrice({ free: true }, true)).toBe(true);
+  });
+
+  it("always shows the price of a listing that is not free", () => {
+    expect(showPrice({ free: false }, false)).toBe(true);
+    expect(showPrice({}, false)).toBe(true);
+    expect(showPrice({ free: false }, true)).toBe(true);
   });
 });
