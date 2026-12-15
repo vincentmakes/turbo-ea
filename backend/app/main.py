@@ -615,7 +615,8 @@ async def _promote_recurring_tasks_loop() -> None:
 #                 definitions they lacked (#1437), so their cards gained a
 #                 stakeholders slot.
 #   V5 (2.243.1) — a planned relation now holds a mandatory relation side
-#                 (#1429); only an ended one leaves it missing.
+#                 (#1429); an ended one leaves it missing, except on a card
+#                 that has itself reached its End of Life, where it holds it.
 _DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV5"
 
 

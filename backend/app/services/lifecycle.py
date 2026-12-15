@@ -195,8 +195,9 @@ def is_live_in_fiscal_year(lifecycle: dict | None, fiscal_year: int, start_month
 # retired": in effect OR planned, never ended. Its one reader is
 # mandatory-relation completeness (``card_completeness.load_link_facts``): a
 # planned relation satisfies a mandatory relation side for approval and the
-# data-quality score, an ended one does not (discussion #1429). Every other
-# reader keeps the default.
+# data-quality score, an ended one only on a card that is itself retired —
+# read there as the negation of this same condition over ``Card`` (discussion
+# #1429). Every other reader keeps the default.
 
 
 def lifecycle_in_effect(

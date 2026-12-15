@@ -10,7 +10,8 @@
  *  - ended rows are tucked behind a per-group toggle, and the counts read the
  *    relations IN EFFECT; the mandatory hint reads what the backend's
  *    completeness score reads — a relation that has not ended (in effect or
- *    planned, #1429) — so the two never disagree.
+ *    planned, #1429), or an ended one once the card itself has reached its
+ *    End of Life — so the two never disagree.
  *
  * Dates sit far in the past (2000) or the future (2999) so the cases hold
  * whatever day the suite runs.
@@ -409,6 +410,21 @@ describe("counts read relations in effect, the mandatory hint relations not ende
     expect(await screen.findByText(ALL_ENDED)).toBeInTheDocument();
     // Not the "no relations yet" hint: there are rows, tucked behind the toggle.
     expect(screen.queryByText("No relations yet — this relation is required.")).toBeNull();
+  });
+
+  it("does not flag a required side whose relations have all ended on a card past its End of Life", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([relation("1", "Finance", { endOfLife: PAST })]);
+    await openSection({ cardLifecycle: { active: PAST, endOfLife: "2001-01-01" } });
+    expect(await screen.findByRole("button", { name: /Show ended \(1\)$/ })).toBeInTheDocument();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
+  });
+
+  it("flags it on a card whose End of Life is still ahead", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([relation("1", "Finance", { endOfLife: PAST })]);
+    await openSection({ cardLifecycle: { active: PAST, endOfLife: FUTURE } });
+    expect(await screen.findByText(ALL_ENDED)).toBeInTheDocument();
   });
 
   it("does not flag a required side with one ended and one planned relation", async () => {
