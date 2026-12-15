@@ -169,6 +169,7 @@
   "dashboard.activity.action.diagram.created": "Diagramm erstellt",
   "dashboard.activity.action.diagram.updated": "Diagramm aktualisiert",
   "dashboard.activity.action.diagram.deleted": "Diagramm gelöscht",
+  "dashboard.activity.action.diagram.restored": "hat Version {{version}} des Diagramms wiederhergestellt",
   "dashboard.activity.action.process_flow.submitted": "Prozessfluss eingereicht für",
   "dashboard.activity.action.process_flow.approved": "Prozessfluss freigegeben für",
   "dashboard.activity.action.process_flow.rejected": "Prozessfluss abgelehnt für",

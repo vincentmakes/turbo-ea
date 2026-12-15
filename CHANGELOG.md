@@ -5,6 +5,19 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.244.0] - 2026-12-15
+
+### Added
+- Diagram version history: every save of a diagram keeps a version, the last 20 per diagram with all their pages. **Version history**, in the diagram editor's More menu and in the diagram viewer, lists them with date, person and page count, previews a version and restores it; a restore is itself a new version, so it can be undone. It needs the permission to manage diagrams ([#1526](https://github.com/vincentmakes/turbo-ea/discussions/1526)).
+- PPM: a work package or a task can carry an external reference, a link to the item in another tool such as Jira, Planner or Azure DevOps with an optional display name, shown as a link in the new **Reference** column of the Gantt and on the task's card on the board. It is a link only: nothing is synchronised. The AI assistant (MCP) can read and set it through its PPM tools ([#1525](https://github.com/vincentmakes/turbo-ea/discussions/1525)).
+
+### Fixed
+- Restoring unsaved changes in the diagram editor brings back every page of a multi-page diagram instead of replacing it with the page that was on screen; the offer to restore appears only when there are changes that were not saved, and no longer right after a save ([#1526](https://github.com/vincentmakes/turbo-ea/discussions/1526)).
+- In a multi-page diagram, cards on a page other than the first are no longer unlinked into grey placeholder shapes when you switch to that page or duplicate a page.
+
+### Security
+- The frontend and edge nginx images now run **nginx 1.30.9**, which fixes six medium-severity nginx CVEs. CVE-2026-141128 (a worker crash on TLS 1.3 keep-alive connections) can be reached only when the built-in TLS is switched on (`TURBO_EA_TLS_ENABLED=true`); the other five (CVE-2026-137663, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138) concern features Turbo EA's nginx configuration does not use (the mp4 module, HTTP/3 with OCSP, `underscores_in_headers` with FastCGI, SCGI or uwsgi, a variable `root` or `alias`, subrequests). Pull the new images to pick up the fix.
+
 ## [2.243.0] - 2026-12-11
 
 ### Changed

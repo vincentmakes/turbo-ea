@@ -6,7 +6,7 @@ Le module **PPM** fournit une solution complète de gestion de portefeuille de p
     Le module PPM peut être activé ou désactivé par un administrateur dans les [Paramètres](../admin/settings.md). Lorsqu'il est désactivé, la navigation et les fonctionnalités PPM sont masquées.
 
 !!! tip
-    Le plan d'un projet (lots de travaux, jalons, tâches et dépendances), les rapports de statut, les risques et les commentaires de tâches peuvent aussi être lus et tenus à jour depuis un assistant IA via le [serveur MCP](../admin/mcp.md#available-capabilities), avec les mêmes permissions `ppm.view` / `ppm.manage`. Chaque modification est d'abord prévisualisée ; les lots de travaux, tâches, rapports et risques ne se suppriment qu'ici.
+    Le plan d'un projet (lots de travaux, jalons, tâches et dépendances, avec leurs références externes), les rapports de statut, les risques et les commentaires de tâches peuvent aussi être lus et tenus à jour depuis un assistant IA via le [serveur MCP](../admin/mcp.md#available-capabilities), avec les mêmes permissions `ppm.view` / `ppm.manage`. Chaque modification est d'abord prévisualisée ; les lots de travaux, tâches, rapports et risques ne se suppriment qu'ici.
 
 ## Tableau de Bord du Portefeuille
 
@@ -246,10 +246,19 @@ Les tâches peuvent être filtrées et regroupées par élément de Structure de
 - Dates de début et d'échéance
 - Tags pour la catégorisation
 - Commentaires pour la discussion
+- Une **référence externe** (voir ci-dessous)
+
+#### Référence externe {: #external-reference }
+
+Les équipes gardent souvent ici la structure du projet et l'exécution détaillée dans un autre outil — Jira, Microsoft Planner, Azure DevOps ou similaire. Une tâche ou un lot de travaux peut pointer vers l'élément qui le suit là-bas : dans sa boîte de dialogue, renseignez **Lien externe** avec l'adresse web de l'élément (elle doit commencer par `http://` ou `https://`) et, facultativement, **Nom affiché** avec un court libellé tel que `PROJ-123`. Un nom affiché nécessite un lien ; pour supprimer la référence, videz les deux champs (vider le lien seul efface aussi le nom). Tant que le lien est valide, le bouton à la fin du champ l'ouvre dans un nouvel onglet.
+
+La référence s'affiche sous forme de lien qui s'ouvre dans un nouvel onglet : sur la fiche d'une tâche dans le tableau et dans la colonne **Référence** du [diagramme de Gantt](#gantt-tab) — le nom affiché s'il y en a un, sinon une icône de lien (survolez-la pour voir l'adresse). Un clic ouvre l'élément sans ouvrir la tâche.
+
+Ce n'est qu'un lien : Turbo EA ne se connecte pas à l'autre outil, ne lit ni ne met à jour l'élément et n'y crée rien. Elle ne fait pas partie du [rapport d'initiative](#initiative-report) imprimé et n'est pas publiée sur un portail web. C'est différent de l'extension [Jira Todo Sync](../extensions/jira-todos.md), qui reflète les tâches à faire dans Jira.
 
 Les filtres d'affichage (mode de vue, filtre WBS, bascule de regroupement) sont conservés dans l'URL entre les actualisations de page.
 
-### Onglet Gantt
+### Onglet Gantt {: #gantt-tab }
 
 ![Diagramme de Gantt PPM](../assets/img/fr/46_ppm_gantt.png)
 
@@ -263,7 +272,8 @@ Le diagramme de Gantt visualise le calendrier du projet avec :
 
 Interagir avec le diagramme de Gantt :
 
-- **Cliquez sur un en-tête de colonne** (Titre, %, Responsable, Date de début ou Date de fin) pour trier la liste selon cette colonne : croissant au premier clic, décroissant au deuxième, puis retour à l'ordre prévu au troisième. Une flèche à côté de l'en-tête indique le tri actif. Les éléments sont triés parmi leurs frères et sœurs, de sorte qu'un lot de travaux ou une tâche imbriqué reste sous son parent. Les éléments sans responsable ou sans date propre passent en dernier dans les deux sens, et la ligne **+** reste en bas. Le choix est mémorisé dans votre navigateur. Sur téléphone, où seuls Titre et % sont affichés, seules ces deux colonnes sont triables
+- **Cliquez sur un en-tête de colonne** (Titre, %, Responsable, Date de début, Date de fin ou Référence) pour trier la liste selon cette colonne : croissant au premier clic, décroissant au deuxième, puis retour à l'ordre prévu au troisième. Une flèche à côté de l'en-tête indique le tri actif. Les éléments sont triés parmi leurs frères, de sorte qu'un lot de travaux ou une tâche imbriqué reste sous son parent. Les éléments sans responsable, sans date propre ou sans référence externe passent en dernier dans les deux sens, et la ligne **+** reste en bas. La Référence se trie selon ce que la colonne affiche : le nom affiché, ou l'adresse s'il n'y en a pas. Le choix est mémorisé dans votre navigateur. Sur téléphone, où seuls Titre et % sont affichés, seules ces deux colonnes peuvent être triées
+- **Cliquez sur un lien dans la colonne Référence** pour ouvrir la [référence externe](#external-reference) du lot de travaux ou de la tâche dans un nouvel onglet. Le clic n'ouvre ni la boîte de dialogue de l'élément ni un glissement. La colonne n'est pas affichée sur téléphone
 - **Faites glisser une ligne de la liste des tâches** pour la réorganiser : déposez-la au-dessus ou en dessous d'une autre ligne pour la placer à cet endroit, ou sur un lot de travaux pour la déplacer à l'intérieur, à la fin. Déposée juste en dessous d'un lot de travaux ouvert, elle devient le premier élément de ce lot ; déposée sur une tâche, elle se place juste après cette tâche. Les lots de travaux restent toujours au-dessus des tâches qui partagent leur parent ; une tâche déposée à côté d'un lot de travaux passe donc en tête des tâches de ce parent. Un jalon ne peut pas contenir d'autres éléments. Tant que la liste est triée par un en-tête de colonne, supprimez d'abord le tri.
 - **Sélecteur d'échelle** — Choisissez entre Jour, Semaine, Mois, Trimestre et Année ; le choix est mémorisé dans votre navigateur
 - **Boutons +/− de zoom** — Naviguez d'un cran à la fois dans la même série de cinq échelles
@@ -274,7 +284,7 @@ Interagir avec le diagramme de Gantt :
 
 Le dernier onglet affiche la vue complète des détails de la fiche, y compris toutes les sections standard.
 
-### Rapport d'initiative
+### Rapport d'initiative {: #initiative-report }
 
 ![Rapport d'initiative PPM](../assets/img/fr/103_ppm_rapport_initiative.png)
 
@@ -301,6 +311,7 @@ La WBS fournit une décomposition hiérarchique du périmètre du projet :
 - **Lots de travaux** — Regroupements logiques de tâches avec dates de début/fin et suivi de l'achèvement
 - **Jalons** — Événements significatifs ou points d'achèvement
 - **Hiérarchie** — Relations parent-enfant entre les éléments WBS
+- **Référence externe** — Un lien facultatif vers l'élément qui suit le lot de travaux dans un autre outil comme Jira ou Planner, avec un nom affiché facultatif ; défini dans la boîte de dialogue du lot de travaux et affiché dans la colonne Référence du Gantt. Simple lien, jamais synchronisé ; voir [Référence externe](#external-reference)
 - **Auto-achèvement** — L'achèvement est calculé automatiquement à partir des tâches du sous-arbre d'un lot de travaux : chaque tâche compte pour 0% (À faire, Bloqué), 50% (En cours) ou 100% (Terminé), pondérée par sa durée en jours (un jour lorsqu'une date manque), puis cumulé récursivement jusqu'aux éléments parents. Un lot de travaux sans aucune tâche en dessous conserve la valeur saisie à la main. La moyenne des lots de travaux de premier niveau est la progression globale de l'initiative — le chiffre de l'onglet Vue d'ensemble, et la variable `ppm.completion` qu'un [champ calculé](../admin/calculations.md#ppm-data-on-initiative-cards) peut afficher sur la fiche et dans un portail
 
 ## Intégration avec les détails de la fiche

@@ -6,7 +6,7 @@ Das **PPM**-Modul bietet eine vollständige Lösung für das Projektportfolioman
     Das PPM-Modul kann von einem Administrator in den [Einstellungen](../admin/settings.md) aktiviert oder deaktiviert werden. Wenn deaktiviert, sind PPM-Navigation und -Funktionen ausgeblendet.
 
 !!! tip
-    Der Plan eines Projekts (Arbeitspakete, Meilensteine, Aufgaben und Abhängigkeiten), Statusberichte, Risiken und Aufgabenkommentare lassen sich auch über den [MCP-Server](../admin/mcp.md#available-capabilities) von einem KI-Assistenten lesen und pflegen, mit denselben Berechtigungen `ppm.view` / `ppm.manage`. Jede Änderung wird zuerst als Vorschau gezeigt; Arbeitspakete, Aufgaben, Berichte und Risiken werden nur hier gelöscht.
+    Der Plan eines Projekts (Arbeitspakete, Meilensteine, Aufgaben und Abhängigkeiten, mit ihren externen Referenzen), Statusberichte, Risiken und Aufgabenkommentare lassen sich auch über den [MCP-Server](../admin/mcp.md#available-capabilities) von einem KI-Assistenten lesen und pflegen, mit denselben Berechtigungen `ppm.view` / `ppm.manage`. Jede Änderung wird zuerst als Vorschau gezeigt; Arbeitspakete, Aufgaben, Berichte und Risiken werden nur hier gelöscht.
 
 ## Portfolio-Dashboard
 
@@ -246,10 +246,19 @@ Aufgaben können nach Projektstrukturplan (PSP)-Element gefiltert und gruppiert 
 - Start- und Fälligkeitsdatum
 - Tags zur Kategorisierung
 - Kommentare zur Diskussion
+- Eine **externe Referenz** (siehe unten)
+
+#### Externe Referenz {: #external-reference }
+
+Oft liegt die Projektstruktur hier und die detaillierte Ausführung in einem anderen Tool — Jira, Microsoft Planner, Azure DevOps oder ähnlich. Eine Aufgabe oder ein Arbeitspaket kann auf den Eintrag verweisen, der es dort verfolgt: Tragen Sie in seinem Dialog unter **Externer Link** die Webadresse des Eintrags ein (sie muss mit `http://` oder `https://` beginnen) und optional unter **Anzeigename** eine kurze Bezeichnung wie `PROJ-123`. Ein Anzeigename braucht einen Link; um die Referenz zu entfernen, leeren Sie beide Felder (das Leeren nur des Links leert auch den Namen). Solange der Link gültig ist, öffnet die Schaltfläche am Ende des Felds ihn in einem neuen Tab.
+
+Die Referenz wird als Link angezeigt, der in einem neuen Tab öffnet: auf der Karte einer Aufgabe im Board und in der Spalte **Referenz** des [Gantt-Diagramms](#gantt-tab) — der Anzeigename, falls vorhanden, sonst ein Link-Symbol (fahren Sie darüber, um die Adresse zu sehen). Ein Klick öffnet den Eintrag, ohne die Aufgabe zu öffnen.
+
+Es ist nur ein Link: Turbo EA verbindet sich nicht mit dem anderen Tool, liest oder aktualisiert den Eintrag nicht und legt dort nichts an. Sie ist nicht Teil des gedruckten [Initiativberichts](#initiative-report) und wird nicht in einem Web-Portal veröffentlicht. Das ist etwas anderes als die Erweiterung [Jira Todo Sync](../extensions/jira-todos.md), die To-dos nach Jira spiegelt.
 
 Anzeigefilter (Ansichtsmodus, WBS-Filter, Gruppierungs-Umschalter) bleiben in der URL zwischen Seitenaktualisierungen erhalten.
 
-### Gantt-Tab
+### Gantt-Tab {: #gantt-tab }
 
 ![PPM Gantt-Diagramm](../assets/img/de/46_ppm_gantt.png)
 
@@ -263,7 +272,8 @@ Das Gantt-Diagramm visualisiert den Projektzeitplan mit:
 
 Interaktion mit dem Gantt-Diagramm:
 
-- **Auf eine Spaltenüberschrift klicken** (Titel, %, Verantwortlich, Startdatum oder Enddatum), um die Liste danach zu sortieren: beim ersten Klick aufsteigend, beim zweiten absteigend und beim dritten zurück zur geplanten Reihenfolge. Ein Pfeil neben der Überschrift zeigt die aktive Sortierung. Die Elemente werden innerhalb ihrer Geschwister sortiert, sodass ein verschachteltes Arbeitspaket oder eine Aufgabe unter ihrem übergeordneten Element bleibt. Elemente ohne verantwortliche Person oder ohne eigenes Datum stehen in beiden Richtungen am Ende, und die **+**-Zeile bleibt ganz unten. Die Auswahl wird im Browser gespeichert. Auf einem Smartphone, wo nur Titel und % angezeigt werden, lassen sich nur diese beiden sortieren
+- **Auf eine Spaltenüberschrift klicken** (Titel, %, Verantwortlich, Startdatum, Enddatum oder Referenz), um die Liste danach zu sortieren: beim ersten Klick aufsteigend, beim zweiten absteigend und beim dritten zurück zur geplanten Reihenfolge. Ein Pfeil neben der Überschrift zeigt die aktive Sortierung. Die Einträge werden unter ihren Geschwistern sortiert, sodass ein verschachteltes Arbeitspaket oder eine verschachtelte Aufgabe unter ihrem übergeordneten Element bleibt. Einträge ohne Verantwortlichen, ohne eigenes Datum oder ohne externe Referenz stehen in beiden Richtungen am Ende, und die **+**-Zeile bleibt unten. Referenz sortiert nach dem, was die Spalte zeigt: dem Anzeigenamen oder, wenn keiner vorhanden ist, der Adresse. Die Auswahl wird in Ihrem Browser gespeichert. Auf einem Smartphone, wo nur Titel und % angezeigt werden, lassen sich nur diese beiden sortieren
+- **Auf einen Link in der Spalte Referenz klicken**, um die [externe Referenz](#external-reference) des Arbeitspakets oder der Aufgabe in einem neuen Tab zu öffnen. Der Klick öffnet weder den Dialog des Eintrags noch startet er ein Ziehen. Die Spalte wird auf einem Smartphone nicht angezeigt
 - **Eine Zeile in der Aufgabenliste ziehen**, um sie neu anzuordnen: Legen Sie sie über oder unter einer anderen Zeile ab, um sie dort einzufügen, oder auf einem Arbeitspaket, um sie am Ende darin zu verschieben. Direkt unter einem geöffneten Arbeitspaket abgelegt, wird sie zum ersten Element dieses Pakets; auf einer Aufgabe abgelegt, landet sie direkt nach dieser Aufgabe. Arbeitspakete bleiben immer über den Aufgaben mit demselben übergeordneten Element; eine neben einem Arbeitspaket abgelegte Aufgabe landet daher ganz oben bei den Aufgaben ihres übergeordneten Elements. Ein Meilenstein kann keine anderen Elemente enthalten. Solange die Liste nach einer Spaltenüberschrift sortiert ist, heben Sie zuerst die Sortierung auf.
 - **Skalenauswahl** — Tag, Woche, Monat, Quartal oder Jahr; die Auswahl wird im Browser gespeichert
 - **Zoom-Schaltflächen (+/−)** — Schrittweises Vergrößern bzw. Verkleinern entlang derselben fünf Skalen
@@ -274,7 +284,7 @@ Interaktion mit dem Gantt-Diagramm:
 
 Der letzte Tab zeigt die vollständige Kartendetailansicht mit allen Standardabschnitten.
 
-### Initiativbericht
+### Initiativbericht {: #initiative-report }
 
 ![PPM-Initiativbericht](../assets/img/de/103_ppm_initiativbericht.png)
 
@@ -301,6 +311,7 @@ Der PSP bietet eine hierarchische Zerlegung des Projektumfangs:
 - **Arbeitspakete** — Logische Gruppierungen von Aufgaben mit Start-/Enddaten und Fortschrittsverfolgung
 - **Meilensteine** — Bedeutende Ereignisse oder Abschlusspunkte
 - **Hierarchie** — Eltern-Kind-Beziehungen zwischen PSP-Elementen
+- **Externe Referenz** — Ein optionaler Link zu dem Eintrag, der das Arbeitspaket in einem anderen Tool wie Jira oder Planner verfolgt, mit optionalem Anzeigenamen; im Dialog des Arbeitspakets festgelegt und in der Gantt-Spalte Referenz angezeigt. Nur ein Link, nie synchronisiert; siehe [Externe Referenz](#external-reference)
 - **Auto-Fertigstellung** — Der Fertigstellungsgrad wird automatisch aus den Aufgaben im Teilbaum eines Arbeitspakets berechnet: jede Aufgabe zählt als 0% (Zu erledigen, Blockiert), 50% (In Bearbeitung) oder 100% (Erledigt), gewichtet nach ihrer Dauer in Tagen (ein Tag, wenn ein Datum fehlt), und wird dann rekursiv zu den übergeordneten Elementen aufgerollt. Ein Arbeitspaket ohne Aufgaben irgendwo unterhalb behält den von Hand eingetragenen Wert. Der Mittelwert der Arbeitspakete oberster Ebene ist der Gesamtfortschritt der Initiative — die Zahl auf dem Übersicht-Tab und die Variable `ppm.completion`, die ein [berechnetes Feld](../admin/calculations.md#ppm-data-on-initiative-cards) auf der Karte und in einem Portal anzeigen kann
 
 ## Kartendetail-Integration

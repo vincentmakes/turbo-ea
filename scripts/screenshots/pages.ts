@@ -3017,6 +3017,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "99c_diagram_version_history",
+      de: "99c_diagramm_versionsverlauf",
+      fr: "99c_diagramme_historique_versions",
+      es: "99c_diagrama_historial_versiones",
+      it: "99c_diagramma_cronologia_versioni",
+      pt: "99c_diagrama_historico_versoes",
+      zh: "99c_diagram_version_history",
+      ru: "99c_diagramma_istoriya_versiy",
     },
   },
 
