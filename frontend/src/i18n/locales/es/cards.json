@@ -115,7 +115,7 @@
   "lifecycle.maintained.refused": "Estas fechas del ciclo de vida las establece automáticamente la extensión {{name}} y no se pueden cambiar a mano: {{phases}}.",
   "lifecycle.maintained.allLocked": "Todas las fechas del ciclo de vida de esta ficha las establece automáticamente la extensión {{name}}.",
   "lifecycle.relations.title": "Ciclos de vida de las relaciones",
-  "lifecycle.relations.help": "Las relaciones de esta ficha que tienen fechas propias, en un mismo eje temporal con el ciclo de vida de la ficha. Una relación planificada o finalizada no cuenta en los informes, indicadores ni campos calculados hasta que esté en vigor. Una relación planificada sí cumple una relación obligatoria y, por tanto, cuenta en la puntuación de calidad de datos; una finalizada, no.",
+  "lifecycle.relations.help": "Las relaciones de esta ficha que tienen fechas propias, en un mismo eje temporal con el ciclo de vida de la ficha. Una relación planificada o finalizada no cuenta en los informes, indicadores ni campos calculados hasta que esté en vigor. Una relación planificada sí cumple una relación obligatoria y, por tanto, cuenta en la puntuación de calidad de datos; una finalizada, solo cuando esta ficha ha llegado a su Fin de vida.",
   "lifecycle.relations.thisCard": "Esta ficha",
   "lifecycle.relations.noOwnDates": "Sin fechas",
   "lifecycle.relations.today": "Hoy",

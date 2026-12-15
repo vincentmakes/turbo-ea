@@ -115,7 +115,7 @@
   "lifecycle.maintained.refused": "Diese Lebenszyklus-Daten werden automatisch von der Erweiterung {{name}} gesetzt und können nicht von Hand geändert werden: {{phases}}.",
   "lifecycle.maintained.allLocked": "Alle Lebenszyklus-Daten dieser Karte werden automatisch von der Erweiterung {{name}} gesetzt.",
   "lifecycle.relations.title": "Lebenszyklen der Beziehungen",
-  "lifecycle.relations.help": "Beziehungen dieser Karte mit eigenen Daten, auf einer gemeinsamen Zeitachse mit dem Lebenszyklus der Karte. Eine geplante oder beendete Beziehung zählt in Berichten, Hinweisen und berechneten Feldern erst, wenn sie in Kraft ist. Eine geplante Beziehung erfüllt dennoch eine erforderliche Beziehung und zählt daher im Datenqualitätswert; eine beendete nicht.",
+  "lifecycle.relations.help": "Beziehungen dieser Karte mit eigenen Daten, auf einer gemeinsamen Zeitachse mit dem Lebenszyklus der Karte. Eine geplante oder beendete Beziehung zählt in Berichten, Hinweisen und berechneten Feldern erst, wenn sie in Kraft ist. Eine geplante Beziehung erfüllt dennoch eine erforderliche Beziehung und zählt daher im Datenqualitätswert; eine beendete erst, sobald diese Karte ihr End of Life erreicht hat.",
   "lifecycle.relations.thisCard": "Diese Karte",
   "lifecycle.relations.noOwnDates": "Keine Daten",
   "lifecycle.relations.today": "Heute",

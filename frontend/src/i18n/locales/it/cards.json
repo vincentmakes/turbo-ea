@@ -115,7 +115,7 @@
   "lifecycle.maintained.refused": "Queste date del ciclo di vita sono impostate automaticamente dall'estensione {{name}} e non possono essere modificate a mano: {{phases}}.",
   "lifecycle.maintained.allLocked": "Tutte le date del ciclo di vita di questa scheda sono impostate automaticamente dall'estensione {{name}}.",
   "lifecycle.relations.title": "Cicli di vita delle relazioni",
-  "lifecycle.relations.help": "Le relazioni di questa scheda che hanno date proprie, sullo stesso asse temporale del ciclo di vita della scheda. Una relazione pianificata o terminata non conta nei report, negli indicatori né nei campi calcolati finché non è in vigore. Una relazione pianificata soddisfa comunque una relazione obbligatoria e quindi conta nel punteggio di qualità dei dati; una terminata no.",
+  "lifecycle.relations.help": "Le relazioni di questa scheda che hanno date proprie, sullo stesso asse temporale del ciclo di vita della scheda. Una relazione pianificata o terminata non conta nei report, negli indicatori né nei campi calcolati finché non è in vigore. Una relazione pianificata soddisfa comunque una relazione obbligatoria e quindi conta nel punteggio di qualità dei dati; una terminata solo dopo che questa scheda ha raggiunto il suo Fine vita.",
   "lifecycle.relations.thisCard": "Questa scheda",
   "lifecycle.relations.noOwnDates": "Nessuna data",
   "lifecycle.relations.today": "Oggi",

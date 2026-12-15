@@ -115,7 +115,7 @@
   "lifecycle.maintained.refused": "Estas datas do ciclo de vida são definidas automaticamente pela extensão {{name}} e não podem ser alteradas manualmente: {{phases}}.",
   "lifecycle.maintained.allLocked": "Todas as datas do ciclo de vida desta ficha são definidas automaticamente pela extensão {{name}}.",
   "lifecycle.relations.title": "Ciclos de vida das relações",
-  "lifecycle.relations.help": "As relações desta ficha que têm datas próprias, no mesmo eixo temporal do ciclo de vida da ficha. Uma relação planeada ou terminada não conta nos relatórios, indicadores nem campos calculados até estar em vigor. Uma relação planeada cumpre ainda assim uma relação obrigatória e, por isso, conta na pontuação de qualidade dos dados; uma terminada não.",
+  "lifecycle.relations.help": "As relações desta ficha que têm datas próprias, no mesmo eixo temporal do ciclo de vida da ficha. Uma relação planeada ou terminada não conta nos relatórios, indicadores nem campos calculados até estar em vigor. Uma relação planeada cumpre ainda assim uma relação obrigatória e, por isso, conta na pontuação de qualidade dos dados; uma terminada só depois de esta ficha ter atingido o seu Fim de vida.",
   "lifecycle.relations.thisCard": "Esta ficha",
   "lifecycle.relations.noOwnDates": "Sem datas",
   "lifecycle.relations.today": "Hoje",

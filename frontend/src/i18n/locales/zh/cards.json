@@ -115,7 +115,7 @@
   "lifecycle.maintained.refused": "这些生命周期日期由扩展 {{name}} 自动设置，无法手动更改：{{phases}}。",
   "lifecycle.maintained.allLocked": "此卡片的所有生命周期日期均由扩展 {{name}} 自动设置。",
   "lifecycle.relations.title": "关系生命周期",
-  "lifecycle.relations.help": "此卡片上带有自身日期的关系，与卡片自身的生命周期显示在同一时间轴上。已计划或已结束的关系在生效之前，不会计入报告、标记或计算字段。已计划的关系仍可满足必填关系，因此会计入数据质量评分；已结束的关系则不会。",
+  "lifecycle.relations.help": "此卡片上带有自身日期的关系，与卡片自身的生命周期显示在同一时间轴上。已计划或已结束的关系在生效之前，不会计入报告、标记或计算字段。已计划的关系仍可满足必填关系，因此会计入数据质量评分；已结束的关系仅在此卡片已到达生命终止后才可满足。",
   "lifecycle.relations.thisCard": "此卡片",
   "lifecycle.relations.noOwnDates": "无日期",
   "lifecycle.relations.today": "今天",

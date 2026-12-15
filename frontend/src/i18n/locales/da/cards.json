@@ -115,7 +115,7 @@
   "lifecycle.maintained.refused": "Disse livscyklusdatoer angives automatisk af udvidelsen {{name}} og kan ikke ændres manuelt: {{phases}}.",
   "lifecycle.maintained.allLocked": "Alle livscyklusdatoer på dette kort angives automatisk af udvidelsen {{name}}.",
   "lifecycle.relations.title": "Relationers livscyklusser",
-  "lifecycle.relations.help": "Dette korts relationer, der har deres egne datoer, på samme tidsakse som kortets egen livscyklus. En planlagt eller afsluttet relation tæller ikke med i rapporter, flag eller beregnede felter, før den er gældende. En planlagt relation opfylder dog en påkrævet relation og tæller derfor med i datakvalitetsscoren; en afsluttet gør ikke.",
+  "lifecycle.relations.help": "Dette korts relationer, der har deres egne datoer, på samme tidsakse som kortets egen livscyklus. En planlagt eller afsluttet relation tæller ikke med i rapporter, flag eller beregnede felter, før den er gældende. En planlagt relation opfylder dog en påkrævet relation og tæller derfor med i datakvalitetsscoren; en afsluttet gør det først, når dette kort har nået sit Udløb.",
   "lifecycle.relations.thisCard": "Dette kort",
   "lifecycle.relations.noOwnDates": "Ingen datoer",
   "lifecycle.relations.today": "I dag",
