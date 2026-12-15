@@ -72,6 +72,8 @@ Fields define the custom attributes available on cards of this type. Each field 
 
 **How Required is enforced.** Creating a card never requires these fields — cards can be created quickly and completed later. While any required field is still empty, the card's data-quality score is pinned to **0** and the card detail page shows a warning banner listing what must be filled. When a card section is edited, a required field that is still empty is marked with a note but does not stop the section from being saved, so a card can be completed one field at a time; emptying a required field that already has a value is refused, both in the editor and by the API. Boolean and read-only (calculated) fields are exempt.
 
+The built-in Description, Lifecycle, Stakeholders and Subtype are not fields and have no **Required** setting here; they are made mandatory on the **Data quality** tab instead (see [Required built-in attributes](#required-built-in-attributes)).
+
 Click **+ Add Field** to create a new field, or click an existing field to edit it in the **Field Editor Dialog**.
 
 #### Sections
@@ -103,7 +105,7 @@ IDs are **globally unique, read-only, and never reused or changed** once assigne
 
 A card's **data quality** score is a weighted measure of how complete it is. Every contributing factor — each field plus five built-in factors — is managed in one place: the **Data quality** tab of the card-type editor. (The editor is organised into tabs — Main, Relations, Stakeholder roles, and Data quality — with translations available from the icon in the header.)
 
-**Mandatory fields override the score.** While any required field on a card is still empty, its score is pinned to **0** regardless of the weights — the weighted calculation only applies once every required field is filled (boolean and read-only fields are exempt; see the **Required** setting above).
+**Mandatory fields override the score.** While any required field on a card is still empty, its score is pinned to **0** regardless of the weights — the weighted calculation only applies once every required field is filled (boolean and read-only fields are exempt; see the **Required** setting above). The same holds for a [required built-in attribute](#required-built-in-attributes) that is still empty.
 
 A field counts as filled as soon as it holds a value. For a yes/no field both **Yes** and **No** count — only **None** is empty — and a number field counts when it holds 0.
 
@@ -114,9 +116,9 @@ Each factor has an importance set with a simple slider across four tiers, which 
 - **Important (2)** — counts twice as much.
 - **Critical (3)** — counts three times as much.
 
-The panel lists the five **built-in factors** — **Description**, **Lifecycle** (whether any lifecycle date is set), **mandatory Relations**, **mandatory Tags**, and **Stakeholder roles** (a single slot, filled as soon as anyone is assigned to the card in a role that counts toward data quality) — followed by every field grouped by its section, each with the same slider. For example, set **Lifecycle** to *Ignore* for a type whose cards legitimately never carry dates, so they are not penalized.
+The panel lists the five **built-in factors** — **Description**, **Lifecycle** (whether any lifecycle date is set), **mandatory Relations**, **mandatory Tags**, and **Stakeholder roles** (a single slot, filled as soon as anyone is assigned to the card in a role that counts toward data quality) — followed by every field grouped by its section, each with the same slider. For example, set **Lifecycle** to *Ignore* for a type whose cards legitimately never carry dates, so they are not penalized. An importance of *Ignore* only takes a factor out of the weighted score: if Description, Lifecycle or Stakeholders is also a [required built-in attribute](#required-built-in-attributes), an empty one still pins the score to 0.
 
-A **score composition** bar, below the [approval requirements](#approval-requirements), shows each factor's share of the maximum possible score, so you can see at a glance which factors dominate. In the **Main** tab's card layout, each field — and the built-in Description, Lifecycle and Relations sections — shows a small badge with its current tier number, so you can see the weighting without leaving that tab.
+A **score composition** bar, below the [approval requirements](#approval-requirements) and the [required built-in attributes](#required-built-in-attributes), shows each factor's share of the maximum possible score, so you can see at a glance which factors dominate. In the **Main** tab's card layout, each field — and the built-in Description, Lifecycle and Relations sections — shows a small badge with its current tier number, so you can see the weighting without leaving that tab.
 
 Users see the result factor by factor on the card itself: hovering the data quality ring lists the slots that would raise the score most, and clicking it opens the full breakdown (see [Card Details](../guide/card-details.md#card-header)).
 
@@ -126,7 +128,7 @@ Changing any importance immediately re-scores every existing card of that type. 
 
 A card can always be approved only once its **mandatory relations** and **mandatory tag groups** are in place. Two further rules can be switched on per card type, in the **Approval requirements** block at the top of the card-type editor's **Data quality** tab. Both are **off by default**. Each change is saved as soon as it is made — a switch when you toggle it, the minimum score when you leave the field or press Enter — so there is no **Save** button to press.
 
-- **Required fields must be filled** — a card cannot be approved while any of its required fields is empty. Required means the field's **Required** setting (see [Fields](#fields)); fields hidden for the card's subtype, yes/no fields and read-only fields never count. An empty required field already pins the card's data quality score to **0**, so it also fails any minimum score below.
+- **Required fields must be filled** — a card cannot be approved while any of its required fields is empty. Required means the field's **Required** setting (see [Fields](#fields)); fields hidden for the card's subtype, yes/no fields and read-only fields never count. The [required built-in attributes](#required-built-in-attributes) count too. An empty required field or built-in attribute already pins the card's data quality score to **0**, so it also fails any minimum score below.
 - **Minimum data quality** — a card cannot be approved while its score is below the percentage you set in **Minimum score** (1–100), the field that appears once the switch is on. The comparison uses the score as users see it on the card, rounded to a whole percentage: with a minimum of 70, a card showing 70% passes and one showing 69% does not.
 
 The rules apply **only at the moment a card is approved**:
@@ -135,10 +137,34 @@ The rules apply **only at the moment a card is approved**:
 - **Reject** and **Reset to Draft** are never blocked.
 - The same check applies everywhere a card can be approved: the **Approve** action on the card, approving several cards with [Mass Edit](../guide/inventory.md#mass-edit), creating cards in bulk through the API, and the [MCP server](mcp.md). When something is missing, users see the **Approve** action disabled with a list of what is missing, each entry taking them to where it is filled (see [Approval Workflow](../guide/card-details.md#approval-workflow)).
 
-**Choosing between the two rules.** Use **required fields** for the few things that must be known before anyone signs off — an owner, a business criticality, a hosting type. Use a **minimum score** when what matters is that the card is complete overall, without insisting on any single field. They can be combined. A minimum only makes sense if every card of the type can reach it: a slot that does not apply to some cards should not count against them. Give it an importance of *Ignore* (see [Data quality scoring](#data-quality-scoring)), hide the field for the subtypes it does not fit, or mark a mandatory relation as not required for a subtype (see [Subtypes](#subtypes-sub-templates)).
+**Choosing between the two rules.** Use **required fields** and [required built-in attributes](#required-built-in-attributes) for the few things that must be known before anyone signs off — an owner, a description, a business criticality, a hosting type. Use a **minimum score** when what matters is that the card is complete overall, without insisting on any single field. They can be combined. A minimum only makes sense if every card of the type can reach it: a slot that does not apply to some cards should not count against them. Give it an importance of *Ignore* (see [Data quality scoring](#data-quality-scoring)), hide the field for the subtypes it does not fit, or mark a mandatory relation as not required for a subtype (see [Subtypes](#subtypes-sub-templates)).
 
 !!! warning "Do not make a field required if nobody can fill it by hand"
     A field that is not read-only but is set only by an installed extension or by the PPM module cannot be filled in from the card. If such a field is marked **Required** while **Required fields must be filled** is on, cards whose field is still empty cannot be approved until the extension or PPM fills it. Leave such fields optional.
+
+#### Required built-in attributes { #required-built-in-attributes }
+
+Description, Lifecycle, Stakeholders and Subtype are built into every card rather than defined as fields, so they have no **Required** setting of their own. To make any of them mandatory for a card type, use the **Required built-in attributes** block on the card-type editor's **Data quality** tab, directly under **Approval requirements**. It has one switch per attribute, all off by default, and each is saved as soon as you toggle it.
+
+A required built-in attribute behaves like a required field:
+
+- While it is empty, the card's data quality score is pinned to **0** and the card detail page's warning banner names it, as does the data quality breakdown.
+- With **Required fields must be filled** switched on (see [Approval requirements](#approval-requirements)), a card cannot be approved while it is empty, and it is listed among what is missing. A minimum data quality score also fails, since the score is 0.
+
+What counts as filled:
+
+| Attribute | Filled when |
+|-----------|-------------|
+| **Description** | The description is not blank |
+| **Lifecycle** | At least one lifecycle date is set |
+| **Stakeholders** | At least one person holds a role on the card that counts toward data quality (see [Stakeholder Roles](#stakeholder-roles)); an Observer alone is not enough |
+| **Subtype** | A subtype is chosen |
+
+A requirement that no card could meet does not apply. The **Description** and **Lifecycle** switches are disabled, with a note saying why, while that section is hidden for the card type; **Subtype** is disabled on a card type with no subtypes; and **Stakeholders** does not apply on a card type where no role counts toward data quality. Setting the matching factor's importance to *Ignore* does not lift a requirement.
+
+Unlike a required field, a required built-in attribute that is already filled can still be emptied — a description cleared, the last stakeholder removed. Editing an approved card still changes it to **Broken**, and it then has to meet the rules again to be approved.
+
+Switching an attribute on or off re-scores the type's existing cards straight away. Cards that are already approved stay approved.
 
 #### Subtypes (Sub-Templates)
 
