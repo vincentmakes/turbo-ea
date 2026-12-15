@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.244.1] - 2026-12-15
+
+### Changed
+- A relation that has not started yet now satisfies a mandatory relation — for approval, the data quality score and the card's required hint. An ended relation does so only on a card that has itself reached its End of Life; on a card still in use it is flagged as missing, as before. Data quality scores are recalculated once on the first startup after upgrading ([#1429](https://github.com/vincentmakes/turbo-ea/discussions/1429)).
+
 ## [2.244.0] - 2026-12-15
 
 ### Added

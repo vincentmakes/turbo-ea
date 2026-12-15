@@ -123,6 +123,117 @@ class TestApprovalMandatoryRelation:
         assert resp2.status_code == 200, resp2.text
 
 
+class TestApprovalMandatoryRelationLifecycle:
+    """A planned relation satisfies a mandatory relation side — for the
+    approval gate, its readiness read and the data-quality score — and an
+    ended one does not (discussion #1429)."""
+
+    async def _card_with_only(self, db, approval_env, window: str):
+        from tests.relation_windows import WINDOWS
+
+        admin = approval_env["admin"]
+        card = approval_env["card"]
+        org = await create_card(db, card_type="Organization", name="Acme", user_id=admin.id)
+        rt = await create_relation_type(
+            db,
+            key="app_operated_by_org",
+            label="operated by",
+            source_type_key="Application",
+            target_type_key="Organization",
+        )
+        rt.source_mandatory = True
+        await db.flush()
+        await create_relation(
+            db,
+            type_key="app_operated_by_org",
+            source_id=card.id,
+            target_id=org.id,
+            lifecycle=WINDOWS[window],
+        )
+        return admin, card
+
+    @staticmethod
+    def _relation_slot(breakdown: dict) -> dict:
+        (slot,) = [
+            f
+            for f in breakdown["factors"]
+            if f["kind"] == "relation" and f["key"] == "app_operated_by_org"
+        ]
+        return slot
+
+    async def test_a_planned_relation_meets_the_mandatory_side(self, client, db, approval_env):
+        admin, card = await self._card_with_only(db, approval_env, "planned")
+
+        ready = await client.get(
+            f"/api/v1/cards/{card.id}/approval-readiness", headers=auth_headers(admin)
+        )
+        assert ready.status_code == 200, ready.text
+        assert ready.json()["blockers"]["missing_relations"] == []
+
+        dq = await client.get(f"/api/v1/cards/{card.id}/data-quality", headers=auth_headers(admin))
+        assert dq.status_code == 200, dq.text
+        assert self._relation_slot(dq.json())["filled"] is True
+
+        resp = await client.post(
+            f"/api/v1/cards/{card.id}/approval-status?action=approve",
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["approval_status"] == "APPROVED"
+
+    async def test_an_ended_relation_leaves_the_mandatory_side_missing(
+        self, client, db, approval_env
+    ):
+        admin, card = await self._card_with_only(db, approval_env, "ended")
+
+        ready = await client.get(
+            f"/api/v1/cards/{card.id}/approval-readiness", headers=auth_headers(admin)
+        )
+        assert ready.status_code == 200, ready.text
+        body = ready.json()
+        assert body["can_approve"] is False
+        assert [m["key"] for m in body["blockers"]["missing_relations"]] == ["app_operated_by_org"]
+
+        dq = await client.get(f"/api/v1/cards/{card.id}/data-quality", headers=auth_headers(admin))
+        assert dq.status_code == 200, dq.text
+        assert self._relation_slot(dq.json())["filled"] is False
+
+        resp = await client.post(
+            f"/api/v1/cards/{card.id}/approval-status?action=approve",
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 400, resp.text
+        detail = resp.json()["detail"]
+        assert detail["code"] == "approval_blocked_mandatory_missing"
+        assert [m["key"] for m in detail["missing_relations"]] == ["app_operated_by_org"]
+
+    async def test_an_ended_relation_meets_the_side_on_a_card_past_its_end_of_life(
+        self, client, db, approval_env
+    ):
+        """A retired card's relation history is the complete record (#1429,
+        15 Dec 2026): its ended relations hold the mandatory side."""
+        admin, card = await self._card_with_only(db, approval_env, "ended")
+        card.lifecycle = {"active": "2000-01-01", "endOfLife": "2001-01-01"}
+        await db.flush()
+
+        ready = await client.get(
+            f"/api/v1/cards/{card.id}/approval-readiness", headers=auth_headers(admin)
+        )
+        assert ready.status_code == 200, ready.text
+        assert ready.json()["blockers"]["missing_relations"] == []
+
+        dq = await client.get(f"/api/v1/cards/{card.id}/data-quality", headers=auth_headers(admin))
+        assert dq.status_code == 200, dq.text
+        assert self._relation_slot(dq.json())["filled"] is True
+
+        resp = await client.post(
+            f"/api/v1/cards/{card.id}/approval-status?action=approve",
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["approval_status"] == "APPROVED"
+
+
 class TestApprovalMandatoryRelationPerSubtype:
     """A subtype's ``optional_relations`` lifts the gate for that subtype only (#1296)."""
 

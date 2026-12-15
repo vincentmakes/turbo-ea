@@ -23,7 +23,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import or_, select
+from sqlalchemy import not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -182,21 +182,32 @@ async def load_link_facts(
     At most three queries whatever the number of cards: outgoing relations,
     incoming relations, and tags from the applicable groups — each skipped
     when the type requires nothing of that kind. Every id gets an entry.
+    A relation side is held by a relation that has not ended (in effect or
+    planned); an ended one holds it only once the card itself has reached
+    its End of Life (its own ``endOfLife`` arrived, that day included), when
+    its relation history is the complete record. A retired card with no
+    relation of the kind is still missing it.
     """
     ids = list(card_ids)
     held: dict[uuid.UUID, set[tuple[str, str]]] = {cid: set() for cid in ids}
     groups: dict[uuid.UUID, set[uuid.UUID]] = {cid: set() for cid in ids}
     if ids:
-        # A mandatory side is satisfied only by a relation in effect today.
-        in_effect = lifecycle_in_effect_sql(Relation)
+        # A mandatory side is held by a relation that has not ended — in
+        # effect or planned (#1429) — or, on a card whose own End of Life has
+        # arrived, by an ended one too: a retired card's history is complete.
+        # ``Card`` is joined to the end whose side is being checked.
+        not_ended = lifecycle_in_effect_sql(Relation, or_planned=True)
+        card_retired = not_(lifecycle_in_effect_sql(Card, or_planned=True))
+        holds = or_(not_ended, card_retired)
         source_keys = {s.key for s in config.sides if s.side == "source"}
         if source_keys:
             rows = await db.execute(
                 select(Relation.source_id, Relation.type)
+                .join(Card, Card.id == Relation.source_id)
                 .where(
                     Relation.source_id.in_(ids),
                     Relation.type.in_(source_keys),
-                    in_effect,
+                    holds,
                 )
                 .distinct()
             )
@@ -206,10 +217,11 @@ async def load_link_facts(
         if target_keys:
             rows = await db.execute(
                 select(Relation.target_id, Relation.type)
+                .join(Card, Card.id == Relation.target_id)
                 .where(
                     Relation.target_id.in_(ids),
                     Relation.type.in_(target_keys),
-                    in_effect,
+                    holds,
                 )
                 .distinct()
             )

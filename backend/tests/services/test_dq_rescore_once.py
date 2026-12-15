@@ -141,7 +141,7 @@ async def test_rescore_reruns_when_only_the_v3_marker_is_set(db):
     db.add(AppSettings(id="default", general_settings={"dataQualityCanonicalRescoreDoneV3": True}))
     await db.flush()
 
-    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV4"
+    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV5"
     assert await run_dq_rescore_once(db) == 1
     refreshed = (await db.execute(select(Card).where(Card.id == card.id))).scalar_one()
     assert refreshed.data_quality == canonical

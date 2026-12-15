@@ -2,20 +2,28 @@
 
 A relation's lifecycle decides whether it is in effect today
 (``lifecycle_in_effect`` in ``services/lifecycle.py``), and two stored values
-read only relations in effect: calculated fields (``relations[...]`` and
-``relation_count`` in a formula) and the data-quality score (a mandatory
-relation side). Both are recomputed when someone writes — but a relation whose
-``active`` or ``endOfLife`` date arrives at midnight is not written by anyone,
-so without this sweep the stored values would describe yesterday's landscape
-until the next unrelated edit of either card.
+read it: calculated fields (``relations[...]`` and ``relation_count`` in a
+formula, relations in effect only) and the data-quality score (a mandatory
+relation side, held by a relation that has not ended — in effect or planned,
+``or_planned=True`` — or, on a card that has itself reached its End of Life,
+by an ended one too). Both are recomputed when someone writes — but a relation
+whose ``active`` or ``endOfLife`` date arrives at midnight is not written by
+anyone, and nor is a card whose own ``endOfLife`` arrives, so without this
+sweep the stored values would describe yesterday's landscape until the next
+unrelated edit of the card.
 
 Only those two dates flip "in effect": ``active`` arriving starts a relation,
 ``endOfLife`` arriving ends it (``plan`` / ``phaseIn`` / ``phaseOut`` change
-nothing once they are in the past). So a run finds every relation with one of
-the two dates in the window ``(last swept day, today]`` and recalculates both
-end cards — ACTIVE cards only, each once — inside ``derived_maintenance``: this
-is derived-value maintenance, so it moves no card's ``updated_at`` and writes
-no card event (``.claude/rules/db-sessions-events-audit.md``).
+nothing once they are in the past). ``active`` arriving moves calculated fields
+only; ``endOfLife`` arriving moves both them and the score. A card's own
+``endOfLife`` arriving moves its score (its ended relations start to hold a
+mandatory side); its own ``active`` date moves nothing here. So a run finds
+every relation with one of the two dates in the window
+``(last swept day, today]`` and recalculates both end cards, plus every card
+whose own ``endOfLife`` falls in the window — ACTIVE cards only, each once —
+inside ``derived_maintenance``: this is derived-value
+maintenance, so it moves no card's ``updated_at`` and writes no card event
+(``.claude/rules/db-sessions-events-audit.md``).
 
 The last swept day is remembered in ``app_settings.general_settings`` under
 ``MARKER_KEY`` — a small value, read and written by key in SQL, never by
@@ -92,9 +100,11 @@ def sweep_window(last_swept: date | None, today: date) -> tuple[date, date] | No
     return after, today
 
 
-def flip_condition(entity: Any, after: date, through: date) -> Any:
-    """SQL: ``entity`` has an ``active`` or ``endOfLife`` date in
-    ``(after, through]``.
+def flip_condition(
+    entity: Any, after: date, through: date, *, phases: tuple[str, ...] = FLIP_PHASES
+) -> Any:
+    """SQL: ``entity`` has a date of one of ``phases`` (default ``active`` or
+    ``endOfLife``) in ``(after, through]``.
 
     Compared exactly as ``lifecycle_in_effect_sql`` compares — the first ten
     characters as text, behind the same date pattern — never cast to ``date``,
@@ -102,7 +112,7 @@ def flip_condition(entity: Any, after: date, through: date) -> Any:
     """
     after_text, through_text = after.isoformat(), through.isoformat()
     clauses = []
-    for phase in FLIP_PHASES:
+    for phase in phases:
         text = entity.lifecycle[phase].astext
         day = func.left(text, 10)
         clauses.append(
@@ -144,13 +154,18 @@ async def write_marker(db: AsyncSession, day: date, key: str = MARKER_KEY) -> No
 
 async def affected_card_ids(db: AsyncSession, after: date, through: date) -> list[uuid.UUID]:
     """Every ACTIVE card at either end of a relation whose ``active`` or
-    ``endOfLife`` date falls in ``(after, through]`` — each once, by id."""
+    ``endOfLife`` date falls in ``(after, through]``, and every ACTIVE card
+    whose own ``endOfLife`` date falls there (its ended relations now hold a
+    mandatory side) — each once, by id."""
     flipped = flip_condition(Relation, after, through)
     ends = (
         select(Relation.source_id).where(flipped).union(select(Relation.target_id).where(flipped))
     )
+    retired = flip_condition(Card, after, through, phases=("endOfLife",))
     rows = await db.execute(
-        select(Card.id).where(Card.id.in_(ends), Card.status == "ACTIVE").order_by(Card.id)
+        select(Card.id)
+        .where(or_(Card.id.in_(ends), retired), Card.status == "ACTIVE")
+        .order_by(Card.id)
     )
     return list(rows.scalars().all())
 
@@ -204,7 +219,8 @@ async def run_relation_lifecycle_sweep(
     session_factory: Callable[[], Any] | None = None, *, today: date | None = None
 ) -> int:
     """One sweep: recalculate every card whose relations started or ended
-    since the last run, one short transaction per card, then advance the
+    since the last run, or whose own End of Life arrived, one short
+    transaction per card, then advance the
     marker. Returns how many cards were recalculated.
 
     A card that fails is logged and counted, and the rest still run. The
