@@ -1328,14 +1328,14 @@ async def _apply_subscription_pass(
                 staged.status = "applied"
                 staged.target_id = existing.id
                 continue
-            stake = Stakeholder(
-                id=uuid.uuid4(),
-                card_id=card_uuid,
-                user_id=user_uuid,
-                role=role_key,
-            )
-            db.add(stake)
-            await db.flush()
+            # The row is atomic without a savepoint (this module uses none — see
+            # its docstring): every lookup runs, and the History event is
+            # written, *before* the stakeholder row exists. Anything that raises
+            # up to that point leaves nothing behind for the ``except`` to
+            # orphan; the insert itself is last, so a row reported applied
+            # always has its event and is always re-scored below. The event
+            # can precede the insert because it names the stakeholder by an id
+            # chosen here, never by a foreign key.
             if labels_by_type is None:
                 labels_by_type = {
                     key: role_labels(roles) for key, roles in (await roles_by_type(db)).items()
@@ -1347,6 +1347,12 @@ async def _apply_subscription_pass(
                     .where(Card.id == card_uuid)
                 )
             ).one()
+            stake = Stakeholder(
+                id=uuid.uuid4(),
+                card_id=card_uuid,
+                user_id=user_uuid,
+                role=role_key,
+            )
             await publish_stakeholder_event(
                 db,
                 "stakeholder.added",
@@ -1356,6 +1362,8 @@ async def _apply_subscription_pass(
                 actor_id=user.id,
                 extra={"source": "migration", "source_type": staged.source_type},
             )
+            db.add(stake)
+            await db.flush()
             touched.add(card_uuid)
             staged.target_id = stake.id
             staged.status = "applied"

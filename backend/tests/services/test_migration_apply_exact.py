@@ -1447,6 +1447,55 @@ async def test_subscriptions_rescore_the_cards_they_land_on(db, env, ends):
     assert by_card[ends.other.id][0]["role_label"] == "Responsible"
 
 
+async def test_a_subscription_whose_event_fails_leaves_no_stakeholder_behind(
+    db, env, ends, monkeypatch
+):
+    """The row is atomic: a failure on the way to the History event fails the
+    staged row *and* leaves no stakeholder to be committed with the batch,
+    while the good subscription beside it is created, evented and re-scored."""
+    alice = await create_user(db, email="alice@test.com", display_name="Alice")
+    await identity(db, "alice@test.com", alice.id, kind="user")
+    real_publish = ap.publish_stakeholder_event
+
+    async def publish(db_, event_type, stake, **kw):
+        if stake.card_id == ends.app.id:
+            raise RuntimeError("event bus down")
+        await real_publish(db_, event_type, stake, **kw)
+
+    rescored: list[list[uuid.UUID]] = []
+    real_rescore = ap.rescore_cards
+
+    async def rescore(db_, card_ids):
+        rescored.append(list(card_ids))
+        await real_rescore(db_, card_ids)
+
+    monkeypatch.setattr(ap, "publish_stakeholder_event", publish)
+    monkeypatch.setattr(ap, "rescore_cards", rescore)
+    bad = await stage(
+        db, env, "subscription", "S1", data={"entity_id": "app", "user_email": "alice@test.com"}
+    )
+    good = await stage(
+        db, env, "subscription", "S2", data={"entity_id": "other", "user_email": "alice@test.com"}
+    )
+
+    assert await ap._apply_subscription_pass(db, env.m, env.admin) == zero(created=1, errors=1)
+
+    assert (bad.status, bad.error_message, bad.target_id) == ("error", "event bus down", None)
+    stakes = (await db.execute(select(Stakeholder).where(Stakeholder.user_id == alice.id))).all()
+    [(stake,)] = stakes
+    assert stake.card_id == ends.other.id
+    assert (good.status, good.target_id) == ("applied", stake.id)
+    events = (
+        await db.execute(
+            select(Event.card_id, Event.data).where(Event.event_type == "stakeholder.added")
+        )
+    ).all()
+    assert [(cid, data["stakeholder_id"]) for cid, data in events] == [
+        (ends.other.id, str(stake.id))
+    ]
+    assert rescored == [[ends.other.id]]
+
+
 async def test_a_pass_that_adds_no_stakeholder_rescores_nothing(db, env, ends):
     alice = await create_user(db, email="alice@test.com")
     await identity(db, "alice@test.com", alice.id, kind="user")

@@ -162,6 +162,20 @@ class StakeholderRoleUpdate(BaseModel):
                 raise ValueError(f"Unknown permission keys: {', '.join(sorted(unknown))}")
         return v
 
+    @field_validator(
+        "label", "color", "permissions", "sort_order", "counts_for_quality", "required"
+    )
+    @classmethod
+    def reject_explicit_null(cls, v: object) -> object:
+        # Every field here is optional to *send*, but its column is NOT NULL:
+        # an explicit ``null`` would reach ``setattr`` and fail the flush as a
+        # 500. Validators do not run on an omitted field's default, so this only
+        # refuses a null the client actually sent. ``description`` is nullable
+        # and ``translations`` is coerced to ``{}``, so neither is listed.
+        if v is None:
+            raise ValueError("may be omitted but cannot be null")
+        return v
+
 
 class StakeholderRoleOrder(BaseModel):
     # Every role key of the type, archived ones included, in the new order.

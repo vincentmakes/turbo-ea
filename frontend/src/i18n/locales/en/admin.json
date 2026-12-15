@@ -3002,7 +3002,7 @@
   "cardLayout.groupTranslationsTitle": "Translations for “{{group}}”",
   "cardLayout.groupTranslationsHint": "Per-locale display name for this subsection header. Leave a locale blank to fall back to the group name.",
   "metamodel.typeDrawer.approval.title": "Approval requirements",
-  "metamodel.typeDrawer.approval.help": "Checked when a card of this type is approved; an approved card stays approved if it later falls short. “Required fields must be filled” also covers the built-in attributes marked required (Description, Lifecycle, Stakeholders, Subtype). Mandatory relations and mandatory tag groups always apply.",
+  "metamodel.typeDrawer.approval.help": "Checked when a card of this type is approved; an approved card stays approved if it later falls short. “Required fields must be filled” also covers the built-in attributes marked required (Description, Lifecycle, Subtype) and the stakeholder roles marked required. Mandatory relations and mandatory tag groups always apply.",
   "metamodel.typeDrawer.approval.requiresFields": "Required fields must be filled",
   "metamodel.typeDrawer.approval.minQuality": "Minimum data quality",
   "metamodel.typeDrawer.approval.minQualityValue": "Minimum score",
