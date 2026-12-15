@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   REQUIRED_BUILTINS,
+  effectiveRequiredBuiltins,
   isRequiredBuiltin,
   missingRequiredName,
   requiredBuiltinBlock,
@@ -110,6 +111,100 @@ describe("requiredBuiltinBlock", () => {
     const type = { hasSubtypes: true, sectionHidden: (key: string) => key === "lifecycle" };
     expect(requiredBuiltinBlock("description", type)).toBeNull();
     expect(requiredBuiltinBlock("lifecycle", type)).toBe("sectionHidden");
+  });
+});
+
+describe("requiredBuiltinBlock — Stakeholders and counting roles", () => {
+  const open = { hasSubtypes: true, sectionHidden: () => false };
+
+  it("says Stakeholders cannot apply on a type with no counting role", () => {
+    expect(requiredBuiltinBlock("stakeholders", { ...open, hasCountingRole: false })).toBe(
+      "noCountingRole",
+    );
+  });
+
+  it("lets Stakeholders apply with a counting role, or when that is unknown", () => {
+    expect(requiredBuiltinBlock("stakeholders", { ...open, hasCountingRole: true })).toBeNull();
+    expect(requiredBuiltinBlock("stakeholders", { ...open, hasCountingRole: undefined })).toBeNull();
+    expect(requiredBuiltinBlock("stakeholders", open)).toBeNull();
+  });
+
+  it("asks about counting roles for Stakeholders only", () => {
+    const noRole = { ...open, hasCountingRole: false };
+    expect(requiredBuiltinBlock("description", noRole)).toBeNull();
+    expect(requiredBuiltinBlock("lifecycle", noRole)).toBeNull();
+    expect(requiredBuiltinBlock("subtype", noRole)).toBeNull();
+  });
+});
+
+describe("effectiveRequiredBuiltins", () => {
+  const ALL = { __required: ["subtype", "stakeholders", "lifecycle", "description"] };
+  const open = { hasSubtypes: true, sectionHidden: () => false };
+
+  it("keeps every listed built-in on a type where all of them can apply, in canonical order", () => {
+    expect(effectiveRequiredBuiltins(ALL, open)).toEqual([
+      "description",
+      "lifecycle",
+      "stakeholders",
+      "subtype",
+    ]);
+  });
+
+  it("drops Subtype on a type with no subtypes", () => {
+    expect(effectiveRequiredBuiltins(ALL, { ...open, hasSubtypes: false })).toEqual([
+      "description",
+      "lifecycle",
+      "stakeholders",
+    ]);
+    expect(
+      effectiveRequiredBuiltins({ __required: ["subtype"] }, { ...open, hasSubtypes: false }),
+    ).toEqual([]);
+  });
+
+  it("drops Description or Lifecycle while its own section is hidden", () => {
+    const hideDescription = { ...open, sectionHidden: (k: string) => k === "description" };
+    expect(effectiveRequiredBuiltins(ALL, hideDescription)).toEqual([
+      "lifecycle",
+      "stakeholders",
+      "subtype",
+    ]);
+    const hideLifecycle = { ...open, sectionHidden: (k: string) => k === "lifecycle" };
+    expect(effectiveRequiredBuiltins(ALL, hideLifecycle)).toEqual([
+      "description",
+      "stakeholders",
+      "subtype",
+    ]);
+  });
+
+  it("is empty when every listed built-in is inapplicable", () => {
+    const closed = { hasSubtypes: false, sectionHidden: () => true };
+    expect(
+      effectiveRequiredBuiltins({ __required: ["description", "lifecycle", "subtype"] }, closed),
+    ).toEqual([]);
+  });
+
+  it("always keeps Stakeholders: the server alone knows the counting roles", () => {
+    const closed = { hasSubtypes: false, sectionHidden: () => true };
+    expect(effectiveRequiredBuiltins(ALL, closed)).toEqual(["stakeholders"]);
+  });
+
+  it("drops Stakeholders only when the caller says no role counts", () => {
+    expect(effectiveRequiredBuiltins(ALL, { ...open, hasCountingRole: false })).toEqual([
+      "description",
+      "lifecycle",
+      "subtype",
+    ]);
+    expect(effectiveRequiredBuiltins(ALL, { ...open, hasCountingRole: true })).toEqual([
+      "description",
+      "lifecycle",
+      "stakeholders",
+      "subtype",
+    ]);
+  });
+
+  it("lists nothing for a section config without the setting", () => {
+    expect(effectiveRequiredBuiltins({}, open)).toEqual([]);
+    expect(effectiveRequiredBuiltins(undefined, open)).toEqual([]);
   });
 });
 

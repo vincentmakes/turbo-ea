@@ -4,8 +4,11 @@
  * from `GET /cards/{id}/data-quality`, never recomputed here — the client does
  * not hold the card's stakeholders, nor which roles count for data quality.
  *
- * Fetched only when the card's type marks at least one built-in mandatory, so
- * a type without the setting costs no request. Fetched afresh on every new
+ * Fetched only when the card's type marks at least one built-in mandatory
+ * that can apply on it (`effectiveRequiredBuiltins`), so a type without the
+ * setting — or whose listed built-ins can never apply: Description or
+ * Lifecycle with that section hidden, Subtype with no subtypes — costs no
+ * request; the server would answer `[]` there every time. Fetched afresh on every new
  * card object the page receives (a save, a subtype change, the Stakeholders
  * tab's reload after an assignment or a removal, a live re-read): whichever of
  * them filled or emptied a built-in, the list follows. Until the answer for
@@ -14,7 +17,8 @@
  */
 import { useState } from "react";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import { requiredBuiltinsOf } from "@/lib/requiredBuiltins";
+import { effectiveRequiredBuiltins } from "@/lib/requiredBuiltins";
+import { customSectionsOf, makeSectionConfigReader } from "@/features/cards/sectionConfig";
 import type { Card, CardType, DataQualityBreakdown } from "@/types";
 
 const NONE: string[] = [];
@@ -25,7 +29,15 @@ interface Tagged {
 }
 
 export function useBlockedBuiltins(card: Card, cardType: CardType | undefined): string[] {
-  const anyRequired = requiredBuiltinsOf(cardType?.section_config).length > 0;
+  // The card page's own "hidden" rule, as the admin panel reads it.
+  const anyRequired =
+    effectiveRequiredBuiltins(cardType?.section_config, {
+      hasSubtypes: (cardType?.subtypes?.length ?? 0) > 0,
+      sectionHidden: makeSectionConfigReader(
+        cardType?.section_config,
+        customSectionsOf(cardType?.fields_schema),
+      ).hidden,
+    }).length > 0;
 
   // Bumped on every new card object, adjusted during render.
   const [seen, setSeen] = useState({ card, revision: 0 });

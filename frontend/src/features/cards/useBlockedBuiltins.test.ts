@@ -51,6 +51,39 @@ describe("useBlockedBuiltins", () => {
     expect(api.get).not.toHaveBeenCalled();
   });
 
+  it("asks nothing when every listed built-in can never apply on the type", () => {
+    const inapplicable = {
+      key: "Application",
+      section_config: {
+        __required: ["description", "lifecycle", "subtype"],
+        description: { hidden: true },
+        lifecycle: { hidden: true },
+      },
+      subtypes: [],
+    } as unknown as CardType;
+    const { result } = setup({ card: card("a"), type: inapplicable });
+    expect(result.current).toEqual([]);
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Description with its section shown", { __required: ["description"], lifecycle: { hidden: true } }, []],
+    ["Lifecycle with its section shown", { __required: ["lifecycle"], description: { hidden: true } }, []],
+    ["Subtype on a type with subtypes", { __required: ["subtype"] }, [{ key: "a", label: "A" }]],
+    ["Stakeholders, whatever is hidden", { __required: ["stakeholders"], description: { hidden: true } }, []],
+    [
+      "one applicable among inapplicable ones",
+      { __required: ["description", "lifecycle", "subtype"], description: { hidden: true } },
+      [],
+    ],
+  ])("asks the server when at least one applies: %s", async (_name, sectionConfig, subtypes) => {
+    const type = { key: "Application", section_config: sectionConfig, subtypes } as unknown as CardType;
+    const { result } = setup({ card: card("a"), type });
+    await waitFor(() => expect(result.current).toEqual(["description"]));
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls[0][0]).toBe("/cards/a/data-quality");
+  });
+
   it("returns the server's list for the card", async () => {
     const { result } = setup({ card: card("a"), type: REQUIRING });
     await waitFor(() => expect(result.current).toEqual(["description"]));

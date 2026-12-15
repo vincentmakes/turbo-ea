@@ -189,6 +189,14 @@ describe("CardDetailContent — mandatory built-ins in the warning banner", () =
     expect(dqCalls()).toBe(0);
   });
 
+  it("sends no request when every listed built-in can never apply on the type", async () => {
+    // Description's section is hidden and the type has no subtypes.
+    useType(makeType({ __required: ["description", "subtype"], description: { hidden: true } }));
+    render(<Page />);
+    expect(await screen.findByText(banner("Owner"))).toBeInTheDocument();
+    expect(dqCalls()).toBe(0);
+  });
+
   it("names the blocked built-ins from the server's answer, after the fields", async () => {
     useType(makeType({ __required: ["description", "stakeholders", "subtype"] }));
     render(<Page />);

@@ -50,25 +50,58 @@ export function withRequiredBuiltin(
 }
 
 /** Why a requirement cannot apply on a type: nobody could ever fill it. */
-export type RequiredBuiltinBlock = "noSubtypes" | "sectionHidden";
+export type RequiredBuiltinBlock = "noSubtypes" | "sectionHidden" | "noCountingRole";
+
+/** What `requiredBuiltinBlock` reads about a type. */
+export interface RequiredBuiltinTypeFacts {
+  hasSubtypes: boolean;
+  sectionHidden: (key: string) => boolean;
+  /** Whether the type has a non-archived stakeholder role that counts for
+   * data quality. Undefined means unknown (role definitions not loaded or
+   * not held by the caller), which never blocks: the server decides. */
+  hasCountingRole?: boolean;
+}
 
 /**
  * Why marking `key` mandatory would not apply on this type, or null when it
  * would. The server ignores such a requirement (it scores and gates as if it
  * were off): Description or Lifecycle while its card-detail section is hidden,
- * Subtype on a type with no subtypes. Stakeholders on a type with no role that
- * counts for data quality does not apply either, but the type does not carry
- * its role definitions, so that case is not answered here.
+ * Subtype on a type with no subtypes, Stakeholders on a type with no
+ * non-archived role whose `counts_for_quality` is on (`load_scoring_context`
+ * in `backend/app/services/data_quality.py`). The type does not carry its role
+ * definitions, so Stakeholders is answered only when the caller says
+ * `hasCountingRole: false`; unknown is never a block.
  */
 export function requiredBuiltinBlock(
   key: RequiredBuiltin,
-  type: { hasSubtypes: boolean; sectionHidden: (key: string) => boolean },
+  type: RequiredBuiltinTypeFacts,
 ): RequiredBuiltinBlock | null {
   if (key === "subtype") return type.hasSubtypes ? null : "noSubtypes";
   if (key === "description" || key === "lifecycle") {
     return type.sectionHidden(key) ? "sectionHidden" : null;
   }
-  return null;
+  return type.hasCountingRole === false ? "noCountingRole" : null;
+}
+
+/**
+ * The mandatory built-ins a type lists that can apply on it: `requiredBuiltinsOf`
+ * less every one `requiredBuiltinBlock` says cannot apply (Description or
+ * Lifecycle while its section is hidden, Subtype on a type with no subtypes).
+ *
+ * Mirror of `effective_required_builtins` in
+ * `backend/app/services/data_quality.py` plus the subtype rule of
+ * `_scoring_signature` in `backend/app/api/v1/metamodel.py`. Stakeholders
+ * stays in the list unless the caller says `hasCountingRole: false` (the card
+ * page does not hold role definitions, so there the server answers). Change
+ * them together.
+ */
+export function effectiveRequiredBuiltins(
+  sectionConfig: unknown,
+  type: RequiredBuiltinTypeFacts,
+): RequiredBuiltin[] {
+  return requiredBuiltinsOf(sectionConfig).filter(
+    (key) => requiredBuiltinBlock(key, type) === null,
+  );
 }
 
 /** The `cards` namespace key naming a built-in attribute, or null for a key
