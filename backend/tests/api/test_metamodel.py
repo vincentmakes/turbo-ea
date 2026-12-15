@@ -4106,6 +4106,109 @@ class TestRequiredBuiltins:
         )
         assert resp.status_code == 200, resp.text
 
+    # What an import may store (the scorer and the importer tolerate it):
+    # every other section-config save echoes it back verbatim.
+    _MALFORMED = [["description", "owner"], ["lifecycle", "lifecycle"], "description"]
+
+    @pytest.mark.parametrize("stored", _MALFORMED)
+    async def test_echoing_a_stored_malformed_value_back_is_accepted(
+        self, client, db, metamodel_env, stored
+    ):
+        await self._type(db, section_config={"__required": stored})
+        config = {
+            "__required": stored,
+            "lifecycle": {"hidden": True},
+            "__dataQuality": {"description": 3},
+        }
+        resp = await self._patch(client, metamodel_env["admin"], {"section_config": config})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["section_config"] == config
+        row = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        assert row.section_config == config
+        [audit] = await _audit_rows(db, "admin.metamodel.type.updated")
+        kinds = [i["kind"] for i in audit.details["items"]]
+        assert "builtin_required.changed" not in kinds
+        assert "section.changed" in kinds
+        assert "quality_weight.changed" in kinds
+
+    @pytest.mark.parametrize("stored", _MALFORMED)
+    async def test_changing_a_stored_malformed_value_to_another_is_rejected(
+        self, client, db, metamodel_env, stored
+    ):
+        await self._type(db, section_config={"__required": stored})
+        resp = await self._patch(
+            client,
+            metamodel_env["admin"],
+            {"section_config": {"__required": ["subtype", "team"], "lifecycle": {"hidden": True}}},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == (
+            "section_config.__required: 'team' is not a built-in attribute "
+            "(description, lifecycle, stakeholders, subtype)"
+        )
+        row = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        assert row.section_config == {"__required": stored}
+
+    @pytest.mark.parametrize("stored", _MALFORMED)
+    async def test_a_stored_malformed_value_can_be_replaced_by_a_valid_one(
+        self, client, db, metamodel_env, stored
+    ):
+        await self._type(db, section_config={"__required": stored})
+        resp = await self._patch(
+            client, metamodel_env["admin"], {"section_config": {"__required": ["lifecycle"]}}
+        )
+        assert resp.status_code == 200, resp.text
+        row = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        assert row.section_config == {"__required": ["lifecycle"]}
+
+    async def test_echoing_a_stored_valid_list_back_is_accepted(self, client, db, metamodel_env):
+        await self._type(db, section_config={"__required": ["subtype", "description"]})
+        config = {"__required": ["subtype", "description"], "lifecycle": {"hidden": True}}
+        resp = await self._patch(client, metamodel_env["admin"], {"section_config": config})
+        assert resp.status_code == 200, resp.text
+        row = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        assert row.section_config == config
+
+    async def test_a_malformed_value_on_a_type_without_one_is_rejected(
+        self, client, db, metamodel_env
+    ):
+        # Stored config is NULL: nothing to echo, so the value is checked.
+        await self._type(db, section_config=None)
+        resp = await self._patch(
+            client, metamodel_env["admin"], {"section_config": {"__required": ["owner"]}}
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == (
+            "section_config.__required: 'owner' is not a built-in attribute "
+            "(description, lifecycle, stakeholders, subtype)"
+        )
+
+    def test_the_validator_skips_only_the_stored_value(self):
+        from fastapi import HTTPException
+
+        from app.api.v1.metamodel import _validate_required_builtins
+
+        bad = {"section_config": {"__required": ["owner"]}}
+        # Equal to what is stored: no change, no check.
+        _validate_required_builtins(bad, {"__required": ["owner"]})
+        # Absent from the body: nothing to check, whatever is stored.
+        _validate_required_builtins({"section_config": {}}, {"__required": ["owner"]})
+        _validate_required_builtins({"section_config": "junk"}, None)
+        _validate_required_builtins({}, None)
+        # A valid value passes whatever is stored.
+        _validate_required_builtins({"section_config": {"__required": ["subtype"]}}, None)
+        for stored in (None, {}, "junk", {"__required": ["team"]}, {"other": ["owner"]}):
+            with pytest.raises(HTTPException) as exc:
+                _validate_required_builtins(bad, stored)
+            assert exc.value.status_code == 400
+            assert exc.value.detail == (
+                "section_config.__required: 'owner' is not a built-in attribute "
+                "(description, lifecycle, stakeholders, subtype)"
+            )
+        # Stored key absent and body value None: still a change, still checked.
+        with pytest.raises(HTTPException):
+            _validate_required_builtins({"section_config": {"__required": None}}, {})
+
     async def test_create_rejects_a_bad_value(self, client, db, metamodel_env):
         resp = await client.post(
             "/api/v1/metamodel/types",

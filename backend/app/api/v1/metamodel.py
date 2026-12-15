@@ -711,15 +711,23 @@ def _validated_approval_policy(body: dict) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-def _validate_required_builtins(body: dict) -> None:
+def _validate_required_builtins(body: dict, stored_config: object = None) -> None:
     """400 for a ``section_config.__required`` the body carries that is not a
-    list of distinct mandatory built-ins (#1527). An absent key is left alone."""
+    list of distinct mandatory built-ins (#1527). An absent key is left alone,
+    and so is re-sending the value ``stored_config`` already carries: an import
+    may store a malformed one, and every other section-config save echoes it
+    back, so it must not block an unrelated edit of the type."""
+    key = data_quality.REQUIRED_BUILTINS_KEY
     config = body.get("section_config")
-    if isinstance(config, dict) and data_quality.REQUIRED_BUILTINS_KEY in config:
-        try:
-            data_quality.validate_required_builtins(config[data_quality.REQUIRED_BUILTINS_KEY])
-        except data_quality.RequiredBuiltinsError as exc:
-            raise HTTPException(400, str(exc)) from exc
+    if not isinstance(config, dict) or key not in config:
+        return
+    if isinstance(stored_config, dict) and key in stored_config:
+        if config[key] == stored_config[key]:
+            return
+    try:
+        data_quality.validate_required_builtins(config[key])
+    except data_quality.RequiredBuiltinsError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 def _validate_relation_archimate(body: dict, r: RelationType | None = None) -> None:
@@ -1484,7 +1492,7 @@ async def update_type(
         raise HTTPException(404, "Type not found")
     _validate_type_archimate(body, t)
     _validated_approval_policy(body)
-    _validate_required_builtins(body)
+    _validate_required_builtins(body, t.section_config)
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
