@@ -3,7 +3,13 @@ from datetime import date as date_type
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.services.ppm_external_ref import (
+    check_reference_pair,
+    normalise_external_ref,
+    normalise_external_url,
+)
 
 # --- Status Reports ---
 
@@ -169,10 +175,42 @@ class PpmRiskOut(BaseModel):
     updated_at: datetime
 
 
+# --- External reference (work packages and tasks) ---
+
+
+class _ExternalReferenceFields(BaseModel):
+    """``external_url`` + ``external_ref`` on a work package or task.
+
+    Both normalised by ``app.services.ppm_external_ref``; a create also checks
+    the pair (a display name needs a URL). An update checks the pair in the
+    route, against the row's resulting state.
+    """
+
+    external_url: str | None = None
+    external_ref: str | None = None
+
+    @field_validator("external_url")
+    @classmethod
+    def _normalise_external_url(cls, value: str | None) -> str | None:
+        return normalise_external_url(value)
+
+    @field_validator("external_ref")
+    @classmethod
+    def _normalise_external_ref(cls, value: str | None) -> str | None:
+        return normalise_external_ref(value)
+
+
+class _ExternalReferenceCreate(_ExternalReferenceFields):
+    @model_validator(mode="after")
+    def _check_reference_pair(self):
+        check_reference_pair(self.external_url, self.external_ref)
+        return self
+
+
 # --- Tasks ---
 
 
-class PpmTaskCreate(BaseModel):
+class PpmTaskCreate(_ExternalReferenceCreate):
     title: str
     description: str | None = None
     status: Literal["todo", "in_progress", "done", "blocked"] = "todo"
@@ -185,7 +223,7 @@ class PpmTaskCreate(BaseModel):
     wbs_id: str | None = None
 
 
-class PpmTaskUpdate(BaseModel):
+class PpmTaskUpdate(_ExternalReferenceFields):
     title: str | None = None
     description: str | None = None
     status: Literal["todo", "in_progress", "done", "blocked"] | None = None
@@ -212,6 +250,8 @@ class PpmTaskOut(BaseModel):
     sort_order: int
     tags: list[str]
     wbs_id: str | None = None
+    external_url: str | None = None
+    external_ref: str | None = None
     comment_count: int = 0
     created_at: datetime
     updated_at: datetime
@@ -241,7 +281,7 @@ class PpmTaskCommentOut(BaseModel):
 # --- WBS (Work Breakdown Structure) ---
 
 
-class PpmWbsCreate(BaseModel):
+class PpmWbsCreate(_ExternalReferenceCreate):
     title: str
     description: str | None = None
     parent_id: str | None = None
@@ -253,7 +293,7 @@ class PpmWbsCreate(BaseModel):
     assignee_id: str | None = None
 
 
-class PpmWbsUpdate(BaseModel):
+class PpmWbsUpdate(_ExternalReferenceFields):
     title: str | None = None
     description: str | None = None
     parent_id: str | None = None
@@ -280,6 +320,8 @@ class PpmWbsOut(BaseModel):
     assignee_name: str | None = None
     progress: float = 0
     task_count: int = 0
+    external_url: str | None = None
+    external_ref: str | None = None
     created_at: datetime
     updated_at: datetime
 

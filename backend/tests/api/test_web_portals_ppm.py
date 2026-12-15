@@ -210,6 +210,40 @@ class TestPublicPortfolioPayload:
         assert [i["name"] for i in body["items"]] == ["ERP Replacement"]
         assert body["items"][0]["latest_report"]["schedule_health"] == "atRisk"
 
+    async def test_never_carries_a_work_items_external_reference(self, client, db, ppm_portal_env):
+        """A work package's or task's link into the company's Jira (discussion
+        1525) is for signed-in readers: the board publishes neither field."""
+        from app.models.ppm_task import PpmTask
+        from app.models.ppm_wbs import PpmWbs
+
+        initiative = ppm_portal_env["initiative"]
+        db.add(
+            PpmWbs(
+                initiative_id=initiative.id,
+                title="Build",
+                external_url="https://jira.internal.example/browse/ERP-1",
+                external_ref="ERP-1",
+            )
+        )
+        db.add(
+            PpmTask(
+                initiative_id=initiative.id,
+                title="Configure",
+                external_url="https://jira.internal.example/browse/ERP-2",
+                external_ref="ERP-2",
+            )
+        )
+        await db.flush()
+        await _set_toggles(
+            client, ppm_portal_env["admin"], ppm_portal_env["portal_id"], show_people=True
+        )
+        resp = await client.get(PUBLIC)
+        assert resp.status_code == 200
+        raw = json.dumps(resp.json())
+        assert [i["name"] for i in resp.json()["items"]] == ["ERP Replacement"]
+        for leaked in ("jira.internal.example", "ERP-1", "ERP-2", "external_url", "external_ref"):
+            assert leaked not in raw
+
     async def test_never_leaks_an_email_with_people_on(self, client, db, ppm_portal_env):
         """The internal shapes fall back to a user's email when they have no
         display name. That fallback must never survive into a public payload."""

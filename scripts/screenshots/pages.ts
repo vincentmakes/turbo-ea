@@ -2999,6 +2999,33 @@ export const DOC_PAGES: PageDef[] = [
       ru: "99b_diagramma_prosmotr_legenda",
     },
   },
+  {
+    id: "99c_diagram_version_history",
+    // The version history opened from view mode. The demo diagram has versions
+    // only once it has been saved: 99b saves it just before this entry, which
+    // leaves the canvas as it was before version history and that save.
+    route: "/diagrams/{{diagramId:landscape}}",
+    waitFor: "iframe",
+    actions: [
+      { type: "wait", ms: 2500 },
+      {
+        type: "click",
+        selector: ariaSelector("button", ...i18nLabels("diagrams:versions.openTooltip")),
+      },
+      { type: "waitFor", selector: "[data-testid^='diagram-version-']", timeout: 10000 },
+      { type: "wait", ms: 800 },
+    ],
+    filenames: {
+      en: "99c_diagram_version_history",
+      de: "99c_diagramm_versionsverlauf",
+      fr: "99c_diagramme_historique_versions",
+      es: "99c_diagrama_historial_versiones",
+      it: "99c_diagramma_cronologia_versioni",
+      pt: "99c_diagrama_historico_versoes",
+      zh: "99c_diagram_version_history",
+      ru: "99c_diagramma_istoriya_versiy",
+    },
+  },
 
 ];
 

@@ -342,5 +342,17 @@
   "reportBackToInitiative": "العودة إلى المبادرة",
   "reportPrinted": "تاريخ الطباعة",
   "reportNoSections": "لا يُعرض أي قسم. اختر قسمًا واحدًا أو أكثر أعلاه.",
-  "reportLatestOn": "أحدث تقرير: {{date}}"
+  "reportLatestOn": "أحدث تقرير: {{date}}",
+  "externalRefUrl": "رابط خارجي",
+  "externalRefName": "اسم العرض",
+  "externalRefUrlHint": "رابط إلى هذا العنصر في أداة أخرى، مثل Jira أو Planner",
+  "externalRefNameHint": "اختياري، مثل PROJ-123",
+  "externalRefUrlInvalid": "أدخل عنوان ويب يبدأ بـ http:// أو https://",
+  "externalRefUrlTooLong": "يمكن أن يصل طول الرابط إلى {{max}} حرفًا كحد أقصى",
+  "externalRefNameNeedsUrl": "يتطلب اسم العرض رابطًا خارجيًا",
+  "externalRefNameTooLong": "يمكن أن يصل طول اسم العرض إلى {{max}} حرفًا كحد أقصى",
+  "externalRefNameOneLine": "يجب أن يكون اسم العرض في سطر واحد",
+  "externalRefOpen": "فتح الرابط الخارجي {{url}}",
+  "externalRefOpenInNewTab": "فتح في علامة تبويب جديدة",
+  "ganttReference": "مرجع"
 }

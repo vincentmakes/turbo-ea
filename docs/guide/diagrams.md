@@ -188,6 +188,21 @@ Turbo EA **checks for inventory changes automatically every time you open a diag
 
 The toolbar Sync button shows a pulsing "N unsynced" pill whenever pending work exists. Leaving the tab with unsynced changes triggers a browser warning, and the canvas autosaves to local storage every five seconds so an accidental refresh can be restored on reopen.
 
+### Version history {: #version-history }
+
+Every save that changes the canvas is kept as a version of the diagram — the whole file, every page, together with its colour view, the fields shown on cards and its notation. The **last 20 versions** are kept; when a save makes a 21st, the oldest goes. Changing only the name, the description or the linked cards does not make a version. Neither does changing only the colour view or the fields shown on cards, but that state is not lost: the next save or restore first keeps it as a version of its own, with no name next to it. Saves made by an AI assistant through the [MCP server](../admin/mcp.md) are versions too, and show an **MCP** chip.
+
+Open it from **Version history** in the editor's **More actions** (⋮) menu, or from the **Version history** button in the toolbar of the diagram's view mode. Each version shows when it was saved, by whom, how many pages it has, and a marker for the **Current** version (none while the diagram holds a change that is not a version yet, such as a new colour view), a restore (**Restored from version N**) and, for a diagram drawn before version history existed, the canvas as it was then (**Before version history**).
+
+![Version history of a diagram](../assets/img/en/99c_diagram_version_history.png)
+
+- **Preview** opens the version read-only in the same viewer as view mode. Use the page controls at the bottom to move between its pages.
+- **Restore** puts the version back, every page included, after you confirm. The canvas you had is not lost: it stays in the list, and the restore is recorded as a new version, so a restore can be undone by restoring the version before it. The diagram's name, description, linked cards and sharing settings are not changed.
+
+When you restore from the editor, the editor reloads with the restored file. Changes you had not saved in the editor are discarded; the confirmation warns you when there are any.
+
+Version history needs the permission to edit diagrams (`diagrams.manage`). A deleted diagram takes its versions with it, and versions are not part of a [workspace transfer](../admin/workspace-transfer.md).
+
 ### Linking diagrams to cards
 
 Diagrams can be linked to **any card** from the card's **Resources** tab (see [Card Details](card-details.md#resources-tab)). When linked to an **Initiative** card, the diagram also appears in the [EA Delivery](delivery.md) module alongside SoAW documents.

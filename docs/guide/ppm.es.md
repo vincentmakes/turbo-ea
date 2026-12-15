@@ -6,7 +6,7 @@ El módulo **PPM** proporciona una solución completa de gestión de cartera de 
     El módulo PPM puede ser habilitado o deshabilitado por un administrador en [Configuración](../admin/settings.md). Cuando está deshabilitado, la navegación y funciones de PPM quedan ocultas.
 
 !!! tip
-    El plan de un proyecto (paquetes de trabajo, hitos, tareas y dependencias), los informes de estado, los riesgos y los comentarios de tareas también pueden leerse y mantenerse desde un asistente de IA a través del [servidor MCP](../admin/mcp.md#available-capabilities), con los mismos permisos `ppm.view` / `ppm.manage`. Cada cambio se previsualiza primero; los paquetes de trabajo, tareas, informes y riesgos se eliminan solo aquí.
+    El plan de un proyecto (paquetes de trabajo, hitos, tareas y dependencias, con sus referencias externas), los informes de estado, los riesgos y los comentarios de tareas también pueden leerse y mantenerse desde un asistente de IA a través del [servidor MCP](../admin/mcp.md#available-capabilities), con los mismos permisos `ppm.view` / `ppm.manage`. Cada cambio se previsualiza primero; los paquetes de trabajo, tareas, informes y riesgos se eliminan solo aquí.
 
 ## Panel de Portafolio
 
@@ -246,10 +246,19 @@ Las tareas se pueden filtrar y agrupar por elemento de Estructura de Desglose de
 - Fechas de inicio y vencimiento
 - Etiquetas para categorizar
 - Comentarios para la discusión
+- Una **referencia externa** (véase más abajo)
+
+#### Referencia externa {: #external-reference }
+
+Los equipos suelen mantener aquí la estructura del proyecto y la ejecución detallada en otra herramienta — Jira, Microsoft Planner, Azure DevOps o similar. Una tarea o un paquete de trabajo puede apuntar al elemento que lo gestiona allí: en su diálogo, rellena **Enlace externo** con la dirección web del elemento (debe empezar por `http://` o `https://`) y, opcionalmente, **Nombre visible** con una etiqueta corta como `PROJ-123`. Un nombre visible requiere un enlace; para quitar la referencia, vacía ambos campos (vaciar solo el enlace también borra el nombre). Mientras el enlace sea válido, el botón al final del campo lo abre en una pestaña nueva.
+
+La referencia se muestra como un enlace que se abre en una pestaña nueva: en la tarjeta de una tarea del tablero y en la columna **Referencia** del [diagrama de Gantt](#gantt-tab) — el nombre visible si lo hay, un icono de enlace en caso contrario (pasa el cursor para ver la dirección). Al hacer clic se abre el elemento sin abrir la tarea.
+
+Es solo un enlace: Turbo EA no se conecta con la otra herramienta, no lee ni actualiza el elemento y no crea nada allí. No forma parte del [informe de la iniciativa](#initiative-report) impreso y no se publica en un portal web. Es algo distinto de la extensión [Jira Todo Sync](../extensions/jira-todos.md), que refleja las tareas pendientes en Jira.
 
 Los filtros de visualización (modo de vista, filtro WBS, alternancia de agrupación) se mantienen en la URL entre actualizaciones de página.
 
-### Pestaña Gantt
+### Pestaña Gantt {: #gantt-tab }
 
 ![Diagrama de Gantt PPM](../assets/img/es/46_ppm_gantt.png)
 
@@ -263,7 +272,8 @@ El diagrama de Gantt visualiza el cronograma del proyecto con:
 
 Interactúa con el diagrama de Gantt:
 
-- **Haz clic en el encabezado de una columna** (Título, %, Responsable, Fecha de inicio o Fecha de fin) para ordenar la lista por ella: ascendente en el primer clic, descendente en el segundo y de vuelta al orden planificado en el tercero. Una flecha junto al encabezado indica la ordenación activa. Los elementos se ordenan entre sus hermanos, de modo que un paquete de trabajo o una tarea anidados permanecen bajo su padre. Los elementos sin responsable o sin fecha propia van al final en ambos sentidos, y la fila **+** se mantiene al fondo. La elección se recuerda en tu navegador. En un teléfono, donde solo se muestran Título y %, solo se pueden ordenar esas dos columnas
+- **Haz clic en el encabezado de una columna** (Título, %, Responsable, Fecha de inicio, Fecha de fin o Referencia) para ordenar la lista por ella: ascendente en el primer clic, descendente en el segundo y de vuelta al orden previsto en el tercero. Una flecha junto al encabezado muestra la ordenación activa. Los elementos se ordenan entre sus hermanos, de modo que un paquete de trabajo o una tarea anidados permanecen bajo su padre. Los elementos sin responsable, sin fecha propia o sin referencia externa van al final en ambos sentidos, y la fila **+** se queda abajo. Referencia se ordena por lo que muestra la columna: el nombre visible o, si no lo hay, la dirección. La elección se recuerda en tu navegador. En un teléfono, donde solo se muestran Título y %, solo se pueden ordenar esas dos
+- **Haz clic en un enlace de la columna Referencia** para abrir la [referencia externa](#external-reference) del paquete de trabajo o de la tarea en una pestaña nueva. El clic no abre el diálogo del elemento ni inicia un arrastre. La columna no se muestra en un teléfono
 - **Arrastra una fila de la lista de tareas** para reordenarla: suéltala encima o debajo de otra fila para colocarla ahí, o sobre un paquete de trabajo para moverla dentro, al final. Si la sueltas justo debajo de un paquete de trabajo abierto, pasa a ser el primer elemento de ese paquete; si la sueltas sobre una tarea, queda justo después de esa tarea. Los paquetes de trabajo siempre quedan por encima de las tareas que comparten su padre, así que una tarea soltada junto a un paquete de trabajo pasa al principio de las tareas de ese padre. Un hito no puede contener otros elementos. Mientras la lista esté ordenada por el encabezado de una columna, quita primero la ordenación.
 - **Selector de escala** — Elige entre Día, Semana, Mes, Trimestre y Año; la elección se recuerda en tu navegador
 - **Botones de zoom +/−** — Avanza un nivel a la vez por las mismas cinco escalas
@@ -274,7 +284,7 @@ Interactúa con el diagrama de Gantt:
 
 La última pestaña muestra la vista completa de detalle de la tarjeta, incluyendo todas las secciones estándar.
 
-### Informe de la iniciativa
+### Informe de la iniciativa {: #initiative-report }
 
 ![Informe de la iniciativa de PPM](../assets/img/es/103_ppm_informe_iniciativa.png)
 
@@ -301,6 +311,7 @@ La WBS proporciona una descomposición jerárquica del alcance del proyecto:
 - **Paquetes de trabajo** — Agrupaciones lógicas de tareas con fechas de inicio/fin y seguimiento de finalización
 - **Hitos** — Eventos significativos o puntos de finalización
 - **Jerarquía** — Relaciones padre-hijo entre elementos WBS
+- **Referencia externa** — Un enlace opcional al elemento que gestiona el paquete de trabajo en otra herramienta como Jira o Planner, con un nombre visible opcional; se define en el diálogo del paquete de trabajo y se muestra en la columna Referencia del Gantt. Solo un enlace, nunca sincronizado; véase [Referencia externa](#external-reference)
 - **Auto-finalización** — La finalización se calcula automáticamente a partir de las tareas del subárbol de un paquete de trabajo: cada tarea cuenta como 0% (Por hacer, Bloqueado), 50% (En progreso) o 100% (Hecho), ponderada por su duración en días (un día cuando falta una fecha), y luego se acumula recursivamente hasta los elementos padre. Un paquete de trabajo sin ninguna tarea por debajo conserva el valor escrito a mano. La media de los paquetes de trabajo de nivel superior es el progreso general de la iniciativa: el número de la pestaña de visión general y la variable `ppm.completion` que un [campo calculado](../admin/calculations.md#ppm-data-on-initiative-cards) puede mostrar en la ficha y en un portal
 
 ## Integración con los detalles de la ficha

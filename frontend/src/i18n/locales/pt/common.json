@@ -169,6 +169,7 @@
   "dashboard.activity.action.diagram.created": "criou o diagrama",
   "dashboard.activity.action.diagram.updated": "atualizou o diagrama",
   "dashboard.activity.action.diagram.deleted": "eliminou o diagrama",
+  "dashboard.activity.action.diagram.restored": "restaurou a versão {{version}} do diagrama",
   "dashboard.activity.action.process_flow.submitted": "submeteu um fluxo de processo para",
   "dashboard.activity.action.process_flow.approved": "aprovou um fluxo de processo para",
   "dashboard.activity.action.process_flow.rejected": "rejeitou um fluxo de processo para",

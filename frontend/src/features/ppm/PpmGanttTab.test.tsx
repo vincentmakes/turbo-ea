@@ -60,8 +60,8 @@ vi.mock("@wamra/gantt-task-react", async (importOriginal) => {
     },
   };
 });
-vi.mock("./PpmWbsDialog", () => ({ default: () => null }));
-vi.mock("./PpmTaskDialog", () => ({ default: () => null }));
+vi.mock("./PpmWbsDialog", () => ({ default: () => <div data-testid="wbs-dialog" /> }));
+vi.mock("./PpmTaskDialog", () => ({ default: () => <div data-testid="task-dialog" /> }));
 vi.mock("./GanttAddItemMenu", () => ({ default: () => null }));
 
 import { mockApi } from "@/test/apiMock";
@@ -378,7 +378,14 @@ describe("PpmGanttTab — sorting the task list", () => {
   it("sorts by a header ascending, then descending, then back to the planned order", async () => {
     plan();
     const user = await renderTab();
-    expect(columnTitles()).toEqual(["Title", "%", "Responsible", "Start Date", "End Date"]);
+    expect(columnTitles()).toEqual([
+      "Title",
+      "%",
+      "Responsible",
+      "Start Date",
+      "End Date",
+      "Reference",
+    ]);
     expect(ids()).toEqual(["wbs-w1", "wbs-w2", "task-t1", "__empty__"]);
     expect(localStorage.getItem("ppm.gantt.sort")).toBeNull();
     const columns = gantt.props!.columns;
@@ -427,6 +434,7 @@ describe("PpmGanttTab — sorting the task list", () => {
       ["assignee", 110, true],
       ["start", 100, true],
       ["end", 100, true],
+      ["reference", 100, true],
     ]);
     act(() => setViewportWidth(600));
     await waitFor(() =>
@@ -455,6 +463,117 @@ describe("PpmGanttTab — sorting the task list", () => {
     await user.click(header("Title"));
     expect(ids()).toEqual(["wbs-w2", "wbs-w1", "task-t1", "__empty__"]);
     expect(localStorage.getItem("ppm.gantt.sort")).toBe("title:asc");
+  });
+});
+
+describe("PpmGanttTab — the Reference column", () => {
+  const JIRA = "https://jira.example.com/browse/ERP-142";
+  const plan = () =>
+    serve(
+      [
+        wbs("w1", { title: "Design", external_url: JIRA, external_ref: "ERP-142" }),
+        wbs("w2", { title: "Build" }),
+      ],
+      [
+        task("t1", { wbs_id: "w1", title: "Sketch", external_url: "https://planner.example.com/t1" }),
+        task("t2", { title: "Unsafe", external_url: "javascript:alert(1)", external_ref: "X" }),
+      ],
+    );
+  const ids = () => gantt.props!.tasks.map((t) => t.id);
+  const referenceCell = () => gantt.props!.columns.find((c) => c.id === "reference")!.Cell;
+  const cellData = (id: string) => ({ task: row(id) }) as unknown as ColumnProps["data"];
+
+  it("shows a work package's display name and a task's link icon, as new-tab links", async () => {
+    plan();
+    await renderTab();
+    const Cell = referenceCell();
+    const named = render(<Cell data={cellData("wbs-w1")} />);
+    const link = within(named.container).getByRole("link", { name: "ERP-142" });
+    expect(link).toHaveAttribute("href", JIRA);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    named.unmount();
+
+    const icon = render(<Cell data={cellData("task-t1")} />);
+    expect(
+      within(icon.container).getByRole("link", {
+        name: "Open external link https://planner.example.com/t1",
+      }),
+    ).toHaveAttribute("href", "https://planner.example.com/t1");
+    icon.unmount();
+
+    for (const id of ["wbs-w2", "task-t2", "__empty__"]) {
+      const empty = render(<Cell data={cellData(id)} />);
+      expect(empty.container).toBeEmptyDOMElement();
+      empty.unmount();
+    }
+  });
+
+  it("centres the link in the row's full height and cuts what overflows the column", async () => {
+    plan();
+    await renderTab();
+    const Cell = referenceCell();
+    const { container } = render(<Cell data={cellData("wbs-w1")} />);
+    const cell = container.firstElementChild as HTMLElement;
+    expect(cell).toContainElement(within(cell).getByRole("link", { name: "ERP-142" }));
+    expect(cell).toHaveStyle({
+      display: "flex",
+      alignItems: "center",
+      height: "100%",
+      overflow: "hidden",
+    });
+  });
+
+  it("opens no dialog when the link is clicked, while the title still does", async () => {
+    plan();
+    const user = await renderTab();
+    const Cell = referenceCell();
+    const cell = render(<Cell data={cellData("wbs-w1")} />);
+    const link = within(cell.container).getByRole("link", { name: "ERP-142" });
+    link.addEventListener("click", (e) => e.preventDefault());
+    await user.click(link);
+    expect(screen.queryByTestId("wbs-dialog")).not.toBeInTheDocument();
+    cell.unmount();
+
+    const Title = gantt.props!.columns[0].Cell;
+    const title = render(
+      <Title
+        data={
+          {
+            task: row("wbs-w1"),
+            depth: 0,
+            hasChildren: false,
+            isClosed: false,
+            onExpanderClick: vi.fn(),
+            distances: { expandIconWidth: 20, nestedTaskNameOffset: 20 },
+          } as unknown as ColumnProps["data"]
+        }
+      />,
+    );
+    await user.click(within(title.container).getByText("Design"));
+    expect(await screen.findByTestId("wbs-dialog")).toBeInTheDocument();
+  });
+
+  it("sorts by the reference, rows without one last, and keeps the columns", async () => {
+    plan();
+    const user = await renderTab();
+    const columns = gantt.props!.columns;
+    await user.click(screen.getByRole("button", { name: "Reference" }));
+    expect(ids()).toEqual(["wbs-w1", "task-t1", "wbs-w2", "task-t2", "__empty__"]);
+    expect(localStorage.getItem("ppm.gantt.sort")).toBe("reference:asc");
+    expect(gantt.props!.columns).toBe(columns);
+    await user.click(screen.getByRole("button", { name: "Reference" }));
+    expect(ids()).toEqual(["task-t1", "wbs-w1", "wbs-w2", "task-t2", "__empty__"]);
+    expect(gantt.props!.columns).toBe(columns);
+  });
+
+  it("has no Reference column on a phone, and ignores a remembered sort on it", async () => {
+    setViewportWidth(600);
+    localStorage.setItem("ppm.gantt.sort", "reference:desc");
+    plan();
+    await renderTab();
+    expect(gantt.props!.columns.map((c) => c.id)).toEqual(["title", "completion"]);
+    expect(ids()).toEqual(["wbs-w1", "wbs-w2", "task-t1", "task-t2", "__empty__"]);
   });
 });
 

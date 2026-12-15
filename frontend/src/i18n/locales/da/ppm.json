@@ -286,5 +286,17 @@
   "reportBackToInitiative": "Tilbage til initiativet",
   "reportPrinted": "Udskrevet",
   "reportNoSections": "Intet afsnit vises. Vælg et eller flere afsnit ovenfor.",
-  "reportLatestOn": "Seneste rapport: {{date}}"
+  "reportLatestOn": "Seneste rapport: {{date}}",
+  "externalRefUrl": "Eksternt link",
+  "externalRefName": "Visningsnavn",
+  "externalRefUrlHint": "Et link til dette element i et andet værktøj, f.eks. Jira eller Planner",
+  "externalRefNameHint": "Valgfrit, f.eks. PROJ-123",
+  "externalRefUrlInvalid": "Angiv en webadresse, der starter med http:// eller https://",
+  "externalRefUrlTooLong": "Linket må højst være {{max}} tegn",
+  "externalRefNameNeedsUrl": "Et visningsnavn kræver et eksternt link",
+  "externalRefNameTooLong": "Visningsnavnet må højst være {{max}} tegn",
+  "externalRefNameOneLine": "Visningsnavnet skal stå på én linje",
+  "externalRefOpen": "Åbn eksternt link {{url}}",
+  "externalRefOpenInNewTab": "Åbn i en ny fane",
+  "ganttReference": "Reference"
 }

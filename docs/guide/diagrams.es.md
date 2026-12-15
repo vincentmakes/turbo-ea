@@ -187,6 +187,21 @@ El redibujado es **un solo paso de deshacer**: un único Ctrl+Z (Cmd+Z en Mac) d
 
 ArchiMate® es una marca registrada de The Open Group.
 
+### Historial de versiones {: #version-history }
+
+Cada guardado que modifica el lienzo se conserva como una versión del diagrama: el archivo completo, todas las páginas, junto con su vista de color, los campos mostrados en las tarjetas y su notación. Se conservan las **últimas 20 versiones**; cuando un guardado crea la 21.ª, desaparece la más antigua. Cambiar solo el nombre, la descripción o las tarjetas vinculadas no crea una versión. Tampoco lo hace cambiar solo la vista de color o los campos mostrados en las tarjetas, pero ese estado no se pierde: el siguiente guardado o restauración lo conserva primero como una versión propia, sin nombre al lado. Los guardados realizados por un asistente de IA a través del [servidor MCP](../admin/mcp.md) también son versiones y muestran una etiqueta **MCP**.
+
+Ábralo desde **Historial de versiones** en el menú **Más acciones** (⋮) del editor, o desde el botón **Historial de versiones** de la barra de herramientas del modo de visualización del diagrama. Cada versión muestra cuándo y por quién se guardó, cuántas páginas tiene, y un marcador para la versión **Actual** (ninguno mientras el diagrama contenga un cambio que aún no es una versión, como una nueva vista de color), una restauración (**Restaurada desde la versión N**) y, en un diagrama dibujado antes de que existiera el historial de versiones, el lienzo tal como estaba entonces (**Antes del historial de versiones**).
+
+![Historial de versiones de un diagrama](../assets/img/en/99c_diagram_version_history.png)
+
+- **Vista previa** abre la versión en solo lectura en el mismo visor que el modo de visualización. Use los controles de página de la parte inferior para moverse entre sus páginas.
+- **Restaurar** devuelve la versión, con todas sus páginas, después de confirmar. El lienzo que tenía no se pierde: permanece en la lista, y la restauración se registra como una versión nueva, por lo que se puede deshacer restaurando la versión anterior a ella. El nombre, la descripción, las tarjetas vinculadas y los ajustes de uso compartido del diagrama no cambian.
+
+Cuando restaura desde el editor, este se recarga con el archivo restaurado. Los cambios sin guardar en el editor se descartan; la confirmación se lo advierte cuando los hay.
+
+El historial de versiones requiere el permiso para editar diagramas (`diagrams.manage`). Un diagrama eliminado se lleva sus versiones consigo, y las versiones no forman parte de una [transferencia de espacio de trabajo](../admin/workspace-transfer.md).
+
 ### Vincular diagramas a tarjetas
 
 Los diagramas pueden vincularse a **cualquier tarjeta** desde la pestaña **Recursos** de la tarjeta (ver [Detalle de tarjetas](card-details.es.md#pestaña-recursos)). Cuando un diagrama está vinculado a una tarjeta **Iniciativa**, también aparece en el módulo [EA Delivery](delivery.md) junto a los documentos SoAW.

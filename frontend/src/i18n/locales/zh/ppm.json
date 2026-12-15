@@ -286,5 +286,17 @@
   "reportBackToInitiative": "返回举措",
   "reportPrinted": "打印时间",
   "reportNoSections": "未显示任何部分。请在上方选择一个或多个部分。",
-  "reportLatestOn": "最新报告：{{date}}"
+  "reportLatestOn": "最新报告：{{date}}",
+  "externalRefUrl": "外部链接",
+  "externalRefName": "显示名称",
+  "externalRefUrlHint": "指向此项目在其他工具(如 Jira 或 Planner)中的链接",
+  "externalRefNameHint": "可选,例如 PROJ-123",
+  "externalRefUrlInvalid": "请输入以 http:// 或 https:// 开头的网址",
+  "externalRefUrlTooLong": "链接最多 {{max}} 个字符",
+  "externalRefNameNeedsUrl": "显示名称需要外部链接",
+  "externalRefNameTooLong": "显示名称最多 {{max}} 个字符",
+  "externalRefNameOneLine": "显示名称必须为单行",
+  "externalRefOpen": "打开外部链接 {{url}}",
+  "externalRefOpenInNewTab": "在新标签页中打开",
+  "ganttReference": "引用"
 }

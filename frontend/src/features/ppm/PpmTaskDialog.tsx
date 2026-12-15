@@ -26,6 +26,8 @@ import { percentFromStatus } from "./taskProgress";
 import { api } from "@/api/client";
 import { useFullScreenDialog } from "@/hooks/useFullScreenDialog";
 import { useDateFormat } from "@/hooks/useDateFormat";
+import ExternalRefFields from "./ExternalRefFields";
+import { externalRefIsValid, externalRefPayload } from "./externalRef";
 import type {
   PpmTask,
   PpmTaskStatus,
@@ -86,6 +88,9 @@ export default function PpmTaskDialog({
   );
   const [dueDate, setDueDate] = useState(task?.due_date || "");
   const [wbsId, setWbsId] = useState(task?.wbs_id || defaultWbsId || "");
+  const [externalUrl, setExternalUrl] = useState(task?.external_url || "");
+  const [externalRef, setExternalRef] = useState(task?.external_ref || "");
+  const referenceValid = externalRefIsValid(externalUrl, externalRef);
   const [saving, setSaving] = useState(false);
   const [users, setUsers] = useState<UserOption[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -123,7 +128,7 @@ export default function PpmTaskDialog({
   const selectedUser = users.find((u) => u.id === assigneeId) || null;
 
   const handleSave = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || !referenceValid) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -136,6 +141,7 @@ export default function PpmTaskDialog({
         start_date: startDate || null,
         due_date: dueDate || null,
         wbs_id: wbsId || null,
+        ...externalRefPayload(externalUrl, externalRef),
       };
       if (isEdit) {
         await api.patch(`/ppm/tasks/${task.id}`, payload);
@@ -315,6 +321,13 @@ export default function PpmTaskDialog({
             </FormControl>
           )}
 
+          <ExternalRefFields
+            url={externalUrl}
+            name={externalRef}
+            onUrlChange={setExternalUrl}
+            onNameChange={setExternalRef}
+          />
+
           {/* Comments section (only in edit mode) */}
           {isEdit && (
             <>
@@ -454,7 +467,7 @@ export default function PpmTaskDialog({
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={saving || !title.trim()}
+          disabled={saving || !title.trim() || !referenceValid}
           startIcon={
             saving ? <CircularProgress size={16} /> : undefined
           }

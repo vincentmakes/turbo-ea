@@ -187,6 +187,21 @@ Le redessin est **une seule étape d'annulation** : un seul Ctrl+Z (Cmd+Z sur Ma
 
 ArchiMate® est une marque déposée de The Open Group.
 
+### Historique des versions {: #version-history }
+
+Chaque sauvegarde qui modifie le canevas est conservée comme une version du diagramme — le fichier entier, toutes les pages, avec sa vue en couleur, les champs affichés sur les fiches et sa notation. Les **20 dernières versions** sont conservées ; lorsqu'une sauvegarde en crée une 21e, la plus ancienne disparaît. Modifier uniquement le nom, la description ou les fiches liées ne crée pas de version. Modifier uniquement la vue en couleur ou les champs affichés sur les fiches non plus, mais cet état n'est pas perdu : la sauvegarde ou la restauration suivante le conserve d'abord comme une version à part entière, sans nom à côté. Les sauvegardes faites par un assistant IA via le [serveur MCP](../admin/mcp.md) sont aussi des versions et affichent une pastille **MCP**.
+
+Ouvrez-le depuis **Historique des versions** dans le menu **Plus d'actions** (⋮) de l'éditeur, ou depuis le bouton **Historique des versions** de la barre d'outils du mode lecture du diagramme. Chaque version indique quand et par qui elle a été sauvegardée, combien de pages elle compte, ainsi qu'un repère pour la version **Actuelle** (aucun tant que le diagramme contient une modification qui n'est pas encore une version, comme une nouvelle vue en couleur), une restauration (**Restaurée depuis la version N**) et, pour un diagramme dessiné avant l'historique des versions, le canevas tel qu'il était alors (**Avant l'historique des versions**).
+
+![Historique des versions d'un diagramme](../assets/img/en/99c_diagram_version_history.png)
+
+- **Aperçu** ouvre la version en lecture seule dans le même visualiseur que le mode lecture. Utilisez les contrôles de page en bas pour passer d'une page à l'autre.
+- **Restaurer** remet la version en place, toutes pages comprises, après confirmation. Le canevas que vous aviez n'est pas perdu : il reste dans la liste, et la restauration est enregistrée comme une nouvelle version, de sorte qu'une restauration peut être annulée en restaurant la version qui la précède. Le nom, la description, les fiches liées et les paramètres de partage du diagramme ne changent pas.
+
+Lorsque vous restaurez depuis l'éditeur, celui-ci se recharge avec le fichier restauré. Les modifications non enregistrées dans l'éditeur sont perdues ; la confirmation vous en avertit s'il y en a.
+
+L'historique des versions requiert la permission de modifier les diagrammes (`diagrams.manage`). Un diagramme supprimé emporte ses versions avec lui, et les versions ne font pas partie d'un [transfert d'espace de travail](../admin/workspace-transfer.md).
+
 ### Lier des diagrammes aux fiches
 
 Les diagrammes peuvent être liés à **n'importe quelle fiche** depuis l'onglet **Ressources** de la fiche (voir [Détail des fiches](card-details.fr.md#onglet-ressources)). Lorsqu'un diagramme est lié à une fiche **Initiative**, il apparaît également dans le module [EA Delivery](delivery.md) aux côtés des documents SoAW.

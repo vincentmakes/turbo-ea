@@ -9,6 +9,7 @@
 
 import { logoGutterFor } from "./cardLogoImage";
 import { ICON_PATHS } from "./iconPaths";
+import { rootSwapWatcher } from "./pageSideTables";
 import { contrastRatio, isHexColor, readableTextColor, tint } from "@/lib/color";
 import {
   ARCHIMATE_SHAPE_PREFIX,
@@ -2464,6 +2465,11 @@ export interface CellLifecycleHandlers {
    *  table so the periodic diff scan doesn't later re-surface the edge
    *  as a fresh tombstone the user would have to dismiss. */
   onIncidentalEdgeRemoval?: (edgeCellId: string) => void;
+  /** Called when the model's root was swapped, i.e. DrawIO now shows
+   *  another page (or loaded a file). Nothing was removed or pasted: the
+   *  editor re-seeds its side tables from the page now on screen. Called
+   *  from the model's CHANGE event, before any removal is synthesised. */
+  onRootChanged?: () => void;
 }
 
 /**
@@ -2839,7 +2845,22 @@ export function attachCellLifecycleListeners(
     removedListener(null, fakeEvt);
   };
 
-  const changeListener = () => synthesiseRemoval();
+  // A page switch swaps the model's root: every cell of the page left
+  // behind leaves `model.cells` and every cell of the page shown arrives,
+  // with no CELLS_REMOVED / CELLS_ADDED. That is not a deletion — start the
+  // known sets afresh from the page now on screen instead of diffing.
+  const rootSwapped = rootSwapWatcher(() => model.root);
+  const changeListener = () => {
+    if (rootSwapped()) {
+      knownVertexCells.clear();
+      knownEdgeCells.clear();
+      pendingIncidentalEdgeRemovals.clear();
+      seedKnownCells();
+      handlers.onRootChanged?.();
+      return;
+    }
+    synthesiseRemoval();
+  };
   model.addListener(win.mxEvent.CHANGE, changeListener);
 
   return () => {
@@ -3776,7 +3797,15 @@ export function attachParentChangeListener(
   };
 
    
+  // Another page on screen (a swapped model root) is not a re-parent: a
+  // cell id the other page also uses would otherwise read as moved.
+  const rootSwapped = rootSwapWatcher(() => model.root);
   const listener = () => {
+    if (rootSwapped()) {
+      knownState.clear();
+      seedKnown();
+      return;
+    }
     const cells = model.cells || {};
     for (const k of Object.keys(cells)) {
       const cell = cells[k];
