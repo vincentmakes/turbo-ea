@@ -162,6 +162,7 @@ import {
 } from "./viewSource";
 import type { LegendSection } from "./DiagramViewLegend";
 import DiagramViewLegend from "./DiagramViewLegend";
+import { reseedSideTables } from "./pageSideTables";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { runsAgainstType } from "@/lib/relationSort";
@@ -1000,6 +1001,11 @@ function DiagramEditorView({
   // fires for every cell on the old canvas during this window — we must
   // not file tombstones for them; the user didn't ask to delete anything.
   const restoreInProgressRef = useRef(false);
+  // Bumped each time DrawIO shows another page (its model root is swapped).
+  // The side tables are re-seeded synchronously in the listener; the passes
+  // that need later callbacks (overlays, view, stale check, sync panel) run
+  // in an effect keyed on this counter.
+  const [shownPageEpoch, setShownPageEpoch] = useState(0);
 
   /* ---------- Load diagram ---------- */
   useEffect(() => {
@@ -1978,6 +1984,24 @@ function DiagramEditorView({
         // the diff scan doesn't fire a phantom tombstone 750ms later.
         onIncidentalEdgeRemoval: (edgeCellId) => {
           edgeRelationMapRef.current.delete(edgeCellId);
+        },
+        // Another page on screen: the tables describe the page shown, so
+        // they are re-seeded from it. Without this every card of a page
+        // other than the one shown at load read as a paste to the scan
+        // below and was unlinked into a grey stub.
+        onRootChanged: () => {
+          const f = iframeRef.current;
+          if (!f) return;
+          reseedSideTables(
+            registeredCellIdsRef.current,
+            edgeRelationMapRef.current,
+            {
+              cardCellIds: collectExistingCardCellIds(f),
+              edges: collectExistingEdgeRelations(f),
+            },
+            humanRelationLabel,
+          );
+          setShownPageEpoch((n) => n + 1);
         },
       });
       // Parent-change listener: catches drag-into-container /
@@ -3825,6 +3849,20 @@ function DiagramEditorView({
     void applyView();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagramId, drawioReady, view, cardLabels]);
+
+  // Another page on screen: hang the expand / collapse overlays on its cards,
+  // paint the view and card labels onto it, and check it and the sync panel
+  // against the inventory — the same passes the page shown at load gets.
+  useEffect(() => {
+    if (shownPageEpoch === 0) return;
+    const f = iframeRef.current;
+    if (!f) return;
+    refreshCardOverlays(f, requestCollapseGroup, handleChevron);
+    refreshSyncPanel();
+    void runStaleCheck();
+    void applyView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownPageEpoch]);
 
   /* ---------- Restore banner: replace the XML with the locally-saved draft ---------- */
   const acceptRestore = useCallback(() => {

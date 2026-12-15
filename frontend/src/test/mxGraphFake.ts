@@ -399,6 +399,24 @@ export class FakeModel extends FakeEventSource {
     this.cells[cell.id] = cell;
   }
 
+  /**
+   * Swap the root like `mxGraphModel.rootChanged`, which is how DrawIO shows
+   * another page: the cell map is rebuilt from the new root's subtree. No
+   * event, as in mxGraph — DrawIO's page edit fires `CHANGE` afterwards
+   * (`fire.change()`). Returns the previous root.
+   */
+  rootChanged(root: FakeCell): FakeCell {
+    const previous = this.root;
+    this.root = root;
+    this.cells = {};
+    const walk = (cell: FakeCell) => {
+      this.register(cell);
+      for (const child of cell.children ?? []) walk(child);
+    };
+    walk(root);
+    return previous;
+  }
+
   getCell(id: string): FakeCell | null {
     return this.cells[id] ?? null;
   }
@@ -790,6 +808,24 @@ function resolveEvent(name: string): string {
  * parent; a cell whose `parent` is set keeps it and is registered along with
  * it, so a whole subtree can be built with the cell builders and passed once.
  */
+/**
+ * A DrawIO page's root: cell `"0"` with its layer `"1"`, and `cells` placed on
+ * that layer (a cell's own `parent` and `children` are kept). Hand it to
+ * `model.rootChanged` to show the page.
+ */
+export function pageRoot(cells: FakeCell[] = []): FakeCell {
+  const root = baseCell("0", { geometry: null });
+  const layer = baseCell("1", { geometry: null, parent: root });
+  root.children.push(layer);
+  const place = (cell: FakeCell) => {
+    if (!cell.parent) cell.parent = layer;
+    cell.parent.children ??= [];
+    if (!cell.parent.children.includes(cell)) cell.parent.children.push(cell);
+  };
+  for (const cell of cells) place(cell);
+  return root;
+}
+
 export function fakeIframe(opts: { cells?: FakeCell[] | Record<string, FakeCell> } & FakeWindowOptions = {}): FakeIframe {
   const root = baseCell("0", { geometry: null });
   const defaultParent = baseCell("1", { geometry: null, parent: root });
