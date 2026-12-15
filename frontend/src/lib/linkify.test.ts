@@ -354,4 +354,14 @@ describe("isWebHref", () => {
     expect(isWebHref(undefined)).toBe(false);
     expect(isWebHref(42)).toBe(false);
   });
+
+  it.each([
+    ["an array", ["https://example.com"]],
+    ["a String object", new String("https://example.com")],
+    ["an object with a toString", { toString: () => "https://example.com" }],
+  ])("refuses %s whose string form is a web address", (_label, href) => {
+    // The regex alone would accept these: each coerces to a valid address.
+    expect(/^https?:\/\//.test(href as unknown as string)).toBe(true);
+    expect(isWebHref(href)).toBe(false);
+  });
 });

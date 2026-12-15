@@ -631,6 +631,42 @@ describe("rows", () => {
       ["task-t3", { completion: 0, assigneeName: null, hasChildren: false, hasStart: true, hasEnd: false, ...noRef }],
     ]);
   });
+
+  it("carries a task's external reference and link exactly, and null when it has none", () => {
+    const meta = buildRowMeta(
+      [],
+      [
+        task("ref", { external_url: "https://jira.example.com/browse/T-7", external_ref: "T-7" }),
+        task("none"),
+      ],
+      new Set(),
+    );
+    const withRef = meta.get("task-ref");
+    expect(withRef?.externalUrl).toBe("https://jira.example.com/browse/T-7");
+    expect(withRef?.externalRef).toBe("T-7");
+    const without = meta.get("task-none");
+    expect(without).toBeDefined();
+    expect(without?.externalUrl).toBeNull();
+    expect(without?.externalRef).toBeNull();
+  });
+
+  it("carries a work package's external reference and link exactly, and null when it has none", () => {
+    const meta = buildRowMeta(
+      [
+        wbs("ref", { external_url: "https://jira.example.com/browse/W-7", external_ref: "W-7" }),
+        wbs("none"),
+      ],
+      [],
+      new Set(),
+    );
+    const withRef = meta.get("wbs-ref");
+    expect(withRef?.externalUrl).toBe("https://jira.example.com/browse/W-7");
+    expect(withRef?.externalRef).toBe("W-7");
+    const without = meta.get("wbs-none");
+    expect(without).toBeDefined();
+    expect(without?.externalUrl).toBeNull();
+    expect(without?.externalRef).toBeNull();
+  });
 });
 
 describe("sorting", () => {
