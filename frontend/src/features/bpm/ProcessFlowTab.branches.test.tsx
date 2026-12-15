@@ -6,9 +6,11 @@
  * pre-link table, the full-screen viewer per status, printing, and the
  * archived tab's re-draft path.
  *
- * The bpmn-js canvas stays stubbed (`BpmnViewer`), and so does the off-screen
- * `NavigatedViewer` the tab imports to render thumbnails and print — the
- * Playwright suite owns real rendering.
+ * The bpmn-js canvas stays stubbed (`BpmnViewer`, which shows the element ids
+ * and link colours it was given), and so does the off-screen `NavigatedViewer`
+ * the tab imports to render thumbnails and print — the Playwright suite owns
+ * real rendering. The print fake has an element registry, so the link dots
+ * drawn into the SVG reach the written page.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -20,8 +22,28 @@ vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientMo
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
 vi.mock("./BpmnViewer", () => ({
-  default: ({ bpmnXml }: { bpmnXml: string }) => (
-    <div data-testid="bpmn-viewer">{bpmnXml ? `BPMN:${bpmnXml}` : ""}</div>
+  default: ({
+    bpmnXml,
+    elements,
+    typeColors,
+  }: {
+    bpmnXml: string;
+    elements?: { bpmn_element_id: string }[];
+    typeColors?: Partial<Record<string, string>>;
+  }) => (
+    <div
+      data-testid="bpmn-viewer"
+      data-elements={elements ? elements.map((e) => e.bpmn_element_id).join(",") : "none"}
+      data-colors={
+        typeColors
+          ? ["process", "application", "data_object", "it_component", "organization"]
+              .map((k) => typeColors[k])
+              .join(",")
+          : "none"
+      }
+    >
+      {bpmnXml ? `BPMN:${bpmnXml}` : ""}
+    </div>
   ),
 }));
 vi.mock("./BpmnTemplateChooser", () => ({
@@ -42,16 +64,44 @@ vi.mock("./BpmnTemplateChooser", () => ({
     ) : null,
 }));
 
-// The off-screen renderer behind thumbnails and print.
-const viewerState = vi.hoisted(() => ({ fail: false, svg: "<svg>generated</svg>", imports: 0 }));
+// The off-screen renderer behind thumbnails and print. Its registry knows
+// every id as a plain 100 x 80 task at (10, 20), and `saveSVG` returns the
+// fixed SVG followed by whatever was drawn into the canvas's active layer.
+const viewerState = vi.hoisted(() => ({
+  fail: false,
+  svg: "<svg>generated</svg>",
+  imports: 0,
+  registryThrows: false,
+  saveThrows: false,
+}));
 vi.mock("bpmn-js/lib/NavigatedViewer", () => ({
   default: class FakeNavigatedViewer {
+    drawn = document.createElementNS("http://www.w3.org/2000/svg", "g");
     async importXML() {
       viewerState.imports += 1;
       if (viewerState.fail) throw new Error("cannot import");
     }
+    get(name: string) {
+      const drawn = this.drawn;
+      if (name === "canvas") return { getActiveLayer: () => drawn };
+      if (name !== "elementRegistry") return undefined;
+      if (viewerState.registryThrows) throw new Error("no registry");
+      return {
+        get: (id: string) => ({ id, x: 10, y: 20, width: 100, height: 80 }),
+        getGraphics: (id: string) => {
+          let g = drawn.querySelector(`[data-element-id="${id}"]`);
+          if (!g) {
+            g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            g.setAttribute("data-element-id", id);
+            drawn.appendChild(g);
+          }
+          return g;
+        },
+      };
+    }
     async saveSVG() {
-      return { svg: viewerState.svg };
+      if (viewerState.saveThrows) throw new Error("cannot export");
+      return { svg: viewerState.svg + this.drawn.innerHTML };
     }
     destroy() {}
   },
@@ -67,6 +117,7 @@ import ProcessFlowTab from "./ProcessFlowTab";
 import { mockApi } from "@/test/apiMock";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { makeCardType } from "@/test/fixtures/metamodel";
+import { BPM_CALLED_PROCESS_COLOR, CARD_TYPE_COLORS } from "@/theme/tokens";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -249,20 +300,34 @@ async function goToTab(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(await screen.findByRole("tab", { name }));
 }
 
+/** Each link kind's type in its own colour, so a test can tell them apart. */
+const METAMODEL_TYPES = () => [
+  makeCardType({ key: "Application", label: "Application", color: CARD_TYPE_COLORS.Application }),
+  makeCardType({ key: "DataObject", label: "Data Object", color: CARD_TYPE_COLORS.DataObject }),
+  makeCardType({ key: "ITComponent", label: "IT Component", color: CARD_TYPE_COLORS.ITComponent }),
+  makeCardType({ key: "BusinessProcess", label: "Business Process", color: BPM_CALLED_PROCESS_COLOR }),
+  makeCardType({ key: "Organization", label: "Organization", color: CARD_TYPE_COLORS.Organization }),
+];
+
+/** The `data-colors` the viewer stub shows for the metamodel above. */
+const APP_COLORS = [
+  BPM_CALLED_PROCESS_COLOR,
+  CARD_TYPE_COLORS.Application,
+  CARD_TYPE_COLORS.DataObject,
+  CARD_TYPE_COLORS.ITComponent,
+  CARD_TYPE_COLORS.Organization,
+].join(",");
+
 beforeEach(() => {
   mockApi.reset();
   hookState.reset();
-  withMetamodel([
-    makeCardType({ key: "Application", label: "Application" }),
-    makeCardType({ key: "DataObject", label: "Data Object" }),
-    makeCardType({ key: "ITComponent", label: "IT Component" }),
-    makeCardType({ key: "BusinessProcess", label: "Business Process" }),
-    makeCardType({ key: "Organization", label: "Organization" }),
-  ]);
+  withMetamodel(METAMODEL_TYPES());
   mockNavigate.mockReset();
   viewerState.fail = false;
   viewerState.svg = "<svg>generated</svg>";
   viewerState.imports = 0;
+  viewerState.registryThrows = false;
+  viewerState.saveThrows = false;
   script();
 });
 
@@ -449,6 +514,18 @@ describe("ProcessFlowTab published actions", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("draws the published flow's link dots full size too (#1530)", async () => {
+    const user = await renderPublished();
+    // The small viewer and the full-size one get the same rows and colours.
+    const inline = screen.getByTestId("bpmn-viewer");
+    expect(inline).toHaveAttribute("data-elements", "task_1,task_2,do_1,gw_1");
+    await user.click(screen.getByRole("button", { name: /View Full Size/ }));
+    const viewer = within(await screen.findByRole("dialog")).getByTestId("bpmn-viewer");
+    expect(viewer).toHaveAttribute("data-elements", "task_1,task_2,do_1,gw_1");
+    expect(viewer).toHaveAttribute("data-colors", APP_COLORS);
+    expect(mockApi.callsOf("get", /draft-elements/)).toHaveLength(0);
+  });
+
   describe("printing", () => {
     let openSpy: ReturnType<typeof vi.spyOn>;
     let written = "";
@@ -477,6 +554,16 @@ describe("ProcessFlowTab published actions", () => {
       openSpy = vi.spyOn(window, "open").mockReturnValue(printWindow as unknown as Window);
     });
     afterEach(() => openSpy.mockRestore());
+
+    /**
+     * What the page writes between the diagram block and the footer — where a
+     * legend goes. Whitespace only when there is none.
+     */
+    function betweenDiagramAndFooter(html: string): string {
+      const diagram = html.indexOf('<div class="diagram">');
+      const afterDiagram = html.indexOf("</div>", diagram) + "</div>".length;
+      return html.slice(afterDiagram, html.indexOf('<div class="footer">'));
+    }
 
     it("writes a printable page with the rendered diagram and wires its buttons", async () => {
       const user = await renderPublished();
@@ -553,7 +640,7 @@ describe("ProcessFlowTab published actions", () => {
       expect(written).toBe("");
     });
 
-    it("prints an archived version from its full-screen viewer", async () => {
+    it("prints an archived version from its full-screen viewer, without link dots", async () => {
       const user = renderTab({ initialSubTab: 2 });
       mockApi.on("get", `${BASE}/flow/versions/a1`, ARCHIVED[0]);
       await user.click(await screen.findByText("Revision 2"));
@@ -561,6 +648,106 @@ describe("ProcessFlowTab published actions", () => {
       expect(dialog.getByText(/Originally approved by Admin/)).toBeInTheDocument();
       await user.click(dialog.getByRole("button", { name: /Print \/ PDF/ }));
       await waitFor(() => expect(written).toContain("Revision 2 — Approved by Admin"));
+      // An archived revision's links were consumed at approval: the live rows
+      // are not its links, so nothing is drawn and no legend is written.
+      expect(written).toContain("<div class=\"diagram\"><svg>generated</svg></div>");
+      expect(written).not.toContain("<circle");
+      expect(written).not.toContain('<div class="legend">');
+      expect(betweenDiagramAndFooter(written)).toMatch(/^\s*$/);
+    });
+
+    it("draws the link dots into the printed SVG and names each colour in a legend", async () => {
+      const user = await renderPublished();
+      await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
+      await waitFor(() => expect(written).toContain('<div class="legend">'));
+      // task_1 is linked to an application, a data object and an IT
+      // component; do_1 to a data object. Each is a 100 x 80 task here.
+      const svg = written.slice(written.indexOf('<div class="diagram">'), written.indexOf('<div class="legend">'));
+      const circles = Array.from(svg.matchAll(/<circle [^>]*>/g), (m) => m[0]);
+      expect(circles).toHaveLength(4);
+      // One layer after every element's graphics, each group at its element.
+      expect(svg).toContain(
+        '<g data-element-id="task_1"></g><g data-element-id="do_1"></g><g class="turboea-link-dots-layer">' +
+          '<g class="turboea-link-dots" data-element-id="task_1" transform="translate(10 20)">',
+      );
+      expect(svg).toContain('<g class="turboea-link-dots" data-element-id="do_1" transform="translate(10 20)">');
+      expect(svg).not.toContain('data-element-id="task_2"');
+      expect(circles.map((c) => c.match(/fill="([^"]+)"/)![1])).toEqual([
+        CARD_TYPE_COLORS.Application,
+        CARD_TYPE_COLORS.DataObject,
+        CARD_TYPE_COLORS.ITComponent,
+        CARD_TYPE_COLORS.DataObject,
+      ]);
+      expect(circles.map((c) => c.match(/cx="([^"]+)"/)![1])).toEqual(["38", "50", "62", "50"]);
+      expect(svg).toContain("<title>SAP</title>");
+      // One entry per kind drawn, in link order, each the type's label.
+      const legend = written.slice(written.indexOf('<div class="legend">'));
+      expect(legend.slice(0, legend.indexOf("</div>") + 6)).toBe(
+        '<div class="legend">' +
+          `<span class="legend-item"><span class="legend-dot" style="background:${CARD_TYPE_COLORS.Application}"></span>Application</span>` +
+          `<span class="legend-item"><span class="legend-dot" style="background:${CARD_TYPE_COLORS.DataObject}"></span>Data Object</span>` +
+          `<span class="legend-item"><span class="legend-dot" style="background:${CARD_TYPE_COLORS.ITComponent}"></span>IT Component</span>` +
+          "</div>",
+      );
+      // A browser drops backgrounds when printing unless told to keep them.
+      expect(written).toMatch(/\.legend-dot \{[^}]*print-color-adjust: exact;/);
+      // The legend sits under the diagram.
+      expect(written.indexOf('<div class="legend">')).toBeGreaterThan(written.indexOf('<div class="diagram">'));
+    });
+
+    it("escapes the type labels and colours it writes into the legend", async () => {
+      withMetamodel([
+        ...METAMODEL_TYPES().filter((ct) => ct.key !== "Application"),
+        makeCardType({ key: "Application", label: "<img src=x onerror=alert(1)>", color: '"><b>x</b>' }),
+      ]);
+      const user = await renderPublished();
+      await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
+      await waitFor(() => expect(written).toContain('<div class="legend">'));
+      const legend = written.slice(written.indexOf('<div class="legend">'));
+      expect(legend).toContain(
+        '<span class="legend-dot" style="background:&quot;&gt;&lt;b&gt;x&lt;/b&gt;"></span>' +
+          "&lt;img src=x onerror=alert(1)&gt;</span>",
+      );
+      expect(written).not.toContain("<img src=x");
+      expect(legend).not.toContain("<b>x</b>");
+    });
+
+    it("writes no legend when no step is linked", async () => {
+      script({ elements: [ELEMENTS[1]] });
+      const user = renderTab();
+      await screen.findByText("Check stock");
+      await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
+      await waitFor(() => expect(written).toContain("<svg>generated</svg>"));
+      expect(written).not.toContain("<circle");
+      expect(written).not.toContain('<div class="legend">');
+      expect(betweenDiagramAndFooter(written)).toMatch(/^\s*$/);
+    });
+
+    it("still prints the rendered diagram when the dots cannot be drawn", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      viewerState.registryThrows = true;
+      const user = await renderPublished();
+      await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
+      await waitFor(() => expect(written).toContain("<div class=\"diagram\"><svg>generated</svg></div>"));
+      // Not the thumbnail fallback, and no legend for dots never drawn.
+      expect(written).not.toContain("<svg>thumb</svg>");
+      expect(written).not.toContain('<div class="legend">');
+      expect(betweenDiagramAndFooter(written)).toMatch(/^\s*$/);
+      expect(error).toHaveBeenCalledWith("Failed to draw link dots for print:", expect.any(Error));
+      error.mockRestore();
+    });
+
+    it("writes no legend over the thumbnail when the export fails after the dots were drawn", async () => {
+      viewerState.saveThrows = true;
+      const user = await renderPublished();
+      await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
+      await waitFor(() => expect(written).toContain('<div class="diagram"><svg>thumb</svg></div>'));
+      // The thumbnail has no dots, so a legend for the ones drawn before the
+      // throw would name colours the page does not show.
+      expect(written).not.toContain("<circle");
+      expect(written).not.toContain('<div class="legend">');
+      expect(written).not.toContain('<span class="legend-item">');
+      expect(betweenDiagramAndFooter(written)).toMatch(/^\s*$/);
     });
   });
 });
@@ -817,6 +1004,99 @@ describe("ProcessFlowTab drafts", () => {
     expect(dialog.queryByRole("button", { name: /Print/ })).toBeNull();
   });
 
+  it.each([
+    ["Revision 4", "d1", "draft"],
+    ["Revision 5", "d2", "pending"],
+  ] as const)(
+    "%s full screen fetches the %s's draft elements and draws their dots",
+    async (revision, id) => {
+      mockApi.on("get", `${BASE}/flow/versions/${id}`, { ...DRAFTS.find((d) => d.id === id), bpmn_xml: "<xml>d</xml>" });
+      mockApi.on("get", `${BASE}/flow/versions/${id}/draft-elements`, [{ ...ELEMENTS[0], bpmn_element_id: "draft_task" }]);
+      const user = await openDrafts();
+      const card = screen.getByText(revision).closest(".MuiPaper-root") as HTMLElement;
+      await user.click(within(card).getByRole("button", { name: "View full screen" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await waitFor(() =>
+        expect(dialog.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "draft_task"),
+      );
+      expect(dialog.getByTestId("bpmn-viewer")).toHaveAttribute("data-colors", APP_COLORS);
+      expect(mockApi.callsOf("get", `${BASE}/flow/versions/${id}/draft-elements`)).toHaveLength(1);
+
+      // Elements already loaded are not fetched again.
+      await user.click(dialog.getByRole("button", { name: "close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await user.click(within(card).getByRole("button", { name: "View full screen" }));
+      const again = within(await screen.findByRole("dialog"));
+      expect(again.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "draft_task");
+      expect(mockApi.callsOf("get", `${BASE}/flow/versions/${id}`)).toHaveLength(2);
+      expect(mockApi.callsOf("get", `${BASE}/flow/versions/${id}/draft-elements`)).toHaveLength(1);
+    },
+  );
+
+  it("draws no dots for a revision archived since its draft elements were loaded", async () => {
+    mockApi.on("get", `${BASE}/flow/versions/d1`, { ...DRAFTS[0], bpmn_xml: "<xml>d</xml>" });
+    mockApi.on("get", `${BASE}/flow/versions/d1/draft-elements`, [{ ...ELEMENTS[0], bpmn_element_id: "draft_task" }]);
+    const user = await openDrafts();
+    const card = screen.getByText("Revision 4").closest(".MuiPaper-root") as HTMLElement;
+    await user.click(within(card).getByRole("button", { name: "View full screen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() =>
+      expect(dialog.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "draft_task"),
+    );
+    await user.click(dialog.getByRole("button", { name: "close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Approved and archived since: its links were consumed at approval, so the
+    // draft elements still held for it are not its links any more.
+    mockApi.on("get", `${BASE}/flow/versions/d1`, {
+      ...DRAFTS[0],
+      status: "archived",
+      bpmn_xml: "<xml>d</xml>",
+      approved_by_name: "Admin",
+      approved_at: "2025-06-20T10:00:00Z",
+      archived_at: "2025-07-01T10:00:00Z",
+    });
+    await user.click(within(card).getByRole("button", { name: "View full screen" }));
+    const again = within(await screen.findByRole("dialog"));
+    expect(await again.findByText(/Originally approved by Admin/)).toBeInTheDocument();
+    expect(again.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "");
+    expect(mockApi.callsOf("get", `${BASE}/flow/versions/d1`)).toHaveLength(2);
+    expect(mockApi.callsOf("get", `${BASE}/flow/versions/d1/draft-elements`)).toHaveLength(1);
+  });
+
+  it("fetches a draft's elements again full screen when the last load failed", async () => {
+    mockApi.on("get", `${BASE}/flow/versions/d1`, { ...DRAFTS[0], bpmn_xml: "<xml>d</xml>" });
+    mockApi.fail("get", `${BASE}/flow/versions/d1/draft-elements`);
+    const user = await openDrafts();
+    const card = screen.getByText("Revision 4").closest(".MuiPaper-root") as HTMLElement;
+    await user.click(within(card).getByRole("button", { name: "View full screen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() =>
+      expect(mockApi.callsOf("get", `${BASE}/flow/versions/d1/draft-elements`)).toHaveLength(1),
+    );
+    expect(dialog.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "");
+    await user.click(dialog.getByRole("button", { name: "close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    mockApi.on("get", `${BASE}/flow/versions/d1/draft-elements`, [ELEMENTS[0]]);
+    await user.click(within(card).getByRole("button", { name: "View full screen" }));
+    const again = within(await screen.findByRole("dialog"));
+    await waitFor(() =>
+      expect(again.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "task_1"),
+    );
+    expect(mockApi.callsOf("get", `${BASE}/flow/versions/d1/draft-elements`)).toHaveLength(2);
+  });
+
+  it("draws a draft's link dots in its inline preview", async () => {
+    mockApi.on("get", `${BASE}/flow/versions/d1`, { ...DRAFTS[0], bpmn_xml: "<xml>draft</xml>" });
+    mockApi.on("get", `${BASE}/flow/versions/d1/draft-elements`, [ELEMENTS[0], ELEMENTS[2]]);
+    const user = await openDrafts();
+    await user.click(screen.getByText("Revision 4"));
+    const viewer = (await screen.findByText("BPMN:<xml>draft</xml>")).closest("[data-testid]")!;
+    await waitFor(() => expect(viewer).toHaveAttribute("data-elements", "task_1,do_1"));
+    expect(viewer).toHaveAttribute("data-colors", APP_COLORS);
+  });
+
   it("logs a failed version load", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     mockApi.fail("get", `${BASE}/flow/versions/d1`);
@@ -852,6 +1132,17 @@ describe("ProcessFlowTab archived versions", () => {
     // No XML on this version: nothing to render or print.
     expect(dialog.queryByTestId("bpmn-viewer")).toBeNull();
     expect(dialog.queryByRole("button", { name: /Print/ })).toBeNull();
+  });
+
+  it("draws no link dots on an archived revision full screen, and fetches none", async () => {
+    mockApi.on("get", `${BASE}/flow/versions/a1`, ARCHIVED[0]);
+    const user = renderTab({ initialSubTab: 2 });
+    await user.click(await screen.findByText("Revision 2"));
+    const viewer = within(await screen.findByRole("dialog")).getByTestId("bpmn-viewer");
+    expect(viewer).toHaveTextContent("BPMN:<xml>old</xml>");
+    expect(viewer).toHaveAttribute("data-elements", "");
+    expect(viewer).toHaveAttribute("data-colors", APP_COLORS);
+    expect(mockApi.callsOf("get", /draft-elements/)).toHaveLength(0);
   });
 
   it("re-drafts from an archived version", async () => {

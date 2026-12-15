@@ -752,7 +752,7 @@ describe("ProcessFlowTab drafts list", () => {
     expect(collapse5()).not.toHaveClass("MuiCollapse-entered");
     expect(iconsIn(within(entryOf(4)).getAllByRole("button")[0])).toContain("expand_less");
     expect(iconsIn(within(entryOf(5)).getAllByRole("button")[0])).toContain("expand_more");
-    // The preview carries no element links.
+    // The preview carries the draft's own elements: none in this draft.
     const viewer = await within(entryOf(4)).findByTestId("bpmn-viewer");
     expect(viewer).toHaveTextContent("BPMN:<xml>draft</xml>");
     expect(viewer).toHaveAttribute("data-elements", "0");
@@ -1058,7 +1058,8 @@ describe("ProcessFlowTab full-screen viewer", () => {
     const { dialog } = await openPublishedFullSize({ processName: undefined });
     expect(dialog.getByText("Process Flow — Revision 3")).toBeInTheDocument();
     expect(bannerOf(dialog, "Approved")).toHaveTextContent(new RegExp(`^Approved by — on ${DT} — Revision 3$`));
-    expect(dialog.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "0");
+    // Full size draws the same link dots as the small viewer (#1530).
+    expect(dialog.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "3");
     // Only the banner of its own status.
     expect(dialog.queryByText("Archived", { selector: "strong" })).toBeNull();
     expect(dialog.queryByText("Withdrawn", { selector: "strong" })).toBeNull();

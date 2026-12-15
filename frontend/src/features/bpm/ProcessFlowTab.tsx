@@ -47,7 +47,9 @@ import CardPicker from "@/components/CardPicker";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useLinkTypeColors } from "./useLinkTypeColors";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
-import { calledProcessPath } from "./calledProcess";
+import { LINK_KIND_TYPE, calledProcessPath } from "./calledProcess";
+import type { LinkKind } from "./calledProcess";
+import { drawLinkDotsSvg } from "./linkDots";
 import BpmnViewer from "./BpmnViewer";
 import BpmnTemplateChooser from "./BpmnTemplateChooser";
 import ElementTypeChip from "./ElementTypeChip";
@@ -62,7 +64,12 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import { escapeHtml } from "@/lib/printDocument";
 // Aliased: this file already has a local STATUS_COLORS holding MUI palette
 // names, which is a different thing from the design tokens' hex values.
-import { PRINT_COLORS, STATUS_COLORS as SEMANTIC_COLORS, brand } from "@/theme";
+import {
+  BPM_LINK_DOT_OUTLINE,
+  PRINT_COLORS,
+  STATUS_COLORS as SEMANTIC_COLORS,
+  brand,
+} from "@/theme";
 import type { ProcessFlowVersion, ProcessFlowPermissions, ProcessElement } from "@/types";
 
 interface Props {
@@ -81,6 +88,17 @@ const STATUS_COLORS: Record<string, "success" | "warning" | "info" | "default" |
   // superseded by a newer approval from one that was withdrawn on purpose.
   withdrawn: "error",
 };
+
+/**
+ * "No elements" for a viewer: one stable list, because `BpmnViewer` keys its
+ * diagram import on `elements` and a fresh `[]` per render would re-import the
+ * diagram on every render.
+ */
+const NO_ELEMENTS: ProcessElement[] = [];
+
+/** True for a version whose links are still the draft's own (`draft-elements`). */
+const hasDraftLinks = (version: ProcessFlowVersion) =>
+  version.status === "draft" || version.status === "pending";
 
 export default function ProcessFlowTab({ processId, processName, initialSubTab }: Props) {
   const { t } = useTranslation(["bpm", "common"]);
@@ -373,6 +391,11 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
       );
       setViewingVersion(data);
       setFullScreenOpen(true);
+      // A draft's or pending version's links live in its draft-elements; the
+      // dialog opens at once and the dots appear when they arrive.
+      if (hasDraftLinks(data) && (!draftElements[versionId] || draftElementsError[versionId])) {
+        loadDraftElements(versionId);
+      }
     } catch (err) {
       console.error("Failed to load version:", err);
     }
@@ -450,6 +473,18 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     }
   };
 
+  /**
+   * The elements whose links the full-size view draws as dots: the live rows
+   * for the published version, the draft's own for a draft or pending one, and
+   * none for an archived or withdrawn revision, whose links were consumed at
+   * approval and are not kept per revision.
+   */
+  const fullScreenElements = (version: ProcessFlowVersion): ProcessElement[] => {
+    if (version.status === "published") return elements;
+    if (hasDraftLinks(version)) return draftElements[version.id] ?? NO_ELEMENTS;
+    return NO_ELEMENTS;
+  };
+
   const formatVersionDate = (iso?: string) => {
     if (!iso) return "\u2014";
     return formatDateTime(iso);
@@ -462,6 +497,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
 
     // Extract SVG from the bpmn-js viewer off-screen
     let svgContent = "";
+    let legendKinds: LinkKind[] = [];
     try {
       const NavigatedViewer = (await import("bpmn-js/lib/NavigatedViewer")).default;
       const el = document.createElement("div");
@@ -469,14 +505,27 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
       document.body.appendChild(el);
       const viewer = new NavigatedViewer({ container: el });
       await viewer.importXML(version.bpmn_xml);
+      // The dots on screen are HTML overlays, which `saveSVG()` never
+      // exports, so they are drawn into the SVG itself — for the published
+      // version, the one whose links are the live rows. In a try of its own:
+      // failing to draw dots must never cost the diagram its print.
+      if (version.status === "published") {
+        try {
+          legendKinds = drawLinkDotsSvg(viewer, elements, linkTypeColors);
+        } catch (err) {
+          console.error("Failed to draw link dots for print:", err);
+        }
+      }
       const result = await (viewer as any).saveSVG();
       svgContent = result.svg;
       viewer.destroy();
       document.body.removeChild(el);
     } catch {
       // Fallback: the stored thumbnail. It is client-supplied, so it is
-      // sanitised like the thumbnails this tab renders.
+      // sanitised like the thumbnails this tab renders. It carries no dots,
+      // so no legend either, even when the dots were drawn before the throw.
       svgContent = DOMPurify.sanitize(version.svg_thumbnail || "");
+      legendKinds = [];
     }
 
     if (!svgContent) return;
@@ -489,6 +538,22 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
         ? t("flowTab.revisionApprovedBy", { revision: version.revision, name: version.approved_by_name, date: formatVersionDate(version.approved_at) })
         : t("flowTab.revisionLabel", { revision: version.revision }),
     );
+
+    // One dot per card type drawn, named by the type's label: the colours
+    // alone say nothing on paper. Labels and colours come from the metamodel,
+    // so both are escaped like every other string on this page.
+    const legend = legendKinds.length
+      ? `<div class="legend">${legendKinds
+          .map((kind) => {
+            const typeKey = LINK_KIND_TYPE[kind];
+            const label = typeLabelOf(getType(typeKey)) || typeKey;
+            return (
+              `<span class="legend-item"><span class="legend-dot" style="background:${escapeHtml(linkTypeColors[kind])}"></span>` +
+              `${escapeHtml(label)}</span>`
+            );
+          })
+          .join("")}</div>`
+      : "";
 
     const printWindow = window.open("", "_blank");
     if (!printWindow) return;
@@ -513,6 +578,9 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     .watermark span { color: ${printSuccess}; font-weight: 600; font-size: 12px; }
     .diagram { width: 100%; text-align: center; }
     .diagram svg { max-width: 100%; height: auto; }
+    .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 12px; font-size: 12px; color: ${PRINT_COLORS.text}; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid ${BPM_LINK_DOT_OUTLINE}; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid ${PRINT_COLORS.rule}; display: flex; justify-content: space-between; font-size: 11px; color: ${PRINT_COLORS.muted}; }
     @media print {
       .no-print { display: none !important; }
@@ -536,6 +604,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     </div>
   </div>
   <div class="diagram">${svgContent}</div>
+  ${legend}
   <div class="footer">
     <span>${escapeHtml(t("flowTab.printedOn", { date: formatDate(new Date()) }))}</span>
     <span>${watermarkText}</span>
@@ -1155,7 +1224,8 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
                     {draftDetails[d.id]?.bpmn_xml ? (
                       <BpmnViewer
                         bpmnXml={draftDetails[d.id].bpmn_xml!}
-                        elements={[]}
+                        elements={draftElements[d.id] ?? NO_ELEMENTS}
+                        typeColors={linkTypeColors}
                         onElementClick={() => {}}
                         height={300}
                       />
@@ -1386,7 +1456,8 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
               <Box sx={{ flex: 1, minHeight: 0 }}>
                 <BpmnViewer
                   bpmnXml={viewingVersion.bpmn_xml}
-                  elements={[]}
+                  elements={fullScreenElements(viewingVersion)}
+                  typeColors={linkTypeColors}
                   onElementClick={() => {}}
                   height="calc(100vh - 116px)"
                 />

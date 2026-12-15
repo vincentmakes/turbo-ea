@@ -71,7 +71,7 @@ BPMN-Elemente können mit **EA-Karten verknüpft** werden. Verknüpfen Sie beisp
 - Die Spalte **Geschäftsprozess** verknüpft einen Schritt mit dem Prozess, an den er übergibt — siehe unten
 - Dieselben fünf Verknüpfungen stehen **im Editor** zur Verfügung, solange ein Entwurf geöffnet ist: eine Gruppe **Verknüpfte Karten** im Eigenschaftenpanel und ein Eintrag **Karten verknüpfen** im Kontextmenü, der ein Menü davon öffnet
 - Pools und Bahnen lassen sich mit Organisationskarten verknüpfen, die die darin liegenden Schritte erben — siehe [Pools und Bahnen](#pools-and-lanes) unten
-- Im Diagramm selbst trägt ein verknüpfter Schritt **je einen kleinen Punkt pro verknüpftem Kartentyp** unter seinem Namen, in der Farbe des Kartentyps — im Editor wie im schreibgeschützten Viewer. Namen bleiben vom Zeichenblatt fern; klicken Sie auf den Schritt, um sie zu sehen, oder fahren Sie mit der Maus über einen Punkt
+- Im Diagramm selbst trägt ein verknüpfter Schritt **je einen kleinen Punkt pro verknüpftem Kartentyp** unter seinem Namen, in der Farbe des Kartentyps — im Editor wie im schreibgeschützten Viewer, auch unter **In voller Größe anzeigen** und auf der Seite **Drucken / PDF**, wo eine Legende unter dem Diagramm den Kartentyp hinter jeder Farbe nennt. Namen bleiben vom Zeichenblatt fern; klicken Sie auf den Schritt, um sie zu sehen, oder fahren Sie mit der Maus über einen Punkt
 
 ### Einen Schritt mit einem Prozess verknüpfen
 

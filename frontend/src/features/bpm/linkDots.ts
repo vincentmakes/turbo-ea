@@ -183,3 +183,159 @@ export function linkDotPlacement(shape: ShapeLike): LinkDotPlacement {
   const bottom = hasBottomMarker(shape) ? -3 : 14;
   return { elementId: shape.id, position: { bottom, left: 0 }, width: shape.width ?? 100 };
 }
+
+/**
+ * What a process element carries about its links: the names the payload
+ * gives for each kind. `ProcessElement` and the viewer's portal-shaped
+ * element are both assignable to it.
+ */
+export interface LinkedElementLike {
+  business_process_name?: string | null;
+  application_name?: string | null;
+  data_object_name?: string | null;
+  it_component_name?: string | null;
+  organizations?: { name: string }[] | null;
+}
+
+/**
+ * A step's per-kind hover titles: the linked card's name, the organizations'
+ * names joined. A kind is linked when the payload names a card for it; the
+ * portal payload carries names and no ids, so names are the one signal every
+ * host shares. The viewer's overlays and the print page both read this.
+ */
+export function elementLinkTitles(el: LinkedElementLike): Record<LinkKind, string> {
+  return {
+    process: el.business_process_name ?? "",
+    application: el.application_name ?? "",
+    data_object: el.data_object_name ?? "",
+    it_component: el.it_component_name ?? "",
+    organization: (el.organizations ?? []).map((o) => o.name).join(", "),
+  };
+}
+
+export interface LinkDotCircle {
+  cx: number;
+  cy: number;
+  r: number;
+  color: string;
+  title: string;
+  kind: LinkKind;
+}
+
+/** An 8px dot with a 1px outline inside its box: the stroke straddles `r`. */
+const DOT_STROKE_PX = 1;
+const DOT_RADIUS_PX = (DOT_PX - DOT_STROKE_PX) / 2;
+
+/**
+ * The overlay's dots as circles, in the coordinates of the element the
+ * placement attaches to — the same geometry `linkDotsHtml` lays out: a row
+ * `placement.width` wide whose top edge is `height - bottom` (diagram-js's
+ * reading of `position.bottom`) or `top`, the dots centred in it with
+ * `DOT_GAP_PX` between them. `height` is that element's height (the label's
+ * when the placement is on a label).
+ */
+export function linkDotCircles(
+  dots: LinkDot[],
+  placement: LinkDotPlacement,
+  height: number,
+): LinkDotCircle[] {
+  const { position } = placement;
+  const rowTop =
+    position.top !== undefined ? position.top : height - (position.bottom ?? 0);
+  const rowWidth = dots.length * DOT_PX + (dots.length - 1) * DOT_GAP_PX;
+  const start = position.left + (placement.width - rowWidth) / 2;
+  return dots.map((d, i) => ({
+    cx: start + i * (DOT_PX + DOT_GAP_PX) + DOT_PX / 2,
+    cy: rowTop + DOT_PX / 2,
+    r: DOT_RADIUS_PX,
+    color: d.color,
+    title: d.title,
+    kind: d.kind,
+  }));
+}
+
+/** The little `drawLinkDotsSvg` needs from a bpmn-js element registry. */
+export interface ElementRegistryLike {
+  get(id: string): (ShapeLike & { x?: number; y?: number; height?: number }) | undefined | null;
+  getGraphics(idOrElement: unknown): Element | undefined | null;
+}
+
+/** The little `drawLinkDotsSvg` needs from a bpmn-js canvas. */
+export interface CanvasLike {
+  getActiveLayer(): Element;
+}
+
+/** The little `drawLinkDotsSvg` needs from a bpmn-js viewer. */
+export interface SvgViewerLike {
+  get(name: string): unknown;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** The group every printed dot is drawn into, last in the exported layer. */
+export const LINK_DOTS_LAYER_CLASS = "turboea-link-dots-layer";
+
+/**
+ * Draw the link dots into the diagram's own SVG, for `saveSVG()`: overlays are
+ * HTML laid over the canvas and are never part of the exported SVG, so the
+ * print page would show none. Each linked element gets a
+ * `<g class="turboea-link-dots" data-element-id=…>` of circles, translated to
+ * the element its placement attaches to (the label when there is one) — the
+ * same absolute translate diagram-js gives that element's graphics, so the
+ * circles keep the overlay's local geometry.
+ *
+ * Every group goes into one `<g class="turboea-link-dots-layer">` appended LAST
+ * to the canvas's active layer — the node `saveSVG()` exports — and never into
+ * the element's own graphics: SVG paints in document order, so a dot inside
+ * its element was painted over by any sequence flow drawn later, e.g. one
+ * leaving a gateway straight through its label. On screen the HTML overlay
+ * sits above everything; this is the SVG's way of saying the same. An element
+ * whose graphics are not in the active layer (a collapsed sub-process's
+ * drill-down plane, with coordinates of its own) is not exported, so it gets
+ * no dots. Nodes are built with the DOM, never parsed from a string — a title
+ * is user text. Returns the kinds drawn, in `LINK_KIND_ORDER`, for a legend.
+ */
+export function drawLinkDotsSvg(
+  viewer: SvgViewerLike,
+  elements: readonly (LinkedElementLike & { bpmn_element_id: string })[],
+  colors: Record<LinkKind, string>,
+): LinkKind[] {
+  const registry = viewer.get("elementRegistry") as ElementRegistryLike;
+  const activeLayer = (viewer.get("canvas") as CanvasLike).getActiveLayer();
+  const doc = activeLayer.ownerDocument;
+  const layer = doc.createElementNS(SVG_NS, "g");
+  layer.setAttribute("class", LINK_DOTS_LAYER_CLASS);
+  const drawn = new Set<LinkKind>();
+  for (const el of elements) {
+    const shape = registry.get(el.bpmn_element_id);
+    if (!shape) continue;
+    const dots = linkDotsFor(elementLinkTitles(el), colors);
+    if (!dots.length) continue;
+    const placement = linkDotPlacement(shape);
+    const target = registry.get(placement.elementId);
+    const gfx = registry.getGraphics(placement.elementId);
+    if (!target || !gfx || !activeLayer.contains(gfx)) continue;
+    const group = doc.createElementNS(SVG_NS, "g");
+    group.setAttribute("class", LINK_DOTS_OVERLAY_TYPE);
+    group.setAttribute("data-element-id", placement.elementId);
+    group.setAttribute("transform", `translate(${target.x ?? 0} ${target.y ?? 0})`);
+    for (const c of linkDotCircles(dots, placement, target.height ?? 0)) {
+      const circle = doc.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("class", `turboea-link-dot turboea-link-dot-${c.kind}`);
+      circle.setAttribute("cx", String(c.cx));
+      circle.setAttribute("cy", String(c.cy));
+      circle.setAttribute("r", String(c.r));
+      circle.setAttribute("fill", c.color);
+      circle.setAttribute("stroke", BPM_LINK_DOT_OUTLINE);
+      circle.setAttribute("stroke-width", String(DOT_STROKE_PX));
+      const title = doc.createElementNS(SVG_NS, "title");
+      title.textContent = c.title;
+      circle.appendChild(title);
+      group.appendChild(circle);
+      drawn.add(c.kind);
+    }
+    layer.appendChild(group);
+  }
+  if (layer.childNodes.length) activeLayer.appendChild(layer);
+  return LINK_KIND_ORDER.filter((kind) => drawn.has(kind));
+}
