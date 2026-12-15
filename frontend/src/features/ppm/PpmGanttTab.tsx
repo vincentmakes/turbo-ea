@@ -51,6 +51,8 @@ import { CHART_SEQUENTIAL, brand } from "@/theme/tokens";
 import PpmWbsDialog from "./PpmWbsDialog";
 import PpmTaskDialog from "./PpmTaskDialog";
 import GanttAddItemMenu from "./GanttAddItemMenu";
+import ExternalRefLink from "./ExternalRefLink";
+import { externalRefText } from "./externalRef";
 import { TASK_PROGRESS_MARKS, statusFromPercent } from "./taskProgress";
 import type { PpmDependency, PpmWbs, PpmTask } from "@/types";
 import { toIsoDate } from "@/lib/dates";
@@ -1002,7 +1004,7 @@ export default function PpmGanttTab({ initiativeId, card }: Props) {
   const ReferenceCell = useMemo(() => {
     const Cell = ({ data }: ColumnProps) => {
       const meta = rowMeta.get(data.task.id);
-      if (!meta?.externalUrl) return null;
+      if (!meta || externalRefText(meta.externalUrl, meta.externalRef) === null) return null;
       return (
         <Box
           sx={{

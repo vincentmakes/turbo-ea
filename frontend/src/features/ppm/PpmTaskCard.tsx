@@ -13,6 +13,7 @@ import { PRIORITY_COLORS, STATUS_CHIP_COLORS } from "@/theme/tokens";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { todayIsoDate } from "@/lib/dates";
 import type { PpmTask } from "@/types";
+import ExternalRefLink from "./ExternalRefLink";
 
 function initials(name: string): string {
   return name
@@ -139,6 +140,14 @@ export default function PpmTaskCard({ task, wbsName, onClick, onMarkDone, isDrag
               </Typography>
             </Box>
           )}
+          {/* The link keeps its pointer-down and click: the card neither opens
+              its dialog nor starts a drag. */}
+          <ExternalRefLink
+            url={task.external_url}
+            label={task.external_ref}
+            iconSize={14}
+            sx={{ ml: 0.5, fontSize: "0.7rem", maxWidth: 120 }}
+          />
         </Box>
         {task.due_date && (
           <Typography

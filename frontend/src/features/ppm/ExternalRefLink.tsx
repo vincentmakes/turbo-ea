@@ -16,8 +16,9 @@ interface Props {
 }
 
 /** Keep the click to the link: the row or card it sits in must not open its
- *  dialog, select itself or start a drag. Only propagation stops — the
- *  default (following the link) is left alone. */
+ *  dialog, select itself or start a drag (the Gantt row listens for mouse-down,
+ *  the task board's sensors for mouse-down, touch-start and key-down). Only
+ *  propagation stops — the default (following the link) is left alone. */
 const keep = (e: SyntheticEvent) => e.stopPropagation();
 
 /** No drag from the link: the Gantt row around it is natively draggable, and
@@ -49,6 +50,7 @@ export default function ExternalRefLink({ url, label, iconSize = 16, sx }: Props
         onClick={keep}
         onMouseDown={keep}
         onPointerDown={keep}
+        onTouchStart={keep}
         onKeyDown={keep}
         onDragStart={noDrag}
         sx={[
