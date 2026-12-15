@@ -3,7 +3,7 @@ title: "A diagram's local draft is the whole file, written only while there are 
 author: Claude
 date: 2026-12-15
 branch: claude/sleepy-babbage-k2k43h
-cost: { minutes: 17, tokens: 282623 }
+cost: { minutes: 31, tokens: 370432 }
 id: l-629badca
 scope: repo
 status: active
@@ -16,15 +16,24 @@ touches:
   - frontend/src/features/diagrams/diagramDraft.ts
   - Dockerfile
   - backend/tests/services/test_publish_image_matrix.py
+  - frontend/e2e/diagram-pages.spec.ts
+  - frontend/src/features/diagrams/DiagramEditor.pages.test.tsx
+  - frontend/src/features/diagrams/drawio-shapes.graph.test.ts
 ---
 
 ## Decided
 Discussion 1526 (15 Dec 2026): a five-page diagram came back with one page after the user edited and saved it the next morning. Reproduced on the real DrawIO with a two-page diagram. The editor's local draft held only the page on screen, was written every 5 seconds whether or not anything had changed, and was written again after a save had removed it. On the next open it never matched the saved file, so Restore was offered; restoring loaded the one page and the next Save stored it over the whole file.
 The draft is now the whole file from DrawIO's own Save serialiser, written only while the editor reports unsaved changes. On load it is compared with the saved file page by page, and a one-page draft of a multi-page diagram is thrown away, which also clears the old drafts already sitting in users' browsers.
+Checked on the real DrawIO (15 Dec 2026, while fixing discussion 1526): switching pages raised no false "Delete this relation?" prompt, but every card on a page other than the one shown when the editor opened was unlinked into a grey stub as soon as that page was shown, and Save stored it that way. A duplicated page lost its links the same way. The editor's record of which card cells and relation lines are on the canvas was filled once, from the first page; showing another page swaps the model's root with no add or remove event, so the periodic scan took that page's cards for pasted copies.
+The editor now re-reads the page on screen whenever the root is swapped, and the overlays, view colours, stale check and sync panel follow it.
+The owner decided (15 Dec 2026) not to repair cards that were already unlinked in diagrams saved before the fix; a repair, if wanted, is a separate change.
+Deleting a page that holds relation lines stays silent and leaves the inventory relations alone, as deleting a card does.
 
 ## Tried and ruled out
 Comparing draft and saved file as strings: the saved file carries wrapper attributes and formatting that differ from a fresh serialisation, so they never match and Restore is offered every time.
 Seeding the editor's card and relation tracking from every page of a restored file: cells of a page that is not on screen are not in the live model, so their relation lines would read as deleted and raise a false "Delete this relation?" prompt. Only the page DrawIO shows is seeded.
+Repairing stubs by matching their stored name back to a card: a name is not unique, so it risks linking the wrong card. Left out of this change by the owner.
+Asking once per relation line when a page is deleted: noisy for a whole page, and a slip would delete real relations.
 
 ## Watch out
 - In the embedded editor Ctrl+S is Save and Exit; Ctrl+Shift+S or the Save button saves and stays. A browser test that must keep the editor open after a save needs the second one.
@@ -34,3 +43,9 @@ Seeding the editor's card and relation tracking from every page of a restored fi
 - A draft is not compared with a newer save made elsewhere; restoring it can roll that save back.
 
 In the code: `frontend/src/features/diagrams/diagramDraft.ts` (`pageCount`, `isPartialDraft`, `isRestorableDraft`, `pageModelXml`); the autosave effect, the load check and `acceptRestore` in `frontend/src/features/diagrams/DiagramEditor.tsx` (`win.__turboUi`, `ui.getFileData(true, null, null, null, true, false, null, null, null, true)`, `ui.editor.modified`, localStorage key `turbo-ea-diagram-draft-<id>`). Pinned DrawIO v32.7.10: `EditorUi.prototype.getFileData` and `getXmlFileData` in `js/diagramly/EditorUi.js`. Tests: `diagramDraft.test.ts`, the "local draft" block in `DiagramEditor.notation.test.tsx`, `frontend/e2e/diagram-draft.spec.ts`.
+- The stale check, the sync panel and Sync All only see the page on screen; pending work on another page is listed once that page is shown.
+- Showing a page runs the view pass on it, which can mark the diagram as changed with no user edit, as opening one already does.
+- A line re-read after a page switch has no endpoint names, so a later deletion prompt shows "?" for them, as it does for lines read at load.
+- A cell id reused on two pages was covered with test doubles only, not in the browser.
+
+In the code: `frontend/src/features/diagrams/pageSideTables.ts` (`rootSwapWatcher`, `reseedSideTables`); `attachCellLifecycleListeners` (`onRootChanged`) and `attachParentChangeListener` in `frontend/src/features/diagrams/drawio-shapes.ts`; `shownPageEpoch` in `frontend/src/features/diagrams/DiagramEditor.tsx` (`registeredCellIdsRef`, `edgeRelationMapRef`). Tests: `frontend/e2e/diagram-pages.spec.ts`, `DiagramEditor.pages.test.tsx`, `pageSideTables.test.ts`, the root-swap tests in `drawio-shapes.graph.test.ts`.

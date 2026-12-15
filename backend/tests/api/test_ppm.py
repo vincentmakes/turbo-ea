@@ -2361,3 +2361,200 @@ class TestUnknownPersonReferences:
         )
         assert cleared.status_code == 200
         assert cleared.json()["owner_id"] is None
+
+
+# ── External reference (discussion 1525) ──────────────────────────
+
+
+JIRA = "https://jira.example.com/browse/PROJ-123"
+
+
+@pytest.mark.parametrize("kind", ["tasks", "wbs"])
+class TestExternalReference:
+    """An optional link to the item in another tool, on work packages and tasks:
+    http(s) only, a display name only with a URL, a PATCH judged on the row's
+    resulting state."""
+
+    async def _create(self, client, ppm_env, kind, user="admin", **fields):
+        init_id = str(ppm_env["initiative"].id)
+        return await client.post(
+            f"{BASE}/initiatives/{init_id}/{kind}",
+            json={"title": "Item", **fields},
+            headers=auth_headers(ppm_env[user]),
+        )
+
+    async def _patch(self, client, ppm_env, kind, row_id, user="admin", **fields):
+        return await client.patch(
+            f"{BASE}/{kind}/{row_id}", json=fields, headers=auth_headers(ppm_env[user])
+        )
+
+    async def _listed(self, client, ppm_env, kind, row_id):
+        init_id = str(ppm_env["initiative"].id)
+        resp = await client.get(
+            f"{BASE}/initiatives/{init_id}/{kind}", headers=auth_headers(ppm_env["viewer"])
+        )
+        assert resp.status_code == 200
+        (row,) = [r for r in resp.json() if r["id"] == row_id]
+        return row["external_url"], row["external_ref"]
+
+    async def test_create_with_url_and_name_is_listed(self, client, ppm_env, kind):
+        resp = await self._create(
+            client, ppm_env, kind, external_url=f"  {JIRA} ", external_ref=" PROJ-123 "
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert (body["external_url"], body["external_ref"]) == (JIRA, "PROJ-123")
+        assert await self._listed(client, ppm_env, kind, body["id"]) == (JIRA, "PROJ-123")
+
+    async def test_create_with_url_only(self, client, ppm_env, kind):
+        resp = await self._create(client, ppm_env, kind, external_url="HTTP://Example.com/x")
+        assert resp.status_code == 200
+        # The scheme is accepted in any case and the value kept as typed.
+        assert (resp.json()["external_url"], resp.json()["external_ref"]) == (
+            "HTTP://Example.com/x",
+            None,
+        )
+
+    async def test_create_without_a_reference(self, client, ppm_env, kind):
+        resp = await self._create(client, ppm_env, kind)
+        assert resp.status_code == 200
+        assert (resp.json()["external_url"], resp.json()["external_ref"]) == (None, None)
+
+    async def test_blank_values_are_stored_as_null(self, client, ppm_env, kind):
+        resp = await self._create(client, ppm_env, kind, external_url="   ", external_ref="")
+        assert resp.status_code == 200
+        assert (resp.json()["external_url"], resp.json()["external_ref"]) == (None, None)
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "javascript:alert(1)",
+            "mailto:x@y.z",
+            "ftp://x",
+            "//host/path",
+            "/relative/path",
+            "jira.example.com/browse/X",
+            "https://",
+            "https:///path",
+            "https://exa mple.com",
+            "https://example.com/" + "a" * 2029,
+        ],
+    )
+    async def test_a_bad_url_is_refused_on_create_and_update(self, client, ppm_env, kind, url):
+        assert (await self._create(client, ppm_env, kind, external_url=url)).status_code == 422
+        row_id = (await self._create(client, ppm_env, kind)).json()["id"]
+        assert (
+            await self._patch(client, ppm_env, kind, row_id, external_url=url)
+        ).status_code == 422
+
+    async def test_a_url_of_2048_characters_is_accepted(self, client, ppm_env, kind):
+        url = "https://example.com/" + "a" * 2028
+        assert len(url) == 2048
+        resp = await self._create(client, ppm_env, kind, external_url=url)
+        assert resp.status_code == 200
+        assert resp.json()["external_url"] == url
+
+    async def test_display_name_length(self, client, ppm_env, kind):
+        too_long = await self._create(
+            client, ppm_env, kind, external_url=JIRA, external_ref="x" * 201
+        )
+        assert too_long.status_code == 422
+        just_fits = await self._create(
+            client, ppm_env, kind, external_url=JIRA, external_ref="x" * 200
+        )
+        assert just_fits.status_code == 200
+        assert just_fits.json()["external_ref"] == "x" * 200
+
+    async def test_display_name_without_url_is_refused_on_create(self, client, ppm_env, kind):
+        resp = await self._create(client, ppm_env, kind, external_ref="PROJ-1")
+        assert resp.status_code == 422
+        assert "display name needs an external URL" in resp.text
+
+    async def test_update_sets_changes_and_clears(self, client, ppm_env, kind):
+        row_id = (await self._create(client, ppm_env, kind)).json()["id"]
+        set_ = await self._patch(
+            client, ppm_env, kind, row_id, external_url=JIRA, external_ref="PROJ-123"
+        )
+        assert set_.status_code == 200
+        assert (set_.json()["external_url"], set_.json()["external_ref"]) == (JIRA, "PROJ-123")
+
+        changed = await self._patch(
+            client,
+            ppm_env,
+            kind,
+            row_id,
+            external_url="https://dev.azure.com/org/_workitems/edit/7",
+            external_ref="AB#7",
+        )
+        assert changed.status_code == 200
+        assert await self._listed(client, ppm_env, kind, row_id) == (
+            "https://dev.azure.com/org/_workitems/edit/7",
+            "AB#7",
+        )
+
+        name_cleared = await self._patch(client, ppm_env, kind, row_id, external_ref="")
+        assert name_cleared.status_code == 200
+        assert await self._listed(client, ppm_env, kind, row_id) == (
+            "https://dev.azure.com/org/_workitems/edit/7",
+            None,
+        )
+
+        cleared = await self._patch(
+            client, ppm_env, kind, row_id, external_url=None, external_ref=None
+        )
+        assert cleared.status_code == 200
+        assert await self._listed(client, ppm_env, kind, row_id) == (None, None)
+
+    async def test_an_empty_url_clears_it(self, client, ppm_env, kind):
+        row_id = (await self._create(client, ppm_env, kind, external_url=JIRA)).json()["id"]
+        resp = await self._patch(client, ppm_env, kind, row_id, external_url="")
+        assert resp.status_code == 200
+        assert resp.json()["external_url"] is None
+
+    async def test_an_update_without_the_fields_keeps_them(self, client, ppm_env, kind):
+        row_id = (
+            await self._create(client, ppm_env, kind, external_url=JIRA, external_ref="PROJ-123")
+        ).json()["id"]
+        resp = await self._patch(client, ppm_env, kind, row_id, title="Renamed")
+        assert resp.status_code == 200
+        assert (resp.json()["external_url"], resp.json()["external_ref"]) == (JIRA, "PROJ-123")
+
+    async def test_a_name_alone_on_a_row_with_a_url_is_fine(self, client, ppm_env, kind):
+        row_id = (await self._create(client, ppm_env, kind, external_url=JIRA)).json()["id"]
+        resp = await self._patch(client, ppm_env, kind, row_id, external_ref="PROJ-123")
+        assert resp.status_code == 200
+        assert (resp.json()["external_url"], resp.json()["external_ref"]) == (JIRA, "PROJ-123")
+
+    async def test_a_name_alone_on_a_row_without_a_url_is_refused(self, client, ppm_env, kind):
+        row_id = (await self._create(client, ppm_env, kind)).json()["id"]
+        resp = await self._patch(client, ppm_env, kind, row_id, external_ref="PROJ-123")
+        assert resp.status_code == 422
+        assert resp.json()["detail"] == "A display name needs an external URL"
+        assert await self._listed(client, ppm_env, kind, row_id) == (None, None)
+
+    async def test_clearing_the_url_clears_the_name_kept_on_the_row(self, client, ppm_env, kind):
+        row_id = (
+            await self._create(client, ppm_env, kind, external_url=JIRA, external_ref="PROJ-123")
+        ).json()["id"]
+        resp = await self._patch(client, ppm_env, kind, row_id, external_url=None)
+        assert resp.status_code == 200
+        assert (resp.json()["external_url"], resp.json()["external_ref"]) == (None, None)
+        assert await self._listed(client, ppm_env, kind, row_id) == (None, None)
+
+    async def test_clearing_the_url_while_sending_a_name_is_refused(self, client, ppm_env, kind):
+        row_id = (
+            await self._create(client, ppm_env, kind, external_url=JIRA, external_ref="PROJ-123")
+        ).json()["id"]
+        resp = await self._patch(
+            client, ppm_env, kind, row_id, external_url="", external_ref="PROJ-9"
+        )
+        assert resp.status_code == 422
+        assert await self._listed(client, ppm_env, kind, row_id) == (JIRA, "PROJ-123")
+
+    async def test_viewer_cannot_set_a_reference(self, client, ppm_env, kind):
+        refused = await self._create(client, ppm_env, kind, user="viewer", external_url=JIRA)
+        assert refused.status_code == 403
+        row_id = (await self._create(client, ppm_env, kind)).json()["id"]
+        patched = await self._patch(client, ppm_env, kind, row_id, user="viewer", external_url=JIRA)
+        assert patched.status_code == 403
+        assert await self._listed(client, ppm_env, kind, row_id) == (None, None)

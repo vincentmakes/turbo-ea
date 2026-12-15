@@ -3039,6 +3039,10 @@ export interface PpmWbs {
   assignee_name: string | null;
   progress: number;
   task_count: number;
+  /** An optional link to the item in another tool (Jira, Planner, …): http(s) only. */
+  external_url: string | null;
+  /** The link's display name (e.g. `PROJ-123`); only with `external_url`. */
+  external_ref: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -3061,6 +3065,10 @@ export interface PpmTask {
   tags: string[];
   wbs_id: string | null;
   comment_count: number;
+  /** An optional link to the item in another tool (Jira, Planner, …): http(s) only. */
+  external_url: string | null;
+  /** The link's display name (e.g. `PROJ-123`); only with `external_url`. */
+  external_ref: string | null;
   created_at: string;
   updated_at: string;
 }
