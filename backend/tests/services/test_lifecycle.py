@@ -258,6 +258,13 @@ IN_EFFECT_SHAPES: list[tuple[str, object, bool]] = [
     ("PlannedAndEnded", {"plan": "2019-01-01", "endOfLife": "2030-01-01"}, False),
 ]
 
+#: The shapes whose ``endOfLife`` has arrived on ``ON`` (inclusive): the only
+#: ones ``or_planned=True`` reads as False — everything else is in effect or
+#: planned, and either holds a mandatory relation side (#1429).
+ENDED_ON_SHAPES: frozenset[str] = frozenset(
+    {"OnlyEndOfLifeToday", "OnlyEndOfLifePast", "EndOfLifeTimestampToday", "ActiveThenEnded"}
+)
+
 
 class TestLifecycleInEffect:
     @pytest.mark.parametrize(
@@ -288,6 +295,54 @@ class TestLifecycleInEffect:
             assert lifecycle_in_effect(lc, on=date(2090, 1, 1)) is False
             assert not is_live_in_fiscal_year(lc, 2090, 1)
         assert lifecycle_in_effect({}, on=date(1990, 1, 1)) is True
+
+    @pytest.mark.parametrize(
+        ("lifecycle", "expected"),
+        [(lc, name not in ENDED_ON_SHAPES) for name, lc, _ in IN_EFFECT_SHAPES],
+        ids=[name for name, _, _ in IN_EFFECT_SHAPES],
+    )
+    def test_or_planned_over_the_matrix_is_not_ended(self, lifecycle, expected):
+        from app.services.lifecycle import lifecycle_in_effect
+
+        assert lifecycle_in_effect(lifecycle, on=ON, or_planned=True) is expected
+
+    @pytest.mark.parametrize(
+        ("lifecycle", "expected"),
+        [
+            ({}, True),
+            ({"active": "2020-01-01"}, True),
+            ({"active": "2026-06-16"}, True),
+            ({"plan": "2020-01-01"}, True),
+            ({"phaseIn": "2026-01-01"}, True),
+            ({"active": "2020-01-01", "endOfLife": "2026-06-14"}, False),
+            ({"endOfLife": "2026-06-15"}, False),
+            ({"endOfLife": "2026-06-16"}, True),
+            ({"active": "2020-01-01", "endOfLife": "never"}, True),
+        ],
+        ids=[
+            "undated",
+            "in-effect",
+            "active-in-the-future",
+            "plan-only",
+            "phase-in-only",
+            "ended",
+            "end-of-life-today",
+            "end-of-life-tomorrow",
+            "end-of-life-unparseable",
+        ],
+    )
+    def test_or_planned_counts_everything_but_an_ended_lifecycle(self, lifecycle, expected):
+        from app.services.lifecycle import lifecycle_in_effect
+
+        assert lifecycle_in_effect(lifecycle, on=ON, or_planned=True) is expected
+
+    def test_the_default_still_does_not_count_a_planned_lifecycle(self):
+        from app.services.lifecycle import lifecycle_in_effect
+
+        for lc in ({"active": "2026-06-16"}, {"plan": "2020-01-01"}):
+            assert lifecycle_in_effect(lc, on=ON) is False
+            assert lifecycle_in_effect(lc, on=ON, or_planned=False) is False
+            assert lifecycle_in_effect(lc, on=ON, or_planned=True) is True
 
 
 # ---------------------------------------------------------------------------
@@ -473,6 +528,55 @@ class TestInEffectSqlMatchesPython:
         assert "NoLifecycle" in set(rows.scalars().all())
         assert lifecycle_in_effect(None, on=ON) is True
 
+    async def test_or_planned_sql_matches_python_over_every_shape(self, db, relation_shapes):
+        from sqlalchemy import select
+
+        from app.models.relation import Relation
+        from app.services.lifecycle import lifecycle_in_effect, lifecycle_in_effect_sql
+
+        rows = await db.execute(
+            select(Relation.description).where(
+                lifecycle_in_effect_sql(Relation, today=ON, or_planned=True)
+            )
+        )
+        sql = set(rows.scalars().all())
+        python = {
+            r.description
+            for r in relation_shapes
+            if lifecycle_in_effect(r.lifecycle, on=ON, or_planned=True)
+        }
+        everything = {name for name, _, _ in IN_EFFECT_SHAPES}
+        assert sql == python == everything - ENDED_ON_SHAPES
+
+    async def test_or_planned_negation_is_the_exact_complement(self, db, relation_shapes):
+        from sqlalchemy import not_, select
+
+        from app.models.relation import Relation
+        from app.services.lifecycle import lifecycle_in_effect_sql
+
+        rows = await db.execute(
+            select(Relation.description).where(
+                not_(lifecycle_in_effect_sql(Relation, today=ON, or_planned=True))
+            )
+        )
+        assert set(rows.scalars().all()) == set(ENDED_ON_SHAPES)
+
+    async def test_or_planned_reads_a_sql_null_lifecycle_as_not_ended(self, db):
+        from sqlalchemy import null, select, update
+
+        from app.models.card import Card
+        from app.services.lifecycle import lifecycle_in_effect, lifecycle_in_effect_sql
+        from tests.conftest import create_card, create_card_type
+
+        await create_card_type(db, key="Application", label="Application")
+        card = await create_card(db, name="NoLifecycle")
+        await db.execute(update(Card).where(Card.id == card.id).values(lifecycle=null()))
+        rows = await db.execute(
+            select(Card.name).where(lifecycle_in_effect_sql(Card, today=ON, or_planned=True))
+        )
+        assert "NoLifecycle" in set(rows.scalars().all())
+        assert lifecycle_in_effect(None, on=ON, or_planned=True) is True
+
     async def test_a_new_relation_defaults_to_an_empty_lifecycle(self, db):
         """The column's server default is ``{}`` — always in effect."""
         from app.models.relation import Relation
@@ -510,10 +614,13 @@ def test_the_in_effect_sql_twin_never_casts_to_date():
     from app.models.relation import Relation
     from app.services.lifecycle import lifecycle_in_effect_sql
 
-    sql = str(
-        lifecycle_in_effect_sql(Relation, today=ON).compile(dialect=postgresql.dialect())
-    ).lower()
-    assert "::date" not in sql and "cast(" not in sql
+    for or_planned in (False, True):
+        sql = str(
+            lifecycle_in_effect_sql(Relation, today=ON, or_planned=or_planned).compile(
+                dialect=postgresql.dialect()
+            )
+        ).lower()
+        assert "::date" not in sql and "cast(" not in sql
 
 
 # ---------------------------------------------------------------------------

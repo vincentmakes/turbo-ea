@@ -182,13 +182,16 @@ async def load_link_facts(
     At most three queries whatever the number of cards: outgoing relations,
     incoming relations, and tags from the applicable groups — each skipped
     when the type requires nothing of that kind. Every id gets an entry.
+    A relation side is held by a relation that has not ended (in effect or
+    planned); an ended one does not count.
     """
     ids = list(card_ids)
     held: dict[uuid.UUID, set[tuple[str, str]]] = {cid: set() for cid in ids}
     groups: dict[uuid.UUID, set[uuid.UUID]] = {cid: set() for cid in ids}
     if ids:
-        # A mandatory side is satisfied only by a relation in effect today.
-        in_effect = lifecycle_in_effect_sql(Relation)
+        # A mandatory side is held by a relation that has not ended — in
+        # effect or planned (#1429); an ended one (endOfLife arrived) does not.
+        not_ended = lifecycle_in_effect_sql(Relation, or_planned=True)
         source_keys = {s.key for s in config.sides if s.side == "source"}
         if source_keys:
             rows = await db.execute(
@@ -196,7 +199,7 @@ async def load_link_facts(
                 .where(
                     Relation.source_id.in_(ids),
                     Relation.type.in_(source_keys),
-                    in_effect,
+                    not_ended,
                 )
                 .distinct()
             )
@@ -209,7 +212,7 @@ async def load_link_facts(
                 .where(
                     Relation.target_id.in_(ids),
                     Relation.type.in_(target_keys),
-                    in_effect,
+                    not_ended,
                 )
                 .distinct()
             )

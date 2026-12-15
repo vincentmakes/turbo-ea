@@ -614,7 +614,9 @@ async def _promote_recurring_tasks_loop() -> None:
 #   V4 (2.216.0) — migration 179 gave custom card types the stakeholder role
 #                 definitions they lacked (#1437), so their cards gained a
 #                 stakeholders slot.
-_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV4"
+#   V5 (2.243.1) — a planned relation now holds a mandatory relation side
+#                 (#1429); only an ended one leaves it missing.
+_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV5"
 
 
 async def _one_shot_upgrade_announcement() -> None:

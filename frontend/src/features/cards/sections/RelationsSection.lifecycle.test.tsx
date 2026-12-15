@@ -7,9 +7,10 @@
  *  - the clock that edits the dates is offered only when the type tracks a
  *    lifecycle AND the person may manage relations, and saves a PATCH whose
  *    response is merged into the row;
- *  - ended rows are tucked behind a per-group toggle, and the counts and the
- *    mandatory hint read the relations IN EFFECT — exactly what the backend's
- *    completeness score reads, so the two never disagree.
+ *  - ended rows are tucked behind a per-group toggle, and the counts read the
+ *    relations IN EFFECT; the mandatory hint reads what the backend's
+ *    completeness score reads — a relation that has not ended (in effect or
+ *    planned, #1429) — so the two never disagree.
  *
  * Dates sit far in the past (2000) or the future (2999) so the cases hold
  * whatever day the suite runs.
@@ -382,10 +383,35 @@ describe("ended relations are tucked away", () => {
   });
 });
 
-describe("counts and the mandatory hint read relations in effect", () => {
+describe("counts read relations in effect, the mandatory hint relations not ended", () => {
   const mandatory = { ...usedBy, source_mandatory: true };
+  const ALL_ENDED = "All of these relations have ended — this relation is required.";
 
-  it("flags a required side whose only relations are planned or ended", async () => {
+  it("does not flag a required side whose only relations are planned", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([
+      relation("1", "Finance", { active: FUTURE }),
+      relation("2", "Legal", { plan: PAST }),
+    ]);
+    await openSection();
+    await screen.findByText("Finance");
+    expect(screen.getByText("Legal")).toBeInTheDocument();
+    expect(screen.queryByText(/this relation is required/)).toBeNull();
+  });
+
+  it("flags a required side whose relations have all ended", async () => {
+    mm.relationTypes = [mandatory];
+    mockRows([
+      relation("1", "Finance", { endOfLife: PAST }),
+      relation("2", "Legal", { active: PAST, endOfLife: PAST }),
+    ]);
+    await openSection();
+    expect(await screen.findByText(ALL_ENDED)).toBeInTheDocument();
+    // Not the "no relations yet" hint: there are rows, tucked behind the toggle.
+    expect(screen.queryByText("No relations yet — this relation is required.")).toBeNull();
+  });
+
+  it("does not flag a required side with one ended and one planned relation", async () => {
     mm.relationTypes = [mandatory];
     mockRows([
       relation("1", "Finance", { active: FUTURE }),
@@ -393,26 +419,22 @@ describe("counts and the mandatory hint read relations in effect", () => {
     ]);
     await openSection();
     await screen.findByText("Finance");
-    expect(
-      screen.getByText("None of these relations is in effect today — this relation is required."),
-    ).toBeInTheDocument();
-    // Not the "no relations yet" hint: there are rows.
-    expect(screen.queryByText("No relations yet — this relation is required.")).toBeNull();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
   });
 
   it("does not flag a required side with a relation in effect", async () => {
     mm.relationTypes = [mandatory];
-    mockRows([relation("1", "Finance"), relation("2", "Legal", { active: FUTURE })]);
+    mockRows([relation("1", "Finance"), relation("2", "Legal", { endOfLife: PAST })]);
     await openSection();
     await screen.findByText("Finance");
-    expect(screen.queryByText(/None of these relations is in effect today/)).toBeNull();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
   });
 
-  it("does not flag an optional side whose relations are all planned", async () => {
-    mockRows([relation("1", "Finance", { active: FUTURE })]);
+  it("does not flag an optional side whose relations have all ended", async () => {
+    mockRows([relation("1", "Finance", { endOfLife: PAST })]);
     await openSection();
-    await screen.findByText("Finance");
-    expect(screen.queryByText(/None of these relations is in effect today/)).toBeNull();
+    expect(await screen.findByRole("button", { name: /ended/i })).toBeInTheDocument();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
   });
 
   it("keeps the plain empty hint for a required side with no relation at all", async () => {
@@ -422,7 +444,7 @@ describe("counts and the mandatory hint read relations in effect", () => {
     expect(
       await screen.findByText("No relations yet — this relation is required."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/None of these relations is in effect today/)).toBeNull();
+    expect(screen.queryByText(ALL_ENDED)).toBeNull();
   });
 
   it("counts only relations in effect in the section header", async () => {

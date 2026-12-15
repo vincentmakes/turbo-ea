@@ -2,20 +2,23 @@
 
 A relation's lifecycle decides whether it is in effect today
 (``lifecycle_in_effect`` in ``services/lifecycle.py``), and two stored values
-read only relations in effect: calculated fields (``relations[...]`` and
-``relation_count`` in a formula) and the data-quality score (a mandatory
-relation side). Both are recomputed when someone writes — but a relation whose
-``active`` or ``endOfLife`` date arrives at midnight is not written by anyone,
-so without this sweep the stored values would describe yesterday's landscape
-until the next unrelated edit of either card.
+read it: calculated fields (``relations[...]`` and ``relation_count`` in a
+formula, relations in effect only) and the data-quality score (a mandatory
+relation side, held by a relation that has not ended — in effect or planned,
+``or_planned=True``). Both are recomputed when someone writes — but a relation
+whose ``active`` or ``endOfLife`` date arrives at midnight is not written by
+anyone, so without this sweep the stored values would describe yesterday's
+landscape until the next unrelated edit of either card.
 
 Only those two dates flip "in effect": ``active`` arriving starts a relation,
 ``endOfLife`` arriving ends it (``plan`` / ``phaseIn`` / ``phaseOut`` change
-nothing once they are in the past). So a run finds every relation with one of
-the two dates in the window ``(last swept day, today]`` and recalculates both
-end cards — ACTIVE cards only, each once — inside ``derived_maintenance``: this
-is derived-value maintenance, so it moves no card's ``updated_at`` and writes
-no card event (``.claude/rules/db-sessions-events-audit.md``).
+nothing once they are in the past). ``active`` arriving moves calculated fields
+only; ``endOfLife`` arriving moves both them and the score. So a run finds
+every relation with one of the two dates in the window
+``(last swept day, today]`` and recalculates both end cards — ACTIVE cards
+only, each once — inside ``derived_maintenance``: this is derived-value
+maintenance, so it moves no card's ``updated_at`` and writes no card event
+(``.claude/rules/db-sessions-events-audit.md``).
 
 The last swept day is remembered in ``app_settings.general_settings`` under
 ``MARKER_KEY`` — a small value, read and written by key in SQL, never by
