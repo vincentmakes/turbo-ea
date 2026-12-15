@@ -202,7 +202,7 @@ async def test_an_unheld_required_role_pins_the_score_and_is_named(client, db, e
         label="Sponsor",
         sort_order=2,
         required=True,
-        translations={"de": "Auftraggeber"},
+        translations={"label": {"de": "Auftraggeber"}},
     )
     await create_stakeholder_role_def(
         db,
@@ -221,7 +221,7 @@ async def test_an_unheld_required_role_pins_the_score_and_is_named(client, db, e
     body = resp.json()
     assert body["blocked_by_required_roles"] == [
         {"key": "description", "label": "Describer", "translations": {}},
-        {"key": "sponsor", "label": "Sponsor", "translations": {"de": "Auftraggeber"}},
+        {"key": "sponsor", "label": "Sponsor", "translations": {"label": {"de": "Auftraggeber"}}},
     ]
     # A role keyed like a built-in stays a role.
     assert body["blocked_by_required_builtins"] == []

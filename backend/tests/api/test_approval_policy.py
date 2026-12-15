@@ -556,7 +556,7 @@ class TestRequiredRoles:
             label="Sponsor",
             sort_order=2,
             required=True,
-            translations={"de": "Auftraggeber"},
+            translations={"label": {"de": "Auftraggeber"}},
         )
         await create_stakeholder_role_def(
             db,
@@ -583,7 +583,7 @@ class TestRequiredRoles:
             **EMPTY_BLOCKERS,
             "missing_required_fields": [
                 _role("observer", "Observer"),
-                _role("sponsor", "Sponsor", {"de": "Auftraggeber"}),
+                _role("sponsor", "Sponsor", {"label": {"de": "Auftraggeber"}}),
             ],
         }
         # An unrequired role does not satisfy a required one.
@@ -593,7 +593,7 @@ class TestRequiredRoles:
         resp = await _approve(client, card.id, env["admin"])
         assert resp.status_code == 400, resp.text
         assert resp.json()["detail"]["missing_required_fields"] == [
-            _role("sponsor", "Sponsor", {"de": "Auftraggeber"})
+            _role("sponsor", "Sponsor", {"label": {"de": "Auftraggeber"}})
         ]
 
         db.add(Stakeholder(card_id=card.id, user_id=env["viewer"].id, role="sponsor"))
@@ -613,7 +613,7 @@ class TestRequiredRoles:
             *OWNER_MISSING,
             _builtin("description", "Description"),
             _role("observer", "Observer"),
-            _role("sponsor", "Sponsor", {"de": "Auftraggeber"}),
+            _role("sponsor", "Sponsor", {"label": {"de": "Auftraggeber"}}),
         ]
 
     async def test_an_archived_required_role_does_not_apply(self, client, db, env):
@@ -644,7 +644,9 @@ class TestRequiredRoles:
             "code": "approval_blocked_policy",
             "blockers": {
                 **EMPTY_BLOCKERS,
-                "missing_required_fields": [_role("sponsor", "Sponsor", {"de": "Auftraggeber"})],
+                "missing_required_fields": [
+                    _role("sponsor", "Sponsor", {"label": {"de": "Auftraggeber"}})
+                ],
             },
         }
 

@@ -2185,8 +2185,9 @@ async def transition_card_lifecycle(
     ``"builtin"`` a mandatory built-in attribute of the card (key
     ``description``, ``lifecycle`` — no phase date — or ``subtype``), and
     ``"stakeholder_role"`` a required stakeholder role nobody holds on the
-    card (key = the role key, ``label`` its name, ``translations`` its
-    names by locale; assign someone with ``assign_stakeholders``). Do not
+    card (key = the role key, ``label`` its name, ``translations`` the
+    role's stored metamodel translations, e.g. ``{"label": {"de": ...}}``;
+    assign someone with ``assign_stakeholders``). Do not
     retry as is: fill what the detail lists (relations, tags, fields,
     built-in attributes, stakeholder roles) first, then approve again.
     Reject and reset are never gated.

@@ -505,7 +505,7 @@ def test_builtins_are_listed_with_only_the_minimum_on():
 # ── Required stakeholder roles (#1527) ──────────────────────────────────
 
 ROLES = {
-    "sponsor": {"label": "Sponsor", "translations": {"de": "Auftraggeber"}},
+    "sponsor": {"label": "Sponsor", "translations": {"label": {"de": "Auftraggeber"}}},
     "owner": {"label": "Business owner", "translations": {}},
 }
 
@@ -546,7 +546,7 @@ def test_fields_then_builtins_then_roles_each_with_its_kind():
             "label": "Sponsor",
             "section": None,
             "kind": "stakeholder_role",
-            "translations": {"de": "Auftraggeber"},
+            "translations": {"label": {"de": "Auftraggeber"}},
         },
         {
             "key": "owner",
@@ -581,9 +581,9 @@ def test_a_role_alone_blocks_and_one_without_a_definition_is_named_by_its_key():
 
 
 def test_role_entry_copies_the_translations():
-    stored = {"label": "Sponsor", "translations": {"fr": "Commanditaire"}}
+    stored = {"label": "Sponsor", "translations": {"label": {"fr": "Commanditaire"}}}
     entry = gate.role_entry("sponsor", stored)
-    assert entry["translations"] == {"fr": "Commanditaire"}
+    assert entry["translations"] == {"label": {"fr": "Commanditaire"}}
     assert entry["translations"] is not stored["translations"]
     assert gate.role_entry("x", {"label": "", "translations": None}) == {
         "key": "x",

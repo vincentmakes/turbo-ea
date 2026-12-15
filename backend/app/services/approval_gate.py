@@ -12,7 +12,7 @@ Approving a card is gated by two kinds of requirement:
   as required fields: ``missing_required_fields`` lists the fields
   (``kind: "field"``), then the built-ins (``kind: "builtin"``, English
   label), then the roles (``kind: "stakeholder_role"``, the role's label and
-  its ``translations``).
+  its stored metamodel ``translations``, ``{"label": {locale: text}, ...}``).
 
 The gate applies only at the moment of approving: tightening a policy or a
 falling score never breaks an existing approval, and reject / reset are never

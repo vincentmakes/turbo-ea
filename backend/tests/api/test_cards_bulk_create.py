@@ -553,7 +553,7 @@ async def test_bulk_approved_without_a_required_role_holder_lands_as_draft(
         key="sponsor",
         label="Sponsor",
         required=True,
-        translations={"fr": "Commanditaire"},
+        translations={"label": {"fr": "Commanditaire"}},
     )
     resp = await _bulk(
         client,
@@ -582,7 +582,7 @@ async def test_bulk_approved_without_a_required_role_holder_lands_as_draft(
                 "label": "Sponsor",
                 "section": None,
                 "kind": "stakeholder_role",
-                "translations": {"fr": "Commanditaire"},
+                "translations": {"label": {"fr": "Commanditaire"}},
             }
         ],
     }

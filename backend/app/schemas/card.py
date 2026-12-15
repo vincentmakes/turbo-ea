@@ -326,8 +326,9 @@ class DataQualityFactor(BaseModel):
 
 class DataQualityRequiredRole(BaseModel):
     """A required stakeholder role nobody holds on the card (#1527): its key,
-    English label and translations, so the card page names it in the user's
-    language without loading the type's roles."""
+    English label and its stored metamodel ``translations``
+    (``{"label": {locale: text}, "description": {...}}``), so the card page
+    names it in the user's language without loading the type's roles."""
 
     key: str
     label: str
@@ -373,7 +374,8 @@ class ApprovalMissingField(BaseModel):
     empty mandatory built-in attribute (``builtin``: key ``description``,
     ``lifecycle`` or ``subtype``, English label), or a required stakeholder
     role nobody holds (``stakeholder_role``: the role key, its English label
-    and its ``translations``, so a client names it without the role list)."""
+    and its stored metamodel ``translations``, ``{"label": {locale: text},
+    ...}``, so a client names it without the role list)."""
 
     key: str
     label: str
