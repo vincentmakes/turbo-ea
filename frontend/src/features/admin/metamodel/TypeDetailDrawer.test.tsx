@@ -2133,6 +2133,95 @@ describe("TypeDetailDrawer — built-in attribute dialog", () => {
     expect(requiredSwitch()).toBeEnabled();
   });
 
+  it("says Failed to save when the save fails with something other than an Error", async () => {
+    mockApi.on("patch", TYPE_PATH, () => Promise.reject("not an Error"));
+    const { user, onRefresh } = await openSubtype();
+    await user.click(requiredSwitch());
+    await user.click(save());
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
+      ta("metamodel.typeDrawer.failedToSave"),
+    );
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it("clears a failed save's error when the admin saves again", async () => {
+    let attempt = 0;
+    let release: (v: unknown) => void = () => {};
+    mockApi.on("patch", TYPE_PATH, () => {
+      attempt += 1;
+      return attempt === 1
+        ? Promise.reject(new Error("rescore failed"))
+        : new Promise((resolve) => (release = resolve));
+    });
+    const { user, onRefresh } = await openSubtype();
+    await user.click(requiredSwitch());
+    await user.click(save());
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent("rescore failed");
+    await user.click(save());
+    // The retry is in flight: the old failure is gone while it runs.
+    await within(dialog()).findByRole("button", { name: ta("metamodel.typeDrawer.saving") });
+    expect(within(dialog()).queryByRole("alert")).not.toBeInTheDocument();
+    release({});
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("re-opens without the error of a save that failed before it was closed", async () => {
+    mockApi.fail("patch", TYPE_PATH, 400, "rescore failed");
+    const { user } = await openSubtype();
+    await user.click(requiredSwitch());
+    await user.click(save());
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent(`PATCH ${TYPE_PATH} failed`);
+    await user.click(within(dialog()).getByRole("button", { name: tc("actions.cancel") }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Edit built-in attribute" })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: "Edit built-in attribute Subtype" }));
+    await screen.findByRole("dialog", { name: "Edit built-in attribute" });
+    expect(within(dialog()).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("does not close on Escape while its save is in flight", async () => {
+    let release: (v: unknown) => void = () => {};
+    mockApi.on("patch", TYPE_PATH, () => new Promise((resolve) => (release = resolve)));
+    const { user, onRefresh } = await openSubtype();
+    await user.click(requiredSwitch());
+    await user.click(save());
+    await within(dialog()).findByRole("button", { name: ta("metamodel.typeDrawer.saving") });
+    // The disabled Save button gave up focus, so the key goes straight to the dialog.
+    fireEvent.keyDown(dialog(), { key: "Escape" });
+    expect(dialog()).toBeInTheDocument();
+    release({});
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("reads a type whose subtypes are absent as a type without subtypes", async () => {
+    const bare: CardType = { ...APP };
+    delete bare.subtypes;
+    await openSubtype([bare]);
+    expect(within(dialog()).getByText(ta("metamodel.builtinAttribute.reason.noSubtypes"))).toBeInTheDocument();
+    expect(requiredSwitch()).toBeDisabled();
+  });
+
+  it("closes the dialog when the drawer moves to another type", async () => {
+    const types = [APP, ...CARD_TYPES.filter((t) => t.key !== "Application")];
+    const { rerender } = await openSubtype(types);
+    rerender(
+      wrapWithProviders(
+        <TypeDetailDrawer
+          open
+          typeKey="ITComponent"
+          types={types}
+          relationTypes={RELATION_TYPES}
+          onClose={() => {}}
+          onRefresh={() => {}}
+        />,
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Edit built-in attribute" })).not.toBeInTheDocument(),
+    );
+  });
+
   it("locks the Subtype row's edit button while another type write is in flight", async () => {
     let release: (v: unknown) => void = () => {};
     mockApi.on("patch", TYPE_PATH, () => new Promise((resolve) => (release = resolve)));

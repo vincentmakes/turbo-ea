@@ -241,6 +241,22 @@ describe("DataQualityPill", () => {
     expect(within(tip).getByText("→ required")).not.toHaveStyle({ color: "rgb(76, 175, 80)" });
   });
 
+  it("says the score is held at 0 by a missing mandatory built-in alone, its slot first (#1527)", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      ...BREAKDOWN,
+      score: 0,
+      blocked_by_required_builtins: ["lifecycle"],
+    });
+    renderPill(0);
+    const tip = await hoverPill();
+    await waitFor(() =>
+      expect(tip).toHaveTextContent("Held at 0% until the required fields are filled"),
+    );
+    expect(tip).toHaveTextContent(
+      "Held at 0% until the required fields are filledSet lifecycle dates → requiredFill Annual Cost +25%",
+    );
+  });
+
   it("shows only the headline when the breakdown fails to load", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("boom"));
     renderPill();

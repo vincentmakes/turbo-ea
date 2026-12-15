@@ -92,6 +92,20 @@ function cleanTranslations(
 /*  Stakeholder Role Panel                                            */
 /* ------------------------------------------------------------------ */
 
+/** A role form with nothing in it: the create form's start, and its reset. */
+function emptyRoleForm() {
+  return {
+    key: "",
+    label: "",
+    description: "",
+    color: brand.primary as string,
+    countsForQuality: true,
+    required: false,
+    permissions: {} as Record<string, boolean>,
+    translations: {} as MetamodelTranslations,
+  };
+}
+
 export interface StakeholderRolePanelProps {
   typeKey: string;
   onError: (msg: string) => void;
@@ -142,32 +156,14 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
 
   /* --- Create role form --- */
   const [createOpen, setCreateOpen] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    key: "",
-    label: "",
-    description: "",
-    color: brand.primary as string,
-    countsForQuality: true,
-    required: false,
-    permissions: {} as Record<string, boolean>,
-    translations: {} as MetamodelTranslations,
-  });
+  const [createForm, setCreateForm] = useState(emptyRoleForm);
   const [createSaving, setCreateSaving] = useState(false);
   /** False until the admin edits the key by hand, after which auto-derive stops. */
   const [createKeyTouched, setCreateKeyTouched] = useState(false);
 
   /* --- Edit role form --- */
   const [editRoleKey, setEditRoleKey] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({
-    key: "",
-    label: "",
-    description: "",
-    color: brand.primary as string,
-    countsForQuality: true,
-    required: false,
-    permissions: {} as Record<string, boolean>,
-    translations: {} as MetamodelTranslations,
-  });
+  const [editForm, setEditForm] = useState(emptyRoleForm);
   const [editSaving, setEditSaving] = useState(false);
   // Mirrors the drawer-level alert next to the Save button. The drawer's
   // alert renders above the tab bar, so a failure while editing a role far
@@ -282,16 +278,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
       });
       await fetchRoles();
       if (createForm.required) onRolesChanged?.();
-      setCreateForm({
-        key: "",
-        label: "",
-        description: "",
-        color: brand.primary,
-        countsForQuality: true,
-        required: false,
-        permissions: {},
-        translations: {},
-      });
+      setCreateForm(emptyRoleForm());
       setCreateKeyTouched(false);
       setCreateOpen(false);
       return true;
@@ -1009,16 +996,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                   onClick={() => {
                     setCreateOpen(false);
                     setCreateKeyTouched(false);
-                    setCreateForm({
-        key: "",
-        label: "",
-        description: "",
-        color: brand.primary,
-        countsForQuality: true,
-        required: false,
-        permissions: {},
-        translations: {},
-      });
+                    setCreateForm(emptyRoleForm());
                   }}
                 >
                   {t("common:actions.cancel")}
