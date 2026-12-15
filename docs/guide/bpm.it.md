@@ -75,7 +75,7 @@ Gli elementi BPMN possono essere **collegati alle card EA**. Ad esempio, collega
 - La colonna **Processo aziendale** collega un passo al processo a cui passa il testimone — vedi sotto
 - Gli stessi cinque collegamenti sono disponibili **nell'editor** finché una bozza è aperta: un gruppo **Card collegate** nel pannello delle proprietà e una voce **Collega card** nel menu contestuale che ne apre l'elenco
 - Pool e corsie possono essere collegati a card Organizzazione, che i passaggi al loro interno ereditano — vedere [Pool e corsie](#pools-and-lanes) più sotto
-- Nel diagramma stesso, un passo collegato porta **un piccolo punto per ogni tipo di scheda collegata** sotto il suo nome, nel colore di quel tipo di scheda, sia nell'editor sia nel visualizzatore in sola lettura. I nomi non compaiono sulla tela: fate clic sul passo per vederli, oppure passate il mouse su un punto
+- Nel diagramma stesso, un passo collegato porta **un piccolo punto per ogni tipo di scheda collegata** sotto il suo nome, nel colore di quel tipo di scheda, sia nell'editor sia nel visualizzatore in sola lettura, compresi **Visualizza a dimensione intera** e la pagina **Stampa / PDF**, dove una legenda sotto il diagramma indica il tipo di scheda corrispondente a ciascun colore. I nomi non compaiono sulla tela: fate clic sul passo per vederli, oppure passate il mouse su un punto
 
 ### Collegare un passo a un processo
 
