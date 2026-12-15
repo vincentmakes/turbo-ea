@@ -73,7 +73,7 @@ Les champs définissent les attributs personnalisés disponibles sur les fiches 
 
 **Application des champs obligatoires.** La création d'une fiche n'exige jamais ces champs — les fiches peuvent être créées rapidement et complétées plus tard. Tant qu'un champ obligatoire reste vide, le score de qualité des données de la fiche reste à **0** et la page de détail affiche un bandeau d'avertissement listant les champs à remplir. Lors de la modification d'une section de fiche, un champ obligatoire encore vide est signalé par une note mais n'empêche pas l'enregistrement de la section, ce qui permet de compléter une fiche champ par champ ; vider un champ obligatoire déjà renseigné est refusé, aussi bien dans l'éditeur que par l'API. Les champs booléens et en lecture seule (calculés) sont exemptés.
 
-Les attributs intégrés Description, Cycle de vie, Parties prenantes et Sous-type ne sont pas des champs et n'ont pas de réglage **Obligatoire** ici ; ils se rendent obligatoires dans l'onglet **Qualité des données** (voir [Attributs intégrés obligatoires](#required-built-in-attributes)).
+Les attributs intégrés Description, Cycle de vie et Sous-type ne sont pas des champs, mais chacun a sa propre ligne dans l'éditeur de type de fiche, avec un bouton de modification, où il peut être rendu obligatoire (voir [Attributs intégrés obligatoires](#required-built-in-attributes)).
 
 Cliquez sur **+ Ajouter un champ** pour créer un nouveau champ, ou cliquez sur un champ existant pour le modifier dans le **Dialogue de l'éditeur de champs**.
 
@@ -104,7 +104,7 @@ Les ID sont **uniques globalement, en lecture seule, jamais réutilisés ni modi
 
 Le score de **qualité des données** d'une fiche mesure de manière pondérée son niveau de complétude. Chaque facteur contributeur – chaque champ ainsi que cinq facteurs intégrés – est géré au même endroit : l'onglet **Qualité des données** de l'éditeur de type de fiche. (L'éditeur est organisé en onglets – Principal, Relations, Rôles des parties prenantes et Qualité des données – les traductions sont accessibles via l'icône de l'en-tête.)
 
-**Les champs obligatoires priment sur le score.** Tant qu'un champ obligatoire d'une fiche reste vide, son score reste à **0** quelles que soient les pondérations — le calcul pondéré ne s'applique qu'une fois tous les champs obligatoires remplis (les champs booléens et en lecture seule sont exemptés ; voir le réglage **Obligatoire** ci-dessus). Il en va de même pour un [attribut intégré obligatoire](#required-built-in-attributes) encore vide.
+**Les champs obligatoires priment sur le score.** Tant qu'un champ obligatoire d'une fiche reste vide, son score reste à **0** quelles que soient les pondérations — le calcul pondéré ne s'applique qu'une fois tous les champs obligatoires remplis (les champs booléens et en lecture seule sont exemptés ; voir le réglage **Obligatoire** ci-dessus). Il en va de même pour un [attribut intégré obligatoire](#required-built-in-attributes) encore vide, et pour un [rôle de partie prenante obligatoire](#required-stakeholder-roles) que personne n'occupe sur la fiche.
 
 Un champ est considéré comme renseigné dès qu'il contient une valeur. Pour un champ Oui / Non, **Oui** comme **Non** comptent — seul **Aucun** est vide — et un champ numérique compte lorsqu'il contient 0.
 
@@ -115,9 +115,9 @@ L'importance de chaque facteur se règle avec un simple curseur à quatre niveau
 - **Important (2)** – compte deux fois plus.
 - **Critique (3)** – compte trois fois plus.
 
-Le panneau liste les cinq **facteurs intégrés** – **Description**, **Cycle de vie** (selon qu'une date de cycle de vie est renseignée), **Relations obligatoires**, **Étiquettes obligatoires** et **Rôles des parties prenantes** (un seul emplacement, satisfait dès qu'une personne est affectée à la fiche dans un rôle qui compte pour la qualité des données) – suivis de chaque champ regroupé par section, avec le même curseur. Par exemple, réglez le **Cycle de vie** sur *Ignorer* pour un type dont les fiches ne portent légitimement jamais de dates, afin qu'elles ne soient pas pénalisées. Une importance *Ignorer* ne fait que retirer un facteur du score pondéré : si Description, Cycle de vie ou Parties prenantes est aussi un [attribut intégré obligatoire](#required-built-in-attributes), un attribut vide ramène quand même le score à 0.
+Le panneau liste les cinq **facteurs intégrés** – **Description**, **Cycle de vie** (selon qu'une date de cycle de vie est renseignée), **Relations obligatoires**, **Étiquettes obligatoires** et **Rôles des parties prenantes** (un seul emplacement, satisfait dès qu'une personne est affectée à la fiche dans un rôle qui compte pour la qualité des données) – suivis de chaque champ regroupé par section, avec le même curseur. Par exemple, réglez le **Cycle de vie** sur *Ignorer* pour un type dont les fiches ne portent légitimement jamais de dates, afin qu'elles ne soient pas pénalisées. Une importance *Ignorer* ne fait que retirer un facteur du score pondéré : si Description ou Cycle de vie est aussi un [attribut intégré obligatoire](#required-built-in-attributes), un attribut vide ramène quand même le score à 0, tout comme un [rôle de partie prenante obligatoire](#required-stakeholder-roles) que personne n'occupe, quelle que soit l'importance des **Rôles des parties prenantes**.
 
-Une barre de **composition du score**, sous les [exigences d'approbation](#approval-requirements) et les [attributs intégrés obligatoires](#required-built-in-attributes), montre la part de chaque facteur dans le score maximal possible, pour voir d'un coup d'œil quels facteurs dominent. Dans la mise en page de la fiche de l'onglet **Principal**, chaque champ – ainsi que les sections intégrées Description, Cycle de vie et Relations – affiche un petit badge avec son niveau actuel, pour voir la pondération sans quitter cet onglet.
+Une barre de **composition du score**, sous les [exigences d'approbation](#approval-requirements), montre la part de chaque facteur dans le score maximal possible, pour voir d'un coup d'œil quels facteurs dominent. Dans la mise en page de la fiche de l'onglet **Principal**, chaque champ – ainsi que les sections intégrées Description, Cycle de vie et Relations – affiche un petit badge avec son niveau actuel, pour voir la pondération sans quitter cet onglet.
 
 Les utilisateurs voient le résultat facteur par facteur sur la fiche elle-même : le survol de l'anneau de qualité des données liste les éléments qui augmenteraient le plus le score, et un clic ouvre le détail complet (voir [Détail d'une fiche](../guide/card-details.md#en-tete-de-la-fiche)).
 
@@ -127,7 +127,7 @@ Modifier une importance recalcule immédiatement le score de chaque fiche exista
 
 Une fiche ne peut jamais être approuvée tant que ses **relations obligatoires** et ses **groupes de tags obligatoires** ne sont pas en place. Deux règles supplémentaires peuvent être activées par type de fiche, dans le bloc **Exigences d’approbation** en haut de l'onglet **Qualité des données** de l'éditeur de type de fiche. Toutes deux sont **désactivées par défaut**. Chaque modification est enregistrée dès qu'elle est faite — un interrupteur dès que vous le basculez, le score minimal dès que vous quittez le champ ou appuyez sur Entrée —, il n'y a donc pas de bouton **Enregistrer** sur lequel cliquer.
 
-- **Les champs obligatoires doivent être remplis** — une fiche ne peut pas être approuvée tant que l'un de ses champs obligatoires est vide. Obligatoire désigne le réglage **Obligatoire** du champ (voir [Champs](#champs)) ; les champs masqués pour le sous-type de la fiche, les champs oui/non et les champs en lecture seule ne comptent jamais. Les [attributs intégrés obligatoires](#required-built-in-attributes) comptent aussi. Un champ obligatoire ou un attribut intégré vide ramène déjà le score de qualité des données de la fiche à **0**, elle échoue donc aussi à tout score minimal ci-dessous.
+- **Les champs obligatoires doivent être remplis** — une fiche ne peut pas être approuvée tant que l'un de ses champs obligatoires est vide. Obligatoire désigne le réglage **Obligatoire** du champ (voir [Champs](#champs)) ; les champs masqués pour le sous-type de la fiche, les champs oui/non et les champs en lecture seule ne comptent jamais. Les [attributs intégrés obligatoires](#required-built-in-attributes) et les [rôles de parties prenantes obligatoires](#required-stakeholder-roles) comptent aussi. Un champ obligatoire ou un attribut intégré vide, ou un rôle obligatoire que personne n'occupe, ramène déjà le score de qualité des données de la fiche à **0**, elle échoue donc aussi à tout score minimal ci-dessous.
 - **Qualité des données minimale** — une fiche ne peut pas être approuvée tant que son score est inférieur au pourcentage défini dans **Score minimal** (1–100), le champ qui apparaît une fois l'interrupteur activé. La comparaison utilise le score tel que les utilisateurs le voient sur la fiche, arrondi au pourcentage entier : avec un minimum de 70, une fiche affichant 70 % passe et une fiche affichant 69 % non.
 
 Les règles s'appliquent **uniquement au moment où une fiche est approuvée** :
@@ -136,14 +136,22 @@ Les règles s'appliquent **uniquement au moment où une fiche est approuvée** :
 - **Rejeter** et **Remettre en brouillon** ne sont jamais bloqués.
 - Le même contrôle s'applique partout où une fiche peut être approuvée : l'action **Approuver** sur la fiche, l'approbation de plusieurs fiches avec la [Modification en masse](../guide/inventory.md#mass-edit), la création de fiches en masse via l'API et le [serveur MCP](mcp.md). Lorsqu'il manque quelque chose, les utilisateurs voient l'action **Approuver** désactivée avec la liste de ce qui manque, chaque entrée menant à l'endroit où le compléter (voir [Workflow d'approbation](../guide/card-details.md#workflow-dapprobation)).
 
-**Choisir entre les deux règles.** Utilisez les **champs obligatoires** et les [attributs intégrés obligatoires](#required-built-in-attributes) pour les quelques informations qui doivent être connues avant que quiconque ne valide — un responsable, une description, une criticité métier, un type d'hébergement. Utilisez un **score minimal** lorsque ce qui compte, c'est que la fiche soit complète dans l'ensemble, sans exiger un champ en particulier. Les deux peuvent être combinées. Un minimum n'a de sens que si chaque fiche du type peut l'atteindre : un élément qui ne s'applique pas à certaines fiches ne doit pas compter contre elles. Donnez-lui une importance *Ignorer* (voir [Évaluation de la qualité des données](#evaluation-de-la-qualite-des-donnees)), masquez le champ pour les sous-types auxquels il ne convient pas, ou marquez une relation obligatoire comme non requise pour un sous-type (voir [Sous-types](#sous-types-sous-modeles)).
+**Choisir entre les deux règles.** Utilisez les **champs obligatoires**, les [attributs intégrés obligatoires](#required-built-in-attributes) et les [rôles de parties prenantes obligatoires](#required-stakeholder-roles) pour les quelques informations qui doivent être connues avant que quiconque ne valide — un responsable, une description, une criticité métier, un type d'hébergement. Utilisez un **score minimal** lorsque ce qui compte, c'est que la fiche soit complète dans l'ensemble, sans exiger un champ en particulier. Les deux peuvent être combinées. Un minimum n'a de sens que si chaque fiche du type peut l'atteindre : un élément qui ne s'applique pas à certaines fiches ne doit pas compter contre elles. Donnez-lui une importance *Ignorer* (voir [Évaluation de la qualité des données](#evaluation-de-la-qualite-des-donnees)), masquez le champ pour les sous-types auxquels il ne convient pas, ou marquez une relation obligatoire comme non requise pour un sous-type (voir [Sous-types](#sous-types-sous-modeles)).
 
 !!! warning "Ne rendez pas obligatoire un champ que personne ne peut remplir à la main"
     Un champ qui n'est pas en lecture seule mais n'est renseigné que par une extension installée ou par le module PPM ne peut pas être rempli depuis la fiche. Si un tel champ est marqué **Obligatoire** alors que **Les champs obligatoires doivent être remplis** est activé, les fiches dont ce champ est encore vide ne peuvent pas être approuvées tant que l'extension ou le PPM ne l'a pas rempli. Laissez ces champs facultatifs.
 
 #### Attributs intégrés obligatoires { #required-built-in-attributes }
 
-Description, Cycle de vie, Parties prenantes et Sous-type sont intégrés à chaque fiche au lieu d'être définis comme des champs ; ils n'ont donc pas de réglage **Obligatoire** propre. Pour rendre l'un d'eux obligatoire pour un type de fiche, utilisez le bloc **Attributs intégrés obligatoires** de l'onglet **Qualité des données** de l'éditeur de type de fiche, juste sous **Exigences d'approbation**. Il comporte un interrupteur par attribut, tous désactivés par défaut, et chacun est enregistré dès que vous le basculez.
+Description, Cycle de vie et Sous-type sont intégrés à chaque fiche au lieu d'être définis comme des champs, mais l'éditeur de type de fiche présente chacun d'eux comme une ligne de champ, dans le même cadre qu'un champ personnalisé, là où cet attribut se configure :
+
+| Attribut | Emplacement de sa ligne |
+|-----------|------------------|
+| **Description** | Onglet **Principal**, mise en page de la fiche, dans la section **Description**, sous **Nom** |
+| **Cycle de vie** | Onglet **Principal**, mise en page de la fiche, dans la section **Cycle de vie** |
+| **Sous-type** | Onglet **Principal**, sous l'intitulé **Sous-types**, au-dessus de la liste des sous-types |
+
+La ligne d'un attribut obligatoire porte le même point qu'un champ obligatoire. Survolez la ligne, ou placez-y le focus du clavier, et cliquez sur son bouton **Modifier** pour ouvrir **Modifier l’attribut intégré**. Comme la [boîte de dialogue de l'éditeur de champ](#champs), elle affiche la **Clé**, le **Libellé** et le **Type** de l'attribut, mais ceux-ci sont en lecture seule : seul **Obligatoire** peut être modifié. Cliquez sur **Enregistrer** pour appliquer la modification, ou sur **Annuler** pour laisser l'attribut tel quel. Les trois sont désactivés par défaut.
 
 Un attribut intégré obligatoire se comporte comme un champ obligatoire :
 
@@ -156,14 +164,15 @@ Ce qui compte comme rempli :
 |-----------|-------------|
 | **Description** | La description n'est pas vide |
 | **Cycle de vie** | Au moins une date de cycle de vie est renseignée |
-| **Parties prenantes** | Au moins une personne occupe sur la fiche un rôle qui compte pour la qualité des données (voir [Rôles de parties prenantes](#roles-de-parties-prenantes)) ; un Observateur seul ne suffit pas |
 | **Sous-type** | Un sous-type est choisi |
 
-Une exigence qu'aucune fiche ne pourrait satisfaire ne s'applique pas. Les interrupteurs **Description** et **Cycle de vie** ne peuvent pas être activés tant que cette section est masquée pour le type de fiche, et **Sous-type** ne peut pas être activé pour un type de fiche sans sous-types, chacun avec une note qui explique pourquoi ; un interrupteur déjà activé peut toujours être désactivé. **Parties prenantes** ne s'applique pas à un type de fiche dont aucun rôle ne compte pour la qualité des données. Régler l'importance du facteur correspondant sur *Ignorer* ne lève pas une exigence.
+Les parties prenantes ne sont pas un attribut intégré : elles se rendent obligatoires rôle par rôle, avec l'interrupteur **Obligatoire** de chaque rôle de partie prenante (voir [Rôles de parties prenantes obligatoires](#required-stakeholder-roles)).
 
-Contrairement à un champ obligatoire, un attribut intégré obligatoire déjà rempli peut encore être vidé — une description effacée, la dernière partie prenante retirée. Modifier une fiche approuvée la fait toujours passer à **Rompu**, et elle doit alors satisfaire de nouveau les règles pour être approuvée.
+Une exigence qu'aucune fiche ne pourrait satisfaire ne s'applique pas. **Obligatoire** ne peut pas être activé pour **Description** ou **Cycle de vie** tant que cette section est masquée dans le détail de la fiche, ni pour **Sous-type** sur un type de fiche sans sous-types ; la boîte de dialogue explique pourquoi. Une exigence déjà activée peut toujours être désactivée et enregistrée, de sorte que vous n'avez pas à réafficher la section ni à ajouter un sous-type simplement pour la lever. Tant qu'une section est masquée, sa ligne reste dans la mise en page de la fiche pour cette raison. Régler l'importance du facteur correspondant sur *Ignorer* ne lève pas une exigence.
 
-Activer ou désactiver un attribut recalcule immédiatement le score des fiches existantes du type. Les fiches déjà approuvées le restent.
+Contrairement à un champ obligatoire, un attribut intégré obligatoire déjà rempli peut encore être vidé — une description effacée, les dates d'un cycle de vie supprimées. Modifier une fiche approuvée la fait toujours passer à **Rompu**, et elle doit alors satisfaire de nouveau les règles pour être approuvée.
+
+Enregistrer une modification recalcule immédiatement le score des fiches existantes du type. Les fiches déjà approuvées le restent.
 
 #### Sous-types (Sous-modèles)
 
@@ -208,6 +217,20 @@ Les rôles peuvent être retirés de deux façons :
 - **Supprimer** — définitif, et proposé uniquement tant que le rôle n'est pas utilisé. Turbo EA refuse de supprimer un rôle détenu par quelqu'un sur une fiche de ce type, ciblé par une enquête, ou qui est le dernier rôle actif du type ; la boîte de dialogue de confirmation précise le motif et propose de l'archiver à la place. C'est ainsi que l'on nettoie un rôle créé par erreur.
 
 La clé d'un rôle peut être corrigée tant que **personne ne détient le rôle** — les enquêtes qui le ciblent suivent le renommage automatiquement, et renommer l'unique rôle d'un type ne pose pas de problème puisque le rôle lui survit. Dès que quelqu'un détient le rôle, la clé est verrouillée et le champ en explique la raison. Les rôles créés avant cette convention conservent leur clé existante et continuent de fonctionner ; seule une clé nouvelle ou modifiée est vérifiée.
+
+##### Rôles de parties prenantes obligatoires { #required-stakeholder-roles }
+
+Chaque rôle porte aussi un interrupteur **Obligatoire**, dans le formulaire de modification du rôle et dans le formulaire **Nouveau rôle de partie prenante**, sous **Compte pour la qualité des données**. Il est désactivé par défaut. Activez-le lorsque chaque fiche du type doit avoir quelqu'un dans ce rôle — un *Business Application Owner* pour chaque application, par exemple. Dans la liste des rôles, un rôle obligatoire affiche une puce **Obligatoire**.
+
+Il manque un rôle obligatoire à une fiche tant que personne n'occupe ce rôle sur elle. Alors, comme pour un champ obligatoire vide :
+
+- le bandeau d'avertissement de la page de détail de la fiche le nomme (par exemple *Partie prenante : Business Application Owner*), tout comme le détail de la qualité des données ;
+- le score de qualité des données de la fiche reste à **0** ;
+- lorsque **Les champs obligatoires doivent être remplis** est activé (voir [Exigences d'approbation](#approval-requirements)), la fiche ne peut pas être approuvée, et le menu d'approbation liste le rôle ; un clic dessus ouvre l'onglet **Parties prenantes** de la fiche.
+
+Dans l'onglet **Parties prenantes** de la fiche, un rôle obligatoire est marqué du même astérisque rouge qu'un champ obligatoire et, tant que personne ne l'occupe, une puce **Obligatoire** figure à côté de *Aucun … assigné*.
+
+**Obligatoire** est indépendant de **Compte pour la qualité des données** : un rôle peut être obligatoire sans remplir l'emplacement parties prenantes de la qualité des données, et inversement. Seuls les titulaires du rôle lui-même satisfont son exigence ; une personne dans un autre rôle ne la satisfait pas. Tant qu'un rôle est archivé, son exigence ne s'applique pas, et sa ligne affiche **Archivé** au lieu de **Obligatoire** ; restaurer le rôle la réapplique. Retirer le dernier titulaire d'un rôle obligatoire est permis ; il manque alors de nouveau à la fiche. Une fiche déjà approuvée le reste. Activer ou désactiver **Obligatoire**, archiver, restaurer ou supprimer un rôle obligatoire recalcule immédiatement le score de chaque fiche du type.
 
 #### Autorisations { #permissions }
 

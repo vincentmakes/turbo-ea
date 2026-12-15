@@ -73,7 +73,7 @@ Campos definem os atributos personalizados disponíveis nos cards deste tipo. Ca
 
 **Como os campos obrigatórios são aplicados.** Criar um cartão nunca exige esses campos — os cartões podem ser criados rapidamente e completados depois. Enquanto algum campo obrigatório estiver vazio, a pontuação de qualidade dos dados do cartão permanece em **0** e a página de detalhes mostra um aviso listando o que deve ser preenchido. Ao editar uma seção do cartão, um campo obrigatório que ainda esteja vazio é marcado com uma nota, mas não impede o salvamento da seção, de modo que um cartão pode ser completado um campo de cada vez; esvaziar um campo obrigatório que já tem valor é recusado, tanto no editor quanto pela API. Campos booleanos e somente leitura (calculados) estão isentos.
 
-Os atributos integrados Descrição, Ciclo de vida, Partes interessadas e Subtipo não são campos e não têm aqui a definição **Obrigatório**; tornam-se obrigatórios na aba **Qualidade dos dados** (ver [Atributos integrados obrigatórios](#required-built-in-attributes)).
+Os atributos integrados Descrição, Ciclo de vida e Subtipo não são campos, mas cada um tem uma linha própria no editor do tipo de card, com um botão de edição, onde pode ser tornado obrigatório (ver [Atributos integrados obrigatórios](#required-built-in-attributes)).
 
 Clique em **+ Adicionar Campo** para criar um novo campo, ou clique em um campo existente para editá-lo no **Diálogo de Editor de Campo**.
 
@@ -104,7 +104,7 @@ Os IDs são **globalmente únicos, somente leitura e nunca reutilizados ou alter
 
 A pontuação de **qualidade dos dados** de um card mede de forma ponderada o quão completo ele está. Cada fator que contribui — cada campo e cinco fatores integrados — é gerido em um único lugar: a aba **Qualidade dos dados** do editor de tipo de card. (O editor é organizado em abas — Geral, Relações, Papéis das partes interessadas e Qualidade dos dados — as traduções estão disponíveis no ícone do cabeçalho.)
 
-**Os campos obrigatórios prevalecem sobre a pontuação.** Enquanto algum campo obrigatório de um card estiver vazio, sua pontuação permanece em **0** independentemente dos pesos — o cálculo ponderado só se aplica quando todos os campos obrigatórios estiverem preenchidos (campos booleanos e somente leitura estão isentos; veja a configuração **Obrigatório** acima). O mesmo vale para um [atributo integrado obrigatório](#required-built-in-attributes) ainda vazio.
+**Os campos obrigatórios prevalecem sobre a pontuação.** Enquanto algum campo obrigatório de um card estiver vazio, sua pontuação permanece em **0** independentemente dos pesos — o cálculo ponderado só se aplica quando todos os campos obrigatórios estiverem preenchidos (campos booleanos e somente leitura estão isentos; veja a configuração **Obrigatório** acima). O mesmo vale para um [atributo integrado obrigatório](#required-built-in-attributes) ainda vazio, e para um [papel de parte interessada obrigatório](#required-stakeholder-roles) que ninguém detém no card.
 
 Um campo conta como preenchido assim que contém um valor. Num campo Sim / Não contam tanto **Sim** como **Não** — apenas **Nenhum** está vazio — e um campo numérico conta quando contém 0.
 
@@ -115,9 +115,9 @@ A importância de cada fator é definida com um controle deslizante simples de q
 - **Importante (2)** — conta o dobro.
 - **Crítico (3)** — conta o triplo.
 
-O painel lista os cinco **fatores integrados** — **Descrição**, **Ciclo de vida** (se alguma data de ciclo de vida estiver definida), **Relações obrigatórias**, **Etiquetas obrigatórias** e **Papéis das partes interessadas** (uma única posição, satisfeita assim que alguém é atribuído ao card num papel que conta para a qualidade dos dados) — seguidos de cada campo agrupado pela sua seção, cada um com o mesmo controle deslizante. Por exemplo, defina o **Ciclo de vida** como *Ignorar* para um tipo cujos cards legitimamente nunca têm datas, para que não sejam penalizados. Uma importância *Ignorar* apenas retira um fator da pontuação ponderada: se Descrição, Ciclo de vida ou Partes interessadas também for um [atributo integrado obrigatório](#required-built-in-attributes), um vazio continua a fixar a pontuação em 0.
+O painel lista os cinco **fatores integrados** — **Descrição**, **Ciclo de vida** (se alguma data de ciclo de vida estiver definida), **Relações obrigatórias**, **Etiquetas obrigatórias** e **Papéis das partes interessadas** (uma única posição, satisfeita assim que alguém é atribuído ao card num papel que conta para a qualidade dos dados) — seguidos de cada campo agrupado pela sua seção, cada um com o mesmo controle deslizante. Por exemplo, defina o **Ciclo de vida** como *Ignorar* para um tipo cujos cards legitimamente nunca têm datas, para que não sejam penalizados. Uma importância *Ignorar* apenas retira um fator da pontuação ponderada: se Descrição ou Ciclo de vida também for um [atributo integrado obrigatório](#required-built-in-attributes), um vazio continua a fixar a pontuação em 0, e o mesmo acontece com um [papel de parte interessada obrigatório](#required-stakeholder-roles) que ninguém detém, seja qual for a importância de **Papéis das partes interessadas**.
 
-Uma barra de **composição da pontuação**, abaixo dos [requisitos de aprovação](#approval-requirements) e dos [atributos integrados obrigatórios](#required-built-in-attributes), mostra a parcela de cada fator na pontuação máxima possível, para ver rapidamente quais fatores dominam. No layout do card da aba **Principal**, cada campo — e as seções integradas Descrição, Ciclo de vida e Relações — mostra um pequeno selo com o seu nível atual, para ver a ponderação sem sair dessa aba.
+Uma barra de **composição da pontuação**, abaixo dos [requisitos de aprovação](#approval-requirements), mostra a parcela de cada fator na pontuação máxima possível, para ver rapidamente quais fatores dominam. No layout do card da aba **Principal**, cada campo — e as seções integradas Descrição, Ciclo de vida e Relações — mostra um pequeno selo com o seu nível atual, para ver a ponderação sem sair dessa aba.
 
 Os usuários veem o resultado fator por fator no próprio card: passar o cursor pelo anel de qualidade dos dados lista os itens que mais aumentariam a pontuação, e um clique abre o detalhamento completo (veja [Detalhe do Card](../guide/card-details.md#cabecalho-do-card)).
 
@@ -127,7 +127,7 @@ Alterar qualquer importância recalcula imediatamente a pontuação de todos os 
 
 Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** no topo da aba **Qualidade dos dados** do editor do tipo de card. Ambas estão **desativadas por omissão**. Cada alteração é guardada assim que é feita — um interruptor quando o ativa ou desativa, a pontuação mínima quando sai do campo ou prime Enter —, pelo que não há nenhum botão **Salvar** para premir.
 
-- **Os campos obrigatórios têm de estar preenchidos** — um card não pode ser aprovado enquanto algum dos seus campos obrigatórios estiver vazio. Obrigatório refere-se à definição **Obrigatório** do campo (ver [Campos](#campos)); os campos ocultos para o subtipo do card, os campos sim/não e os campos só de leitura nunca contam. Os [atributos integrados obrigatórios](#required-built-in-attributes) também contam. Um campo obrigatório ou atributo integrado vazio já fixa a pontuação de qualidade dos dados do card em **0**, pelo que também falha qualquer pontuação mínima descrita abaixo.
+- **Os campos obrigatórios têm de estar preenchidos** — um card não pode ser aprovado enquanto algum dos seus campos obrigatórios estiver vazio. Obrigatório refere-se à definição **Obrigatório** do campo (ver [Campos](#campos)); os campos ocultos para o subtipo do card, os campos sim/não e os campos só de leitura nunca contam. Os [atributos integrados obrigatórios](#required-built-in-attributes) e os [papéis de partes interessadas obrigatórios](#required-stakeholder-roles) também contam. Um campo obrigatório ou atributo integrado vazio, ou um papel obrigatório que ninguém detém, já fixa a pontuação de qualidade dos dados do card em **0**, pelo que também falha qualquer pontuação mínima descrita abaixo.
 - **Qualidade dos dados mínima** — um card não pode ser aprovado enquanto a sua pontuação estiver abaixo da percentagem definida em **Pontuação mínima** (1–100), o campo que aparece quando o interruptor está ativo. A comparação usa a pontuação tal como os utilizadores a veem no card, arredondada à percentagem inteira: com um mínimo de 70, um card que mostra 70% passa e um que mostra 69% não.
 
 As regras aplicam-se **apenas no momento em que um card é aprovado**:
@@ -136,14 +136,22 @@ As regras aplicam-se **apenas no momento em que um card é aprovado**:
 - **Rejeitar** e **Redefinir para rascunho** nunca são bloqueados.
 - A mesma verificação aplica-se em todo o lado onde um card pode ser aprovado: a ação **Aprovar** no card, a aprovação de vários cards com a [Edição em massa](../guide/inventory.md#mass-edit), a criação de cards em lote através da API e o [servidor MCP](mcp.md). Quando falta algo, os utilizadores veem a ação **Aprovar** desativada com uma lista do que falta, e cada entrada leva-os ao sítio onde se preenche (ver [Fluxo de aprovação](../guide/card-details.md#fluxo-de-aprovacao)).
 
-**Escolher entre as duas regras.** Use os **campos obrigatórios** e os [atributos integrados obrigatórios](#required-built-in-attributes) para as poucas coisas que têm de ser conhecidas antes de alguém aprovar — um responsável, uma descrição, uma criticidade de negócio, um tipo de alojamento. Use uma **pontuação mínima** quando o que importa é que o card esteja completo no geral, sem insistir num campo em particular. Podem ser combinadas. Um mínimo só faz sentido se todos os cards do tipo o puderem atingir: um elemento que não se aplica a alguns cards não deve contar contra eles. Dê-lhe a importância *Ignorar* (ver [Pontuação de qualidade dos dados](#pontuacao-de-qualidade-dos-dados)), oculte o campo para os subtipos a que não se aplica, ou marque uma relação obrigatória como não exigida para um subtipo (ver [Subtipos](#subtipos-sub-modelos)).
+**Escolher entre as duas regras.** Use os **campos obrigatórios**, os [atributos integrados obrigatórios](#required-built-in-attributes) e os [papéis de partes interessadas obrigatórios](#required-stakeholder-roles) para as poucas coisas que têm de ser conhecidas antes de alguém aprovar — um responsável, uma descrição, uma criticidade de negócio, um tipo de alojamento. Use uma **pontuação mínima** quando o que importa é que o card esteja completo no geral, sem insistir num campo em particular. Podem ser combinadas. Um mínimo só faz sentido se todos os cards do tipo o puderem atingir: um elemento que não se aplica a alguns cards não deve contar contra eles. Dê-lhe a importância *Ignorar* (ver [Pontuação de qualidade dos dados](#pontuacao-de-qualidade-dos-dados)), oculte o campo para os subtipos a que não se aplica, ou marque uma relação obrigatória como não exigida para um subtipo (ver [Subtipos](#subtipos-sub-modelos)).
 
 !!! warning "Não torne obrigatório um campo que ninguém pode preencher à mão"
     Um campo que não é só de leitura, mas que só é definido por uma extensão instalada ou pelo módulo PPM, não pode ser preenchido a partir do card. Se um campo assim estiver marcado como **Obrigatório** enquanto **Os campos obrigatórios têm de estar preenchidos** estiver ativo, os cards cujo campo ainda esteja vazio não podem ser aprovados até que a extensão ou o PPM o preencha. Deixe esses campos opcionais.
 
 #### Atributos integrados obrigatórios { #required-built-in-attributes }
 
-Descrição, Ciclo de vida, Partes interessadas e Subtipo estão integrados em todos os cards em vez de serem definidos como campos, pelo que não têm uma definição **Obrigatório** própria. Para tornar qualquer um deles obrigatório para um tipo de card, use o bloco **Atributos integrados obrigatórios** na aba **Qualidade dos dados** do editor do tipo de card, logo abaixo de **Requisitos de aprovação**. Tem um interruptor por atributo, todos desativados por omissão, e cada um é guardado assim que o alterna.
+Descrição, Ciclo de vida e Subtipo estão integrados em todos os cards em vez de serem definidos como campos, mas o editor do tipo de card mostra cada um deles como uma linha de campo, na mesma caixa que um campo personalizado, onde esse atributo se configura:
+
+| Atributo | Onde fica a sua linha |
+|-----------|------------------|
+| **Descrição** | Aba **Principal**, layout do card, na seção **Descrição**, abaixo de **Nome** |
+| **Ciclo de vida** | Aba **Principal**, layout do card, na seção **Ciclo de vida** |
+| **Subtipo** | Aba **Principal**, sob o título **Subtipos**, acima da lista de subtipos |
+
+A linha de um atributo obrigatório tem o mesmo ponto que um campo obrigatório. Passe o cursor sobre a linha, ou coloque nela o foco do teclado, e clique no seu botão **Editar** para abrir **Editar atributo integrado**. Tal como a [caixa de diálogo do editor de campos](#campos), mostra a **Chave**, o **Rótulo** e o **Tipo** do atributo, mas estes são só de leitura: só **Obrigatório** pode ser alterado. Clique em **Guardar** para aplicar a alteração, ou em **Cancelar** para deixar o atributo como estava. Os três estão desativados por omissão.
 
 Um atributo integrado obrigatório comporta-se como um campo obrigatório:
 
@@ -156,14 +164,15 @@ O que conta como preenchido:
 |-----------|-------------|
 | **Descrição** | A descrição não está em branco |
 | **Ciclo de vida** | Pelo menos uma data de ciclo de vida está definida |
-| **Partes interessadas** | Pelo menos uma pessoa tem no card uma função que conta para a qualidade dos dados (ver [Papéis de Partes Interessadas](#papeis-de-partes-interessadas)); um Observador sozinho não basta |
 | **Subtipo** | Foi escolhido um subtipo |
 
-Um requisito que nenhum card conseguiria cumprir não se aplica. Os interruptores **Descrição** e **Ciclo de vida** não podem ser ativados enquanto essa seção estiver oculta para o tipo de card, e **Subtipo** não pode ser ativado num tipo de card sem subtipos, cada um com uma nota a explicar porquê; um que já estava ativado pode continuar a ser desativado. **Partes interessadas** não se aplica num tipo de card em que nenhuma função conta para a qualidade dos dados. Definir a importância do fator correspondente como *Ignorar* não levanta um requisito.
+As partes interessadas não são um atributo integrado: tornam-se obrigatórias papel a papel, com o interruptor **Obrigatório** de cada papel de parte interessada (ver [Papéis de partes interessadas obrigatórios](#required-stakeholder-roles)).
 
-Ao contrário de um campo obrigatório, um atributo integrado obrigatório já preenchido pode ainda ser esvaziado — uma descrição apagada, a última parte interessada removida. Editar um card aprovado continua a mudá-lo para **Quebrado**, e ele tem então de voltar a cumprir as regras para ser aprovado.
+Um requisito que nenhum card conseguiria cumprir não se aplica. **Obrigatório** não pode ser ativado para **Descrição** ou **Ciclo de vida** enquanto essa seção estiver oculta no detalhe do card, nem para **Subtipo** num tipo de card sem subtipos; a caixa de diálogo explica porquê. Um requisito que já estava ativado pode sempre ser desativado e guardado, pelo que não precisa de voltar a mostrar a seção nem de adicionar um subtipo só para o retirar. Enquanto uma seção estiver oculta, a sua linha permanece no layout do card por esse motivo. Definir a importância do fator correspondente como *Ignorar* não levanta um requisito.
 
-Ativar ou desativar um atributo volta a pontuar de imediato os cards existentes do tipo. Os cards já aprovados continuam aprovados.
+Ao contrário de um campo obrigatório, um atributo integrado obrigatório já preenchido pode ainda ser esvaziado — uma descrição apagada, as datas de um ciclo de vida removidas. Editar um card aprovado continua a mudá-lo para **Quebrado**, e ele tem então de voltar a cumprir as regras para ser aprovado.
+
+Guardar uma alteração volta a pontuar de imediato os cards existentes do tipo. Os cards já aprovados continuam aprovados.
 
 #### Subtipos (Sub-modelos)
 
@@ -208,6 +217,20 @@ Os papéis podem ser removidos de duas formas:
 - **Excluir** — permanente, e só é oferecido enquanto o papel não estiver em uso. O Turbo EA recusa excluir um papel que alguém detenha num cartão deste tipo, que um inquérito utilize, ou que seja o último papel ativo do tipo; a caixa de confirmação indica o motivo e propõe arquivá-lo em alternativa. É assim que se limpa um papel criado por engano.
 
 A chave de um papel pode ser corrigida enquanto **ninguém detiver o papel** — os inquéritos que o utilizam acompanham a mudança de nome automaticamente, e renomear o único papel de um tipo não é problema, pois o papel sobrevive. Assim que alguém o detém, a chave fica bloqueada e o campo explica porquê. Os papéis criados antes desta convenção mantêm a chave que já tinham e continuam a funcionar; só é verificada uma chave nova ou alterada.
+
+##### Papéis de partes interessadas obrigatórios { #required-stakeholder-roles }
+
+Cada papel tem também um interruptor **Obrigatório**, no formulário de edição do papel e no formulário **Novo papel de parte interessada**, abaixo de **Conta para a qualidade dos dados**. Está desativado por omissão. Ative-o quando todos os cards do tipo tiverem de ter alguém nesse papel — por exemplo, um *Business Application Owner* para cada aplicação. Na lista de papéis, um papel obrigatório mostra um chip **Obrigatório**.
+
+Falta a um card um papel obrigatório enquanto ninguém detiver esse papel nele. Nesse caso, tal como para um campo obrigatório vazio:
+
+- o aviso da página de detalhes do card indica-o (por exemplo *Parte interessada: Business Application Owner*), tal como a decomposição da qualidade dos dados;
+- a pontuação de qualidade dos dados do card fica fixada em **0**;
+- com **Os campos obrigatórios têm de estar preenchidos** ativado (ver [Requisitos de aprovação](#approval-requirements)), o card não pode ser aprovado, e o menu de aprovação lista o papel; clicar nele abre a aba **Partes Interessadas** do card.
+
+Na aba **Partes Interessadas** do card, um papel obrigatório é marcado com o mesmo asterisco vermelho que um campo obrigatório e, enquanto ninguém o detiver, um chip **Obrigatório** aparece ao lado de *Nenhum … atribuído*.
+
+**Obrigatório** é independente de **Conta para a qualidade dos dados**: um papel pode ser obrigatório sem preencher a posição de partes interessadas da qualidade dos dados, e vice-versa. Só os titulares do próprio papel cumprem o seu requisito; alguém noutro papel não. Enquanto um papel estiver arquivado, o seu requisito não se aplica, e a sua linha mostra **Arquivado** em vez de **Obrigatório**; restaurar o papel volta a aplicá-lo. Remover o último titular de um papel obrigatório é permitido; o card volta então a não o ter. Um card já aprovado continua aprovado. Ativar ou desativar **Obrigatório**, arquivar, restaurar ou eliminar um papel obrigatório volta a pontuar de imediato todos os cards do tipo.
 
 #### Permissões { #permissions }
 

@@ -72,7 +72,7 @@ Felter definerer de brugerdefinerede egenskaber, der er tilgængelige på kort a
 
 **Sådan håndhæves påkrævede felter.** Oprettelse af et kort kræver aldrig disse felter — kort kan oprettes hurtigt og udfyldes senere. Så længe et påkrævet felt er tomt, forbliver kortets datakvalitetsscore på **0**, og kortets detaljeside viser et advarselsbanner med de felter, der skal udfyldes. Når en kortsektion redigeres, markeres et påkrævet felt, der stadig er tomt, med en note, men det forhindrer ikke, at sektionen gemmes, så et kort kan udfyldes ét felt ad gangen; at tømme et påkrævet felt, der allerede har en værdi, afvises, både i editoren og af API'et. Boolske og skrivebeskyttede (beregnede) felter er undtaget.
 
-De indbyggede attributter Beskrivelse, Livscyklus, Interessenter og Undertype er ikke felter og har ingen indstilling **Påkrævet** her; de gøres i stedet obligatoriske på fanen **Datakvalitet** (se [Påkrævede indbyggede attributter](#required-built-in-attributes)).
+De indbyggede attributter Beskrivelse, Livscyklus og Undertype er ikke felter, men hver af dem har sin egen række i korttypeeditoren med en redigeringsknap, hvor den kan gøres påkrævet (se [Påkrævede indbyggede attributter](#required-built-in-attributes)).
 
 Klik på **+ Tilføj felt** for at oprette et nyt felt, eller klik på et eksisterende felt for at redigere det i **Feltredigeringsdialogen**.
 
@@ -103,7 +103,7 @@ ID'er er **globalt unikke, skrivebeskyttede og genbruges eller ændres aldrig**.
 
 Et korts **datakvalitetsscore** er et vægtet mål for, hvor komplet det er. Hver bidragende faktor – hvert felt samt fem indbyggede faktorer – håndteres ét sted: fanen **Datakvalitet** i korttypeeditoren. (Editoren er organiseret i faner – Generelt, Relationer, Interessentroller og Datakvalitet – oversættelser er tilgængelige via ikonet i headeren.)
 
-**Påkrævede felter tilsidesætter scoren.** Så længe et påkrævet felt på et kort er tomt, forbliver dets score på **0** uanset vægtene — den vægtede beregning gælder først, når alle påkrævede felter er udfyldt (boolske og skrivebeskyttede felter er undtaget; se indstillingen **Påkrævet** ovenfor). Det samme gælder for en [påkrævet indbygget attribut](#required-built-in-attributes), der stadig er tom.
+**Påkrævede felter tilsidesætter scoren.** Så længe et påkrævet felt på et kort er tomt, forbliver dets score på **0** uanset vægtene — den vægtede beregning gælder først, når alle påkrævede felter er udfyldt (boolske og skrivebeskyttede felter er undtaget; se indstillingen **Påkrævet** ovenfor). Det samme gælder for en [påkrævet indbygget attribut](#required-built-in-attributes), der stadig er tom, og for en [påkrævet interessentrolle](#required-stakeholder-roles), som ingen har på kortet.
 
 Et felt tæller som udfyldt, så snart det har en værdi. For et Ja/Nej-felt tæller både **Ja** og **Nej** — kun **Ingen** er tomt — og et talfelt tæller, når det indeholder 0.
 
@@ -114,9 +114,9 @@ Hver faktors vigtighed angives med en enkel skyder over fire niveauer, der også
 - **Vigtig (2)** – tæller dobbelt.
 - **Kritisk (3)** – tæller tredobbelt.
 
-Panelet viser de fem **indbyggede faktorer** – **Beskrivelse**, **Livscyklus** (om der er angivet en livscyklusdato), **obligatoriske relationer**, **obligatoriske tags** og **Interessentroller** (én enkelt plads, som er opfyldt, så snart nogen er tildelt kortet i en rolle, der tæller med i datakvaliteten) – efterfulgt af hvert felt grupperet efter sin sektion, hver med den samme skyder. Sæt for eksempel **Livscyklus** til *Ignorér* for en type, hvis kort legitimt aldrig har datoer, så de ikke straffes. En vigtighed på *Ignorér* tager kun en faktor ud af den vægtede score: hvis Beskrivelse, Livscyklus eller Interessenter også er en [påkrævet indbygget attribut](#required-built-in-attributes), sætter en tom attribut stadig scoren til 0.
+Panelet viser de fem **indbyggede faktorer** – **Beskrivelse**, **Livscyklus** (om der er angivet en livscyklusdato), **obligatoriske relationer**, **obligatoriske tags** og **Interessentroller** (én enkelt plads, som er opfyldt, så snart nogen er tildelt kortet i en rolle, der tæller med i datakvaliteten) – efterfulgt af hvert felt grupperet efter sin sektion, hver med den samme skyder. Sæt for eksempel **Livscyklus** til *Ignorér* for en type, hvis kort legitimt aldrig har datoer, så de ikke straffes. En vigtighed på *Ignorér* tager kun en faktor ud af den vægtede score: hvis Beskrivelse eller Livscyklus også er en [påkrævet indbygget attribut](#required-built-in-attributes), sætter en tom attribut stadig scoren til 0, og det samme gør en [påkrævet interessentrolle](#required-stakeholder-roles), som ingen har, uanset vigtigheden af **Interessentroller**.
 
-En **scorens sammensætning**-bjælke under [godkendelseskravene](#approval-requirements) og de [påkrævede indbyggede attributter](#required-built-in-attributes) viser hver faktors andel af den maksimalt mulige score, så du med et blik kan se, hvilke faktorer der dominerer. I kortlayoutet på fanen **Generelt** viser hvert felt – og de indbyggede sektioner Beskrivelse, Livscyklus og Relationer – et lille mærke med sit aktuelle niveaunummer, så du kan se vægtningen uden at forlade fanen.
+En **scorens sammensætning**-bjælke under [godkendelseskravene](#approval-requirements) viser hver faktors andel af den maksimalt mulige score, så du med et blik kan se, hvilke faktorer der dominerer. I kortlayoutet på fanen **Generelt** viser hvert felt – og de indbyggede sektioner Beskrivelse, Livscyklus og Relationer – et lille mærke med sit aktuelle niveaunummer, så du kan se vægtningen uden at forlade fanen.
 
 Brugerne ser resultatet faktor for faktor på selve kortet: når man holder musen over datakvalitetsringen, vises de punkter, der ville hæve scoren mest, og et klik åbner den fulde opdeling (se [Kortdetaljer](../guide/card-details.md#kortets-sidehoved)).
 
@@ -126,7 +126,7 @@ Brugerne ser resultatet faktor for faktor på selve kortet: når man holder muse
 
 Et kort kan altid kun godkendes, når dets **obligatoriske relationer** og **obligatoriske tag-grupper** er på plads. To yderligere regler kan slås til pr. korttype, i blokken **Godkendelseskrav** øverst på fanen **Datakvalitet** i korttypeeditoren. Begge er **slået fra som standard**. Hver ændring gemmes, så snart den er foretaget — en kontakt, når du slår den til eller fra, minimumsscoren, når du forlader feltet eller trykker på Enter — så der er ingen knap **Gem** at trykke på.
 
-- **Påkrævede felter skal være udfyldt** — et kort kan ikke godkendes, så længe et af dets påkrævede felter er tomt. Påkrævet betyder feltets indstilling **Påkrævet** (se [Felter](#felter)); felter, der er skjult for kortets undertype, ja/nej-felter og skrivebeskyttede felter tæller aldrig. De [påkrævede indbyggede attributter](#required-built-in-attributes) tæller også. Et tomt påkrævet felt eller en tom indbygget attribut sætter allerede kortets datakvalitetsscore til **0**, så det fejler også ethvert minimum nedenfor.
+- **Påkrævede felter skal være udfyldt** — et kort kan ikke godkendes, så længe et af dets påkrævede felter er tomt. Påkrævet betyder feltets indstilling **Påkrævet** (se [Felter](#felter)); felter, der er skjult for kortets undertype, ja/nej-felter og skrivebeskyttede felter tæller aldrig. De [påkrævede indbyggede attributter](#required-built-in-attributes) og [påkrævede interessentroller](#required-stakeholder-roles) tæller også. Et tomt påkrævet felt eller en tom indbygget attribut, eller en påkrævet rolle, som ingen har, sætter allerede kortets datakvalitetsscore til **0**, så det fejler også ethvert minimum nedenfor.
 - **Mindste datakvalitet** — et kort kan ikke godkendes, så længe dets score ligger under den procentsats, du angiver i **Minimumsscore** (1–100), feltet der vises, når kontakten er slået til. Sammenligningen bruger scoren, som brugerne ser den på kortet, afrundet til en hel procent: med et minimum på 70 består et kort, der viser 70 %, mens et, der viser 69 %, ikke gør.
 
 Reglerne gælder **kun i det øjeblik, et kort godkendes**:
@@ -135,14 +135,22 @@ Reglerne gælder **kun i det øjeblik, et kort godkendes**:
 - **Afvis** og **Nulstil til kladde** blokeres aldrig.
 - Den samme kontrol gælder overalt, hvor et kort kan godkendes: handlingen **Godkend** på kortet, godkendelse af flere kort med [Masseredigering](../guide/inventory.md#mass-edit), oprettelse af mange kort via API'et og [MCP-serveren](mcp.md). Når noget mangler, ser brugerne handlingen **Godkend** deaktiveret med en liste over det, der mangler, og hvert punkt fører dem derhen, hvor det udfyldes (se [Godkendelsesarbejdsproces](../guide/card-details.md#godkendelsesarbejdsproces)).
 
-**Valg mellem de to regler.** Brug **påkrævede felter** og [påkrævede indbyggede attributter](#required-built-in-attributes) til de få ting, der skal være kendt, før nogen godkender — en ejer, en beskrivelse, en forretningskritikalitet, en hostingtype. Brug en **minimumsscore**, når det, der betyder noget, er at kortet er komplet samlet set, uden at insistere på et bestemt felt. De kan kombineres. Et minimum giver kun mening, hvis alle kort af typen kan nå det: et element, der ikke gælder for nogle kort, bør ikke tælle imod dem. Giv det vigtigheden *Ignorér* (se [Datakvalitetsscore](#datakvalitetsscore)), skjul feltet for de undertyper, det ikke passer til, eller markér en obligatorisk relation som ikke påkrævet for en undertype (se [Undertyper](#undertyper-sub-skabeloner)).
+**Valg mellem de to regler.** Brug **påkrævede felter**, [påkrævede indbyggede attributter](#required-built-in-attributes) og [påkrævede interessentroller](#required-stakeholder-roles) til de få ting, der skal være kendt, før nogen godkender — en ejer, en beskrivelse, en forretningskritikalitet, en hostingtype. Brug en **minimumsscore**, når det, der betyder noget, er at kortet er komplet samlet set, uden at insistere på et bestemt felt. De kan kombineres. Et minimum giver kun mening, hvis alle kort af typen kan nå det: et element, der ikke gælder for nogle kort, bør ikke tælle imod dem. Giv det vigtigheden *Ignorér* (se [Datakvalitetsscore](#datakvalitetsscore)), skjul feltet for de undertyper, det ikke passer til, eller markér en obligatorisk relation som ikke påkrævet for en undertype (se [Undertyper](#undertyper-sub-skabeloner)).
 
 !!! warning "Gør ikke et felt påkrævet, hvis ingen kan udfylde det manuelt"
     Et felt, der ikke er skrivebeskyttet, men kun angives af en installeret udvidelse eller af PPM-modulet, kan ikke udfyldes fra kortet. Hvis et sådant felt er markeret som **Påkrævet**, mens **Påkrævede felter skal være udfyldt** er slået til, kan kort, hvor feltet stadig er tomt, ikke godkendes, før udvidelsen eller PPM udfylder det. Lad sådanne felter være valgfrie.
 
 #### Påkrævede indbyggede attributter { #required-built-in-attributes }
 
-Beskrivelse, Livscyklus, Interessenter og Undertype er indbygget i hvert kort i stedet for at være defineret som felter, så de har ingen egen indstilling **Påkrævet**. For at gøre en af dem obligatorisk for en korttype skal du bruge blokken **Påkrævede indbyggede attributter** på fanen **Datakvalitet** i korttypeeditoren, direkte under **Godkendelseskrav**. Den har én kontakt pr. attribut, alle slået fra som standard, og hver gemmes, så snart du slår den til eller fra.
+Beskrivelse, Livscyklus og Undertype er indbygget i hvert kort i stedet for at være defineret som felter, men korttypeeditoren viser hver af dem som en feltrække, i samme boks som et brugerdefineret felt, dér hvor attributten konfigureres:
+
+| Attribut | Hvor dens række er |
+|-----------|------------------|
+| **Beskrivelse** | Fanen **Generelt**, kortlayout, i sektionen **Beskrivelse**, under **Navn** |
+| **Livscyklus** | Fanen **Generelt**, kortlayout, i sektionen **Livscyklus** |
+| **Undertype** | Fanen **Generelt**, under overskriften **Undertyper**, over listen over undertyper |
+
+Rækken for en påkrævet attribut har samme prik som et påkrævet felt. Hold markøren over rækken, eller flyt tastaturfokus til den, og klik på dens knap **Rediger** for at åbne **Rediger indbygget attribut**. Ligesom [felteditor-dialogen](#felter) viser den attributtens **Nøgle**, **Etiket** og **Type**, men de er skrivebeskyttede: kun **Påkrævet** kan ændres. Klik på **Gem** for at anvende ændringen, eller på **Annuller** for at lade attributten være, som den var. Alle tre er slået fra som standard.
 
 En påkrævet indbygget attribut opfører sig som et påkrævet felt:
 
@@ -155,14 +163,15 @@ Hvad der tæller som udfyldt:
 |-----------|-------------|
 | **Beskrivelse** | Beskrivelsen ikke er tom |
 | **Livscyklus** | Mindst én livscyklusdato er angivet |
-| **Interessenter** | Mindst én person har en rolle på kortet, der tæller med i datakvaliteten (se [Interessentroller](#interessentroller)); en Observatør alene er ikke nok |
 | **Undertype** | Der er valgt en undertype |
 
-Et krav, som intet kort kunne opfylde, gælder ikke. Kontakterne **Beskrivelse** og **Livscyklus** kan ikke slås til, så længe den sektion er skjult for korttypen, og **Undertype** kan ikke slås til for en korttype uden undertyper, hver med en note om hvorfor; en kontakt, der allerede var slået til, kan stadig slås fra. **Interessenter** gælder ikke for en korttype, hvor ingen rolle tæller med i datakvaliteten. At sætte den tilsvarende faktors vigtighed til *Ignorér* ophæver ikke et krav.
+Interessenter er ikke en indbygget attribut: de gøres påkrævede én rolle ad gangen med kontakten **Påkrævet** på hver interessentrolle (se [Påkrævede interessentroller](#required-stakeholder-roles)).
 
-I modsætning til et påkrævet felt kan en påkrævet indbygget attribut, der allerede er udfyldt, stadig tømmes — en beskrivelse ryddet, den sidste interessent fjernet. Redigering af et godkendt kort ændrer det stadig til **Brudt**, og det skal derefter opfylde reglerne igen for at blive godkendt.
+Et krav, som intet kort kunne opfylde, gælder ikke. **Påkrævet** kan ikke slås til for **Beskrivelse** eller **Livscyklus**, så længe den sektion er skjult i kortdetaljerne, og heller ikke for **Undertype** på en korttype uden undertyper; dialogen forklarer hvorfor. Et krav, der allerede var slået til, kan altid slås fra og gemmes, så du ikke behøver at vise sektionen igen eller tilføje en undertype blot for at fjerne det. Derfor bliver rækken stående i kortlayoutet, mens en sektion er skjult. At sætte den tilsvarende faktors vigtighed til *Ignorér* ophæver ikke et krav.
 
-At slå en attribut til eller fra genberegner straks scoren for typens eksisterende kort. Kort, der allerede er godkendt, forbliver godkendt.
+I modsætning til et påkrævet felt kan en påkrævet indbygget attribut, der allerede er udfyldt, stadig tømmes — en beskrivelse ryddet, en livscyklus' datoer fjernet. Redigering af et godkendt kort ændrer det stadig til **Brudt**, og det skal derefter opfylde reglerne igen for at blive godkendt.
+
+At gemme en ændring genberegner straks scoren for typens eksisterende kort. Kort, der allerede er godkendt, forbliver godkendt.
 
 #### Undertyper (sub-skabeloner)
 
@@ -207,6 +216,20 @@ Roller kan fjernes på to måder:
 - **Slet** — permanent, og tilbydes kun så længe rollen ikke er i brug. Turbo EA nægter at slette en rolle som nogen har på et kort af denne type, som en undersøgelse bruger, eller som er typens sidste aktive rolle; bekræftelsesdialogen oplyser hvilken af delene der gælder og tilbyder at arkivere den i stedet. Sådan rydder du op i en rolle der blev oprettet ved en fejl.
 
 En rolles nøgle kan rettes, så længe **ingen har rollen** — undersøgelser der bruger den følger automatisk med omdøbningen, og det er også i orden at omdøbe en types eneste rolle, da rollen overlever det. Så snart nogen har rollen, låses nøglen, og feltet forklarer hvorfor. Roller oprettet før denne konvention beholder den nøgle de allerede har og fungerer fortsat; kun en ny eller ændret nøgle kontrolleres.
+
+##### Påkrævede interessentroller { #required-stakeholder-roles }
+
+Hver rolle har også en kontakt **Påkrævet**, i rollens redigeringsformular og i formularen **Ny interessentrolle**, under **Tæller med i datakvaliteten**. Den er slået fra som standard. Slå den til, når hvert kort af typen skal have nogen i den rolle — for eksempel en *Business Application Owner* for hver applikation. I rollelisten viser en påkrævet rolle en chip **Påkrævet**.
+
+Et kort mangler en påkrævet rolle, så længe ingen har den rolle på det. Så gælder, som for et tomt påkrævet felt:
+
+- advarselsbanneret på kortets detaljeside nævner den (for eksempel *Interessent: Business Application Owner*), ligesom opdelingen af datakvaliteten gør;
+- kortets datakvalitetsscore holdes på **0**;
+- når **Påkrævede felter skal være udfyldt** er slået til (se [Godkendelseskrav](#approval-requirements)), kan kortet ikke godkendes, og godkendelsesmenuen viser rollen; et klik på den åbner kortets fane **Interessenter**.
+
+På kortets fane **Interessenter** er en påkrævet rolle markeret med samme røde stjerne som et påkrævet felt, og så længe ingen har den, står en chip **Påkrævet** ved siden af *Ingen … tildelt*.
+
+**Påkrævet** er uafhængig af **Tæller med i datakvaliteten**: en rolle kan være påkrævet uden at udfylde datakvalitetens interessentplads, og omvendt. Kun rollens egne indehavere opfylder dens krav; en person i en anden rolle gør ikke. Mens en rolle er arkiveret, gælder dens krav ikke, og dens række viser **Arkiveret** i stedet for **Påkrævet**; gendannes rollen, gælder kravet igen. Det er tilladt at fjerne den sidste indehaver af en påkrævet rolle; kortet mangler den så igen. Et kort, der allerede er godkendt, forbliver godkendt. At slå **Påkrævet** til eller fra eller at arkivere, gendanne eller slette en påkrævet rolle genberegner straks scoren for alle typens kort.
 
 #### Tilladelser { #permissions }
 

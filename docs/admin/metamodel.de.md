@@ -72,7 +72,7 @@ Felder definieren die benutzerdefinierten Attribute, die auf Karten dieses Typs 
 
 **So werden Pflichtfelder durchgesetzt.** Beim Erstellen einer Karte sind diese Felder nie erforderlich — Karten können schnell angelegt und später vervollständigt werden. Solange ein Pflichtfeld leer ist, bleibt die Datenqualitätsbewertung der Karte bei **0**, und die Kartendetailseite zeigt ein Warnbanner mit den auszufüllenden Feldern. Beim Bearbeiten eines Kartenbereichs wird ein noch leeres Pflichtfeld mit einem Hinweis markiert, verhindert aber nicht das Speichern des Bereichs, sodass eine Karte Feld für Feld vervollständigt werden kann; das Leeren eines Pflichtfelds, das bereits einen Wert hat, wird sowohl im Editor als auch von der API abgelehnt. Boolesche und schreibgeschützte (berechnete) Felder sind ausgenommen.
 
-Die integrierten Attribute Beschreibung, Lebenszyklus, Stakeholder und Subtyp sind keine Felder und haben hier keine Einstellung **Pflichtfeld**; sie werden stattdessen auf dem Tab **Datenqualität** verpflichtend gemacht (siehe [Erforderliche integrierte Attribute](#required-built-in-attributes)).
+Die integrierten Attribute Beschreibung, Lebenszyklus und Subtyp sind keine Felder, haben aber im Kartentyp-Editor jeweils eine eigene Zeile mit einer Bearbeiten-Schaltfläche, in der sie erforderlich gemacht werden können (siehe [Erforderliche integrierte Attribute](#required-built-in-attributes)).
 
 Klicken Sie auf **+ Feld hinzufügen**, um ein neues Feld zu erstellen, oder klicken Sie auf ein bestehendes Feld, um es im **Feldeditor-Dialog** zu bearbeiten.
 
@@ -103,7 +103,7 @@ IDs sind **global eindeutig, schreibgeschützt und werden nie wiederverwendet od
 
 Der **Datenqualitätswert** einer Karte ist ein gewichtetes Maß für ihre Vollständigkeit. Jeder beitragende Faktor – jedes Feld sowie fünf integrierte Faktoren – wird an einer Stelle verwaltet: im **Datenqualität**-Tab des Kartentyp-Editors. (Der Editor ist in Registerkarten unterteilt – Allgemein, Beziehungen, Stakeholder-Rollen und Datenqualität – Übersetzungen sind über das Symbol in der Kopfzeile verfügbar.)
 
-**Pflichtfelder haben Vorrang vor der Bewertung.** Solange ein Pflichtfeld einer Karte leer ist, bleibt ihr Wert unabhängig von den Gewichtungen bei **0** — die gewichtete Berechnung greift erst, wenn alle Pflichtfelder ausgefüllt sind (boolesche und schreibgeschützte Felder sind ausgenommen; siehe die Einstellung **Pflichtfeld** oben). Dasselbe gilt für ein noch leeres [erforderliches integriertes Attribut](#required-built-in-attributes).
+**Pflichtfelder haben Vorrang vor der Bewertung.** Solange ein Pflichtfeld einer Karte leer ist, bleibt ihr Wert unabhängig von den Gewichtungen bei **0** — die gewichtete Berechnung greift erst, wenn alle Pflichtfelder ausgefüllt sind (boolesche und schreibgeschützte Felder sind ausgenommen; siehe die Einstellung **Pflichtfeld** oben). Dasselbe gilt für ein noch leeres [erforderliches integriertes Attribut](#required-built-in-attributes) und für eine [erforderliche Stakeholder-Rolle](#required-stakeholder-roles), die auf der Karte niemand innehat.
 
 Ein Feld gilt als ausgefüllt, sobald es einen Wert enthält. Bei einem Ja/Nein-Feld zählen sowohl **Ja** als auch **Nein** – nur **Keine** gilt als leer –, und ein Zahlenfeld zählt, wenn es 0 enthält.
 
@@ -114,9 +114,9 @@ Die Wichtigkeit jedes Faktors wird mit einem einfachen Schieberegler über vier 
 - **Wichtig (2)** – zählt doppelt.
 - **Kritisch (3)** – zählt dreifach.
 
-Der Bereich listet die fünf **integrierten Faktoren** – **Beschreibung**, **Lebenszyklus** (ob ein Lebenszyklusdatum gesetzt ist), **Pflichtbeziehungen**, **Pflicht-Tags** und **Stakeholder-Rollen** (ein einziger Slot, erfüllt, sobald der Karte jemand in einer Rolle zugewiesen ist, die zur Datenqualität zählt) – gefolgt von jedem Feld, gruppiert nach seinem Abschnitt, jeweils mit demselben Schieberegler. Setzen Sie zum Beispiel den **Lebenszyklus** auf *Ignorieren* für einen Typ, dessen Karten berechtigterweise nie Datumsangaben tragen, damit sie nicht abgewertet werden. Eine Wichtigkeit von *Ignorieren* nimmt einen Faktor nur aus der gewichteten Bewertung heraus: Ist Beschreibung, Lebenszyklus oder Stakeholder zugleich ein [erforderliches integriertes Attribut](#required-built-in-attributes), setzt ein leeres Attribut den Wert trotzdem auf 0.
+Der Bereich listet die fünf **integrierten Faktoren** – **Beschreibung**, **Lebenszyklus** (ob ein Lebenszyklusdatum gesetzt ist), **Pflichtbeziehungen**, **Pflicht-Tags** und **Stakeholder-Rollen** (ein einziger Slot, erfüllt, sobald der Karte jemand in einer Rolle zugewiesen ist, die zur Datenqualität zählt) – gefolgt von jedem Feld, gruppiert nach seinem Abschnitt, jeweils mit demselben Schieberegler. Setzen Sie zum Beispiel den **Lebenszyklus** auf *Ignorieren* für einen Typ, dessen Karten berechtigterweise nie Datumsangaben tragen, damit sie nicht abgewertet werden. Eine Wichtigkeit von *Ignorieren* nimmt einen Faktor nur aus der gewichteten Bewertung heraus: Ist Beschreibung oder Lebenszyklus zugleich ein [erforderliches integriertes Attribut](#required-built-in-attributes), setzt ein leeres Attribut den Wert trotzdem auf 0, und ebenso eine [erforderliche Stakeholder-Rolle](#required-stakeholder-roles), die niemand innehat, unabhängig von der Wichtigkeit der **Stakeholder-Rollen**.
 
-Ein Balken zur **Wertzusammensetzung** unterhalb der [Genehmigungsanforderungen](#approval-requirements) und der [erforderlichen integrierten Attribute](#required-built-in-attributes) zeigt den Anteil jedes Faktors am maximal möglichen Wert, sodass Sie auf einen Blick sehen, welche Faktoren dominieren. Im Karten-Layout der Registerkarte **Allgemein** zeigt jedes Feld – sowie die integrierten Abschnitte Beschreibung, Lebenszyklus und Beziehungen – ein kleines Abzeichen mit seiner aktuellen Stufennummer, sodass Sie die Gewichtung sehen, ohne die Registerkarte zu verlassen.
+Ein Balken zur **Wertzusammensetzung** unterhalb der [Genehmigungsanforderungen](#approval-requirements) zeigt den Anteil jedes Faktors am maximal möglichen Wert, sodass Sie auf einen Blick sehen, welche Faktoren dominieren. Im Karten-Layout der Registerkarte **Allgemein** zeigt jedes Feld – sowie die integrierten Abschnitte Beschreibung, Lebenszyklus und Beziehungen – ein kleines Abzeichen mit seiner aktuellen Stufennummer, sodass Sie die Gewichtung sehen, ohne die Registerkarte zu verlassen.
 
 Benutzer sehen das Ergebnis Faktor für Faktor direkt auf der Karte: Fährt man mit der Maus über den Datenqualitätsring, werden die Slots aufgelistet, die den Wert am stärksten erhöhen würden; ein Klick öffnet die vollständige Aufschlüsselung (siehe [Kartendetails](../guide/card-details.md#kartenkopf)).
 
@@ -126,7 +126,7 @@ Das Ändern einer Wichtigkeit bewertet sofort jede vorhandene Karte dieses Typs 
 
 Eine Karte kann immer erst genehmigt werden, wenn ihre **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** vorhanden sind. Zwei weitere Regeln lassen sich je Kartentyp einschalten, im Block **Genehmigungsanforderungen** oben auf dem Tab **Datenqualität** des Kartentyp-Editors. Beide sind **standardmäßig ausgeschaltet**. Jede Änderung wird sofort gespeichert – ein Schalter, sobald Sie ihn umlegen, der Mindestscore, sobald Sie das Feld verlassen oder die Eingabetaste drücken –, sodass es keine Schaltfläche **Speichern** zu drücken gibt.
 
-- **Pflichtfelder müssen ausgefüllt sein** — eine Karte kann nicht genehmigt werden, solange eines ihrer Pflichtfelder leer ist. Pflicht bedeutet die Einstellung **Pflichtfeld** des Feldes (siehe [Felder](#felder)); für den Subtyp der Karte ausgeblendete Felder, Ja/Nein-Felder und schreibgeschützte Felder zählen nie. Die [erforderlichen integrierten Attribute](#required-built-in-attributes) zählen ebenfalls. Ein leeres Pflichtfeld oder integriertes Attribut setzt den Datenqualitätsscore der Karte bereits auf **0**, sodass sie auch jedes der unten beschriebenen Minima verfehlt.
+- **Pflichtfelder müssen ausgefüllt sein** — eine Karte kann nicht genehmigt werden, solange eines ihrer Pflichtfelder leer ist. Pflicht bedeutet die Einstellung **Pflichtfeld** des Feldes (siehe [Felder](#felder)); für den Subtyp der Karte ausgeblendete Felder, Ja/Nein-Felder und schreibgeschützte Felder zählen nie. Die [erforderlichen integrierten Attribute](#required-built-in-attributes) und [erforderlichen Stakeholder-Rollen](#required-stakeholder-roles) zählen ebenfalls. Ein leeres Pflichtfeld oder integriertes Attribut oder eine erforderliche Rolle, die niemand innehat, setzt den Datenqualitätsscore der Karte bereits auf **0**, sodass sie auch jedes der unten beschriebenen Minima verfehlt.
 - **Mindest-Datenqualität** — eine Karte kann nicht genehmigt werden, solange ihr Score unter dem in **Mindestscore** festgelegten Prozentsatz (1–100) liegt; das Feld erscheint, sobald der Schalter eingeschaltet ist. Verglichen wird der Score so, wie Benutzer ihn auf der Karte sehen, auf ganze Prozent gerundet: Bei einem Minimum von 70 besteht eine Karte mit 70 %, eine mit 69 % nicht.
 
 Die Regeln gelten **nur im Moment der Genehmigung einer Karte**:
@@ -135,14 +135,22 @@ Die Regeln gelten **nur im Moment der Genehmigung einer Karte**:
 - **Ablehnen** und **Auf Entwurf zurücksetzen** werden nie blockiert.
 - Dieselbe Prüfung gilt überall, wo eine Karte genehmigt werden kann: die Aktion **Genehmigen** auf der Karte, das Genehmigen mehrerer Karten per [Massenbearbeitung](../guide/inventory.md#mass-edit), das Erstellen von Karten in großer Zahl über die API und der [MCP-Server](mcp.md). Fehlt etwas, sehen Benutzer die Aktion **Genehmigen** deaktiviert, mit einer Liste dessen, was fehlt; jeder Eintrag führt dorthin, wo er ergänzt wird (siehe [Genehmigungsworkflow](../guide/card-details.md#genehmigungsworkflow)).
 
-**Wahl zwischen den beiden Regeln.** Verwenden Sie **Pflichtfelder** und [erforderliche integrierte Attribute](#required-built-in-attributes) für die wenigen Angaben, die bekannt sein müssen, bevor jemand freigibt — ein Verantwortlicher, eine Beschreibung, eine Geschäftskritikalität, eine Hosting-Art. Verwenden Sie einen **Mindestscore**, wenn es darauf ankommt, dass die Karte insgesamt vollständig ist, ohne auf einem einzelnen Feld zu bestehen. Beide lassen sich kombinieren. Ein Minimum ist nur sinnvoll, wenn jede Karte des Typs es erreichen kann: Ein Faktor, der für manche Karten nicht zutrifft, sollte nicht gegen sie zählen. Geben Sie ihm die Gewichtung *Ignorieren* (siehe [Datenqualitätsbewertung](#datenqualitatsbewertung)), blenden Sie das Feld für die Subtypen aus, zu denen es nicht passt, oder markieren Sie eine Pflichtbeziehung für einen Subtyp als nicht erforderlich (siehe [Subtypen](#subtypen-unter-vorlagen)).
+**Wahl zwischen den beiden Regeln.** Verwenden Sie **Pflichtfelder**, [erforderliche integrierte Attribute](#required-built-in-attributes) und [erforderliche Stakeholder-Rollen](#required-stakeholder-roles) für die wenigen Angaben, die bekannt sein müssen, bevor jemand freigibt — ein Verantwortlicher, eine Beschreibung, eine Geschäftskritikalität, eine Hosting-Art. Verwenden Sie einen **Mindestscore**, wenn es darauf ankommt, dass die Karte insgesamt vollständig ist, ohne auf einem einzelnen Feld zu bestehen. Beide lassen sich kombinieren. Ein Minimum ist nur sinnvoll, wenn jede Karte des Typs es erreichen kann: Ein Faktor, der für manche Karten nicht zutrifft, sollte nicht gegen sie zählen. Geben Sie ihm die Gewichtung *Ignorieren* (siehe [Datenqualitätsbewertung](#datenqualitatsbewertung)), blenden Sie das Feld für die Subtypen aus, zu denen es nicht passt, oder markieren Sie eine Pflichtbeziehung für einen Subtyp als nicht erforderlich (siehe [Subtypen](#subtypen-unter-vorlagen)).
 
 !!! warning "Machen Sie kein Feld zum Pflichtfeld, das niemand von Hand ausfüllen kann"
     Ein Feld, das nicht schreibgeschützt ist, aber nur von einer installierten Erweiterung oder vom PPM-Modul gesetzt wird, kann auf der Karte nicht ausgefüllt werden. Ist ein solches Feld als **Pflichtfeld** markiert, während **Pflichtfelder müssen ausgefüllt sein** eingeschaltet ist, können Karten, deren Feld noch leer ist, erst genehmigt werden, wenn die Erweiterung oder PPM es füllt. Lassen Sie solche Felder optional.
 
 #### Erforderliche integrierte Attribute { #required-built-in-attributes }
 
-Beschreibung, Lebenszyklus, Stakeholder und Subtyp sind in jede Karte integriert, statt als Felder definiert zu sein, und haben daher keine eigene Einstellung **Pflichtfeld**. Um eines davon für einen Kartentyp verpflichtend zu machen, verwenden Sie den Block **Erforderliche integrierte Attribute** auf dem Tab **Datenqualität** des Kartentyp-Editors, direkt unter **Genehmigungsanforderungen**. Er enthält einen Schalter je Attribut, alle standardmäßig ausgeschaltet, und jeder wird gespeichert, sobald Sie ihn umlegen.
+Beschreibung, Lebenszyklus und Subtyp sind in jede Karte integriert, statt als Felder definiert zu sein, doch der Kartentyp-Editor zeigt jedes von ihnen als Feldzeile, im selben Kasten wie ein benutzerdefiniertes Feld, wo dieses Attribut konfiguriert wird:
+
+| Attribut | Wo seine Zeile steht |
+|-----------|------------------|
+| **Beschreibung** | Tab **Allgemein**, Karten-Layout, im Abschnitt **Beschreibung**, unter **Name** |
+| **Lebenszyklus** | Tab **Allgemein**, Karten-Layout, im Abschnitt **Lebenszyklus** |
+| **Subtyp** | Tab **Allgemein**, unter der Überschrift **Subtypen**, oberhalb der Liste der Subtypen |
+
+Die Zeile eines erforderlichen Attributs trägt denselben Punkt wie ein Pflichtfeld. Fahren Sie mit der Maus über die Zeile oder setzen Sie den Tastaturfokus darauf, und klicken Sie auf ihre Schaltfläche **Bearbeiten**, um **Integriertes Attribut bearbeiten** zu öffnen. Wie der [Feldeditor-Dialog](#felder) zeigt er **Schlüssel**, **Bezeichnung** und **Typ** des Attributs, diese sind jedoch schreibgeschützt: Nur **Pflichtfeld** lässt sich ändern. Klicken Sie auf **Speichern**, um die Änderung zu übernehmen, oder auf **Abbrechen**, um das Attribut unverändert zu lassen. Alle drei sind standardmäßig ausgeschaltet.
 
 Ein erforderliches integriertes Attribut verhält sich wie ein Pflichtfeld:
 
@@ -155,14 +163,15 @@ Was als ausgefüllt gilt:
 |-----------|-------------|
 | **Beschreibung** | Die Beschreibung nicht leer ist |
 | **Lebenszyklus** | Mindestens ein Lebenszyklusdatum gesetzt ist |
-| **Stakeholder** | Mindestens eine Person auf der Karte eine Rolle innehat, die für die Datenqualität zählt (siehe [Stakeholder-Rollen](#stakeholder-rollen)); ein Beobachter allein genügt nicht |
 | **Subtyp** | Ein Subtyp gewählt ist |
 
-Eine Anforderung, die keine Karte erfüllen könnte, gilt nicht. Die Schalter **Beschreibung** und **Lebenszyklus** lassen sich nicht einschalten, solange dieser Abschnitt für den Kartentyp ausgeblendet ist, und **Subtyp** lässt sich bei einem Kartentyp ohne Subtypen nicht einschalten, jeweils mit einem Hinweis auf den Grund; ein bereits eingeschalteter Schalter lässt sich weiterhin ausschalten. **Stakeholder** gilt nicht bei einem Kartentyp, bei dem keine Rolle für die Datenqualität zählt. Die Wichtigkeit des entsprechenden Faktors auf *Ignorieren* zu setzen, hebt eine Anforderung nicht auf.
+Stakeholder sind kein integriertes Attribut: Sie werden Rolle für Rolle erforderlich gemacht, mit dem Schalter **Erforderlich** jeder Stakeholder-Rolle (siehe [Erforderliche Stakeholder-Rollen](#required-stakeholder-roles)).
 
-Anders als ein Pflichtfeld kann ein bereits ausgefülltes erforderliches integriertes Attribut weiterhin geleert werden — eine Beschreibung gelöscht, der letzte Stakeholder entfernt. Das Bearbeiten einer genehmigten Karte setzt sie weiterhin auf **Ungültig**, und sie muss die Regeln dann erfüllen, um erneut genehmigt zu werden.
+Eine Anforderung, die keine Karte erfüllen könnte, gilt nicht. **Pflichtfeld** lässt sich für **Beschreibung** oder **Lebenszyklus** nicht einschalten, solange dieser Abschnitt in den Kartendetails ausgeblendet ist, und für **Subtyp** nicht bei einem Kartentyp ohne Subtypen; der Dialog nennt den Grund. Eine bereits eingeschaltete Anforderung lässt sich immer ausschalten und speichern, sodass Sie den Abschnitt nicht wieder einblenden oder einen Subtyp hinzufügen müssen, nur um sie aufzuheben. Aus diesem Grund bleibt die Zeile eines ausgeblendeten Abschnitts im Karten-Layout stehen. Die Wichtigkeit des entsprechenden Faktors auf *Ignorieren* zu setzen, hebt eine Anforderung nicht auf.
 
-Das Ein- oder Ausschalten eines Attributs bewertet die vorhandenen Karten des Typs sofort neu. Bereits genehmigte Karten bleiben genehmigt.
+Anders als ein Pflichtfeld kann ein bereits ausgefülltes erforderliches integriertes Attribut weiterhin geleert werden — eine Beschreibung gelöscht, die Daten eines Lebenszyklus entfernt. Das Bearbeiten einer genehmigten Karte setzt sie weiterhin auf **Ungültig**, und sie muss die Regeln dann erfüllen, um erneut genehmigt zu werden.
+
+Das Speichern einer Änderung bewertet die vorhandenen Karten des Typs sofort neu. Bereits genehmigte Karten bleiben genehmigt.
 
 #### Subtypen (Unter-Vorlagen)
 
@@ -207,6 +216,20 @@ Rollen lassen sich auf zwei Arten entfernen:
 - **Löschen** — dauerhaft und nur möglich, solange die Rolle nicht verwendet wird. Turbo EA verweigert das Löschen einer Rolle, die jemand auf einer Karte dieses Typs innehat, die von einer Umfrage verwendet wird oder die letzte aktive Rolle des Typs ist; der Bestätigungsdialog nennt den Grund und bietet stattdessen das Archivieren an. So räumen Sie eine versehentlich angelegte Rolle auf.
 
 Der Schlüssel einer Rolle lässt sich korrigieren, solange **niemand die Rolle innehat** — Umfragen, die sie verwenden, folgen der Umbenennung automatisch, und auch die einzige Rolle eines Typs lässt sich umbenennen, da die Rolle dabei erhalten bleibt. Sobald jemand die Rolle innehat, ist der Schlüssel gesperrt und das Feld erklärt warum. Rollen, die vor dieser Konvention angelegt wurden, behalten ihren bestehenden Schlüssel und funktionieren weiterhin; geprüft wird nur ein neuer oder geänderter Schlüssel.
+
+##### Erforderliche Stakeholder-Rollen { #required-stakeholder-roles }
+
+Jede Rolle trägt außerdem einen Schalter **Erforderlich**, im Bearbeitungsformular der Rolle und im Formular **Neue Stakeholder-Rolle**, unterhalb von **Zählt für die Datenqualität**. Er ist standardmäßig ausgeschaltet. Schalten Sie ihn ein, wenn jede Karte des Typs jemanden in dieser Rolle haben muss — etwa einen *Business Application Owner* für jede Anwendung. In der Rollenliste zeigt eine erforderliche Rolle einen Chip **Erforderlich**.
+
+Einer Karte fehlt eine erforderliche Rolle, solange niemand diese Rolle auf ihr innehat. Dann gilt, wie bei einem leeren Pflichtfeld:
+
+- Das Warnbanner der Kartendetailseite nennt sie (zum Beispiel *Stakeholder: Business Application Owner*), ebenso die Aufschlüsselung der Datenqualität;
+- der Datenqualitätswert der Karte bleibt bei **0**;
+- ist **Pflichtfelder müssen ausgefüllt sein** eingeschaltet (siehe [Genehmigungsanforderungen](#approval-requirements)), kann die Karte nicht genehmigt werden, und das Genehmigungsmenü führt die Rolle auf; ein Klick darauf öffnet den Tab **Stakeholder** der Karte.
+
+Auf dem Tab **Stakeholder** der Karte ist eine erforderliche Rolle mit demselben roten Sternchen markiert wie ein Pflichtfeld, und solange niemand sie innehat, steht ein Chip **Erforderlich** neben *Kein(e) … zugewiesen*.
+
+**Erforderlich** ist unabhängig von **Zählt für die Datenqualität**: Eine Rolle kann erforderlich sein, ohne den Stakeholder-Slot der Datenqualität zu füllen, und umgekehrt. Nur die eigenen Inhaber der Rolle erfüllen ihre Anforderung; jemand in einer anderen Rolle nicht. Solange eine Rolle archiviert ist, gilt ihre Anforderung nicht, und ihre Zeile zeigt **Archiviert** statt **Erforderlich**; das Wiederherstellen der Rolle lässt sie wieder gelten. Den letzten Inhaber einer erforderlichen Rolle zu entfernen ist erlaubt; der Karte fehlt sie dann wieder. Eine bereits genehmigte Karte bleibt genehmigt. Das Ein- oder Ausschalten von **Erforderlich** sowie das Archivieren, Wiederherstellen oder Löschen einer erforderlichen Rolle bewertet jede Karte des Typs sofort neu.
 
 #### Berechtigungen { #permissions }
 

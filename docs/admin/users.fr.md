@@ -79,6 +79,8 @@ Cochez les cases en début de ligne pour sélectionner plusieurs utilisateurs. U
 
 Le garde-fou « dernier administrateur » s'applique : un changement de rôle en masse qui laisserait zéro administrateur actif est refusé. Il en va de même pour la désactivation ou la suppression du dernier administrateur. Pour la même raison, votre propre compte est ignoré par les changements de rôle et les désactivations en masse.
 
+Supprimer un utilisateur, seul ou en masse, le retire aussi de chaque fiche sur laquelle il occupe un rôle de partie prenante. Chaque retrait est consigné dans l'onglet **Historique** de la fiche concernée, et le score de qualité des données de la fiche est recalculé immédiatement — une fiche dont le seul titulaire d'un [rôle de partie prenante obligatoire](metamodel.md#required-stakeholder-roles) a été supprimé manque alors de ce rôle.
+
 #### Importer des utilisateurs depuis un tableur
 
 1. Cliquez sur le bouton **Importer** (en haut à droite). L'assistant s'ouvre avec une zone glisser-déposer pour les fichiers `.xlsx`.

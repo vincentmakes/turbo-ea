@@ -148,7 +148,7 @@ Wenn Sie für einen Beziehungstyp mit Details **Verknüpfung hinzufügen** wähl
 
 Das Eingabeelement richtet sich nach dem Feldtyp: Ein Mehrfachauswahlfeld zeigt seine Optionen mit Kontrollkästchen, ein Ja/Nein-Feld eine Ja/Nein-Liste, ein Datumsfeld eine Datumsauswahl. Bleibt der Wert leer – bei einem Ja/Nein-Feld **Keine** –, wird das Feld auf allen ausgewählten Karten geleert. Per Formel berechnete Felder sowie Kostenfelder, für die Ihnen die Leseberechtigung fehlt, werden nicht angeboten.
 
-Das Setzen des Genehmigungsstatus auf **Genehmigt** wendet dieselben Prüfungen an wie das Genehmigen einer einzelnen Karte (siehe [Was die Genehmigung blockieren kann](card-details.md#what-can-block-approval)). Die Karten, die sie erfüllen, werden genehmigt. Für jede Karte, die sie nicht erfüllt, bleibt der Dialog geöffnet und listet auf, was sie blockiert hat: fehlende Beziehungen, fehlende Tag-Gruppen, leere Pflichtfelder oder erforderliche integrierte Attribute oder ein Datenqualitätsscore unter dem Minimum des Kartentyps.
+Das Setzen des Genehmigungsstatus auf **Genehmigt** wendet dieselben Prüfungen an wie das Genehmigen einer einzelnen Karte (siehe [Was die Genehmigung blockieren kann](card-details.md#what-can-block-approval)). Die Karten, die sie erfüllen, werden genehmigt. Für jede Karte, die sie nicht erfüllt, bleibt der Dialog geöffnet und listet auf, was sie blockiert hat: fehlende Beziehungen, fehlende Tag-Gruppen, leere Pflichtfelder oder erforderliche integrierte Attribute, erforderliche Stakeholder-Rollen, die niemand innehat, oder ein Datenqualitätsscore unter dem Minimum des Kartentyps.
 
 ### Hierarchie umstrukturieren { #mass-edit-parent }
 

@@ -371,7 +371,7 @@ AI 工具可以读取用户上传到 Turbo EA 的文件：卡片**资源**选项
 | 工具 | 描述 |
 |------|------|
 | `create_cards_bulk` | 在一次调用中创建多张卡片（例如电子表格的多行）。支持同一批次内按名称引用父卡片，服务端执行拓扑排序。一行可以请求一个审批状态：除草稿外的任何状态都需要该卡片类型的审批权限，而**已批准**还必须通过与**批准**操作相同的检查（参见[审批要求](metamodel.md#approval-requirements)）。否则卡片仍会以草稿状态创建，其结果行会说明原因；响应会在 `approval_downgraded` 中统计这些卡片。 |
-| `transition_card_lifecycle` | 推动卡片经过审批或生命周期各阶段。 由已安装扩展自动设置的阶段（参见[由扩展设置的生命周期日期](extensions.md#lifecycle-dates-set-by-an-extension)）会以 `lifecycle_maintained` 拒绝，预览中同样如此，并指明阶段和扩展。卡片尚未满足条件的批准会以 `approval_refused` 拒绝，并列出缺少的内容——必填关系和必填标签组、空的必填字段和[必填内置属性](metamodel.md#required-built-in-attributes)、低于卡片类型最低值的数据质量评分（参见[审批要求](metamodel.md#approval-requirements)）——以便代理先补齐这些内容。预览会询问 Turbo EA 该卡片能否被批准，并已显示该拒绝。 |
+| `transition_card_lifecycle` | 推动卡片经过审批或生命周期各阶段。 由已安装扩展自动设置的阶段（参见[由扩展设置的生命周期日期](extensions.md#lifecycle-dates-set-by-an-extension)）会以 `lifecycle_maintained` 拒绝，预览中同样如此，并指明阶段和扩展。卡片尚未满足条件的批准会以 `approval_refused` 拒绝，并列出缺少的内容——必填关系和必填标签组、空的必填字段和[必填内置属性](metamodel.md#required-built-in-attributes)、无人担任的[必填干系人角色](metamodel.md#required-stakeholder-roles)、低于卡片类型最低值的数据质量评分（参见[审批要求](metamodel.md#approval-requirements)）——以便代理先补齐这些内容。预览会询问 Turbo EA 该卡片能否被批准，并已显示该拒绝。 |
 | `create_risks` | 在 EA 风险登记册中创建条目。 |
 | `update_risks` | 更新风险登记册条目（字段、关联卡片）。 |
 | `add_card_comment` | 在卡片上发表评论——一种非破坏性、可审阅的备注，而不是直接修改字段。 |
