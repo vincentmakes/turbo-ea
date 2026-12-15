@@ -3,7 +3,7 @@ title: "A diagram's local draft is the whole file, written only while there are 
 author: Claude
 date: 2026-12-15
 branch: claude/sleepy-babbage-k2k43h
-cost: { minutes: 31, tokens: 370432 }
+cost: { minutes: 32, tokens: 374887 }
 id: l-629badca
 scope: repo
 status: active
@@ -28,24 +28,33 @@ Checked on the real DrawIO (15 Dec 2026, while fixing discussion 1526): switchin
 The editor now re-reads the page on screen whenever the root is swapped, and the overlays, view colours, stale check and sync panel follow it.
 The owner decided (15 Dec 2026) not to repair cards that were already unlinked in diagrams saved before the fix; a repair, if wanted, is a separate change.
 Deleting a page that holds relation lines stays silent and leaves the inventory relations alone, as deleting a card does.
+Code review of the diagram fixes (15 Dec 2026) found the Restore offer still appeared with no user edit: the editor's own passes (view colours, card label rows, logos, the relation-verb self-heal, and the re-application on every page switch) write to the DrawIO model, and DrawIO marks the file changed on any model change. Those writes now carry DrawIO's own "ignore this edit" flag, the one DrawIO puts on a page switch, so opening a diagram or clicking through its pages writes no draft. A view or card-label choice made in our toolbar is the user's change and is marked unsaved where it is picked, since the repaint no longer does it.
+Version history assumed the newest version always equals what the diagram holds. It does not after a change that alters the view but not the XML, or after a workspace import. A save or restore now first keeps the outgoing state as a version when no version holds it, and "Current" marks the newest version only while the diagram still holds it.
+Save and Exit stays in the editor when the save fails.
 
 ## Tried and ruled out
 Comparing draft and saved file as strings: the saved file carries wrapper attributes and formatting that differ from a fresh serialisation, so they never match and Restore is offered every time.
 Seeding the editor's card and relation tracking from every page of a restored file: cells of a page that is not on screen are not in the live model, so their relation lines would read as deleted and raise a false "Delete this relation?" prompt. Only the page DrawIO shows is seeded.
 Repairing stubs by matching their stored name back to a card: a name is not unique, so it risks linking the wrong card. Left out of this change by the owner.
 Asking once per relation line when a page is deleted: noisy for a whole page, and a slip would delete real relations.
+Saving the unsaved flag before an editor pass and putting it back after: it writes to the flag, so it can unmark a diagram and fights DrawIO's status bar. The ignore flag never touches it.
+Flagging an edit whenever the helper runs: a write nested inside a user's update would hide the user's change, and mxGraph keeps an empty edit as the next one, so a flag on an empty edit would hide the next real change. The flag is set only on the outermost update and only when it holds changes.
+A new version kind for "state kept before it was replaced": the existing baseline kind fits; only version 1 shows the "Before version history" chip.
 
 ## Watch out
 - In the embedded editor Ctrl+S is Save and Exit; Ctrl+Shift+S or the Save button saves and stays. A browser test that must keep the editor open after a save needs the second one.
 - DrawIO clears its unsaved flag when it posts a save, before our request to the server finishes. If that request fails the flag is set again, or the change would stop being drafted.
-- Opening a diagram that holds cards marks it as changed with no user edit (the display passes on load), so a draft and a Restore offer still appear. Harmless for pages now, but not fixed.
 - Not tested, inferred from the same mechanism: switching pages in a multi-page diagram with relation lines may raise false "Delete this relation?" prompts.
 - A draft is not compared with a newer save made elsewhere; restoring it can roll that save back.
 
 In the code: `frontend/src/features/diagrams/diagramDraft.ts` (`pageCount`, `isPartialDraft`, `isRestorableDraft`, `pageModelXml`); the autosave effect, the load check and `acceptRestore` in `frontend/src/features/diagrams/DiagramEditor.tsx` (`win.__turboUi`, `ui.getFileData(true, null, null, null, true, false, null, null, null, true)`, `ui.editor.modified`, localStorage key `turbo-ea-diagram-draft-<id>`). Pinned DrawIO v32.7.10: `EditorUi.prototype.getFileData` and `getXmlFileData` in `js/diagramly/EditorUi.js`. Tests: `diagramDraft.test.ts`, the "local draft" block in `DiagramEditor.notation.test.tsx`, `frontend/e2e/diagram-draft.spec.ts`.
 - The stale check, the sync panel and Sync All only see the page on screen; pending work on another page is listed once that page is shown.
-- Showing a page runs the view pass on it, which can mark the diagram as changed with no user edit, as opening one already does.
 - A line re-read after a page switch has no endpoint names, so a later deletion prompt shows "?" for them, as it does for lines read at load.
 - A cell id reused on two pages was covered with test doubles only, not in the browser.
 
 In the code: `frontend/src/features/diagrams/pageSideTables.ts` (`rootSwapWatcher`, `reseedSideTables`); `attachCellLifecycleListeners` (`onRootChanged`) and `attachParentChangeListener` in `frontend/src/features/diagrams/drawio-shapes.ts`; `shownPageEpoch` in `frontend/src/features/diagrams/DiagramEditor.tsx` (`registeredCellIdsRef`, `edgeRelationMapRef`). Tests: `frontend/e2e/diagram-pages.spec.ts`, `DiagramEditor.pages.test.tsx`, `pageSideTables.test.ts`, the root-swap tests in `drawio-shapes.graph.test.ts`.
+- Editor passes still land on DrawIO's undo stack: Ctrl+Z right after opening undoes the repaint and marks the diagram changed.
+- The local draft still does not carry the view, only the canvas and the notation.
+- Any new place where the app, not the user, writes to the model must go through the helper, or the Restore offer comes back.
+
+In the code: `frontend/src/features/diagrams/editorOwnedWrite.ts` (`editorOwnedWrite`, `ignoreEdit`; pinned DrawIO v32.7.10 `graphChangeListener` in `grapheditor/Editor.js`); `changeView`, `changeCardLabels`, `markUserChange`, `applyView`, `refreshCardDisplay`, `saveDiagram` in `frontend/src/features/diagrams/DiagramEditor.tsx`; `record_version`, `_newest_data`, `_current_version_no`, `is_current` in `backend/app/services/diagram_versions.py`. Tests: `editorOwnedWrite.test.ts`, `DiagramEditor.ownedWrites.test.tsx`, `frontend/e2e/diagram-draft.spec.ts`, `backend/tests/services/test_diagram_versions.py`, `backend/tests/api/test_diagram_versions.py`.
