@@ -256,6 +256,36 @@ def test_a_field_without_label_or_definition_falls_back_to_its_key():
     ]
 
 
+def test_a_required_key_the_schema_no_longer_names_is_a_plain_field_entry():
+    """A required field the schema no longer holds (renamed or dropped since the
+    card was scored) is still a field entry, the key standing in as label,
+    exactly as wide as a schema field's entry."""
+    retired = {
+        "key": "retired",
+        "label": "retired",
+        "section": None,
+        "kind": "field",
+        "translations": None,
+    }
+    assert gate._unknown_field("retired") == retired
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, blocked=["owner", "retired"]),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {
+            "key": "owner",
+            "label": "Owner",
+            "section": "General",
+            "kind": "field",
+            "translations": None,
+        },
+        retired,
+    ]
+
+
 def test_a_malformed_schema_labels_nothing_but_still_blocks():
     b = evaluate(
         ApprovalPolicy(requires_fields=True),

@@ -66,6 +66,7 @@ from app.services.stakeholder_service import (
     DEFAULT_STAKEHOLDER_ROLES,
     ensure_role_definitions,
     publish_stakeholder_event,
+    role_label_for,
     role_labels,
     roles_by_type,
 )
@@ -1357,7 +1358,7 @@ async def _apply_subscription_pass(
                 db,
                 "stakeholder.added",
                 stake,
-                role_label=labels_by_type.get(card_type, {}).get(role_key, role_key),
+                role_label=role_label_for(labels_by_type, card_type, role_key),
                 user_display_name=person.display_name or person.email,
                 actor_id=user.id,
                 extra={"source": "migration", "source_type": staged.source_type},

@@ -72,7 +72,6 @@ async def ensure_role_definitions(
                 permissions=dict(DEFAULT_CARD_PERMISSIONS_BY_ROLE.get(key, {})),
                 sort_order=idx,
                 counts_for_quality=key not in _NON_COUNTING_ROLES,
-                required=False,
                 translations={},
             )
         )
@@ -185,6 +184,12 @@ def role_labels(roles: list[dict]) -> dict[str, str]:
     return {r["key"]: r["label"] for r in roles}
 
 
+def role_label_for(labels_by_type: dict[str, dict[str, str]], type_key: str, role_key: str) -> str:
+    """The label of ``role_key`` on ``type_key`` in a ``{type key: role_labels(...)}``
+    map; the key itself when the map has no such type or the type no such role."""
+    return labels_by_type.get(type_key, {}).get(role_key, role_key)
+
+
 async def publish_stakeholder_event(
     db: AsyncSession,
     event_type: str,
@@ -254,7 +259,7 @@ async def remove_user_assignments(
     rows = (
         await db.execute(
             select(Stakeholder, Card.type)
-            .join(Card, Card.id == Stakeholder.card_id)
+            .join(Card)  # stakeholders has one foreign key to cards
             .where(Stakeholder.user_id.in_(names))
             .order_by(Stakeholder.card_id, Stakeholder.role)
         )
@@ -267,7 +272,7 @@ async def remove_user_assignments(
             db,
             "stakeholder.removed",
             row,
-            role_label=labels_by_type.get(type_key, {}).get(row.role, row.role),
+            role_label=role_label_for(labels_by_type, type_key, row.role),
             user_display_name=names[row.user_id],
             actor_id=actor_id,
         )

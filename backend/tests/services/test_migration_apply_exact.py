@@ -1447,6 +1447,41 @@ async def test_subscriptions_rescore_the_cards_they_land_on(db, env, ends):
     assert by_card[ends.other.id][0]["role_label"] == "Responsible"
 
 
+async def test_a_subscription_event_names_the_role_by_its_label_or_else_its_key(db, env, ends):
+    """The imported role key need not be one the type defines: the History
+    event then names it by its key. A type with no definition rows is
+    labelled from the default roles; a hidden type's roles are not read."""
+    await create_stakeholder_role_def(db, card_type_key="Application", key="owner", label="Owner")
+    await create_card_type(db, key="Retired", label="Retired", is_hidden=True)
+    retired = await create_card(db, card_type="Retired", name="Old")
+    await identity(db, "retired", retired.id)
+    alice = await create_user(db, email="alice@test.com", display_name="Alice")
+    await identity(db, "alice@test.com", alice.id, kind="user")
+    subs = [("app", "ghost"), ("other", "owner"), ("server", "observer"), ("retired", "owner")]
+    for i, (entity, role) in enumerate(subs):
+        await stage(
+            db,
+            env,
+            "subscription",
+            f"S{i}",
+            data={"entity_id": entity, "user_email": "alice@test.com", "tea_role_key": role},
+        )
+    assert await ap._apply_subscription_pass(db, env.m, env.admin) == zero(created=4)
+
+    events = (
+        await db.execute(
+            select(Event.card_id, Event.data).where(Event.event_type == "stakeholder.added")
+        )
+    ).all()
+    assert {(cid, data["role"]): data["role_label"] for cid, data in events} == {
+        (ends.app.id, "ghost"): "ghost",
+        (ends.other.id, "owner"): "Owner",
+        # ITComponent has no definition rows here: the defaults label it.
+        (ends.server.id, "observer"): "Observer",
+        (retired.id, "owner"): "owner",
+    }
+
+
 async def test_a_subscription_whose_event_fails_leaves_no_stakeholder_behind(
     db, env, ends, monkeypatch
 ):

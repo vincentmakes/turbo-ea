@@ -1651,6 +1651,64 @@ class TestRequiredRolesLoaded:
         # The counting slot is its own list: archived and non-counting out.
         assert set(ctx.counting_role_keys) == {"zeta", "alpha", "plain"}
 
+    async def test_equal_sort_orders_are_listed_by_key(self, db):
+        """``key`` breaks a tie in ``sort_order``, whatever order the sort leaves
+        equal rows in. Eight roles: PostgreSQL's sort keeps ties in input order
+        only below seven rows, so fewer would pass without the tie-break too."""
+        from app.services.data_quality import load_scoring_context
+
+        await self._setup(db)
+        keys = [f"role{i}" for i in range(8)]
+        for i, key in enumerate(keys):
+            await create_stakeholder_role_def(db, key=key, sort_order=i % 2, required=True)
+        ctx = await load_scoring_context(db, "Application")
+        assert ctx.required_role_keys == (
+            "role0",
+            "role2",
+            "role4",
+            "role6",
+            "role1",
+            "role3",
+            "role5",
+            "role7",
+        )
+
+    async def test_the_facts_load_only_the_given_cards_wanted_roles(self, db, monkeypatch):
+        """The assignment query reads the wanted roles of the cards asked for,
+        nothing else: a rescore runs it per chunk of a type's cards, so an
+        unbound query would read every assignment in the workspace each time."""
+        from app.models.stakeholder import Stakeholder
+        from app.services.data_quality import (
+            CardFacts,
+            load_scoring_context,
+            load_scoring_facts,
+        )
+
+        await self._setup(db, stakeholders=0, relations=0, tags=0)
+        await create_stakeholder_role_def(db, key="owner", required=True)
+        await create_stakeholder_role_def(db, key="plain")
+        user = await create_user(db, email="rr@test.com", role="member")
+        asked = await create_card(db, name="Asked")
+        elsewhere = await create_card(db, name="Elsewhere")
+        db.add(Stakeholder(card_id=asked.id, user_id=user.id, role="owner"))
+        db.add(Stakeholder(card_id=asked.id, user_id=user.id, role="plain"))
+        db.add(Stakeholder(card_id=elsewhere.id, user_id=user.id, role="owner"))
+        await db.flush()
+        ctx = await load_scoring_context(db, "Application")
+
+        loaded: list[tuple] = []
+        real_execute = db.execute
+
+        async def execute(statement, *args, **kwargs):
+            rows = (await real_execute(statement, *args, **kwargs)).all()
+            loaded.extend(tuple(row) for row in rows)
+            return rows
+
+        monkeypatch.setattr(db, "execute", execute)
+        facts = await load_scoring_facts(db, ctx, [asked.id])
+        assert loaded == [(asked.id, "owner")]
+        assert facts == {asked.id: CardFacts(held_required_roles=frozenset({"owner"}))}
+
     async def test_the_counting_list_stays_empty_with_the_bucket_off(self, db):
         from app.services.data_quality import load_scoring_context
 

@@ -431,7 +431,14 @@ async def approval_blockers(
             facts = await load_scoring_facts(db, ctx, [card.id])
             breakdown = score_breakdown(card, ctx, facts[card.id])
             fields_schema = ctx.fields_schema
-    roles: dict[str, dict] = {}
-    if policy.active and breakdown is not None:
-        roles = await role_labels(db, card.type, breakdown.blocked_by_required_roles)
-    return evaluate(policy, missing, breakdown, fields_schema, roles)
+    # The required roles nobody holds are labelled only where ``evaluate`` lists
+    # them: an active policy with a score.
+    return evaluate(
+        policy,
+        missing,
+        breakdown,
+        fields_schema,
+        await role_labels(db, card.type, breakdown.blocked_by_required_roles)
+        if policy.active and breakdown is not None
+        else None,
+    )
