@@ -10,9 +10,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import DEFAULT_CARD_PERMISSIONS_BY_ROLE
+from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+from app.models.user import User
 from app.services.data_quality import rescore_cards
 from app.services.event_bus import event_bus
 
@@ -229,3 +231,48 @@ async def find_assignment(
 async def rescore_after_stakeholder_change(db: AsyncSession, card_id: uuid.UUID) -> None:
     """Roles that count for quality move the score the moment they change."""
     await rescore_cards(db, [card_id])
+
+
+async def remove_user_assignments(
+    db: AsyncSession,
+    users: list[User],
+    *,
+    actor_id: uuid.UUID | None,
+) -> set[uuid.UUID]:
+    """Remove every stakeholder row of the users about to be deleted, the way a
+    single removal does: a ``stakeholder.removed`` event on each card (so its
+    History says who left and the ``updated_at`` move has its event), the rows
+    deleted, then the cards re-scored — a card whose only holder of a required
+    role, or whose only counting stakeholder, was one of these users loses the
+    score it no longer earns. The ``ON DELETE CASCADE`` on ``stakeholders.user_id``
+    would drop the rows silently and leave the scores standing.
+
+    Never commits; returns the ids of the cards it re-scored."""
+    names = {u.id: u.display_name or u.email for u in users}
+    if not names:
+        return set()
+    rows = (
+        await db.execute(
+            select(Stakeholder, Card.type)
+            .join(Card, Card.id == Stakeholder.card_id)
+            .where(Stakeholder.user_id.in_(names))
+            .order_by(Stakeholder.card_id, Stakeholder.role)
+        )
+    ).all()
+    if not rows:
+        return set()
+    labels_by_type = {key: role_labels(roles) for key, roles in (await roles_by_type(db)).items()}
+    for row, type_key in rows:
+        await publish_stakeholder_event(
+            db,
+            "stakeholder.removed",
+            row,
+            role_label=labels_by_type.get(type_key, {}).get(row.role, row.role),
+            user_display_name=names[row.user_id],
+            actor_id=actor_id,
+        )
+        await db.delete(row)
+    await db.flush()
+    card_ids = {row.card_id for row, _ in rows}
+    await rescore_cards(db, list(card_ids))
+    return card_ids

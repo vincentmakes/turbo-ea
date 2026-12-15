@@ -572,3 +572,103 @@ class TestRequiredRoleRescore:
         )
         assert resp.status_code == 422
         assert await _score(db, card.id) == 100.0
+
+
+# ---------------------------------------------------------------------------
+# Deleting a user — the FK cascade used to drop their rows without a re-score
+# ---------------------------------------------------------------------------
+
+
+async def _removed_events(db, card_id) -> list[dict]:
+    from sqlalchemy import select
+
+    from app.models.event import Event
+
+    rows = await db.execute(
+        select(Event.data).where(
+            Event.card_id == card_id, Event.event_type == "stakeholder.removed"
+        )
+    )
+    return list(rows.scalars().all())
+
+
+class TestUserDeletionRescore:
+    @pytest.fixture
+    async def leaver(self, db, stake_env):
+        user = await create_user(db, email="leaver@test.com", role="member", display_name="Lee")
+        user.is_active = False
+        await db.flush()
+        return user
+
+    async def test_deleting_the_only_holder_of_a_required_role_gates_the_card(
+        self, client, db, stake_env, leaver
+    ):
+        admin, member, card = stake_env["admin"], stake_env["member"], stake_env["card"]
+        await _assign(client, admin, card, member, "responsible")
+        await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": True}, headers=auth_headers(admin)
+        )
+        await _assign(client, admin, card, leaver, "observer")
+        assert await _score(db, card.id) == 100.0
+
+        resp = await client.delete(f"/api/v1/users/{leaver.id}", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        assert await _score(db, card.id) == 0.0
+        events = await _removed_events(db, card.id)
+        assert [(e["user_id"], e["role"], e["role_label"]) for e in events] == [
+            (str(leaver.id), "observer", "Observer")
+        ]
+        assert events[0]["user_display_name"] == "Lee"
+
+    async def test_deleting_the_only_counting_stakeholder_empties_the_slot(
+        self, client, db, stake_env, leaver
+    ):
+        admin, card = stake_env["admin"], stake_env["card"]
+        await _assign(client, admin, card, leaver, "responsible")
+        assert await _score(db, card.id) == 100.0
+
+        resp = await client.delete(f"/api/v1/users/{leaver.id}", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        assert await _score(db, card.id) == 0.0
+        assert len(await _removed_events(db, card.id)) == 1
+
+    async def test_bulk_delete_rescores_every_card_the_users_held(
+        self, client, db, stake_env, leaver
+    ):
+        admin, member = stake_env["admin"], stake_env["member"]
+        card_a = stake_env["card"]
+        card_b = await create_card(db, card_type="Application", name="Second App", user_id=admin.id)
+        kept = await create_card(db, card_type="Application", name="Kept App", user_id=admin.id)
+        second = await create_user(db, email="second@test.com", role="member")
+        second.is_active = False
+        await db.flush()
+        await _assign(client, admin, card_a, leaver, "responsible")
+        await _assign(client, admin, card_b, second, "responsible")
+        await _assign(client, admin, kept, leaver, "responsible")
+        await _assign(client, admin, kept, member, "responsible")
+        for c in (card_a, card_b, kept):
+            assert await _score(db, c.id) == 100.0
+
+        resp = await client.post(
+            "/api/v1/users/bulk-delete",
+            json={"ids": [str(leaver.id), str(second.id)]},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["deleted"] == 2
+        assert await _score(db, card_a.id) == 0.0
+        assert await _score(db, card_b.id) == 0.0
+        # Another holder still fills the slot: the card keeps its score.
+        assert await _score(db, kept.id) == 100.0
+        assert len(await _removed_events(db, kept.id)) == 1
+
+    async def test_deleting_a_user_with_no_assignments_touches_no_card(
+        self, client, db, stake_env, leaver
+    ):
+        admin, card = stake_env["admin"], stake_env["card"]
+        card.data_quality = 42.0
+        await db.flush()
+        resp = await client.delete(f"/api/v1/users/{leaver.id}", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        assert await _score(db, card.id) == 42.0
+        assert await _removed_events(db, card.id) == []

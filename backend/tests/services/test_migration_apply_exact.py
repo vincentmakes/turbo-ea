@@ -21,6 +21,7 @@ from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.comment import Comment
 from app.models.document import Document
+from app.models.event import Event
 from app.models.migration import IdentityMap, StagedRecord
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
@@ -34,6 +35,7 @@ from tests.conftest import (
     create_relation,
     create_relation_type,
     create_role,
+    create_stakeholder_role_def,
     create_user,
 )
 from tests.migration_helpers import make_migration
@@ -1374,6 +1376,90 @@ async def test_subscriptions_become_stakeholders_once(db, env, ends):
     assert held.target_id == stakes[(ends.other.id, "responsible")].id
     assert orphan.error_message == "Endpoint (card or user) not resolved"
     assert [s.status for s in (owner, default_role, held, orphan, conflict)] == ["applied"] * 5
+
+
+async def test_subscriptions_rescore_the_cards_they_land_on(db, env, ends):
+    """A stakeholder the import adds fills the stakeholders slot and a required
+    role exactly as one added in the app does: the pass re-scores every card
+    it touched and leaves the card's History a ``stakeholder.added`` entry."""
+    await create_stakeholder_role_def(db, card_type_key="Application", key="responsible")
+    await create_stakeholder_role_def(db, card_type_key="ITComponent", key="responsible")
+    await create_stakeholder_role_def(
+        db, card_type_key="Application", key="owner", label="Owner", required=True
+    )
+    for key in ("Application", "ITComponent"):
+        ct = (await db.execute(select(CardType).where(CardType.key == key))).scalar_one()
+        ct.section_config = {
+            "__dataQuality": {
+                "description": 0,
+                "lifecycle": 0,
+                "relations": 0,
+                "tags": 0,
+                "stakeholders": 1,
+            }
+        }
+    alice = await create_user(db, email="alice@test.com", display_name="Alice")
+    await identity(db, "alice@test.com", alice.id, kind="user")
+    for card in (ends.app, ends.other, ends.server):
+        card.data_quality = 0.0
+    await db.flush()
+    await stage(
+        db,
+        env,
+        "subscription",
+        "S1",
+        data={"entity_id": "app", "user_email": "alice@test.com", "tea_role_key": "owner"},
+    )
+    await stage(
+        db, env, "subscription", "S2", data={"entity_id": "other", "user_email": "alice@test.com"}
+    )
+    await stage(
+        db, env, "subscription", "S3", data={"entity_id": "server", "user_email": "alice@test.com"}
+    )
+    assert await ap._apply_subscription_pass(db, env.m, env.admin) == zero(created=3)
+
+    async def score(card):
+        return (await db.execute(select(Card.data_quality).where(Card.id == card.id))).scalar_one()
+
+    # The owner fills the required role and the slot.
+    assert await score(ends.app) == 100.0
+    # Responsible fills the slot, but Application requires an owner it lacks.
+    assert await score(ends.other) == 0.0
+    assert await score(ends.server) == 100.0
+    events = (
+        await db.execute(
+            select(Event.card_id, Event.data, Event.user_id).where(
+                Event.event_type == "stakeholder.added"
+            )
+        )
+    ).all()
+    by_card = {cid: (data, uid) for cid, data, uid in events}
+    assert len(events) == 3
+    data, actor = by_card[ends.app.id]
+    assert actor == env.admin.id
+    assert (data["user_id"], data["role"], data["role_label"], data["user_display_name"]) == (
+        str(alice.id),
+        "owner",
+        "Owner",
+        "Alice",
+    )
+    assert (data["source"], data["source_type"]) == ("migration", "inmem")
+    assert by_card[ends.other.id][0]["role_label"] == "Responsible"
+
+
+async def test_a_pass_that_adds_no_stakeholder_rescores_nothing(db, env, ends):
+    alice = await create_user(db, email="alice@test.com")
+    await identity(db, "alice@test.com", alice.id, kind="user")
+    db.add(Stakeholder(card_id=ends.app.id, user_id=alice.id, role="responsible"))
+    ends.app.data_quality = 42.0
+    await db.flush()
+    await stage(
+        db, env, "subscription", "S1", data={"entity_id": "app", "user_email": "alice@test.com"}
+    )
+    assert await ap._apply_subscription_pass(db, env.m, env.admin) == zero(skipped=1)
+    assert (
+        await db.execute(select(Card.data_quality).where(Card.id == ends.app.id))
+    ).scalar_one() == 42.0
 
 
 # ── documents and comments ──────────────────────────────────────────────────
