@@ -179,3 +179,84 @@ describe("pageModelXml", () => {
     expect(pageModelXml("<svg/>")).toBeNull();
   });
 });
+
+describe("what the comparison reads inside a page", () => {
+  const page = (inner: string) =>
+    `<mxfile><diagram id="p1" name="Page-1"><mxGraphModel><root>${inner}</root></mxGraphModel></diagram></mxfile>`;
+
+  it("reads text content: a changed text is a change, surrounding whitespace is not", () => {
+    const server = page("<note>first text</note>");
+    expect(isRestorableDraft(page("<note>other text</note>"), server)).toBe(true);
+    expect(isRestorableDraft(page("<note>\n   first text\n</note>"), server)).toBe(false);
+  });
+
+  it("reads CDATA content the same way", () => {
+    const server = page("<note><![CDATA[first text]]></note>");
+    expect(isRestorableDraft(page("<note><![CDATA[other text]]></note>"), server)).toBe(true);
+    expect(isRestorableDraft(page("<note><![CDATA[  first text ]]></note>"), server)).toBe(false);
+  });
+
+  it("ignores XML comments", () => {
+    expect(isRestorableDraft(page("<!-- drawn by hand --><x/>"), page("<!-- other --><x/>"))).toBe(
+      false,
+    );
+  });
+
+  it("compares a page with no model by its stored text, ignoring surrounding whitespace", () => {
+    const server = '<mxfile><diagram id="a" name="A">\n  abc\n</diagram></mxfile>';
+    expect(isRestorableDraft('<mxfile><diagram id="a" name="A">abc</diagram></mxfile>', server)).toBe(
+      false,
+    );
+  });
+
+  it("treats a page whose child is not a <mxGraphModel> as stored text, not as a drawing", () => {
+    // The text of both pages is empty: as a compressed page each is the same.
+    const draft = '<mxfile><diagram id="a" name="A"><foo/></diagram></mxfile>';
+    const server = '<mxfile><diagram id="a" name="A"><bar/></diagram></mxfile>';
+    expect(isRestorableDraft(draft, server)).toBe(false);
+  });
+});
+
+describe("what counts as a diagram file", () => {
+  it("counts only <diagram> children of an <mxfile> as pages", () => {
+    expect(
+      pageCount('<mxfile><diagram id="a" name="A"><mxGraphModel/></diagram><other/></mxfile>'),
+    ).toBe(1);
+  });
+
+  it("is no file when the root is neither <mxfile> nor <mxGraphModel>, whatever it holds", () => {
+    const foreign = '<svg><diagram id="a" name="A"><mxGraphModel/></diagram></svg>';
+    expect(pageCount(foreign)).toBe(0);
+    expect(pageModelXml(foreign)).toBeNull();
+  });
+
+  it("is unreadable when the parser reports an error inside the root, as Chrome does", () => {
+    // Chrome's DOMParser keeps the part it read and puts <parsererror> inside it.
+    const broken =
+      '<mxfile><parsererror>error on line 1</parsererror><diagram id="a" name="A"><mxGraphModel/></diagram></mxfile>';
+    expect(pageCount(broken)).toBe(0);
+    expect(isRestorableDraft(broken, undefined)).toBe(false);
+    expect(pageModelXml(broken)).toBeNull();
+  });
+});
+
+describe("pageModelXml picks a page", () => {
+  it("skips children of the file that are not pages", () => {
+    const xml =
+      '<mxfile><other><mxGraphModel grid="7"/></other>' +
+      '<diagram id="p1" name="Page-1"><mxGraphModel grid="1"/></diagram></mxfile>';
+    expect(pageModelXml(xml)).toBe('<mxGraphModel grid="1"/>');
+  });
+
+  it("returns the page's <mxGraphModel>, not another child of the page", () => {
+    const xml = '<mxfile><diagram id="p1" name="Page-1"><foo/><mxGraphModel grid="1"/></diagram></mxfile>';
+    expect(pageModelXml(xml)).toBe('<mxGraphModel grid="1"/>');
+  });
+
+  it("takes the first page for a null id, not a page that has no id", () => {
+    const xml =
+      '<mxfile><diagram id="p1" name="Page-1"><mxGraphModel grid="1"/></diagram>' +
+      '<diagram name="No id"><mxGraphModel grid="2"/></diagram></mxfile>';
+    expect(pageModelXml(xml, null)).toBe('<mxGraphModel grid="1"/>');
+  });
+});

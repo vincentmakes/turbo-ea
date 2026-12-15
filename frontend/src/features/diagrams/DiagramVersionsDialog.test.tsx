@@ -10,6 +10,7 @@ vi.mock("@/api/client", async (importOriginal) => ({
 import { api, ApiError } from "@/api/client";
 import type { DiagramVersionSummary } from "@/types";
 import DiagramVersionsDialog from "./DiagramVersionsDialog";
+import { EMPTY_DIAGRAM } from "./viewerSrc";
 
 const mockGet = vi.mocked(api.get);
 const mockPost = vi.mocked(api.post);
@@ -60,6 +61,14 @@ function renderDialog(props: Partial<React.ComponentProps<typeof DiagramVersions
     />,
   );
   return { onRestored, onClose };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
 }
 
 const row = (n: number) => screen.getByTestId(`diagram-version-${n}`);
@@ -315,5 +324,243 @@ describe("DiagramVersionsDialog", () => {
     await user.click(within(previewDialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Version 4 (read-only)" })).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
+  });
+  it("is titled and described, and its Close button tells the caller", async () => {
+    mockGet.mockResolvedValue(LIST);
+    const user = userEvent.setup();
+    const { onClose } = renderDialog();
+    const dialog = await screen.findByRole("dialog", { name: "Version history" });
+    expect(within(dialog).getByText(/The last 20 saves of this diagram/)).toBeInTheDocument();
+    await within(dialog).findByText("Version 4");
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a spinner, not the empty state, while the list loads", async () => {
+    const list = deferred<DiagramVersionSummary[]>();
+    mockGet.mockReturnValue(list.promise);
+    renderDialog();
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText(/No versions yet/)).toBeNull();
+    list.resolve(LIST);
+    expect(await screen.findByText("Version 4")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("shows neither a spinner nor rows when the list fails to load", async () => {
+    mockGet.mockRejectedValue(new ApiError("Boom", 500, null));
+    renderDialog();
+    expect(await screen.findByText(/could not be loaded: Boom/)).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryAllByTestId(/^diagram-version-/)).toHaveLength(0);
+  });
+
+  it("fetches only the list until a version is previewed", async () => {
+    mockGet.mockResolvedValue(LIST);
+    renderDialog();
+    await screen.findByText("Version 4");
+    expect(mockGet.mock.calls.map(([p]) => p)).toEqual(["/diagrams/d1/versions"]);
+  });
+
+  it("names the previewed version and offers its restore before its canvas arrives", async () => {
+    const detail = deferred<unknown>();
+    mockGet.mockImplementation((path: string) =>
+      path === "/diagrams/d1/versions" ? Promise.resolve(LIST) : (detail.promise as Promise<never>),
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByText("Version 2");
+    await user.click(within(row(2)).getByRole("button", { name: /Preview$/ }));
+
+    const previewDialog = await screen.findByRole("dialog", { name: "Version 2 (read-only)" });
+    expect(within(previewDialog).getByRole("progressbar")).toBeInTheDocument();
+    expect(within(previewDialog).queryByTitle(/Preview of version/)).toBeNull();
+    expect(within(previewDialog).getByRole("button", { name: /Restore$/ })).toBeInTheDocument();
+    expect(mockGet).toHaveBeenCalledWith("/diagrams/d1/versions/v2", expect.anything());
+
+    detail.resolve({ ...LIST[2], data: { xml: TWO_PAGES } });
+    expect(await within(previewDialog).findByTitle("Preview of version 2")).toBeInTheDocument();
+    expect(within(previewDialog).queryByRole("progressbar")).toBeNull();
+  });
+
+  it("draws the preview over the whole of a 70vh box", async () => {
+    mockGet.mockImplementation(async (path: string) =>
+      path === "/diagrams/d1/versions" ? LIST : { ...LIST[2], data: { xml: TWO_PAGES } },
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByText("Version 2");
+    await user.click(within(row(2)).getByRole("button", { name: /Preview$/ }));
+    const frame = await screen.findByTitle("Preview of version 2");
+    expect(frame.style.position).toBe("absolute");
+    expect(frame.style.inset).toBe("0");
+    expect(frame.style.width).toBe("100%");
+    expect(frame.style.height).toBe("100%");
+    const box = getComputedStyle(frame.parentElement!);
+    expect(box.height).toBe("70vh");
+    expect(box.position).toBe("relative");
+  });
+
+  it("previews an empty canvas for a version that holds no data", async () => {
+    mockGet.mockImplementation(async (path: string) =>
+      path === "/diagrams/d1/versions" ? LIST : { ...LIST[2], data: null },
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByText("Version 2");
+    await user.click(within(row(2)).getByRole("button", { name: /Preview$/ }));
+    const frame = await screen.findByTitle("Preview of version 2");
+    expect(decodeURIComponent(frame.getAttribute("src")!.split("#R")[1])).toBe(EMPTY_DIAGRAM);
+  });
+
+  it("closes the confirmation with Escape and restores nothing", async () => {
+    mockGet.mockResolvedValue(LIST);
+    const user = userEvent.setup();
+    const { onRestored, onClose } = renderDialog();
+    await screen.findByText("Version 3");
+    await user.click(within(row(3)).getByRole("button", { name: /Restore$/ }));
+    await screen.findByRole("dialog", { name: "Restore version 3?" });
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Restore version 3?" })).toBeNull(),
+    );
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(onRestored).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("opens the confirmation with no error, and a retry clears the last error while it runs", async () => {
+    mockGet.mockResolvedValue(LIST);
+    const retry = deferred<unknown>();
+    mockPost
+      .mockRejectedValueOnce(new ApiError("Nope", 500, null))
+      .mockReturnValueOnce(retry.promise as Promise<never>);
+    const user = userEvent.setup();
+    const { onRestored } = renderDialog();
+    await screen.findByText("Version 2");
+    await user.click(within(row(2)).getByRole("button", { name: /Restore$/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Restore version 2?" });
+    expect(within(confirm).queryByRole("alert")).toBeNull();
+
+    await user.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+    expect(await within(confirm).findByRole("alert")).toHaveTextContent(
+      "The version could not be restored: Nope",
+    );
+
+    await user.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+    // While the retry runs: no stale error, both buttons locked, Escape ignored.
+    await waitFor(() =>
+      expect(within(confirm).getByRole("button", { name: /Restore$/ })).toBeDisabled(),
+    );
+    expect(within(confirm).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(within(confirm).queryByRole("alert")).toBeNull();
+    expect(within(confirm).getByRole("progressbar")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Restore version 2?" })).toBeInTheDocument();
+
+    retry.resolve({ id: "d1", name: "D", card_ids: [], version_no: 5 });
+    await waitFor(() => expect(onRestored).toHaveBeenCalledWith(expect.anything(), 2));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Restore version 2?" })).toBeNull(),
+    );
+  });
+
+  it("keeps the rows on screen while the list is read again after a restore", async () => {
+    const reread = deferred<DiagramVersionSummary[]>();
+    mockGet.mockResolvedValueOnce(LIST).mockReturnValueOnce(reread.promise);
+    mockPost.mockResolvedValue({ id: "d1", name: "D", card_ids: [], version_no: 5 });
+    const user = userEvent.setup();
+    const { onRestored } = renderDialog();
+    await screen.findByText("Version 3");
+    await user.click(within(row(3)).getByRole("button", { name: /Restore$/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Restore version 3?" });
+    await user.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+    await waitFor(() => expect(onRestored).toHaveBeenCalled());
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    // The confirmation closes once the restore is done.
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Restore version 3?" })).toBeNull(),
+    );
+    expect(screen.getByText("Version 4")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    reread.resolve([version({ id: "v5", version_no: 5, kind: "restore", restored_from: 3 }), ...LIST]);
+    expect(await screen.findByText("Version 5")).toBeInTheDocument();
+  });
+
+  it("reads the list again after every restore, not only the first", async () => {
+    mockGet.mockResolvedValue(LIST);
+    mockPost.mockResolvedValue({ id: "d1", name: "D", card_ids: [], version_no: 5 });
+    const user = userEvent.setup();
+    const { onRestored } = renderDialog();
+    const listReads = () => mockGet.mock.calls.filter(([p]) => p === "/diagrams/d1/versions");
+    for (const n of [3, 2]) {
+      await screen.findByText(`Version ${n}`);
+      // The list is accessible again once the previous confirmation has gone.
+      await user.click(await within(row(n)).findByRole("button", { name: /Restore$/ }));
+      const confirm = await screen.findByRole("dialog", { name: `Restore version ${n}?` });
+      await user.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+      await waitFor(() => expect(onRestored).toHaveBeenCalledWith(expect.anything(), n));
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: `Restore version ${n}?` })).toBeNull(),
+      );
+    }
+    await waitFor(() => expect(listReads()).toHaveLength(3));
+  });
+
+  it("closes the preview once a restore started from it succeeds", async () => {
+    mockGet.mockImplementation(async (path: string) =>
+      path === "/diagrams/d1/versions" ? LIST : { ...LIST[2], data: { xml: TWO_PAGES } },
+    );
+    mockPost.mockResolvedValue({ id: "d1", name: "D", card_ids: [], version_no: 5 });
+    const user = userEvent.setup();
+    const { onRestored } = renderDialog();
+    await screen.findByText("Version 2");
+    await user.click(within(row(2)).getByRole("button", { name: /Preview$/ }));
+    const previewDialog = await screen.findByRole("dialog", { name: "Version 2 (read-only)" });
+    await user.click(within(previewDialog).getByRole("button", { name: /Restore$/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Restore version 2?" });
+    await user.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+    await waitFor(() => expect(onRestored).toHaveBeenCalled());
+    // By its title, not its role: a dialog left open under another is aria-hidden.
+    await waitFor(() => expect(screen.queryByText("Version 2 (read-only)")).toBeNull());
+    expect(screen.queryByTitle("Preview of version 2")).toBeNull();
+  });
+
+  it("writes a baseline row's details as date and page count only", async () => {
+    mockGet.mockResolvedValue(LIST);
+    renderDialog();
+    await screen.findByText("Version 1");
+    const details = within(row(1)).getByText(/1 page$/).textContent!.split(" · ");
+    expect(details).toHaveLength(2);
+    expect(details[0]).not.toBe("");
+    expect(details[1]).toBe("1 page");
+  });
+
+  it("marks neither a plain save as restored nor a saved version 1 as before history", async () => {
+    // A diagram created empty has no canvas to keep: its first save is version 1.
+    mockGet.mockResolvedValue([
+      version({ id: "v2", version_no: 2 }),
+      version({ id: "v1", version_no: 1 }),
+    ]);
+    renderDialog();
+    await screen.findByText("Version 1");
+    expect(screen.queryByText(/Restored from/)).toBeNull();
+    expect(within(row(1)).queryByText("Before version history")).toBeNull();
+    expect(within(row(1)).getByText(/Ada Lovelace · 1 page/)).toBeInTheDocument();
+  });
+  it("closes the preview with Escape and leaves the list open", async () => {
+    mockGet.mockImplementation(async (path: string) =>
+      path === "/diagrams/d1/versions" ? LIST : { ...LIST[2], data: { xml: TWO_PAGES } },
+    );
+    const user = userEvent.setup();
+    const { onClose } = renderDialog();
+    await screen.findByText("Version 2");
+    await user.click(within(row(2)).getByRole("button", { name: /Preview$/ }));
+    await screen.findByTitle("Preview of version 2");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText("Version 2 (read-only)")).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByRole("dialog", { name: "Version history" })).toBeInTheDocument();
   });
 });
