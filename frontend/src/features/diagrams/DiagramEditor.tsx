@@ -147,6 +147,7 @@ import {
 } from "./notation";
 import { cardCreatePayload } from "./cardSync";
 import ExpandMenu from "./ExpandMenu";
+import DiagramVersionsDialog from "./DiagramVersionsDialog";
 import type { ExpandMenuPick, ExpandMenuTarget } from "./ExpandMenu";
 import ColorBySelector from "./ColorBySelector";
 import ShowOnCardSelector from "@/components/cardDisplay/ShowOnCardSelector";
@@ -700,7 +701,43 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The route element. A restore from the version history sends the editor back
+ * through its normal load path by remounting it (a new `key`), rather than
+ * hand-patching the canvas, its refs and the DrawIO frame; the notice that the
+ * restore happened lives here so it survives the remount.
+ */
 export default function DiagramEditor() {
+  const { t } = useTranslation("diagrams");
+  const { id } = useParams<{ id: string }>();
+  const [epoch, setEpoch] = useState(0);
+  const [restoredNotice, setRestoredNotice] = useState("");
+  const onVersionRestored = useCallback(
+    (version: number) => {
+      setRestoredNotice(t("versions.restored", { version }));
+      setEpoch((e) => e + 1);
+    },
+    [t],
+  );
+  return (
+    <>
+      <DiagramEditorView key={`${id ?? ""}:${epoch}`} onVersionRestored={onVersionRestored} />
+      <Snackbar
+        open={!!restoredNotice}
+        autoHideDuration={4000}
+        onClose={() => setRestoredNotice("")}
+        message={restoredNotice}
+      />
+    </>
+  );
+}
+
+function DiagramEditorView({
+  onVersionRestored,
+}: {
+  /** A version was restored on the server: reload the editor from it. */
+  onVersionRestored: (version: number) => void;
+}) {
   const { t, i18n } = useTranslation(["diagrams", "common"]);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -3091,6 +3128,8 @@ export default function DiagramEditor() {
     pendingRels.length +
     pendingRelRemovals.length +
     pendingParentChanges.length;
+  const totalPendingRef = useRef(totalPending);
+  totalPendingRef.current = totalPending;
 
   /** Sync one queued hierarchy change (PATCH /cards/{id} parent_id). */
   const handleSyncParentChange = useCallback(
@@ -3139,6 +3178,12 @@ export default function DiagramEditor() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [totalPending]);
 
+  /* ---------- Version history ---------- */
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  // Read when the dialog opens: whether a restore would discard anything.
+  const [versionsUnsaved, setVersionsUnsaved] = useState(false);
+  const versionRestoredRef = useRef(false);
+
   /* ---------- Local autosave of the in-flight XML ---------- */
   useEffect(() => {
     if (!id) return;
@@ -3148,6 +3193,10 @@ export default function DiagramEditor() {
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const ui = (frame.contentWindow as any)?.__turboUi;
+        // Not once a version restore has been accepted: the editor is about
+        // to reload from the server, and a draft written now would offer the
+        // replaced canvas back over the restored one.
+        if (versionRestoredRef.current) return;
         // Only while DrawIO reports unsaved changes: its Save clears the flag
         // (and so does the `status` the save handler posts), so a saved
         // diagram gets no draft until the next edit.
@@ -3493,6 +3542,37 @@ export default function DiagramEditor() {
   const [moreMenuAnchor, setMoreMenuAnchor] = useState<null | HTMLElement>(
     null,
   );
+  const openVersions = useCallback(() => {
+    setMoreMenuAnchor(null);
+    let modified = false;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const ui = (iframeRef.current?.contentWindow as any)?.__turboUi;
+      modified = Boolean(ui?.editor?.modified);
+    } catch {
+      // Frame not ready — nothing drawn yet, nothing to lose.
+    }
+    setVersionsUnsaved(modified || totalPendingRef.current > 0);
+    setVersionsOpen(true);
+  }, []);
+  const handleVersionRestored = useCallback(
+    (_result: unknown, restoredFrom: number) => {
+      // Stop the autosave first, then drop the local draft, so the reloaded
+      // editor shows the restored file and no draft banner fights it.
+      versionRestoredRef.current = true;
+      if (id) {
+        try {
+          localStorage.removeItem(`turbo-ea-diagram-draft-${id}`);
+        } catch {
+          // localStorage may be disabled — non-fatal.
+        }
+      }
+      setVersionsOpen(false);
+      onVersionRestored(restoredFrom);
+    },
+    [id, onVersionRestored],
+  );
+
   /** Why the notation actions are unavailable, shown under each entry. */
   const notationBlockedReason = metamodelReady
     ? undefined
@@ -3978,6 +4058,12 @@ export default function DiagramEditor() {
               slotProps={{ secondary: { sx: MENU_HINT_SX } }}
             />
           </MenuItem>
+          <MenuItem onClick={openVersions}>
+            <ListItemIcon>
+              <MaterialSymbol icon="history" size={20} />
+            </ListItemIcon>
+            <ListItemText primary={t("versions.open")} />
+          </MenuItem>
           {/* In ArchiMate notation the control still governs the relations
               without a mapping; a mapped relation never shows its verb. */}
           <MenuItem onClick={handleToggleRelationLabels}>
@@ -4378,6 +4464,16 @@ export default function DiagramEditor() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {id && (
+        <DiagramVersionsDialog
+          open={versionsOpen}
+          diagramId={id}
+          onClose={() => setVersionsOpen(false)}
+          onRestored={handleVersionRestored}
+          unsavedChanges={versionsUnsaved}
+        />
+      )}
 
       <Snackbar
         open={!!snackMsg}

@@ -570,6 +570,7 @@
   "dashboard.activity.action.diagram.created": "created the diagram",
   "dashboard.activity.action.diagram.updated": "updated the diagram",
   "dashboard.activity.action.diagram.deleted": "deleted the diagram",
+  "dashboard.activity.action.diagram.restored": "restored version {{version}} of the diagram",
   "dashboard.activity.action.process_flow.submitted": "submitted a process flow for",
   "dashboard.activity.action.process_flow.approved": "approved a process flow for",
   "dashboard.activity.action.process_flow.rejected": "rejected a process flow for",

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { TFunction } from "i18next";
 import {
   diagramTarget,
+  restoredFromVersion,
   documentTarget,
   formatActivityEvent,
   groupConsecutive,
@@ -435,6 +436,37 @@ describe("formatActivityEvent — free-draw diagram rows (#1517)", () => {
       await realT(),
     );
     expect([out.cardLink, out.cardName, out.actionText]).toEqual(["/diagrams/d-2", "As-is", "created the diagram"]);
+  });
+
+  it("says which version a restore from the version history went back to", async () => {
+    const out = formatActivityEvent(
+      diagramEvent("diagram.updated", { id: "d-1", name: "Target state", restored_from_version: 3 }),
+      await realT(),
+    );
+    expect([out.cardLink, out.cardName, out.actionText]).toEqual([
+      "/diagrams/d-1",
+      "Target state",
+      "restored version 3 of the diagram",
+    ]);
+    expect(out.category).toBe("diagram");
+  });
+
+  it("restoredFromVersion: only an integer on a diagram.updated row", () => {
+    expect(restoredFromVersion(diagramEvent("diagram.updated", { restored_from_version: 7 }))).toBe(7);
+    expect(restoredFromVersion(diagramEvent("diagram.updated", { restored_from_version: 0 }))).toBe(0);
+    expect(restoredFromVersion(diagramEvent("diagram.updated", {}))).toBeNull();
+    expect(restoredFromVersion(diagramEvent("diagram.updated", { restored_from_version: "7" }))).toBeNull();
+    expect(restoredFromVersion(diagramEvent("diagram.updated", { restored_from_version: 1.5 }))).toBeNull();
+    expect(restoredFromVersion(diagramEvent("diagram.created", { restored_from_version: 7 }))).toBeNull();
+    expect(restoredFromVersion({ event_type: "diagram.updated", data: undefined })).toBeNull();
+  });
+
+  it("an ordinary save still reads as an update", async () => {
+    const out = formatActivityEvent(
+      diagramEvent("diagram.updated", { id: "d-1", name: "T", xml_changed: true }),
+      await realT(),
+    );
+    expect(out.actionText).toBe("updated the diagram");
   });
 
   it("names a deleted diagram without a link: there is nothing left to open", async () => {
