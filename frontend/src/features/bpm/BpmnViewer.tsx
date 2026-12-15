@@ -29,6 +29,7 @@ import type { LinkKind } from "./calledProcess";
 import {
   LINK_DOTS_OVERLAY_TYPE,
   LINK_TYPE_COLORS,
+  elementLinkTitles,
   escapeHtml,
   linkDotPlacement,
   linkDotsFor,
@@ -172,16 +173,7 @@ export default function BpmnViewer({
             // the popover. A kind is linked when the payload names a card for
             // it; the portal payload carries names and no ids, so names are
             // the one signal both hosts share.
-            const dots = linkDotsFor(
-              {
-                process: el.business_process_name,
-                application: el.application_name,
-                data_object: el.data_object_name,
-                it_component: el.it_component_name,
-                organization: (el.organizations ?? []).map((o) => o.name).join(", "),
-              },
-              dotColors,
-            );
+            const dots = linkDotsFor(elementLinkTitles(el), dotColors);
             const placement = linkDotPlacement(shape);
             const html = linkDotsHtml(dots, placement.width);
             if (html) {

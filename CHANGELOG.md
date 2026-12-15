@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Deleting a user, and a platform migration import that assigns stakeholders, now record the stakeholder change on each card's history and recalculate the data quality of the cards concerned.
 
+## [2.244.2] - 2026-12-15
+
+### Fixed
+- On a process's **Process Flow** tab, the coloured dots that mark a step's linked cards now also show in **View Full Size** (and in a draft's preview and full-size view) and on the **Print / PDF** page, which adds a legend naming the card type behind each colour ([#1530](https://github.com/vincentmakes/turbo-ea/issues/1530)).
+
 ## [2.244.1] - 2026-12-15
 
 ### Changed
