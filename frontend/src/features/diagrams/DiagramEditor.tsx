@@ -135,6 +135,7 @@ import {
 } from "./groupMemory";
 import type { GroupMemory } from "./groupMemory";
 import { relationCreatePayload } from "./relationSync";
+import { isPartialDraft, isRestorableDraft, pageCount, pageModelXml } from "./diagramDraft";
 import {
   cardTypeArchimateLook,
   readDiagramNotation,
@@ -411,6 +412,10 @@ function bootstrapDrawIO(iframe: HTMLIFrameElement) {
       const graph = editor?.graph;
       if (graph) {
         win.__turboGraph = graph;
+        // The editor UI itself: the local draft is written from its whole-file
+        // serialiser (every page, not just the model on screen) and only while
+        // its `editor.modified` flag says there are unsaved changes.
+        win.__turboUi = ui;
         // Make sure mxGraph re-parents card cells when the user drops
         // them onto a swimlane container. DrawIO loads with defaults
         // that don't always enable this — without it, drag-into-
@@ -987,14 +992,20 @@ export default function DiagramEditor() {
               };
               const draftNotation =
                 draft.notation === undefined ? undefined : readDiagramNotation(draft);
-              // Only prompt when the autosave is non-trivially different from
-              // what's already persisted on the server.
+              // Only prompt when the draft differs from what's saved on the
+              // server, page by page, or in its notation — and never for a
+              // draft that holds one page of a multi-page diagram (drafts
+              // written before #1526 did): restoring it drops every other page.
+              const xml = typeof draft.xml === "string" ? draft.xml : "";
               if (
-                draft.xml &&
-                (draft.xml !== d.data?.xml || (draftNotation && draftNotation !== stored))
+                isRestorableDraft(xml, d.data?.xml) ||
+                (pageCount(xml) > 0 &&
+                  !isPartialDraft(xml, d.data?.xml) &&
+                  draftNotation !== undefined &&
+                  draftNotation !== stored)
               ) {
                 setRestoreBanner({
-                  xml: draft.xml,
+                  xml,
                   savedAt: draft.savedAt,
                   ...(draftNotation ? { notation: draftNotation } : {}),
                 });
@@ -1060,12 +1071,15 @@ export default function DiagramEditor() {
         }
         setSnackMsg(t("editor.saved"));
       } catch {
+        // DrawIO cleared its modified flag when it posted the save: set it
+        // again, so the draft keeps being written and the change is not lost.
+        postToDrawIO({ action: "status", modified: true });
         setSnackMsg(t("editor.errors.saveFailed"));
       } finally {
         setSaving(false);
       }
     },
-    [diagram, view, cardLabels, hideRelationLabels, notation],
+    [diagram, view, cardLabels, hideRelationLabels, notation, postToDrawIO],
   );
 
   /* ---------- Expand / collapse ---------- */
@@ -3131,17 +3145,21 @@ export default function DiagramEditor() {
     const intervalId = window.setInterval(() => {
       const frame = iframeRef.current;
       if (!frame) return;
-      // Pull current XML from DrawIO via its event-driven export — but for a
-      // lightweight autosave we just read the serialised model directly via
-      // mxGraph's codec. This avoids round-tripping through postMessage.
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const win = frame.contentWindow as any;
-        if (!win?.__turboGraph || !win.mxUtils || !win.mxCodec) return;
-        const enc = new win.mxCodec();
-        const node = enc.encode(win.__turboGraph.getModel());
-        const xml = win.mxUtils.getXml(node);
-        if (!xml) return;
+        const ui = (frame.contentWindow as any)?.__turboUi;
+        // Only while DrawIO reports unsaved changes: its Save clears the flag
+        // (and so does the `status` the save handler posts), so a saved
+        // diagram gets no draft until the next edit.
+        if (!ui?.editor?.modified || typeof ui.getFileData !== "function") return;
+        // The whole file, every page, exactly as DrawIO's own Save serialises
+        // it (`EditorUi.getFileData` → `getXmlFileData`, which takes the page
+        // on screen from the live model), uncompressed. Never the bare model
+        // of the page on screen: restoring that dropped every other page
+        // (#1526). Arguments: forceXml, forceSvg, forceHtml, embeddedCallback,
+        // ignoreSelection, currentPage, node, compact, file, uncompressed.
+        const xml: unknown = ui.getFileData(true, null, null, null, true, false, null, null, null, true);
+        if (typeof xml !== "string" || !xml) return;
         // The notation is React state saved in `data`, not in the XML: it rides
         // with the draft so a restored canvas is drawn and saved in it.
         const draft = { xml, savedAt: new Date().toISOString(), notation: notationRef.current };
@@ -3746,10 +3764,24 @@ export default function DiagramEditor() {
     // synchronous CELLS_ADDED events fired by the load would see the
     // restored cards as "unregistered" and silently dedupe them into
     // grey unlinked stubs.
-    for (const id of extractCardCellIdsFromXml(restoreBanner.xml)) {
+    // Only the page DrawIO will show: it keeps the page on screen when the
+    // restored file has a page of that id, else it opens the first. Cells of
+    // the other pages are not in the live model, and an edge seeded from one
+    // would read as deleted to the diff scan.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ui = (iframeRef.current?.contentWindow as any)?.__turboUi;
+    let shownPageId: string | null = null;
+    try {
+      const pageId: unknown = ui?.currentPage?.getId?.();
+      if (typeof pageId === "string") shownPageId = pageId;
+    } catch {
+      // No page model — the first page is shown.
+    }
+    const shownPage = pageModelXml(restoreBanner.xml, shownPageId) ?? "";
+    for (const id of extractCardCellIdsFromXml(shownPage)) {
       registeredCellIdsRef.current.add(id);
     }
-    for (const meta of extractEdgeRelationsFromXml(restoreBanner.xml)) {
+    for (const meta of extractEdgeRelationsFromXml(shownPage)) {
       edgeRelationMapRef.current.set(meta.edgeCellId, {
         relationId: meta.relationId,
         relationType: meta.relationType,
@@ -3800,6 +3832,10 @@ export default function DiagramEditor() {
         refreshCardOverlays(f, requestCollapseGroup, handleChevron);
       }
       restoreInProgressRef.current = false;
+      // The restored file is not what the server holds: DrawIO's load
+      // cleared its modified flag, so set it again — Save is due, and the
+      // draft keeps being written until it happens.
+      postToDrawIO({ action: "status", modified: true });
     }, 400);
     setRestoreBanner(null);
     setSnackMsg(t("editor.restored"));
