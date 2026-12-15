@@ -55,7 +55,7 @@ Um card não pode passar para **Aprovado** enquanto um grupo obrigatório aplic�
 
 Assim que você adicionar as tags necessárias, o card pode ser aprovado normalmente.
 
-A mesma resposta de erro lista tudo o resto que bloqueia a aprovação: além das relações e dos grupos de tags em falta, `missing_required_fields` (campos obrigatórios ainda vazios) e `data_quality` (a pontuação do card e o mínimo, quando está abaixo dele) — ambos vêm dos [requisitos de aprovação](metamodel.md#approval-requirements) do tipo de card. Quando apenas esses requisitos bloqueiam a aprovação, e não falta nenhuma relação obrigatória nem nenhum grupo de tags obrigatório, o código de erro passa a ser `approval_blocked_policy`.
+A mesma resposta de erro lista tudo o resto que bloqueia a aprovação: além das relações e dos grupos de tags em falta, `missing_required_fields` (campos obrigatórios ainda vazios, seguidos de qualquer [atributo integrado obrigatório](metamodel.md#required-built-in-attributes) vazio, marcado com `builtin: true`) e `data_quality` (a pontuação do card e o mínimo, quando está abaixo dele) — ambos vêm dos [requisitos de aprovação](metamodel.md#approval-requirements) do tipo de card. Quando apenas esses requisitos bloqueiam a aprovação, e não falta nenhuma relação obrigatória nem nenhum grupo de tags obrigatório, o código de erro passa a ser `approval_blocked_policy`.
 
 ### Contribuição para a qualidade dos dados
 

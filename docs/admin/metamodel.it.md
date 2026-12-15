@@ -73,6 +73,8 @@ I campi definiscono gli attributi personalizzati disponibili sulle card di quest
 
 **Come vengono applicati i campi obbligatori.** La creazione di una scheda non richiede mai questi campi: le schede possono essere create rapidamente e completate in seguito. Finché un campo obbligatorio resta vuoto, il punteggio di qualità dei dati della scheda rimane a **0** e la pagina di dettaglio mostra un banner di avviso con i campi da compilare. Quando si modifica una sezione della scheda, un campo obbligatorio ancora vuoto è contrassegnato da una nota ma non impedisce il salvataggio della sezione, così una scheda può essere completata un campo alla volta; svuotare un campo obbligatorio già valorizzato viene rifiutato, sia nell'editor sia dall'API. I campi booleani e in sola lettura (calcolati) sono esenti.
 
+Gli attributi integrati Descrizione, Ciclo di vita, Stakeholder e Sottotipo non sono campi e qui non hanno l'impostazione **Obbligatorio**; si rendono obbligatori invece nella scheda **Qualità dei dati** (vedi [Attributi integrati obbligatori](#required-built-in-attributes)).
+
 Cliccate su **+ Aggiungi campo** per creare un nuovo campo, o cliccate su un campo esistente per modificarlo nella **Finestra editor campo**.
 
 #### Sezioni
@@ -102,7 +104,7 @@ Gli ID sono **univoci a livello globale, di sola lettura e non vengono mai riuti
 
 Il punteggio di **qualità dei dati** di una card misura in modo ponderato quanto è completa. Ogni fattore che contribuisce — ogni campo e cinque fattori integrati — è gestito in un unico posto: la scheda **Qualità dei dati** dell'editor del tipo di card. (L'editor è organizzato in schede – Generale, Relazioni, Ruoli degli stakeholder e Qualità dei dati – le traduzioni sono disponibili dall'icona nell'intestazione.)
 
-**I campi obbligatori prevalgono sul punteggio.** Finché un campo obbligatorio di una card resta vuoto, il suo punteggio rimane a **0** indipendentemente dai pesi — il calcolo ponderato si applica solo quando tutti i campi obbligatori sono compilati (i campi booleani e in sola lettura sono esenti; vedi l'impostazione **Obbligatorio** sopra).
+**I campi obbligatori prevalgono sul punteggio.** Finché un campo obbligatorio di una card resta vuoto, il suo punteggio rimane a **0** indipendentemente dai pesi — il calcolo ponderato si applica solo quando tutti i campi obbligatori sono compilati (i campi booleani e in sola lettura sono esenti; vedi l'impostazione **Obbligatorio** sopra). Lo stesso vale per un [attributo integrato obbligatorio](#required-built-in-attributes) ancora vuoto.
 
 Un campo conta come compilato non appena contiene un valore. Per un campo Sì / No contano sia **Sì** sia **No** — solo **Nessuno** è vuoto — e un campo numerico conta quando contiene 0.
 
@@ -113,9 +115,9 @@ L'importanza di ciascun fattore si imposta con un semplice cursore a quattro liv
 - **Importante (2)** — conta il doppio.
 - **Critico (3)** — conta il triplo.
 
-Il pannello elenca i cinque **fattori integrati** — **Descrizione**, **Ciclo di vita** (se è impostata almeno una data del ciclo di vita), **Relazioni obbligatorie**, **Tag obbligatori** e **Ruoli degli stakeholder** (un solo slot, soddisfatto non appena qualcuno viene assegnato alla scheda in un ruolo che conta per la qualità dei dati) — seguiti da ogni campo raggruppato per sezione, ciascuno con lo stesso cursore. Ad esempio, imposta il **Ciclo di vita** su *Ignora* per un tipo le cui card legittimamente non riportano mai date, così da non penalizzarle.
+Il pannello elenca i cinque **fattori integrati** — **Descrizione**, **Ciclo di vita** (se è impostata almeno una data del ciclo di vita), **Relazioni obbligatorie**, **Tag obbligatori** e **Ruoli degli stakeholder** (un solo slot, soddisfatto non appena qualcuno viene assegnato alla scheda in un ruolo che conta per la qualità dei dati) — seguiti da ogni campo raggruppato per sezione, ciascuno con lo stesso cursore. Ad esempio, imposta il **Ciclo di vita** su *Ignora* per un tipo le cui card legittimamente non riportano mai date, così da non penalizzarle. Un'importanza *Ignora* toglie un fattore solo dal punteggio ponderato: se Descrizione, Ciclo di vita o Stakeholder è anche un [attributo integrato obbligatorio](#required-built-in-attributes), uno vuoto porta comunque il punteggio a 0.
 
-Una barra di **composizione del punteggio**, sotto i [requisiti di approvazione](#approval-requirements), mostra la quota di ciascun fattore sul punteggio massimo possibile, per vedere a colpo d'occhio quali fattori dominano. Nel layout della card della scheda **Generale**, ogni campo — e le sezioni integrate Descrizione, Ciclo di vita e Relazioni — mostra un piccolo badge con il livello attuale, per vedere la ponderazione senza lasciare quella scheda.
+Una barra di **composizione del punteggio**, sotto i [requisiti di approvazione](#approval-requirements) e gli [attributi integrati obbligatori](#required-built-in-attributes), mostra la quota di ciascun fattore sul punteggio massimo possibile, per vedere a colpo d'occhio quali fattori dominano. Nel layout della card della scheda **Generale**, ogni campo — e le sezioni integrate Descrizione, Ciclo di vita e Relazioni — mostra un piccolo badge con il livello attuale, per vedere la ponderazione senza lasciare quella scheda.
 
 Gli utenti vedono il risultato fattore per fattore sulla card stessa: passando il cursore sull'anello della qualità dei dati compaiono gli elementi che aumenterebbero di più il punteggio, e un clic apre il dettaglio completo (vedere [Dettaglio card](../guide/card-details.md#intestazione-della-card)).
 
@@ -125,7 +127,7 @@ La modifica di qualsiasi importanza ricalcola immediatamente il punteggio di ogn
 
 Una card può sempre essere approvata solo quando le sue **relazioni obbligatorie** e i suoi **gruppi di tag obbligatori** sono presenti. Altre due regole possono essere attivate per tipo di card, nel blocco **Requisiti di approvazione** in cima alla scheda **Qualità dei dati** dell'editor del tipo di card. Entrambe sono **disattivate per impostazione predefinita**. Ogni modifica viene salvata non appena viene fatta — un interruttore quando lo si attiva o disattiva, il punteggio minimo quando si esce dal campo o si preme Invio — quindi non c'è alcun pulsante **Salva** da premere.
 
-- **I campi obbligatori devono essere compilati** — una card non può essere approvata finché uno dei suoi campi obbligatori è vuoto. Obbligatorio indica l'impostazione **Obbligatorio** del campo (vedi [Campi](#campi)); i campi nascosti per il sottotipo della card, i campi sì/no e i campi di sola lettura non contano mai. Un campo obbligatorio vuoto porta già a **0** il punteggio di qualità dei dati della card, che quindi non raggiunge nemmeno alcun punteggio minimo descritto sotto.
+- **I campi obbligatori devono essere compilati** — una card non può essere approvata finché uno dei suoi campi obbligatori è vuoto. Obbligatorio indica l'impostazione **Obbligatorio** del campo (vedi [Campi](#campi)); i campi nascosti per il sottotipo della card, i campi sì/no e i campi di sola lettura non contano mai. Contano anche gli [attributi integrati obbligatori](#required-built-in-attributes). Un campo obbligatorio o un attributo integrato vuoto porta già a **0** il punteggio di qualità dei dati della card, che quindi non raggiunge nemmeno alcun punteggio minimo descritto sotto.
 - **Qualità dei dati minima** — una card non può essere approvata finché il suo punteggio è inferiore alla percentuale impostata in **Punteggio minimo** (1–100), il campo che compare quando l'interruttore è attivo. Il confronto usa il punteggio come gli utenti lo vedono sulla card, arrotondato alla percentuale intera: con un minimo di 70, una card che mostra 70% passa e una che mostra 69% no.
 
 Le regole si applicano **solo nel momento in cui una card viene approvata**:
@@ -134,10 +136,34 @@ Le regole si applicano **solo nel momento in cui una card viene approvata**:
 - **Rifiuta** e **Ripristina a bozza** non sono mai bloccati.
 - Lo stesso controllo vale ovunque una card possa essere approvata: l'azione **Approva** sulla card, l'approvazione di più card con la [Modifica massiva](../guide/inventory.md#mass-edit), la creazione di card in blocco tramite l'API e il [server MCP](mcp.md). Quando manca qualcosa, gli utenti vedono l'azione **Approva** disattivata con un elenco di ciò che manca, e ogni voce li porta dove si compila (vedi [Workflow di approvazione](../guide/card-details.md#workflow-di-approvazione)).
 
-**Scegliere tra le due regole.** Usate i **campi obbligatori** per le poche informazioni che devono essere note prima che qualcuno approvi — un responsabile, una criticità di business, un tipo di hosting. Usate un **punteggio minimo** quando ciò che conta è che la card sia completa nel complesso, senza insistere su un singolo campo. Le due regole si possono combinare. Un minimo ha senso solo se ogni card del tipo può raggiungerlo: un elemento che non si applica ad alcune card non dovrebbe contare contro di esse. Assegnategli l'importanza *Ignora* (vedi [Punteggio di qualità dei dati](#punteggio-di-qualita-dei-dati)), nascondete il campo per i sottotipi a cui non si addice, oppure contrassegnate una relazione obbligatoria come non richiesta per un sottotipo (vedi [Sottotipi](#sottotipi-sotto-modelli)).
+**Scegliere tra le due regole.** Usate i **campi obbligatori** e gli [attributi integrati obbligatori](#required-built-in-attributes) per le poche informazioni che devono essere note prima che qualcuno approvi — un responsabile, una descrizione, una criticità di business, un tipo di hosting. Usate un **punteggio minimo** quando ciò che conta è che la card sia completa nel complesso, senza insistere su un singolo campo. Le due regole si possono combinare. Un minimo ha senso solo se ogni card del tipo può raggiungerlo: un elemento che non si applica ad alcune card non dovrebbe contare contro di esse. Assegnategli l'importanza *Ignora* (vedi [Punteggio di qualità dei dati](#punteggio-di-qualita-dei-dati)), nascondete il campo per i sottotipi a cui non si addice, oppure contrassegnate una relazione obbligatoria come non richiesta per un sottotipo (vedi [Sottotipi](#sottotipi-sotto-modelli)).
 
 !!! warning "Non rendete obbligatorio un campo che nessuno può compilare a mano"
     Un campo che non è di sola lettura ma viene impostato solo da un'estensione installata o dal modulo PPM non può essere compilato dalla card. Se un campo del genere è contrassegnato come **Obbligatorio** mentre **I campi obbligatori devono essere compilati** è attivo, le card in cui quel campo è ancora vuoto non possono essere approvate finché l'estensione o il PPM non lo compila. Lasciate facoltativi questi campi.
+
+#### Attributi integrati obbligatori { #required-built-in-attributes }
+
+Descrizione, Ciclo di vita, Stakeholder e Sottotipo sono integrati in ogni card anziché definiti come campi, quindi non hanno un'impostazione **Obbligatorio** propria. Per rendere obbligatorio uno di essi per un tipo di card, usate il blocco **Attributi integrati obbligatori** nella scheda **Qualità dei dati** dell'editor del tipo di card, subito sotto **Requisiti di approvazione**. Ha un interruttore per attributo, tutti disattivati per impostazione predefinita, e ognuno viene salvato non appena lo attivate o disattivate.
+
+Un attributo integrato obbligatorio si comporta come un campo obbligatorio:
+
+- Finché è vuoto, il punteggio di qualità dei dati della card resta a **0** e il banner di avviso della pagina di dettaglio della card lo nomina, così come il dettaglio della qualità dei dati.
+- Con **I campi obbligatori devono essere compilati** attivo (vedi [Requisiti di approvazione](#approval-requirements)), una card non può essere approvata finché è vuoto, e compare tra ciò che manca. Anche un punteggio minimo di qualità dei dati non viene raggiunto, poiché il punteggio è 0.
+
+Cosa conta come compilato:
+
+| Attributo | Compilato quando |
+|-----------|-------------|
+| **Descrizione** | La descrizione non è vuota |
+| **Ciclo di vita** | È impostata almeno una data del ciclo di vita |
+| **Stakeholder** | Almeno una persona ricopre sulla card un ruolo che conta per la qualità dei dati (vedi [Ruoli stakeholder](#ruoli-stakeholder)); un Osservatore da solo non basta |
+| **Sottotipo** | È stato scelto un sottotipo |
+
+Un requisito che nessuna card potrebbe soddisfare non si applica. Gli interruttori **Descrizione** e **Ciclo di vita** non si possono attivare finché quella sezione è nascosta per il tipo di card, e **Sottotipo** non si può attivare per un tipo di card senza sottotipi, ciascuno con una nota che ne spiega il motivo; uno già attivo si può comunque disattivare. **Stakeholder** non si applica a un tipo di card in cui nessun ruolo conta per la qualità dei dati. Impostare l'importanza del fattore corrispondente su *Ignora* non elimina un requisito.
+
+A differenza di un campo obbligatorio, un attributo integrato obbligatorio già compilato può ancora essere svuotato: una descrizione cancellata, l'ultimo stakeholder rimosso. Modificare una card approvata la porta comunque a **Interrotto**, e deve quindi soddisfare di nuovo le regole per essere approvata.
+
+Attivare o disattivare un attributo ricalcola subito il punteggio delle card esistenti del tipo. Le card già approvate restano approvate.
 
 #### Sottotipi (Sotto-modelli)
 

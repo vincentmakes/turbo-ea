@@ -73,6 +73,8 @@ Los campos definen los atributos personalizados disponibles en fichas de este ti
 
 **Cómo se aplican los campos obligatorios.** Crear una tarjeta nunca exige estos campos: las tarjetas pueden crearse rápidamente y completarse después. Mientras algún campo obligatorio siga vacío, la puntuación de calidad de datos de la tarjeta permanece en **0** y la página de detalle muestra un aviso con los campos que deben completarse. Al editar una sección de la tarjeta, un campo obligatorio que sigue vacío se marca con una nota, pero no impide guardar la sección, de modo que una tarjeta puede completarse campo a campo; vaciar un campo obligatorio que ya tiene valor se rechaza, tanto en el editor como en la API. Los campos booleanos y de solo lectura (calculados) están exentos.
 
+Los atributos integrados Descripción, Ciclo de vida, Partes interesadas y Subtipo no son campos y no tienen aquí el ajuste **Obligatorio**; se hacen obligatorios en la pestaña **Calidad de datos** (consulte [Atributos integrados obligatorios](#required-built-in-attributes)).
+
 Haga clic en **+ Agregar Campo** para crear un nuevo campo, o haga clic en un campo existente para editarlo en el **Diálogo Editor de Campos**.
 
 #### Secciones
@@ -102,7 +104,7 @@ Los ID son **únicos globalmente, de solo lectura y nunca se reutilizan ni cambi
 
 La puntuación de **calidad de datos** de una tarjeta mide de forma ponderada cuán completa está. Cada factor que contribuye —cada campo y cinco factores integrados— se gestiona en un solo lugar: la pestaña **Calidad de datos** del editor del tipo de tarjeta. (El editor se organiza en pestañas: General, Relaciones, Roles de partes interesadas y Calidad de datos; las traducciones están disponibles desde el icono del encabezado.)
 
-**Los campos obligatorios prevalecen sobre la puntuación.** Mientras algún campo obligatorio de una tarjeta siga vacío, su puntuación permanece en **0** independientemente de los pesos: el cálculo ponderado solo se aplica una vez completados todos los campos obligatorios (los campos booleanos y de solo lectura están exentos; consulta el ajuste **Requerido** más arriba).
+**Los campos obligatorios prevalecen sobre la puntuación.** Mientras algún campo obligatorio de una tarjeta siga vacío, su puntuación permanece en **0** independientemente de los pesos: el cálculo ponderado solo se aplica una vez completados todos los campos obligatorios (los campos booleanos y de solo lectura están exentos; consulta el ajuste **Requerido** más arriba). Lo mismo ocurre con un [atributo integrado obligatorio](#required-built-in-attributes) que siga vacío.
 
 Un campo cuenta como completado en cuanto contiene un valor. En un campo Sí / No cuentan tanto **Sí** como **No** — solo **Ninguno** está vacío — y un campo numérico cuenta cuando contiene 0.
 
@@ -113,9 +115,9 @@ La importancia de cada factor se establece con un control deslizante simple de c
 - **Importante (2)**: cuenta el doble.
 - **Crítico (3)**: cuenta el triple.
 
-El panel enumera los cinco **factores integrados** —**Descripción**, **Ciclo de vida** (si hay alguna fecha de ciclo de vida establecida), **Relaciones obligatorias** , **Etiquetas obligatorias** y **Roles de partes interesadas** (una sola casilla, que se cumple en cuanto se asigna a alguien a la tarjeta en un rol que cuenta para la calidad de datos)— seguidos de cada campo agrupado por su sección, todos con el mismo control deslizante. Por ejemplo, establezca el **Ciclo de vida** en *Ignorar* para un tipo cuyas tarjetas legítimamente nunca llevan fechas, para que no se penalicen.
+El panel enumera los cinco **factores integrados** —**Descripción**, **Ciclo de vida** (si hay alguna fecha de ciclo de vida establecida), **Relaciones obligatorias** , **Etiquetas obligatorias** y **Roles de partes interesadas** (una sola casilla, que se cumple en cuanto se asigna a alguien a la tarjeta en un rol que cuenta para la calidad de datos)— seguidos de cada campo agrupado por su sección, todos con el mismo control deslizante. Por ejemplo, establezca el **Ciclo de vida** en *Ignorar* para un tipo cuyas tarjetas legítimamente nunca llevan fechas, para que no se penalicen. Una importancia *Ignorar* solo saca un factor de la puntuación ponderada: si Descripción, Ciclo de vida o Partes interesadas es también un [atributo integrado obligatorio](#required-built-in-attributes), uno vacío sigue fijando la puntuación en 0.
 
-Una barra de **composición de la puntuación**, debajo de los [requisitos de aprobación](#approval-requirements), muestra la proporción de cada factor en la puntuación máxima posible, para ver de un vistazo qué factores dominan. En el diseño de la tarjeta de la pestaña **Main**, cada campo —y las secciones integradas Descripción, Ciclo de vida y Relaciones— muestra una pequeña insignia con su nivel actual, para ver la ponderación sin salir de esa pestaña.
+Una barra de **composición de la puntuación**, debajo de los [requisitos de aprobación](#approval-requirements) y de los [atributos integrados obligatorios](#required-built-in-attributes), muestra la proporción de cada factor en la puntuación máxima posible, para ver de un vistazo qué factores dominan. En el diseño de la tarjeta de la pestaña **Main**, cada campo —y las secciones integradas Descripción, Ciclo de vida y Relaciones— muestra una pequeña insignia con su nivel actual, para ver la ponderación sin salir de esa pestaña.
 
 Los usuarios ven el resultado factor por factor en la propia ficha: al pasar el cursor por el aro de calidad de datos se listan los elementos que más aumentarían la puntuación, y al hacer clic se abre el desglose completo (véase [Detalle de la Ficha](../guide/card-details.md#encabezado-de-la-ficha)).
 
@@ -125,7 +127,7 @@ Cambiar cualquier importancia vuelve a puntuar inmediatamente todas las tarjetas
 
 Una ficha solo puede aprobarse cuando sus **relaciones obligatorias** y sus **grupos de etiquetas obligatorios** están completos. Se pueden activar dos reglas más por tipo de ficha, en el bloque **Requisitos de aprobación** en la parte superior de la pestaña **Calidad de datos** del editor del tipo de ficha. Ambas están **desactivadas por defecto**. Cada cambio se guarda en cuanto se hace —un interruptor al activarlo o desactivarlo, la puntuación mínima al salir del campo o pulsar Intro—, así que no hay ningún botón **Guardar** que pulsar.
 
-- **Los campos obligatorios deben estar completos**: una ficha no puede aprobarse mientras alguno de sus campos obligatorios esté vacío. Obligatorio se refiere al ajuste **Obligatorio** del campo (consulte [Campos](#campos)); los campos ocultos para el subtipo de la ficha, los campos de sí/no y los campos de solo lectura nunca cuentan. Un campo obligatorio vacío ya fija la puntuación de calidad de datos de la ficha en **0**, por lo que tampoco alcanza ninguna puntuación mínima de las descritas a continuación.
+- **Los campos obligatorios deben estar completos**: una ficha no puede aprobarse mientras alguno de sus campos obligatorios esté vacío. Obligatorio se refiere al ajuste **Obligatorio** del campo (consulte [Campos](#campos)); los campos ocultos para el subtipo de la ficha, los campos de sí/no y los campos de solo lectura nunca cuentan. Los [atributos integrados obligatorios](#required-built-in-attributes) también cuentan. Un campo obligatorio o un atributo integrado vacío ya fija la puntuación de calidad de datos de la ficha en **0**, por lo que tampoco alcanza ninguna puntuación mínima de las descritas a continuación.
 - **Calidad de datos mínima**: una ficha no puede aprobarse mientras su puntuación esté por debajo del porcentaje que defina en **Puntuación mínima** (1–100), el campo que aparece al activar el interruptor. La comparación usa la puntuación tal como la ven los usuarios en la ficha, redondeada a un porcentaje entero: con un mínimo de 70, una ficha que muestra 70 % pasa y una que muestra 69 % no.
 
 Las reglas se aplican **solo en el momento en que se aprueba una ficha**:
@@ -134,10 +136,34 @@ Las reglas se aplican **solo en el momento en que se aprueba una ficha**:
 - **Rechazar** y **Restablecer a borrador** nunca se bloquean.
 - La misma comprobación se aplica en todos los lugares donde se puede aprobar una ficha: la acción **Aprobar** en la ficha, la aprobación de varias fichas con la [Edición masiva](../guide/inventory.md#mass-edit), la creación masiva de fichas mediante la API y el [servidor MCP](mcp.md). Cuando falta algo, los usuarios ven la acción **Aprobar** desactivada con una lista de lo que falta, y cada entrada les lleva a donde se completa (consulte [Flujo de aprobación](../guide/card-details.md#flujo-de-aprobacion)).
 
-**Cómo elegir entre las dos reglas.** Use los **campos obligatorios** para las pocas cosas que deben conocerse antes de que alguien dé el visto bueno: un responsable, una criticidad de negocio, un tipo de alojamiento. Use una **puntuación mínima** cuando lo importante sea que la ficha esté completa en conjunto, sin insistir en ningún campo concreto. Pueden combinarse. Un mínimo solo tiene sentido si todas las fichas del tipo pueden alcanzarlo: un elemento que no se aplica a algunas fichas no debería contar en su contra. Asígnele la importancia *Ignorar* (consulte [Puntuación de calidad de datos](#puntuacion-de-calidad-de-datos)), oculte el campo para los subtipos a los que no corresponde o marque una relación obligatoria como no requerida para un subtipo (consulte [Subtipos](#subtipos-sub-plantillas)).
+**Cómo elegir entre las dos reglas.** Use los **campos obligatorios** y los [atributos integrados obligatorios](#required-built-in-attributes) para las pocas cosas que deben conocerse antes de que alguien dé el visto bueno: un responsable, una descripción, una criticidad de negocio, un tipo de alojamiento. Use una **puntuación mínima** cuando lo importante sea que la ficha esté completa en conjunto, sin insistir en ningún campo concreto. Pueden combinarse. Un mínimo solo tiene sentido si todas las fichas del tipo pueden alcanzarlo: un elemento que no se aplica a algunas fichas no debería contar en su contra. Asígnele la importancia *Ignorar* (consulte [Puntuación de calidad de datos](#puntuacion-de-calidad-de-datos)), oculte el campo para los subtipos a los que no corresponde o marque una relación obligatoria como no requerida para un subtipo (consulte [Subtipos](#subtipos-sub-plantillas)).
 
 !!! warning "No haga obligatorio un campo que nadie pueda completar a mano"
     Un campo que no es de solo lectura pero que solo establece una extensión instalada o el módulo PPM no puede completarse desde la ficha. Si un campo así está marcado como **Obligatorio** mientras **Los campos obligatorios deben estar completos** está activado, las fichas cuyo campo siga vacío no podrán aprobarse hasta que la extensión o PPM lo complete. Deje esos campos como opcionales.
+
+#### Atributos integrados obligatorios { #required-built-in-attributes }
+
+Descripción, Ciclo de vida, Partes interesadas y Subtipo están integrados en cada ficha en lugar de definirse como campos, por lo que no tienen un ajuste **Obligatorio** propio. Para hacer obligatorio cualquiera de ellos en un tipo de ficha, use el bloque **Atributos integrados obligatorios** de la pestaña **Calidad de datos** del editor del tipo de ficha, justo debajo de **Requisitos de aprobación**. Tiene un interruptor por atributo, todos desactivados por defecto, y cada uno se guarda en cuanto lo cambia.
+
+Un atributo integrado obligatorio se comporta como un campo obligatorio:
+
+- Mientras esté vacío, la puntuación de calidad de datos de la ficha queda fijada en **0** y el aviso de la página de detalle de la ficha lo nombra, igual que el desglose de la calidad de datos.
+- Con **Los campos obligatorios deben estar completos** activado (consulte [Requisitos de aprobación](#approval-requirements)), una ficha no puede aprobarse mientras esté vacío, y aparece entre lo que falta. Una puntuación mínima de calidad de datos tampoco se alcanza, ya que la puntuación es 0.
+
+Qué cuenta como completo:
+
+| Atributo | Completo cuando |
+|-----------|-------------|
+| **Descripción** | La descripción no está en blanco |
+| **Ciclo de vida** | Hay al menos una fecha de ciclo de vida establecida |
+| **Partes interesadas** | Al menos una persona tiene en la ficha un rol que cuenta para la calidad de datos (consulte [Roles de Partes Interesadas](#roles-de-partes-interesadas)); un Observador por sí solo no basta |
+| **Subtipo** | Se ha elegido un subtipo |
+
+Un requisito que ninguna ficha podría cumplir no se aplica. Los interruptores **Descripción** y **Ciclo de vida** no pueden activarse mientras esa sección esté oculta para el tipo de ficha, y **Subtipo** no puede activarse en un tipo de ficha sin subtipos, cada uno con una nota que explica por qué; uno que ya estaba activado aún puede desactivarse. **Partes interesadas** no se aplica en un tipo de ficha en el que ningún rol cuenta para la calidad de datos. Poner la importancia del factor correspondiente en *Ignorar* no anula un requisito.
+
+A diferencia de un campo obligatorio, un atributo integrado obligatorio que ya está completo todavía puede vaciarse: se borra una descripción o se quita la última parte interesada. Editar una ficha aprobada sigue cambiándola a **Roto**, y entonces debe volver a cumplir las reglas para aprobarse.
+
+Activar o desactivar un atributo vuelve a puntuar de inmediato las fichas existentes del tipo. Las fichas ya aprobadas siguen aprobadas.
 
 #### Subtipos (Sub-plantillas)
 
