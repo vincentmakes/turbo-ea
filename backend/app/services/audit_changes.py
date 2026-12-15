@@ -531,7 +531,7 @@ def section_config_items(old: Any, new: Any, section_names: Any) -> list[dict[st
     for each ``__dataQuality`` weight that moved, and
     ``builtin_required.changed`` {attribute, old, new} (booleans) for each
     built-in attribute whose ``__required`` state changed — ``attribute`` is
-    the key (``description``, ``lifecycle``, ``stakeholders``, ``subtype``),
+    the key (``description``, ``lifecycle``, ``subtype``),
     a system enumeration the frontend labels. ``__required`` is read as the
     scorer reads it, so a malformed value counts as none.
     """

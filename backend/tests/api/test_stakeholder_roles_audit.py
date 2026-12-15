@@ -81,10 +81,35 @@ async def test_create_records(client, db, env):
         "context": {
             "color": "#757575",
             "counts_for_quality": True,
+            "required": False,
             "card_type": "Business App",
         },
         "items": [{"kind": "permission.granted", "permission": "card.view"}],
     }
+
+
+async def test_create_records_a_required_role(client, db, env):
+    resp = await client.post(
+        BASE, json={"key": "sponsor", "label": "Sponsor", "required": True}, headers=env["h"]
+    )
+    assert resp.status_code == 201
+    [row] = await _rows(db)
+    assert row.details["context"]["required"] is True
+
+
+async def test_update_records_the_required_flag(client, db, env):
+    resp = await client.patch(f"{BASE}/responsible", json={"required": True}, headers=env["h"])
+    assert resp.status_code == 200
+    [row] = await _rows(db)
+    _target(row, "responsible", "Responsible")
+    assert row.details == {
+        "changes": {"required": {"old": False, "new": True}},
+        "context": {"card_type": "Business App"},
+    }
+    # Sending the stored value again records nothing.
+    resp = await client.patch(f"{BASE}/responsible", json={"required": True}, headers=env["h"])
+    assert resp.status_code == 200
+    assert len(await _rows(db)) == 1
 
 
 async def test_update_records_rekey_and_permission_diff(client, db, env):

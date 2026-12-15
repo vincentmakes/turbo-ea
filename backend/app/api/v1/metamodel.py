@@ -28,6 +28,7 @@ from app.models.relation_type import RelationType
 from app.models.resource_type import ResourceType
 from app.models.role import Role
 from app.models.stakeholder import Stakeholder
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.user import User
 from app.schemas.principle import (
     PrincipleImportRequest,
@@ -614,7 +615,35 @@ async def _validated_role_permissions(db: AsyncSession, raw: object) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> dict:
+async def _required_roles_by_type(
+    db: AsyncSession, type_keys: list[str] | None = None
+) -> dict[str, list[str]]:
+    """``{type key: [role key, ...]}`` of the required, non-archived
+    stakeholder roles (#1527), in the scorer's order (``sort_order``, then
+    key). One grouped query for every type (or just ``type_keys``); a type
+    with none is absent."""
+    q = (
+        select(StakeholderRoleDefinition.card_type_key, StakeholderRoleDefinition.key)
+        .where(
+            StakeholderRoleDefinition.required.is_(True),
+            StakeholderRoleDefinition.is_archived.is_(False),
+        )
+        .order_by(StakeholderRoleDefinition.sort_order, StakeholderRoleDefinition.key)
+    )
+    if type_keys is not None:
+        q = q.where(StakeholderRoleDefinition.card_type_key.in_(type_keys))
+    out: dict[str, list[str]] = {}
+    for type_key, role_key in (await db.execute(q)).all():
+        out.setdefault(type_key, []).append(role_key)
+    return out
+
+
+def _serialize_type(
+    t: CardType,
+    *,
+    include_role_permissions: bool = True,
+    required_stakeholder_roles: list[str] | None = None,
+) -> dict:
     """Serialise a card type.
 
     ``role_permissions`` is the per-role RBAC matrix of the type — which roles
@@ -622,6 +651,11 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
     ``include_role_permissions=False`` for callers without ``admin.metamodel``:
     nothing outside the admin Permissions tab needs it, and it would tell any
     user which types are hidden from which role.
+
+    ``required_stakeholder_roles`` (#1527) is read-only and derived from the
+    role definitions (:func:`_required_roles_by_type`): the keys of the type's
+    required, non-archived roles, so the card page knows without another
+    request whether a card can be missing one. A create or update ignores it.
     """
     out = {
         "key": t.key,
@@ -653,6 +687,7 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
         # Seed default for built-in types (None for custom types) — powers the
         # admin "reset to default color" affordance.
         "default_color": DEFAULT_TYPE_COLORS.get(t.key),
+        "required_stakeholder_roles": list(required_stakeholder_roles or []),
     }
     if not include_role_permissions:
         out.pop("role_permissions", None)
@@ -1050,7 +1085,13 @@ async def list_types(
         q = q.where(CardType.is_hidden == False)  # noqa: E712
     result = await db.execute(q)
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
-    return [_serialize_type(t, include_role_permissions=rbac) for t in result.scalars().all()]
+    required = await _required_roles_by_type(db)
+    return [
+        _serialize_type(
+            t, include_role_permissions=rbac, required_stakeholder_roles=required.get(t.key)
+        )
+        for t in result.scalars().all()
+    ]
 
 
 @router.get("/types/{key}")
@@ -1062,7 +1103,10 @@ async def get_type(
     if not t:
         raise HTTPException(404, "Card type not found")
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
-    return _serialize_type(t, include_role_permissions=rbac)
+    required = await _required_roles_by_type(db, [t.key])
+    return _serialize_type(
+        t, include_role_permissions=rbac, required_stakeholder_roles=required.get(t.key)
+    )
 
 
 @router.get("/types/{key}/permissions")
@@ -1690,7 +1734,8 @@ async def update_type(
     if new_signature != old_signature:
         await _recompute_data_quality_for_type(db, key)
 
-    return _serialize_type(t)
+    required = await _required_roles_by_type(db, [key])
+    return _serialize_type(t, required_stakeholder_roles=required.get(key))
 
 
 async def _recompute_data_quality_for_type(db: AsyncSession, type_key: str) -> None:

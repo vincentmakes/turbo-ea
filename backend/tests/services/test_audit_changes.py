@@ -733,16 +733,12 @@ def test_section_config_section_flags_and_quality_weights():
 def test_section_config_required_builtins_one_item_per_attribute_that_changed():
     # Reported in canonical order, whatever order the lists were saved in;
     # ``attribute`` is the key (a system enumeration the drawer labels).
+    # ``stakeholders`` is no built-in (roles are required one by one), so a
+    # stray one is not reported.
     old = {"__required": ["subtype", "description"]}
     new = {"__required": ["lifecycle", "description", "stakeholders"]}
     assert section_config_items(old, new, NAMES) == [
         {"kind": "builtin_required.changed", "attribute": "lifecycle", "old": False, "new": True},
-        {
-            "kind": "builtin_required.changed",
-            "attribute": "stakeholders",
-            "old": False,
-            "new": True,
-        },
         {"kind": "builtin_required.changed", "attribute": "subtype", "old": True, "new": False},
     ]
 

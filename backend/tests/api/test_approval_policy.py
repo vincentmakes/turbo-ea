@@ -56,11 +56,19 @@ EMPTY_BLOCKERS = {
     "missing_required_fields": [],
     "data_quality": None,
 }
-OWNER_MISSING = [{"key": "owner", "label": "Owner", "section": "Ownership"}]
-# The readiness read is serialised through its response model, so a field
-# entry there also says it is not a built-in attribute (#1527); the approve
-# 400 passes the gate's dict as it is.
-OWNER_MISSING_READ = [{**OWNER_MISSING[0], "builtin": False}]
+OWNER_MISSING = [
+    {
+        "key": "owner",
+        "label": "Owner",
+        "section": "Ownership",
+        "kind": "field",
+        "translations": None,
+    }
+]
+# The readiness read is serialised through its response model and the approve
+# 400 passes the gate's dict as it is: every entry carries all five keys, so
+# the two read the same (#1527).
+OWNER_MISSING_READ = OWNER_MISSING
 
 
 @pytest.fixture
@@ -416,7 +424,7 @@ class TestApprovePermission:
 
 
 def _builtin(key: str, label: str) -> dict:
-    return {"key": key, "label": label, "section": None, "builtin": True}
+    return {"key": key, "label": label, "section": None, "kind": "builtin", "translations": None}
 
 
 async def _require(db, env, *keys, **sections):
@@ -460,27 +468,12 @@ class TestRequiredBuiltins:
             _builtin("subtype", "Subtype"),
         ]
 
-    async def test_stakeholders_pass_once_someone_holds_a_counting_role(self, client, db, env):
+    async def test_a_stored_stakeholders_requirement_gates_nothing(self, client, db, env):
+        # Stakeholders are required per role now; a stray built-in is ignored.
         await create_stakeholder_role_def(db, card_type_key="Application", key="responsible")
-        await create_stakeholder_role_def(
-            db, card_type_key="Application", key="observer", counts_for_quality=False
-        )
         await _policy(db, env, requires_fields=True)
-        # The stakeholders bucket weighs 0 in DQ: the requirement still holds.
         await _require(db, env, "stakeholders")
         card = await _card(db, env, attributes={"owner": "Ops"})
-
-        resp = await _approve(client, card.id, env["admin"])
-        assert resp.status_code == 400, resp.text
-        assert resp.json()["detail"]["missing_required_fields"] == [
-            _builtin("stakeholders", "Stakeholders")
-        ]
-        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="observer"))
-        await db.flush()
-        assert (await _approve(client, card.id, env["admin"])).status_code == 400
-
-        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="responsible"))
-        await db.flush()
         resp = await _approve(client, card.id, env["admin"])
         assert resp.status_code == 200, resp.text
 
@@ -495,9 +488,9 @@ class TestRequiredBuiltins:
         assert (await _approve(client, card.id, env["admin"])).status_code == 200
 
     async def test_requirements_nobody_could_meet_do_not_apply(self, client, db, env):
-        # Lifecycle section hidden, no subtypes, no counting role.
+        # Lifecycle section hidden, no subtypes.
         await _policy(db, env, requires_fields=True)
-        await _require(db, env, "lifecycle", "subtype", "stakeholders", lifecycle={"hidden": True})
+        await _require(db, env, "lifecycle", "subtype", lifecycle={"hidden": True})
         card = await _card(db, env, attributes={"owner": "Ops"})
         resp = await _approve(client, card.id, env["admin"])
         assert resp.status_code == 200, resp.text
@@ -537,6 +530,121 @@ class TestRequiredBuiltins:
                     *OWNER_MISSING_READ,
                     _builtin("description", "Description"),
                 ],
+            },
+        }
+
+
+# ── Required stakeholder roles (#1527) ─────────────────────────────────
+
+
+def _role(key: str, label: str, translations: dict | None = None) -> dict:
+    return {
+        "key": key,
+        "label": label,
+        "section": None,
+        "kind": "stakeholder_role",
+        "translations": translations or {},
+    }
+
+
+class TestRequiredRoles:
+    async def _roles(self, db):
+        await create_stakeholder_role_def(
+            db,
+            card_type_key="Application",
+            key="sponsor",
+            label="Sponsor",
+            sort_order=2,
+            required=True,
+            translations={"de": "Auftraggeber"},
+        )
+        await create_stakeholder_role_def(
+            db,
+            card_type_key="Application",
+            key="observer",
+            label="Observer",
+            sort_order=1,
+            required=True,
+            counts_for_quality=False,
+        )
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="responsible", label="Responsible"
+        )
+
+    async def test_the_400_names_each_unheld_role_and_passes_once_assigned(self, client, db, env):
+        await self._roles(db)
+        await _policy(db, env, requires_fields=True)
+        card = await _card(db, env, attributes={"owner": "Ops"})
+
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"] == {
+            "code": "approval_blocked_policy",
+            **EMPTY_BLOCKERS,
+            "missing_required_fields": [
+                _role("observer", "Observer"),
+                _role("sponsor", "Sponsor", {"de": "Auftraggeber"}),
+            ],
+        }
+        # An unrequired role does not satisfy a required one.
+        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="responsible"))
+        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="observer"))
+        await db.flush()
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"]["missing_required_fields"] == [
+            _role("sponsor", "Sponsor", {"de": "Auftraggeber"})
+        ]
+
+        db.add(Stakeholder(card_id=card.id, user_id=env["viewer"].id, role="sponsor"))
+        await db.flush()
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"approval_status": "APPROVED"}
+
+    async def test_fields_then_builtins_then_roles(self, client, db, env):
+        await self._roles(db)
+        await _policy(db, env, requires_fields=True)
+        await _require(db, env, "description")
+        card = await _card(db, env)
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"]["missing_required_fields"] == [
+            *OWNER_MISSING,
+            _builtin("description", "Description"),
+            _role("observer", "Observer"),
+            _role("sponsor", "Sponsor", {"de": "Auftraggeber"}),
+        ]
+
+    async def test_an_archived_required_role_does_not_apply(self, client, db, env):
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="sponsor", required=True, is_archived=True
+        )
+        await _policy(db, env, requires_fields=True)
+        card = await _card(db, env, attributes={"owner": "Ops"})
+        assert (await _approve(client, card.id, env["admin"])).status_code == 200
+
+    async def test_nothing_is_listed_with_the_policy_off(self, client, db, env):
+        await self._roles(db)
+        card = await _card(db, env)
+        assert (await _approve(client, card.id, env["admin"])).status_code == 200
+        resp = await _readiness(client, card.id, env["viewer"])
+        assert resp.json()["blockers"]["missing_required_fields"] == []
+
+    async def test_readiness_names_the_role(self, client, db, env):
+        await self._roles(db)
+        await _policy(db, env, requires_fields=True)
+        card = await _card(db, env, attributes={"owner": "Ops"})
+        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="observer"))
+        await db.flush()
+        resp = await _readiness(client, card.id, env["viewer"])
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {
+            "can_approve": False,
+            "code": "approval_blocked_policy",
+            "blockers": {
+                **EMPTY_BLOCKERS,
+                "missing_required_fields": [_role("sponsor", "Sponsor", {"de": "Auftraggeber"})],
             },
         }
 

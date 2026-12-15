@@ -51,6 +51,33 @@ class TestListStakeholderRoles:
         assert "responsible" in keys
         assert "observer" in keys
 
+    async def test_each_role_carries_its_required_flag(self, client, db):
+        """``required`` (#1527) on the admin list, the single read and the
+        card page's picker list (``GET /stakeholder-roles?type_key=``)."""
+        await create_role(db, key="admin", label="Admin", permissions={"*": True})
+        admin = await create_user(db, email="admin@test.com", role="admin")
+        await create_card_type(db, key="Application", label="Application")
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="responsible", label="Responsible", required=True
+        )
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="observer", label="Observer", sort_order=1
+        )
+        h = auth_headers(admin)
+        base = "/api/v1/metamodel/types/Application/stakeholder-roles"
+        listed = (await client.get(base, headers=h)).json()
+        assert {r["key"]: r["required"] for r in listed} == {
+            "responsible": True,
+            "observer": False,
+        }
+        assert (await client.get(f"{base}/responsible", headers=h)).json()["required"] is True
+        assert (await client.get(f"{base}/observer", headers=h)).json()["required"] is False
+        picker = await client.get("/api/v1/stakeholder-roles?type_key=Application", headers=h)
+        assert {r["key"]: r["required"] for r in picker.json()} == {
+            "responsible": True,
+            "observer": False,
+        }
+
     async def test_excludes_archived_by_default(self, client, db):
         await create_role(db, key="admin", label="Admin", permissions={"*": True})
         admin = await create_user(db, email="admin@test.com", role="admin")
@@ -1221,6 +1248,7 @@ class TestStakeholderRolesByType:
             label="Responsible",
             description="Owns it",
             translations={"de": {"label": "Verantwortlich"}},
+            required=True,
         )
         await create_card_type(
             db, key="Legacy", label="Legacy", stakeholder_roles=[{"key": "owner", "label": "Own"}]
@@ -1239,9 +1267,10 @@ class TestStakeholderRolesByType:
                 "description": "Owns it",
                 "translations": {"de": {"label": "Verantwortlich"}},
                 "counts_for_quality": True,
+                "required": True,
             }
         ]
-        # A legacy entry is completed to the same shape.
+        # A legacy entry is completed to the same shape (never required).
         assert body["Legacy"] == [
             {
                 "key": "owner",
@@ -1250,6 +1279,7 @@ class TestStakeholderRolesByType:
                 "description": None,
                 "translations": {},
                 "counts_for_quality": True,
+                "required": False,
             }
         ]
 

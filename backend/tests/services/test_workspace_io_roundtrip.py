@@ -1808,7 +1808,7 @@ async def test_card_type_required_builtins_roundtrip(db):
     user = await create_user(db, email="rb@test.com", role="admin")
     ct = await create_card_type(db, key="Application", label="Application")
     config = {
-        "__required": ["description", "stakeholders", "subtype"],
+        "__required": ["description", "subtype"],
         "__dataQuality": {"stakeholders": 0},
         "lifecycle": {"hidden": True},
     }
@@ -1827,6 +1827,48 @@ async def test_card_type_required_builtins_roundtrip(db):
         await db.execute(select(CardType).where(CardType.key == "Application"))
     ).scalar_one()
     assert restored.section_config == config
+
+
+async def test_a_stakeholder_roles_required_flag_roundtrips(db):
+    """A required stakeholder role (#1527) stays required after export →
+    import, an unrequired one stays unrequired, and an older bundle without
+    the column leaves the stored flag alone."""
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from tests.conftest import create_stakeholder_role_def
+
+    user = await create_user(db, email="rr@test.com", role="admin")
+    await create_card_type(db, key="Application", label="Application")
+    await create_stakeholder_role_def(db, key="sponsor", label="Sponsor", required=True)
+    await create_stakeholder_role_def(db, key="owner", label="Owner")
+
+    raw = await build_bundle(db)
+
+    async def flags() -> dict[str, bool]:
+        rows = await db.execute(
+            select(StakeholderRoleDefinition.key, StakeholderRoleDefinition.required).where(
+                StakeholderRoleDefinition.card_type_key == "Application"
+            )
+        )
+        return dict(rows.all())
+
+    for srd in (await db.execute(select(StakeholderRoleDefinition))).scalars().all():
+        srd.required = srd.key == "owner"
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert await flags() == {"sponsor": True, "owner": False}
+
+    # A bundle from before the column: nothing to say about it.
+    bundle = parse_bundle(raw)
+    for row in bundle.rows("StakeholderRoles"):
+        row.pop("required", None)
+    for srd in (await db.execute(select(StakeholderRoleDefinition))).scalars().all():
+        srd.required = srd.key == "owner"
+    await db.flush()
+    result = await apply_bundle(db, bundle, user)
+    assert result.total_failed == 0, result.as_dict()
+    assert await flags() == {"sponsor": False, "owner": True}
 
 
 async def test_hierarchy_link_labels_roundtrip(db):

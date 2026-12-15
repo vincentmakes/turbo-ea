@@ -70,6 +70,7 @@ async def ensure_role_definitions(
                 permissions=dict(DEFAULT_CARD_PERMISSIONS_BY_ROLE.get(key, {})),
                 sort_order=idx,
                 counts_for_quality=key not in _NON_COUNTING_ROLES,
+                required=False,
                 translations={},
             )
         )
@@ -103,6 +104,7 @@ def _definition_role(s: StakeholderRoleDefinition) -> dict:
         "description": s.description,
         "translations": s.translations or {},
         "counts_for_quality": s.counts_for_quality,
+        "required": bool(s.required),
     }
 
 
@@ -112,15 +114,18 @@ def _fallback_roles(legacy: list | None) -> list[dict]:
     fallback = list(legacy) if legacy else [dict(r) for r in DEFAULT_STAKEHOLDER_ROLES]
     # Rows with no definition carry no flag: treat them as the seed treats the
     # same keys, so a card still shows Observer apart from the owners.
+    # Nor is one required: a requirement lives on a definition row alone (the
+    # scorer reads nothing else), so a legacy entry never claims one.
     return [
         # (A malformed entry's key may be unhashable: test it as a string.)
         {
             **r,
-            "counts_for_quality": not (
-                isinstance(r.get("key"), str) and r["key"] in _NON_COUNTING_ROLES
-            ),
+            "counts_for_quality": r["counts_for_quality"]
+            if "counts_for_quality" in r
+            else not (isinstance(r.get("key"), str) and r["key"] in _NON_COUNTING_ROLES),
+            "required": False,
         }
-        if isinstance(r, dict) and "counts_for_quality" not in r
+        if isinstance(r, dict)
         else r
         for r in fallback
     ]

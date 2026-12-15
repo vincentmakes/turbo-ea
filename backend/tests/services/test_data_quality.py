@@ -1138,8 +1138,9 @@ class TestScoreBreakdown:
 
 # ── Mandatory built-in attributes (#1527) ───────────────────────────
 # ``section_config.__required`` lists which of description / lifecycle /
-# stakeholders / subtype a card must have; an empty one holds the score at 0
-# exactly like an empty required field.
+# subtype a card must have; an empty one holds the score at 0 exactly like an
+# empty required field. (Stakeholders are required per role instead: see
+# the required stakeholder roles below.)
 
 
 class TestRequiredBuiltinsReader:
@@ -1147,13 +1148,13 @@ class TestRequiredBuiltinsReader:
         from app.services.data_quality import REQUIRED_BUILTINS, REQUIRED_BUILTINS_KEY
 
         assert REQUIRED_BUILTINS_KEY == "__required"
-        assert REQUIRED_BUILTINS == ("description", "lifecycle", "stakeholders", "subtype")
+        assert REQUIRED_BUILTINS == ("description", "lifecycle", "subtype")
 
     async def test_reads_in_canonical_order_whatever_the_stored_order(self):
         from app.services.data_quality import required_builtins
 
-        cfg = {"__required": ["subtype", "description", "stakeholders", "lifecycle"]}
-        assert required_builtins(cfg) == ("description", "lifecycle", "stakeholders", "subtype")
+        cfg = {"__required": ["subtype", "description", "lifecycle"]}
+        assert required_builtins(cfg) == ("description", "lifecycle", "subtype")
         assert required_builtins({"__required": ["subtype", "subtype"]}) == ("subtype",)
 
     @pytest.mark.parametrize(
@@ -1175,6 +1176,14 @@ class TestRequiredBuiltinsReader:
         from app.services.data_quality import required_builtins
 
         assert required_builtins(config) == ()
+
+    async def test_stakeholders_is_no_longer_a_built_in_and_is_ignored(self):
+        from app.services.data_quality import effective_required_builtins, required_builtins
+
+        cfg = {"__required": ["stakeholders", "lifecycle"]}
+        assert required_builtins(cfg) == ("lifecycle",)
+        assert required_builtins({"__required": ["stakeholders"]}) == ()
+        assert effective_required_builtins(cfg) == ("lifecycle",)
 
     async def test_unknown_entries_are_dropped_and_the_rest_kept(self):
         from app.services.data_quality import required_builtins
@@ -1216,20 +1225,19 @@ class TestRequiredBuiltinsReader:
     async def test_effective_drops_a_hidden_description_or_lifecycle_only(self):
         from app.services.data_quality import effective_required_builtins
 
-        every = ["description", "lifecycle", "stakeholders", "subtype"]
+        every = ["description", "lifecycle", "subtype"]
         assert effective_required_builtins({"__required": every}) == tuple(every)
         assert effective_required_builtins(
             {"__required": every, "description": {"hidden": True}}
-        ) == ("lifecycle", "stakeholders", "subtype")
+        ) == ("lifecycle", "subtype")
         assert effective_required_builtins(
             {"__required": every, "lifecycle": {"hidden": True}}
-        ) == ("description", "stakeholders", "subtype")
-        # Stakeholders and Subtype are no card-detail section: a stray
-        # `hidden` under their key changes nothing.
+        ) == ("description", "subtype")
+        # Subtype is no card-detail section: a stray `hidden` under its key
+        # changes nothing.
         assert effective_required_builtins(
             {
                 "__required": every,
-                "stakeholders": {"hidden": True},
                 "subtype": {"hidden": True},
                 "description": {"hidden": False},
             }
@@ -1244,7 +1252,7 @@ class TestValidateRequiredBuiltins:
             [],
             ["description"],
             ["subtype", "lifecycle"],
-            ["description", "lifecycle", "stakeholders", "subtype"],
+            ["description", "lifecycle", "subtype"],
         ],
     )
     async def test_accepts_distinct_known_keys_and_returns_them_as_sent(self, value):
@@ -1260,7 +1268,7 @@ class TestValidateRequiredBuiltins:
             validate_required_builtins(value)
         assert str(exc.value) == (
             "section_config.__required must be a list of built-in attributes "
-            "(description, lifecycle, stakeholders, subtype)"
+            "(description, lifecycle, subtype)"
         )
 
     @pytest.mark.parametrize(
@@ -1271,6 +1279,7 @@ class TestValidateRequiredBuiltins:
             ([1], "1"),
             ([None], "None"),
             ([["subtype"]], "['subtype']"),
+            (["stakeholders"], "'stakeholders'"),
         ],
     )
     async def test_rejects_an_unknown_entry(self, value, shown):
@@ -1280,7 +1289,7 @@ class TestValidateRequiredBuiltins:
             validate_required_builtins(value)
         assert str(exc.value) == (
             f"section_config.__required: {shown} is not a built-in attribute "
-            "(description, lifecycle, stakeholders, subtype)"
+            "(description, lifecycle, subtype)"
         )
 
     async def test_rejects_a_duplicate(self):
@@ -1347,7 +1356,7 @@ class TestRequiredBuiltinsGate:
     async def test_everything_filled_is_not_blocked(self):
         from app.services.data_quality import score_breakdown
 
-        ctx = _rb_ctx(["description", "lifecycle", "stakeholders", "subtype"])
+        ctx = _rb_ctx(["description", "lifecycle", "subtype"])
         bd = score_breakdown(_rb_card(), ctx, _held())
         assert bd.blocked_by_required_builtins == []
         assert bd.blocked_by_required == []
@@ -1381,17 +1390,15 @@ class TestRequiredBuiltinsGate:
         # Filled, it no longer blocks.
         assert score_breakdown(_rb_card(), ctx, _held()).blocked_by_required_builtins == []
 
-    async def test_stakeholders_blocks_while_nobody_holds_a_counting_role(self):
+    async def test_a_stray_stakeholders_requirement_gates_nothing(self):
         from app.services.data_quality import CardFacts, score_breakdown
 
         ctx = _rb_ctx(["stakeholders"])
         bd = score_breakdown(_rb_card(), ctx, CardFacts())
-        assert bd.blocked_by_required_builtins == ["stakeholders"]
-        assert bd.score == 0.0
-        assert bd.ungated_score == 80.0
-        held = score_breakdown(_rb_card(), ctx, _held())
-        assert held.blocked_by_required_builtins == []
-        assert held.score == 100.0
+        assert bd.blocked_by_required_builtins == []
+        assert bd.blocked_by_required_roles == []
+        # Only the unheld stakeholders slot is missing: 4 of 5.
+        assert bd.score == bd.ungated_score == 80.0
 
     async def test_an_unrequired_empty_attribute_does_not_block(self):
         from app.services.data_quality import CardFacts, score_breakdown
@@ -1405,15 +1412,10 @@ class TestRequiredBuiltinsGate:
     async def test_lists_every_empty_one_in_canonical_order(self):
         from app.services.data_quality import CardFacts, score_breakdown
 
-        ctx = _rb_ctx(["subtype", "stakeholders", "lifecycle", "description"])
+        ctx = _rb_ctx(["subtype", "lifecycle", "description"])
         card = _rb_card(description=None, lifecycle={}, subtype=None)
         bd = score_breakdown(card, ctx, CardFacts())
-        assert bd.blocked_by_required_builtins == [
-            "description",
-            "lifecycle",
-            "stakeholders",
-            "subtype",
-        ]
+        assert bd.blocked_by_required_builtins == ["description", "lifecycle", "subtype"]
         assert bd.score == 0.0
         assert bd.ungated_score == 40.0
 
@@ -1457,24 +1459,14 @@ class TestRequiredBuiltinsGate:
             assert bd.blocked_by_required_builtins == []
             assert bd.score == 100.0
 
-    async def test_stakeholders_does_not_apply_without_a_counting_role(self):
-        from app.services.data_quality import CardFacts, score_breakdown
-
-        ctx = _rb_ctx(["stakeholders"], counting_role_keys=())
-        bd = score_breakdown(_rb_card(), ctx, CardFacts())
-        assert bd.blocked_by_required_builtins == []
-        # No counting role: no stakeholders slot either (a + b + desc + lc).
-        assert bd.score == 100.0
-        assert bd.total_weight == 4.0
-
     async def test_a_weight_of_zero_does_not_lift_the_requirement(self):
         from app.services.data_quality import CardFacts, score_breakdown
 
         dq = {"description": 0, "lifecycle": 0, "stakeholders": 0}
-        ctx = _rb_ctx(["description", "lifecycle", "stakeholders"], dq_cfg=dq)
+        ctx = _rb_ctx(["description", "lifecycle"], dq_cfg=dq)
         card = _rb_card(description=None, lifecycle={})
         bd = score_breakdown(card, ctx, CardFacts())
-        assert bd.blocked_by_required_builtins == ["description", "lifecycle", "stakeholders"]
+        assert bd.blocked_by_required_builtins == ["description", "lifecycle"]
         assert bd.score == 0.0
         # None of the three adds a slot at weight 0: only a + b count.
         assert [f.kind for f in bd.factors] == ["field", "field"]
@@ -1504,48 +1496,27 @@ class TestRequiredBuiltinsLoaded:
         ctx = await load_scoring_context(db, "Application")
         assert ctx.required_builtins == ("description", "subtype")
 
-    async def test_required_stakeholders_at_weight_zero_loads_the_counting_roles(self, db):
-        from app.services.data_quality import load_scoring_context
+    async def test_a_stored_stakeholders_requirement_loads_no_counting_role(self, db):
+        from app.services.data_quality import calc_data_quality_breakdown, load_scoring_context
 
-        await self._setup(db, {"__required": ["stakeholders"]}, stakeholders=0)
+        await self._setup(
+            db, {"__required": ["stakeholders"]}, description=0, lifecycle=0, stakeholders=0
+        )
         ctx = await load_scoring_context(db, "Application")
-        assert ctx.counting_role_keys == ("owner",)
-        assert ctx.required_builtins == ("stakeholders",)
+        assert ctx.counting_role_keys == ()
+        assert ctx.required_builtins == ()
+        # Nobody holds a role, and nothing blocks.
+        card = await create_card(db, attributes={"a": "x", "b": "y"})
+        bd = await calc_data_quality_breakdown(db, card)
+        assert bd.blocked_by_required_builtins == []
+        assert bd.score == 100.0
 
-    async def test_unrequired_stakeholders_at_weight_zero_loads_none(self, db):
+    async def test_stakeholders_at_weight_zero_loads_no_counting_role(self, db):
         from app.services.data_quality import load_scoring_context
 
         await self._setup(db, {"__required": ["description"]}, stakeholders=0)
         ctx = await load_scoring_context(db, "Application")
         assert ctx.counting_role_keys == ()
-
-    async def test_required_stakeholders_at_weight_zero_blocks_until_assigned(self, db):
-        from app.models.stakeholder import Stakeholder
-        from app.services.data_quality import calc_data_quality_breakdown
-
-        await self._setup(
-            db, {"__required": ["stakeholders"]}, description=0, lifecycle=0, stakeholders=0
-        )
-        await create_role(db, key="member", label="Member", permissions={})
-        user = await create_user(db, email="rb@test.com", role="member")
-        card = await create_card(db, attributes={"a": "x", "b": "y"})
-
-        bd = await calc_data_quality_breakdown(db, card)
-        assert bd.blocked_by_required_builtins == ["stakeholders"]
-        assert (bd.score, bd.ungated_score) == (0.0, 100.0)
-        assert [f.kind for f in bd.factors] == ["field", "field"]
-
-        # A non-counting role does not satisfy it.
-        db.add(Stakeholder(card_id=card.id, user_id=user.id, role="observer"))
-        await db.flush()
-        bd = await calc_data_quality_breakdown(db, card)
-        assert bd.blocked_by_required_builtins == ["stakeholders"]
-
-        db.add(Stakeholder(card_id=card.id, user_id=user.id, role="owner"))
-        await db.flush()
-        bd = await calc_data_quality_breakdown(db, card)
-        assert bd.blocked_by_required_builtins == []
-        assert bd.score == 100.0
 
     async def test_a_malformed_value_does_not_break_scoring(self, db):
         from app.services.data_quality import calc_data_quality_breakdown
@@ -1567,3 +1538,233 @@ async def _set_section_config(db, extra):
     ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
     ct.section_config = {**(ct.section_config or {}), **extra}
     await db.flush()
+
+
+# ── Required stakeholder roles (#1527) ──────────────────────────────
+# Each stakeholder role of a type can be marked required: a card is missing it
+# while nobody holds that role on it, and the score is then pinned to 0 like an
+# empty required field. Independent of `counts_for_quality`; an archived role's
+# requirement does not apply.
+
+
+def _rr_ctx(required_roles, **overrides):
+    """`_rb_ctx` with no mandatory built-in and the given required roles."""
+    return _rb_ctx([], required_role_keys=tuple(required_roles), **overrides)
+
+
+def _holding(*roles, counting=True):
+    from app.services.data_quality import CardFacts
+
+    return CardFacts(holds_counting_stakeholder=counting, held_required_roles=frozenset(roles))
+
+
+class TestRequiredRolesGate:
+    async def test_defaults_are_none_required_and_none_held(self):
+        from app.services.data_quality import CardFacts, ScoreBreakdown
+
+        ctx, _ = _ctx()
+        assert ctx.required_role_keys == ()
+        assert CardFacts().held_required_roles == frozenset()
+        assert ScoreBreakdown(0.0, 0.0, 0.0, 0.0, [], []).blocked_by_required_roles == []
+
+    async def test_a_required_role_blocks_until_someone_holds_it(self):
+        from app.services.data_quality import score_breakdown
+
+        ctx = _rr_ctx(["owner"])
+        bd = score_breakdown(_rb_card(), ctx, _holding())
+        assert bd.blocked_by_required_roles == ["owner"]
+        assert bd.blocked_by_required == bd.blocked_by_required_builtins == []
+        assert bd.score == 0.0
+        # The ratio is untouched: the requirement adds no slot.
+        assert bd.ungated_score == 100.0
+        held = score_breakdown(_rb_card(), ctx, _holding("owner"))
+        assert held.blocked_by_required_roles == []
+        assert held.score == 100.0
+
+    async def test_two_required_one_held_lists_only_the_other_in_context_order(self):
+        from app.services.data_quality import score_breakdown
+
+        ctx = _rr_ctx(["sponsor", "architect", "owner"])
+        bd = score_breakdown(_rb_card(), ctx, _holding("architect"))
+        assert bd.blocked_by_required_roles == ["sponsor", "owner"]
+        assert bd.score == 0.0
+        assert score_breakdown(_rb_card(), ctx, _holding()).blocked_by_required_roles == [
+            "sponsor",
+            "architect",
+            "owner",
+        ]
+
+    async def test_a_role_requirement_is_independent_of_the_counting_slot(self):
+        from app.services.data_quality import score_breakdown
+
+        # A non-counting role is held, nobody counting: the slot is empty but
+        # the requirement is met.
+        ctx = _rr_ctx(["observer"])
+        bd = score_breakdown(_rb_card(), ctx, _holding("observer", counting=False))
+        assert bd.blocked_by_required_roles == []
+        assert bd.score == 80.0
+
+    async def test_a_role_keyed_like_a_field_or_built_in_stays_a_role(self):
+        from app.services.data_quality import score_breakdown
+
+        schema = [{"section": "S", "fields": [{"key": "description", "required": True}]}]
+        ctx = _rb_ctx(["description"], fields_schema=schema, required_role_keys=("description",))
+        # Field and built-in filled, role unheld.
+        card = _rb_card(attributes={"description": "x"})
+        bd = score_breakdown(card, ctx, _holding())
+        assert bd.blocked_by_required == []
+        assert bd.blocked_by_required_builtins == []
+        assert bd.blocked_by_required_roles == ["description"]
+        # Role held, field and built-in empty.
+        card = _rb_card(attributes={}, description=None)
+        bd = score_breakdown(card, ctx, _holding("description"))
+        assert bd.blocked_by_required == ["description"]
+        assert bd.blocked_by_required_builtins == ["description"]
+        assert bd.blocked_by_required_roles == []
+
+    async def test_holding_an_unrequired_role_changes_nothing(self):
+        from app.services.data_quality import score_breakdown
+
+        bd = score_breakdown(_rb_card(), _rr_ctx([]), _holding("owner"))
+        assert bd.blocked_by_required_roles == []
+        assert bd.score == 100.0
+
+
+class TestRequiredRolesLoaded:
+    async def _setup(self, db, **dq):
+        await create_card_type(db, key="Application", fields_schema=_SCHEMA)
+        await create_role(db, key="member", label="Member", permissions={})
+        await _set_dq(db, **dq)
+
+    async def test_the_context_lists_required_active_roles_in_sort_order(self, db):
+        from app.services.data_quality import load_scoring_context
+
+        await self._setup(db)
+        role = create_stakeholder_role_def
+        await role(db, key="zeta", sort_order=1, required=True)
+        await role(db, key="alpha", sort_order=2, required=True)
+        await role(db, key="beta", sort_order=1, required=True, counts_for_quality=False)
+        await role(db, key="gone", sort_order=0, required=True, is_archived=True)
+        await role(db, key="plain", sort_order=0)
+        ctx = await load_scoring_context(db, "Application")
+        assert ctx.required_role_keys == ("beta", "zeta", "alpha")
+        # The counting slot is its own list: archived and non-counting out.
+        assert set(ctx.counting_role_keys) == {"zeta", "alpha", "plain"}
+
+    async def test_the_counting_list_stays_empty_with_the_bucket_off(self, db):
+        from app.services.data_quality import load_scoring_context
+
+        await self._setup(db, stakeholders=0)
+        await create_stakeholder_role_def(db, key="owner", required=True)
+        ctx = await load_scoring_context(db, "Application")
+        assert ctx.counting_role_keys == ()
+        assert ctx.required_role_keys == ("owner",)
+
+    async def test_blocks_until_assigned_and_ignores_another_cards_holder(self, db):
+        from app.models.stakeholder import Stakeholder
+        from app.services.data_quality import calc_data_quality_breakdown
+
+        await self._setup(db, description=0, lifecycle=0, stakeholders=0)
+        await create_stakeholder_role_def(db, key="owner", required=True)
+        await create_stakeholder_role_def(db, key="observer", counts_for_quality=False)
+        user = await create_user(db, email="rr@test.com", role="member")
+        card = await create_card(db, attributes={"a": "x", "b": "y"})
+        other = await create_card(db, name="Other", attributes={"a": "x", "b": "y"})
+        db.add(Stakeholder(card_id=other.id, user_id=user.id, role="owner"))
+        db.add(Stakeholder(card_id=card.id, user_id=user.id, role="observer"))
+        await db.flush()
+
+        bd = await calc_data_quality_breakdown(db, card)
+        assert bd.blocked_by_required_roles == ["owner"]
+        assert (bd.score, bd.ungated_score) == (0.0, 100.0)
+        assert (await calc_data_quality_breakdown(db, other)).blocked_by_required_roles == []
+
+        db.add(Stakeholder(card_id=card.id, user_id=user.id, role="owner"))
+        await db.flush()
+        bd = await calc_data_quality_breakdown(db, card)
+        assert bd.blocked_by_required_roles == []
+        assert bd.score == 100.0
+
+    async def test_a_non_counting_required_role_is_still_required(self, db):
+        from app.models.stakeholder import Stakeholder
+        from app.services.data_quality import calc_data_quality_breakdown
+
+        await self._setup(db, description=0, lifecycle=0)
+        await create_stakeholder_role_def(db, key="owner")
+        await create_stakeholder_role_def(
+            db, key="observer", counts_for_quality=False, required=True
+        )
+        user = await create_user(db, email="rr@test.com", role="member")
+        card = await create_card(db, attributes={"a": "x", "b": "y"})
+        db.add(Stakeholder(card_id=card.id, user_id=user.id, role="owner"))
+        await db.flush()
+        bd = await calc_data_quality_breakdown(db, card)
+        assert bd.blocked_by_required_roles == ["observer"]
+        assert (bd.score, bd.ungated_score) == (0.0, 100.0)
+
+        db.add(Stakeholder(card_id=card.id, user_id=user.id, role="observer"))
+        await db.flush()
+        bd = await calc_data_quality_breakdown(db, card)
+        assert bd.blocked_by_required_roles == []
+        # Holding the non-counting role filled no slot; the owner did.
+        assert bd.score == 100.0
+
+    async def test_an_archived_required_role_does_not_apply(self, db):
+        from app.services.data_quality import calc_data_quality_breakdown
+
+        await self._setup(db, description=0, lifecycle=0, stakeholders=0)
+        await create_stakeholder_role_def(db, key="owner")
+        await create_stakeholder_role_def(db, key="sponsor", required=True, is_archived=True)
+        card = await create_card(db, attributes={"a": "x", "b": "y"})
+        bd = await calc_data_quality_breakdown(db, card)
+        assert bd.blocked_by_required_roles == []
+        assert bd.score == 100.0
+
+    async def test_the_facts_carry_each_cards_held_required_roles(self, db):
+        from app.models.stakeholder import Stakeholder
+        from app.services.data_quality import load_scoring_context, load_scoring_facts
+
+        await self._setup(db)
+        await create_stakeholder_role_def(db, key="owner", required=True)
+        await create_stakeholder_role_def(db, key="sponsor", required=True)
+        await create_stakeholder_role_def(db, key="observer", counts_for_quality=False)
+        user = await create_user(db, email="rr@test.com", role="member")
+        a = await create_card(db, name="A")
+        b = await create_card(db, name="B")
+        c = await create_card(db, name="C")
+        db.add(Stakeholder(card_id=a.id, user_id=user.id, role="owner"))
+        db.add(Stakeholder(card_id=a.id, user_id=user.id, role="sponsor"))
+        db.add(Stakeholder(card_id=b.id, user_id=user.id, role="observer"))
+        await db.flush()
+        ctx = await load_scoring_context(db, "Application")
+        facts = await load_scoring_facts(db, ctx, [a.id, b.id, c.id])
+        assert facts[a.id].held_required_roles == frozenset({"owner", "sponsor"})
+        assert facts[a.id].holds_counting_stakeholder is True
+        assert facts[b.id].held_required_roles == frozenset()
+        assert facts[b.id].holds_counting_stakeholder is False
+        assert facts[c.id].held_required_roles == frozenset()
+
+    async def test_no_assignment_query_without_required_or_counting_roles(self, db, statements):
+        from app.services.data_quality import load_scoring_context, load_scoring_facts
+
+        await self._setup(db, stakeholders=0, relations=0, tags=0)
+        await create_stakeholder_role_def(db, key="owner")
+        card = await create_card(db)
+        ctx = await load_scoring_context(db, "Application")
+        statements.clear()
+        facts = await load_scoring_facts(db, ctx, [card.id])
+        assert statements == []
+        assert facts[card.id].held_required_roles == frozenset()
+
+    async def test_one_assignment_query_for_counting_and_required_together(self, db, statements):
+        from app.services.data_quality import load_scoring_context, load_scoring_facts
+
+        await self._setup(db, relations=0, tags=0)
+        await create_stakeholder_role_def(db, key="owner")
+        await create_stakeholder_role_def(db, key="sponsor", required=True)
+        cards = [await create_card(db, name=f"C{i}") for i in range(3)]
+        ctx = await load_scoring_context(db, "Application")
+        statements.clear()
+        await load_scoring_facts(db, ctx, [c.id for c in cards])
+        assert len(statements) == 1
+        assert "stakeholders" in statements[0]

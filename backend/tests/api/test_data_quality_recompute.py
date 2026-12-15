@@ -383,3 +383,192 @@ class TestCountsForQualityToggle:
         )
         fresh = await db.get(Card, card.id)
         assert await _score(db, card.id) == await calc_data_quality(db, fresh)
+
+
+# ---------------------------------------------------------------------------
+# Required stakeholder roles (#1527): the set of required, non-archived roles
+# of a type changes → every card of the type is re-scored; an assignment of a
+# required role re-scores the card whether or not the role counts.
+# ---------------------------------------------------------------------------
+
+_ROLES_URL = "/api/v1/metamodel/types/Application/stakeholder-roles"
+
+
+async def _assign(client, admin, card, user, role):
+    resp = await client.post(
+        f"/api/v1/cards/{card.id}/stakeholders",
+        json={"user_id": str(user.id), "role": role},
+        headers=auth_headers(admin),
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+class TestRequiredRoleRescore:
+    @pytest.fixture
+    async def owned(self, client, db, stake_env):
+        """The card holds `responsible` (counting): scored 100 until a role it
+        lacks is required."""
+        await _assign(
+            client, stake_env["admin"], stake_env["card"], stake_env["member"], "responsible"
+        )
+        assert await _score(db, stake_env["card"].id) == 100.0
+        return stake_env
+
+    async def test_toggling_required_rescores_the_type(self, client, db, owned):
+        admin, card = owned["admin"], owned["card"]
+        other = await create_card(db, card_type="Application", name="Unowned", user_id=admin.id)
+        other.data_quality = 55.0
+        await db.flush()
+
+        resp = await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": True}, headers=auth_headers(admin)
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["required"] is True
+        assert await _score(db, card.id) == 0.0
+        assert await _score(db, other.id) == 0.0
+
+        resp = await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": False}, headers=auth_headers(admin)
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["required"] is False
+        assert await _score(db, card.id) == 100.0
+        assert await _score(db, other.id) == 0.0
+
+    async def test_a_non_counting_required_role_is_met_by_its_assignment(self, client, db, owned):
+        admin, member, card = owned["admin"], owned["member"], owned["card"]
+        await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": True}, headers=auth_headers(admin)
+        )
+        assert await _score(db, card.id) == 0.0
+        sid = await _assign(client, admin, card, member, "observer")
+        assert await _score(db, card.id) == 100.0
+        # Emptying the role is allowed (no guard) and gates the card again.
+        resp = await client.delete(f"/api/v1/stakeholders/{sid}", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        assert await _score(db, card.id) == 0.0
+
+    async def test_observe_and_unobserve_rescore_a_required_observer(self, client, db, owned):
+        admin, card = owned["admin"], owned["card"]
+        await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": True}, headers=auth_headers(admin)
+        )
+        url = f"/api/v1/cards/{card.id}/me/observe"
+        assert (await client.post(url, headers=auth_headers(admin))).status_code == 201
+        assert await _score(db, card.id) == 100.0
+        assert (await client.delete(url, headers=auth_headers(admin))).status_code == 204
+        assert await _score(db, card.id) == 0.0
+
+    async def test_bulk_assignment_of_a_required_role_rescores(self, client, db, owned):
+        admin, member, card = owned["admin"], owned["member"], owned["card"]
+        await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": True}, headers=auth_headers(admin)
+        )
+        resp = await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={
+                "operations": [
+                    {"card_id": str(card.id), "user_id": str(member.id), "role": "observer"}
+                ]
+            },
+            headers=auth_headers(admin),
+        )
+        assert resp.json()["added"] == 1
+        assert await _score(db, card.id) == 100.0
+
+    async def test_creating_a_required_role_rescores_and_an_unrequired_one_does_not(
+        self, client, db, owned
+    ):
+        admin, card = owned["admin"], owned["card"]
+        # A stale stored value shows whether the type was re-scored.
+        card.data_quality = 42.0
+        await db.flush()
+        resp = await client.post(
+            _ROLES_URL,
+            json={"key": "watcher", "label": "Watcher", "counts_for_quality": False},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["required"] is False
+        assert await _score(db, card.id) == 42.0
+
+        resp = await client.post(
+            _ROLES_URL,
+            json={
+                "key": "sponsor",
+                "label": "Sponsor",
+                "counts_for_quality": False,
+                "required": True,
+            },
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["required"] is True
+        assert await _score(db, card.id) == 0.0
+
+        # Deleting the unused required role lifts the gate again.
+        resp = await client.delete(f"{_ROLES_URL}/sponsor", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        assert await _score(db, card.id) == 100.0
+
+    async def test_archive_and_restore_of_a_required_role_rescore(self, client, db, owned):
+        admin, card = owned["admin"], owned["card"]
+        await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": True}, headers=auth_headers(admin)
+        )
+        assert await _score(db, card.id) == 0.0
+        resp = await client.post(f"{_ROLES_URL}/observer/archive", headers=auth_headers(admin))
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["required"] is True
+        assert await _score(db, card.id) == 100.0
+        resp = await client.post(f"{_ROLES_URL}/observer/restore", headers=auth_headers(admin))
+        assert resp.status_code == 200, resp.text
+        assert await _score(db, card.id) == 0.0
+
+    async def test_deleting_an_archived_required_role_needs_no_rescore(self, client, db, owned):
+        admin, card = owned["admin"], owned["card"]
+        await create_stakeholder_role_def(
+            db,
+            card_type_key="Application",
+            key="sponsor",
+            counts_for_quality=False,
+            required=True,
+            is_archived=True,
+        )
+        card.data_quality = 42.0
+        await db.flush()
+        resp = await client.delete(f"{_ROLES_URL}/sponsor", headers=auth_headers(admin))
+        assert resp.status_code == 204
+        # Nothing about the scoring changed, so the stored value was left alone.
+        assert await _score(db, card.id) == 42.0
+
+    async def test_a_member_cannot_mark_a_role_required(self, client, db, owned):
+        member, card = owned["member"], owned["card"]
+        resp = await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": True}, headers=auth_headers(member)
+        )
+        assert resp.status_code == 403
+        resp = await client.post(
+            _ROLES_URL,
+            json={"key": "sponsor", "label": "Sponsor", "required": True},
+            headers=auth_headers(member),
+        )
+        assert resp.status_code == 403
+        assert await _score(db, card.id) == 100.0
+
+    @pytest.mark.parametrize("value", ["maybe", [True], {"x": 1}])
+    async def test_a_non_boolean_is_rejected(self, client, db, owned, value):
+        admin, card = owned["admin"], owned["card"]
+        resp = await client.patch(
+            f"{_ROLES_URL}/observer", json={"required": value}, headers=auth_headers(admin)
+        )
+        assert resp.status_code == 422
+        resp = await client.post(
+            _ROLES_URL,
+            json={"key": "sponsor", "label": "Sponsor", "required": value},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 422
+        assert await _score(db, card.id) == 100.0

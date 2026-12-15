@@ -33,6 +33,14 @@ class StakeholderRoleDefinition(Base, UUIDMixin, TimestampMixin):
     counts_for_quality: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    # Whether a card of the type must have somebody in this role (#1527): while
+    # nobody holds it the card's data-quality score is pinned to 0, and an
+    # approval policy with the required-fields rule refuses to approve it.
+    # Independent of ``counts_for_quality``; an archived role's requirement
+    # does not apply.
+    required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     archived_by: Mapped[uuid.UUID | None] = mapped_column(

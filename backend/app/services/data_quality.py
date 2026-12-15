@@ -20,15 +20,22 @@ A **mandatory-field gate** precedes the ratio: while any visible required field
 
 The same gate covers the **mandatory built-in attributes** (discussion #1527):
 a type lists, under the reserved ``section_config.__required`` key, which of
-Description, Lifecycle, Stakeholders and Subtype a card must have. "Empty" is
-the bucket's own test (blank description, no lifecycle date, nobody in a
-counting role, no subtype), and a requirement nobody could meet does not
-apply: Description / Lifecycle whose section the type hides, Subtype on a type
-with no subtypes, Stakeholders on a type with no counting role. A bucket
-weight of 0 does not lift a requirement, as it does not for a required field.
-The empty ones are listed apart from the field keys
+Description, Lifecycle and Subtype a card must have. "Empty" is the bucket's
+own test (blank description, no lifecycle date, no subtype), and a requirement
+nobody could meet does not apply: Description / Lifecycle whose section the
+type hides, Subtype on a type with no subtypes. A bucket weight of 0 does not
+lift a requirement, as it does not for a required field. The empty ones are
+listed apart from the field keys
 (``ScoreBreakdown.blocked_by_required_builtins``), since a custom field may be
 keyed ``description``.
+
+And it covers the **required stakeholder roles** (#1527): each stakeholder
+role of a type can be marked ``required``, and a card is missing it while
+nobody holds that role on it. An archived role's requirement does not apply
+(nobody could be assigned it), and the requirement is independent of
+``counts_for_quality``. The missing roles are listed apart again
+(``ScoreBreakdown.blocked_by_required_roles``), since a role may be keyed like
+a field or a built-in.
 
 This is the single source of truth: ``cards.py``, ``ppm.py`` and
 ``turbolens_commit.py`` all call :func:`calc_data_quality`, and the batched
@@ -46,7 +53,8 @@ import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -71,7 +79,7 @@ _BUILT_IN_BUCKETS = ("description", "lifecycle", "relations", "tags", "stakehold
 # Reserved key on CardType.section_config listing the mandatory built-in
 # attributes (#1527), and the attributes it may name, in canonical order.
 REQUIRED_BUILTINS_KEY = "__required"
-REQUIRED_BUILTINS: tuple[str, ...] = ("description", "lifecycle", "stakeholders", "subtype")
+REQUIRED_BUILTINS: tuple[str, ...] = ("description", "lifecycle", "subtype")
 # The built-ins that are card-detail sections an admin can hide.
 _SECTION_BUILTINS = ("description", "lifecycle")
 _REQUIRED_BUILTINS_HINT = ", ".join(REQUIRED_BUILTINS)
@@ -169,9 +177,11 @@ class ScoringContext:
 
     ``mandatory`` is ``None`` when both the relations and tags buckets are
     switched off, and ``counting_role_keys`` is empty when the stakeholders
-    bucket is off and Stakeholders is not required — in both cases nothing
-    about the card is loaded for them. ``required_builtins`` is
-    :func:`effective_required_builtins` of the type's ``section_config``.
+    bucket is off — in both cases nothing about the card is loaded for them.
+    ``required_builtins`` is :func:`effective_required_builtins` of the type's
+    ``section_config``. ``required_role_keys`` are the keys of the type's
+    required, non-archived stakeholder roles in ``sort_order`` then key order;
+    when it is empty (and no role counts) no assignment is loaded at all.
     """
 
     fields_schema: list
@@ -180,28 +190,55 @@ class ScoringContext:
     mandatory: MandatoryConfig | None
     counting_role_keys: tuple[str, ...]
     required_builtins: tuple[str, ...] = ()
+    required_role_keys: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class CardFacts:
-    """What one card holds of the type's mandatory items and counting roles."""
+    """What one card holds of the type's mandatory items, counting roles and
+    required roles (``held_required_roles``: those somebody holds on it)."""
 
     links: LinkFacts = NO_LINKS
     holds_counting_stakeholder: bool = False
+    held_required_roles: frozenset[str] = frozenset()
 
 
 async def load_scoring_context(db: AsyncSession, type_key: str) -> ScoringContext | None:
     """Load a type's scoring config; ``None`` when the type does not exist."""
+    # The required roles ride on the type row as one aggregated subquery, so a
+    # type with every bucket off still costs a single statement. Archived
+    # roles are left out: nobody can be assigned one, so its requirement does
+    # not apply.
+    required_roles = (
+        select(
+            func.array_agg(
+                aggregate_order_by(
+                    StakeholderRoleDefinition.key,
+                    StakeholderRoleDefinition.sort_order,
+                    StakeholderRoleDefinition.key,
+                )
+            )
+        )
+        .where(
+            StakeholderRoleDefinition.card_type_key == CardType.key,
+            StakeholderRoleDefinition.required.is_(True),
+            StakeholderRoleDefinition.is_archived.is_(False),
+        )
+        .scalar_subquery()
+    )
     row = (
         await db.execute(
-            select(CardType.fields_schema, CardType.subtypes, CardType.section_config).where(
-                CardType.key == type_key
-            )
+            select(
+                CardType.fields_schema,
+                CardType.subtypes,
+                CardType.section_config,
+                required_roles,
+            ).where(CardType.key == type_key)
         )
     ).one_or_none()
     if not row:
         return None
-    schema, subtypes, section_config = row
+    schema, subtypes, section_config, required_role_keys = row
     dq_cfg = (section_config or {}).get(DATA_QUALITY_CONFIG_KEY) or {}
     required = effective_required_builtins(section_config)
 
@@ -212,10 +249,9 @@ async def load_scoring_context(db: AsyncSession, type_key: str) -> ScoringContex
     # `counts_for_quality` is what keeps the stakeholders slot honest: a purely
     # passive role (the built-in `observer`) is excluded, so watching a card can
     # never stand in for owning it. Archived roles are excluded too, so an
-    # assignment held under one does not fill the slot. A required Stakeholders
-    # needs them too, even with the bucket weighted 0 (it then adds no slot).
+    # assignment held under one does not fill the slot.
     role_keys: tuple[str, ...] = ()
-    if _bucket_weight(dq_cfg, "stakeholders") > 0 or "stakeholders" in required:
+    if _bucket_weight(dq_cfg, "stakeholders") > 0:
         role_keys = tuple(
             (
                 await db.execute(
@@ -234,6 +270,7 @@ async def load_scoring_context(db: AsyncSession, type_key: str) -> ScoringContex
         mandatory=mandatory,
         counting_role_keys=role_keys,
         required_builtins=required,
+        required_role_keys=tuple(required_role_keys or ()),
     )
 
 
@@ -249,24 +286,28 @@ async def load_scoring_facts(
     links: dict[uuid.UUID, LinkFacts] = {}
     if ctx.mandatory is not None:
         links = await load_link_facts(db, ctx.mandatory, ids)
-    holders: set[uuid.UUID] = set()
-    if ctx.counting_role_keys:
-        holders = set(
-            (
-                await db.execute(
-                    select(Stakeholder.card_id)
-                    .where(
-                        Stakeholder.card_id.in_(ids),
-                        Stakeholder.role.in_(ctx.counting_role_keys),
-                    )
-                    .distinct()
-                )
-            ).scalars()
+    # Which (card, role) pairs are held, over the counting and required roles
+    # together: one query, and none when the type has neither.
+    held: dict[uuid.UUID, set[str]] = {}
+    wanted = set(ctx.counting_role_keys) | set(ctx.required_role_keys)
+    if wanted:
+        rows = await db.execute(
+            select(Stakeholder.card_id, Stakeholder.role)
+            .where(
+                Stakeholder.card_id.in_(ids),
+                Stakeholder.role.in_(sorted(wanted)),
+            )
+            .distinct()
         )
+        for cid, role in rows:
+            held.setdefault(cid, set()).add(role)
+    counting = set(ctx.counting_role_keys)
+    required = set(ctx.required_role_keys)
     return {
         cid: CardFacts(
             links=links.get(cid, NO_LINKS),
-            holds_counting_stakeholder=cid in holders,
+            holds_counting_stakeholder=bool(held.get(cid, set()) & counting),
+            held_required_roles=frozenset(held.get(cid, set()) & required),
         )
         for cid in ids
     }
@@ -301,9 +342,11 @@ class ScoreBreakdown:
 
     ``score`` is exactly what :func:`score_card` returns. ``ungated_score`` is
     the weighted ratio before the mandatory-field gate; the two differ only
-    while ``blocked_by_required`` (the empty required field keys) or
+    while ``blocked_by_required`` (the empty required field keys),
     ``blocked_by_required_builtins`` (the empty mandatory built-ins, in
-    :data:`REQUIRED_BUILTINS` order) is non-empty.
+    :data:`REQUIRED_BUILTINS` order) or ``blocked_by_required_roles`` (the
+    required stakeholder roles nobody holds, in the type's role order) is
+    non-empty.
     """
 
     score: float
@@ -313,6 +356,7 @@ class ScoreBreakdown:
     blocked_by_required: list[str]
     factors: list[Factor]
     blocked_by_required_builtins: list[str] = dataclasses.field(default_factory=list)
+    blocked_by_required_roles: list[str] = dataclasses.field(default_factory=list)
 
     def score_if_filled(self, factor: Factor) -> float:
         """The ungated score the card would reach with ``factor`` filled too."""
@@ -475,29 +519,31 @@ def score_breakdown(card: Card, ctx: ScoringContext, facts: CardFacts) -> ScoreB
         )
 
     # Mandatory built-ins (#1527) gate exactly like required fields, each
-    # "empty" by its bucket's own test. Stakeholders applies only on a type
-    # with a counting role (loaded whenever it is required), Subtype only on a
-    # type that defines a subtype; hidden sections are already left out of
+    # "empty" by its bucket's own test. Subtype applies only on a type that
+    # defines a subtype; hidden sections are already left out of
     # `ctx.required_builtins`.
     empty_builtin = {
         "description": not desc_filled,
         "lifecycle": not lc_filled,
-        "stakeholders": bool(ctx.counting_role_keys) and not facts.holds_counting_stakeholder,
         "subtype": bool(subtypes) and not card.subtype,
     }
     blocked_builtins = [
         key for key in REQUIRED_BUILTINS if key in ctx.required_builtins and empty_builtin[key]
     ]
+    # Required stakeholder roles (#1527) gate the same way while nobody holds
+    # them; archived roles are already left out of `ctx.required_role_keys`.
+    blocked_roles = [key for key in ctx.required_role_keys if key not in facts.held_required_roles]
 
     ungated = round((filled_weight / total_weight) * 100, 1) if total_weight else 0.0
     return ScoreBreakdown(
-        score=0.0 if blocked or blocked_builtins else ungated,
+        score=0.0 if blocked or blocked_builtins or blocked_roles else ungated,
         ungated_score=ungated,
         total_weight=total_weight,
         filled_weight=filled_weight,
         blocked_by_required=blocked,
         factors=factors,
         blocked_by_required_builtins=blocked_builtins,
+        blocked_by_required_roles=blocked_roles,
     )
 
 

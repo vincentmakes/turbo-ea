@@ -65,6 +65,7 @@ from app.schemas.card import (
     CardUpdate,
     DataQualityBreakdown,
     DataQualityFactor,
+    DataQualityRequiredRole,
     DescendantRelationRow,
     DescendantRelationsResponse,
     DescendantRelationSummaryEntry,
@@ -1377,6 +1378,9 @@ async def get_data_quality_breakdown(
     breakdown = await calc_data_quality_breakdown(db, card)
     if breakdown is None:
         raise HTTPException(404, "Card type not found")
+    required_roles = await approval_gate.role_labels(
+        db, card.type, breakdown.blocked_by_required_roles
+    )
     return DataQualityBreakdown(
         score=breakdown.score,
         ungated_score=breakdown.ungated_score,
@@ -1384,6 +1388,15 @@ async def get_data_quality_breakdown(
         filled_weight=breakdown.filled_weight,
         blocked_by_required=breakdown.blocked_by_required,
         blocked_by_required_builtins=breakdown.blocked_by_required_builtins,
+        blocked_by_required_roles=[
+            DataQualityRequiredRole(
+                key=entry["key"], label=entry["label"], translations=entry["translations"]
+            )
+            for entry in (
+                approval_gate.role_entry(key, required_roles.get(key))
+                for key in breakdown.blocked_by_required_roles
+            )
+        ],
         factors=[
             DataQualityFactor(
                 kind=f.kind,

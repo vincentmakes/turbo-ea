@@ -55,6 +55,8 @@ async def list_roles(
                 "translations": r.get("translations", {}),
                 # Passive roles (Observer by default) are shown apart on a card.
                 "counts_for_quality": r.get("counts_for_quality", True),
+                # A card of the type must have somebody in this role (#1527).
+                "required": bool(r.get("required", False)),
             }
             for r in roles
         ]

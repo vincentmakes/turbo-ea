@@ -468,10 +468,15 @@ async def test_bulk_approved_failing_the_gate_lands_as_draft(client, db, approva
         "requested": "APPROVED",
         "code": "approval_blocked_policy",
         **_NO_BLOCKERS,
-        # Serialised through the response model: a field entry says it is
-        # not a built-in attribute (#1527).
+        # Every entry says what it is (#1527).
         "missing_required_fields": [
-            {"key": "owner", "label": "Owner", "section": "Ownership", "builtin": False}
+            {
+                "key": "owner",
+                "label": "Owner",
+                "section": "Ownership",
+                "kind": "field",
+                "translations": None,
+            }
         ],
     }
     # The Organization type has no policy: approved as asked.
@@ -519,7 +524,13 @@ async def test_bulk_approved_with_an_empty_mandatory_builtin_lands_as_draft(
         "code": "approval_blocked_policy",
         **_NO_BLOCKERS,
         "missing_required_fields": [
-            {"key": "description", "label": "Description", "section": None, "builtin": True}
+            {
+                "key": "description",
+                "label": "Description",
+                "section": None,
+                "kind": "builtin",
+                "translations": None,
+            }
         ],
     }
     assert ready["approval_status"] == "APPROVED"
@@ -527,6 +538,56 @@ async def test_bulk_approved_with_an_empty_mandatory_builtin_lands_as_draft(
     assert body["approval_downgraded"] == 1
     assert await _stored_status(db, gap["id"]) == "DRAFT"
     assert await _stored_status(db, ready["id"]) == "APPROVED"
+
+
+async def test_bulk_approved_without_a_required_role_holder_lands_as_draft(
+    client, db, approval_bulk_env
+):
+    """A required stakeholder role gates bulk create like a required field
+    (#1527): a card just created holds no role, so it lands as DRAFT."""
+    from tests.conftest import create_stakeholder_role_def
+
+    await create_stakeholder_role_def(
+        db,
+        card_type_key="Application",
+        key="sponsor",
+        label="Sponsor",
+        required=True,
+        translations={"fr": "Commanditaire"},
+    )
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [
+            {
+                "row_index": 1,
+                "type": "Application",
+                "name": "Unsponsored",
+                "attributes": {"owner": "Ops"},
+                "approval_status": "APPROVED",
+            },
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    [row] = body["results"]
+    assert row["approval_status"] == "DRAFT"
+    assert row["approval_blocked"] == {
+        "requested": "APPROVED",
+        "code": "approval_blocked_policy",
+        **_NO_BLOCKERS,
+        "missing_required_fields": [
+            {
+                "key": "sponsor",
+                "label": "Sponsor",
+                "section": None,
+                "kind": "stakeholder_role",
+                "translations": {"fr": "Commanditaire"},
+            }
+        ],
+    }
+    assert body["approval_downgraded"] == 1
+    assert await _stored_status(db, row["id"]) == "DRAFT"
 
 
 async def test_bulk_approved_blocked_by_a_mandatory_relation_keeps_that_code(
