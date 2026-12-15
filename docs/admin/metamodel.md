@@ -160,7 +160,7 @@ What counts as filled:
 | **Stakeholders** | At least one person holds a role on the card that counts toward data quality (see [Stakeholder Roles](#stakeholder-roles)); an Observer alone is not enough |
 | **Subtype** | A subtype is chosen |
 
-A requirement that no card could meet does not apply. The **Description** and **Lifecycle** switches are disabled, with a note saying why, while that section is hidden for the card type; **Subtype** is disabled on a card type with no subtypes; and **Stakeholders** does not apply on a card type where no role counts toward data quality. Setting the matching factor's importance to *Ignore* does not lift a requirement.
+A requirement that no card could meet does not apply. The **Description** and **Lifecycle** switches cannot be switched on while that section is hidden for the card type, and **Subtype** cannot be switched on for a card type with no subtypes, each with a note saying why; one that was already on can still be switched off. **Stakeholders** does not apply on a card type where no role counts toward data quality. Setting the matching factor's importance to *Ignore* does not lift a requirement.
 
 Unlike a required field, a required built-in attribute that is already filled can still be emptied — a description cleared, the last stakeholder removed. Editing an approved card still changes it to **Broken**, and it then has to meet the rules again to be approved.
 
