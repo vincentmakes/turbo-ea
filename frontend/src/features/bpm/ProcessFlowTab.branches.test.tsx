@@ -555,6 +555,16 @@ describe("ProcessFlowTab published actions", () => {
     });
     afterEach(() => openSpy.mockRestore());
 
+    /**
+     * What the page writes between the diagram block and the footer — where a
+     * legend goes. Whitespace only when there is none.
+     */
+    function betweenDiagramAndFooter(html: string): string {
+      const diagram = html.indexOf('<div class="diagram">');
+      const afterDiagram = html.indexOf("</div>", diagram) + "</div>".length;
+      return html.slice(afterDiagram, html.indexOf('<div class="footer">'));
+    }
+
     it("writes a printable page with the rendered diagram and wires its buttons", async () => {
       const user = await renderPublished();
       await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
@@ -643,6 +653,7 @@ describe("ProcessFlowTab published actions", () => {
       expect(written).toContain("<div class=\"diagram\"><svg>generated</svg></div>");
       expect(written).not.toContain("<circle");
       expect(written).not.toContain('<div class="legend">');
+      expect(betweenDiagramAndFooter(written)).toMatch(/^\s*$/);
     });
 
     it("draws the link dots into the printed SVG and names each colour in a legend", async () => {
@@ -709,6 +720,7 @@ describe("ProcessFlowTab published actions", () => {
       await waitFor(() => expect(written).toContain("<svg>generated</svg>"));
       expect(written).not.toContain("<circle");
       expect(written).not.toContain('<div class="legend">');
+      expect(betweenDiagramAndFooter(written)).toMatch(/^\s*$/);
     });
 
     it("still prints the rendered diagram when the dots cannot be drawn", async () => {
@@ -720,6 +732,7 @@ describe("ProcessFlowTab published actions", () => {
       // Not the thumbnail fallback, and no legend for dots never drawn.
       expect(written).not.toContain("<svg>thumb</svg>");
       expect(written).not.toContain('<div class="legend">');
+      expect(betweenDiagramAndFooter(written)).toMatch(/^\s*$/);
       expect(error).toHaveBeenCalledWith("Failed to draw link dots for print:", expect.any(Error));
       error.mockRestore();
     });
@@ -734,6 +747,7 @@ describe("ProcessFlowTab published actions", () => {
       expect(written).not.toContain("<circle");
       expect(written).not.toContain('<div class="legend">');
       expect(written).not.toContain('<span class="legend-item">');
+      expect(betweenDiagramAndFooter(written)).toMatch(/^\s*$/);
     });
   });
 });
@@ -1018,6 +1032,37 @@ describe("ProcessFlowTab drafts", () => {
       expect(mockApi.callsOf("get", `${BASE}/flow/versions/${id}/draft-elements`)).toHaveLength(1);
     },
   );
+
+  it("draws no dots for a revision archived since its draft elements were loaded", async () => {
+    mockApi.on("get", `${BASE}/flow/versions/d1`, { ...DRAFTS[0], bpmn_xml: "<xml>d</xml>" });
+    mockApi.on("get", `${BASE}/flow/versions/d1/draft-elements`, [{ ...ELEMENTS[0], bpmn_element_id: "draft_task" }]);
+    const user = await openDrafts();
+    const card = screen.getByText("Revision 4").closest(".MuiPaper-root") as HTMLElement;
+    await user.click(within(card).getByRole("button", { name: "View full screen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() =>
+      expect(dialog.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "draft_task"),
+    );
+    await user.click(dialog.getByRole("button", { name: "close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Approved and archived since: its links were consumed at approval, so the
+    // draft elements still held for it are not its links any more.
+    mockApi.on("get", `${BASE}/flow/versions/d1`, {
+      ...DRAFTS[0],
+      status: "archived",
+      bpmn_xml: "<xml>d</xml>",
+      approved_by_name: "Admin",
+      approved_at: "2025-06-20T10:00:00Z",
+      archived_at: "2025-07-01T10:00:00Z",
+    });
+    await user.click(within(card).getByRole("button", { name: "View full screen" }));
+    const again = within(await screen.findByRole("dialog"));
+    expect(await again.findByText(/Originally approved by Admin/)).toBeInTheDocument();
+    expect(again.getByTestId("bpmn-viewer")).toHaveAttribute("data-elements", "");
+    expect(mockApi.callsOf("get", `${BASE}/flow/versions/d1`)).toHaveLength(2);
+    expect(mockApi.callsOf("get", `${BASE}/flow/versions/d1/draft-elements`)).toHaveLength(1);
+  });
 
   it("fetches a draft's elements again full screen when the last load failed", async () => {
     mockApi.on("get", `${BASE}/flow/versions/d1`, { ...DRAFTS[0], bpmn_xml: "<xml>d</xml>" });

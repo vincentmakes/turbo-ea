@@ -472,6 +472,31 @@ describe("drawLinkDotsSvg", () => {
     expect(noGfx.layer.childNodes).toHaveLength(0);
   });
 
+  it("draws nothing for a label the registry does not know, even when its graphics are in the active layer", () => {
+    // The label's graphics exist and sit in the exported layer, but `get`
+    // resolves the label to nothing: there is no origin to translate to.
+    const labelGfx = document.createElementNS(SVG_NS, "g");
+    labelGfx.setAttribute("data-element-id", "ev_1_label");
+    const { viewer, registry, layer, root } = fakeViewer({ ev_1: event }, { ev_1_label: labelGfx });
+    layer.appendChild(labelGfx);
+    let kinds: unknown;
+    expect(() => {
+      kinds = drawLinkDotsSvg(
+        viewer,
+        [{ bpmn_element_id: "ev_1", data_object_name: "Order" }],
+        LINK_TYPE_COLORS,
+      );
+    }).not.toThrow();
+    expect(kinds).toEqual([]);
+    expect(registry.get).toHaveBeenCalledWith("ev_1_label");
+    expect(registry.getGraphics).toHaveBeenCalledWith("ev_1_label");
+    expect(layer.contains(labelGfx)).toBe(true);
+    expect(root.querySelectorAll("circle")).toHaveLength(0);
+    expect(root.querySelector(`g.${LINK_DOTS_LAYER_CLASS}`)).toBeNull();
+    expect(Array.from(layer.childNodes)).toEqual([labelGfx]);
+    expect(labelGfx.childNodes).toHaveLength(0);
+  });
+
   it("skips an element outside the active layer: another plane is not exported", () => {
     const inner = { id: "inner_1", x: 10, y: 10, width: 100, height: 80, label: null };
     const { viewer, root } = fakeViewer({ task_1: task, inner_1: inner }, undefined, ["inner_1"]);
