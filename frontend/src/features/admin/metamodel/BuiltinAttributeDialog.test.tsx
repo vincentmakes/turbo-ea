@@ -136,6 +136,34 @@ describe("BuiltinAttributeDialog — Required", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("closes on Escape when not saving, without saving", async () => {
+    const { user, onClose, onSave } = setup({ saving: false });
+    await user.click(requiredSwitch());
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("keeps the toggled state while it closes, instead of flipping back during the fade-out", async () => {
+    const { user, rerenderWith } = setup({ required: false });
+    await user.click(requiredSwitch());
+    rerenderWith({ required: false, open: false });
+    // The dialog is still on screen while its exit transition runs.
+    expect(screen.getByRole("checkbox", { name: ta("metamodel.fieldEditor.required"), hidden: true })).toBeChecked();
+  });
+
+  it.each([
+    ["unchanged", { required: false }],
+    ["saving", { required: false, saving: true }],
+  ] as const)("never saves while %s, even on a click that reaches the button", (_label, props) => {
+    const { onSave } = setup(props);
+    const button = within(dialog()).getAllByRole("button").at(-1) as HTMLButtonElement;
+    expect(button).toBeDisabled();
+    button.disabled = false;
+    button.click();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("shows the parent's failed save", () => {
     setup({ error: "rescore failed" });
     expect(within(dialog()).getByRole("alert")).toHaveTextContent("rescore failed");

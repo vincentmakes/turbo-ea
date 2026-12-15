@@ -48,7 +48,7 @@ export default function BuiltinAttributeDialog({
   onClose,
   onSave,
 }: BuiltinAttributeDialogProps) {
-  const { t } = useTranslation(["admin", "common"]);
+  const { t } = useTranslation("admin");
   const [on, setOn] = useState(required);
   const reasonId = useId();
 
@@ -136,9 +136,9 @@ export default function BuiltinAttributeDialog({
         <Button
           variant="contained"
           disabled={saving || !changed}
-          onClick={() => {
-            if (!saving && changed) onSave(on);
-          }}
+          // Disabled while saving or unchanged, and React never calls a
+          // disabled button's onClick, so no guard is needed here.
+          onClick={() => onSave(on)}
         >
           {saving ? t("metamodel.typeDrawer.saving") : t("common:actions.save")}
         </Button>

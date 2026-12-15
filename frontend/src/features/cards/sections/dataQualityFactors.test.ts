@@ -15,6 +15,7 @@ vi.mock("@/hooks/useMetamodel", () => ({
   }),
 }));
 
+import i18n from "@/i18n";
 import type { CardType, DataQualityFactor } from "@/types";
 import { rankUnmet, unlocksScore, useFactorText } from "./dataQualityFactors";
 
@@ -71,6 +72,9 @@ describe("unlocksScore", () => {
       false,
     );
     expect(unlocksScore(factor("field", "sponsor"), [], [], [SPONSOR])).toBe(false);
+    // Only a Description or Lifecycle slot is gated by the built-in list, by its kind.
+    expect(unlocksScore(factor("relation", "relAppToITC"), [], ["relation"])).toBe(false);
+    expect(unlocksScore(factor("tag_group", "Risk"), [], ["tag_group"])).toBe(false);
   });
 });
 
@@ -123,6 +127,15 @@ describe("useFactorText", () => {
     const slot = factor("stakeholders", "stakeholders", 8);
     expect(result.current.gain(slot, [], [], [SPONSOR])).toBe("→ required");
     expect(result.current.gain(slot, [], [])).toBe("+8%");
+  });
+
+  it("names a field from the card type it is given now, not the one it was first given", () => {
+    const { result, rerender } = renderHook(({ type }: { type: string | undefined }) => useFactorText(type), {
+      initialProps: { type: "Application" as string | undefined },
+    });
+    expect(result.current.requiredField("description")).toBe("Long text");
+    rerender({ type: undefined });
+    expect(result.current.requiredField("description")).toBe(i18n.t("cards:dataQuality.field"));
   });
 
   it("shows Required, not a gain, on a gating built-in slot", () => {

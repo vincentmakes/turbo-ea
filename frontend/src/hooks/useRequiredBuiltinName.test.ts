@@ -28,6 +28,16 @@ describe("useRequiredBuiltinName", () => {
     expect(result.current("subtype")).toBe("Subtype");
     expect(result.current("stakeholders")).toBeNull();
   });
+
+  it("follows a language change after it was mounted", async () => {
+    const { result } = renderHook(() => useRequiredBuiltinName());
+    expect(result.current("lifecycle")).toBe("Lifecycle");
+    await act(async () => {
+      await i18n.changeLanguage("de");
+    });
+    expect(result.current("lifecycle")).toBe(i18n.t("cards:requiredBuiltin.lifecycle", { lng: "de" }));
+    expect(result.current("lifecycle")).not.toBe("Lifecycle");
+  });
 });
 
 describe("useRequiredRoleName", () => {
@@ -51,6 +61,15 @@ describe("useRequiredRoleName", () => {
     expect(result.current(SPONSOR)).toMatch(/Auftraggeber$/);
     expect(result.current({ key: "x", label: "Steward" })).toMatch(/Steward$/);
   });
+
+  it("follows a language change after it was mounted", async () => {
+    const { result } = renderHook(() => useRequiredRoleName());
+    expect(result.current(SPONSOR)).toBe("Stakeholder: Sponsor");
+    await act(async () => {
+      await i18n.changeLanguage("de");
+    });
+    expect(result.current(SPONSOR)).toMatch(/Auftraggeber$/);
+  });
 });
 
 describe("useMissingRequiredName", () => {
@@ -66,5 +85,16 @@ describe("useMissingRequiredName", () => {
     expect(
       result.current({ ...SPONSOR, kind: "stakeholder_role", section: null }, field),
     ).toBe("Stakeholder: Sponsor");
+  });
+
+  it("follows a language change after it was mounted", async () => {
+    const { result } = renderHook(() => useMissingRequiredName());
+    const field = () => null;
+    await act(async () => {
+      await i18n.changeLanguage("de");
+    });
+    expect(result.current({ ...SPONSOR, kind: "stakeholder_role", section: null }, field)).toMatch(
+      /Auftraggeber$/,
+    );
   });
 });

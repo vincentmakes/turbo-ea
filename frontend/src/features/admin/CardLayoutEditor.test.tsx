@@ -1503,6 +1503,34 @@ describe("CardLayoutEditor — built-in attribute rows", () => {
     expect(openEditBuiltin).toHaveBeenCalledWith("lifecycle");
   });
 
+  it("shows Name as a required text row, first in the Description section", () => {
+    setup();
+    const description = sectionRoot("Description");
+    const name = within(description).getByText("Name", { selector: "p" });
+    expect(name.previousElementSibling).toHaveStyle({ backgroundColor: brand.primary });
+    const nameRow = name.parentElement as HTMLElement;
+    expect(within(nameRow).getByText("text")).toBeInTheDocument();
+  });
+
+  it("folds the Description section away through its own chevron, like Lifecycle", async () => {
+    const { user } = setup();
+    const description = sectionRoot("Description");
+    expect(within(description).getByTestId("builtin-attribute-description")).toBeInTheDocument();
+    await user.click(within(description).getByRole("button", { name: "expand_less" }));
+    expect(within(description).queryByTestId("builtin-attribute-description")).not.toBeInTheDocument();
+    expect(within(description).queryByText("Name")).not.toBeInTheDocument();
+    await user.click(within(description).getByRole("button", { name: "expand_more" }));
+    expect(within(description).getByTestId("builtin-attribute-description")).toBeInTheDocument();
+  });
+
+  it("puts only the Lifecycle row in a hidden Lifecycle section, never the Description row", () => {
+    setup({ cardType: withRequired(["description", "lifecycle"], { lifecycle: { hidden: true } }) });
+    const lifecycle = sectionRoot("Lifecycle");
+    expect(within(lifecycle).getByTestId("builtin-attribute-lifecycle")).toBeInTheDocument();
+    expect(within(lifecycle).queryByTestId("builtin-attribute-description")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("builtin-attribute-description")).toHaveLength(1);
+  });
+
   it("offers no edit button when the drawer passes no handler", () => {
     setup({ openEditBuiltin: false });
     expect(within(row("description")).queryByRole("button")).not.toBeInTheDocument();

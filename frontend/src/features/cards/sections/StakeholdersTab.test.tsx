@@ -504,9 +504,10 @@ describe("StakeholdersTab — required roles (#1527)", () => {
     primeRoles();
     render(<StakeholdersTab card={card} onRefresh={() => {}} />);
     const responsible = await screen.findByTestId("stakeholder-role-responsible");
-    expect(
-      within(responsible).getByTestId("stakeholder-role-required-responsible"),
-    ).toHaveTextContent("*");
+    const mark = within(responsible).getByTestId("stakeholder-role-required-responsible");
+    expect(mark).toHaveTextContent("*");
+    // The asterisk says what it means to a screen reader, as its tooltip does.
+    expect(mark).toHaveAccessibleName("Required");
     expect(screen.queryByTestId("stakeholder-role-required-steward")).toBeNull();
     expect(screen.queryByTestId("stakeholder-role-required-observer")).toBeNull();
   });

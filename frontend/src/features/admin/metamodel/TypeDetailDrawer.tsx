@@ -680,9 +680,7 @@ export default function TypeDetailDrawer({
       })
     : null;
 
-  const handleSaveBuiltin = async (on: boolean) => {
-    if (!builtinEdit) return;
-    const attribute = builtinEdit;
+  const handleSaveBuiltin = async (attribute: EditableBuiltin, on: boolean) => {
     setBuiltinError(null);
     // The section config is read from the server at save time, not from the
     // drawer's copy: a layout change saved a moment ago may not have reached
@@ -1415,10 +1413,9 @@ export default function TypeDetailDrawer({
           block={builtinBlock}
           saving={mutating}
           error={builtinError}
-          onClose={() => {
-            if (!mutating) setBuiltinEdit(null);
-          }}
-          onSave={handleSaveBuiltin}
+          // The dialog itself ignores a close while `saving`.
+          onClose={() => setBuiltinEdit(null)}
+          onSave={(on) => handleSaveBuiltin(builtinEdit, on)}
         />
       )}
 
