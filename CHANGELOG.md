@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.244.2] - 2026-12-15
+
+### Fixed
+- On a process's **Process Flow** tab, the coloured dots that mark a step's linked cards now also show in **View Full Size** (and in a draft's preview and full-size view) and on the **Print / PDF** page, which adds a legend naming the card type behind each colour ([#1530](https://github.com/vincentmakes/turbo-ea/issues/1530)).
+
 ## [2.244.1] - 2026-12-15
 
 ### Changed
