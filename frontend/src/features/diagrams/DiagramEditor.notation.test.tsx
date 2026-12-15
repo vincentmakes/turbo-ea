@@ -1129,6 +1129,37 @@ describe("DiagramEditor local draft — every page, only while unsaved (#1526)",
       expect(api.patch).not.toHaveBeenCalledWith("/diagrams/d1", expect.anything());
     });
 
+    it("an exit carrying unsaved XML saves it, then leaves for the viewer", async () => {
+      stored = { xml: TWO_PAGES };
+      vi.mocked(api.patch).mockResolvedValue({} as never);
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: true });
+      const edited = TWO_PAGES.replace("On page two", "Edited");
+      post({ event: "exit", modified: true, xml: edited });
+      expect(await screen.findByText("viewer-page")).toBeInTheDocument();
+      expect(api.patch).toHaveBeenCalledWith(
+        "/diagrams/d1",
+        expect.objectContaining({ data: expect.objectContaining({ xml: edited }) }),
+      );
+    });
+
+    it("an exit DrawIO posts after the diagram failed to load saves nothing and stays", async () => {
+      vi.mocked(api.get).mockImplementation(async (path: string) => {
+        if (path === "/diagrams/d1") throw new Error("offline");
+        return [];
+      });
+      renderWithViewer();
+      expect(await screen.findByText("Diagram not found")).toBeInTheDocument();
+      post({ event: "exit", modified: true, xml: TWO_PAGES });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(api.patch).not.toHaveBeenCalled();
+      expect(screen.queryByText("viewer-page")).toBeNull();
+      expect(screen.getByText("Diagram not found")).toBeInTheDocument();
+    });
+
     it("an exit carrying unsaved XML stays when that save fails", async () => {
       stored = { xml: TWO_PAGES };
       vi.mocked(api.patch).mockRejectedValue(new Error("offline"));
@@ -1142,6 +1173,31 @@ describe("DiagramEditor local draft — every page, only while unsaved (#1526)",
       });
       expect(screen.queryByText("viewer-page")).toBeNull();
     });
+  });
+
+  it("discards a draft whose XML is not text, and offers nothing", async () => {
+    stored = { xml: TWO_PAGES };
+    setDraft({ xml: 42, notation: "archimate" });
+    renderEditor();
+    await screen.findByText("Landscape");
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+  });
+
+  it("writes no draft when DrawIO hands back no file text", async () => {
+    stored = { xml: TWO_PAGES };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderEditor();
+    await screen.findByText("Landscape");
+    const { ui } = fakeDrawio({ modified: true, file: "" });
+    tick();
+    expect(ui.getFileData).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    // Something that is not the file's text is not a draft either.
+    ui.getFileData.mockReturnValue({ pages: 2 } as never);
+    tick();
+    expect(ui.getFileData).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   it("restores a two-page draft whole, seeding only the page DrawIO keeps on screen", async () => {

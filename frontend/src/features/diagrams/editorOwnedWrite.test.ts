@@ -107,3 +107,72 @@ describe("editorOwnedWrite", () => {
     expect(write).toHaveBeenCalledTimes(2);
   });
 });
+
+/**
+ * A bare mxGraphModel stand-in whose `currentEdit` is whatever `nextEdit`
+ * makes, ended and replaced on the outermost `endUpdate` like mxGraph does;
+ * `announced` is what a `CHANGE` listener (DrawIO's `graphChangeListener`)
+ * reads off each ended edit.
+ */
+function bareModel(nextEdit: () => Record<string, unknown> | null) {
+  const announced: Array<unknown> = [];
+  const model = {
+    updateLevel: 0,
+    currentEdit: nextEdit(),
+    beginUpdate() {
+      model.updateLevel += 1;
+    },
+    endUpdate() {
+      model.updateLevel -= 1;
+      if (model.updateLevel === 0) {
+        announced.push(model.currentEdit?.ignoreEdit);
+        model.currentEdit = nextEdit();
+      }
+    },
+  };
+  const iframe = { contentWindow: { __turboGraph: { getModel: () => model } } } as unknown as HTMLIFrameElement;
+  return { model, iframe, announced };
+}
+
+describe("editorOwnedWrite — the edit it is handed", () => {
+  it.each([
+    ["an edit that only says isEmpty() = false", () => ({ isEmpty: () => false }), true],
+    ["an edit that only says isEmpty() = true", () => ({ isEmpty: () => true }), undefined],
+    ["an edit with changes and no isEmpty", () => ({ changes: ["style"] }), true],
+    ["an edit with an empty change list and no isEmpty", () => ({ changes: [] }), undefined],
+    ["an edit with neither", () => ({}), undefined],
+  ])("flags %s only when it holds changes", (_label, edit, flag) => {
+    const d = bareModel(edit);
+    expect(editorOwnedWrite(d.iframe, () => "written")).toBe("written");
+    expect(d.announced).toEqual([flag]);
+    expect(d.model.updateLevel).toBe(0);
+  });
+
+  it("runs the write and ends the update when the model has no open edit", () => {
+    const d = bareModel(() => null);
+    expect(editorOwnedWrite(d.iframe, () => "written")).toBe("written");
+    expect(d.model.updateLevel).toBe(0);
+  });
+
+  it("just runs the write when the graph's model is not an mxGraphModel", () => {
+    const iframe = { contentWindow: { __turboGraph: { getModel: () => ({}) } } } as unknown as HTMLIFrameElement;
+    const write = vi.fn(() => "done");
+    expect(editorOwnedWrite(iframe, write)).toBe("done");
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the flag on the edit mxGraph ended, so an undo or redo of it is still the editor's", () => {
+    const d = drawio();
+    const ended: Array<{ ignoreEdit?: boolean }> = [];
+    d.model.addListener(MX_EVENT.CHANGE, (_sender: unknown, evt: FakeEventObject) => {
+      ended.push(evt.getProperty("edit") as { ignoreEdit?: boolean });
+    });
+    editorOwnedWrite(d.iframe, () => d.model.setStyle(d.cell, "fillColor=red;"));
+    expect(ended).toHaveLength(1);
+    // mxUndoableEdit.undo()/redo() re-fire CHANGE with this same edit object
+    // (mxGraphModel.createUndoableEdit's notify), so DrawIO's
+    // graphChangeListener reads its flag again then.
+    expect(ended[0].ignoreEdit).toBe(true);
+    expect(d.model.currentEdit).not.toBe(ended[0]);
+  });
+});

@@ -5,8 +5,8 @@
  * helpers are spies and the dialog is a stub driving the editor's callbacks.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
@@ -38,6 +38,10 @@ vi.mock("./DiagramSyncPanel", () => stub("sync"));
 vi.mock("./InsertCardsDialog", () => stub("insert"));
 vi.mock("./CreateOnDiagramDialog", () => stub("create"));
 vi.mock("./ExpandMenu", () => stub("expand"));
+/** The last `onRestored` the editor handed the dialog, for calls outside React's event batching. */
+const { dialogProps } = vi.hoisted(() => ({
+  dialogProps: { onRestored: null as null | ((result: unknown, version: number) => void) },
+}));
 vi.mock("./DiagramVersionsDialog", () => ({
   default: ({
     open,
@@ -51,15 +55,18 @@ vi.mock("./DiagramVersionsDialog", () => ({
     unsavedChanges?: boolean;
     onClose: () => void;
     onRestored: (result: unknown, version: number) => void;
-  }) =>
-    open ? (
+  }) => {
+    dialogProps.onRestored = onRestored;
+    return open ? (
       <div data-testid="versions-dialog" data-diagram={diagramId} data-unsaved={String(unsavedChanges)}>
         <button onClick={() => onRestored({ id: diagramId, version_no: 5 }, 2)}>restore-v2</button>
         <button onClick={onClose}>close-versions</button>
       </div>
-    ) : null,
+    ) : null;
+  },
 }));
 
+import i18n from "@/i18n";
 import { api } from "@/api/client";
 import { AuthProvider } from "@/hooks/AuthContext";
 import type { User } from "@/types";
@@ -185,5 +192,146 @@ describe("DiagramEditor version history", () => {
     expect(await screen.findByTestId("viewer-route")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
     expect(screen.queryByText("Version history")).toBeNull();
+  });
+
+  it("reloads the editor on every restore, not only the first", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    for (const n of [2, 3]) {
+      const dialog = await openVersionsFromMenu();
+      fireEvent.click(within(dialog).getByText("restore-v2"));
+      await waitFor(() => expect(diagramLoads()).toBe(n));
+      await screen.findByText("Landscape");
+      await waitFor(() => expect(screen.queryByTestId("versions-dialog")).toBeNull());
+    }
+  });
+
+  it("lets the reader dismiss the restore notice", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    const dialog = await openVersionsFromMenu();
+    fireEvent.click(within(dialog).getByText("restore-v2"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Version 2 restored.");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("words the restore notice in the language the reader has switched to", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    const dialog = await openVersionsFromMenu();
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      fireEvent.click(within(dialog).getByText("restore-v2"));
+      const notice = i18n.t("versions.restored", { ns: "diagrams", lng: "de", version: 2 });
+      expect(notice).not.toBe("Version 2 restored.");
+      expect(await screen.findByRole("alert")).toHaveTextContent(notice);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
+  it("opens another diagram's editor afresh, offering that diagram's own local draft", async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "Landscape", type: "free", data: stored };
+      if (path === "/diagrams/d2") return { id: "d2", name: "Other", type: "free", data: { xml: twoPages("server") } };
+      return [];
+    });
+    localStorage.setItem(
+      "turbo-ea-diagram-draft-d2",
+      JSON.stringify({ xml: twoPages("unsaved edit"), savedAt: new Date().toISOString() }),
+    );
+    function OpenOther() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate("/diagrams/d2/edit")}>open-d2</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
+        <AuthProvider user={admin} refreshUser={async () => {}}>
+          <Routes>
+            <Route
+              path="/diagrams/:id/edit"
+              element={
+                <>
+                  <OpenOther />
+                  <DiagramEditor />
+                </>
+              }
+            />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByText("Landscape");
+    expect(screen.queryByText(/were found locally/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "open-d2" }));
+    expect(await screen.findByText("Other")).toBeInTheDocument();
+    expect(await screen.findByText(/were found locally/)).toBeInTheDocument();
+  });
+
+  it("tells the dialog there is unsaved work while cards or relations wait to be synced", async () => {
+    vi.mocked(shapes.scanDiagramItems).mockReturnValue({
+      pendingCards: [{ cellId: "c1", tempId: "p1", type: "Application", name: "New app" }],
+      pendingRels: [],
+      syncedFS: [],
+      syncedChildren: [],
+    } as never);
+    renderEditor();
+    await screen.findByText("Landscape");
+    // DrawIO itself reports nothing unsaved.
+    (document.querySelector("iframe")!.contentWindow as unknown as { __turboUi: unknown }).__turboUi = {
+      editor: { modified: false },
+    };
+    // Opening the sync panel scans the canvas: one card waits to be synced.
+    fireEvent.click(screen.getByLabelText("Synchronise diagram with inventory").querySelector("button")!);
+    expect(await screen.findByLabelText("1 unsynced change — click to review")).toBeInTheDocument();
+
+    const dialog = await openVersionsFromMenu();
+    expect(dialog.dataset.unsaved).toBe("true");
+  });
+
+  it("tells the dialog nothing is unsaved when the DrawIO frame cannot be read", async () => {
+    renderEditor();
+    await screen.findByText("Landscape");
+    Object.defineProperty(document.querySelector("iframe")!, "contentWindow", {
+      get() {
+        throw new Error("frame not ready");
+      },
+      configurable: true,
+    });
+    const dialog = await openVersionsFromMenu();
+    expect(dialog.dataset.unsaved).toBe("false");
+  });
+
+  it("writes no draft of the replaced canvas once a restore is accepted, even before the reload", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderEditor();
+      await screen.findByText("Landscape");
+      await openVersionsFromMenu();
+      (document.querySelector("iframe")!.contentWindow as unknown as { __turboUi: unknown }).__turboUi = {
+        editor: { modified: true },
+        getFileData: () => twoPages("unsaved edit"),
+      };
+      // The dialog reports the restore from its awaited request, outside any
+      // event handler, so React reloads the editor on a later task; the 5 s
+      // autosave can tick in between.
+      dialogProps.onRestored!({ id: "d1", version_no: 5 }, 2);
+      vi.advanceTimersByTime(5000);
+      expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+
+      expect(await screen.findByText("Version 2 restored.")).toBeInTheDocument();
+      await waitFor(() => expect(diagramLoads()).toBe(2));
+      await screen.findByText("Landscape");
+      expect(screen.queryByText(/were found locally/)).toBeNull();
+    } finally {
+      await act(async () => {});
+      vi.useRealTimers();
+    }
   });
 });

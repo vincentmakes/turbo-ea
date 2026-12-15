@@ -217,6 +217,42 @@ describe("DiagramEditor pages", () => {
     expect(after.staleEdges).toBe(before.staleEdges + 1);
   });
 
+  it("follows every page switch, not only the first", async () => {
+    const handlers = await boot();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    for (const page of [PAGE_TWO, PAGE_ONE, PAGE_TWO]) {
+      const overlays = vi.mocked(shapes.refreshCardOverlays).mock.calls.length;
+      const staleEdges = vi.mocked(shapes.scanSyncedRelationEdges).mock.calls.length;
+      show(page);
+      await act(async () => {
+        handlers.onRootChanged!();
+      });
+      expect(vi.mocked(shapes.refreshCardOverlays).mock.calls.length).toBe(overlays + 1);
+      expect(vi.mocked(shapes.scanSyncedRelationEdges).mock.calls.length).toBe(staleEdges + 1);
+    }
+  });
+
+  it("lists the page shown's unsynced cards in the sync panel as soon as it is shown", async () => {
+    const handlers = await boot();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByLabelText("Synchronise diagram with inventory")).toBeInTheDocument();
+
+    // Page two holds a card that is not in the inventory yet.
+    vi.mocked(shapes.scanDiagramItems).mockReturnValue({
+      ...EMPTY_SCAN,
+      pendingCards: [{ cellId: "two-new", tempId: "p1", type: "Application", name: "New app" }],
+    } as never);
+    show(PAGE_TWO);
+    await act(async () => {
+      handlers.onRootChanged!();
+    });
+    expect(screen.getByLabelText("1 unsynced change — click to review")).toBeInTheDocument();
+  });
+
   describe("a view pass still in flight for the page just left", () => {
     /** Cards the scan reports on the page on screen. */
     const synced = (ids: string[]) => ({
@@ -295,6 +331,12 @@ describe("DiagramEditor pages", () => {
       });
       const labelled = vi.mocked(shapes.applyCardLabels).mock.calls.length;
       expect(labelled).toBeGreaterThan(0);
+      // Every lookup still in flight for the page left was cancelled.
+      const pageOneLookups = vi.mocked(api.get).mock.calls.filter(([p]) => String(p).includes("p1-a"));
+      expect(pageOneLookups.length).toBeGreaterThan(0);
+      for (const [, opts] of pageOneLookups) {
+        expect((opts as { signal?: AbortSignal } | undefined)?.signal?.aborted).toBe(true);
+      }
 
       await act(async () => {
         release();

@@ -13,7 +13,7 @@
  * calls ran inside it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 vi.mock("@/api/client", async (importOriginal) => ({
@@ -61,8 +61,22 @@ vi.mock("./ColorBySelector", () => ({
   ),
 }));
 vi.mock("@/components/cardDisplay/ShowOnCardSelector", () => ({
-  default: ({ onChange }: { onChange: (v: unknown) => void }) => (
-    <button onClick={() => onChange({ fields: [], showLogos: false })}>pick-labels</button>
+  default: ({
+    onChange,
+    extraLines = [],
+  }: {
+    onChange: (v: unknown) => void;
+    extraLines?: Array<{ key: string; checked: boolean; onSet: (checked: boolean) => void }>;
+  }) => (
+    <>
+      <button onClick={() => onChange({ fields: [], showLogos: false })}>pick-labels</button>
+      <button onClick={() => onChange({ fields: ["description"], showType: true })}>pick-description-row</button>
+      {extraLines.map((line) => (
+        <button key={line.key} onClick={() => line.onSet(!line.checked)}>
+          {`toggle-${line.key}`}
+        </button>
+      ))}
+    </>
   ),
 }));
 vi.mock("./CreateOnDiagramDialog", () => stub("create"));
@@ -76,6 +90,7 @@ import type { User } from "@/types";
 import * as shapes from "./drawio-shapes";
 import type { CellLifecycleHandlers } from "./drawio-shapes";
 import DiagramEditor from "./DiagramEditor";
+import { composeCardLogoImage } from "./cardLogoImage";
 
 const admin = { id: "u1", email: "a@x", display_name: "Admin", permissions: { "*": true } } as unknown as User;
 
@@ -184,6 +199,8 @@ describe("DiagramEditor: the editor's own model writes are not unsaved changes",
     await settle();
     expect(callsOf("applyViewToGraph").length).toBeGreaterThan(0);
     expect(callsOf("applyViewToGraph").every(([, inside]) => inside)).toBe(true);
+    // The colour-by pass draws the card label rows too, in the same owned write.
+    expect(callsOf("applyCardLabels").length).toBeGreaterThan(0);
     expect(callsOf("applyCardLabels").every(([, inside]) => inside)).toBe(true);
   });
 
@@ -229,5 +246,111 @@ describe("DiagramEditor: the editor's own model writes are not unsaved changes",
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "pick-labels" }));
     expect(posted()).toContainEqual({ action: "status", messageKey: "unsavedChanges", modified: true });
+  });
+
+  it("clears the label rows of a page with no synced card inside editorOwnedWrite", async () => {
+    vi.mocked(shapes.scanDiagramItems).mockReturnValue({ ...SCAN, syncedFS: [] } as never);
+    await boot();
+    await settle();
+    const cleared = vi.mocked(shapes.applyCardLabels).mock.calls.filter(([, lines]) => (lines as Map<string, unknown>).size === 0);
+    expect(cleared.length).toBeGreaterThan(0);
+    expect(callsOf("applyCardLabels").every(([, inside]) => inside)).toBe(true);
+  });
+});
+
+/** DrawIO's save: `save` with the XML, then the SVG `export` that carries the thumbnail; the saved `data`. */
+async function save(): Promise<Record<string, unknown>> {
+  vi.mocked(api.patch).mockResolvedValue({} as never);
+  act(() => {
+    window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ event: "save", xml: "<mxGraphModel/>" }) }));
+  });
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent("message", { data: JSON.stringify({ event: "export", data: "data:image/svg+xml;base64,AAA" }) }),
+    );
+  });
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/diagrams/d1", expect.anything()));
+  return (vi.mocked(api.patch).mock.calls.at(-1)![1] as { data: Record<string, unknown> }).data;
+}
+
+describe("DiagramEditor: a view or card-label choice made in the toolbar", () => {
+  it("is drawn on the canvas and saved with the diagram", async () => {
+    await boot();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "pick-approval-view" }));
+    await settle();
+    // The canvas is recoloured by approval status: the synced card gets a colour.
+    const painted = vi.mocked(shapes.applyViewToGraph).mock.calls.at(-1)![1] as Map<string, string>;
+    expect([...painted.keys()]).toEqual(["card-1"]);
+    vi.useRealTimers();
+    expect((await save()).view).toEqual({ kind: "approval_status" });
+  });
+
+  it("goes back to card colours from the legend's reset, and saves that", async () => {
+    await boot();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "pick-approval-view" }));
+    await settle();
+    vi.useRealTimers();
+    postMessage.mockClear();
+    fireEvent.click(await screen.findByRole("button", { name: "Reset to card colors" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Reset to card colors" })).toBeNull());
+    expect(posted()).toContainEqual({ action: "status", messageKey: "unsavedChanges", modified: true });
+    expect((await save()).view).toEqual({ kind: "card_type" });
+  });
+
+  it("saves the card-label rows picked", async () => {
+    await boot();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "pick-description-row" }));
+    vi.useRealTimers();
+    expect((await save()).cardLabels).toEqual({ fields: ["description"], showType: true });
+  });
+
+  it("takes the logos off the cards when they are switched off, and keeps the rows picked", async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "Landscape", type: "free", data: stored };
+      if (path.startsWith("/cards?ids=")) {
+        return { items: [{ id: "card-1", name: "CRM", type: "Application", logo_updated_at: "2026-12-01T10:00:00Z" }] };
+      }
+      return [];
+    });
+    vi.mocked(shapes.readCardCellBoxes).mockReturnValue([{ cardId: "card-1", w: 210, h: 60 }] as never);
+    await boot();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "pick-description-row" }));
+    await settle();
+    // Logos are on by default: the card's logo is drawn.
+    expect(composeCardLogoImage).toHaveBeenCalled();
+    vi.mocked(composeCardLogoImage).mockClear();
+    const passes = callsOf("applyCardLogos").length;
+
+    fireEvent.click(screen.getByRole("button", { name: "toggle-showLogos" }));
+    await settle();
+    // Another logo pass ran, and it drew no logo.
+    expect(callsOf("applyCardLogos").length).toBeGreaterThan(passes);
+    expect(composeCardLogoImage).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    expect((await save()).cardLabels).toEqual({ fields: ["description"], showType: true, showLogos: false });
+  });
+
+  it("takes the logos off the cards when the picked settings say so", async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "Landscape", type: "free", data: stored };
+      if (path.startsWith("/cards?ids=")) {
+        return { items: [{ id: "card-1", name: "CRM", type: "Application", logo_updated_at: "2026-12-01T10:00:00Z" }] };
+      }
+      return [];
+    });
+    vi.mocked(shapes.readCardCellBoxes).mockReturnValue([{ cardId: "card-1", w: 210, h: 60 }] as never);
+    await boot();
+    await settle();
+    expect(composeCardLogoImage).toHaveBeenCalled();
+    vi.mocked(composeCardLogoImage).mockClear();
+    const passes = callsOf("applyCardLogos").length;
+    fireEvent.click(screen.getByRole("button", { name: "pick-labels" }));
+    await settle();
+    expect(callsOf("applyCardLogos").length).toBeGreaterThan(passes);
+    expect(composeCardLogoImage).not.toHaveBeenCalled();
   });
 });
