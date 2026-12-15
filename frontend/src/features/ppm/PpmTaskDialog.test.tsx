@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -257,5 +257,39 @@ describe("PpmTaskDialog external reference", () => {
     expect(saveButton()).toBeDisabled();
     await user.type(urlField(), URL);
     expect(saveButton()).toBeEnabled();
+  });
+});
+
+describe("PpmTaskDialog Save button", () => {
+  const titleField = () => screen.getByRole("textbox", { name: "Title" });
+
+  it("is disabled while the title is empty or only spaces", async () => {
+    const user = userEvent.setup();
+    renderDialog({ task: task() });
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    await user.clear(titleField());
+    expect(save).toBeDisabled();
+    await user.type(titleField(), "   ");
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(patch).not.toHaveBeenCalled();
+    await user.type(titleField(), "Ship");
+    expect(save).toBeEnabled();
+  });
+
+  it("is disabled while a save is in flight", async () => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    patch.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { onSaved } = renderDialog({ task: task() });
+    const save = screen.getByRole("button", { name: "Save" });
+    await user.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    fireEvent.click(save);
+    expect(patch).toHaveBeenCalledTimes(1);
+    finish({});
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(save).toBeEnabled());
   });
 });

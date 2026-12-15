@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -230,5 +230,44 @@ describe("PpmWbsDialog external reference", () => {
       await screen.findByText("The display name can be at most 200 characters"),
     ).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
+  });
+});
+
+describe("PpmWbsDialog Save button", () => {
+  const titleField = () => screen.getByRole("textbox", { name: "Title" });
+
+  beforeEach(() => {
+    vi.mocked(api.patch).mockClear();
+  });
+
+  it("is disabled while the title is empty or only spaces", async () => {
+    const user = userEvent.setup();
+    renderDialog({ wbs: wbs() });
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    await user.clear(titleField());
+    expect(save).toBeDisabled();
+    await user.type(titleField(), "   ");
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(api.patch).not.toHaveBeenCalled();
+    await user.type(titleField(), "Build");
+    expect(save).toBeEnabled();
+  });
+
+  it("is disabled while a save is in flight", async () => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    vi.mocked(api.patch).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const onSaved = vi.fn();
+    renderDialog({ wbs: wbs(), onSaved });
+    const save = screen.getByRole("button", { name: "Save" });
+    await user.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    fireEvent.click(save);
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    finish({});
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(save).toBeEnabled());
   });
 });

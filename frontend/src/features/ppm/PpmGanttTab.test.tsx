@@ -509,6 +509,21 @@ describe("PpmGanttTab — the Reference column", () => {
     }
   });
 
+  it("centres the link in the row's full height and cuts what overflows the column", async () => {
+    plan();
+    await renderTab();
+    const Cell = referenceCell();
+    const { container } = render(<Cell data={cellData("wbs-w1")} />);
+    const cell = container.firstElementChild as HTMLElement;
+    expect(cell).toContainElement(within(cell).getByRole("link", { name: "ERP-142" }));
+    expect(cell).toHaveStyle({
+      display: "flex",
+      alignItems: "center",
+      height: "100%",
+      overflow: "hidden",
+    });
+  });
+
   it("opens no dialog when the link is clicked, while the title still does", async () => {
     plan();
     const user = await renderTab();

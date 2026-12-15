@@ -97,4 +97,14 @@ describe("PpmTaskCard external reference", () => {
     fireEvent.mouseDown(title, { button: 0 });
     expect(onDragStart).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the link compact on the card: small type, at most 120px wide", () => {
+    renderCard(
+      task({ external_url: JIRA, external_ref: "ERP-163 Execute the user acceptance tests" }),
+    );
+    expect(screen.getByRole("link", { name: /^ERP-163/ })).toHaveStyle({
+      fontSize: "0.7rem",
+      maxWidth: "120px",
+    });
+  });
 });

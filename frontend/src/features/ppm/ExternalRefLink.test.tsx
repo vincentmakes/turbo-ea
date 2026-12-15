@@ -77,4 +77,34 @@ describe("ExternalRefLink", () => {
     expect(fireEvent.dragStart(link)).toBe(false);
     expect(onDragStart).not.toHaveBeenCalled();
   });
+
+  it("sits inline with the text around it, never wider than its container", () => {
+    render(<ExternalRefLink url={URL} />);
+    expect(screen.getByRole("link")).toHaveStyle({
+      display: "inline-flex",
+      alignItems: "center",
+      maxWidth: "100%",
+      verticalAlign: "middle",
+    });
+  });
+
+  it("cuts a long display name with an ellipsis on one line", () => {
+    const long = "PROJ-123 Migrate the billing service to the new platform";
+    render(<ExternalRefLink url={URL} label={long} />);
+    expect(screen.getByText(long)).toHaveStyle({
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap",
+    });
+  });
+
+  it("applies the caller's style on top of its own, given as one object or a list", () => {
+    const { unmount } = render(
+      <ExternalRefLink url={URL} label="PROJ-123" sx={{ maxWidth: 120 }} />,
+    );
+    expect(screen.getByRole("link")).toHaveStyle({ maxWidth: "120px", display: "inline-flex" });
+    unmount();
+    render(<ExternalRefLink url={URL} label="PROJ-123" sx={[{ maxWidth: 80 }]} />);
+    expect(screen.getByRole("link")).toHaveStyle({ maxWidth: "80px", display: "inline-flex" });
+  });
 });
