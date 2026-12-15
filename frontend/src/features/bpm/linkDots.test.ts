@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from "vitest";
 import { BPM_CALLED_PROCESS_COLOR, BPM_LINK_DOT_OUTLINE, CARD_TYPE_COLORS } from "@/theme/tokens";
 import { LINK_KIND_ORDER, CALLED_PROCESS_COLOR } from "./calledProcess";
 import {
+  LINK_DOTS_LAYER_CLASS,
   LINK_DOTS_OVERLAY_TYPE,
   LINK_TYPE_COLORS,
   escapeHtml,
@@ -325,19 +326,28 @@ describe("linkDotCircles", () => {
 
 describe("drawLinkDotsSvg", () => {
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const task = { id: "task_1", width: 100, height: 80, label: null };
-  const event = { id: "ev_1", width: 36, height: 36, label: { id: "ev_1_label", width: 90 } };
-  const eventLabel = { id: "ev_1_label", width: 90, height: 14 };
-  const idle = { id: "task_2", width: 100, height: 80, label: null };
+  const task = { id: "task_1", x: 200, y: 100, width: 100, height: 80, label: null };
+  const event = { id: "ev_1", x: 400, y: 122, width: 36, height: 36, label: { id: "ev_1_label", width: 90 } };
+  const eventLabel = { id: "ev_1_label", x: 373, y: 165, width: 90, height: 14 };
+  const idle = { id: "task_2", x: 500, y: 100, width: 100, height: 80, label: null };
 
-  function fakeViewer(shapes: Record<string, unknown>, graphics?: Record<string, Element | null>) {
+  // The canvas's active layer holds every element's graphics, like
+  // diagram-js's; `outside` holds graphics of another plane.
+  function fakeViewer(
+    shapes: Record<string, unknown>,
+    graphics?: Record<string, Element | null>,
+    outside: string[] = [],
+  ) {
     const root = document.createElementNS(SVG_NS, "svg");
+    const layer = document.createElementNS(SVG_NS, "g");
+    const otherPlane = document.createElementNS(SVG_NS, "g");
+    root.append(layer, otherPlane);
     const gfx: Record<string, Element | null> = graphics ?? {};
     if (!graphics) {
       for (const id of Object.keys(shapes)) {
         const g = document.createElementNS(SVG_NS, "g");
         g.setAttribute("data-element-id", id);
-        root.appendChild(g);
+        (outside.includes(id) ? otherPlane : layer).appendChild(g);
         gfx[id] = g;
       }
     }
@@ -345,16 +355,25 @@ describe("drawLinkDotsSvg", () => {
       get: vi.fn((id: string) => shapes[id] ?? undefined),
       getGraphics: vi.fn((id: string) => gfx[id] ?? undefined),
     };
-    const viewer = { get: vi.fn((name: string) => (name === "elementRegistry" ? registry : null)) };
-    return { viewer, registry, gfx, root };
+    const canvas = { getActiveLayer: () => layer };
+    const viewer = {
+      get: vi.fn((name: string) =>
+        name === "elementRegistry" ? registry : name === "canvas" ? canvas : null,
+      ),
+    };
+    return { viewer, registry, gfx, root, layer };
   }
 
-  function circlesIn(g: Element | null | undefined) {
-    return Array.from(g?.querySelectorAll("g.turboea-link-dots > circle") ?? []);
+  function dotsGroup(root: Element, id: string) {
+    return root.querySelector(`g.${LINK_DOTS_LAYER_CLASS} > g.turboea-link-dots[data-element-id="${id}"]`);
   }
 
-  it("draws circles on the shape, or on its label, and returns the kinds in order", () => {
-    const { viewer, gfx, root } = fakeViewer({
+  function circlesOf(root: Element, id: string) {
+    return Array.from(dotsGroup(root, id)?.querySelectorAll(":scope > circle") ?? []);
+  }
+
+  it("draws circles at the shape, or at its label, and returns the kinds in order", () => {
+    const { viewer, gfx, root, layer } = fakeViewer({
       task_1: task,
       ev_1: event,
       ev_1_label: eventLabel,
@@ -374,7 +393,14 @@ describe("drawLinkDotsSvg", () => {
     // Drawn in LINK_KIND_ORDER, not in the order the elements met them.
     expect(kinds).toEqual(["application", "data_object", "organization"]);
 
-    const onTask = circlesIn(gfx.task_1);
+    // One layer, the active layer's LAST child, so nothing drawn later in the
+    // export paints over a dot; each group sits at its element's translate.
+    expect(layer.lastElementChild!.getAttribute("class")).toBe(LINK_DOTS_LAYER_CLASS);
+    expect(root.querySelectorAll(`g.${LINK_DOTS_LAYER_CLASS}`)).toHaveLength(1);
+    expect(dotsGroup(root, "task_1")!.getAttribute("transform")).toBe("translate(200 100)");
+    expect(dotsGroup(root, "task_1")!.getAttribute("class")).toBe(LINK_DOTS_OVERLAY_TYPE);
+
+    const onTask = circlesOf(root, "task_1");
     expect(onTask.map((c) => [c.getAttribute("cx"), c.getAttribute("cy")])).toEqual([
       ["44", "70"],
       ["56", "70"],
@@ -394,16 +420,18 @@ describe("drawLinkDotsSvg", () => {
       expect(c.getAttribute("stroke")).toBe(BPM_LINK_DOT_OUTLINE);
       expect(c.getAttribute("stroke-width")).toBe("1");
     }
-    expect(gfx.task_1!.querySelector("g")!.getAttribute("class")).toBe(LINK_DOTS_OVERLAY_TYPE);
 
-    // An event's dots hang under its label, measured from the label's height.
-    expect(circlesIn(gfx.ev_1)).toHaveLength(0);
-    const onLabel = circlesIn(gfx.ev_1_label);
+    // An event's dots hang under its label, measured from the label's height
+    // and placed at the label's translate.
+    expect(dotsGroup(root, "ev_1")).toBeNull();
+    expect(dotsGroup(root, "ev_1_label")!.getAttribute("transform")).toBe("translate(373 165)");
+    const onLabel = circlesOf(root, "ev_1_label");
     expect(onLabel.map((c) => [c.getAttribute("cx"), c.getAttribute("cy")])).toEqual([["45", "20"]]);
     expect(onLabel[0].getAttribute("fill")).toBe(LINK_TYPE_COLORS.data_object);
 
-    // Nothing linked, nothing appended; an unknown id is skipped.
-    expect(gfx.task_2!.childNodes).toHaveLength(0);
+    // Nothing goes into an element's own graphics; nothing linked, no group.
+    for (const g of Object.values(gfx)) expect(g!.childNodes).toHaveLength(0);
+    expect(dotsGroup(root, "task_2")).toBeNull();
     expect(root.querySelectorAll("circle")).toHaveLength(3);
     expect(root.querySelectorAll("g.turboea-link-dots")).toHaveLength(2);
   });
@@ -422,29 +450,48 @@ describe("drawLinkDotsSvg", () => {
   });
 
   it("writes a name as text, never as markup", () => {
-    const { viewer, gfx } = fakeViewer({ task_1: task });
+    const { viewer, root } = fakeViewer({ task_1: task });
     drawLinkDotsSvg(viewer, [{ bpmn_element_id: "task_1", application_name: "<b>x</b>" }], LINK_TYPE_COLORS);
-    const title = circlesIn(gfx.task_1)[0].querySelector("title")!;
+    const title = circlesOf(root, "task_1")[0].querySelector("title")!;
     expect(title.textContent).toBe("<b>x</b>");
     expect(title.children).toHaveLength(0);
   });
 
-  it("draws nothing when the label or the graphics are not in the registry", () => {
+  it("draws nothing, and adds no layer, when the label or the graphics are not in the registry", () => {
     const noLabel = fakeViewer({ ev_1: event });
     expect(
       drawLinkDotsSvg(noLabel.viewer, [{ bpmn_element_id: "ev_1", data_object_name: "Order" }], LINK_TYPE_COLORS),
     ).toEqual([]);
     expect(noLabel.root.querySelectorAll("circle")).toHaveLength(0);
+    expect(noLabel.root.querySelector(`g.${LINK_DOTS_LAYER_CLASS}`)).toBeNull();
 
     const noGfx = fakeViewer({ task_1: task }, { task_1: null });
     expect(
       drawLinkDotsSvg(noGfx.viewer, [{ bpmn_element_id: "task_1", application_name: "SAP" }], LINK_TYPE_COLORS),
     ).toEqual([]);
+    expect(noGfx.layer.childNodes).toHaveLength(0);
   });
 
-  it("takes a height of 0 for a shape that carries none", () => {
-    const { viewer, gfx } = fakeViewer({ t: { id: "t", width: 100 } });
+  it("skips an element outside the active layer: another plane is not exported", () => {
+    const inner = { id: "inner_1", x: 10, y: 10, width: 100, height: 80, label: null };
+    const { viewer, root } = fakeViewer({ task_1: task, inner_1: inner }, undefined, ["inner_1"]);
+    const kinds = drawLinkDotsSvg(
+      viewer,
+      [
+        { bpmn_element_id: "inner_1", data_object_name: "Order" },
+        { bpmn_element_id: "task_1", application_name: "SAP" },
+      ],
+      LINK_TYPE_COLORS,
+    );
+    expect(kinds).toEqual(["application"]);
+    expect(dotsGroup(root, "inner_1")).toBeNull();
+    expect(root.querySelectorAll("circle")).toHaveLength(1);
+  });
+
+  it("takes a height of 0 and an origin of 0,0 for a shape that carries none", () => {
+    const { viewer, root } = fakeViewer({ t: { id: "t", width: 100 } });
     drawLinkDotsSvg(viewer, [{ bpmn_element_id: "t", application_name: "SAP" }], LINK_TYPE_COLORS);
-    expect(circlesIn(gfx.t)[0].getAttribute("cy")).toBe("-10");
+    expect(circlesOf(root, "t")[0].getAttribute("cy")).toBe("-10");
+    expect(dotsGroup(root, "t")!.getAttribute("transform")).toBe("translate(0 0)");
   });
 });

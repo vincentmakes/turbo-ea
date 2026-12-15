@@ -256,8 +256,13 @@ export function linkDotCircles(
 
 /** The little `drawLinkDotsSvg` needs from a bpmn-js element registry. */
 export interface ElementRegistryLike {
-  get(id: string): (ShapeLike & { height?: number }) | undefined | null;
+  get(id: string): (ShapeLike & { x?: number; y?: number; height?: number }) | undefined | null;
   getGraphics(idOrElement: unknown): Element | undefined | null;
+}
+
+/** The little `drawLinkDotsSvg` needs from a bpmn-js canvas. */
+export interface CanvasLike {
+  getActiveLayer(): Element;
 }
 
 /** The little `drawLinkDotsSvg` needs from a bpmn-js viewer. */
@@ -267,15 +272,28 @@ export interface SvgViewerLike {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+/** The group every printed dot is drawn into, last in the exported layer. */
+export const LINK_DOTS_LAYER_CLASS = "turboea-link-dots-layer";
+
 /**
  * Draw the link dots into the diagram's own SVG, for `saveSVG()`: overlays are
  * HTML laid over the canvas and are never part of the exported SVG, so the
  * print page would show none. Each linked element gets a
- * `<g class="turboea-link-dots">` of circles appended to the graphics of the
- * element its placement attaches to (the label when there is one); that group
- * already carries the element's translate, so local coordinates are enough.
- * Nodes are built with the DOM, never parsed from a string — a title is user
- * text. Returns the kinds drawn, in `LINK_KIND_ORDER`, for a legend.
+ * `<g class="turboea-link-dots" data-element-id=…>` of circles, translated to
+ * the element its placement attaches to (the label when there is one) — the
+ * same absolute translate diagram-js gives that element's graphics, so the
+ * circles keep the overlay's local geometry.
+ *
+ * Every group goes into one `<g class="turboea-link-dots-layer">` appended LAST
+ * to the canvas's active layer — the node `saveSVG()` exports — and never into
+ * the element's own graphics: SVG paints in document order, so a dot inside
+ * its element was painted over by any sequence flow drawn later, e.g. one
+ * leaving a gateway straight through its label. On screen the HTML overlay
+ * sits above everything; this is the SVG's way of saying the same. An element
+ * whose graphics are not in the active layer (a collapsed sub-process's
+ * drill-down plane, with coordinates of its own) is not exported, so it gets
+ * no dots. Nodes are built with the DOM, never parsed from a string — a title
+ * is user text. Returns the kinds drawn, in `LINK_KIND_ORDER`, for a legend.
  */
 export function drawLinkDotsSvg(
   viewer: SvgViewerLike,
@@ -283,6 +301,10 @@ export function drawLinkDotsSvg(
   colors: Record<LinkKind, string>,
 ): LinkKind[] {
   const registry = viewer.get("elementRegistry") as ElementRegistryLike;
+  const activeLayer = (viewer.get("canvas") as CanvasLike).getActiveLayer();
+  const doc = activeLayer.ownerDocument;
+  const layer = doc.createElementNS(SVG_NS, "g");
+  layer.setAttribute("class", LINK_DOTS_LAYER_CLASS);
   const drawn = new Set<LinkKind>();
   for (const el of elements) {
     const shape = registry.get(el.bpmn_element_id);
@@ -292,10 +314,11 @@ export function drawLinkDotsSvg(
     const placement = linkDotPlacement(shape);
     const target = registry.get(placement.elementId);
     const gfx = registry.getGraphics(placement.elementId);
-    if (!target || !gfx) continue;
-    const doc = gfx.ownerDocument;
+    if (!target || !gfx || !activeLayer.contains(gfx)) continue;
     const group = doc.createElementNS(SVG_NS, "g");
     group.setAttribute("class", LINK_DOTS_OVERLAY_TYPE);
+    group.setAttribute("data-element-id", placement.elementId);
+    group.setAttribute("transform", `translate(${target.x ?? 0} ${target.y ?? 0})`);
     for (const c of linkDotCircles(dots, placement, target.height ?? 0)) {
       const circle = doc.createElementNS(SVG_NS, "circle");
       circle.setAttribute("class", `turboea-link-dot turboea-link-dot-${c.kind}`);
@@ -311,7 +334,8 @@ export function drawLinkDotsSvg(
       group.appendChild(circle);
       drawn.add(c.kind);
     }
-    gfx.appendChild(group);
+    layer.appendChild(group);
   }
+  if (layer.childNodes.length) activeLayer.appendChild(layer);
   return LINK_KIND_ORDER.filter((kind) => drawn.has(kind));
 }

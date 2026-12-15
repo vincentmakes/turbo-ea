@@ -65,13 +65,14 @@ vi.mock("./BpmnTemplateChooser", () => ({
 }));
 
 // The off-screen renderer behind thumbnails and print. Its registry knows
-// every id as a plain 100 x 80 task, and `saveSVG` returns the fixed SVG
-// followed by whatever was drawn into the element graphics.
+// every id as a plain 100 x 80 task at (10, 20), and `saveSVG` returns the
+// fixed SVG followed by whatever was drawn into the canvas's active layer.
 const viewerState = vi.hoisted(() => ({
   fail: false,
   svg: "<svg>generated</svg>",
   imports: 0,
   registryThrows: false,
+  saveThrows: false,
 }));
 vi.mock("bpmn-js/lib/NavigatedViewer", () => ({
   default: class FakeNavigatedViewer {
@@ -81,11 +82,12 @@ vi.mock("bpmn-js/lib/NavigatedViewer", () => ({
       if (viewerState.fail) throw new Error("cannot import");
     }
     get(name: string) {
+      const drawn = this.drawn;
+      if (name === "canvas") return { getActiveLayer: () => drawn };
       if (name !== "elementRegistry") return undefined;
       if (viewerState.registryThrows) throw new Error("no registry");
-      const drawn = this.drawn;
       return {
-        get: (id: string) => ({ id, width: 100, height: 80 }),
+        get: (id: string) => ({ id, x: 10, y: 20, width: 100, height: 80 }),
         getGraphics: (id: string) => {
           let g = drawn.querySelector(`[data-element-id="${id}"]`);
           if (!g) {
@@ -98,6 +100,7 @@ vi.mock("bpmn-js/lib/NavigatedViewer", () => ({
       };
     }
     async saveSVG() {
+      if (viewerState.saveThrows) throw new Error("cannot export");
       return { svg: viewerState.svg + this.drawn.innerHTML };
     }
     destroy() {}
@@ -324,6 +327,7 @@ beforeEach(() => {
   viewerState.svg = "<svg>generated</svg>";
   viewerState.imports = 0;
   viewerState.registryThrows = false;
+  viewerState.saveThrows = false;
   script();
 });
 
@@ -650,8 +654,12 @@ describe("ProcessFlowTab published actions", () => {
       const svg = written.slice(written.indexOf('<div class="diagram">'), written.indexOf('<div class="legend">'));
       const circles = Array.from(svg.matchAll(/<circle [^>]*>/g), (m) => m[0]);
       expect(circles).toHaveLength(4);
-      expect(svg).toContain('<g data-element-id="task_1"><g class="turboea-link-dots">');
-      expect(svg).toContain('<g data-element-id="do_1"><g class="turboea-link-dots">');
+      // One layer after every element's graphics, each group at its element.
+      expect(svg).toContain(
+        '<g data-element-id="task_1"></g><g data-element-id="do_1"></g><g class="turboea-link-dots-layer">' +
+          '<g class="turboea-link-dots" data-element-id="task_1" transform="translate(10 20)">',
+      );
+      expect(svg).toContain('<g class="turboea-link-dots" data-element-id="do_1" transform="translate(10 20)">');
       expect(svg).not.toContain('data-element-id="task_2"');
       expect(circles.map((c) => c.match(/fill="([^"]+)"/)![1])).toEqual([
         CARD_TYPE_COLORS.Application,
@@ -714,6 +722,18 @@ describe("ProcessFlowTab published actions", () => {
       expect(written).not.toContain('<div class="legend">');
       expect(error).toHaveBeenCalledWith("Failed to draw link dots for print:", expect.any(Error));
       error.mockRestore();
+    });
+
+    it("writes no legend over the thumbnail when the export fails after the dots were drawn", async () => {
+      viewerState.saveThrows = true;
+      const user = await renderPublished();
+      await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
+      await waitFor(() => expect(written).toContain('<div class="diagram"><svg>thumb</svg></div>'));
+      // The thumbnail has no dots, so a legend for the ones drawn before the
+      // throw would name colours the page does not show.
+      expect(written).not.toContain("<circle");
+      expect(written).not.toContain('<div class="legend">');
+      expect(written).not.toContain('<span class="legend-item">');
     });
   });
 });

@@ -522,8 +522,10 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
       document.body.removeChild(el);
     } catch {
       // Fallback: the stored thumbnail. It is client-supplied, so it is
-      // sanitised like the thumbnails this tab renders.
+      // sanitised like the thumbnails this tab renders. It carries no dots,
+      // so no legend either, even when the dots were drawn before the throw.
       svgContent = DOMPurify.sanitize(version.svg_thumbnail || "");
+      legendKinds = [];
     }
 
     if (!svgContent) return;
