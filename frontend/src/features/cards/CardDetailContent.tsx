@@ -22,6 +22,8 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { useTranslation } from "react-i18next";
 import { missingRequiredFields } from "@/features/cards/sections/cardDetailUtils";
 import { useFieldLabel, useResolveLabel } from "@/hooks/useResolveLabel";
+import { useRequiredBuiltinName } from "@/hooks/useRequiredBuiltinName";
+import { useBlockedBuiltins } from "@/features/cards/useBlockedBuiltins";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import EolLinkSection from "@/components/EolLinkSection";
 import ProcessFlowTab from "@/features/bpm/ProcessFlowTab";
@@ -377,6 +379,15 @@ export default function CardDetailContent({
     card.subtype,
     card.attributes,
   ).filter((f) => !isCalculated(card.type, f.key) && !autoFieldKeys.includes(f.key));
+  // The type's mandatory built-in attributes (#1527) still empty, as the server
+  // reports them (it alone knows who holds a role that counts); named after
+  // the fields in the same banner.
+  const blockedBuiltins = useBlockedBuiltins(card, typeConfig);
+  const builtinName = useRequiredBuiltinName();
+  const bannerNames = [
+    ...missingMandatory.map((f) => fieldLabel(f)),
+    ...blockedBuiltins.map((key) => builtinName(key) ?? key),
+  ];
 
   // Calculated field keys (includes auto-computed PPM fields)
   const calcFieldKeys = calculatedFieldKeys(
@@ -1073,11 +1084,9 @@ export default function CardDetailContent({
       {tab === "card" && (
         <LiveListChangeContext.Provider value={reportLiveList}>
           <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-            {missingMandatory.length > 0 && (
+            {bannerNames.length > 0 && (
               <Alert severity="warning">
-                {t("requiredBanner", {
-                  fields: missingMandatory.map((f) => fieldLabel(f)).join(", "),
-                })}
+                {t("requiredBanner", { fields: bannerNames.join(", ") })}
               </Alert>
             )}
             {sectionOrder.map(renderSection)}

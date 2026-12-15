@@ -11,6 +11,8 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useRelationLabel, useTypeLabel } from "@/hooks/useResolveLabel";
+import { useRequiredBuiltinName } from "@/hooks/useRequiredBuiltinName";
+import { missingRequiredName } from "@/lib/requiredBuiltins";
 import {
   fieldJumpTarget,
   relationJumpTarget,
@@ -27,8 +29,24 @@ export interface ApprovalReason {
   jump: DataQualityJumpTarget | null;
 }
 
+/** Where a mandatory built-in attribute (#1527) is filled: its section for
+ * Description and Lifecycle, the Stakeholders tab, and nowhere for Subtype,
+ * which is edited from the chip in the card's header. */
+export function builtinJumpTarget(key: string): DataQualityJumpTarget | null {
+  switch (key) {
+    case "description":
+    case "lifecycle":
+      return sectionJumpTarget(key);
+    case "stakeholders":
+      return { tab: "stakeholders" };
+    default:
+      return null;
+  }
+}
+
 /** The blockers as reasons, in the order the menu lists them: required
- * fields, relations, tag groups, then the data quality shortfall. */
+ * fields (the mandatory built-ins after them, as the server lists them),
+ * relations, tag groups, then the data quality shortfall. */
 export function useApprovalReasons(
   cardType: string | undefined,
 ): (blockers: ApprovalBlockers) => ApprovalReason[] {
@@ -37,6 +55,7 @@ export function useApprovalReasons(
   const fieldLabel = useFieldLabel();
   const relLabel = useRelationLabel();
   const typeLabel = useTypeLabel();
+  const builtinName = useRequiredBuiltinName();
 
   return useCallback(
     (b: ApprovalBlockers) => {
@@ -48,13 +67,19 @@ export function useApprovalReasons(
       }
       const out: ApprovalReason[] = [];
       for (const f of b.missing_required_fields) {
-        const def = fields.get(f.key);
+        const field = missingRequiredName(
+          f,
+          (key) => {
+            const def = fields.get(key);
+            return def && fieldLabel(def);
+          },
+          builtinName,
+        );
         out.push({
-          key: `field:${f.key}`,
-          label: t("approval.missingRequiredField", {
-            field: (def && fieldLabel(def)) || f.label || f.key,
-          }),
-          jump: fieldJumpTarget(f.key, f.section),
+          // A built-in never shares a key with a field keyed the same.
+          key: f.builtin ? `builtin:${f.key}` : `field:${f.key}`,
+          label: t("approval.missingRequiredField", { field }),
+          jump: f.builtin ? builtinJumpTarget(f.key) : fieldJumpTarget(f.key, f.section),
         });
       }
       for (const r of b.missing_relations) {
@@ -92,6 +117,6 @@ export function useApprovalReasons(
       }
       return out;
     },
-    [cardType, getType, relationTypes, fieldLabel, relLabel, typeLabel, t],
+    [cardType, getType, relationTypes, fieldLabel, relLabel, typeLabel, builtinName, t],
   );
 }

@@ -48,6 +48,7 @@ import {
   type SecurityLogEntry,
 } from "./SecurityLogTypes";
 import {
+  changeKindContext,
   changeKindKey,
   classifyValue,
   describeDetails,
@@ -234,6 +235,7 @@ export function useItemSentence(fmt: ValueFormatter): (item: ChangeItem) => stri
         ...args,
         // `count` selects a plural form (`more`), so it is passed as the number.
         count: item.count as number | undefined,
+        context: changeKindContext(item),
         defaultValue: generic.length > 0 ? `${fallback}: ${generic.join(", ")}` : fallback,
       });
     },

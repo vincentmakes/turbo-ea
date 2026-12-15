@@ -74,3 +74,82 @@ describe("useApprovalReasons", () => {
     }
   });
 });
+
+describe("useApprovalReasons — mandatory built-in attributes (#1527)", () => {
+  // A custom field keyed like a built-in must not lend its label to the built-in.
+  const CLASH = makeCardType({
+    key: "Clash",
+    label: "Clash",
+    fields_schema: [
+      makeSection({
+        section: "Details",
+        fields: [makeField({ key: "description", label: "Long text", required: true })],
+      }),
+    ],
+  });
+
+  const builtins: ApprovalBlockers = {
+    missing_required_fields: [
+      { key: "description", label: "Long text (backend)", section: "Details", builtin: false },
+      { key: "description", label: "Description", section: null, builtin: true },
+      { key: "lifecycle", label: "Lifecycle", section: null, builtin: true },
+      { key: "stakeholders", label: "Stakeholders", section: null, builtin: true },
+      { key: "subtype", label: "Subtype", section: null, builtin: true },
+      { key: "owner_team", label: "Owner team", section: null, builtin: true },
+    ],
+    missing_relations: [],
+    missing_tag_groups: [],
+    data_quality: null,
+  };
+
+  it("names each built-in in the user's language, apart from a field keyed the same", () => {
+    withMetamodel([CLASH], []);
+    expect(reasons("Clash", builtins).map((r) => [r.key, r.label])).toEqual([
+      ["field:description", "Required field: Long text"],
+      ["builtin:description", "Required field: Description"],
+      ["builtin:lifecycle", "Required field: Lifecycle"],
+      ["builtin:stakeholders", "Required field: Stakeholders"],
+      ["builtin:subtype", "Required field: Subtype"],
+      // A key this build does not know falls back to the server's label.
+      ["builtin:owner_team", "Required field: Owner team"],
+    ]);
+  });
+
+  it("jumps to where each built-in is filled; Subtype has nowhere to jump", () => {
+    withMetamodel([CLASH], []);
+    expect(reasons("Clash", builtins).map((r) => r.jump)).toEqual([
+      {
+        tab: "card",
+        anchor: "card-section-custom-details",
+        sectionAnchor: "card-section-custom-details",
+        fieldKey: "description",
+      },
+      { tab: "card", anchor: "card-section-description", sectionAnchor: "card-section-description" },
+      { tab: "card", anchor: "card-section-lifecycle", sectionAnchor: "card-section-lifecycle" },
+      { tab: "stakeholders" },
+      null,
+      null,
+    ]);
+  });
+
+  it("falls back to the key when an unknown built-in comes with no label", () => {
+    const [r] = reasons("Application", {
+      ...builtins,
+      missing_required_fields: [{ key: "mystery", label: "", section: null, builtin: true }],
+    });
+    expect(r.label).toBe("Required field: mystery");
+  });
+});
+
+describe("builtinJumpTarget", () => {
+  it("knows the three built-ins with a place on the page", async () => {
+    const { builtinJumpTarget } = await import("./approvalReasons");
+    expect(builtinJumpTarget("description")).toEqual({
+      tab: "card",
+      anchor: "card-section-description",
+      sectionAnchor: "card-section-description",
+    });
+    expect(builtinJumpTarget("stakeholders")).toEqual({ tab: "stakeholders" });
+    expect(builtinJumpTarget("subtype")).toBeNull();
+  });
+});

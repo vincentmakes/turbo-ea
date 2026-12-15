@@ -7,18 +7,38 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useRelationLabel, useTypeLabel } from "@/hooks/useResolveLabel";
+import { useRequiredBuiltinName } from "@/hooks/useRequiredBuiltinName";
 import type { DataQualityFactor, FieldDef } from "@/types";
 
-/** A field whose emptiness pins the score at 0: it unlocks every other gain. */
-export function unlocksScore(f: DataQualityFactor, blocked: string[]): boolean {
-  return f.kind === "field" && blocked.includes(f.key);
+const NONE: readonly string[] = [];
+
+/** A slot whose emptiness pins the score at 0: it unlocks every other gain.
+ * Either a required field (`blocked`, the breakdown's `blocked_by_required`)
+ * or a mandatory built-in attribute (#1527, `blockedBuiltins`, the
+ * breakdown's `blocked_by_required_builtins`) — a Description, Lifecycle or
+ * Stakeholders slot, matched by its kind, so a field keyed `description` is
+ * never taken for the built-in, nor the built-in for it. */
+export function unlocksScore(
+  f: DataQualityFactor,
+  blocked: readonly string[],
+  blockedBuiltins: readonly string[] = NONE,
+): boolean {
+  if (f.kind === "field") return blocked.includes(f.key);
+  return (
+    (f.kind === "description" || f.kind === "lifecycle" || f.kind === "stakeholders") &&
+    blockedBuiltins.includes(f.kind)
+  );
 }
 
-/** Unmet slots: the required fields holding the score at 0 first (nothing
- * else moves it until they are filled), then the biggest gain; ties keep the
- * server's order. */
-export function rankUnmet(factors: DataQualityFactor[], blocked: string[]): DataQualityFactor[] {
-  const unlocks = (f: DataQualityFactor) => (unlocksScore(f, blocked) ? 1 : 0);
+/** Unmet slots: the required fields and mandatory built-ins holding the score
+ * at 0 first (nothing else moves it until they are filled), then the biggest
+ * gain; ties keep the server's order. */
+export function rankUnmet(
+  factors: DataQualityFactor[],
+  blocked: readonly string[],
+  blockedBuiltins: readonly string[] = NONE,
+): DataQualityFactor[] {
+  const unlocks = (f: DataQualityFactor) => (unlocksScore(f, blocked, blockedBuiltins) ? 1 : 0);
   return factors
     .filter((f) => !f.filled)
     .sort(
@@ -40,6 +60,7 @@ export function useFactorText(cardType: string | undefined) {
   const fieldLabel = useFieldLabel();
   const relLabel = useRelationLabel();
   const typeLabel = useTypeLabel();
+  const builtinName = useRequiredBuiltinName();
 
   return useMemo(() => {
     const fields = new Map<string, FieldDef>();
@@ -98,11 +119,23 @@ export function useFactorText(cardType: string | undefined) {
       const def = fields.get(key);
       return def ? fieldLabel(def) : t("dataQuality.field");
     };
-    // What filling the slot adds to the score. A gating field shows no figure:
-    // nothing moves the score while another required field is still empty, and
+    // A mandatory built-in attribute (#1527) holding the score at 0, by its key.
+    const requiredBuiltin = (key: string) => builtinName(key) ?? key;
+    // Everything holding the score at 0, as the alert names it: the required
+    // fields, then the mandatory built-ins.
+    const blockedNames = (blocked: readonly string[], blockedBuiltins: readonly string[]) =>
+      [...blocked.map(requiredField), ...blockedBuiltins.map(requiredBuiltin)].join(", ");
+    // What filling the slot adds to the score. A gating slot shows no figure:
+    // nothing moves the score while another required one is still empty, and
     // the breakdown's alert already says what the score would be.
-    const gain = (f: DataQualityFactor, blocked: string[]) =>
-      unlocksScore(f, blocked) ? t("dataQuality.required") : t("dataQuality.raiseTo", { pct: f.gain });
-    return { action, noun, requiredField, gain };
-  }, [cardType, getType, relationTypes, fieldLabel, relLabel, typeLabel, t]);
+    const gain = (
+      f: DataQualityFactor,
+      blocked: readonly string[],
+      blockedBuiltins: readonly string[] = NONE,
+    ) =>
+      unlocksScore(f, blocked, blockedBuiltins)
+        ? t("dataQuality.required")
+        : t("dataQuality.raiseTo", { pct: f.gain });
+    return { action, noun, requiredField, requiredBuiltin, blockedNames, gain };
+  }, [cardType, getType, relationTypes, fieldLabel, relLabel, typeLabel, builtinName, t]);
 }

@@ -343,6 +343,25 @@ export interface SectionConfig {
   __order?: string[];
 }
 
+/** A built-in card attribute a card type can mark as mandatory (#1527),
+ *  listed in `section_config.__required`. */
+export type RequiredBuiltin = "description" | "lifecycle" | "stakeholders" | "subtype";
+
+/** The reserved, non-section keys of a card type's `section_config`. They sit
+ *  beside the per-section entries, so a reader casts the map to
+ *  `Record<string, unknown> & SectionConfigReserved`, and a writer spreads the
+ *  stored map so every reserved key is kept. */
+export interface SectionConfigReserved {
+  /** The order card detail renders the sections in (`buildSectionOrder`). */
+  __order?: string[];
+  /** The data-quality weights of the built-in factors. */
+  __dataQuality?: DataQualityConfig;
+  /** The built-in attributes a card of the type must have filled (#1527);
+   *  absent = none. Read through `requiredBuiltinsOf`, which drops anything
+   *  else an imported bundle may carry. */
+  __required?: RequiredBuiltin[];
+}
+
 // Admin-tunable weights for the built-in data-quality contributors. Each
 // defaults to 1 (counts); 0 excludes the contributor from the score.
 export interface DataQualityConfig {
@@ -409,7 +428,15 @@ export interface ApprovalBlockers {
     other_type_key: string;
   }[];
   missing_tag_groups: { id: string; name: string }[];
-  missing_required_fields: { key: string; label: string; section: string | null }[];
+  /** Empty required fields, then (#1527) the type's mandatory built-in
+   *  attributes still empty, marked `builtin: true` (`section` null). The
+   *  approve 400 sends no `builtin` on a field entry; readiness sends `false`. */
+  missing_required_fields: {
+    key: string;
+    label: string;
+    section: string | null;
+    builtin?: boolean;
+  }[];
   /** Only when the displayed score is below the type's minimum. */
   data_quality: { score: number; minimum: number } | null;
 }
@@ -820,6 +847,11 @@ export interface DataQualityBreakdown {
   filled_weight: number;
   /** Keys of the empty required fields holding the score at 0. */
   blocked_by_required: string[];
+  /** The type's mandatory built-in attributes (#1527) still empty, also
+   *  holding the score at 0; canonical order. Kept apart from
+   *  `blocked_by_required`, since a custom field may be keyed `description`.
+   *  Absent from a backend older than the setting: read it as `[]`. */
+  blocked_by_required_builtins?: string[];
   factors: DataQualityFactor[];
 }
 

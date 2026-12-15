@@ -57,6 +57,7 @@ describe("useDataQualityBreakdown", () => {
       loading: false,
       error: null,
       blocked: [],
+      blockedBuiltins: [],
       unmet: [],
       met: [],
     });
@@ -136,5 +137,35 @@ describe("useDataQualityBreakdown", () => {
     await waitFor(() => expect(result.current.error?.message).toBe("boom"));
     rerender({ cardId: "c1", active: false, value: 55 });
     expect(result.current.error).toBeNull();
+  });
+
+  it("reads the mandatory built-ins holding the score at 0, and ranks their slots first (#1527)", async () => {
+    const withBuiltins: DataQualityBreakdown = {
+      ...BREAKDOWN,
+      blocked_by_required: [],
+      blocked_by_required_builtins: ["description", "subtype"],
+      factors: [
+        f("cost", false, 30),
+        // A field keyed like the built-in is not the built-in.
+        f("description", false, 25),
+        { ...f("description", false, 5), kind: "description" },
+      ],
+    };
+    vi.mocked(api.get).mockResolvedValue(withBuiltins);
+    const { result } = setup({ cardId: "c1", active: true, value: 0 });
+    await waitFor(() => expect(result.current.data).toBe(withBuiltins));
+    expect(result.current.blocked).toEqual([]);
+    expect(result.current.blockedBuiltins).toEqual(["description", "subtype"]);
+    expect(result.current.unmet.map((x) => `${x.kind}:${x.key}`)).toEqual([
+      "description:description",
+      "field:cost",
+      "field:description",
+    ]);
+  });
+
+  it("reads no blocked built-ins from a backend older than the setting", async () => {
+    const { result } = setup({ cardId: "c1", active: true, value: 40 });
+    await waitFor(() => expect(result.current.data).toBe(BREAKDOWN));
+    expect(result.current.blockedBuiltins).toEqual([]);
   });
 });

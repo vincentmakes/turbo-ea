@@ -67,12 +67,14 @@ const EXTRA_SECTION = makeSection({
 
 // A saved order that predates `custom:1`, `tags` and `successors`, so the
 // editor has to append / inject them; `eol` hidden; `Extra` configured under
-// the legacy label key; a data-quality weight on Description.
+// the legacy label key; a data-quality weight on Description; two mandatory
+// built-in attributes (#1527), which no layout save may drop.
 const SAVED_CONFIG = {
   __order: ["description", "eol", "lifecycle", "custom:0", "hierarchy", "relations"],
   eol: { hidden: true },
   Extra: { defaultExpanded: false },
   __dataQuality: { description: 2 },
+  __required: ["description", "subtype"],
 } as unknown as Record<string, SectionConfig>;
 
 const TYPE: CardType = makeCardType({
@@ -437,6 +439,9 @@ describe("CardLayoutEditor — section switches", () => {
     await user.click(within(sectionRoot("Lifecycle")).getByRole("checkbox", { name: "Hidden from card detail" }));
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
     expect(lastPatch().section_config?.lifecycle).toEqual({ hidden: true });
+    // The type's other settings travel with it (#1527).
+    expect(lastPatch().section_config?.__required).toEqual(["description", "subtype"]);
+    expect(lastPatch().section_config?.__dataQuality).toEqual({ description: 2 });
   });
 
   it("a hidden section disables its collapse switch and can be shown again", async () => {

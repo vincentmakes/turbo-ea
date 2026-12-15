@@ -593,6 +593,36 @@ describe("SecurityLogEntryDrawer — change items", () => {
   });
 });
 
+describe("SecurityLogEntryDrawer — mandatory built-in attributes (#1527)", () => {
+  it("says which built-in became required or stopped being required", () => {
+    renderDrawer(
+      entry({
+        category: "admin",
+        action: "admin.card_type.updated",
+        target_type: "card_type",
+        target_label: "Application",
+        details: {
+          items: [
+            { kind: "builtin_required.changed", attribute: "description", old: false, new: true },
+            { kind: "builtin_required.changed", attribute: "lifecycle", old: false, new: true },
+            { kind: "builtin_required.changed", attribute: "stakeholders", old: true, new: false },
+            { kind: "builtin_required.changed", attribute: "subtype", old: true, new: false },
+            // A value that is not a boolean falls back to the plain template.
+            { kind: "builtin_required.changed", attribute: "subtype", old: null, new: "x" },
+          ],
+        },
+      }),
+    );
+    expect(items()).toEqual([
+      "Description is now required",
+      "Lifecycle is now required",
+      "Stakeholders is no longer required",
+      "Subtype is no longer required",
+      `Subtype required: ${t("auditLog.batch.emptyValue")} → x`,
+    ]);
+  });
+});
+
 describe("SecurityLogEntryDrawer — ArchiMate mapping", () => {
   it("names ArchiMate elements and relationships by their ArchiMate names", () => {
     renderDrawer(

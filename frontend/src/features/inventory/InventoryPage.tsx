@@ -251,6 +251,8 @@ import { readableCardTypes } from "@/hooks/useReadableCardTypes";
 import { canCreateAnyCardType, hasTypePermission } from "@/components/RequirePermission";
 import { useCardSearch } from "@/hooks/useCardSearch";
 import { useTypeLabel, useTypeDescription, useRelationLabel, useFieldLabel, useOptionLabel, useSubtypeLabel } from "@/hooks/useResolveLabel";
+import { useRequiredBuiltinName } from "@/hooks/useRequiredBuiltinName";
+import { missingRequiredName } from "@/lib/requiredBuiltins";
 import { isWriteLockedField, useFieldHelp } from "@/features/cards/sections/cardDetailUtils";
 import { OptionChip } from "@/components/OptionChip";
 import { readableTextColor } from "@/lib/color";
@@ -1221,6 +1223,7 @@ export default function InventoryPage() {
   const typeLabel = useTypeLabel();
   const relLabel = useRelationLabel();
   const fieldLabel = useFieldLabel();
+  const requiredBuiltinName = useRequiredBuiltinName();
   // Read-mode help reaches the grid as AG Grid's native header tooltip.
   const fieldHelp = useFieldHelp();
   const roleDescription = useTypeDescription();
@@ -4004,10 +4007,18 @@ export default function InventoryPage() {
               name,
               missingRelations: block.missing_relations.map((x) => x.label),
               missingTagGroups: block.missing_tag_groups.map((x) => x.name),
-              missingRequiredFields: block.missing_required_fields.map((x) => {
-                const def = fieldDefs.get(x.key);
-                return (def && fieldLabel(def)) || x.label || x.key;
-              }),
+              // A mandatory built-in (#1527) is named from its key, never
+              // looked up among the fields (one may be keyed `description`).
+              missingRequiredFields: block.missing_required_fields.map((x) =>
+                missingRequiredName(
+                  x,
+                  (key) => {
+                    const def = fieldDefs.get(key);
+                    return def && fieldLabel(def);
+                  },
+                  requiredBuiltinName,
+                ),
+              ),
               dataQuality: block.data_quality,
               message: null,
             });
