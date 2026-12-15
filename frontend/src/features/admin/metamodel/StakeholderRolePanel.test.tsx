@@ -1345,6 +1345,62 @@ describe("StakeholderRolePanel — required roles (#1527)", () => {
     expect(await screen.findByRole("checkbox", { name: "Required" })).not.toBeChecked();
   });
 
+  /** The create form's "counts toward data quality" switch, found by its label. */
+  const COUNTS_LABEL = i18n.t("admin:metamodel.stakeholderPanel.countsForQuality");
+  const findCountsSwitch = () =>
+    screen.findByRole("checkbox", { name: (name) => name.startsWith(COUNTS_LABEL) });
+
+  it("starts a new role counting toward data quality", async () => {
+    const { user } = renderPanel();
+    await screen.findByText("Sponsor");
+    await user.click(screen.getByRole("button", { name: /add role/i }));
+    expect(await findCountsSwitch()).toBeChecked();
+  });
+
+  it("creates a role with counts_for_quality true when the switch is left alone", async () => {
+    const { user } = renderPanel();
+    await screen.findByText("Sponsor");
+    await user.click(screen.getByRole("button", { name: /add role/i }));
+    await user.type(screen.getByLabelText(/^Label/), "Budget Holder");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(apiMock.post).toHaveBeenCalledWith(
+        "/metamodel/types/Application/stakeholder-roles",
+        expect.objectContaining({ key: "budgetHolder", counts_for_quality: true }),
+      ),
+    );
+  });
+
+  it("starts the next new role counting toward data quality after one that does not is created", async () => {
+    const { user } = renderPanel();
+    await screen.findByText("Sponsor");
+    await user.click(screen.getByRole("button", { name: /add role/i }));
+    await user.type(screen.getByLabelText(/^Label/), "Budget Holder");
+    await user.click(await findCountsSwitch());
+    expect(await findCountsSwitch()).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(apiMock.post).toHaveBeenCalledWith(
+        "/metamodel/types/Application/stakeholder-roles",
+        expect.objectContaining({ counts_for_quality: false }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Create" })).toBeNull());
+    await user.click(screen.getByRole("button", { name: /add role/i }));
+    expect(await findCountsSwitch()).toBeChecked();
+  });
+
+  it("starts the create form counting toward data quality again after a cancel", async () => {
+    const { user } = renderPanel();
+    await screen.findByText("Sponsor");
+    await user.click(screen.getByRole("button", { name: /add role/i }));
+    await user.click(await findCountsSwitch());
+    expect(await findCountsSwitch()).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: /add role/i }));
+    expect(await findCountsSwitch()).toBeChecked();
+  });
+
   describe("with no onRolesChanged from the parent", () => {
     it("creates a required role without an error", async () => {
       const { user, onError } = renderWithoutRolesChanged();
