@@ -58,6 +58,7 @@ describe("useDataQualityBreakdown", () => {
       error: null,
       blocked: [],
       blockedBuiltins: [],
+      blockedRoles: [],
       unmet: [],
       met: [],
     });
@@ -163,9 +164,28 @@ describe("useDataQualityBreakdown", () => {
     ]);
   });
 
-  it("reads no blocked built-ins from a backend older than the setting", async () => {
+  it("reads the missing required roles, and ranks the Stakeholders slot first (#1527)", async () => {
+    const sponsor = { key: "sponsor", label: "Sponsor" };
+    const withRoles: DataQualityBreakdown = {
+      ...BREAKDOWN,
+      blocked_by_required: [],
+      blocked_by_required_roles: [sponsor],
+      factors: [f("cost", false, 30), { ...f("stakeholders", false, 5), kind: "stakeholders" }],
+    };
+    vi.mocked(api.get).mockResolvedValue(withRoles);
+    const { result } = setup({ cardId: "c1", active: true, value: 0 });
+    await waitFor(() => expect(result.current.data).toBe(withRoles));
+    expect(result.current.blockedRoles).toEqual([sponsor]);
+    expect(result.current.unmet.map((x) => `${x.kind}:${x.key}`)).toEqual([
+      "stakeholders:stakeholders",
+      "field:cost",
+    ]);
+  });
+
+  it("reads no blocked built-ins or roles from a backend older than the setting", async () => {
     const { result } = setup({ cardId: "c1", active: true, value: 40 });
     await waitFor(() => expect(result.current.data).toBe(BREAKDOWN));
     expect(result.current.blockedBuiltins).toEqual([]);
+    expect(result.current.blockedRoles).toEqual([]);
   });
 });

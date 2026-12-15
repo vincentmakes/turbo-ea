@@ -1,9 +1,11 @@
 /**
  * The card page's warning banner names the type's mandatory built-in
- * attributes still empty (#1527), from the server's
- * `blocked_by_required_builtins`, after the client-computed required fields.
- * No request for a type that marks none; a fresh one whenever the card is
- * reloaded — the Stakeholders tab's reload after an assignment included.
+ * attributes still empty and its required stakeholder roles nobody holds
+ * (#1527), from the server's `blocked_by_required_builtins` and
+ * `blocked_by_required_roles`, after the client-computed required fields.
+ * No request for a type that can be missing neither; a fresh one whenever the
+ * card is reloaded — the Stakeholders tab's reload after an assignment or a
+ * removal included.
  */
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -71,10 +73,10 @@ vi.mock("@/features/cards/sections", () => {
 
 import { api } from "@/api/client";
 import { useMetamodel } from "@/hooks/useMetamodel";
-import type { Card, CardType, DataQualityBreakdown } from "@/types";
+import type { Card, CardType, DataQualityBreakdown, DataQualityRequiredRole } from "@/types";
 import CardDetailContent from "./CardDetailContent";
 
-function makeType(sectionConfig: Record<string, unknown>): CardType {
+function makeType(sectionConfig: Record<string, unknown>, requiredRoles: string[] = []): CardType {
   return {
     key: "Application",
     label: "Application",
@@ -90,6 +92,7 @@ function makeType(sectionConfig: Record<string, unknown>): CardType {
       },
     ],
     section_config: sectionConfig,
+    required_stakeholder_roles: requiredRoles,
   } as unknown as CardType;
 }
 
@@ -114,7 +117,9 @@ const perms = {
   can_manage_stakeholders: true,
 } as unknown as Parameters<typeof CardDetailContent>[0]["perms"];
 
-function breakdown(builtins?: string[]): DataQualityBreakdown {
+const SPONSOR = { key: "sponsor", label: "Sponsor", translations: { label: { de: "Auftraggeber" } } };
+
+function breakdown(builtins?: string[], roles?: DataQualityRequiredRole[]): DataQualityBreakdown {
   return {
     score: 0,
     ungated_score: 40,
@@ -122,6 +127,7 @@ function breakdown(builtins?: string[]): DataQualityBreakdown {
     filled_weight: 1,
     blocked_by_required: ["owner"],
     ...(builtins ? { blocked_by_required_builtins: builtins } : {}),
+    ...(roles ? { blocked_by_required_roles: roles } : {}),
     factors: [],
   };
 }
@@ -161,9 +167,9 @@ function Page({ initialTab, onUpdate }: { initialTab?: string; onUpdate?: (c: Ca
   );
 }
 
-function answer(builtins?: string[]) {
+function answer(builtins?: string[], roles?: DataQualityRequiredRole[]) {
   vi.mocked(api.get).mockImplementation(async (path: string) => {
-    if (path === DQ) return breakdown(builtins);
+    if (path === DQ) return breakdown(builtins, roles);
     if (path === "/cards/card-1") return { ...CARD };
     return [];
   });
@@ -171,7 +177,7 @@ function answer(builtins?: string[]) {
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset();
-  answer(["description", "stakeholders"]);
+  answer(["description"], [SPONSOR]);
 });
 
 describe("CardDetailContent — mandatory built-ins in the warning banner", () => {
@@ -197,13 +203,28 @@ describe("CardDetailContent — mandatory built-ins in the warning banner", () =
     expect(dqCalls()).toBe(0);
   });
 
-  it("names the blocked built-ins from the server's answer, after the fields", async () => {
-    useType(makeType({ __required: ["description", "stakeholders", "subtype"] }));
+  it("names the blocked built-ins, then the missing roles, from the server's answer, after the fields", async () => {
+    useType(makeType({ __required: ["description", "subtype"] }));
     render(<Page />);
     expect(
-      await screen.findByText(banner("Owner, Description, Stakeholders")),
+      await screen.findByText(banner("Owner, Description, Stakeholder: Sponsor")),
     ).toBeInTheDocument();
     expect(dqCalls()).toBe(1);
+  });
+
+  it("asks for a type with a required role and no built-in, and names the role", async () => {
+    useType(makeType({}, ["sponsor"]));
+    answer([], [SPONSOR]);
+    render(<Page />);
+    expect(await screen.findByText(banner("Owner, Stakeholder: Sponsor"))).toBeInTheDocument();
+    expect(dqCalls()).toBe(1);
+  });
+
+  it("sends no request for a stored Stakeholders built-in alone (required per role now)", async () => {
+    useType(makeType({ __required: ["stakeholders"] }));
+    render(<Page />);
+    expect(await screen.findByText(banner("Owner"))).toBeInTheDocument();
+    expect(dqCalls()).toBe(0);
   });
 
   it("shows the banner for blocked built-ins alone", async () => {
@@ -227,20 +248,30 @@ describe("CardDetailContent — mandatory built-ins in the warning banner", () =
   });
 
   it("asks again after the Stakeholders tab reloads the card, and follows the answer", async () => {
-    useType(makeType({ __required: ["description", "stakeholders"] }));
+    useType(makeType({ __required: ["description"] }, ["sponsor"]));
     const user = userEvent.setup();
     const onUpdate = vi.fn();
     render(<Page initialTab="stakeholders" onUpdate={onUpdate} />);
     await waitFor(() => expect(dqCalls()).toBe(1));
 
-    // A stakeholder who counts was assigned: only Description is left.
-    answer(["description"]);
+    // The Sponsor was assigned: only Description is left.
+    answer(["description"], []);
     await user.click(screen.getByRole("button", { name: "assign" }));
     await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(dqCalls()).toBe(2));
 
     await user.click(screen.getByRole("tab", { name: "Card" }));
     expect(await screen.findByText(banner("Owner, Description"))).toBeInTheDocument();
-    expect(screen.queryByText(banner("Owner, Description, Stakeholders"))).toBeNull();
+    expect(screen.queryByText(/Stakeholder: Sponsor/)).toBeNull();
+
+    // The holder was removed again: the role is back in the banner.
+    answer(["description"], [SPONSOR]);
+    await user.click(screen.getByRole("tab", { name: "Stakeholders" }));
+    await user.click(screen.getByRole("button", { name: "assign" }));
+    await waitFor(() => expect(dqCalls()).toBe(3));
+    await user.click(screen.getByRole("tab", { name: "Card" }));
+    expect(
+      await screen.findByText(banner("Owner, Description, Stakeholder: Sponsor")),
+    ).toBeInTheDocument();
   });
 });

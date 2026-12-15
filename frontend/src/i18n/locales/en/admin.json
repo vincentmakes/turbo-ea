@@ -304,6 +304,8 @@
   "metamodel.stakeholderPanel.countsForQuality": "Counts toward data quality",
   "metamodel.stakeholderPanel.countsForQualityHelp": "Off for passive roles: watching a card should not count as owning it.",
   "metamodel.stakeholderPanel.notCounted": "Not counted",
+  "metamodel.stakeholderPanel.required": "Required",
+  "metamodel.stakeholderPanel.requiredHelp": "While nobody holds this role on a card, the card's warning names it, its data quality score is held at 0, and it cannot be approved when “Required fields must be filled” is on (Data quality tab).",
   "metamodel.stakeholderPanel.subscriberCount": "{{count}} sub",
   "metamodel.stakeholderPanel.subscriberCount_other": "{{count}} subs",
   "metamodel.stakeholderPanel.permissions": "Permissions",

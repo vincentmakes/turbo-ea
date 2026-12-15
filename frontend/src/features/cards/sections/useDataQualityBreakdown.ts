@@ -11,7 +11,7 @@
  */
 import { useMemo, useState } from "react";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import type { DataQualityBreakdown, DataQualityFactor } from "@/types";
+import type { DataQualityBreakdown, DataQualityFactor, DataQualityRequiredRole } from "@/types";
 import { rankUnmet } from "./dataQualityFactors";
 
 export interface DataQualityBreakdownState {
@@ -23,6 +23,9 @@ export interface DataQualityBreakdownState {
   /** The mandatory built-in attributes holding it at 0 (#1527,
    * `blocked_by_required_builtins`; none from an older backend). */
   blockedBuiltins: string[];
+  /** The required stakeholder roles nobody holds, holding it at 0 too
+   * (#1527, `blocked_by_required_roles`; none from an older backend). */
+  blockedRoles: DataQualityRequiredRole[];
   /** Slots still to fill, gating fields first, then by gain. */
   unmet: DataQualityFactor[];
   /** Slots that already count. */
@@ -30,6 +33,7 @@ export interface DataQualityBreakdownState {
 }
 
 const NONE: string[] = [];
+const NO_ROLES: DataQualityRequiredRole[] = [];
 
 export function useDataQualityBreakdown(
   cardId: string | undefined,
@@ -51,9 +55,10 @@ export function useDataQualityBreakdown(
 
   const blocked = data?.blocked_by_required ?? NONE;
   const blockedBuiltins = data?.blocked_by_required_builtins ?? NONE;
+  const blockedRoles = data?.blocked_by_required_roles ?? NO_ROLES;
   const unmet = useMemo(
-    () => (data ? rankUnmet(data.factors, blocked, blockedBuiltins) : []),
-    [data, blocked, blockedBuiltins],
+    () => (data ? rankUnmet(data.factors, blocked, blockedBuiltins, blockedRoles) : []),
+    [data, blocked, blockedBuiltins, blockedRoles],
   );
   const met = useMemo(() => (data ? data.factors.filter((f) => f.filled) : []), [data]);
 
@@ -63,6 +68,7 @@ export function useDataQualityBreakdown(
     error: armed ? query.error : null,
     blocked,
     blockedBuiltins,
+    blockedRoles,
     unmet,
     met,
   };

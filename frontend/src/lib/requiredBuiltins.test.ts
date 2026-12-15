@@ -3,6 +3,7 @@ import {
   REQUIRED_BUILTINS,
   effectiveRequiredBuiltins,
   isRequiredBuiltin,
+  missingRequiredId,
   missingRequiredName,
   requiredBuiltinBlock,
   requiredBuiltinLabelKey,
@@ -11,15 +12,15 @@ import {
 } from "./requiredBuiltins";
 
 describe("REQUIRED_BUILTINS", () => {
-  it("lists the four built-ins in the server's canonical order", () => {
-    expect(REQUIRED_BUILTINS).toEqual(["description", "lifecycle", "stakeholders", "subtype"]);
+  it("lists the three built-ins in the server's canonical order", () => {
+    expect(REQUIRED_BUILTINS).toEqual(["description", "lifecycle", "subtype"]);
   });
 });
 
 describe("isRequiredBuiltin", () => {
-  it("accepts the four keys only", () => {
+  it("accepts the three keys only", () => {
     for (const k of REQUIRED_BUILTINS) expect(isRequiredBuiltin(k)).toBe(true);
-    for (const v of ["tags", "relations", "Description", "", null, 1, undefined]) {
+    for (const v of ["stakeholders", "tags", "relations", "Description", "", null, 1, undefined]) {
       expect(isRequiredBuiltin(v)).toBe(false);
     }
   });
@@ -58,9 +59,15 @@ describe("requiredBuiltinsOf", () => {
       requiredBuiltinsOf({
         description: { hidden: true },
         __order: ["description"],
-        __required: ["stakeholders"],
+        __required: ["subtype"],
       }),
-    ).toEqual(["stakeholders"]);
+    ).toEqual(["subtype"]);
+  });
+
+  it("drops a stored Stakeholders, required per role since (#1527)", () => {
+    expect(requiredBuiltinsOf({ __required: ["description", "stakeholders"] })).toEqual([
+      "description",
+    ]);
   });
 });
 
@@ -76,6 +83,13 @@ describe("withRequiredBuiltin", () => {
     expect(withRequiredBuiltin(["description", "lifecycle", "subtype"], "lifecycle", false)).toEqual(
       ["description", "subtype"],
     );
+  });
+
+  it("drops a stored Stakeholders on any change, so the save is accepted", () => {
+    const stored = ["description", "stakeholders"] as unknown as Parameters<
+      typeof withRequiredBuiltin
+    >[0];
+    expect(withRequiredBuiltin(stored, "lifecycle", true)).toEqual(["description", "lifecycle"]);
   });
 
   it("is a no-op for a state already reached", () => {
@@ -102,8 +116,7 @@ describe("requiredBuiltinBlock", () => {
     const type = { hasSubtypes: true, sectionHidden: hidden };
     expect(requiredBuiltinBlock("description", type)).toBe("sectionHidden");
     expect(requiredBuiltinBlock("lifecycle", type)).toBe("sectionHidden");
-    // Stakeholders and Subtype are not sections.
-    expect(requiredBuiltinBlock("stakeholders", { hasSubtypes: true, sectionHidden: () => true })).toBeNull();
+    // Subtype is not a section.
     expect(requiredBuiltinBlock("subtype", { hasSubtypes: true, sectionHidden: () => true })).toBeNull();
   });
 
@@ -114,47 +127,18 @@ describe("requiredBuiltinBlock", () => {
   });
 });
 
-describe("requiredBuiltinBlock — Stakeholders and counting roles", () => {
-  const open = { hasSubtypes: true, sectionHidden: () => false };
-
-  it("says Stakeholders cannot apply on a type with no counting role", () => {
-    expect(requiredBuiltinBlock("stakeholders", { ...open, hasCountingRole: false })).toBe(
-      "noCountingRole",
-    );
-  });
-
-  it("lets Stakeholders apply with a counting role, or when that is unknown", () => {
-    expect(requiredBuiltinBlock("stakeholders", { ...open, hasCountingRole: true })).toBeNull();
-    expect(requiredBuiltinBlock("stakeholders", { ...open, hasCountingRole: undefined })).toBeNull();
-    expect(requiredBuiltinBlock("stakeholders", open)).toBeNull();
-  });
-
-  it("asks about counting roles for Stakeholders only", () => {
-    const noRole = { ...open, hasCountingRole: false };
-    expect(requiredBuiltinBlock("description", noRole)).toBeNull();
-    expect(requiredBuiltinBlock("lifecycle", noRole)).toBeNull();
-    expect(requiredBuiltinBlock("subtype", noRole)).toBeNull();
-  });
-});
-
 describe("effectiveRequiredBuiltins", () => {
   const ALL = { __required: ["subtype", "stakeholders", "lifecycle", "description"] };
   const open = { hasSubtypes: true, sectionHidden: () => false };
 
   it("keeps every listed built-in on a type where all of them can apply, in canonical order", () => {
-    expect(effectiveRequiredBuiltins(ALL, open)).toEqual([
-      "description",
-      "lifecycle",
-      "stakeholders",
-      "subtype",
-    ]);
+    expect(effectiveRequiredBuiltins(ALL, open)).toEqual(["description", "lifecycle", "subtype"]);
   });
 
   it("drops Subtype on a type with no subtypes", () => {
     expect(effectiveRequiredBuiltins(ALL, { ...open, hasSubtypes: false })).toEqual([
       "description",
       "lifecycle",
-      "stakeholders",
     ]);
     expect(
       effectiveRequiredBuiltins({ __required: ["subtype"] }, { ...open, hasSubtypes: false }),
@@ -163,43 +147,14 @@ describe("effectiveRequiredBuiltins", () => {
 
   it("drops Description or Lifecycle while its own section is hidden", () => {
     const hideDescription = { ...open, sectionHidden: (k: string) => k === "description" };
-    expect(effectiveRequiredBuiltins(ALL, hideDescription)).toEqual([
-      "lifecycle",
-      "stakeholders",
-      "subtype",
-    ]);
+    expect(effectiveRequiredBuiltins(ALL, hideDescription)).toEqual(["lifecycle", "subtype"]);
     const hideLifecycle = { ...open, sectionHidden: (k: string) => k === "lifecycle" };
-    expect(effectiveRequiredBuiltins(ALL, hideLifecycle)).toEqual([
-      "description",
-      "stakeholders",
-      "subtype",
-    ]);
+    expect(effectiveRequiredBuiltins(ALL, hideLifecycle)).toEqual(["description", "subtype"]);
   });
 
-  it("is empty when every listed built-in is inapplicable", () => {
+  it("is empty when every listed built-in is inapplicable — a stored Stakeholders included", () => {
     const closed = { hasSubtypes: false, sectionHidden: () => true };
-    expect(
-      effectiveRequiredBuiltins({ __required: ["description", "lifecycle", "subtype"] }, closed),
-    ).toEqual([]);
-  });
-
-  it("always keeps Stakeholders: the server alone knows the counting roles", () => {
-    const closed = { hasSubtypes: false, sectionHidden: () => true };
-    expect(effectiveRequiredBuiltins(ALL, closed)).toEqual(["stakeholders"]);
-  });
-
-  it("drops Stakeholders only when the caller says no role counts", () => {
-    expect(effectiveRequiredBuiltins(ALL, { ...open, hasCountingRole: false })).toEqual([
-      "description",
-      "lifecycle",
-      "subtype",
-    ]);
-    expect(effectiveRequiredBuiltins(ALL, { ...open, hasCountingRole: true })).toEqual([
-      "description",
-      "lifecycle",
-      "stakeholders",
-      "subtype",
-    ]);
+    expect(effectiveRequiredBuiltins(ALL, closed)).toEqual([]);
   });
 
   it("lists nothing for a section config without the setting", () => {
@@ -210,37 +165,61 @@ describe("effectiveRequiredBuiltins", () => {
 
 describe("requiredBuiltinLabelKey", () => {
   it("names a known built-in under requiredBuiltin.*, and nothing else", () => {
-    expect(requiredBuiltinLabelKey("stakeholders")).toBe("requiredBuiltin.stakeholders");
+    expect(requiredBuiltinLabelKey("subtype")).toBe("requiredBuiltin.subtype");
+    expect(requiredBuiltinLabelKey("stakeholders")).toBeNull();
     expect(requiredBuiltinLabelKey("owner")).toBeNull();
   });
 });
 
 describe("missingRequiredName", () => {
-  const fieldName = (key: string) => (key === "description" ? "Long text" : null);
-  const builtinName = (key: string) => (key === "description" ? "Beschreibung" : null);
+  const namers = {
+    field: (key: string) => (key === "description" || key === "sponsor" ? "Long text" : null),
+    builtin: (key: string) => (key === "description" ? "Beschreibung" : null),
+    role: (entry: { key: string }) => (entry.key === "sponsor" ? "Stakeholder: Auftraggeber" : null),
+  };
 
   it("names a built-in from its key, never from a field keyed the same", () => {
     expect(
-      missingRequiredName({ key: "description", label: "Description", builtin: true }, fieldName, builtinName),
+      missingRequiredName({ key: "description", label: "Description", kind: "builtin" }, namers),
     ).toBe("Beschreibung");
   });
 
-  it("names a field from its definition, never as the built-in", () => {
-    for (const builtin of [false, undefined]) {
-      expect(
-        missingRequiredName({ key: "description", label: "x", builtin }, fieldName, builtinName),
-      ).toBe("Long text");
+  it("names a stakeholder role through the role namer, never as a field keyed the same", () => {
+    expect(
+      missingRequiredName({ key: "sponsor", label: "Sponsor", kind: "stakeholder_role" }, namers),
+    ).toBe("Stakeholder: Auftraggeber");
+  });
+
+  it("names a field from its definition, with or without a kind", () => {
+    for (const kind of ["field", undefined] as const) {
+      expect(missingRequiredName({ key: "description", label: "x", kind }, namers)).toBe(
+        "Long text",
+      );
     }
   });
 
   it("falls back to the server's label, then to the key", () => {
-    expect(missingRequiredName({ key: "owner", label: "Owner" }, fieldName, builtinName)).toBe("Owner");
-    expect(missingRequiredName({ key: "owner", label: "" }, fieldName, builtinName)).toBe("owner");
+    expect(missingRequiredName({ key: "owner", label: "Owner" }, namers)).toBe("Owner");
+    expect(missingRequiredName({ key: "owner", label: "" }, namers)).toBe("owner");
+    expect(missingRequiredName({ key: "new_one", label: "New one", kind: "builtin" }, namers)).toBe(
+      "New one",
+    );
     expect(
-      missingRequiredName({ key: "new_one", label: "New one", builtin: true }, fieldName, builtinName),
-    ).toBe("New one");
-    expect(missingRequiredName({ key: "new_one", label: null, builtin: true }, fieldName, builtinName)).toBe(
-      "new_one",
+      missingRequiredName({ key: "ghost", label: "Ghost", kind: "stakeholder_role" }, namers),
+    ).toBe("Ghost");
+    expect(missingRequiredName({ key: "ghost", label: "", kind: "stakeholder_role" }, namers)).toBe(
+      "ghost",
+    );
+  });
+});
+
+describe("missingRequiredId", () => {
+  it("keeps one key apart across kinds", () => {
+    expect(missingRequiredId({ key: "owner", label: "" })).toBe("field:owner");
+    expect(missingRequiredId({ key: "owner", label: "", kind: "field" })).toBe("field:owner");
+    expect(missingRequiredId({ key: "owner", label: "", kind: "builtin" })).toBe("builtin:owner");
+    expect(missingRequiredId({ key: "owner", label: "", kind: "stakeholder_role" })).toBe(
+      "role:owner",
     );
   });
 });

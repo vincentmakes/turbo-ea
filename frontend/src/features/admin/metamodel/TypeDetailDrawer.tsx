@@ -1251,6 +1251,7 @@ export default function TypeDetailDrawer({
           ref={panelRef}
           typeKey={cardTypeKey.key}
           onError={(msg) => setError(msg)}
+          onRolesChanged={onRefresh}
         />
         )}
 

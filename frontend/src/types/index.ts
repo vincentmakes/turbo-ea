@@ -69,6 +69,11 @@ export interface StakeholderRoleDefinitionFull {
   /** Whether holding this role fills the card's data-quality stakeholders slot.
    *  Off for passive roles — the built-in Observer ships with it disabled. */
   counts_for_quality: boolean;
+  /** Whether a card of the type must have someone in this role (#1527): while
+   *  nobody holds it the card's warning names it, its score is held at 0 and
+   *  it is blocked from approval under "Required fields must be filled". Does
+   *  not apply while the role is archived. Absent on an older backend. */
+  required?: boolean;
   sort_order: number;
   stakeholder_count?: number;
   created_at?: string;
@@ -166,6 +171,9 @@ export interface StakeholderRoleDef {
    *  roles (Observer by default), which a card lists apart from the owners.
    *  Absent means counting. */
   counts_for_quality?: boolean;
+  /** Whether a card of the type must have someone in this role (#1527).
+   *  Absent (an older backend) means not required. */
+  required?: boolean;
 }
 
 /**
@@ -345,7 +353,7 @@ export interface SectionConfig {
 
 /** A built-in card attribute a card type can mark as mandatory (#1527),
  *  listed in `section_config.__required`. */
-export type RequiredBuiltin = "description" | "lifecycle" | "stakeholders" | "subtype";
+export type RequiredBuiltin = "description" | "lifecycle" | "subtype";
 
 /** The reserved, non-section keys of a card type's `section_config`. They sit
  *  beside the per-section entries, so a reader casts the map to
@@ -415,6 +423,10 @@ export interface CardType {
   /** Approval requirement (#1494): the data quality score, as displayed
    *  (rounded), a card must reach to be approved; null = no minimum. */
   approval_min_data_quality?: number | null;
+  /** Read-only (#1527): keys of the type's required, non-archived stakeholder
+   *  roles. Non-empty means a card of the type can be missing a role, so the
+   *  card page asks the server which. Absent on an older backend. */
+  required_stakeholder_roles?: string[];
 }
 
 /** What stands between a card and its approval (#1494): the backend's one
@@ -429,16 +441,34 @@ export interface ApprovalBlockers {
   }[];
   missing_tag_groups: { id: string; name: string }[];
   /** Empty required fields, then (#1527) the type's mandatory built-in
-   *  attributes still empty, marked `builtin: true` (`section` null). The
-   *  approve 400 sends no `builtin` on a field entry; readiness sends `false`. */
-  missing_required_fields: {
-    key: string;
-    label: string;
-    section: string | null;
-    builtin?: boolean;
-  }[];
+   *  attributes still empty, then its required stakeholder roles nobody holds,
+   *  told apart by `kind`. */
+  missing_required_fields: MissingRequiredEntry[];
   /** Only when the displayed score is below the type's minimum. */
   data_quality: { score: number; minimum: number } | null;
+}
+
+/** One entry of an approval refusal's `missing_required_fields` (#1527).
+ *  `kind` says what is missing: an empty required field (`key` its field key,
+ *  `section` its section), an empty mandatory built-in attribute (`key`
+ *  `description`, `lifecycle` or `subtype`), or a required stakeholder role
+ *  nobody holds (`key` the role key; `label` and `translations` name it, so
+ *  no role list is needed). `label` is the server's English label. Absent
+ *  `kind` (an older backend) reads as a field. */
+export interface MissingRequiredEntry {
+  key: string;
+  label: string;
+  section?: string | null;
+  kind?: "field" | "builtin" | "stakeholder_role";
+  translations?: MetamodelTranslations | null;
+}
+
+/** A required stakeholder role nobody holds on a card (#1527), as the
+ *  data-quality breakdown lists it. */
+export interface DataQualityRequiredRole {
+  key: string;
+  label: string;
+  translations?: MetamodelTranslations;
 }
 
 /** The two refusal codes of an approval (#1494). */
@@ -852,6 +882,10 @@ export interface DataQualityBreakdown {
    *  `blocked_by_required`, since a custom field may be keyed `description`.
    *  Absent from a backend older than the setting: read it as `[]`. */
   blocked_by_required_builtins?: string[];
+  /** The type's required stakeholder roles (#1527) nobody holds on the card,
+   *  also holding the score at 0; the type's role order. Absent from an
+   *  older backend: read it as `[]`. */
+  blocked_by_required_roles?: DataQualityRequiredRole[];
   factors: DataQualityFactor[];
 }
 

@@ -515,7 +515,6 @@
   "approval.missingRequiredField": "必填字段：{{field}}",
   "requiredBuiltin.description": "描述",
   "requiredBuiltin.lifecycle": "生命周期",
-  "requiredBuiltin.stakeholders": "利益相关者",
   "requiredBuiltin.subtype": "子类型",
   "approval.dataQualityBelow": "数据质量 {{score}}%，最低 {{minimum}}%",
   "approval.reasonsTitle": "批准还需要",

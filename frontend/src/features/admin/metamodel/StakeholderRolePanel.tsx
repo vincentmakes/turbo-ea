@@ -95,6 +95,14 @@ function cleanTranslations(
 export interface StakeholderRolePanelProps {
   typeKey: string;
   onError: (msg: string) => void;
+  /**
+   * Called after a role change that moves the type's
+   * `required_stakeholder_roles` (#1527), which the rest of the app reads
+   * from the cached metamodel: a required role created, a role's Required
+   * switched, a required role re-keyed, archived, restored or deleted. The
+   * type drawer passes its `onRefresh`.
+   */
+  onRolesChanged?: () => void;
 }
 
 /**
@@ -114,7 +122,7 @@ export interface StakeholderRolePanelHandle {
 }
 
 const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderRolePanelProps>(
-  function StakeholderRolePanel({ typeKey, onError }, ref) {
+  function StakeholderRolePanel({ typeKey, onError, onRolesChanged }, ref) {
   const { t } = useTranslation(["admin", "common"]);
   const { enabledLocales } = useEnabledLocales();
   const [roles, setRoles] = useState<StakeholderRoleDefinitionFull[]>([]);
@@ -140,6 +148,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     description: "",
     color: brand.primary as string,
     countsForQuality: true,
+    required: false,
     permissions: {} as Record<string, boolean>,
     translations: {} as MetamodelTranslations,
   });
@@ -155,6 +164,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     description: "",
     color: brand.primary as string,
     countsForQuality: true,
+    required: false,
     permissions: {} as Record<string, boolean>,
     translations: {} as MetamodelTranslations,
   });
@@ -266,16 +276,19 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
         description: createForm.description || undefined,
         color: createForm.color,
         counts_for_quality: createForm.countsForQuality,
+        required: createForm.required,
         permissions: createForm.permissions,
         translations: cleanTranslations(createForm.translations) || undefined,
       });
       await fetchRoles();
+      if (createForm.required) onRolesChanged?.();
       setCreateForm({
         key: "",
         label: "",
         description: "",
         color: brand.primary,
         countsForQuality: true,
+        required: false,
         permissions: {},
         translations: {},
       });
@@ -300,6 +313,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
       description: role.description || "",
       color: role.color,
       countsForQuality: role.counts_for_quality,
+      required: !!role.required,
       // Carry forward only the keys the permission editor can actually show.
       // A stored key the schema does not know about — the dead ones a pre-024
       // install still carries, say — is invisible here yet used to be resent
@@ -335,6 +349,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
   const handleSaveEdit = async (): Promise<boolean> => {
     setEditSaving(true);
     setEditError(null);
+    const wasRequired = !!roles.find((r) => r.key === editRoleKey)?.required;
     try {
       const keyChanged = editForm.key !== editRoleKey;
       await api.patch(`/metamodel/types/${typeKey}/stakeholder-roles/${editRoleKey}`, {
@@ -345,10 +360,15 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
         description: editForm.description.trim() || null,
         color: editForm.color,
         counts_for_quality: editForm.countsForQuality,
+        required: editForm.required,
         permissions: editForm.permissions,
         translations: cleanTranslations(editForm.translations) || null,
       });
       await fetchRoles();
+      // The required set moves when Required flips, or a required role's key does.
+      if (wasRequired !== editForm.required || (keyChanged && editForm.required)) {
+        onRolesChanged?.();
+      }
       setEditRoleKey(null);
       if (keyChanged) setExpandedRole(editForm.key);
       return true;
@@ -418,6 +438,8 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
         await api.post(`/metamodel/types/${typeKey}/stakeholder-roles/${role.key}/archive`);
       }
       await fetchRoles();
+      // An archived role's requirement no longer applies; a deleted one is gone.
+      if (role.required) onRolesChanged?.();
       setConfirm(null);
     } catch (e: unknown) {
       onError(
@@ -434,10 +456,13 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     }
   };
 
-  const handleRestore = async (roleKey: string) => {
+  const handleRestore = async (role: StakeholderRoleDefinitionFull) => {
+    const roleKey = role.key;
     try {
       await api.post(`/metamodel/types/${typeKey}/stakeholder-roles/${roleKey}/restore`);
       await fetchRoles();
+      // A restored required role applies again.
+      if (role.required) onRolesChanged?.();
     } catch (e: unknown) {
       onError(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToRestore"));
     }
@@ -616,6 +641,18 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                 {role.is_archived && (
                   <Chip size="small" label={t("metamodel.stakeholderPanel.archived")} sx={{ height: 20, fontSize: 11 }} />
                 )}
+                {/* An archived role's requirement does not apply (#1527): its
+                    row says Archived, never Required. */}
+                {role.required && !role.is_archived && (
+                  <Tooltip title={t("metamodel.stakeholderPanel.requiredHelp")}>
+                    <Chip
+                      size="small"
+                      label={t("metamodel.stakeholderPanel.required")}
+                      variant="outlined"
+                      sx={{ height: 20, fontSize: 11 }}
+                    />
+                  </Tooltip>
+                )}
                 {!role.counts_for_quality && (
                   <Tooltip title={t("metamodel.stakeholderPanel.countsForQualityHelp")}>
                     <Chip
@@ -674,7 +711,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                 )}
                 {role.is_archived ? (
                   <Tooltip title={t("common:actions.restore")}>
-                    <IconButton size="small" onClick={() => handleRestore(role.key)}>
+                    <IconButton size="small" onClick={() => handleRestore(role)}>
                       <MaterialSymbol icon="restore" size={18} />
                     </IconButton>
                   </Tooltip>
@@ -765,6 +802,25 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
                               {t("metamodel.stakeholderPanel.countsForQualityHelp")}
+                            </Typography>
+                          </Box>
+                        }
+                        sx={{ alignItems: "flex-start", ml: 0 }}
+                      />
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            size="small"
+                            checked={editForm.required}
+                            onChange={(e) => setEditForm({ ...editForm, required: e.target.checked })}
+                            inputProps={{ "aria-label": t("metamodel.stakeholderPanel.required") }}
+                          />
+                        }
+                        label={
+                          <Box>
+                            <Typography variant="body2">{t("metamodel.stakeholderPanel.required")}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {t("metamodel.stakeholderPanel.requiredHelp")}
                             </Typography>
                           </Box>
                         }
@@ -919,6 +975,25 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                 }
                 sx={{ alignItems: "flex-start", ml: 0 }}
               />
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={createForm.required}
+                    onChange={(e) => setCreateForm({ ...createForm, required: e.target.checked })}
+                    inputProps={{ "aria-label": t("metamodel.stakeholderPanel.required") }}
+                  />
+                }
+                label={
+                  <Box>
+                    <Typography variant="body2">{t("metamodel.stakeholderPanel.required")}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {t("metamodel.stakeholderPanel.requiredHelp")}
+                    </Typography>
+                  </Box>
+                }
+                sx={{ alignItems: "flex-start", ml: 0 }}
+              />
               {renderPermissionEditor(createForm.key, createForm.permissions, (key, val) =>
                 setCreateForm({
                   ...createForm,
@@ -940,6 +1015,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
         description: "",
         color: brand.primary,
         countsForQuality: true,
+        required: false,
         permissions: {},
         translations: {},
       });

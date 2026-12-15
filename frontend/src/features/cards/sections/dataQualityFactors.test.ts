@@ -1,6 +1,7 @@
 /**
  * Which unmet slots gate the score (#1334), now also the mandatory built-in
- * attributes (#1527), and how the "held at 0" alert names them.
+ * attributes and the required stakeholder roles (#1527), and how the "held
+ * at 0" alert names them.
  */
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -27,6 +28,8 @@ const TYPES = [
   },
 ] as unknown as CardType[];
 
+const SPONSOR = { key: "sponsor", label: "Sponsor", translations: { label: { de: "Auftraggeber" } } };
+
 function factor(kind: DataQualityFactor["kind"], key: string, gain: number | null = 10): DataQualityFactor {
   return { kind, key, weight: 1, filled: gain === null, gain, score_if_filled: null };
 }
@@ -37,13 +40,24 @@ describe("unlocksScore", () => {
     expect(unlocksScore(factor("field", "code"), [])).toBe(false);
   });
 
-  it("is a blocked Description, Lifecycle or Stakeholders slot", () => {
-    const all = ["description", "lifecycle", "stakeholders"];
-    for (const kind of ["description", "lifecycle", "stakeholders"] as const) {
+  it("is a blocked Description or Lifecycle slot", () => {
+    const all = ["description", "lifecycle"];
+    for (const kind of ["description", "lifecycle"] as const) {
       expect(unlocksScore(factor(kind, kind), [], all)).toBe(true);
       expect(unlocksScore(factor(kind, kind), [], [])).toBe(false);
       expect(unlocksScore(factor(kind, kind), [kind])).toBe(false);
+      // A missing role gates the Stakeholders slot, never these.
+      expect(unlocksScore(factor(kind, kind), [], [], [SPONSOR])).toBe(false);
     }
+  });
+
+  it("is the Stakeholders slot while a required role is missing, and only then", () => {
+    const slot = factor("stakeholders", "stakeholders");
+    expect(unlocksScore(slot, [], [], [SPONSOR])).toBe(true);
+    expect(unlocksScore(slot, [], [], [])).toBe(false);
+    expect(unlocksScore(slot, [], [])).toBe(false);
+    // A stored Stakeholders built-in gates nothing any more.
+    expect(unlocksScore(slot, ["stakeholders"], ["stakeholders"])).toBe(false);
   });
 
   it("never confuses a field keyed description with the built-in", () => {
@@ -53,7 +67,10 @@ describe("unlocksScore", () => {
 
   it("is never a relation or tag group slot keyed like a built-in", () => {
     expect(unlocksScore(factor("relation", "lifecycle"), [], ["lifecycle"])).toBe(false);
-    expect(unlocksScore(factor("tag_group", "stakeholders"), [], ["stakeholders"])).toBe(false);
+    expect(unlocksScore(factor("tag_group", "stakeholders"), [], ["stakeholders"], [SPONSOR])).toBe(
+      false,
+    );
+    expect(unlocksScore(factor("field", "sponsor"), [], [], [SPONSOR])).toBe(false);
   });
 });
 
@@ -68,7 +85,8 @@ describe("rankUnmet", () => {
         factor("field", "done", null),
       ],
       ["code"],
-      ["stakeholders"],
+      [],
+      [SPONSOR],
     );
     expect(ranked.map((f) => `${f.kind}:${f.key}`)).toEqual([
       "stakeholders:stakeholders",
@@ -86,9 +104,25 @@ describe("useFactorText", () => {
       "Long text, Description, Subtype",
     );
     expect(result.current.blockedNames([], [])).toBe("");
-    expect(result.current.requiredBuiltin("stakeholders")).toBe("Stakeholders");
+    // A stored Stakeholders built-in is not one any more: named by its key.
+    expect(result.current.requiredBuiltin("stakeholders")).toBe("stakeholders");
     // A built-in this build does not know is named by its key.
     expect(result.current.requiredBuiltin("owner_team")).toBe("owner_team");
+  });
+
+  it("names the missing required roles last, as roles", () => {
+    const { result } = renderHook(() => useFactorText("Application"));
+    expect(
+      result.current.blockedNames(["description"], ["subtype"], [SPONSOR, { key: "x", label: "" }]),
+    ).toBe("Long text, Subtype, Stakeholder: Sponsor, Stakeholder: x");
+    expect(result.current.blockedNames([], [], [SPONSOR])).toBe("Stakeholder: Sponsor");
+  });
+
+  it("shows Required on the Stakeholders slot while a role is missing", () => {
+    const { result } = renderHook(() => useFactorText("Application"));
+    const slot = factor("stakeholders", "stakeholders", 8);
+    expect(result.current.gain(slot, [], [], [SPONSOR])).toBe("→ required");
+    expect(result.current.gain(slot, [], [])).toBe("+8%");
   });
 
   it("shows Required, not a gain, on a gating built-in slot", () => {

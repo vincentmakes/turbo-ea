@@ -629,7 +629,6 @@
   "approval.missingRequiredField": "حقل مطلوب: {{field}}",
   "requiredBuiltin.description": "الوصف",
   "requiredBuiltin.lifecycle": "دورة الحياة",
-  "requiredBuiltin.stakeholders": "أصحاب المصلحة",
   "requiredBuiltin.subtype": "النوع الفرعي",
   "approval.dataQualityBelow": "جودة البيانات {{score}}%، الحد الأدنى {{minimum}}%",
   "approval.reasonsTitle": "تتطلب الموافقة",

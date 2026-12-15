@@ -286,8 +286,9 @@ export function hasPermissionValue(d: DescribedDetails): boolean {
  */
 const NAME_ARGS: Record<string, string[]> = {
   "*": ["property", "component"],
-  // A mandatory built-in attribute (#1527): `description`, `lifecycle`,
-  // `stakeholders` or `subtype`, named like a data-quality weight's component.
+  // A mandatory built-in attribute (#1527): `description`, `lifecycle` or
+  // `subtype` (`stakeholders` in an entry written before roles were required
+  // one by one), named like a data-quality weight's component.
   "builtin_required.changed": ["attribute"],
   "portal_option.changed": ["option"],
   "user.changed": ["field"],

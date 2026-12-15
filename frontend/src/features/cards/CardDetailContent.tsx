@@ -22,8 +22,8 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { useTranslation } from "react-i18next";
 import { missingRequiredFields } from "@/features/cards/sections/cardDetailUtils";
 import { useFieldLabel, useResolveLabel } from "@/hooks/useResolveLabel";
-import { useRequiredBuiltinName } from "@/hooks/useRequiredBuiltinName";
-import { useBlockedBuiltins } from "@/features/cards/useBlockedBuiltins";
+import { useRequiredBuiltinName, useRequiredRoleName } from "@/hooks/useRequiredBuiltinName";
+import { useBlockedRequired } from "@/features/cards/useBlockedRequired";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import EolLinkSection from "@/components/EolLinkSection";
 import ProcessFlowTab from "@/features/bpm/ProcessFlowTab";
@@ -379,14 +379,17 @@ export default function CardDetailContent({
     card.subtype,
     card.attributes,
   ).filter((f) => !isCalculated(card.type, f.key) && !autoFieldKeys.includes(f.key));
-  // The type's mandatory built-in attributes (#1527) still empty, as the server
-  // reports them (it alone knows who holds a role that counts); named after
-  // the fields in the same banner.
-  const blockedBuiltins = useBlockedBuiltins(card, typeConfig);
+  // The type's mandatory built-in attributes still empty and its required
+  // stakeholder roles nobody holds (#1527), as the server reports them (it
+  // alone holds the card's stakeholders); named after the fields in the same
+  // banner: fields, then built-ins, then roles.
+  const blockedRequired = useBlockedRequired(card, typeConfig);
   const builtinName = useRequiredBuiltinName();
+  const roleName = useRequiredRoleName();
   const bannerNames = [
     ...missingMandatory.map((f) => fieldLabel(f)),
-    ...blockedBuiltins.map((key) => builtinName(key) ?? key),
+    ...blockedRequired.builtins.map((key) => builtinName(key) ?? key),
+    ...blockedRequired.roles.map(roleName),
   ];
 
   // Calculated field keys (includes auto-computed PPM fields)

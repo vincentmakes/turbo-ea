@@ -12,7 +12,9 @@
  *   the backend gate does not. The mandatory built-in attributes still empty
  *   (#1527, `blocked_by_required_builtins`) are named after the fields — Subtype
  *   only ever here, as it has no slot of its own, and so is a built-in whose
- *   weight is Ignore.
+ *   weight is Ignore — then the required stakeholder roles nobody holds
+ *   (`blocked_by_required_roles`), "Stakeholder: Sponsor"; while one is
+ *   missing, the Stakeholders slot ranks with the gating ones.
  * - **To raise the score** lists every unmet slot, gating fields first, then
  *   by gain, each with the gain it adds. With `onJump` each row is a link to
  *   where it is filled (`jumpTargetFor`); whether the host closes first is the
@@ -62,7 +64,7 @@ export function DataQualityBreakdownContent({
   const { getType } = useMetamodel();
   const minimum = cardType ? getType(cardType)?.approval_min_data_quality : null;
   const shortBy = typeof minimum === "number" ? minimum - value : 0;
-  const { data, loading, error, blocked, blockedBuiltins, unmet, met } = breakdown;
+  const { data, loading, error, blocked, blockedBuiltins, blockedRoles, unmet, met } = breakdown;
   const headline = t("utils.dataQuality", { value });
 
   return (
@@ -91,10 +93,10 @@ export function DataQualityBreakdownContent({
       {error && !data && <Alert severity="error">{t("dataQuality.loadError")}</Alert>}
       {data && (
         <>
-          {blocked.length + blockedBuiltins.length > 0 && (
+          {blocked.length + blockedBuiltins.length + blockedRoles.length > 0 && (
             <Alert severity="warning" sx={{ mb: 1.5 }}>
               {t("dataQuality.blockedByRequired", {
-                fields: text.blockedNames(blocked, blockedBuiltins),
+                fields: text.blockedNames(blocked, blockedBuiltins, blockedRoles),
               })}{" "}
               {t("dataQuality.wouldBe", { pct: data.ungated_score })}
             </Alert>
@@ -130,8 +132,8 @@ export function DataQualityBreakdownContent({
                       size="small"
                       variant="outlined"
                       // Green for a gain; a gating field stays neutral.
-                      color={unlocksScore(f, blocked, blockedBuiltins) ? "default" : "success"}
-                      label={text.gain(f, blocked, blockedBuiltins)}
+                      color={unlocksScore(f, blocked, blockedBuiltins, blockedRoles) ? "default" : "success"}
+                      label={text.gain(f, blocked, blockedBuiltins, blockedRoles)}
                       sx={{ height: 20, fontSize: "0.7rem", flexShrink: 0 }}
                     />
                   </Box>

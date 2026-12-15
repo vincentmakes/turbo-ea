@@ -82,13 +82,15 @@ function state(over: Partial<DataQualityBreakdown> = {}, rest: Partial<DataQuali
   };
   const blocked = data.blocked_by_required;
   const blockedBuiltins = data.blocked_by_required_builtins ?? [];
+  const blockedRoles = data.blocked_by_required_roles ?? [];
   return {
     data,
     loading: false,
     error: null,
     blocked,
     blockedBuiltins,
-    unmet: rankUnmet(data.factors, blocked, blockedBuiltins),
+    blockedRoles,
+    unmet: rankUnmet(data.factors, blocked, blockedBuiltins, blockedRoles),
     met: data.factors.filter((f) => f.filled),
     ...rest,
   } satisfies DataQualityBreakdownState;
@@ -496,13 +498,17 @@ describe("DataQualityBreakdownContent — mandatory built-in attributes (#1527)"
         score: 0,
         ungated_score: 40,
         blocked_by_required: ["code"],
-        blocked_by_required_builtins: ["lifecycle", "stakeholders", "subtype"],
+        blocked_by_required_builtins: ["lifecycle", "subtype"],
+        blocked_by_required_roles: [
+          { key: "sponsor", label: "Sponsor", translations: { label: { de: "Auftraggeber" } } },
+        ],
       }),
     });
     expect(within(host).getByRole("alert")).toHaveTextContent(
-      /^The score stays at 0% until these required fields are filled: Business Code, Lifecycle, Stakeholders, Subtype Without them it would be 40%\.$/,
+      /^The score stays at 0% until these required fields are filled: Business Code, Lifecycle, Subtype, Stakeholder: Sponsor Without them it would be 40%\.$/,
     );
-    // Lifecycle and Stakeholders lead, each "required", ahead of the bigger gain.
+    // Lifecycle and (a required role missing) Stakeholders lead, each
+    // "required", ahead of the bigger gain.
     const rows = within(host)
       .getAllByRole("listitem")
       .map((li) => li.textContent);
@@ -513,6 +519,29 @@ describe("DataQualityBreakdownContent — mandatory built-in attributes (#1527)"
     ]);
     const chip = within(host).getAllByText("→ required")[0].closest(".MuiChip-root");
     expect(chip).toHaveClass("MuiChip-colorDefault");
+  });
+
+  it("names a missing required role alone, and gates the Stakeholders slot only then", () => {
+    const { host } = renderContent({
+      value: 0,
+      breakdown: state({
+        score: 0,
+        ungated_score: 40,
+        blocked_by_required_roles: [{ key: "sponsor", label: "Sponsor" }],
+      }),
+    });
+    expect(within(host).getByRole("alert")).toHaveTextContent(
+      /^The score stays at 0% until these required fields are filled: Stakeholder: Sponsor Without/,
+    );
+    expect(within(host).getAllByRole("listitem")[0]).toHaveTextContent(
+      "Assign a stakeholder→ required",
+    );
+  });
+
+  it("leaves the Stakeholders slot a plain gain while no required role is missing", () => {
+    const { host } = renderContent();
+    expect(within(host).queryByRole("alert")).toBeNull();
+    expect(within(host).getByText("Assign a stakeholder").closest("li")).toHaveTextContent("+10%");
   });
 
   it("names a blocked built-in that has no slot to jump from (Ignore weight)", () => {

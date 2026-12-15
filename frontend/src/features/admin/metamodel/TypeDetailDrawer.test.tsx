@@ -1310,6 +1310,18 @@ describe("TypeDetailDrawer — header Save commits a role being edited", () => {
     expect(headerSave()).toBeEnabled();
   });
 
+  it("refreshes the metamodel when a role's Required is switched and saved (#1527)", async () => {
+    mockApi.on("patch", ROLE_PATH, {});
+    const { user, onRefresh } = await openRoleEdit();
+    await user.click(screen.getByRole("checkbox", { name: ta("metamodel.stakeholderPanel.required") }));
+    // The role form's own Save, below the header's.
+    await user.click(screen.getAllByRole("button", { name: tc("actions.save") })[1]);
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(mockApi.callsOf("patch").map((c) => c.path)).toEqual([ROLE_PATH]);
+    expect(mockApi.callsOf("patch")[0].body).toMatchObject({ required: true });
+  });
+
   it("saves only the type when no role form is open on the tab", async () => {
     const { user, onRefresh } = renderDrawer("Application", [APP_WITH_EN]);
     await screen.findByRole("dialog");

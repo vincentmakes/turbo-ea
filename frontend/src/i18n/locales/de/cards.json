@@ -515,7 +515,6 @@
   "approval.missingRequiredField": "Pflichtfeld: {{field}}",
   "requiredBuiltin.description": "Beschreibung",
   "requiredBuiltin.lifecycle": "Lebenszyklus",
-  "requiredBuiltin.stakeholders": "Stakeholder",
   "requiredBuiltin.subtype": "Subtyp",
   "approval.dataQualityBelow": "Datenqualität {{score}}%, Minimum {{minimum}}%",
   "approval.reasonsTitle": "Für die Genehmigung fehlt",

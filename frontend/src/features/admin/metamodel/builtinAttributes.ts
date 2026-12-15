@@ -5,7 +5,7 @@ import type { FieldDef, RequiredBuiltin } from "@/types";
  * Description and Lifecycle in the Card Layout editor, Subtype under
  * Subtypes. Each opens `BuiltinAttributeDialog`, where only Required changes.
  */
-export type EditableBuiltin = Extract<RequiredBuiltin, "description" | "lifecycle" | "subtype">;
+export type EditableBuiltin = RequiredBuiltin;
 
 /** The field type each one reads as: on its row's type chip and in the
  * read-only Type of its dialog. */

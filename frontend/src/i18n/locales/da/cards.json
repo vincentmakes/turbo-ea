@@ -549,7 +549,6 @@
   "approval.missingRequiredField": "Påkrævet felt: {{field}}",
   "requiredBuiltin.description": "Beskrivelse",
   "requiredBuiltin.lifecycle": "Livscyklus",
-  "requiredBuiltin.stakeholders": "Interessenter",
   "requiredBuiltin.subtype": "Undertype",
   "approval.dataQualityBelow": "Datakvalitet {{score}} %, minimum {{minimum}} %",
   "approval.reasonsTitle": "Godkendelse kræver",

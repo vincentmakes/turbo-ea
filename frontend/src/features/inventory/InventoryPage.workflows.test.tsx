@@ -1390,7 +1390,7 @@ describe("InventoryPage mass edit — approval status", () => {
     expect(erp).not.toHaveTextContent("data quality 33%");
   });
 
-  it("names a mandatory built-in attribute in the user's language, never as a field (#1527)", async () => {
+  it("names a mandatory built-in attribute and a required role by kind, never as a field (#1527)", async () => {
     mockApi.on("post", /\/approval-status\?action=approve$/, {});
     mockApi.fail("post", `/cards/${CARD_IDS.crm}/approval-status?action=approve`, 400, {
       code: "approval_blocked_policy",
@@ -1398,10 +1398,16 @@ describe("InventoryPage mass edit — approval status", () => {
       missing_tag_groups: [],
       missing_required_fields: [
         { key: "businessCriticality", label: "businessCriticality (raw)", section: "Details" },
-        { key: "description", label: "Description (raw)", section: null, builtin: true },
-        { key: "stakeholders", label: "Stakeholders (raw)", section: null, builtin: true },
+        { key: "description", label: "Description (raw)", section: null, kind: "builtin" },
         // Keyed like a field of the type: still not looked up among its fields.
-        { key: "businessCriticality", label: "Criticality (built-in)", section: null, builtin: true },
+        { key: "businessCriticality", label: "Criticality (built-in)", section: null, kind: "builtin" },
+        {
+          key: "businessCriticality",
+          label: "Sponsor",
+          section: null,
+          kind: "stakeholder_role",
+          translations: { label: { de: "Auftraggeber" } },
+        },
       ],
       data_quality: null,
     });
@@ -1417,7 +1423,7 @@ describe("InventoryPage mass edit — approval status", () => {
     expect(await screen.findByText(/2 updated, 1 blocked/)).toBeInTheDocument();
     const crm = screen.getByRole("link", { name: "CRM Cloud" }).closest("li")!;
     expect(crm).toHaveTextContent(
-      "CRM Cloud — required field empty: Business Criticality, Description, Stakeholders, Criticality (built-in)",
+      "CRM Cloud — required field empty: Business Criticality, Description, Criticality (built-in), Stakeholder: Sponsor",
     );
   });
 

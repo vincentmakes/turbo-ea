@@ -224,11 +224,11 @@ describe("DataQualityPill", () => {
     expect(within(tip).getAllByText("→ required")[0]).not.toHaveStyle({ color: "rgb(76, 175, 80)" });
   });
 
-  it("says the score is held at 0 by mandatory built-ins alone, their slots first (#1527)", async () => {
+  it("says the score is held at 0 by a missing required role alone, its slot first (#1527)", async () => {
     vi.mocked(api.get).mockResolvedValue({
       ...BREAKDOWN,
       score: 0,
-      blocked_by_required_builtins: ["stakeholders", "subtype"],
+      blocked_by_required_roles: [{ key: "sponsor", label: "Sponsor" }],
     });
     renderPill(0);
     const tip = await hoverPill();

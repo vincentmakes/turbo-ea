@@ -383,7 +383,7 @@ describe("CardDetail — approval readiness in the menu", () => {
     expect(await screen.findByTestId("breakdown")).toHaveAttribute("data-card", "c1");
   });
 
-  it("names the mandatory built-ins and jumps to each; Subtype only closes the menu (#1527)", async () => {
+  it("names the mandatory built-ins and required roles and jumps to each; Subtype only closes the menu (#1527)", async () => {
     // An earlier test left the breakdown open (it is remembered per browser).
     window.localStorage.removeItem(DATA_QUALITY_PANEL_KEY);
     mockApi.on("get", "/cards/c1/approval-readiness", {
@@ -392,9 +392,15 @@ describe("CardDetail — approval readiness in the menu", () => {
       blockers: {
         ...NONE,
         missing_required_fields: [
-          { key: "description", label: "Description", section: null, builtin: true },
-          { key: "stakeholders", label: "Stakeholders", section: null, builtin: true },
-          { key: "subtype", label: "Subtype", section: null, builtin: true },
+          { key: "description", label: "Description", section: null, kind: "builtin" },
+          { key: "subtype", label: "Subtype", section: null, kind: "builtin" },
+          {
+            key: "sponsor",
+            label: "Sponsor",
+            section: null,
+            kind: "stakeholder_role",
+            translations: {},
+          },
         ],
       },
     });
@@ -412,7 +418,7 @@ describe("CardDetail — approval readiness in the menu", () => {
     );
 
     menu = await openMenu(user);
-    await user.click(await within(menu).findByText("Required field: Stakeholders"));
+    await user.click(await within(menu).findByText("Required stakeholder role: Sponsor"));
     await waitFor(() => expect(focus()).toEqual({ tab: "stakeholders" }));
 
     menu = await openMenu(user);

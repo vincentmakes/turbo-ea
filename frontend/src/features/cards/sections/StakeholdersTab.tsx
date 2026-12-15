@@ -14,6 +14,8 @@ import ListItemText from "@mui/material/ListItemText";
 import MuiCard from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Divider from "@mui/material/Divider";
+import Chip from "@mui/material/Chip";
+import Tooltip from "@mui/material/Tooltip";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import StakeholderHoverCard from "@/components/StakeholderHoverCard";
@@ -235,18 +237,43 @@ function StakeholdersTab({
               )}
               <Typography variant="subtitle2" fontWeight={600}>
                 {roleLabel(role)}
+                {/* A required role (#1527) is marked like a required field. */}
+                {role.required && (
+                  <Tooltip title={t("common:labels.required")}>
+                    <Box
+                      component="span"
+                      data-testid={`stakeholder-role-required-${role.key}`}
+                      sx={{ color: "error.main", ml: 0.25 }}
+                    >
+                      *
+                    </Box>
+                  </Tooltip>
+                )}
                 <HelpTip text={roleDescription(role)} />
               </Typography>
             </Box>
             {items.length === 0 ? (
               // A passive role nobody holds is just its title: "No observer
-              // assigned" is not a gap to fill.
-              !passive && (
-              <Typography variant="body2" color="text.secondary">
-                {t("stakeholders.noneAssigned", {
-                  role: roleLabel(role).toLowerCase(),
-                })}
-              </Typography>
+              // assigned" is not a gap to fill — unless the type requires it.
+              (!passive || role.required) && (
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                <Typography variant="body2" color="text.secondary">
+                  {t("stakeholders.noneAssigned", {
+                    role: roleLabel(role).toLowerCase(),
+                  })}
+                </Typography>
+                {/* Missing, as an empty required field reads on the card. */}
+                {role.required && (
+                  <Chip
+                    size="small"
+                    color="warning"
+                    variant="outlined"
+                    data-testid={`stakeholder-role-missing-${role.key}`}
+                    label={t("common:labels.required")}
+                    sx={{ height: 20, fontSize: "0.65rem" }}
+                  />
+                )}
+              </Box>
               )
             ) : (
               <List dense disablePadding>

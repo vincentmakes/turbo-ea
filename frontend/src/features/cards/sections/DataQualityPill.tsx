@@ -114,7 +114,7 @@ export function DataQualityPill({
   // Fetch on first interest: hovered or focused.
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const { data, blocked, blockedBuiltins, unmet } = useDataQualityBreakdown(
+  const { data, blocked, blockedBuiltins, blockedRoles, unmet } = useDataQualityBreakdown(
     cardId,
     hovered || focused,
     value,
@@ -128,7 +128,7 @@ export function DataQualityPill({
         <Typography variant="caption" fontWeight={700} component="div">
           {headline}
         </Typography>
-        {blocked.length + blockedBuiltins.length > 0 && (
+        {blocked.length + blockedBuiltins.length + blockedRoles.length > 0 && (
           <Typography variant="caption" component="div">
             {t("dataQuality.blockedShort")}
           </Typography>
@@ -141,10 +141,10 @@ export function DataQualityPill({
               component="span"
               sx={{
                 fontWeight: 700,
-                ...(!unlocksScore(f, blocked, blockedBuiltins) && { color: "success.light" }),
+                ...(!unlocksScore(f, blocked, blockedBuiltins, blockedRoles) && { color: "success.light" }),
               }}
             >
-              {text.gain(f, blocked, blockedBuiltins)}
+              {text.gain(f, blocked, blockedBuiltins, blockedRoles)}
             </Box>
           </Typography>
         ))}

@@ -515,7 +515,6 @@
   "approval.missingRequiredField": "Campo obrigatório: {{field}}",
   "requiredBuiltin.description": "Descrição",
   "requiredBuiltin.lifecycle": "Ciclo de vida",
-  "requiredBuiltin.stakeholders": "Partes interessadas",
   "requiredBuiltin.subtype": "Subtipo",
   "approval.dataQualityBelow": "Qualidade dos dados {{score}}%, mínimo {{minimum}}%",
   "approval.reasonsTitle": "Para aprovar falta",

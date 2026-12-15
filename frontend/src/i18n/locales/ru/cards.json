@@ -553,7 +553,6 @@
   "approval.missingRequiredField": "Обязательное поле: {{field}}",
   "requiredBuiltin.description": "Описание",
   "requiredBuiltin.lifecycle": "Жизненный цикл",
-  "requiredBuiltin.stakeholders": "Заинтересованные лица",
   "requiredBuiltin.subtype": "Подтип",
   "approval.dataQualityBelow": "Качество данных {{score}}%, минимум {{minimum}}%",
   "approval.reasonsTitle": "Для утверждения нужно",

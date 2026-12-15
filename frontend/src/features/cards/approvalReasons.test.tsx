@@ -5,7 +5,8 @@
  * the keys and the fallbacks for a type the metamodel does not describe.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
+import i18n from "@/i18n";
 
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 
@@ -90,12 +91,11 @@ describe("useApprovalReasons — mandatory built-in attributes (#1527)", () => {
 
   const builtins: ApprovalBlockers = {
     missing_required_fields: [
-      { key: "description", label: "Long text (backend)", section: "Details", builtin: false },
-      { key: "description", label: "Description", section: null, builtin: true },
-      { key: "lifecycle", label: "Lifecycle", section: null, builtin: true },
-      { key: "stakeholders", label: "Stakeholders", section: null, builtin: true },
-      { key: "subtype", label: "Subtype", section: null, builtin: true },
-      { key: "owner_team", label: "Owner team", section: null, builtin: true },
+      { key: "description", label: "Long text (backend)", section: "Details", kind: "field" },
+      { key: "description", label: "Description", section: null, kind: "builtin" },
+      { key: "lifecycle", label: "Lifecycle", section: null, kind: "builtin" },
+      { key: "subtype", label: "Subtype", section: null, kind: "builtin" },
+      { key: "owner_team", label: "Owner team", section: null, kind: "builtin" },
     ],
     missing_relations: [],
     missing_tag_groups: [],
@@ -108,7 +108,6 @@ describe("useApprovalReasons — mandatory built-in attributes (#1527)", () => {
       ["field:description", "Required field: Long text"],
       ["builtin:description", "Required field: Description"],
       ["builtin:lifecycle", "Required field: Lifecycle"],
-      ["builtin:stakeholders", "Required field: Stakeholders"],
       ["builtin:subtype", "Required field: Subtype"],
       // A key this build does not know falls back to the server's label.
       ["builtin:owner_team", "Required field: Owner team"],
@@ -126,7 +125,6 @@ describe("useApprovalReasons — mandatory built-in attributes (#1527)", () => {
       },
       { tab: "card", anchor: "card-section-description", sectionAnchor: "card-section-description" },
       { tab: "card", anchor: "card-section-lifecycle", sectionAnchor: "card-section-lifecycle" },
-      { tab: "stakeholders" },
       null,
       null,
     ]);
@@ -135,21 +133,93 @@ describe("useApprovalReasons — mandatory built-in attributes (#1527)", () => {
   it("falls back to the key when an unknown built-in comes with no label", () => {
     const [r] = reasons("Application", {
       ...builtins,
-      missing_required_fields: [{ key: "mystery", label: "", section: null, builtin: true }],
+      missing_required_fields: [{ key: "mystery", label: "", section: null, kind: "builtin" }],
     });
     expect(r.label).toBe("Required field: mystery");
   });
 });
 
+describe("useApprovalReasons — required stakeholder roles (#1527)", () => {
+  // A field keyed like the role must not lend its label to the role.
+  const CLASH = makeCardType({
+    key: "Clash",
+    label: "Clash",
+    fields_schema: [
+      makeSection({
+        section: "Details",
+        fields: [makeField({ key: "sponsor", label: "Sponsor field", required: true })],
+      }),
+    ],
+  });
+  const roles: ApprovalBlockers = {
+    missing_required_fields: [
+      { key: "sponsor", label: "Sponsor field (backend)", section: "Details", kind: "field" },
+      { key: "subtype", label: "Subtype", section: null, kind: "builtin" },
+      {
+        key: "sponsor",
+        label: "Sponsor",
+        section: null,
+        kind: "stakeholder_role",
+        translations: { label: { de: "Auftraggeber" } },
+      },
+      { key: "ghost", label: "", section: null, kind: "stakeholder_role", translations: null },
+    ],
+    missing_relations: [],
+    missing_tag_groups: [],
+    data_quality: null,
+  };
+
+  it("lists a role after the fields and built-ins, under its own key and reason", () => {
+    withMetamodel([CLASH], []);
+    expect(reasons("Clash", roles).map((r) => [r.key, r.label])).toEqual([
+      ["field:sponsor", "Required field: Sponsor field"],
+      ["builtin:subtype", "Required field: Subtype"],
+      ["role:sponsor", "Required stakeholder role: Sponsor"],
+      // No label from the server: the key, never an empty name.
+      ["role:ghost", "Required stakeholder role: ghost"],
+    ]);
+  });
+
+  it("jumps a role to the Stakeholders tab", () => {
+    withMetamodel([CLASH], []);
+    const jumps = reasons("Clash", roles).map((r) => r.jump);
+    expect(jumps[2]).toEqual({ tab: "stakeholders" });
+    expect(jumps[3]).toEqual({ tab: "stakeholders" });
+    expect(jumps[0]).not.toEqual({ tab: "stakeholders" });
+  });
+
+  it("names a role in the user's language from its translations", async () => {
+    withMetamodel([CLASH], []);
+    await act(async () => {
+      await i18n.changeLanguage("de");
+    });
+    try {
+      const labels = reasons("Clash", roles).map((r) => r.label);
+      expect(labels[2]).toMatch(/Auftraggeber$/);
+      expect(labels[2]).not.toMatch(/Sponsor/);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+});
+
 describe("builtinJumpTarget", () => {
-  it("knows the three built-ins with a place on the page", async () => {
+  it("knows the two built-ins with a place on the page", async () => {
     const { builtinJumpTarget } = await import("./approvalReasons");
     expect(builtinJumpTarget("description")).toEqual({
       tab: "card",
       anchor: "card-section-description",
       sectionAnchor: "card-section-description",
     });
-    expect(builtinJumpTarget("stakeholders")).toEqual({ tab: "stakeholders" });
+    expect(builtinJumpTarget("lifecycle")).toEqual({
+      tab: "card",
+      anchor: "card-section-lifecycle",
+      sectionAnchor: "card-section-lifecycle",
+    });
+    // Stakeholders is required per role now, never as a built-in.
+    expect(builtinJumpTarget("stakeholders")).toBeNull();
     expect(builtinJumpTarget("subtype")).toBeNull();
   });
 });
