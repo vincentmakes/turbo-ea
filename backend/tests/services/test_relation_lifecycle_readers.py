@@ -489,6 +489,27 @@ class TestMandatoryRelationsOnARetiredCard:
         facts = await load_link_facts(db, self._config("source"), [star.hub.id])
         assert facts[star.hub.id].sides == frozenset()
 
+    @pytest.mark.parametrize("side", ["source", "target"])
+    @pytest.mark.parametrize(
+        "card_lifecycle",
+        [
+            {"active": (TODAY + timedelta(days=1)).isoformat()},
+            {"plan": "2001-01-01"},
+        ],
+        ids=["starts-tomorrow", "plan-only"],
+    )
+    async def test_a_card_that_has_not_started_is_not_retired(self, db, star, side, card_lifecycle):
+        from app.models.relation import Relation
+        from app.services.card_completeness import load_link_facts
+
+        for rel in (await db.execute(select(Relation))).scalars().all():
+            rel.lifecycle = WINDOWS["ended"]
+        card = star.hub if side == "source" else star.peers["ended"]
+        card.lifecycle = card_lifecycle
+        await db.flush()
+        facts = await load_link_facts(db, self._config(side), [card.id])
+        assert facts[card.id].sides == frozenset()
+
     async def test_a_retired_card_with_no_relation_still_misses_the_side(self, db, star):
         from app.services.card_completeness import load_link_facts
 
