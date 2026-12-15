@@ -148,6 +148,7 @@ import {
 import { cardCreatePayload } from "./cardSync";
 import ExpandMenu from "./ExpandMenu";
 import DiagramVersionsDialog from "./DiagramVersionsDialog";
+import { editorOwnedWrite } from "./editorOwnedWrite";
 import type { ExpandMenuPick, ExpandMenuTarget } from "./ExpandMenu";
 import ColorBySelector from "./ColorBySelector";
 import ShowOnCardSelector from "@/components/cardDisplay/ShowOnCardSelector";
@@ -167,7 +168,7 @@ import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { runsAgainstType } from "@/lib/relationSort";
 import { usePageSubject } from "@/hooks/usePageTitle";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useLatestRequest, type RequestCtx } from "@/hooks/useLatestRequest";
 import {
   relationLabel,
   useFieldLabel,
@@ -1072,9 +1073,34 @@ function DiagramEditorView({
     }
   }, []);
 
+  /** A view or card-label choice made in the toolbar is the user's change to
+   *  `data`, saved by the next Save. The repaint it causes is the editor's
+   *  own write (`editorOwnedWrite`, which leaves DrawIO's flag alone), so the
+   *  change is marked unsaved here, with the status DrawIO shows for an edit. */
+  const markUserChange = useCallback(() => {
+    postToDrawIO({ action: "status", messageKey: "unsavedChanges", modified: true });
+  }, [postToDrawIO]);
+  const changeView = useCallback(
+    (next: ViewSource) => {
+      setView(next);
+      markUserChange();
+    },
+    [markUserChange],
+  );
+  const changeCardLabels = useCallback(
+    (next: CardLabelSettings) => {
+      setCardLabels(next);
+      markUserChange();
+    },
+    [markUserChange],
+  );
+
+  /** Saves the canvas; resolves `true` once the server has it, `false` when
+   *  nothing was saved (the failure is already shown and DrawIO told the file
+   *  is unsaved), so Save & Exit can stay in the editor. */
   const saveDiagram = useCallback(
-    async (xml: string, thumbnail?: string) => {
-      if (!diagram) return;
+    async (xml: string, thumbnail?: string): Promise<boolean> => {
+      if (!diagram) return false;
       setSaving(true);
       try {
         const payload: Record<string, unknown> = {
@@ -1113,11 +1139,13 @@ function DiagramEditorView({
           // localStorage may be disabled — non-fatal.
         }
         setSnackMsg(t("editor.saved"));
+        return true;
       } catch {
         // DrawIO cleared its modified flag when it posted the save: set it
         // again, so the draft keeps being written and the change is not lost.
         postToDrawIO({ action: "status", modified: true });
         setSnackMsg(t("editor.errors.saveFailed"));
+        return false;
       } finally {
         setSaving(false);
       }
@@ -3032,15 +3060,19 @@ function DiagramEditorView({
             pendingSaveXmlRef.current = null;
             const shouldExit = exitAfterSaveRef.current;
             exitAfterSaveRef.current = false;
-            saveDiagram(xml, msg.data).then(() => {
-              if (shouldExit) navigate(`/diagrams/${id}`);
+            // A failed Save & Exit stays: the edits are on neither the
+            // server nor (yet) the local draft.
+            saveDiagram(xml, msg.data).then((saved) => {
+              if (saved && shouldExit) navigate(`/diagrams/${id}`);
             });
           }
           break;
 
         case "exit":
           if (msg.modified && msg.xml) {
-            saveDiagram(msg.xml).then(() => navigate(`/diagrams/${id}`));
+            saveDiagram(msg.xml).then((saved) => {
+              if (saved) navigate(`/diagrams/${id}`);
+            });
           } else {
             navigate(`/diagrams/${id}`);
           }
@@ -3408,7 +3440,8 @@ function DiagramEditorView({
           composed.filter((e): e is readonly [string, string] => e !== null),
         );
         logoLookupRef.current = logoLookupFor(map);
-        applyCardLogos(frame, logoLookupRef.current, iconByType);
+        // Display state derived from the card record, not the user's edit.
+        editorOwnedWrite(frame, () => applyCardLogos(frame, logoLookupRef.current, iconByType));
       })();
     },
     [cardLabels],
@@ -3430,9 +3463,18 @@ function DiagramEditorView({
   }, [drawioReady, applyLogosFromCards]);
 
   const refreshCardDisplay = useCallback(
-    async (frame: HTMLIFrameElement, ids: string[], wantLabels: boolean) => {
-      const items = await fetchCardsByIds(ids);
-      applyCardLabels(frame, wantLabels ? buildLinesByCardId(items) : new Map());
+    async (
+      frame: HTMLIFrameElement,
+      ids: string[],
+      wantLabels: boolean,
+      { signal, isCurrent }: RequestCtx,
+    ) => {
+      const items = await fetchCardsByIds(ids, { signal });
+      // A newer pass (another page shown, another view) owns the canvas now.
+      if (!isCurrent()) return;
+      editorOwnedWrite(frame, () =>
+        applyCardLabels(frame, wantLabels ? buildLinesByCardId(items) : new Map()),
+      );
       applyLogosFromCards(frame, items);
     },
     [buildLinesByCardId, applyLogosFromCards],
@@ -3458,6 +3500,11 @@ function DiagramEditorView({
    *  AND re-renders its detail lines — deliberately one fetch, not two,
    *  since both need the same full card records. */
   const applyView = useCallback(async () => {
+    // Every pass supersedes the one before, whichever path it takes: a lookup
+    // still in flight for the page just left (or the view just replaced) must
+    // not land on the canvas, the legend or the count after this pass —
+    // including the early paths below that start no request of their own.
+    viewReq.cancel();
     const frame = iframeRef.current;
     if (!frame) return;
     const snapshot = collectCanvasCards();
@@ -3471,19 +3518,19 @@ function DiagramEditorView({
 
     if (view.kind === "card_type") {
       // Nothing to fetch: hand every view-managed cell back to its base colour.
-      const { restored } = applyViewToGraph(frame, new Map(), restore);
+      const { restored } = editorOwnedWrite(frame, () =>
+        applyViewToGraph(frame, new Map(), restore),
+      );
       setViewLegendSections([]);
       setViewAppliedCount(restored);
       if (snapshot.ids.length > 0) {
         // Fetched even when no label rows are switched on: a card's logo is
         // display state too, and `logo_updated_at` only comes with the payload.
-        await refreshCardDisplay(
-          frame,
-          snapshot.ids,
-          hasCardLabelLines(cardLabels),
+        await viewReq.run((ctx) =>
+          refreshCardDisplay(frame, snapshot.ids, hasCardLabelLines(cardLabels), ctx),
         );
       } else {
-        applyCardLabels(frame, new Map());
+        editorOwnedWrite(frame, () => applyCardLabels(frame, new Map()));
       }
       return;
     }
@@ -3526,8 +3573,13 @@ function DiagramEditorView({
         }
 
         if (!isCurrent()) return;
-        const { painted } = applyViewToGraph(frame, colorByCardId, restore);
-        applyCardLabels(frame, buildLinesByCardId(items));
+        // The editor's own repaint: a view picked in the toolbar is marked
+        // unsaved where it is picked (`changeView`), not by these writes.
+        const { painted } = editorOwnedWrite(frame, () => {
+          const result = applyViewToGraph(frame, colorByCardId, restore);
+          applyCardLabels(frame, buildLinesByCardId(items));
+          return result;
+        });
         applyLogosFromCards(frame, items);
 
         // One legend section per rule — shared with the read-only viewer.
@@ -3826,7 +3878,9 @@ function DiagramEditorView({
     const hides = hideRelationLabelsRef.current;
     const notationNow = notationRef.current;
     if (!hides && notationNow !== "archimate") return;
-    setRelationLabelsHidden(frame, (_type, style) => verbHiddenAsDrawn(hides, notationNow, style));
+    editorOwnedWrite(frame, () =>
+      setRelationLabelsHidden(frame, (_type, style) => verbHiddenAsDrawn(hides, notationNow, style)),
+    );
   }, [drawioReady]);
 
   // Re-apply the view when the diagram is first loaded or the user picks a new
@@ -4134,14 +4188,14 @@ function DiagramEditorView({
           activeTypeKeys={activeTypeKeys}
           types={fsTypes}
           current={view}
-          onChange={setView}
+          onChange={changeView}
         />
         <ShowOnCardSelector
           onOpen={refreshActiveTypeKeys}
           activeTypeKeys={activeTypeKeys}
           types={fsTypes}
           labels={cardLabels}
-          onChange={setCardLabels}
+          onChange={changeCardLabels}
           // Offered here rather than as a shared row inside the picker: the
           // Layered Dependency View already carries the same switch in its own
           // View options, and a shared row would give that surface two
@@ -4152,7 +4206,7 @@ function DiagramEditorView({
               label: t("editor.showCardLogos"),
               checked: showsCardLogos(cardLabels),
               onSet: (checked) =>
-                setCardLabels({ ...cardLabels, showLogos: checked }),
+                changeCardLabels({ ...cardLabels, showLogos: checked }),
             },
           ]}
         />
@@ -4263,7 +4317,7 @@ function DiagramEditorView({
             <DiagramViewLegend
               sections={viewLegendSections}
               appliedCount={viewAppliedCount}
-              onReset={() => setView({ kind: "card_type" })}
+              onReset={() => changeView({ kind: "card_type" })}
             />
           )}
         </Box>

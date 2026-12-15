@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Restoring unsaved changes in the diagram editor brings back every page of a multi-page diagram instead of replacing it with the page that was on screen; the offer to restore appears only when there are changes that were not saved, and no longer right after a save ([#1526](https://github.com/vincentmakes/turbo-ea/discussions/1526)).
 - In a multi-page diagram, cards on a page other than the first are no longer unlinked into grey placeholder shapes when you switch to that page or duplicate a page.
+- **Save & Exit** in the diagram editor (Ctrl+S) now stays in the editor when the save fails, instead of leaving it with the changes unsaved.
 
 ### Security
 - The frontend and edge nginx images now run **nginx 1.30.9**, which fixes six medium-severity nginx CVEs. CVE-2026-141128 (a worker crash on TLS 1.3 keep-alive connections) can be reached only when the built-in TLS is switched on (`TURBO_EA_TLS_ENABLED=true`); the other five (CVE-2026-137663, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138) concern features Turbo EA's nginx configuration does not use (the mp4 module, HTTP/3 with OCSP, `underscores_in_headers` with FastCGI, SCGI or uwsgi, a variable `root` or `alias`, subrequests). Pull the new images to pick up the fix.

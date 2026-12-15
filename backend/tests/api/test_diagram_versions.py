@@ -112,6 +112,21 @@ class TestSavesRecordVersions:
             (3, "save"),
         ]
 
+    async def test_a_view_only_change_is_kept_before_the_next_canvas_save(self, client, db, env):
+        admin = env["admin"]
+        d = await create_diagram(db, data={})
+        await _patch(client, admin, d.id, data={"xml": PAGE_A})
+        await _patch(client, admin, d.id, data={"xml": PAGE_A, "view": {"mode": "card_type"}})
+        assert len(await _versions(db, d.id)) == 1  # a view change records nothing itself
+
+        await _patch(client, admin, d.id, data={"xml": PAGE_B})
+        rows = await _versions(db, d.id)
+        assert [(r.version_no, r.kind) for r in rows] == [(1, "save"), (2, "baseline"), (3, "save")]
+        assert rows[1].data["xml"] == PAGE_A
+        assert rows[1].data["view"] == {"mode": "card_type"}
+        assert rows[1].saved_by is None
+        assert rows[2].data["xml"] == PAGE_B
+
     async def test_the_channel_is_recorded(self, client, db, env):
         d = await create_diagram(db, data={})
         resp = await client.patch(
@@ -202,6 +217,21 @@ class TestListAndRead:
         assert baseline["page_count"] == 2
         assert "admin@test.com" not in str(body)
         assert "mxCell" not in str(body)
+
+    async def test_nothing_is_current_once_a_view_only_change_drifted_the_canvas(
+        self, client, db, env
+    ):
+        admin = env["admin"]
+        d = await create_diagram(db, data={})
+        await _patch(client, admin, d.id, data={"xml": PAGE_A})
+        await _patch(client, admin, d.id, data={"xml": PAGE_A, "view": {"mode": "card_type"}})
+
+        body = await _list(client, admin, d.id)
+        assert [v["is_current"] for v in body] == [False]
+        resp = await client.get(
+            f"/api/v1/diagrams/{d.id}/versions/{body[0]['id']}", headers=auth_headers(admin)
+        )
+        assert resp.json()["is_current"] is False
 
     async def test_list_of_a_diagram_without_versions_is_empty(self, client, db, env):
         d = await create_diagram(db)
@@ -317,6 +347,47 @@ class TestRestore:
             ("restore", 1),
             ("restore", 2),
         ]
+
+    async def test_restore_keeps_a_view_only_change_as_a_restorable_version(self, client, db, env):
+        admin = env["admin"]
+        d = await create_diagram(db, data={})
+        await _patch(client, admin, d.id, data={"xml": PAGE_A})
+        await _patch(client, admin, d.id, data={"xml": PAGE_B})
+        await _patch(client, admin, d.id, data={"xml": PAGE_B, "view": {"mode": "card_type"}})
+        v1 = (await _versions(db, d.id))[0]
+
+        resp = await client.post(
+            f"/api/v1/diagrams/{d.id}/versions/{v1.id}/restore", headers=auth_headers(admin)
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["version_no"] == 4
+        rows = await _versions(db, d.id)
+        assert [(r.version_no, r.kind, r.restored_from) for r in rows] == [
+            (1, "save", None),
+            (2, "save", None),
+            (3, "baseline", None),
+            (4, "restore", 1),
+        ]
+        kept = rows[2]
+        assert kept.data["xml"] == PAGE_B
+        assert kept.data["view"] == {"mode": "card_type"}
+        listed = await _list(client, admin, d.id)
+        assert [(v["version_no"], v["is_current"]) for v in listed][:2] == [(4, True), (3, False)]
+
+        # ...and restoring it brings the changed view back.
+        resp = await client.post(
+            f"/api/v1/diagrams/{d.id}/versions/{kept.id}/restore", headers=auth_headers(admin)
+        )
+        assert resp.status_code == 200, resp.text
+        stored = (
+            await db.execute(
+                select(Diagram).where(Diagram.id == d.id).execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        assert stored.data["xml"] == PAGE_B
+        assert stored.data["view"] == {"mode": "card_type"}
+        assert [r.kind for r in await _versions(db, d.id)][-1] == "restore"
+        assert len(await _versions(db, d.id)) == 5
 
     async def test_restore_publishes_the_version_number_and_never_the_xml(
         self, client, db, env, publish_commit_log

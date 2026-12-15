@@ -808,7 +808,7 @@ async def get_diagram_version(
         "saved_via": v.saved_via,
         "page_count": v.page_count,
         "xml_chars": v.xml_chars,
-        "is_current": await versions.is_newest(db, v),
+        "is_current": await versions.is_current(db, v),
         "data": v.data,
     }
 

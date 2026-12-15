@@ -384,9 +384,27 @@ export function edgeCell(id: string, source: FakeCell | null, target: FakeCell |
   return cell;
 }
 
+/** The slice of `mxUndoableEdit` DrawIO's change listeners read. */
+export interface FakeEdit {
+  changes: string[];
+  ignoreEdit?: boolean;
+  isEmpty: () => boolean;
+}
+
+function undoableEdit(): FakeEdit {
+  const edit: FakeEdit = { changes: [], isEmpty: () => edit.changes.length === 0 };
+  return edit;
+}
+
 export class FakeModel extends FakeEventSource {
   cells: Record<string, FakeCell> = {};
   updateLevel = 0;
+  /**
+   * The edit the open transaction collects, as `mxGraphModel.currentEdit`:
+   * handed to `CHANGE` listeners as its `edit` property, and replaced only when
+   * the outermost `endUpdate` ends a non-empty one (an empty edit is kept).
+   */
+  currentEdit: FakeEdit = undoableEdit();
   /** Set when a `CHANGE` is pending for the outermost `endUpdate`. */
   private dirty = false;
 
@@ -433,14 +451,22 @@ export class FakeModel extends FakeEventSource {
     this.updateLevel = Math.max(0, this.updateLevel - 1);
     if (this.updateLevel === 0 && this.dirty) {
       this.dirty = false;
-      this.fireEvent(eventObject(MX_EVENT.CHANGE), this);
+      const edit = this.currentEdit;
+      this.currentEdit = undoableEdit();
+      this.fireEvent(eventObject(MX_EVENT.CHANGE, { edit, changes: edit.changes }), this);
     }
   }
 
-  /** Mark the transaction dirty; fires `CHANGE` now when no update is open. */
-  private touch(): void {
-    if (this.updateLevel === 0) this.fireEvent(eventObject(MX_EVENT.CHANGE), this);
-    else this.dirty = true;
+  /** Record a change in the open edit; with no update open it is an edit of its own, fired now. */
+  private touch(kind = "change"): void {
+    if (this.updateLevel === 0) {
+      const edit = undoableEdit();
+      edit.changes.push(kind);
+      this.fireEvent(eventObject(MX_EVENT.CHANGE, { edit, changes: edit.changes }), this);
+    } else {
+      this.currentEdit.changes.push(kind);
+      this.dirty = true;
+    }
   }
 
   /** Re-parent (or first-parent) `child` under `parent`, like `mxGraphModel.add`. */

@@ -1062,6 +1062,88 @@ describe("DiagramEditor local draft — every page, only while unsaved (#1526)",
     expect(posted().at(-1)).toEqual({ action: "status", modified: true });
   });
 
+  describe("Save & Exit (Ctrl+S in the embedded editor)", () => {
+    /** The editor, with the viewer route it leaves to. */
+    function renderWithViewer() {
+      return render(
+        <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
+          <AuthProvider user={admin} refreshUser={async () => {}}>
+            <Routes>
+              <Route path="/diagrams/:id/edit" element={<DiagramEditor />} />
+              <Route path="/diagrams/:id" element={<div>viewer-page</div>} />
+            </Routes>
+          </AuthProvider>
+        </MemoryRouter>,
+      );
+    }
+
+    it("stays in the editor when the save fails", async () => {
+      stored = { xml: TWO_PAGES };
+      vi.mocked(api.patch).mockRejectedValue(new Error("offline"));
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      const { posted } = fakeDrawio({ modified: false });
+      post({ event: "save", xml: TWO_PAGES, exit: true });
+      post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+      expect(await screen.findByText("Save failed")).toBeInTheDocument();
+      expect(posted().at(-1)).toEqual({ action: "status", modified: true });
+      // Let any navigation chained on the save run.
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("viewer-page")).toBeNull();
+      expect(screen.getByText("Landscape")).toBeInTheDocument();
+    });
+
+    it("leaves for the viewer once the save succeeded", async () => {
+      stored = { xml: TWO_PAGES };
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: false });
+      post({ event: "save", xml: TWO_PAGES, exit: true });
+      post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+      expect(await screen.findByText("viewer-page")).toBeInTheDocument();
+    });
+
+    it("a plain Save stays in the editor", async () => {
+      stored = { xml: TWO_PAGES };
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: false });
+      post({ event: "save", xml: TWO_PAGES });
+      post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+      await waitFor(() => expect(api.patch).toHaveBeenCalled());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("viewer-page")).toBeNull();
+    });
+
+    it("Exit without saving still leaves", async () => {
+      stored = { xml: TWO_PAGES };
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: false });
+      post({ event: "exit", modified: false });
+      expect(await screen.findByText("viewer-page")).toBeInTheDocument();
+      expect(api.patch).not.toHaveBeenCalledWith("/diagrams/d1", expect.anything());
+    });
+
+    it("an exit carrying unsaved XML stays when that save fails", async () => {
+      stored = { xml: TWO_PAGES };
+      vi.mocked(api.patch).mockRejectedValue(new Error("offline"));
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: true });
+      post({ event: "exit", modified: true, xml: TWO_PAGES });
+      expect(await screen.findByText("Save failed")).toBeInTheDocument();
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("viewer-page")).toBeNull();
+    });
+  });
+
   it("restores a two-page draft whole, seeding only the page DrawIO keeps on screen", async () => {
     stored = { xml: filePage("On page one") };
     const draft = TWO_PAGES.replace("On page two", "Unsaved on page two");

@@ -13,7 +13,16 @@
  */
 import { request, type APIRequestContext, type Frame, type Page } from "@playwright/test";
 
-import { drawio, expect, gotoApp, test, waitForDrawio, BASE_URL, STORAGE_STATE } from "./fixtures";
+import {
+  drawio,
+  expect,
+  findCard,
+  gotoApp,
+  test,
+  waitForDrawio,
+  BASE_URL,
+  STORAGE_STATE,
+} from "./fixtures";
 import { t } from "./i18n";
 
 /** What DrawIO's own save writes for a two-page diagram (uncompressed). */
@@ -33,6 +42,54 @@ const draftKey = (id: string) => `turbo-ea-diagram-draft-${id}`;
 /** The `<diagram>` pages of a stored file, by name, in order. */
 function pageNames(xml: string): string[] {
   return [...xml.matchAll(/<diagram\b[^>]*\bname="([^"]*)"/g)].map((m) => m[1]);
+}
+
+interface Relation {
+  id: string;
+  type: string;
+  source_id: string;
+  target_id: string;
+  source: { name: string; type: string };
+  target: { name: string; type: string };
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/** A linked card cell as the editor stores one (no logo, no label rows yet). */
+function cardCell(id: string, cardId: string, name: string, type: string, x: number): string {
+  return (
+    `<object label="${esc(name)}" cardId="${cardId}" cardType="${type}" id="${id}">` +
+    `<mxCell style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">` +
+    `<mxGeometry x="${x}" y="40" width="180" height="60" as="geometry"/></mxCell></object>`
+  );
+}
+
+/** A page holding a demo relation's two cards and its synced edge. */
+function linkedPage(pageId: string, name: string, prefix: string, rel: Relation): string {
+  return (
+    `<diagram id="${pageId}" name="${name}"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>` +
+    cardCell(`${prefix}-src`, rel.source_id, rel.source.name, rel.source.type, 40) +
+    cardCell(`${prefix}-tgt`, rel.target_id, rel.target.name, rel.target.type, 360) +
+    `<object label="" relationId="${rel.id}" relationType="${rel.type}" id="${prefix}-edge">` +
+    `<mxCell style="edgeStyle=orthogonalEdgeStyle;endArrow=block;" edge="1" parent="1" ` +
+    `source="${prefix}-src" target="${prefix}-tgt"><mxGeometry relative="1" as="geometry"/></mxCell></object>` +
+    `</root></mxGraphModel></diagram>`
+  );
+}
+
+/** Shows the page with the given index, the way a click on its tab does. */
+async function selectPage(frame: Frame, index: number): Promise<void> {
+  await frame.evaluate((i) => {
+    const ui = (window as unknown as { __turboUi: { pages: unknown[]; selectPage: (p: unknown) => void } }).__turboUi;
+    ui.selectPage(ui.pages[i]);
+  }, index);
+}
+
+/** DrawIO's own "unsaved changes" flag. */
+function drawioModified(frame: Frame): Promise<boolean> {
+  return frame.evaluate(
+    () => (window as unknown as { __turboUi: { editor: { modified: boolean } } }).__turboUi.editor.modified,
+  );
 }
 
 /** Adds a labelled shape to the page on screen, the way a user's edit does. */
@@ -163,6 +220,64 @@ test.describe("diagram editor local draft", () => {
     expect(pageNames(stored), "both pages are still stored").toEqual(["Page-1", "Page-2"]);
     expect(stored).toContain("On page two");
     expect(stored).toContain("Next morning");
+  });
+
+  test("opening a diagram with linked cards and switching its pages writes no draft until the user edits", async ({
+    page,
+  }) => {
+    const rels = await withApi(async (api) => {
+      const sapId = await findCard(api, "Application", "SAP S/4HANA");
+      const res = await api.get(`/api/v1/relations?card_id=${sapId}`);
+      expect(res.ok()).toBeTruthy();
+      const rows = ((await res.json()) as Relation[]).filter((r) => r.type === "relAppToBC");
+      expect(rows.length, "SAP S/4HANA supports at least two capabilities in the demo").toBeGreaterThanOrEqual(2);
+      return rows;
+    });
+    const xml =
+      '<mxfile host="Embed">' +
+      linkedPage("e2e-linked-1", "Page-1", "one", rels[0]) +
+      linkedPage("e2e-linked-2", "Page-2", "two", rels[1]) +
+      "</mxfile>";
+    const id = await withApi(async (api) => {
+      const res = await api.post("/api/v1/diagrams", {
+        // A colour-by view, so opening it recolours the cards too.
+        data: { name: `E2E linked cards ${Date.now()}`, data: { xml, view: { kind: "approval_status" } } },
+      });
+      expect(res.ok(), `POST /diagrams answered ${res.status()}`).toBeTruthy();
+      return ((await res.json()) as { id: string }).id;
+    });
+    created.push(id);
+
+    await page.clock.install();
+    const cardsLoaded = page.waitForResponse((r) => r.url().includes("/api/v1/cards?ids="), { timeout: 30_000 });
+    await gotoApp(page, `/diagrams/${id}/edit`);
+    const frame = await waitForDrawio(page);
+    await cardsLoaded;
+    // Past the draft interval twice, untouched: the editor's own display
+    // passes (view colours, label rows, logos, overlays, the stale check, the
+    // relation-verb self-heal) are not the user's changes.
+    await page.clock.runFor(6_500);
+    await page.clock.runFor(6_500);
+    expect(await readDraft(page, id), "no draft after only opening the diagram").toBeNull();
+    expect(await drawioModified(frame), "DrawIO reports no unsaved change after opening").toBe(false);
+
+    // Another page on screen re-runs those passes on it.
+    const secondPageCards = page.waitForResponse((r) => r.url().includes("/api/v1/cards?ids="), {
+      timeout: 30_000,
+    });
+    await selectPage(frame, 1);
+    await secondPageCards;
+    await page.clock.runFor(6_500);
+    await page.clock.runFor(6_500);
+    expect(await readDraft(page, id), "no draft after only switching pages").toBeNull();
+    expect(await drawioModified(frame), "DrawIO reports no unsaved change after a page switch").toBe(false);
+
+    // A real edit is drafted, every page included.
+    await addShape(frame, "A real edit");
+    await page.clock.runFor(6_500);
+    const draft = (await readDraft(page, id)) ?? "";
+    expect(draft, "a real edit is drafted").toContain("A real edit");
+    expect(pageNames(draft)).toEqual(["Page-1", "Page-2"]);
   });
 
   test("an unsaved edit on a two-page diagram is restored with every page", async ({ page }) => {

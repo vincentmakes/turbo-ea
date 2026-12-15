@@ -64,7 +64,6 @@ export default function DiagramVersionsDialog({
   const [confirming, setConfirming] = useState<DiagramVersionSummary | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState("");
-  const [restoredNotice, setRestoredNotice] = useState("");
 
   const list = useApiQuery<DiagramVersionSummary[]>(
     open ? `/diagrams/${diagramId}/versions` : null,
@@ -81,7 +80,6 @@ export default function DiagramVersionsDialog({
     setPreviewId(null);
     setConfirming(null);
     setRestoreError("");
-    setRestoredNotice("");
     onClose();
   };
 
@@ -101,8 +99,9 @@ export default function DiagramVersionsDialog({
       );
       setConfirming(null);
       setPreviewId(null);
-      setRestoredNotice(t("versions.restored", { version: target.version_no }));
       setReloadKey((k) => k + 1);
+      // No notice here: both callers close the dialog and say so in their
+      // own snackbar, which survives the editor's remount.
       onRestored(result, target.version_no);
     } catch (err) {
       setRestoreError(t("versions.restoreFailed", { error: errorText(err) }));
@@ -119,11 +118,6 @@ export default function DiagramVersionsDialog({
         <DialogTitle>{t("versions.title")}</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ mb: 1 }}>{t("versions.description")}</DialogContentText>
-          {restoredNotice && (
-            <Alert severity="success" sx={{ mb: 1 }} onClose={() => setRestoredNotice("")}>
-              {restoredNotice}
-            </Alert>
-          )}
           {list.error && (
             <Alert severity="error" sx={{ mb: 1 }}>
               {t("versions.loadFailed", { error: list.error.message })}
@@ -322,7 +316,10 @@ function VersionRow({
                 label={t("versions.restoredFrom", { version: v.restored_from })}
               />
             )}
-            {v.kind === "baseline" && (
+            {/* Only the first version can be the canvas from before version
+                history; a later baseline is a state no save recorded (a
+                view-only change), kept before a restore or save replaced it. */}
+            {v.kind === "baseline" && v.version_no === 1 && (
               <Chip size="small" variant="outlined" label={t("versions.baseline")} />
             )}
             <OriginChip origin={v.saved_via} />

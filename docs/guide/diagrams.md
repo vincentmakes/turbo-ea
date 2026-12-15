@@ -190,9 +190,9 @@ The toolbar Sync button shows a pulsing "N unsynced" pill whenever pending work 
 
 ### Version history {: #version-history }
 
-Every save that changes the canvas is kept as a version of the diagram — the whole file, every page, together with its colour view, the fields shown on cards and its notation. The **last 20 versions** are kept; when a save makes a 21st, the oldest goes. Changing only the name, the description or the linked cards does not make a version. Saves made by an AI assistant through the [MCP server](../admin/mcp.md) are versions too, and show an **MCP** chip.
+Every save that changes the canvas is kept as a version of the diagram — the whole file, every page, together with its colour view, the fields shown on cards and its notation. The **last 20 versions** are kept; when a save makes a 21st, the oldest goes. Changing only the name, the description or the linked cards does not make a version. Neither does changing only the colour view or the fields shown on cards, but that state is not lost: the next save or restore first keeps it as a version of its own, with no name next to it. Saves made by an AI assistant through the [MCP server](../admin/mcp.md) are versions too, and show an **MCP** chip.
 
-Open it from **Version history** in the editor's **More actions** (⋮) menu, or from the **Version history** button in the toolbar of the diagram's view mode. Each version shows when it was saved, by whom, how many pages it has, and a marker for the **Current** version, a restore (**Restored from version N**) and, for a diagram drawn before version history existed, the canvas as it was then (**Before version history**).
+Open it from **Version history** in the editor's **More actions** (⋮) menu, or from the **Version history** button in the toolbar of the diagram's view mode. Each version shows when it was saved, by whom, how many pages it has, and a marker for the **Current** version (none while the diagram holds a change that is not a version yet, such as a new colour view), a restore (**Restored from version N**) and, for a diagram drawn before version history existed, the canvas as it was then (**Before version history**).
 
 ![Version history of a diagram](../assets/img/en/99c_diagram_version_history.png)
 

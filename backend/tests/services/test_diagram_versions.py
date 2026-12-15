@@ -117,6 +117,37 @@ class TestRecordVersion:
         kinds = [r.kind for r in await _rows(db, d.id)]
         assert kinds == ["baseline", "save", "save"]
 
+    async def test_save_after_save_adds_exactly_one_version(self, db, user):
+        d = await create_diagram(db, data={})
+        await _save(db, d, user, 1)
+        await _save(db, d, user, 2, old={"xml": _xml(1)})
+        assert [(r.version_no, r.kind) for r in await _rows(db, d.id)] == [(1, "save"), (2, "save")]
+
+    async def test_an_outgoing_state_no_version_holds_is_kept_first(self, db, user):
+        # A view-only PATCH (or a workspace import) changed the stored data
+        # after version 1 without recording a version.
+        d = await create_diagram(db, data={})
+        await _save(db, d, user, 1)
+        drifted = {"xml": _xml(1), "view": {"mode": "card_type"}}
+        when = datetime(2022, 2, 3, 4, 5, tzinfo=UTC)
+        d.data = {"xml": _xml(2)}
+        row = await dv.record_version(
+            db, d, user=user, kind=dv.KIND_SAVE, old_data=drifted, previous_updated_at=when
+        )
+        rows = await _rows(db, d.id)
+        assert [(r.version_no, r.kind) for r in rows] == [(1, "save"), (2, "baseline"), (3, "save")]
+        kept = rows[1]
+        assert kept.data == drifted
+        assert (kept.saved_by, kept.created_at) == (None, when)
+        assert row is rows[2]
+        assert row.data == {"xml": _xml(2)}
+
+    async def test_an_outgoing_state_without_xml_is_not_kept(self, db, user):
+        d = await create_diagram(db, data={})
+        await _save(db, d, user, 1)
+        await _save(db, d, user, 2, old={"view": {"mode": "card_type"}})
+        assert [r.kind for r in await _rows(db, d.id)] == ["save", "save"]
+
     async def test_the_version_data_is_a_copy(self, db, user):
         d = await create_diagram(db, data={})
         row = await _save(db, d, user, 1)
@@ -196,6 +227,18 @@ class TestReadAndRestore:
         assert listed[0]["saved_by"] == {"id": str(user.id), "display_name": "Test User"}
         assert "data" not in listed[0]
 
+    async def test_no_version_is_current_when_the_stored_data_drifted(self, db, user):
+        d = await create_diagram(db, data={})
+        await _save(db, d, user, 1)
+        newest = await _save(db, d, user, 2)
+        await db.flush()
+        assert [v["is_current"] for v in await dv.list_versions(db, d.id)] == [True, False]
+        assert await dv.is_current(db, newest) is True
+        d.data = {"xml": _xml(2), "view": {"mode": "card_type"}}
+        await db.flush()
+        assert [v["is_current"] for v in await dv.list_versions(db, d.id)] == [False, False]
+        assert await dv.is_current(db, newest) is False
+
     async def test_list_never_selects_the_data_column(self, db, user):
         d = await create_diagram(db, data={})
         await _save(db, d, user, 1)
@@ -210,8 +253,16 @@ class TestReadAndRestore:
             await dv.list_versions(db, d.id)
         finally:
             sa_event.remove(bind, "before_cursor_execute", _record)
-        assert len(seen) == 1
-        assert "diagram_versions.data" not in seen[0]
+        # One statement compares the newest version's data with the diagram's
+        # in the database (a boolean comes back, never a canvas); the list
+        # itself selects only summary columns.
+        assert len(seen) == 2
+        compare, listing = seen
+        assert "diagram_versions.data = diagrams.data" in compare
+        assert "diagram_versions.data" not in compare.replace(
+            "diagram_versions.data = diagrams.data", ""
+        )
+        assert "diagram_versions.data" not in listing
 
     async def test_get_version_is_scoped_to_its_diagram(self, db, user):
         d = await create_diagram(db, data={})
@@ -220,12 +271,16 @@ class TestReadAndRestore:
         assert await dv.get_version(db, d.id, row.id) is row
         assert await dv.get_version(db, other.id, row.id) is None
 
-    async def test_is_newest_and_saver_name(self, db, user):
+    async def test_is_current_and_saver_name(self, db, user):
         d = await create_diagram(db, data={})
         first = await _save(db, d, user, 1)
         second = await _save(db, d, user, 2)
-        assert await dv.is_newest(db, second) is True
-        assert await dv.is_newest(db, first) is False
+        await db.flush()
+        assert await dv.is_current(db, second) is True
+        # Not the newest, although it would hold the same data.
+        d.data = dict(first.data)
+        await db.flush()
+        assert await dv.is_current(db, first) is False
         assert await dv.saver_name(db, first) == "Test User"
         first.saved_by = None
         assert await dv.saver_name(db, first) is None
@@ -247,3 +302,32 @@ class TestReadAndRestore:
         assert row.data == d.data
         # The version restored from is untouched.
         assert "card_refs" not in target.data
+
+    async def test_restore_keeps_a_drifted_state_as_a_version_first(self, db, user):
+        d = await create_diagram(db, data={})
+        await _save(db, d, user, 1)
+        await _save(db, d, user, 2)
+        drifted = {"xml": _xml(2), "view": {"mode": "card_type"}}
+        d.data = dict(drifted)
+        target = (await _rows(db, d.id))[0]
+        when = datetime(2023, 3, 4, 5, 6, tzinfo=UTC)
+
+        row = await dv.restore_version(db, d, target, user=user, previous_updated_at=when)
+        rows = await _rows(db, d.id)
+        assert [(r.version_no, r.kind, r.restored_from) for r in rows] == [
+            (1, "save", None),
+            (2, "save", None),
+            (3, "baseline", None),
+            (4, "restore", 1),
+        ]
+        assert rows[2].data == drifted
+        assert (rows[2].saved_by, rows[2].created_at) == (None, when)
+        assert row is rows[3]
+
+    async def test_restore_of_an_unchanged_canvas_adds_only_the_restore(self, db, user):
+        d = await create_diagram(db, data={})
+        await _save(db, d, user, 1)
+        await _save(db, d, user, 2)
+        target = (await _rows(db, d.id))[0]
+        await dv.restore_version(db, d, target, user=user)
+        assert [r.kind for r in await _rows(db, d.id)] == ["save", "save", "restore"]

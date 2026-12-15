@@ -184,11 +184,59 @@ describe("DiagramVersionsDialog", () => {
       ),
     );
     expect(mockPost).toHaveBeenCalledWith("/diagrams/d1/versions/v3/restore");
-    expect(await screen.findByText("Version 3 restored.")).toBeInTheDocument();
+    // The callers close the dialog and say so in their own snackbar.
+    expect(screen.queryByText("Version 3 restored.")).toBeNull();
     // The list is read again so the new version shows.
     await waitFor(() =>
       expect(mockGet.mock.calls.filter(([p]) => p === "/diagrams/d1/versions")).toHaveLength(2),
     );
+  });
+
+  it("shows no stale restore notice when reopened after a restore", async () => {
+    mockGet.mockResolvedValue(LIST);
+    mockPost.mockResolvedValue({ id: "d1", name: "D", card_ids: [], version_no: 5 });
+    const user = userEvent.setup();
+    const props = { diagramId: "d1", onClose: vi.fn(), onRestored: vi.fn() };
+    const { rerender } = render(<DiagramVersionsDialog open {...props} />);
+    await screen.findByText("Version 3");
+    await user.click(within(row(3)).getByRole("button", { name: /Restore$/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Restore version 3?" });
+    await user.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+    await waitFor(() => expect(props.onRestored).toHaveBeenCalled());
+
+    // The caller closes the dialog by flipping `open`, and opens it later.
+    rerender(<DiagramVersionsDialog open={false} {...props} />);
+    rerender(<DiagramVersionsDialog open {...props} />);
+    expect(await screen.findByText("Version 4")).toBeInTheDocument();
+    expect(screen.queryByText("Version 3 restored.")).toBeNull();
+  });
+
+  it("names only version 1's baseline 'Before version history'", async () => {
+    // A later baseline is a state the diagram held that no save recorded
+    // (a view-only change), kept before a restore or save replaced it.
+    mockGet.mockResolvedValue([
+      version({ id: "v4", version_no: 4, kind: "restore", restored_from: 1, is_current: true }),
+      version({ id: "v3", version_no: 3, kind: "baseline", saved_by: null, saved_via: null }),
+      version({ id: "v2", version_no: 2 }),
+      version({ id: "v1", version_no: 1, kind: "baseline", saved_by: null, saved_via: null }),
+    ]);
+    renderDialog();
+    await screen.findByText("Version 3");
+    expect(within(row(1)).getByText("Before version history")).toBeInTheDocument();
+    expect(within(row(3)).queryByText("Before version history")).toBeNull();
+    expect(within(row(3)).queryByText(/Ada Lovelace|Unknown user/)).toBeNull();
+    expect(within(row(3)).getByRole("button", { name: /Restore$/ })).toBeInTheDocument();
+  });
+
+  it("marks no version current when the diagram holds a state none of them has", async () => {
+    mockGet.mockResolvedValue([
+      version({ id: "v2", version_no: 2, is_current: false }),
+      version({ id: "v1", version_no: 1 }),
+    ]);
+    renderDialog();
+    await screen.findByText("Version 2");
+    expect(screen.queryByText("Current")).toBeNull();
+    expect(within(row(2)).getByRole("button", { name: /Restore$/ })).toBeInTheDocument();
   });
 
   it("cancelling the confirmation restores nothing", async () => {

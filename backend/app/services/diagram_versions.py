@@ -98,6 +98,37 @@ async def _lock_and_last_no(db: AsyncSession, diagram_id: uuid.UUID) -> int:
     return int(last or 0)
 
 
+async def _newest_data(db: AsyncSession, diagram_id: uuid.UUID, last: int) -> dict | None:
+    """The ``data`` of version ``last`` (``None`` when there is none): one row's
+    canvas, read only to tell whether the outgoing state is already kept."""
+    if last == 0:
+        return None
+    return await db.scalar(
+        select(DiagramVersion.data).where(
+            DiagramVersion.diagram_id == diagram_id,
+            DiagramVersion.version_no == last,
+        )
+    )
+
+
+async def _current_version_no(db: AsyncSession, diagram_id: uuid.UUID) -> int | None:
+    """The number of the version the diagram holds now: its newest, when that
+    version's ``data`` equals the stored ``data`` (compared in the database, so
+    no canvas is loaded); ``None`` when the stored data moved since."""
+    row = (
+        await db.execute(
+            select(DiagramVersion.version_no, DiagramVersion.data == Diagram.data)
+            .join(Diagram, Diagram.id == DiagramVersion.diagram_id)
+            .where(DiagramVersion.diagram_id == diagram_id)
+            .order_by(DiagramVersion.version_no.desc())
+            .limit(1)
+        )
+    ).first()
+    if row is None or not row[1]:
+        return None
+    return int(row[0])
+
+
 async def prune_versions(db: AsyncSession, diagram_id: uuid.UUID) -> int:
     """Delete every version but the newest ``MAX_DIAGRAM_VERSIONS``; return how
     many went."""
@@ -131,15 +162,17 @@ async def record_version(
 ) -> DiagramVersion:
     """Store ``diagram.data`` as the diagram's next version.
 
-    The first version of a diagram whose outgoing canvas (``old_data``) held
-    XML is preceded by a ``baseline`` of that canvas, dated
-    ``previous_updated_at`` (the diagram's last change before this one) and
-    attributed to nobody: it is what protects every diagram drawn before
-    version history existed, and those created by MCP or the dependency-view
-    export. Then the newest ``MAX_DIAGRAM_VERSIONS`` are kept.
+    When the outgoing canvas (``old_data``) held XML and no version holds it —
+    the diagram has no version yet, or its stored ``data`` moved since the
+    newest one (a view-only PATCH, a workspace import) — it is stored first as
+    a ``baseline``, dated ``previous_updated_at`` (the diagram's last change
+    before this one) and attributed to nobody. That protects every diagram
+    drawn before version history existed, those created by MCP or the
+    dependency-view export, and whatever a restore or a save replaces. Then
+    the newest ``MAX_DIAGRAM_VERSIONS`` are kept.
     """
     last = await _lock_and_last_no(db, diagram.id)
-    if last == 0 and xml_of(old_data):
+    if xml_of(old_data) and await _newest_data(db, diagram.id, last) != old_data:
         last += 1
         db.add(
             _new_version(
@@ -169,8 +202,10 @@ async def list_versions(db: AsyncSession, diagram_id: uuid.UUID) -> list[dict]:
     """The diagram's versions, newest first, without their ``data``.
 
     Only the summary columns are selected: twenty rows of a large canvas are
-    megabytes the list never shows.
+    megabytes the list never shows. ``is_current`` marks the newest version
+    only while it equals what the diagram holds.
     """
+    current_no = await _current_version_no(db, diagram_id)
     rows = (
         await db.execute(
             select(
@@ -203,9 +238,9 @@ async def list_versions(db: AsyncSession, diagram_id: uuid.UUID) -> list[dict]:
             "saved_via": r.saved_via,
             "page_count": r.page_count,
             "xml_chars": r.xml_chars,
-            "is_current": index == 0,
+            "is_current": r.version_no == current_no,
         }
-        for index, r in enumerate(rows)
+        for r in rows
     ]
 
 
@@ -222,14 +257,10 @@ async def get_version(
     )
 
 
-async def is_newest(db: AsyncSession, version: DiagramVersion) -> bool:
-    """Whether ``version`` is its diagram's newest one."""
-    newest = await db.scalar(
-        select(func.max(DiagramVersion.version_no)).where(
-            DiagramVersion.diagram_id == version.diagram_id
-        )
-    )
-    return newest == version.version_no
+async def is_current(db: AsyncSession, version: DiagramVersion) -> bool:
+    """Whether ``version`` is its diagram's newest one and equals what the
+    diagram holds now."""
+    return await _current_version_no(db, version.diagram_id) == version.version_no
 
 
 async def saver_name(db: AsyncSession, version: DiagramVersion) -> str | None:

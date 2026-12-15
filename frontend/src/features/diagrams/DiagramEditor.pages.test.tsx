@@ -216,4 +216,93 @@ describe("DiagramEditor pages", () => {
     expect(after.scans).toBeGreaterThanOrEqual(before.scans + 2);
     expect(after.staleEdges).toBe(before.staleEdges + 1);
   });
+
+  describe("a view pass still in flight for the page just left", () => {
+    /** Cards the scan reports on the page on screen. */
+    const synced = (ids: string[]) => ({
+      ...EMPTY_SCAN,
+      syncedFS: ids.map((id) => ({ cellId: `cell-${id}`, cardId: id, name: id, type: "Application" })),
+    });
+    const card = (id: string) => ({ id, name: id, type: "Application", approval_status: "APPROVED" });
+
+    /** Every `/cards?ids=` request naming page one's cards waits on one promise. */
+    function holdPageOneCards() {
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      vi.mocked(api.get).mockImplementation(async (path: string) => {
+        if (path === "/diagrams/d1")
+          return { id: "d1", name: "Landscape", type: "free", data: { xml: "", view: viewOnLoad } };
+        if (path.startsWith("/cards?ids=") && path.includes("p1-a")) {
+          await held;
+          return { items: [card("p1-a"), card("p1-b")] };
+        }
+        if (path.startsWith("/cards?ids=")) return { items: [card("p2-a")] };
+        if (path.startsWith("/cards?")) return { items: [] };
+        return [];
+      });
+      return () => release();
+    }
+    let viewOnLoad: unknown = undefined;
+
+    it("never paints the page left's colours, legend or count onto an empty page", async () => {
+      viewOnLoad = { kind: "approval_status" };
+      vi.mocked(shapes.applyViewToGraph).mockReturnValue({ restored: 0, painted: 2 } as never);
+      vi.mocked(shapes.scanDiagramItems).mockReturnValue(synced(["p1-a", "p1-b"]) as never);
+      const release = holdPageOneCards();
+      const handlers = await boot();
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      // Page two holds no card: no legend.
+      vi.mocked(shapes.scanDiagramItems).mockReturnValue(EMPTY_SCAN as never);
+      show(PAGE_TWO);
+      await act(async () => {
+        handlers.onRootChanged!();
+      });
+      expect(screen.queryByText(/cells? colored/)).toBeNull();
+      const painted = vi.mocked(shapes.applyViewToGraph).mock.calls.length;
+      const labelled = vi.mocked(shapes.applyCardLabels).mock.calls.length;
+
+      // Page one's lookup lands late.
+      await act(async () => {
+        release();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(vi.mocked(shapes.applyViewToGraph).mock.calls.length).toBe(painted);
+      expect(vi.mocked(shapes.applyCardLabels).mock.calls.length).toBe(labelled);
+      expect(screen.queryByText(/cells? colored/)).toBeNull();
+      viewOnLoad = undefined;
+    });
+
+    it("never writes the page left's labels and logos onto the page shown (card-type view)", async () => {
+      viewOnLoad = undefined;
+      vi.mocked(shapes.scanDiagramItems).mockReturnValue(synced(["p1-a", "p1-b"]) as never);
+      const release = holdPageOneCards();
+      const handlers = await boot();
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      vi.mocked(shapes.scanDiagramItems).mockReturnValue(synced(["p2-a"]) as never);
+      show(PAGE_TWO);
+      await act(async () => {
+        handlers.onRootChanged!();
+      });
+      const labelled = vi.mocked(shapes.applyCardLabels).mock.calls.length;
+      expect(labelled).toBeGreaterThan(0);
+
+      await act(async () => {
+        release();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(vi.mocked(shapes.applyCardLabels).mock.calls.length).toBe(labelled);
+    });
+  });
 });
