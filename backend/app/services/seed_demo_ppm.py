@@ -257,6 +257,8 @@ def _wbs_items(ids: dict[str, uuid.UUID]) -> list[PpmWbs]:
         completion: float = 0,
         milestone: bool = False,
         parent: PpmWbs | None = None,
+        external_url: str | None = None,
+        external_ref: str | None = None,
     ) -> PpmWbs:
         w = PpmWbs(
             initiative_id=_i[init],
@@ -267,6 +269,8 @@ def _wbs_items(ids: dict[str, uuid.UUID]) -> list[PpmWbs]:
             end_date=date.fromisoformat(end) if end else None,
             completion=completion,
             is_milestone=milestone,
+            external_url=external_url,
+            external_ref=external_ref,
         )
         items.append(w)
         return w
@@ -290,8 +294,17 @@ def _wbs_items(ids: dict[str, uuid.UUID]) -> list[PpmWbs]:
         milestone=True,
         parent=sap1,
     )
+    # A few rows link to the (fictional) Jira / Planner item that tracks their
+    # execution, so the Gantt's Reference column has something to show.
     sap2 = _w(
-        INIT_SAP, "Data Migration", sort=3, start="2023-10-01", end="2025-12-31", completion=85
+        INIT_SAP,
+        "Data Migration",
+        sort=3,
+        start="2023-10-01",
+        end="2025-12-31",
+        completion=85,
+        external_url="https://jira.nexatech.example/browse/ERP-120",
+        external_ref="ERP-120",
     )
     _w(INIT_SAP, "Custom object mapping", sort=1, completion=90, parent=sap2)
     _w(INIT_SAP, "Data cleansing & validation", sort=2, completion=80, parent=sap2)
@@ -302,6 +315,8 @@ def _wbs_items(ids: dict[str, uuid.UUID]) -> list[PpmWbs]:
         start="2025-06-01",
         end="2026-04-30",
         completion=45,
+        external_url="https://jira.nexatech.example/browse/ERP-142",
+        external_ref="ERP-142",
     )
     _w(
         INIT_SAP,
@@ -311,7 +326,15 @@ def _wbs_items(ids: dict[str, uuid.UUID]) -> list[PpmWbs]:
         end="2026-05-31",
         completion=30,
     )
-    _w(INIT_SAP, "Go-Live & Hypercare", sort=6, start="2026-05-01", end="2026-06-30", completion=0)
+    _w(
+        INIT_SAP,
+        "Go-Live & Hypercare",
+        sort=6,
+        start="2026-05-01",
+        end="2026-06-30",
+        completion=0,
+        external_url="https://planner.nexatech.example/plans/sap-go-live",
+    )
     _w(INIT_SAP, "Go-Live", sort=7, start="2026-06-01", end="2026-06-01", milestone=True)
 
     # --- IoT Platform Modernization ---
@@ -461,6 +484,8 @@ def _tasks(
         dict(
             initiative_id=_i[INIT_SAP],
             title="Complete remaining custom object mappings",
+            external_url="https://jira.nexatech.example/browse/ERP-151",
+            external_ref="ERP-151",
             status="in_progress",
             priority="high",
             assignee_id=assignee,
@@ -483,6 +508,8 @@ def _tasks(
         dict(
             initiative_id=_i[INIT_SAP],
             title="Execute UAT phase 2 test cases",
+            external_url="https://jira.nexatech.example/browse/ERP-163",
+            external_ref="ERP-163",
             status="in_progress",
             priority="high",
             assignee_id=assignee,
@@ -548,6 +575,8 @@ def _tasks(
         dict(
             initiative_id=_i[INIT_IOT],
             title="Migrate streams 10-12 to Kafka",
+            external_url="https://dev.azure.nexatech.example/iot/_workitems/edit/4821",
+            external_ref="AB#4821",
             status="todo",
             priority="medium",
             assignee_id=assignee,

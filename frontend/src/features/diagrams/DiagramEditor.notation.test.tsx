@@ -160,6 +160,11 @@ const SCAN = {
 
 let stored: Record<string, unknown> = {};
 
+/** A one-page diagram file as DrawIO saves it, with one labelled shape. */
+const filePage = (label: string) =>
+  `<mxfile><diagram id="p1" name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>` +
+  `<mxCell id="s" value="${label}" vertex="1" parent="1"/></root></mxGraphModel></diagram></mxfile>`;
+
 function editorTreeForRerender() {
   return (
     <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
@@ -533,7 +538,7 @@ describe("DiagramEditor local draft keeps its notation", () => {
   });
 
   async function restoreDraft(draft: Record<string, unknown>) {
-    localStorage.setItem(KEY, JSON.stringify({ xml: "<draft/>", savedAt: "2026-11-30T10:00:00Z", ...draft }));
+    localStorage.setItem(KEY, JSON.stringify({ xml: filePage("draft"), savedAt: "2026-11-30T10:00:00Z", ...draft }));
     renderEditor();
     fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
     expect(await screen.findByText("Unsaved draft restored")).toBeInTheDocument();
@@ -547,13 +552,7 @@ describe("DiagramEditor local draft keeps its notation", () => {
     const frame = document.querySelector("iframe")!;
     Object.defineProperty(frame, "contentWindow", {
       value: {
-        __turboGraph: { getModel: () => ({}) },
-        mxCodec: class {
-          encode() {
-            return {};
-          }
-        },
-        mxUtils: { getXml: () => "<canvas/>" },
+        __turboUi: { editor: { modified: true }, getFileData: () => filePage("canvas") },
         postMessage: vi.fn(),
       },
       configurable: true,
@@ -561,11 +560,11 @@ describe("DiagramEditor local draft keeps its notation", () => {
     act(() => {
       vi.advanceTimersByTime(5000);
     });
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ xml: "<canvas/>", notation: "archimate" });
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ xml: filePage("canvas"), notation: "archimate" });
   });
 
   it("restores a draft's notation with its XML: new cards and the save follow it", async () => {
-    stored = { xml: "<server/>" };
+    stored = { xml: filePage("server") };
     await restoreDraft({ notation: "archimate" });
     fireEvent.click(screen.getByText("create-app"));
     expect(vi.mocked(shapes.insertPendingCard).mock.calls[0][1].archimate).toEqual(
@@ -575,20 +574,20 @@ describe("DiagramEditor local draft keeps its notation", () => {
   });
 
   it("restores a draft taken back to standard on an ArchiMate diagram", async () => {
-    stored = { xml: "<server/>", notation: "archimate" };
+    stored = { xml: filePage("server"), notation: "archimate" };
     await restoreDraft({ notation: "standard" });
     expect(await saveAndReadPayload()).toMatchObject({ notation: "standard" });
   });
 
   it("restores an older draft without a notation as before: the diagram's own", async () => {
-    stored = { xml: "<server/>", notation: "archimate" };
+    stored = { xml: filePage("server"), notation: "archimate" };
     await restoreDraft({});
     expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
   });
 
   it("offers a draft whose only change is the notation", async () => {
-    stored = { xml: "<same/>" };
-    await restoreDraft({ xml: "<same/>", notation: "archimate" });
+    stored = { xml: filePage("same") };
+    await restoreDraft({ xml: filePage("same"), notation: "archimate" });
     expect(await saveAndReadPayload()).toMatchObject({ notation: "archimate" });
   });
 });
@@ -889,8 +888,8 @@ describe("DiagramEditor local draft — when it is offered", () => {
   });
 
   it("drops a draft identical to the saved diagram, notation included", async () => {
-    stored = { xml: "<same/>" };
-    setDraft({ xml: "<same/>", notation: "standard" });
+    stored = { xml: filePage("same") };
+    setDraft({ xml: filePage("same"), notation: "standard" });
     renderEditor();
     await screen.findByText("Landscape");
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
@@ -901,9 +900,329 @@ describe("DiagramEditor local draft — when it is offered", () => {
     vi.mocked(api.get).mockImplementation(async (path: string) =>
       path === "/diagrams/d1" ? { id: "d1", name: "Landscape", type: "free" } : [],
     );
-    setDraft({ xml: "<draft/>" });
+    setDraft({ xml: filePage("draft") });
     renderEditor();
     expect(await screen.findByRole("button", { name: "Restore" })).toBeInTheDocument();
+  });
+});
+
+/** Two pages as DrawIO's Save writes them; page 2 carries a relation edge. */
+const TWO_PAGES =
+  '<mxfile host="localhost" pages="2"><diagram id="p1" name="Page-1"><mxGraphModel><root>' +
+  '<mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="one" value="On page one" vertex="1" parent="1"/>' +
+  '</root></mxGraphModel></diagram><diagram id="p2" name="Page-2"><mxGraphModel><root>' +
+  '<mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="two" value="On page two" vertex="1" parent="1"/>' +
+  "</root></mxGraphModel></diagram></mxfile>";
+/** A pre-#1526 draft: the model of page 1 only, with an unsaved shape. */
+const BARE_PAGE_ONE =
+  '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+  '<mxCell id="one" value="On page one" vertex="1" parent="1"/><mxCell id="new" value="New" vertex="1" parent="1"/>' +
+  "</root></mxGraphModel>";
+
+describe("DiagramEditor local draft — every page, only while unsaved (#1526)", () => {
+  const KEY = "turbo-ea-diagram-draft-d1";
+  const setDraft = (draft: Record<string, unknown>) =>
+    localStorage.setItem(KEY, JSON.stringify({ savedAt: "2026-11-30T10:00:00Z", ...draft }));
+  const readDraftXml = () => {
+    const raw = localStorage.getItem(KEY);
+    return raw === null ? null : (JSON.parse(raw) as { xml: string }).xml;
+  };
+
+  /** A DrawIO window: the editor UI the bootstrap exposes and a postMessage spy. */
+  function fakeDrawio(opts: { modified: boolean; file?: string; currentPageId?: string }) {
+    const ui = {
+      editor: { modified: opts.modified },
+      getFileData: vi.fn(() => opts.file ?? TWO_PAGES),
+      currentPage: opts.currentPageId ? { getId: () => opts.currentPageId } : null,
+    };
+    const postMessage = vi.fn();
+    // mxGraph's codec too, as the real frame has it: encoding the graph model
+    // gives the bare model of the page on screen — never a draft.
+    const mxGraphGlobals = {
+      __turboGraph: { getModel: () => ({}) },
+      mxCodec: class {
+        encode() {
+          return {};
+        }
+      },
+      mxUtils: { getXml: () => BARE_PAGE_ONE },
+    };
+    Object.defineProperty(document.querySelector("iframe")!, "contentWindow", {
+      value: { __turboUi: ui, postMessage, ...mxGraphGlobals },
+      configurable: true,
+    });
+    const posted = () => postMessage.mock.calls.map((c) => JSON.parse(c[0] as string) as Record<string, unknown>);
+    return { ui, posted };
+  }
+
+  const tick = () =>
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+  beforeEach(() => {
+    for (const fn of [
+      shapes.extractCardCellIdsFromXml,
+      shapes.extractEdgeRelationsFromXml,
+      shapes.collectExistingCardCellIds,
+      shapes.collectExistingEdgeRelations,
+    ]) {
+      vi.mocked(fn).mockReturnValue([] as never);
+    }
+  });
+  afterEach(() => {
+    localStorage.removeItem(KEY);
+    vi.useRealTimers();
+  });
+
+  it("discards a draft that holds one page of a two-page diagram and offers nothing", async () => {
+    stored = { xml: TWO_PAGES };
+    setDraft({ xml: BARE_PAGE_ONE, notation: "archimate" });
+    renderEditor();
+    await screen.findByText("Landscape");
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("still offers a one-page draft over a one-page diagram it differs from", async () => {
+    stored = { xml: filePage("On page one") };
+    setDraft({ xml: BARE_PAGE_ONE });
+    renderEditor();
+    expect(await screen.findByRole("button", { name: "Restore" })).toBeInTheDocument();
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it("discards a whole-file draft whose pages are the saved ones, however it is written", async () => {
+    stored = { xml: TWO_PAGES };
+    setDraft({ xml: TWO_PAGES.replace('host="localhost" pages="2"', 'host="Embed" modified="x"') });
+    renderEditor();
+    await screen.findByText("Landscape");
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("writes no draft while DrawIO reports no unsaved changes", async () => {
+    stored = { xml: TWO_PAGES };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderEditor();
+    await screen.findByText("Landscape");
+    const { ui } = fakeDrawio({ modified: false });
+    tick();
+    tick();
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(ui.getFileData).not.toHaveBeenCalled();
+  });
+
+  it("writes DrawIO's whole file, uncompressed, while there are unsaved changes", async () => {
+    stored = { xml: TWO_PAGES };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderEditor();
+    await screen.findByText("Landscape");
+    const edited = TWO_PAGES.replace("On page two", "Edited");
+    const { ui } = fakeDrawio({ modified: true, file: edited });
+    tick();
+    expect(readDraftXml()).toBe(edited);
+    // forceXml, …, ignoreSelection, currentPage (false: every page), …, uncompressed.
+    expect(ui.getFileData).toHaveBeenCalledWith(true, null, null, null, true, false, null, null, null, true);
+  });
+
+  it("drops the draft on a save and writes none again until the next change", async () => {
+    stored = { xml: TWO_PAGES };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderEditor();
+    await screen.findByText("Landscape");
+    const { ui } = fakeDrawio({ modified: true });
+    tick();
+    expect(readDraftXml()).toBe(TWO_PAGES);
+
+    // DrawIO's Save clears its own flag as it posts the file.
+    ui.editor.modified = false;
+    post({ event: "save", xml: TWO_PAGES });
+    post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+    tick();
+    tick();
+    expect(localStorage.getItem(KEY)).toBeNull();
+
+    ui.editor.modified = true;
+    tick();
+    expect(readDraftXml()).toBe(TWO_PAGES);
+  });
+
+  it("tells DrawIO the change is unsaved again when the save fails", async () => {
+    stored = { xml: TWO_PAGES };
+    vi.mocked(api.patch).mockRejectedValue(new Error("offline"));
+    renderEditor();
+    await screen.findByText("Landscape");
+    const { posted } = fakeDrawio({ modified: false });
+    post({ event: "save", xml: TWO_PAGES });
+    expect(posted().at(-1)).toMatchObject({ action: "status", modified: false });
+    post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+    expect(await screen.findByText("Save failed")).toBeInTheDocument();
+    expect(posted().at(-1)).toEqual({ action: "status", modified: true });
+  });
+
+  describe("Save & Exit (Ctrl+S in the embedded editor)", () => {
+    /** The editor, with the viewer route it leaves to. */
+    function renderWithViewer() {
+      return render(
+        <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
+          <AuthProvider user={admin} refreshUser={async () => {}}>
+            <Routes>
+              <Route path="/diagrams/:id/edit" element={<DiagramEditor />} />
+              <Route path="/diagrams/:id" element={<div>viewer-page</div>} />
+            </Routes>
+          </AuthProvider>
+        </MemoryRouter>,
+      );
+    }
+
+    it("stays in the editor when the save fails", async () => {
+      stored = { xml: TWO_PAGES };
+      vi.mocked(api.patch).mockRejectedValue(new Error("offline"));
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      const { posted } = fakeDrawio({ modified: false });
+      post({ event: "save", xml: TWO_PAGES, exit: true });
+      post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+      expect(await screen.findByText("Save failed")).toBeInTheDocument();
+      expect(posted().at(-1)).toEqual({ action: "status", modified: true });
+      // Let any navigation chained on the save run.
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("viewer-page")).toBeNull();
+      expect(screen.getByText("Landscape")).toBeInTheDocument();
+    });
+
+    it("leaves for the viewer once the save succeeded", async () => {
+      stored = { xml: TWO_PAGES };
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: false });
+      post({ event: "save", xml: TWO_PAGES, exit: true });
+      post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+      expect(await screen.findByText("viewer-page")).toBeInTheDocument();
+    });
+
+    it("a plain Save stays in the editor", async () => {
+      stored = { xml: TWO_PAGES };
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: false });
+      post({ event: "save", xml: TWO_PAGES });
+      post({ event: "export", data: "data:image/svg+xml;base64,AAA" });
+      await waitFor(() => expect(api.patch).toHaveBeenCalled());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("viewer-page")).toBeNull();
+    });
+
+    it("Exit without saving still leaves", async () => {
+      stored = { xml: TWO_PAGES };
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: false });
+      post({ event: "exit", modified: false });
+      expect(await screen.findByText("viewer-page")).toBeInTheDocument();
+      expect(api.patch).not.toHaveBeenCalledWith("/diagrams/d1", expect.anything());
+    });
+
+    it("an exit carrying unsaved XML saves it, then leaves for the viewer", async () => {
+      stored = { xml: TWO_PAGES };
+      vi.mocked(api.patch).mockResolvedValue({} as never);
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: true });
+      const edited = TWO_PAGES.replace("On page two", "Edited");
+      post({ event: "exit", modified: true, xml: edited });
+      expect(await screen.findByText("viewer-page")).toBeInTheDocument();
+      expect(api.patch).toHaveBeenCalledWith(
+        "/diagrams/d1",
+        expect.objectContaining({ data: expect.objectContaining({ xml: edited }) }),
+      );
+    });
+
+    it("an exit DrawIO posts after the diagram failed to load saves nothing and stays", async () => {
+      vi.mocked(api.get).mockImplementation(async (path: string) => {
+        if (path === "/diagrams/d1") throw new Error("offline");
+        return [];
+      });
+      renderWithViewer();
+      expect(await screen.findByText("Diagram not found")).toBeInTheDocument();
+      post({ event: "exit", modified: true, xml: TWO_PAGES });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(api.patch).not.toHaveBeenCalled();
+      expect(screen.queryByText("viewer-page")).toBeNull();
+      expect(screen.getByText("Diagram not found")).toBeInTheDocument();
+    });
+
+    it("an exit carrying unsaved XML stays when that save fails", async () => {
+      stored = { xml: TWO_PAGES };
+      vi.mocked(api.patch).mockRejectedValue(new Error("offline"));
+      renderWithViewer();
+      await screen.findByText("Landscape");
+      fakeDrawio({ modified: true });
+      post({ event: "exit", modified: true, xml: TWO_PAGES });
+      expect(await screen.findByText("Save failed")).toBeInTheDocument();
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("viewer-page")).toBeNull();
+    });
+  });
+
+  it("discards a draft whose XML is not text, and offers nothing", async () => {
+    stored = { xml: TWO_PAGES };
+    setDraft({ xml: 42, notation: "archimate" });
+    renderEditor();
+    await screen.findByText("Landscape");
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+  });
+
+  it("writes no draft when DrawIO hands back no file text", async () => {
+    stored = { xml: TWO_PAGES };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderEditor();
+    await screen.findByText("Landscape");
+    const { ui } = fakeDrawio({ modified: true, file: "" });
+    tick();
+    expect(ui.getFileData).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    // Something that is not the file's text is not a draft either.
+    ui.getFileData.mockReturnValue({ pages: 2 } as never);
+    tick();
+    expect(ui.getFileData).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("restores a two-page draft whole, seeding only the page DrawIO keeps on screen", async () => {
+    stored = { xml: filePage("On page one") };
+    const draft = TWO_PAGES.replace("On page two", "Unsaved on page two");
+    setDraft({ xml: draft });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderEditor();
+    const restore = await screen.findByRole("button", { name: "Restore" });
+    const { posted } = fakeDrawio({ modified: false, currentPageId: "p2" });
+    fireEvent.click(restore);
+    expect(posted()).toContainEqual({ action: "load", xml: draft, autosave: 0 });
+    // The seeding reads page 2's model alone, not the whole file.
+    const seeded = vi.mocked(shapes.extractEdgeRelationsFromXml).mock.calls[0][0];
+    expect(seeded).toContain("Unsaved on page two");
+    expect(seeded).not.toContain("On page one");
+    expect(seeded.startsWith("<mxGraphModel")).toBe(true);
+    expect(vi.mocked(shapes.extractCardCellIdsFromXml).mock.calls[0][0]).toBe(seeded);
+    // The draft is kept until a save, and DrawIO is told the file is unsaved.
+    expect(posted()).not.toContainEqual({ action: "status", modified: true });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(posted().at(-1)).toEqual({ action: "status", modified: true });
+    expect(readDraftXml()).toBe(draft);
   });
 });
 

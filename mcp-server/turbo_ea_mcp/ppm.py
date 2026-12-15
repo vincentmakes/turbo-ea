@@ -37,6 +37,11 @@ SCORE_MAX = 5
 COMPLETION_MIN = 0
 COMPLETION_MAX = 100
 COMMENT_MAX_LENGTH = 10000
+#: The external reference of a work package or task (discussion 1525), as
+#: ``backend/app/services/ppm_external_ref.py`` checks it.
+EXTERNAL_URL_MAX_LENGTH = 2048
+EXTERNAL_REF_MAX_LENGTH = 200
+EXTERNAL_PAIR_MESSAGE = "A display name needs an external URL"
 
 #: The HTTP statuses a PPM route answers for the caller's input or rights:
 #: handed back as a structured refusal, never raised.
@@ -60,6 +65,8 @@ COMPLETION = "completion"  # a number 0-100
 ORDER = "order"  # an integer
 FLAG = "flag"  # true or false
 TAGS = "tags"  # a list of strings
+LINK_URL = "link_url"  # an http(s) URL, or "" / null to clear it
+LINK_LABEL = "link_label"  # a one-line display name, or "" / null to clear it
 
 
 @dataclass(frozen=True)
@@ -102,6 +109,8 @@ WORK_PACKAGE_KEYS = (
     "assignee_name",
     "sort_order",
     "task_count",
+    "external_url",
+    "external_ref",
 )
 TASK_KEYS = (
     "id",
@@ -117,6 +126,8 @@ TASK_KEYS = (
     "sort_order",
     "tags",
     "comment_count",
+    "external_url",
+    "external_ref",
 )
 DEPENDENCY_KEYS = ("id", "pred_kind", "pred_id", "succ_kind", "succ_id", "kind")
 REPORT_KEYS = (
@@ -161,6 +172,8 @@ WORK_PACKAGES = Entity(
         "is_milestone": FLAG,
         "completion": COMPLETION,
         "assignee_id": REF_ID,
+        "external_url": LINK_URL,
+        "external_ref": LINK_LABEL,
     },
     required=("title",),
     keys=WORK_PACKAGE_KEYS,
@@ -183,6 +196,8 @@ TASKS = Entity(
         "sort_order": ORDER,
         "tags": TAGS,
         "wbs_id": REF_ID,
+        "external_url": LINK_URL,
+        "external_ref": LINK_LABEL,
     },
     required=("title",),
     keys=TASK_KEYS,
@@ -442,7 +457,48 @@ def check_value(kind: object, value: object) -> tuple[object, str | None]:
         if isinstance(value, list) and all(isinstance(tag, str) for tag in value):
             return list(value), None
         return None, "must be a list of strings"
+    if kind == LINK_URL:
+        return check_external_url(value)
+    if kind == LINK_LABEL:
+        return check_external_ref(value)
     return None, "is not a field this tool writes"
+
+
+def check_external_url(value: object) -> tuple[object, str | None]:
+    """An external reference's URL: stripped, ``""`` / null clears it, else an
+    ``http://`` or ``https://`` address (scheme in any case) with a host, no
+    space or control character, at most ``EXTERNAL_URL_MAX_LENGTH``
+    characters — the backend's rule."""
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        return None, 'must be an http(s) URL, or "" / null to clear it'
+    url = value.strip()
+    if not url:
+        return None, None
+    if len(url) > EXTERNAL_URL_MAX_LENGTH:
+        return None, f"takes at most {EXTERNAL_URL_MAX_LENGTH} characters"
+    if not re.fullmatch(r"https?://[^\x00-\x20\x7f/?#][^\x00-\x20\x7f]*", url, re.IGNORECASE):
+        return None, "must be an http:// or https:// address"
+    return url, None
+
+
+def check_external_ref(value: object) -> tuple[object, str | None]:
+    """An external reference's display name: stripped, ``""`` / null clears
+    it, else one line of plain text of at most ``EXTERNAL_REF_MAX_LENGTH``
+    characters — the backend's rule."""
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        return None, 'must be a string, or "" / null to clear it'
+    label = value.strip()
+    if not label:
+        return None, None
+    if len(label) > EXTERNAL_REF_MAX_LENGTH:
+        return None, f"takes at most {EXTERNAL_REF_MAX_LENGTH} characters"
+    if re.search(r"[\x00-\x1f\x7f]", label):
+        return None, "must be plain text on one line"
+    return label, None
 
 
 def check_comment(content: object) -> tuple[str, dict | None]:
@@ -834,6 +890,42 @@ def stored_date_errors(
     return errors
 
 
+def external_reference_errors(rows: list[dict], current: dict[str, dict]) -> list[dict]:
+    """A display name without a URL, judged on the row's resulting state as
+    the backend does: on a new row, or on an update that sends
+    ``external_ref`` while the URL it leaves is empty. Clearing only the URL
+    is not refused: the stored display name goes with it
+    (``external_reference_fields``)."""
+    errors: list[dict] = []
+    for row in rows:
+        fields = row["fields"]
+        if "external_ref" not in fields or fields["external_ref"] is None:
+            continue
+        stored = current.get(row.get("id")) or {}
+        url = fields["external_url"] if "external_url" in fields else stored.get("external_url")
+        if url is None:
+            errors.append(
+                _row_error(
+                    "invalid_row",
+                    row["index"],
+                    f"{EXTERNAL_PAIR_MESSAGE}: give external_url with external_ref.",
+                    field="external_ref",
+                )
+            )
+    return errors
+
+
+def external_reference_fields(fields: dict, current: dict) -> dict:
+    """``fields`` with ``external_ref: None`` added when an update clears the
+    URL and leaves a stored display name, which the backend clears with it,
+    so the preview shows that change; anything else unchanged."""
+    if "external_url" not in fields or fields["external_url"] is not None:
+        return fields
+    if "external_ref" in fields or current.get("external_ref") is None:
+        return fields
+    return {**fields, "external_ref": None}
+
+
 def milestone_fields(fields: dict, current: dict) -> dict:
     """``fields`` with a milestone's ``end_date`` set to its start date, as the
     web app's work-package dialog saves one; anything else unchanged."""
@@ -856,6 +948,7 @@ def plan_saves(
         rid = row.get("id")
         stored = current.get(rid) or {}
         fields = milestone_fields(row["fields"], stored) if milestones else row["fields"]
+        fields = external_reference_fields(fields, stored)
         local = {key: row[key] for key in ("ref", "parent_ref") if key in row}
         if rid is None:
             plan.append({"index": row["index"], "action": "create", "fields": fields, **local})

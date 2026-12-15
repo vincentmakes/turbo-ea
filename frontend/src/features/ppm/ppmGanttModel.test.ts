@@ -66,6 +66,8 @@ function wbs(id: string, over: Partial<PpmWbs> = {}): PpmWbs {
     assignee_name: null,
     progress: 0,
     task_count: 0,
+    external_url: null,
+    external_ref: null,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
     ...over,
@@ -88,6 +90,8 @@ function task(id: string, over: Partial<PpmTask> = {}): PpmTask {
     tags: [],
     wbs_id: null,
     comment_count: 0,
+    external_url: null,
+    external_ref: null,
     created_at: "2026-02-10",
     updated_at: "2026-02-10",
     ...over,
@@ -580,30 +584,88 @@ describe("rows", () => {
     const meta = buildRowMeta(
       [
         wbs("w1", { completion: 30, assignee_name: "Ada", start_date: "2026-03-01", end_date: "2026-03-31" }),
-        wbs("w2"),
+        wbs("w2", { external_url: "https://jira.example.com/browse/W-2", external_ref: "W-2" }),
         wbs("w3", { start_date: "2026-04-01" }),
         wbs("m", { is_milestone: true, start_date: "2026-05-01" }),
         wbs("m0", { is_milestone: true }),
       ],
       [
         task("t1", { status: "done", assignee_name: "Bo", start_date: "2026-03-02", due_date: "2026-03-06" }),
-        task("t2", { due_date: "2026-03-06" }),
+        task("t2", { due_date: "2026-03-06", external_url: "https://planner.example.com/t2" }),
         task("t3", { start_date: "2026-03-02" }),
       ],
       new Set(["w1"]),
     );
-    const dated = { hasStart: true, hasEnd: true };
-    const undated = { hasStart: false, hasEnd: false };
+    const noRef = { externalUrl: null, externalRef: null };
+    const dated = { hasStart: true, hasEnd: true, ...noRef };
+    const undated = { hasStart: false, hasEnd: false, ...noRef };
     expect([...meta]).toEqual([
       ["wbs-w1", { completion: 30, assigneeName: "Ada", hasChildren: true, ...dated }],
-      ["wbs-w2", { completion: 0, assigneeName: null, hasChildren: false, ...undated }],
-      ["wbs-w3", { completion: 0, assigneeName: null, hasChildren: false, hasStart: true, hasEnd: false }],
+      [
+        "wbs-w2",
+        {
+          completion: 0,
+          assigneeName: null,
+          hasChildren: false,
+          ...undated,
+          externalUrl: "https://jira.example.com/browse/W-2",
+          externalRef: "W-2",
+        },
+      ],
+      ["wbs-w3", { completion: 0, assigneeName: null, hasChildren: false, hasStart: true, hasEnd: false, ...noRef }],
       ["wbs-m", { completion: 0, assigneeName: null, hasChildren: false, ...dated }],
       ["wbs-m0", { completion: 0, assigneeName: null, hasChildren: false, ...undated }],
       ["task-t1", { completion: 100, assigneeName: "Bo", hasChildren: false, ...dated }],
-      ["task-t2", { completion: 0, assigneeName: null, hasChildren: false, hasStart: false, hasEnd: true }],
-      ["task-t3", { completion: 0, assigneeName: null, hasChildren: false, hasStart: true, hasEnd: false }],
+      [
+        "task-t2",
+        {
+          completion: 0,
+          assigneeName: null,
+          hasChildren: false,
+          hasStart: false,
+          hasEnd: true,
+          externalUrl: "https://planner.example.com/t2",
+          externalRef: null,
+        },
+      ],
+      ["task-t3", { completion: 0, assigneeName: null, hasChildren: false, hasStart: true, hasEnd: false, ...noRef }],
     ]);
+  });
+
+  it("carries a task's external reference and link exactly, and null when it has none", () => {
+    const meta = buildRowMeta(
+      [],
+      [
+        task("ref", { external_url: "https://jira.example.com/browse/T-7", external_ref: "T-7" }),
+        task("none"),
+      ],
+      new Set(),
+    );
+    const withRef = meta.get("task-ref");
+    expect(withRef?.externalUrl).toBe("https://jira.example.com/browse/T-7");
+    expect(withRef?.externalRef).toBe("T-7");
+    const without = meta.get("task-none");
+    expect(without).toBeDefined();
+    expect(without?.externalUrl).toBeNull();
+    expect(without?.externalRef).toBeNull();
+  });
+
+  it("carries a work package's external reference and link exactly, and null when it has none", () => {
+    const meta = buildRowMeta(
+      [
+        wbs("ref", { external_url: "https://jira.example.com/browse/W-7", external_ref: "W-7" }),
+        wbs("none"),
+      ],
+      [],
+      new Set(),
+    );
+    const withRef = meta.get("wbs-ref");
+    expect(withRef?.externalUrl).toBe("https://jira.example.com/browse/W-7");
+    expect(withRef?.externalRef).toBe("W-7");
+    const without = meta.get("wbs-none");
+    expect(without).toBeDefined();
+    expect(without?.externalUrl).toBeNull();
+    expect(without?.externalRef).toBeNull();
   });
 });
 
@@ -709,7 +771,7 @@ describe("sorting", () => {
   });
 
   it("keeps rows with no value to sort on in their planned order", () => {
-    for (const key of ["completion", "assignee", "start", "end"] as const) {
+    for (const key of ["completion", "assignee", "start", "end", "reference"] as const) {
       const sorted = sortGanttRows(rows, new Map(), { key, dir: "asc" }, "en");
       expect(sorted.map((r) => r.id)).toEqual(rows.map((r) => r.id));
     }
@@ -781,6 +843,37 @@ describe("sorting", () => {
     }
   });
 
+  it("sorts by the text the Reference cell shows, rows without a link last either way", () => {
+    const refs = [
+      wbs("none"),
+      wbs("url", { external_url: "https://b.example.com/x" }),
+      wbs("named", { external_url: "https://z.example.com/x", external_ref: "ERP-10" }),
+      wbs("bad", { external_url: "javascript:alert(1)", external_ref: "AAA" }),
+      wbs("named2", { external_url: "https://a.example.com/x", external_ref: "erp-9" }),
+    ];
+    expect(sortFlat(refs, { key: "reference", dir: "asc" })).toEqual([
+      "wbs-named2", "wbs-named", "wbs-url", "wbs-none", "wbs-bad", EMPTY_ROW_ID,
+    ]);
+    expect(sortFlat(refs, { key: "reference", dir: "desc" })).toEqual([
+      "wbs-url", "wbs-named", "wbs-named2", "wbs-none", "wbs-bad", EMPTY_ROW_ID,
+    ]);
+    const tasksWithRefs = [task("t", { external_url: "https://x.io/1", external_ref: "T-1" }), task("u")];
+    const sorted = sortGanttRows(
+      buildGanttRows({
+        wbsList: [],
+        tasks: tasksWithRefs,
+        dependencies: new Map(),
+        collapsed: new Set(),
+        range,
+        projectStyles: {},
+      }),
+      buildRowMeta([], tasksWithRefs, new Set()),
+      { key: "reference", dir: "desc" },
+      "en",
+    );
+    expect(sorted.map((r) => r.id)).toEqual(["task-t", "task-u", EMPTY_ROW_ID]);
+  });
+
   it("sorts completions by the whole percentage the chip shows, a shared one being a tie", () => {
     const shares = [
       wbs("third", { completion: 33.3 }),
@@ -811,7 +904,7 @@ describe("sorting", () => {
   });
 
   it("names the sortable columns, and the two a phone keeps", () => {
-    expect(GANTT_SORT_KEYS).toEqual(["title", "completion", "assignee", "start", "end"]);
+    expect(GANTT_SORT_KEYS).toEqual(["title", "completion", "assignee", "start", "end", "reference"]);
     expect(NARROW_SORT_KEYS).toEqual(["title", "completion"]);
     expect(SORT_KEY).toBe("ppm.gantt.sort");
   });

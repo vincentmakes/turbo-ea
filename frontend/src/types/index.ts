@@ -2303,6 +2303,43 @@ export interface DiagramSummary {
   updated_at?: string;
 }
 
+/** What made a diagram version: a save, a restore, or the canvas as it was before version history. */
+export type DiagramVersionKind = "save" | "restore" | "baseline";
+
+/** One saved state of a free-draw diagram, as `GET /diagrams/{id}/versions` lists it. */
+export interface DiagramVersionSummary {
+  id: string;
+  version_no: number;
+  kind: DiagramVersionKind;
+  /** The version a restore came from. */
+  restored_from: number | null;
+  created_at: string | null;
+  /** Null for the baseline, and when the saver's account is gone. */
+  saved_by: { id: string; display_name: string | null } | null;
+  /** Channel: web | mcp | api | ext | system. */
+  saved_via: string | null;
+  page_count: number;
+  xml_chars: number;
+  /** True for the newest version: the canvas the diagram holds now. */
+  is_current: boolean;
+}
+
+/** One version with its content, as `GET /diagrams/{id}/versions/{versionId}` returns it. */
+export interface DiagramVersionDetail extends DiagramVersionSummary {
+  data: { xml?: string; [key: string]: unknown };
+}
+
+/** What `POST /diagrams/{id}/versions/{versionId}/restore` answers. */
+export interface DiagramRestoreResult {
+  id: string;
+  name: string;
+  card_ids: string[];
+  created_via?: string | null;
+  updated_via?: string | null;
+  /** The number of the version the restore was recorded as. */
+  version_no: number;
+}
+
 export interface DiagramGroup {
   id: string;
   name: string;
@@ -3002,6 +3039,10 @@ export interface PpmWbs {
   assignee_name: string | null;
   progress: number;
   task_count: number;
+  /** An optional link to the item in another tool (Jira, Planner, …): http(s) only. */
+  external_url: string | null;
+  /** The link's display name (e.g. `PROJ-123`); only with `external_url`. */
+  external_ref: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -3024,6 +3065,10 @@ export interface PpmTask {
   tags: string[];
   wbs_id: string | null;
   comment_count: number;
+  /** An optional link to the item in another tool (Jira, Planner, …): http(s) only. */
+  external_url: string | null;
+  /** The link's display name (e.g. `PROJ-123`); only with `external_url`. */
+  external_ref: string | null;
   created_at: string;
   updated_at: string;
 }

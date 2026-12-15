@@ -28,17 +28,10 @@ import {
 import { composeCardLogoImage } from "./cardLogoImage";
 import { DEFAULT_LAYER_COLOR } from "@/theme/tokens";
 import DiagramViewLegend from "./DiagramViewLegend";
+import DiagramVersionsDialog from "./DiagramVersionsDialog";
 import { buildLegend, normaliseViewSource, type ViewResolvers } from "./viewSource";
 import type { Card } from "@/types";
-
-/* ------------------------------------------------------------------ */
-/*  DrawIO native lightbox viewer                                      */
-/* ------------------------------------------------------------------ */
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const _meta = import.meta as any;
-const DRAWIO_BASE_URL: string =
-  _meta.env?.VITE_DRAWIO_URL || "/drawio/index.html";
+import { buildViewerSrc, EMPTY_DIAGRAM } from "./viewerSrc";
 
 interface DiagramData {
   id: string;
@@ -46,27 +39,6 @@ interface DiagramData {
   type: string;
   /** `view` is the editor's saved "colour by" choice — untrusted JSON. */
   data: { xml?: string; thumbnail?: string; view?: unknown };
-}
-
-const EMPTY_DIAGRAM =
-  '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
-
-/** Build the iframe src for DrawIO's stock lightbox viewer. */
-function buildViewerSrc(xml: string): string {
-  // lightbox=1 = DrawIO's native viewer (the same code path as the
-  //              "fullscreen" popup from a static embed).
-  // chrome=0   = no editor chrome — just canvas + the floating bottom
-  //              toolbar (zoom in / out / reset / fit / page nav / layers).
-  // nav=1      = enable page navigation in multi-page diagrams.
-  // We deliberately do NOT pass `edit=` — DrawIO only renders its own
-  // edit link when that param is set, and our app toolbar already has
-  // a context-aware Edit button that goes to /diagrams/:id/edit.
-  const params = new URLSearchParams({
-    lightbox: "1",
-    chrome: "0",
-    nav: "1",
-  });
-  return `${DRAWIO_BASE_URL}?${params.toString()}#R${encodeURIComponent(xml)}`;
 }
 
 /**
@@ -165,6 +137,9 @@ export default function DiagramViewer() {
   const [snackMsg, setSnackMsg] = useState("");
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  // Bumped after a version restore: the diagram is read and drawn again.
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Read through a ref: the load effect must not re-run (and re-render the
   // whole iframe) just because the metamodel singleton resolved.
@@ -230,7 +205,7 @@ export default function DiagramViewer() {
       setDiagram(next);
       setLoading(false);
     },
-    [id],
+    [id, reloadKey],
   );
 
   /* ---------- Colour legend ----------
@@ -293,6 +268,20 @@ export default function DiagramViewer() {
         </Typography>
 
         {canEdit && (
+          <Tooltip title={t("versions.openTooltip")}>
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              startIcon={<MaterialSymbol icon="history" size={18} />}
+              onClick={() => setVersionsOpen(true)}
+              sx={{ textTransform: "none", minWidth: 0, px: 1.5, py: 0.25, fontSize: "0.8rem" }}
+            >
+              {t("versions.open")}
+            </Button>
+          </Tooltip>
+        )}
+        {canEdit && (
           <Tooltip title={t("viewer.toolbar.editTooltip")}>
             <Button
               size="small"
@@ -319,6 +308,19 @@ export default function DiagramViewer() {
           <DiagramViewLegend sections={legend.sections} appliedCount={legend.coloured} />
         </Box>
       </Box>
+
+      {canEdit && (
+        <DiagramVersionsDialog
+          open={versionsOpen}
+          diagramId={id}
+          onClose={() => setVersionsOpen(false)}
+          onRestored={(_result, version) => {
+            setVersionsOpen(false);
+            setSnackMsg(t("versions.restored", { version }));
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      )}
 
       <CardDetailSidePanel
         cardId={selectedCardId}

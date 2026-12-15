@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey, Integer, Text
+from sqlalchemy import Date, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,3 +36,8 @@ class PpmTask(Base, UUIDMixin, TimestampMixin):
         nullable=True,
         index=True,
     )
+    # An optional link to the item in another tool (Jira, Planner, Azure
+    # DevOps, ...): http(s) only, and a display name only with a URL
+    # (services/ppm_external_ref.py). A link only, never synchronised.
+    external_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    external_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)

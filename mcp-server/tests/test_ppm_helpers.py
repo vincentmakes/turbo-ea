@@ -27,6 +27,8 @@ class TestLiterals:
         assert (ppm.SCORE_MIN, ppm.SCORE_MAX) == (1, 5)
         assert (ppm.COMPLETION_MIN, ppm.COMPLETION_MAX) == (0, 100)
         assert ppm.COMMENT_MAX_LENGTH == 10000
+        assert (ppm.EXTERNAL_URL_MAX_LENGTH, ppm.EXTERNAL_REF_MAX_LENGTH) == (2048, 200)
+        assert ppm.EXTERNAL_PAIR_MESSAGE == "A display name needs an external URL"
         assert ppm.REFUSAL_STATUSES == (400, 403, 404, 409, 422)
 
     def test_the_entities_route_to_their_collections_and_tabs(self):
@@ -69,6 +71,8 @@ class TestLiterals:
                 "is_milestone",
                 "completion",
                 "assignee_id",
+                "external_url",
+                "external_ref",
             ]
         )
         assert sorted(ppm.TASKS.fields) == sorted(
@@ -83,6 +87,8 @@ class TestLiterals:
                 "sort_order",
                 "tags",
                 "wbs_id",
+                "external_url",
+                "external_ref",
             ]
         )
         assert ppm.STATUS_REPORTS.fields == {
@@ -110,6 +116,9 @@ class TestLiterals:
         assert ppm.TASKS.fields["status"] == ppm.Choice(ppm.TASK_STATUSES)
         assert ppm.TASKS.fields["priority"] == ppm.Choice(ppm.TASK_PRIORITIES)
         assert ppm.TASKS.fields["due_date"] == ppm.DATE
+        for entity in (ppm.WORK_PACKAGES, ppm.TASKS):
+            assert entity.fields["external_url"] == ppm.LINK_URL
+            assert entity.fields["external_ref"] == ppm.LINK_LABEL
 
     def test_the_response_key_tuples(self):
         assert ppm.DEPENDENCY_KEYS == ("id", "pred_kind", "pred_id", "succ_kind", "succ_id", "kind")
@@ -127,6 +136,8 @@ class TestLiterals:
         assert ppm.TASKS.keys == ppm.TASK_KEYS
         assert ppm.STATUS_REPORTS.keys == ppm.REPORT_KEYS
         assert ppm.RISKS.keys == ppm.RISK_KEYS
+        assert ppm.WORK_PACKAGE_KEYS[-2:] == ("external_url", "external_ref")
+        assert ppm.TASK_KEYS[-2:] == ("external_url", "external_ref")
 
 
 class TestIds:
@@ -1477,3 +1488,165 @@ class TestEveryRowIsChecked:
     @pytest.mark.parametrize("rows", [None, 5, {"id": U1}, "x"])
     def test_index_rows_of_an_answer_that_is_not_a_list(self, rows):
         assert ppm.index_rows(rows) == {}
+
+
+class TestExternalReference:
+    """Discussion 1525: the URL and display-name rules mirror
+    ``backend/app/services/ppm_external_ref.py``; the pair is judged on the
+    row's resulting state."""
+
+    URL = "https://jira.example.com/browse/PROJ-1"
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (None, None),
+            ("", None),
+            ("   ", None),
+            ("  https://x.io/a ", "https://x.io/a"),
+            ("HTTP://Example.com", "HTTP://Example.com"),
+            ("http://h?q#f", "http://h?q#f"),
+        ],
+    )
+    def test_accepted_urls(self, value, expected):
+        assert ppm.check_value(ppm.LINK_URL, value) == (expected, None)
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "javascript:alert(1)",
+            "mailto:x@y.z",
+            "ftp://x",
+            "//host/path",
+            "/relative",
+            "jira.example.com",
+            "https://",
+            "https:///p",
+            "https://a b",
+            "https://a\x7fb",
+        ],
+    )
+    def test_refused_urls(self, value):
+        assert ppm.check_external_url(value) == (None, "must be an http:// or https:// address")
+
+    def test_url_type_and_length(self):
+        assert ppm.check_external_url(5) == (
+            None,
+            'must be an http(s) URL, or "" / null to clear it',
+        )
+        at_cap = "https://x.io/" + "a" * (2048 - len("https://x.io/"))
+        assert ppm.check_external_url(f" {at_cap} ") == (at_cap, None)
+        assert ppm.check_external_url(at_cap + "a") == (None, "takes at most 2048 characters")
+
+    def test_display_names(self):
+        assert ppm.check_value(ppm.LINK_LABEL, None) == (None, None)
+        assert ppm.check_value(ppm.LINK_LABEL, "  ") == (None, None)
+        assert ppm.check_value(ppm.LINK_LABEL, " PROJ-1 ") == ("PROJ-1", None)
+        assert ppm.check_external_ref("x" * 200) == ("x" * 200, None)
+        assert ppm.check_external_ref("x" * 201) == (None, "takes at most 200 characters")
+        assert ppm.check_external_ref("a\nb") == (None, "must be plain text on one line")
+        assert ppm.check_external_ref("a\x1fb") == (None, "must be plain text on one line")
+        assert ppm.check_external_ref("a\x7fb") == (None, "must be plain text on one line")
+        assert ppm.check_external_ref(3) == (None, 'must be a string, or "" / null to clear it')
+
+    def test_validate_item_reports_a_bad_url(self):
+        row, errors = ppm.validate_item(
+            {"title": "T", "external_url": "mailto:a@b.c"}, 0, ppm.TASKS
+        )
+        assert errors == [
+            {
+                "error": "invalid_value",
+                "index": 0,
+                "message": "external_url must be an http:// or https:// address.",
+                "field": "external_url",
+                "value": "mailto:a@b.c",
+            }
+        ]
+
+    def _rows(self, entity, *items):
+        rows, errors = ppm.validate_items(list(items), entity)
+        assert errors == []
+        return rows
+
+    @pytest.mark.parametrize("entity", [ppm.WORK_PACKAGES, ppm.TASKS])
+    def test_a_name_without_a_url_is_refused_on_create(self, entity):
+        rows = self._rows(entity, {"title": "T", "external_ref": "X-1"})
+        assert ppm.external_reference_errors(rows, {}) == [
+            {
+                "error": "invalid_row",
+                "index": 0,
+                "message": "A display name needs an external URL: give external_url "
+                "with external_ref.",
+                "field": "external_ref",
+            }
+        ]
+
+    def test_the_pair_against_the_stored_row(self):
+        current = {
+            U1: {"id": U1, "external_url": self.URL, "external_ref": "X"},
+            U2: {"id": U2, "external_url": None, "external_ref": None},
+        }
+        for item in (
+            {"title": "T", "external_url": self.URL, "external_ref": "X-1"},
+            {"id": U1, "external_ref": "X-2"},
+            {"id": U1, "title": "renamed"},
+            {"id": U2, "external_url": self.URL, "external_ref": "Y"},
+            {"id": U2, "external_ref": ""},
+        ):
+            assert ppm.external_reference_errors(self._rows(ppm.TASKS, item), current) == []
+        for item in (
+            {"id": U2, "external_ref": "Y"},
+            {"id": U1, "external_url": "", "external_ref": "Z"},
+        ):
+            errors = ppm.external_reference_errors(self._rows(ppm.TASKS, item), current)
+            assert [e["field"] for e in errors] == ["external_ref"]
+
+    def test_clearing_the_url_clears_the_stored_name_in_the_plan(self):
+        current = {
+            U1: {"id": U1, "title": "A", "external_url": self.URL, "external_ref": "X"},
+            U2: {"id": U2, "title": "B", "external_url": self.URL, "external_ref": None},
+        }
+        rows = self._rows(
+            ppm.TASKS, {"id": U1, "external_url": None}, {"id": U2, "external_url": ""}
+        )
+        assert ppm.external_reference_errors(rows, current) == []
+        plan = ppm.plan_saves(rows, current)
+        assert plan[0]["changes"] == {
+            "external_url": {"old": self.URL, "new": None},
+            "external_ref": {"old": "X", "new": None},
+        }
+        assert plan[1]["changes"] == {"external_url": {"old": self.URL, "new": None}}
+        assert ppm.request_body(plan[0], {}) == {"external_url": None, "external_ref": None}
+
+    def test_external_reference_fields(self):
+        stored = {"external_url": self.URL, "external_ref": "X"}
+        assert ppm.external_reference_fields({"external_url": None}, stored) == {
+            "external_url": None,
+            "external_ref": None,
+        }
+        keep = {"external_url": None, "external_ref": "Y"}
+        assert ppm.external_reference_fields(keep, stored) is keep
+        new_url = {"external_url": "https://y.io"}
+        assert ppm.external_reference_fields(new_url, stored) is new_url
+        untouched = {"title": "T"}
+        assert ppm.external_reference_fields(untouched, stored) is untouched
+        no_name = {"external_url": None}
+        assert ppm.external_reference_fields(no_name, {"external_url": self.URL}) is no_name
+
+    @pytest.mark.parametrize(
+        "first",
+        [
+            {"title": "No link at all"},
+            {"title": "Name cleared", "external_ref": None},
+            {"title": "Name blanked", "external_ref": ""},
+        ],
+    )
+    def test_a_row_without_a_name_does_not_end_the_check(self, first):
+        rows = self._rows(
+            ppm.TASKS,
+            first,
+            {"title": "Has a URL", "external_url": self.URL, "external_ref": "OK-1"},
+            {"title": "Name only", "external_ref": "X-1"},
+        )
+        errors = ppm.external_reference_errors(rows, {})
+        assert [(e["index"], e["field"]) for e in errors] == [(2, "external_ref")]

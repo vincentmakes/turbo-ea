@@ -51,6 +51,8 @@ import { CHART_SEQUENTIAL, brand } from "@/theme/tokens";
 import PpmWbsDialog from "./PpmWbsDialog";
 import PpmTaskDialog from "./PpmTaskDialog";
 import GanttAddItemMenu from "./GanttAddItemMenu";
+import ExternalRefLink from "./ExternalRefLink";
+import { externalRefText } from "./externalRef";
 import { TASK_PROGRESS_MARKS, statusFromPercent } from "./taskProgress";
 import type { PpmDependency, PpmWbs, PpmTask } from "@/types";
 import { toIsoDate } from "@/lib/dates";
@@ -996,11 +998,38 @@ export default function PpmGanttTab({ initiativeId, card }: Props) {
     return Cell;
   }, [rowMeta]);
 
+  /** Custom column: the external reference (discussion 1525) as a new-tab
+   *  link. The link keeps its mouse-down, click and drag to itself, so the
+   *  row neither selects, nor opens its dialog, nor starts a move. */
+  const ReferenceCell = useMemo(() => {
+    const Cell = ({ data }: ColumnProps) => {
+      const meta = rowMeta.get(data.task.id);
+      if (!meta || externalRefText(meta.externalUrl, meta.externalRef) === null) return null;
+      return (
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            px: 1,
+            height: "100%",
+            fontSize: 13,
+            minWidth: 0,
+            overflow: "hidden",
+          }}
+        >
+          <ExternalRefLink url={meta.externalUrl} label={meta.externalRef} />
+        </Box>
+      );
+    };
+    Cell.displayName = "ReferenceCell";
+    return Cell;
+  }, [rowMeta]);
+
   const ganttColumns: Column[] = useMemo(() => {
     const header = (sortKey: GanttSortKey, label: string) => (
       <SortableHeader label={label} sortKey={sortKey} />
     );
-    // The full set is 200+64+110+100+100 = 574px of task list before the chart
+    // The full set is 200+64+110+100+100+100 = 674px of task list before the chart
     // even starts, so a phone would render no timeline at all. Keep the two
     // columns that identify a row and drop the rest; the dates and assignee
     // are still on the bar tooltip and in the task dialog.
@@ -1057,8 +1086,15 @@ export default function PpmGanttTab({ initiativeId, card }: Props) {
             title: header("end", t("endDate")),
             canResize: true,
           },
+          {
+            id: "reference",
+            Cell: ReferenceCell,
+            width: 100,
+            title: header("reference", t("ganttReference")),
+            canResize: true,
+          },
         ];
-  }, [t, NameCell, CompletionCell, AssigneeCell, isNarrow]);
+  }, [t, NameCell, CompletionCell, AssigneeCell, ReferenceCell, isNarrow]);
 
   // The same width findCenterAnchorDate and leftEdgeFor measure with.
   const columnWidth = geometryFor(viewMode).colWidth;

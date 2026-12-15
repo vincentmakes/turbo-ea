@@ -189,6 +189,17 @@ export function diagramTarget(
   return { name: asString(data.name), link };
 }
 
+/**
+ * The version a `diagram.updated` row restored (`restored_from_version`, set
+ * by `POST /diagrams/{id}/versions/{v}/restore`), or null for an ordinary save
+ * and for any other event.
+ */
+export function restoredFromVersion(e: Pick<EventEntry, "event_type" | "data">): number | null {
+  if (e.event_type !== "diagram.updated") return null;
+  const value = ((e.data ?? {}) as Record<string, unknown>).restored_from_version;
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
 export function formatActivityEvent(
   e: EventEntry,
   t: TFunction<"common">,
@@ -210,9 +221,18 @@ export function formatActivityEvent(
   // therefore detect "missing" by comparing the result to a sentinel AND to
   // the key itself, so a brand-new backend event type doesn't leak its raw
   // translation key into the UI.
-  const actionKey = `dashboard.activity.action.${e.event_type}`;
+  // A restore from a diagram's version history is a `diagram.updated` that
+  // names the version it went back to.
+  const restoredFrom = restoredFromVersion(e);
+  const actionKey =
+    restoredFrom !== null
+      ? "dashboard.activity.action.diagram.restored"
+      : `dashboard.activity.action.${e.event_type}`;
   const MISSING = "__missing_action_label__";
-  let actionText = t(actionKey, { defaultValue: MISSING }) as string;
+  let actionText = t(actionKey, {
+    defaultValue: MISSING,
+    ...(restoredFrom !== null ? { version: restoredFrom } : {}),
+  }) as string;
   if (actionText === MISSING || actionText === actionKey || !actionText) {
     actionText = t("dashboard.activity.action.fallback", {
       type: e.event_type.replace(/[._]/g, " "),

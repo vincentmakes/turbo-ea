@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { hasLink, isLinkableHref, isStorableHref, normaliseLinkHref, splitLinks } from "./linkify";
+import {
+  hasLink,
+  isLinkableHref,
+  isStorableHref,
+  isWebHref,
+  normaliseLinkHref,
+  splitLinks,
+} from "./linkify";
 
 const link = (value: string) => ({ type: "link", value, href: value });
 const text = (value: string) => ({ type: "text", value });
@@ -305,5 +312,56 @@ describe("normaliseLinkHref", () => {
       expect(href).not.toBeNull();
       expect(isStorableHref(href)).toBe(true);
     }
+  });
+});
+
+describe("isWebHref", () => {
+  it.each([
+    "https://jira.example.com/browse/PROJ-123",
+    "http://h",
+    "HTTPS://Example.com",
+    "Http://h:8080/a?b=c#d",
+  ])("accepts %j", (href) => {
+    expect(isWebHref(href)).toBe(true);
+  });
+
+  it.each([
+    "mailto:x@y.z",
+    "javascript:alert(1)",
+    "ftp://x",
+    "data:text/html,hi",
+    "//host/path",
+    "/relative",
+    "relative/path",
+    "jira.example.com",
+    "https://",
+    "https:///path",
+    "https://?q",
+    "https://#f",
+    "https:/x",
+    "https://a b",
+    " https://a",
+    "https://a ",
+    "https://a\u0000b",
+    "https://a\u007fb",
+    "",
+  ])("refuses %j", (href) => {
+    expect(isWebHref(href)).toBe(false);
+  });
+
+  it("refuses what is not a string", () => {
+    expect(isWebHref(null)).toBe(false);
+    expect(isWebHref(undefined)).toBe(false);
+    expect(isWebHref(42)).toBe(false);
+  });
+
+  it.each([
+    ["an array", ["https://example.com"]],
+    ["a String object", new String("https://example.com")],
+    ["an object with a toString", { toString: () => "https://example.com" }],
+  ])("refuses %s whose string form is a web address", (_label, href) => {
+    // The regex alone would accept these: each coerces to a valid address.
+    expect(/^https?:\/\//.test(href as unknown as string)).toBe(true);
+    expect(isWebHref(href)).toBe(false);
   });
 });
