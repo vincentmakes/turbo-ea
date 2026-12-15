@@ -913,6 +913,7 @@ export default function CardDetailContent({
               onCardUpdate={onRelationsSectionChange}
               expandOn={expandOn(sectionAnchor("relations"))}
               editOn={editOn(sectionAnchor("relations"))}
+              cardLifecycle={card.lifecycle}
             />
           </OwnCardWriteContext.Provider>
         </ErrorBoundary>

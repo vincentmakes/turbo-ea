@@ -187,6 +187,21 @@ Il ridisegno è **un unico passaggio di annullamento**: un solo Ctrl+Z (Cmd+Z su
 
 ArchiMate® è un marchio registrato di The Open Group.
 
+### Cronologia delle versioni {: #version-history }
+
+Ogni salvataggio che modifica la tela viene conservato come versione del diagramma: l'intero file, tutte le pagine, insieme alla vista a colori, ai campi mostrati sulle schede e alla notazione. Vengono conservate le **ultime 20 versioni**; quando un salvataggio ne crea una 21ª, la più vecchia viene eliminata. Modificare solo il nome, la descrizione o le schede collegate non crea una versione. Non la crea neppure modificare solo la vista a colori o i campi mostrati sulle schede, ma quello stato non va perso: il salvataggio o il ripristino successivo lo conserva prima come versione a sé, senza nome accanto. Anche i salvataggi effettuati da un assistente IA tramite il [server MCP](../admin/mcp.md) sono versioni e mostrano un chip **MCP**.
+
+Aprila da **Cronologia delle versioni** nel menu **Altre azioni** (⋮) dell'editor, oppure dal pulsante **Cronologia delle versioni** nella barra degli strumenti della modalità visualizzazione del diagramma. Ogni versione mostra quando e da chi è stata salvata, quante pagine ha, e un indicatore per la versione **Attuale** (nessuno finché il diagramma contiene una modifica che non è ancora una versione, come una nuova vista a colori), per un ripristino (**Ripristinata dalla versione N**) e, per un diagramma disegnato prima che esistesse la cronologia delle versioni, la tela com'era allora (**Prima della cronologia delle versioni**).
+
+![Cronologia delle versioni di un diagramma](../assets/img/en/99c_diagram_version_history.png)
+
+- **Anteprima** apre la versione in sola lettura nello stesso visualizzatore della modalità visualizzazione. Usa i controlli di pagina in basso per spostarti tra le sue pagine.
+- **Ripristina** rimette la versione al suo posto, con tutte le pagine, dopo la conferma. La tela che avevi non va persa: resta nell'elenco e il ripristino viene registrato come nuova versione, quindi può essere annullato ripristinando la versione precedente. Nome, descrizione, schede collegate e impostazioni di condivisione del diagramma non cambiano.
+
+Quando ripristini dall'editor, questo si ricarica con il file ripristinato. Le modifiche non salvate nell'editor vengono scartate; la conferma ti avvisa se ce ne sono.
+
+La cronologia delle versioni richiede il permesso di modificare i diagrammi (`diagrams.manage`). Un diagramma eliminato porta con sé le sue versioni, e le versioni non fanno parte di un [trasferimento dell'area di lavoro](../admin/workspace-transfer.md).
+
 ### Collegare diagrammi alle schede
 
 I diagrammi possono essere collegati a **qualsiasi scheda** dalla scheda **Risorse** della scheda stessa (vedi [Dettaglio scheda](card-details.it.md#scheda-risorse)). Quando un diagramma è collegato a una scheda **Iniziativa**, appare anche nel modulo [EA Delivery](delivery.md) accanto ai documenti SoAW.

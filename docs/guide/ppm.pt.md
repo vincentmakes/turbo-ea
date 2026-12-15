@@ -6,7 +6,7 @@ O módulo **PPM** fornece uma solução completa de gerenciamento de portfólio 
     O módulo PPM pode ser habilitado ou desabilitado por um administrador nas [Configurações](../admin/settings.md). Quando desabilitado, a navegação e funcionalidades do PPM ficam ocultas.
 
 !!! tip
-    O plano de um projeto (pacotes de trabalho, marcos, tarefas e dependências), os relatórios de status, os riscos e os comentários de tarefas também podem ser lidos e mantidos a partir de um assistente de IA por meio do [servidor MCP](../admin/mcp.md#available-capabilities), com as mesmas permissões `ppm.view` / `ppm.manage`. Cada alteração é primeiro pré-visualizada; pacotes de trabalho, tarefas, relatórios e riscos só são excluídos aqui.
+    O plano de um projeto (pacotes de trabalho, marcos, tarefas e dependências, com as suas referências externas), os relatórios de status, os riscos e os comentários de tarefas também podem ser lidos e mantidos a partir de um assistente de IA por meio do [servidor MCP](../admin/mcp.md#available-capabilities), com as mesmas permissões `ppm.view` / `ppm.manage`. Cada alteração é primeiro pré-visualizada; pacotes de trabalho, tarefas, relatórios e riscos só são excluídos aqui.
 
 ## Painel do Portfólio
 
@@ -246,10 +246,19 @@ As tarefas podem ser filtradas e agrupadas por item da Estrutura Analítica do P
 - Datas de início e de vencimento
 - Tags para categorização
 - Comentários para discussão
+- Uma **referência externa** (veja abaixo)
+
+#### Referência externa {: #external-reference }
+
+As equipas costumam manter aqui a estrutura do projeto e a execução detalhada noutra ferramenta — Jira, Microsoft Planner, Azure DevOps ou semelhante. Uma tarefa ou um pacote de trabalho pode apontar para o item que o acompanha lá: no seu diálogo, preencha **Ligação externa** com o endereço web do item (tem de começar por `http://` ou `https://`) e, opcionalmente, **Nome de apresentação** com uma etiqueta curta como `PROJ-123`. Um nome de apresentação requer uma ligação; para remover a referência, limpe ambos os campos (limpar apenas a ligação também apaga o nome). Enquanto a ligação for válida, o botão no fim do campo abre-a num novo separador.
+
+A referência é mostrada como uma ligação que abre num novo separador: no cartão de uma tarefa no quadro e na coluna **Referência** do [diagrama de Gantt](#gantt-tab) — o nome de apresentação, quando existe, ou um ícone de ligação (passe o rato para ver o endereço). Clicar abre o item sem abrir a tarefa.
+
+É apenas uma ligação: o Turbo EA não se liga à outra ferramenta, não lê nem atualiza o item e não cria nada lá. Não faz parte do [relatório da iniciativa](#initiative-report) impresso e não é publicada num portal web. É diferente da extensão [Jira Todo Sync](../extensions/jira-todos.md), que espelha tarefas pendentes no Jira.
 
 Os filtros de exibição (modo de visualização, filtro WBS, alternância de agrupamento) são mantidos na URL entre atualizações de página.
 
-### Aba Gantt
+### Aba Gantt {: #gantt-tab }
 
 ![Diagrama de Gantt PPM](../assets/img/pt/46_ppm_gantt.png)
 
@@ -263,7 +272,8 @@ O diagrama de Gantt visualiza o cronograma do projeto com:
 
 Interaja com o diagrama de Gantt:
 
-- **Clique no cabeçalho de uma coluna** (Título, %, Responsável, Data de início ou Data de término) para ordenar a lista por ela: crescente no primeiro clique, decrescente no segundo e de volta à ordem planejada no terceiro. Uma seta ao lado do cabeçalho indica a ordenação ativa. Os itens são ordenados entre seus irmãos, de modo que um pacote de trabalho ou uma tarefa aninhados permanecem sob o seu pai. Os itens sem responsável ou sem data própria ficam por último nos dois sentidos, e a linha **+** permanece no fim. A escolha é lembrada no seu navegador. Em um celular, onde apenas Título e % são exibidos, somente essas duas colunas podem ser ordenadas
+- **Clique no cabeçalho de uma coluna** (Título, %, Responsável, Data de início, Data de término ou Referência) para ordenar a lista por ela: crescente no primeiro clique, decrescente no segundo e de volta à ordem planeada no terceiro. Uma seta junto ao cabeçalho mostra a ordenação ativa. Os itens são ordenados entre os seus irmãos, pelo que um pacote de trabalho ou uma tarefa aninhados ficam sob o seu pai. Os itens sem responsável, sem data própria ou sem referência externa ficam no fim nos dois sentidos, e a linha **+** fica em baixo. Referência ordena pelo que a coluna mostra: o nome de apresentação ou, quando não há, o endereço. A escolha é lembrada no seu navegador. Num telemóvel, onde só se mostram Título e %, só essas duas podem ser ordenadas
+- **Clique numa ligação na coluna Referência** para abrir a [referência externa](#external-reference) do pacote de trabalho ou da tarefa num novo separador. O clique não abre o diálogo do item nem inicia um arrastamento. A coluna não é mostrada num telemóvel
 - **Arraste uma linha da lista de tarefas** para a reordenar: solte-a acima ou abaixo de outra linha para a colocar aí, ou sobre um pacote de trabalho para a mover para dentro, no fim. Se for solta logo abaixo de um pacote de trabalho aberto, passa a ser o primeiro item desse pacote; se for solta sobre uma tarefa, fica logo a seguir a essa tarefa. Os pacotes de trabalho ficam sempre acima das tarefas que partilham o mesmo pai, pelo que uma tarefa solta junto a um pacote de trabalho vai para o topo das tarefas desse pai. Um marco não pode conter outros elementos. Enquanto a lista estiver ordenada pelo cabeçalho de uma coluna, remova primeiro a ordenação.
 - **Seletor de escala** — Escolha entre Dia, Semana, Mês, Trimestre e Ano; a escolha é lembrada no seu navegador
 - **Botões de zoom +/−** — Avance um nível por vez nas mesmas cinco escalas
@@ -301,6 +311,7 @@ A EAP fornece uma decomposição hierárquica do escopo do projeto:
 - **Pacotes de trabalho** — Agrupamentos lógicos de tarefas com datas de início/fim e acompanhamento de conclusão
 - **Marcos** — Eventos significativos ou pontos de conclusão
 - **Hierarquia** — Relações pai-filho entre itens da EAP
+- **Referência externa** — Uma ligação opcional para o item que acompanha o pacote de trabalho noutra ferramenta como o Jira ou o Planner, com um nome de apresentação opcional; definida no diálogo do pacote de trabalho e mostrada na coluna Referência do Gantt. Apenas uma ligação, nunca sincronizada; veja [Referência externa](#external-reference)
 - **Auto-conclusão** — A conclusão é calculada automaticamente a partir das tarefas na subárvore de um pacote de trabalho: cada tarefa conta como 0% (A fazer, Bloqueado), 50% (Em progresso) ou 100% (Concluído), ponderada pela sua duração em dias (um dia quando falta uma data), e depois acumulada recursivamente até os itens pai. Um pacote de trabalho sem nenhuma tarefa abaixo dele mantém o valor digitado à mão. A média dos pacotes de trabalho de nível superior é o progresso geral da iniciativa — o número da aba Visão Geral e a variável `ppm.completion` que um [campo calculado](../admin/calculations.md#ppm-data-on-initiative-cards) pode mostrar no card e em um portal
 
 ## Integração com os detalhes do card

@@ -22,6 +22,8 @@ import { DateField } from "@/components/DateField";
 import { api } from "@/api/client";
 import { useFullScreenDialog } from "@/hooks/useFullScreenDialog";
 import type { PpmWbs } from "@/types";
+import ExternalRefFields from "./ExternalRefFields";
+import { externalRefIsValid, externalRefPayload } from "./externalRef";
 
 interface UserOption {
   id: string;
@@ -83,6 +85,9 @@ export default function PpmWbsDialog({
   );
   const [completion, setCompletion] = useState(wbs?.completion ?? 0);
   const [assigneeId, setAssigneeId] = useState(wbs?.assignee_id || "");
+  const [externalUrl, setExternalUrl] = useState(wbs?.external_url || "");
+  const [externalRef, setExternalRef] = useState(wbs?.external_ref || "");
+  const referenceValid = externalRefIsValid(externalUrl, externalRef);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -123,7 +128,7 @@ export default function PpmWbsDialog({
   const parentOptions = wbsList.filter((w) => !excludeIds.has(w.id));
 
   const handleSave = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || !referenceValid) return;
     setSaving(true);
     try {
       const payload = {
@@ -135,6 +140,7 @@ export default function PpmWbsDialog({
         is_milestone: isMilestone,
         completion,
         assignee_id: assigneeId || null,
+        ...externalRefPayload(externalUrl, externalRef),
       };
       if (isEdit) {
         await api.patch(`/ppm/wbs/${wbs.id}`, payload);
@@ -213,6 +219,12 @@ export default function PpmWbsDialog({
               />
             )}
             size="small"
+          />
+          <ExternalRefFields
+            url={externalUrl}
+            name={externalRef}
+            onUrlChange={setExternalUrl}
+            onNameChange={setExternalRef}
           />
           <FormControlLabel
             control={
@@ -303,7 +315,7 @@ export default function PpmWbsDialog({
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={saving || !title.trim()}
+          disabled={saving || !title.trim() || !referenceValid}
           startIcon={saving ? <CircularProgress size={16} /> : undefined}
         >
           {submitLabel}

@@ -356,7 +356,9 @@ class TestCalculationContext:
 
 
 class TestMandatoryRelations:
-    async def test_a_mandatory_side_is_held_only_through_a_relation_in_effect(self, db, star):
+    async def test_a_mandatory_side_is_held_through_a_relation_that_has_not_ended(self, db, star):
+        """A planned relation holds a mandatory side; an ended one does not
+        (#1429)."""
         from app.services.card_completeness import (
             MandatoryConfig,
             MandatorySide,
@@ -380,11 +382,11 @@ class TestMandatoryRelations:
         assert held == {
             "undated": frozenset({("relHubToItc", "target")}),
             "current": frozenset({("relHubToItc", "target")}),
-            "planned": frozenset(),
+            "planned": frozenset({("relHubToItc", "target")}),
             "ended": frozenset(),
         }
 
-    async def test_the_source_side_needs_one_relation_in_effect(self, db, star):
+    async def test_the_source_side_is_held_while_planned_and_lost_once_all_ended(self, db, star):
         from app.models.relation import Relation
         from app.services.card_completeness import (
             MandatoryConfig,
@@ -409,7 +411,112 @@ class TestMandatoryRelations:
             rel.lifecycle = WINDOWS["planned"]
         await db.flush()
         facts = await load_link_facts(db, config, [star.hub.id])
+        assert facts[star.hub.id].sides == frozenset({("relHubToItc", "source")})
+        for rel in (await db.execute(select(Relation))).scalars().all():
+            rel.lifecycle = WINDOWS["ended"]
+        await db.flush()
+        facts = await load_link_facts(db, config, [star.hub.id])
         assert facts[star.hub.id].sides == frozenset()
+
+
+class TestMandatoryRelationsOnARetiredCard:
+    """An ended relation holds a mandatory side only on a card that has itself
+    reached its End of Life (#1429, 15 Dec 2026): that day included, UTC; an
+    absent, unparseable or future card date is a card still in use."""
+
+    @pytest.fixture(autouse=True)
+    def _pin_today(self, monkeypatch):
+        # The SQL twin binds today from this clock; pin it to the day the
+        # windows were built on, so "today" cannot move across midnight.
+        from app.services import lifecycle
+
+        monkeypatch.setattr(lifecycle, "_utc_today", lambda: TODAY)
+
+    @staticmethod
+    def _config(side: str):
+        from app.services.card_completeness import MandatoryConfig, MandatorySide
+
+        return MandatoryConfig(
+            sides=(
+                MandatorySide(
+                    key="relHubToItc",
+                    label="uses",
+                    side=side,
+                    other_type_key="ITComponent" if side == "source" else "Application",
+                    side_key="relHubToItc",
+                ),
+            )
+        )
+
+    @pytest.mark.parametrize(
+        ("card_end", "held"),
+        [
+            ((TODAY - timedelta(days=1)).isoformat(), True),
+            (TODAY.isoformat(), True),
+            ((TODAY + timedelta(days=1)).isoformat(), False),
+            ("never", False),
+        ],
+    )
+    async def test_the_target_side_by_the_card_end_of_life(self, db, star, card_end, held):
+        from app.services.card_completeness import load_link_facts
+
+        card = star.peers["ended"]
+        card.lifecycle = {"active": "2001-01-01", "endOfLife": card_end}
+        await db.flush()
+        facts = await load_link_facts(db, self._config("target"), [card.id])
+        expected = frozenset({("relHubToItc", "target")}) if held else frozenset()
+        assert facts[card.id].sides == expected
+
+    async def test_the_source_side_of_a_retired_card_with_only_ended_relations(self, db, star):
+        from app.models.relation import Relation
+        from app.services.card_completeness import load_link_facts
+
+        for rel in (await db.execute(select(Relation))).scalars().all():
+            rel.lifecycle = WINDOWS["ended"]
+        star.hub.lifecycle = {"endOfLife": (TODAY - timedelta(days=1)).isoformat()}
+        await db.flush()
+        facts = await load_link_facts(db, self._config("source"), [star.hub.id])
+        assert facts[star.hub.id].sides == frozenset({("relHubToItc", "source")})
+
+    async def test_a_live_card_with_only_ended_relations_misses_the_source_side(self, db, star):
+        from app.models.relation import Relation
+        from app.services.card_completeness import load_link_facts
+
+        for rel in (await db.execute(select(Relation))).scalars().all():
+            rel.lifecycle = WINDOWS["ended"]
+        star.hub.lifecycle = {"endOfLife": FUTURE}
+        await db.flush()
+        facts = await load_link_facts(db, self._config("source"), [star.hub.id])
+        assert facts[star.hub.id].sides == frozenset()
+
+    @pytest.mark.parametrize("side", ["source", "target"])
+    @pytest.mark.parametrize(
+        "card_lifecycle",
+        [
+            {"active": (TODAY + timedelta(days=1)).isoformat()},
+            {"plan": "2001-01-01"},
+        ],
+        ids=["starts-tomorrow", "plan-only"],
+    )
+    async def test_a_card_that_has_not_started_is_not_retired(self, db, star, side, card_lifecycle):
+        from app.models.relation import Relation
+        from app.services.card_completeness import load_link_facts
+
+        for rel in (await db.execute(select(Relation))).scalars().all():
+            rel.lifecycle = WINDOWS["ended"]
+        card = star.hub if side == "source" else star.peers["ended"]
+        card.lifecycle = card_lifecycle
+        await db.flush()
+        facts = await load_link_facts(db, self._config(side), [card.id])
+        assert facts[card.id].sides == frozenset()
+
+    async def test_a_retired_card_with_no_relation_still_misses_the_side(self, db, star):
+        from app.services.card_completeness import load_link_facts
+
+        star.lonely.lifecycle = {"endOfLife": "2001-01-01"}
+        await db.flush()
+        facts = await load_link_facts(db, self._config("target"), [star.lonely.id])
+        assert facts[star.lonely.id].sides == frozenset()
 
 
 # ── portal relation filters ──────────────────────────────────────────────────

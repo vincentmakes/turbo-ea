@@ -6,7 +6,7 @@ The **PPM** module provides a complete project portfolio management solution for
     The PPM module can be enabled or disabled by an administrator in [Settings](../admin/settings.md). When disabled, PPM navigation and features are hidden.
 
 !!! tip
-    A project's plan (work packages, milestones, tasks and dependencies), status reports, risks and task comments can also be read and maintained from an AI assistant through the [MCP server](../admin/mcp.md#available-capabilities), with the same `ppm.view` / `ppm.manage` permissions. Every change is previewed first; work packages, tasks, reports and risks are deleted here only.
+    A project's plan (work packages, milestones, tasks and dependencies, with their external references), status reports, risks and task comments can also be read and maintained from an AI assistant through the [MCP server](../admin/mcp.md#available-capabilities), with the same `ppm.view` / `ppm.manage` permissions. Every change is previewed first; work packages, tasks, reports and risks are deleted here only.
 
 ## Portfolio Dashboard
 
@@ -246,6 +246,15 @@ Tasks can be filtered and grouped by Work Breakdown Structure (WBS) item. When g
 - Start and due dates
 - Tags for categorization
 - Comments for discussion
+- An **external reference** (see below)
+
+#### External reference {: #external-reference }
+
+Teams often keep the project structure here and the detailed execution in another tool — Jira, Microsoft Planner, Azure DevOps or similar. A task or work package can point at the item that tracks it there: in its dialog, fill **External link** with the item's web address (it must start with `http://` or `https://`) and, optionally, **Display name** with a short label such as `PROJ-123`. A display name needs a link; to remove the reference, clear both fields (clearing the link alone also clears the name). While the link is valid, the button at the end of the field opens it in a new tab.
+
+The reference is shown as a link that opens in a new tab: on a task's card on the board and in the **Reference** column of the [Gantt chart](#gantt-tab) — the display name when there is one, a link icon otherwise (hover it to see the address). Clicking it opens the item without opening the task.
+
+It is a link only: Turbo EA does not connect to the other tool, does not read or update the item, and creates nothing there. It is not part of the printed [Initiative Report](#initiative-report) and is not published on a web portal. This is a different thing from the [Jira Todo Sync](../extensions/jira-todos.md) extension, which mirrors to-dos to Jira.
 
 Display filters (view mode, WBS filter, group-by toggle) persist in the URL across page refreshes.
 
@@ -263,7 +272,8 @@ The Gantt chart visualizes the project timeline with:
 
 Interact with the Gantt chart using:
 
-- **Click a column header** (Title, %, Responsible, Start Date or End Date) to sort the list by it: ascending on the first click, descending on the second, and back to the planned order on the third. An arrow next to the header shows the active sort. Items are sorted among their siblings, so a nested work package or task stays under its parent. Items with no responsible person, or no date of their own, come last either way, and the **+** row stays at the bottom. The choice is remembered in your browser. On a phone, where only Title and % are shown, only those two can be sorted
+- **Click a column header** (Title, %, Responsible, Start Date, End Date or Reference) to sort the list by it: ascending on the first click, descending on the second, and back to the planned order on the third. An arrow next to the header shows the active sort. Items are sorted among their siblings, so a nested work package or task stays under its parent. Items with no responsible person, no date of their own or no external reference come last either way, and the **+** row stays at the bottom. Reference sorts by what the column shows: the display name, or the address when there is none. The choice is remembered in your browser. On a phone, where only Title and % are shown, only those two can be sorted
+- **Click a link in the Reference column** to open the work package's or task's [external reference](#external-reference) in a new tab. The click opens neither the item's dialog nor a drag. The column is not shown on a phone
 - **Drag** bars to reschedule items
 - **Drag a row in the task list** to reorder it: drop it above or below another row to place it there, or onto a work package to move it inside, at the end. Dropped just below an open work package, it becomes that package's first item; dropped onto a task, it goes right after that task. Work packages always stay above the tasks that share their parent, so a task dropped next to a work package goes to the top of that parent's tasks. A milestone cannot hold other items. While the list is sorted by a column header, clear the sort first
 - **Resize** bar edges to change duration (1-day granularity)
@@ -305,6 +315,7 @@ The WBS provides a hierarchical decomposition of project scope:
 - **Work Packages** — Logical groupings of tasks with start/end dates and completion tracking
 - **Milestones** — Significant events or completion points
 - **Hierarchy** — Parent-child relationships between WBS items
+- **External reference** — An optional link to the item that tracks the work package in another tool such as Jira or Planner, with an optional display name; set in the work package's dialog and shown in the Gantt's Reference column. A link only, never synchronised; see [External reference](#external-reference)
 - **Auto-completion** — Completion is calculated automatically from the tasks in a work package's subtree: each task counts as 0% (To Do, Blocked), 50% (In Progress) or 100% (Done), weighted by its duration in days (one day when a date is missing), then rolled up recursively to parent items. A work package with no tasks anywhere below it keeps the value typed by hand. The average of the top-level work packages is the initiative's overall progress — the number on the Overview tab, and the `ppm.completion` variable a [calculated field](../admin/calculations.md#ppm-data-on-initiative-cards) can show on the card and in a portal
 
 ## Card Detail Integration

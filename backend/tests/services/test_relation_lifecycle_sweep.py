@@ -193,6 +193,60 @@ class TestAffectedCards:
         assert sorted(ids) == sorted([app.id, itc.id, other.id])
 
 
+class TestCardsReachingTheirOwnEndOfLife:
+    """A card whose own End of Life arrives has its score moved with nobody
+    writing: its ended relations start to hold a mandatory side (#1429)."""
+
+    async def test_an_active_card_whose_own_end_of_life_fell_in_the_window_is_listed(self, land):
+        db = land
+        retiring = await create_card(
+            db, card_type="Application", name="retiring", lifecycle={"endOfLife": "2026-06-12"}
+        )
+        await create_card(
+            db, card_type="Application", name="on-marker", lifecycle={"endOfLife": "2026-06-10"}
+        )
+        await create_card(
+            db, card_type="Application", name="tomorrow", lifecycle={"endOfLife": "2026-06-16"}
+        )
+        await create_card(
+            db, card_type="Application", name="goes-live", lifecycle={"active": "2026-06-12"}
+        )
+        await create_card(
+            db,
+            card_type="Application",
+            name="archived",
+            status="ARCHIVED",
+            lifecycle={"endOfLife": "2026-06-12"},
+        )
+        assert await sweep.affected_card_ids(db, date(2026, 6, 10), DAY) == [retiring.id]
+
+    async def test_a_card_reached_both_ways_appears_once(self, land):
+        db = land
+        app, itc = await _link(db, "both", {"endOfLife": "2026-06-15"})
+        app.lifecycle = {"endOfLife": "2026-06-15"}
+        await db.flush()
+        ids = await sweep.affected_card_ids(db, date(2026, 6, 14), DAY)
+        assert ids == sorted([app.id, itc.id])
+
+
+class TestFlipCondition:
+    async def test_phases_narrows_the_dates_read(self, land):
+        db = land
+        both, _ = await _link(db, "active-flip", {"active": "2026-06-15"})
+        ended, _ = await _link(db, "eol-flip", {"endOfLife": "2026-06-15"})
+        both.lifecycle = {"active": "2026-06-15"}
+        ended.lifecycle = {"endOfLife": "2026-06-15"}
+        await db.flush()
+
+        async def names(**kw):
+            cond = sweep.flip_condition(Card, date(2026, 6, 14), DAY, **kw)
+            rows = await db.execute(select(Card.name).where(cond).order_by(Card.name))
+            return list(rows.scalars())
+
+        assert await names() == ["app-active-flip", "app-eol-flip"]
+        assert await names(phases=("endOfLife",)) == ["app-eol-flip"]
+
+
 # ── the marker ───────────────────────────────────────────────────────────────
 
 

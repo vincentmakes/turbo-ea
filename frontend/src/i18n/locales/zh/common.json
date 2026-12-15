@@ -169,6 +169,7 @@
   "dashboard.activity.action.diagram.created": "创建了图表",
   "dashboard.activity.action.diagram.updated": "更新了图表",
   "dashboard.activity.action.diagram.deleted": "删除了图表",
+  "dashboard.activity.action.diagram.restored": "恢复了图表的版本 {{version}}",
   "dashboard.activity.action.process_flow.submitted": "提交了流程：",
   "dashboard.activity.action.process_flow.approved": "批准了流程：",
   "dashboard.activity.action.process_flow.rejected": "拒绝了流程：",

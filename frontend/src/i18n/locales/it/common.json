@@ -169,6 +169,7 @@
   "dashboard.activity.action.diagram.created": "ha creato il diagramma",
   "dashboard.activity.action.diagram.updated": "ha aggiornato il diagramma",
   "dashboard.activity.action.diagram.deleted": "ha eliminato il diagramma",
+  "dashboard.activity.action.diagram.restored": "ha ripristinato la versione {{version}} del diagramma",
   "dashboard.activity.action.process_flow.submitted": "ha inviato un flusso di processo per",
   "dashboard.activity.action.process_flow.approved": "ha approvato un flusso di processo per",
   "dashboard.activity.action.process_flow.rejected": "ha rifiutato un flusso di processo per",

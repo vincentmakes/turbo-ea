@@ -570,6 +570,7 @@
   "dashboard.activity.action.diagram.created": "oprettede diagrammet",
   "dashboard.activity.action.diagram.updated": "opdaterede diagrammet",
   "dashboard.activity.action.diagram.deleted": "slettede diagrammet",
+  "dashboard.activity.action.diagram.restored": "gendannede version {{version}} af diagrammet",
   "dashboard.activity.action.process_flow.submitted": "indsendte et procesflow for",
   "dashboard.activity.action.process_flow.approved": "godkendte et procesflow for",
   "dashboard.activity.action.process_flow.rejected": "afviste et procesflow for",

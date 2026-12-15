@@ -4981,3 +4981,58 @@ async def test_an_invalid_policy_value_is_dropped_with_a_report_line(db):
     await db.refresh(widget)
     assert widget.approval_requires_fields is True
     assert widget.approval_min_data_quality == 60
+
+
+async def test_a_work_items_external_reference_survives_export_and_import(db):
+    """Discussion 1525: ``external_url`` / ``external_ref`` on a work package and
+    a task are plain columns of covered entity sections, so they travel by
+    introspection."""
+    from app.models.ppm_task import PpmTask
+    from app.models.ppm_wbs import PpmWbs
+
+    user = await create_user(db, email="ppm-ref@test.com", role="admin")
+    await create_card_type(db, key="Initiative", label="Initiative")
+    initiative = await create_card(db, card_type="Initiative", name="Move", user_id=user.id)
+    wbs = PpmWbs(
+        initiative_id=initiative.id,
+        title="Build",
+        external_url="https://jira.example.com/browse/ERP-1",
+        external_ref="ERP-1",
+    )
+    db.add(wbs)
+    await db.flush()
+    task = PpmTask(
+        initiative_id=initiative.id,
+        title="Configure",
+        wbs_id=wbs.id,
+        external_url="https://planner.example.com/task/9",
+        external_ref=None,
+    )
+    db.add(task)
+    await db.flush()
+    wbs_id, task_id = wbs.id, task.id
+
+    raw = await build_bundle(db)
+    await db.execute(delete(PpmTask))
+    await db.execute(delete(PpmWbs))
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    db.expire_all()
+    restored_wbs = (await db.execute(select(PpmWbs).where(PpmWbs.id == wbs_id))).scalar_one()
+    assert (restored_wbs.external_url, restored_wbs.external_ref) == (
+        "https://jira.example.com/browse/ERP-1",
+        "ERP-1",
+    )
+    restored_task = (await db.execute(select(PpmTask).where(PpmTask.id == task_id))).scalar_one()
+    assert (restored_task.external_url, restored_task.external_ref) == (
+        "https://planner.example.com/task/9",
+        None,
+    )
+
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    assert again.total_failed == 0, again.as_dict()
+    for sheet in ("PpmWbs", "PpmTasks"):
+        section = next(s for s in again.sections if s.sheet == sheet)
+        assert (section.created, section.updated, section.skipped) == (0, 0, 1), sheet

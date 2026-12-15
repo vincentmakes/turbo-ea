@@ -187,6 +187,21 @@ Das Neuzeichnen ist **ein Rückgängig-Schritt**: Ein einzelnes Strg+Z (Cmd+Z au
 
 ArchiMate® ist eine eingetragene Marke von The Open Group.
 
+### Versionsverlauf {: #version-history }
+
+Jede Speicherung, die die Zeichenfläche ändert, wird als Version des Diagramms aufbewahrt — die gesamte Datei, alle Seiten, zusammen mit der Farbansicht, den auf Karten angezeigten Feldern und der Notation. Die **letzten 20 Versionen** bleiben erhalten; entsteht durch eine Speicherung eine 21., entfällt die älteste. Wird nur der Name, die Beschreibung oder werden nur die verknüpften Karten geändert, entsteht keine Version. Auch eine Änderung nur der Farbansicht oder der auf Karten angezeigten Felder erzeugt keine, doch dieser Zustand geht nicht verloren: Die nächste Speicherung oder Wiederherstellung bewahrt ihn zuerst als eigene Version ohne Namen auf. Speicherungen eines KI-Assistenten über den [MCP-Server](../admin/mcp.md) sind ebenfalls Versionen und zeigen einen **MCP**-Chip.
+
+Öffnen Sie ihn über **Versionsverlauf** im Menü **Weitere Aktionen** (⋮) des Editors oder über die Schaltfläche **Versionsverlauf** in der Symbolleiste des Ansichtsmodus des Diagramms. Jede Version zeigt, wann und von wem sie gespeichert wurde, wie viele Seiten sie hat, sowie eine Markierung für die **Aktuelle** Version (keine, solange das Diagramm eine Änderung enthält, die noch keine Version ist, etwa eine neue Farbansicht), eine Wiederherstellung (**Wiederhergestellt aus Version N**) und, bei einem Diagramm, das vor dem Versionsverlauf gezeichnet wurde, die damalige Zeichenfläche (**Vor dem Versionsverlauf**).
+
+![Versionsverlauf eines Diagramms](../assets/img/en/99c_diagram_version_history.png)
+
+- **Vorschau** öffnet die Version schreibgeschützt im selben Viewer wie der Ansichtsmodus. Wechseln Sie mit den Seitensteuerungen unten zwischen ihren Seiten.
+- **Wiederherstellen** stellt die Version nach Ihrer Bestätigung wieder her, alle Seiten eingeschlossen. Die bisherige Zeichenfläche geht nicht verloren: Sie bleibt in der Liste, und die Wiederherstellung wird als neue Version aufgezeichnet, sodass sie sich durch Wiederherstellen der davorliegenden Version rückgängig machen lässt. Name, Beschreibung, verknüpfte Karten und Freigabeeinstellungen des Diagramms ändern sich nicht.
+
+Wenn Sie aus dem Editor heraus wiederherstellen, lädt der Editor mit der wiederhergestellten Datei neu. Im Editor nicht gespeicherte Änderungen werden verworfen; die Bestätigung weist darauf hin, wenn es welche gibt.
+
+Der Versionsverlauf erfordert die Berechtigung zum Bearbeiten von Diagrammen (`diagrams.manage`). Ein gelöschtes Diagramm nimmt seine Versionen mit, und Versionen sind nicht Teil einer [Workspace-Übertragung](../admin/workspace-transfer.md).
+
 ### Diagramme mit Karten verknüpfen
 
 Diagramme können von der Registerkarte **Ressourcen** einer Karte aus mit **jeder beliebigen Karte** verknüpft werden (siehe [Karten-Details](card-details.de.md#registerkarte-ressourcen)). Wenn ein Diagramm mit einer **Initiative**-Karte verknüpft ist, erscheint es auch im Modul [EA Delivery](delivery.md) zusammen mit SoAW-Dokumenten.

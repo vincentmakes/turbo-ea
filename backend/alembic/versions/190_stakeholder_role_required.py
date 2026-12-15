@@ -10,8 +10,8 @@ The column is brand new and off for every existing role, so nothing changes
 until an admin opts in, and no stored score moves: the scorer pins a score
 only for a required role.
 
-Revision ID: 188
-Revises: 187
+Revision ID: 190
+Revises: 189
 """
 
 from typing import Union
@@ -20,8 +20,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "188"
-down_revision: Union[str, None] = "187"
+revision: str = "190"
+down_revision: Union[str, None] = "189"
 branch_labels: Union[str, None] = None
 depends_on: Union[str, None] = None
 

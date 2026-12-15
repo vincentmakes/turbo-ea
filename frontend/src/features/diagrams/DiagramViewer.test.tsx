@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 /* ── mocks ─────────────────────────────────────────────────────── */
@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 // former from this module, and these tests exercise the error path.
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
-  api: { get: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn() },
 }));
 vi.mock("@/hooks/useMetamodel", () => ({
   useMetamodel: () => ({
@@ -87,9 +87,9 @@ function idsOf(path: string): string[] {
   return decodeURIComponent(path.slice("/cards?ids=".length)).split(",");
 }
 
-function renderViewer() {
+function renderViewer(user: User = admin) {
   return render(
-    <AuthProvider user={admin} refreshUser={async () => {}}>
+    <AuthProvider user={user} refreshUser={async () => {}}>
       <MemoryRouter initialEntries={["/diagrams/d1"]}>
         <Routes>
           <Route path="/diagrams/:id" element={<DiagramViewer />} />
@@ -295,5 +295,116 @@ describe("DiagramViewer — relation verbs on an ArchiMate diagram", () => {
     expect(obj.getAttribute("label")).toBe("uses");
     expect(obj.querySelector("mxCell")!.getAttribute("style")).toBe(edgeStyle);
     expect(edgeStyle.split(";")).toContain("noLabel=1");
+  });
+});
+
+describe("DiagramViewer — version history", () => {
+  const reader = { ...admin, permissions: { "diagrams.view": true } } as unknown as User;
+  const versions = [
+    { id: "v2", version_no: 2, kind: "save", restored_from: null, created_at: "2026-12-01T10:00:00Z",
+      saved_by: { id: "u1", display_name: "Admin" }, saved_via: "web", page_count: 1, xml_chars: 10, is_current: true },
+    { id: "v1", version_no: 1, kind: "save", restored_from: null, created_at: "2026-11-01T10:00:00Z",
+      saved_by: { id: "u1", display_name: "Admin" }, saved_via: "web", page_count: 1, xml_chars: 10, is_current: false },
+  ];
+
+  beforeEach(() => {
+    mockGet.mockReset();
+    vi.mocked(api.post).mockReset();
+  });
+
+  it("is not offered without diagrams.manage", async () => {
+    mockGet.mockResolvedValue(diagram([]));
+    renderViewer(reader);
+    await screen.findByText("Big Landscape");
+    expect(screen.queryByText("Version history")).toBeNull();
+    expect(screen.queryByRole("button", { name: /earlier versions/ })).toBeNull();
+  });
+
+  it("opens the history from the toolbar, and a restore draws the diagram again", async () => {
+    let current = diagramXml([]).replace("</root>", '<mxCell id="x" value="before"/></root>');
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "Big Landscape", type: "free", data: { xml: current } };
+      if (path === "/diagrams/d1/versions") return versions;
+      throw new Error(`unexpected path ${path}`);
+    });
+    vi.mocked(api.post).mockImplementation(async () => {
+      current = diagramXml([]).replace("</root>", '<mxCell id="x" value="restored"/></root>');
+      return { id: "d1", name: "Big Landscape", card_ids: [], version_no: 3 };
+    });
+    renderViewer();
+    await screen.findByText("Big Landscape");
+    expect(decodeURIComponent(iframe()!.getAttribute("src")!.split("#R")[1])).toContain("before");
+
+    const open = screen.getByRole("button", { name: "See earlier versions of this diagram and restore one" });
+    expect(open).toHaveTextContent("Version history");
+    fireEvent.click(open);
+    const row = await screen.findByTestId("diagram-version-1");
+    fireEvent.click(within(row).getByRole("button", { name: /Restore$/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Restore version 1?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+
+    await waitFor(() =>
+      expect(decodeURIComponent(iframe()!.getAttribute("src")!.split("#R")[1])).toContain("restored"),
+    );
+    expect(api.post).toHaveBeenCalledWith("/diagrams/d1/versions/v1/restore");
+    expect(await screen.findByText("Version 1 restored.")).toBeInTheDocument();
+    expect(mockGet.mock.calls.filter(([p]) => p === "/diagrams/d1")).toHaveLength(2);
+  });
+
+  it("closes the history with Close and leaves the diagram as it is", async () => {
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return diagram([]);
+      if (path === "/diagrams/d1/versions") return versions;
+      throw new Error(`unexpected path ${path}`);
+    });
+    renderViewer();
+    await screen.findByText("Big Landscape");
+    fireEvent.click(screen.getByRole("button", { name: "See earlier versions of this diagram and restore one" }));
+    const history = await screen.findByRole("dialog", { name: "Version history" });
+    fireEvent.click(within(history).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Version history" })).toBeNull());
+    expect(api.post).not.toHaveBeenCalled();
+    expect(mockGet.mock.calls.filter(([p]) => p === "/diagrams/d1")).toHaveLength(1);
+  });
+
+  it("closes the history on each restore, and every restore draws the diagram again", async () => {
+    let restores = 0;
+    let current = diagramXml([]).replace("</root>", '<mxCell id="x" value="before"/></root>');
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === "/diagrams/d1") return { id: "d1", name: "Big Landscape", type: "free", data: { xml: current } };
+      if (path === "/diagrams/d1/versions") return versions;
+      throw new Error(`unexpected path ${path}`);
+    });
+    vi.mocked(api.post).mockImplementation(async () => {
+      restores += 1;
+      current = diagramXml([]).replace("</root>", `<mxCell id="x" value="restore-${restores}"/></root>`);
+      return { id: "d1", name: "Big Landscape", card_ids: [], version_no: 2 + restores };
+    });
+    renderViewer();
+    await screen.findByText("Big Landscape");
+
+    for (const n of [1, 2]) {
+      fireEvent.click(await screen.findByRole("button", { name: "See earlier versions of this diagram and restore one" }));
+      const row = await screen.findByTestId("diagram-version-1");
+      fireEvent.click(within(row).getByRole("button", { name: /Restore$/ }));
+      const confirm = await screen.findByRole("dialog", { name: "Restore version 1?" });
+      fireEvent.click(within(confirm).getByRole("button", { name: /Restore$/ }));
+      await waitFor(() =>
+        expect(decodeURIComponent(iframe()!.getAttribute("src")!.split("#R")[1])).toContain(`restore-${n}`),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Version history" })).toBeNull());
+    }
+    expect(mockGet.mock.calls.filter(([p]) => p === "/diagrams/d1")).toHaveLength(3);
+  });
+
+  it("draws Version history in the toolbar like the Edit button beside it", async () => {
+    mockGet.mockResolvedValue(diagram([]));
+    renderViewer();
+    await screen.findByText("Big Landscape");
+    const history = getComputedStyle(screen.getByRole("button", { name: "See earlier versions of this diagram and restore one" }));
+    const edit = getComputedStyle(screen.getByRole("button", { name: "Open the diagram in the editor" }));
+    expect(history.textTransform).toBe(edit.textTransform);
+    expect(history.fontSize).toBe(edit.fontSize);
+    expect(history.textTransform).toBe("none");
   });
 });

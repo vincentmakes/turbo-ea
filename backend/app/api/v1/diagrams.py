@@ -24,6 +24,7 @@ from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import diagram_group_members
 from app.models.user import User
 from app.services import audit_log
+from app.services import diagram_versions as versions
 from app.services.card_read_scope import CardReadScope
 from app.services.diagram_legend import build_public_legend
 from app.services.drawio_refs import extract_card_refs
@@ -630,6 +631,8 @@ async def update_diagram(
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:
+        old_data = d.data
+        previous_updated_at = d.updated_at
         old_xml = _xml_of(d.data)
         new_xml = old_xml
         old_ids = set(await _get_card_ids(db, d.id))
@@ -683,6 +686,18 @@ async def update_diagram(
         await dry_run_savepoint.rollback()
         return preview
 
+    # Every save that changes the canvas is kept as a version, in the same
+    # transaction as the save itself (version history, discussion #1526).
+    if xml_changed:
+        await versions.record_version(
+            db,
+            d,
+            user=user,
+            kind=versions.KIND_SAVE,
+            old_data=old_data,
+            previous_updated_at=previous_updated_at,
+        )
+
     # Never the XML itself in an event: a canvas can be megabytes. A PATCH that
     # changed nothing writes no event — the audit log would say "updated"
     # about a diagram whose row SQLAlchemy never touched.
@@ -729,6 +744,123 @@ async def delete_diagram(
     await db.delete(d)
     await event_bus.publish("diagram.deleted", deleted, db=db, card_id=None, user_id=user.id)
     await db.commit()
+
+
+# ── version history ───────────────────────────────────────────────────────────
+# Every save that changes the canvas, and every restore, is a version
+# (`services/diagram_versions.py`). Reading and restoring them is an editor's
+# business: all three routes need `diagrams.manage`.
+
+
+def _uuid_or_404(value: str, what: str) -> uuid.UUID:
+    """A path id as a UUID; a malformed one is simply not found."""
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise HTTPException(404, f"{what} not found") from None
+
+
+async def _diagram_or_404(db: AsyncSession, diagram_id: str) -> Diagram:
+    d = await db.scalar(select(Diagram).where(Diagram.id == _uuid_or_404(diagram_id, "Diagram")))
+    if d is None:
+        raise HTTPException(404, "Diagram not found")
+    return d
+
+
+async def _version_or_404(db: AsyncSession, d: Diagram, version_id: str):
+    version = await versions.get_version(db, d.id, _uuid_or_404(version_id, "Version"))
+    if version is None:
+        raise HTTPException(404, "Version not found")
+    return version
+
+
+@router.get("/{diagram_id}/versions")
+async def list_diagram_versions(
+    diagram_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The diagram's saved versions, newest first — never their content."""
+    await PermissionService.require_permission(db, user, "diagrams.manage")
+    d = await _diagram_or_404(db, diagram_id)
+    return await versions.list_versions(db, d.id)
+
+
+@router.get("/{diagram_id}/versions/{version_id}")
+async def get_diagram_version(
+    diagram_id: str,
+    version_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """One version with its ``data`` (every page), for the read-only preview."""
+    await PermissionService.require_permission(db, user, "diagrams.manage")
+    d = await _diagram_or_404(db, diagram_id)
+    v = await _version_or_404(db, d, version_id)
+    name = await versions.saver_name(db, v)
+    return {
+        "id": str(v.id),
+        "version_no": v.version_no,
+        "kind": v.kind,
+        "restored_from": v.restored_from,
+        "created_at": v.created_at.isoformat() if v.created_at else None,
+        "saved_by": {"id": str(v.saved_by), "display_name": name} if v.saved_by else None,
+        "saved_via": v.saved_via,
+        "page_count": v.page_count,
+        "xml_chars": v.xml_chars,
+        "is_current": await versions.is_current(db, v),
+        "data": v.data,
+    }
+
+
+@router.post("/{diagram_id}/versions/{version_id}/restore")
+async def restore_diagram_version(
+    diagram_id: str,
+    version_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Put a version's canvas back. The canvas it replaces stays a version, and
+    the restore is recorded as a new one, so a restore can itself be undone."""
+    await PermissionService.require_permission(db, user, "diagrams.manage")
+    d = await _diagram_or_404(db, diagram_id)
+    v = await _version_or_404(db, d, version_id)
+    old_xml = _xml_of(d.data)
+    restored_from = v.version_no
+    new_version = await versions.restore_version(
+        db, d, v, user=user, previous_updated_at=d.updated_at
+    )
+    new_xml = _xml_of(d.data)
+    # The same payload as `update_diagram`, never the XML. The card links are
+    # not touched by a restore, so neither id list names a card.
+    await event_bus.publish(
+        "diagram.updated",
+        {
+            "id": str(d.id),
+            "name": d.name,
+            "changes": {},
+            "added_card_ids": [],
+            "removed_card_ids": [],
+            "xml_changed": new_xml != old_xml,
+            "xml_chars": {"old": len(old_xml), "new": len(new_xml)},
+            "restored_from_version": restored_from,
+        },
+        db=db,
+        card_id=None,
+        user_id=user.id,
+    )
+    version_no = new_version.version_no
+    await db.commit()
+    await db.refresh(d)
+    linked_card_ids = await _readable_card_ids(db, user, await _get_card_ids(db, d.id))
+    return {
+        "id": str(d.id),
+        "name": d.name,
+        "card_ids": linked_card_ids,
+        "created_via": d.created_via,
+        "updated_via": d.updated_via,
+        "version_no": version_no,
+    }
 
 
 # ── publishing ────────────────────────────────────────────────────────────────

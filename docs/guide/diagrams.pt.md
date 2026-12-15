@@ -187,6 +187,21 @@ O redesenho é **um único passo de anulação**: um só Ctrl+Z (Cmd+Z num Mac) 
 
 ArchiMate® é uma marca registada da The Open Group.
 
+### Histórico de versões {: #version-history }
+
+Cada gravação que altera a tela é guardada como uma versão do diagrama — o ficheiro completo, todas as páginas, com a sua vista de cores, os campos mostrados nos cartões e a sua notação. São guardadas as **últimas 20 versões**; quando uma gravação cria a 21.ª, a mais antiga desaparece. Alterar apenas o nome, a descrição ou os cartões ligados não cria uma versão. Alterar apenas a vista de cores ou os campos mostrados nos cartões também não, mas esse estado não se perde: a gravação ou restauração seguinte guarda-o primeiro como uma versão própria, sem nome ao lado. As gravações feitas por um assistente de IA através do [servidor MCP](../admin/mcp.md) também são versões e mostram um chip **MCP**.
+
+Abra-o a partir de **Histórico de versões** no menu **Mais ações** (⋮) do editor, ou a partir do botão **Histórico de versões** na barra de ferramentas do modo de visualização do diagrama. Cada versão mostra quando e por quem foi gravada, quantas páginas tem, e um marcador para a versão **Atual** (nenhum enquanto o diagrama tiver uma alteração que ainda não é uma versão, como uma nova vista de cores), para uma restauração (**Restaurada a partir da versão N**) e, num diagrama desenhado antes de existir o histórico de versões, a tela tal como estava então (**Antes do histórico de versões**).
+
+![Histórico de versões de um diagrama](../assets/img/en/99c_diagram_version_history.png)
+
+- **Pré-visualização** abre a versão só de leitura no mesmo visualizador do modo de visualização. Use os controlos de página na parte inferior para se mover entre as suas páginas.
+- **Restaurar** repõe a versão, com todas as páginas, depois de confirmar. A tela que tinha não se perde: fica na lista, e a restauração é registada como uma nova versão, pelo que pode ser anulada restaurando a versão anterior a ela. O nome, a descrição, os cartões ligados e as definições de partilha do diagrama não são alterados.
+
+Quando restaura a partir do editor, este recarrega com o ficheiro restaurado. As alterações não guardadas no editor são descartadas; a confirmação avisa-o quando as há.
+
+O histórico de versões exige a permissão para editar diagramas (`diagrams.manage`). Um diagrama eliminado leva consigo as suas versões, e as versões não fazem parte de uma [transferência de workspace](../admin/workspace-transfer.md).
+
 ### Vincular diagramas a cartões
 
 Os diagramas podem ser vinculados a **qualquer cartão** a partir do separador **Recursos** do cartão (ver [Detalhes do cartão](card-details.pt.md#separador-recursos)). Quando um diagrama está vinculado a um cartão **Iniciativa**, aparece também no módulo [EA Delivery](delivery.md) ao lado dos documentos SoAW.

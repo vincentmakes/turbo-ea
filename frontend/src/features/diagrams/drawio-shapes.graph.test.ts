@@ -15,6 +15,7 @@ import {
   containerCell,
   edgeCell,
   fakeIframe,
+  pageRoot,
   plainCell,
   styleTokens,
   type FakeCell,
@@ -1174,6 +1175,80 @@ describe("attachCellLifecycleListeners", () => {
     expect(handlers.onRemoved).not.toHaveBeenCalled();
   });
 
+  it("reads another page on screen (a swapped root) as neither a removal nor a paste", () => {
+    vi.useFakeTimers();
+    const { f } = relationFixture();
+    const onRootChanged = vi.fn();
+    const { handlers } = lifecycle(f, ["a", "b"], { onRootChanged });
+    const c = app("c", "id-c", "C");
+    const d = app("d", "id-d", "D");
+    const rel2 = edgeCell("rel2", c, d, { relationId: "r2", relationType: "relAppToApp", label: "x" });
+
+    // DrawIO shows the second page: the first page's cells leave the model.
+    const pageOne = f.model.rootChanged(pageRoot([c, d, rel2]));
+    f.fire.change();
+    expect(onRootChanged).toHaveBeenCalledTimes(1);
+    expect(handlers.onRemoved).not.toHaveBeenCalled();
+    expect(handlers.onIncidentalEdgeRemoval).not.toHaveBeenCalled();
+    expect(handlers.onDuplicate).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    // No cascade was scheduled for the page left behind.
+    expect(f.model.root).not.toBe(pageOne);
+
+    // A plain change on the same page is not another swap.
+    f.fire.change();
+    expect(onRootChanged).toHaveBeenCalledTimes(1);
+
+    // The known sets now describe the second page: its edge vanishing alone is a tombstone.
+    delete f.model.cells.rel2;
+    f.fire.change();
+    expect(handlers.onRemoved).toHaveBeenCalledTimes(1);
+    expect(handlers.onRemoved.mock.calls[0][0]).toEqual([expect.objectContaining({ edgeCellId: "rel2", relationId: "r2" })]);
+
+    // Back to the first page: its cells return, the second page's leave, nothing is reported.
+    f.model.rootChanged(pageOne);
+    f.fire.change();
+    expect(onRootChanged).toHaveBeenCalledTimes(2);
+    expect(handlers.onRemoved).toHaveBeenCalledTimes(1);
+    expect(handlers.onIncidentalEdgeRemoval).not.toHaveBeenCalled();
+    // …and the first page's edge is tracked again.
+    delete f.model.cells.rel;
+    f.fire.change();
+    expect(handlers.onRemoved).toHaveBeenCalledTimes(2);
+    expect(handlers.onRemoved.mock.calls[1][0]).toEqual([expect.objectContaining({ edgeCellId: "rel", relationId: "r1" })]);
+  });
+
+  it("forgets a cascade a page switch overtook, so the edge's later deletion is a relation deletion again", () => {
+    vi.useFakeTimers();
+    const { f, a, rel } = relationFixture();
+    const { handlers } = lifecycle(f, ["a", "b"]);
+    // DrawIO reports card A removed; its edge is scheduled for the silent cascade…
+    f.fire.graph("CELLS_REMOVED", { cells: [a] });
+    expect(handlers.onIncidentalEdgeRemoval).toHaveBeenCalledWith("rel");
+    // …but another page is on screen before the cascade's tick, so it removes nothing.
+    const pageOne = f.model.rootChanged(pageRoot([app("c", "id-c", "C")]));
+    f.fire.change();
+    vi.runAllTimers();
+    f.model.rootChanged(pageOne);
+    f.fire.change();
+    expect(f.model.getCell("rel")).toBe(rel);
+    handlers.onIncidentalEdgeRemoval.mockClear();
+    // With both cards on the page (the removal undone), deleting the edge asks about the relation.
+    f.graph.removeCells([rel]);
+    expect(handlers.onIncidentalEdgeRemoval).not.toHaveBeenCalled();
+    expect(handlers.onRemoved).toHaveBeenCalledTimes(1);
+    expect(handlers.onRemoved.mock.calls[0][0]).toEqual([expect.objectContaining({ edgeCellId: "rel", relationId: "r1" })]);
+  });
+
+  it("tolerates a root swap without an onRootChanged handler", () => {
+    const { f } = relationFixture();
+    const { handlers } = lifecycle(f, ["a", "b"]);
+    f.model.rootChanged(pageRoot([app("c", "id-c", "C")]));
+    expect(() => f.fire.change()).not.toThrow();
+    expect(handlers.onRemoved).not.toHaveBeenCalled();
+    expect(handlers.onIncidentalEdgeRemoval).not.toHaveBeenCalled();
+  });
+
   it("survives a graph that refuses graph-level listeners", () => {
     const { f, rel } = relationFixture();
     f.graph.addListener = (() => {
@@ -1206,6 +1281,40 @@ describe("attachParentChangeListener", () => {
 
   it("returns a no-op cleanup without a graph", () => {
     expect(() => attachParentChangeListener(NO_GRAPH, vi.fn())()).not.toThrow();
+  });
+
+  it("reads another page on screen as no move, even where it reuses a cell id under another parent", () => {
+    const { f, events } = hierarchyFixture();
+    f.fire.change();
+    // The second page has its own container and a card cell that reuses the id `card`.
+    const other = containerCell("other", { cardId: "id-other", cardType: "BusinessCapability", name: "Other" });
+    const reused = cardCell("card", { cardId: "id-card", cardType: "BusinessCapability", name: "Card", parent: other });
+    const pageOne = f.model.rootChanged(pageRoot([other, reused]));
+    f.fire.change();
+    expect(events).toEqual([]);
+    // A real move on the page now shown is still reported.
+    f.model.add(f.model.getCell("1")!, reused);
+    expect(events.map((e) => [e.cellId, e.oldParentCellId, e.newParentCellId])).toEqual([["card", "other", null]]);
+    // And back on the first page, its own layout is the baseline again.
+    f.model.rootChanged(pageOne);
+    f.fire.change();
+    expect(events).toHaveLength(1);
+  });
+
+  it("records a card first seen on the page now shown silently, whatever the page left behind had under that id", () => {
+    const { f, events } = hierarchyFixture();
+    f.fire.change();
+    // Page one has `card` at the top level; the page now shown has no `card` yet.
+    const other = containerCell("other", { cardId: "id-other", cardType: "BusinessCapability", name: "Other" });
+    f.model.rootChanged(pageRoot([other]));
+    f.fire.change();
+    // A card cell reusing the id `card` arrives on this page, inside a container.
+    const arrived = cardCell("card", { cardId: "id-card2", cardType: "BusinessCapability", name: "Arrived" });
+    f.model.add(other, arrived);
+    expect(events).toEqual([]);
+    // A move of it after that first sighting is reported.
+    f.model.add(f.model.getCell("1")!, arrived);
+    expect(events.map((e) => [e.cellId, e.oldParentCellId, e.newParentCellId])).toEqual([["card", "other", null]]);
   });
 
   it("reports a move into a container with the geometry the cell had before", () => {

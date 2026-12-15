@@ -286,5 +286,17 @@
   "reportBackToInitiative": "Zurück zur Initiative",
   "reportPrinted": "Druckdatum",
   "reportNoSections": "Es wird kein Abschnitt angezeigt. Wählen Sie oben einen oder mehrere Abschnitte aus.",
-  "reportLatestOn": "Neuester Bericht: {{date}}"
+  "reportLatestOn": "Neuester Bericht: {{date}}",
+  "externalRefUrl": "Externer Link",
+  "externalRefName": "Anzeigename",
+  "externalRefUrlHint": "Ein Link zu diesem Element in einem anderen Tool, z. B. Jira oder Planner",
+  "externalRefNameHint": "Optional, z. B. PROJ-123",
+  "externalRefUrlInvalid": "Geben Sie eine Webadresse ein, die mit http:// oder https:// beginnt",
+  "externalRefUrlTooLong": "Der Link darf höchstens {{max}} Zeichen lang sein",
+  "externalRefNameNeedsUrl": "Ein Anzeigename erfordert einen externen Link",
+  "externalRefNameTooLong": "Der Anzeigename darf höchstens {{max}} Zeichen lang sein",
+  "externalRefNameOneLine": "Der Anzeigename muss einzeilig sein",
+  "externalRefOpen": "Externen Link {{url}} öffnen",
+  "externalRefOpenInNewTab": "In neuem Tab öffnen",
+  "ganttReference": "Referenz"
 }

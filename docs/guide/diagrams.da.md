@@ -187,6 +187,21 @@ Omtegningen er **ét fortryd-trin**: Et enkelt Ctrl+Z (Cmd+Z på Mac) sætter hv
 
 ArchiMate® er et registreret varemærke tilhørende The Open Group.
 
+### Versionshistorik {: #version-history }
+
+Hver gemning, der ændrer lærredet, gemmes som en version af diagrammet — hele filen, alle sider, sammen med dens farvevisning, de felter, der vises på kort, og dens notation. De **seneste 20 versioner** gemmes; når en gemning giver en 21., forsvinder den ældste. Hvis kun navnet, beskrivelsen eller de tilknyttede kort ændres, oprettes der ingen version. Det gør en ændring af kun farvevisningen eller de felter, der vises på kort, heller ikke, men den tilstand går ikke tabt: den næste gemning eller gendannelse gemmer den først som en version for sig, uden navn ved siden af. Gemninger foretaget af en AI-assistent via [MCP-serveren](../admin/mcp.md) er også versioner og vises med en **MCP**-chip.
+
+Åbn den fra **Versionshistorik** i editorens menu **Flere handlinger** (⋮) eller fra knappen **Versionshistorik** i værktøjslinjen i diagrammets visningstilstand. Hver version viser, hvornår og af hvem den er gemt, hvor mange sider den har, og en markering for den **Nuværende** version (ingen, mens diagrammet har en ændring, der endnu ikke er en version, f.eks. en ny farvevisning), en gendannelse (**Gendannet fra version N**) og, for et diagram tegnet før versionshistorikken fandtes, lærredet, som det var dengang (**Før versionshistorik**).
+
+![Versionshistorik for et diagram](../assets/img/en/99c_diagram_version_history.png)
+
+- **Eksempel** åbner versionen skrivebeskyttet i samme viewer som visningstilstanden. Brug sidekontrollerne nederst til at skifte mellem dens sider.
+- **Gendan** sætter versionen tilbage, alle sider inkluderet, efter du har bekræftet. Det lærred, du havde, går ikke tabt: det bliver på listen, og gendannelsen registreres som en ny version, så en gendannelse kan fortrydes ved at gendanne versionen før den. Diagrammets navn, beskrivelse, tilknyttede kort og delingsindstillinger ændres ikke.
+
+Når du gendanner fra editoren, genindlæses editoren med den gendannede fil. Ændringer, du ikke havde gemt i editoren, kasseres; bekræftelsen advarer dig, når der er nogen.
+
+Versionshistorik kræver rettigheden til at redigere diagrammer (`diagrams.manage`). Et slettet diagram tager sine versioner med sig, og versioner er ikke en del af en [overførsel af arbejdsområdet](../admin/workspace-transfer.md).
+
 ### Linke diagrammer til kort
 
 Diagrammer kan linkes til **et hvilket som helst kort** fra kortets fane **Resources** (se [Kortdetaljer](card-details.md#resources-tab)). Når et diagram er linket til et **Initiative**-kort, vises det også i [EA Delivery](delivery.md)-modulet sammen med SoAW-dokumenter.

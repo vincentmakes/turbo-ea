@@ -286,5 +286,17 @@
   "reportBackToInitiative": "Back to the initiative",
   "reportPrinted": "Printed",
   "reportNoSections": "No section is shown. Choose one or more sections above.",
-  "reportLatestOn": "Latest report: {{date}}"
+  "reportLatestOn": "Latest report: {{date}}",
+  "externalRefUrl": "External link",
+  "externalRefName": "Display name",
+  "externalRefUrlHint": "A link to this item in another tool, e.g. Jira or Planner",
+  "externalRefNameHint": "Optional, e.g. PROJ-123",
+  "externalRefUrlInvalid": "Enter a web address starting with http:// or https://",
+  "externalRefUrlTooLong": "The link can be at most {{max}} characters",
+  "externalRefNameNeedsUrl": "A display name needs an external link",
+  "externalRefNameTooLong": "The display name can be at most {{max}} characters",
+  "externalRefNameOneLine": "The display name must be on one line",
+  "externalRefOpen": "Open external link {{url}}",
+  "externalRefOpenInNewTab": "Open in a new tab",
+  "ganttReference": "Reference"
 }

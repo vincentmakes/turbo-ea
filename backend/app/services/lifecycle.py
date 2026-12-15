@@ -190,23 +190,39 @@ def is_live_in_fiscal_year(lifecycle: dict | None, fiscal_year: int, start_month
 #
 # An empty lifecycle is therefore always in effect, which is what every
 # relation meant before it could carry dates.
+#
+# ``or_planned=True`` (both twins) skips the "started" half and asks only "not
+# retired": in effect OR planned, never ended. Its one reader is
+# mandatory-relation completeness (``card_completeness.load_link_facts``): a
+# planned relation satisfies a mandatory relation side for approval and the
+# data-quality score, an ended one only on a card that is itself retired —
+# read there as the negation of this same condition over ``Card`` (discussion
+# #1429). Every other reader keeps the default.
 
 
-def lifecycle_in_effect(lifecycle: dict | None, *, on: date | None = None) -> bool:
+def lifecycle_in_effect(
+    lifecycle: dict | None, *, on: date | None = None, or_planned: bool = False
+) -> bool:
     """Whether a lifecycle is in effect on ``on`` (default: today, UTC).
 
     Started and not retired — see the block comment above. An unparseable
     date counts as absent, exactly as ``parse_lifecycle_date`` reads it.
+
+    With ``or_planned=True`` only "not retired" is asked, so a planned
+    lifecycle is True too and only an ended one is False — the reading of
+    mandatory-relation completeness.
     """
     on = on or _utc_today()
     lc = lifecycle if isinstance(lifecycle, dict) else {}
+    end_of_life = parse_lifecycle_date(lc.get("endOfLife"))
+    retired = end_of_life is not None and end_of_life <= on
+    if or_planned:
+        return not retired
     active = parse_lifecycle_date(lc.get("active"))
     if active is not None:
         started = active <= on
     else:
         started = not any(parse_lifecycle_date(lc.get(p)) is not None for p in _PLANNED_PHASES)
-    end_of_life = parse_lifecycle_date(lc.get("endOfLife"))
-    retired = end_of_life is not None and end_of_life <= on
     return started and not retired
 
 
@@ -268,7 +284,9 @@ def _sql_phase_date(entity: Any, phase: str, pattern: Any) -> tuple[Any, Any, An
     return has_date, no_date, text
 
 
-def lifecycle_in_effect_sql(entity: Any, *, today: date | None = None) -> Any:
+def lifecycle_in_effect_sql(
+    entity: Any, *, today: date | None = None, or_planned: bool = False
+) -> Any:
     """``lifecycle_in_effect`` as a SQL condition over ``entity.lifecycle`` —
     any mapped class or alias with a ``lifecycle`` JSONB column (``Relation``,
     ``aliased(Relation)``, ``Card``).
@@ -281,6 +299,13 @@ def lifecycle_in_effect_sql(entity: Any, *, today: date | None = None) -> Any:
     relations that are *no longer* in effect relies on. A ``{}`` or SQL NULL
     ``lifecycle`` is in effect.
 
+    ``or_planned=True`` drops the "started" half and returns only "not
+    retired" (no end-of-life date, or one still ahead), so a planned relation
+    matches too and only an ended one does not — the reading of
+    mandatory-relation completeness (``card_completeness.load_link_facts``).
+    Still two-valued. The default generates exactly the condition it always
+    has.
+
     Known divergence from the Python twin (shared with the phase twin): an
     impossible calendar date (``2025-02-30``), a malformed time part after
     ``T``, or a date without zero padding (``2025-1-5``) reads differently.
@@ -291,6 +316,8 @@ def lifecycle_in_effect_sql(entity: Any, *, today: date | None = None) -> Any:
     today_text = literal((today or _utc_today()).isoformat())
     pattern = literal(_SQL_DATE_PATTERN)
     ten = literal(10)
+    if or_planned:
+        return _sql_not_retired(entity, pattern, ten, today_text)
     active_has, active_none, active_text = _sql_phase_date(entity, "active", pattern)
     active_day = func.left(active_text, ten)
     started = or_(
@@ -300,11 +327,14 @@ def lifecycle_in_effect_sql(entity: Any, *, today: date | None = None) -> Any:
             *(_sql_phase_date(entity, p, pattern)[1] for p in _PLANNED_PHASES),
         ),
     )
+    return and_(started, _sql_not_retired(entity, pattern, ten, today_text))
+
+
+def _sql_not_retired(entity: Any, pattern: Any, ten: Any, today_text: Any) -> Any:
+    """The "not retired" half of ``lifecycle_in_effect_sql``, written
+    positively: no end-of-life date, or one still ahead. Two-valued."""
     _eol_has, eol_none, eol_text = _sql_phase_date(entity, "endOfLife", pattern)
-    eol_day = func.left(eol_text, ten)
-    # "Not retired", written positively: no end-of-life date, or one still ahead.
-    not_retired = or_(eol_none, eol_day > today_text)
-    return and_(started, not_retired)
+    return or_(eol_none, func.left(eol_text, ten) > today_text)
 
 
 def live_relations_in_fiscal_year(relations: Any, fiscal_year: int, start_month: int) -> list[Any]:

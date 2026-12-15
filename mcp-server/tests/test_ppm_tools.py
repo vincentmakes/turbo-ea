@@ -51,6 +51,8 @@ _WBS = [
         "assignee_name": None,
         "progress": 50.0,
         "task_count": 2,
+        "external_url": "https://jira.example.com/browse/ERP-1",
+        "external_ref": "ERP-1",
         "created_at": "x",
         "updated_at": "x",
     },
@@ -73,6 +75,8 @@ _TASKS = [
         "tags": [],
         "wbs_id": W1,
         "comment_count": 1,
+        "external_url": "https://planner.example.com/t/1",
+        "external_ref": None,
         "created_at": "x",
         "updated_at": "x",
     },
@@ -1056,6 +1060,70 @@ class TestChecksAgainstTheStoredRows:
         assert backend.ppm_writes() == [("patch", f"/ppm/tasks/{T2}", {"title": "Code 2"})]
         assert data["dry_run"] is False
         assert [(s["index"], s["action"]) for s in data["saved"]] == [(0, "update")]
+
+
+class TestExternalReference:
+    """Discussion 1525: a work package's or task's link to another tool."""
+
+    @pytest.mark.asyncio
+    async def test_a_name_without_a_url_is_refused_before_the_batch(self, fake_token):
+        backend = _Backend()
+        data = await backend.run(_tasks([{"id": T2, "external_ref": "ERP-9"}], dry_run=False))
+        _refused(
+            data,
+            [
+                {
+                    "error": "invalid_row",
+                    "index": 0,
+                    "message": "A display name needs an external URL: give external_url "
+                    "with external_ref.",
+                    "field": "external_ref",
+                }
+            ],
+        )
+        assert backend.batch_calls() == []
+        assert backend.ppm_writes() == []
+
+    @pytest.mark.asyncio
+    async def test_a_bad_url_makes_no_call(self, fake_token):
+        backend = _Backend()
+        data = await backend.run(
+            _wbs([{"title": "W", "external_url": "javascript:alert(1)"}], dry_run=False)
+        )
+        assert data["error"] == "invalid_items"
+        assert data["errors"][0]["field"] == "external_url"
+        assert backend.calls == []
+
+    @pytest.mark.asyncio
+    async def test_a_commit_sends_the_reference_and_clears_a_stored_name(self, fake_token):
+        backend = _Backend()
+        data = await backend.run(
+            _wbs(
+                [
+                    {"title": "New", "external_url": " https://x.io/A-1 ", "external_ref": "A-1"},
+                    {"id": W1, "external_url": None},
+                ],
+                dry_run=False,
+            )
+        )
+        assert backend.ppm_writes() == [
+            (
+                "post",
+                f"{BASE}/wbs",
+                {"title": "New", "external_url": "https://x.io/A-1", "external_ref": "A-1"},
+            ),
+            ("patch", f"/ppm/wbs/{W1}", {"external_url": None, "external_ref": None}),
+        ]
+        assert data["dry_run"] is False
+
+    @pytest.mark.asyncio
+    async def test_the_plan_returns_both_fields(self, fake_token):
+        backend = _Backend()
+        data = await backend.run(lambda: server.get_ppm_plan(initiative_id=INI))
+        assert data["work_packages"][0]["external_url"] == "https://jira.example.com/browse/ERP-1"
+        assert data["work_packages"][0]["external_ref"] == "ERP-1"
+        assert data["tasks"][0]["external_url"] == "https://planner.example.com/t/1"
+        assert data["tasks"][0]["external_ref"] is None
 
 
 class TestReportsAndRisks:

@@ -179,3 +179,19 @@ export function normaliseLinkHref(input: string): string | null {
   }
   return isStorableHref(href) ? href : null;
 }
+
+/**
+ * An `http://` or `https://` address and nothing else: a host after the `//`
+ * (so `https://` alone and `https:///path` are refused), no space or control
+ * character, scheme in any case. Narrower than `isStorableHref` (no
+ * `mailto:`): it is the rule for a field that holds a web link only, the PPM
+ * external reference — the server's `normalise_external_url`
+ * (`backend/app/services/ppm_external_ref.py`) holds the same one. Callers
+ * trim first; surrounding space is refused here.
+ */
+export function isWebHref(href: unknown): boolean {
+  if (typeof href !== "string") return false;
+  // The control characters are the point: the server's `[\x00-\x20\x7f]`.
+  // eslint-disable-next-line no-control-regex
+  return /^https?:\/\/[^\x00-\x20\x7f/?#][^\x00-\x20\x7f]*$/i.test(href);
+}

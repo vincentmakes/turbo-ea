@@ -6,7 +6,7 @@
     PPM-modulet kan slås til eller fra af en administrator i [Indstillinger](../admin/settings.md). Når det er slået fra, skjules PPM-navigation og -funktioner.
 
 !!! tip
-    Et projekts plan (arbejdspakker, milepæle, opgaver og afhængigheder), statusrapporter, risici og opgavekommentarer kan også læses og vedligeholdes fra en AI-assistent via [MCP-serveren](../admin/mcp.md#available-capabilities) med de samme tilladelser, `ppm.view` / `ppm.manage`. Hver ændring vises først som en forhåndsvisning; arbejdspakker, opgaver, rapporter og risici slettes kun her.
+    Et projekts plan (arbejdspakker, milepæle, opgaver og afhængigheder, med deres eksterne referencer), statusrapporter, risici og opgavekommentarer kan også læses og vedligeholdes fra en AI-assistent via [MCP-serveren](../admin/mcp.md#available-capabilities) med de samme tilladelser, `ppm.view` / `ppm.manage`. Hver ændring vises først som en forhåndsvisning; arbejdspakker, opgaver, rapporter og risici slettes kun her.
 
 ## Portefølje-dashboard
 
@@ -246,10 +246,19 @@ Opgaver kan filtreres og grupperes efter Work Breakdown Structure (WBS)-element.
 - Start- og forfaldsdatoer
 - Tags til kategorisering
 - Kommentarer til diskussion
+- En **ekstern reference** (se nedenfor)
+
+#### Ekstern reference {: #external-reference }
+
+Teams opbevarer ofte projektstrukturen her og den detaljerede udførelse i et andet værktøj — Jira, Microsoft Planner, Azure DevOps eller lignende. En opgave eller en arbejdspakke kan pege på det element, der følger den dér: udfyld i dens dialog **Eksternt link** med elementets webadresse (den skal starte med `http://` eller `https://`) og eventuelt **Visningsnavn** med en kort etiket som `PROJ-123`. Et visningsnavn kræver et link; for at fjerne referencen skal du rydde begge felter (hvis du kun rydder linket, ryddes navnet også). Så længe linket er gyldigt, åbner knappen for enden af feltet det i en ny fane.
+
+Referencen vises som et link, der åbner i en ny fane: på en opgaves kort på tavlen og i kolonnen **Reference** i [Gantt-diagrammet](#gantt-tab) — visningsnavnet, når der er et, ellers et linkikon (hold musen over det for at se adressen). Et klik åbner elementet uden at åbne opgaven.
+
+Det er kun et link: Turbo EA opretter ikke forbindelse til det andet værktøj, læser eller opdaterer ikke elementet og opretter intet dér. Den indgår ikke i den udskrevne [initiativrapport](#initiative-report) og udgives ikke på en webportal. Det er noget andet end udvidelsen [Jira Todo Sync](../extensions/jira-todos.md), som spejler to-dos til Jira.
 
 Visningsfiltre (visningstilstand, WBS-filter, gruppér-efter-skifter) vedvarer i URL'en på tværs af sideopdateringer.
 
-### Gantt-fane
+### Gantt-fane {: #gantt-tab }
 
 ![PPM Gantt-diagram](../assets/img/da/46_ppm_gantt.png)
 
@@ -263,7 +272,8 @@ Gantt-diagrammet visualiserer projekttidslinjen med:
 
 Interager med Gantt-diagrammet ved hjælp af:
 
-- **Klik på en kolonneoverskrift** (Titel, %, Ansvarlig, Startdato eller Slutdato) for at sortere listen efter den: stigende ved første klik, faldende ved andet og tilbage til den planlagte rækkefølge ved tredje. En pil ved siden af overskriften viser den aktive sortering. Elementer sorteres blandt deres søskende, så en indlejret arbejdspakke eller opgave bliver under sin overordnede. Elementer uden ansvarlig eller uden egen dato kommer sidst i begge retninger, og **+**-rækken forbliver nederst. Valget huskes i din browser. På en telefon, hvor kun Titel og % vises, kan kun disse to sorteres
+- **Klik på en kolonneoverskrift** (Titel, %, Ansvarlig, Startdato, Slutdato eller Reference) for at sortere listen efter den: stigende ved første klik, faldende ved andet og tilbage til den planlagte rækkefølge ved tredje. En pil ved siden af overskriften viser den aktive sortering. Elementer sorteres blandt deres søskende, så en indlejret arbejdspakke eller opgave bliver under sit overordnede element. Elementer uden ansvarlig, uden egen dato eller uden ekstern reference kommer sidst begge veje, og **+**-rækken bliver nederst. Reference sorteres efter det, kolonnen viser: visningsnavnet eller, hvis der ikke er noget, adressen. Valget huskes i din browser. På en telefon, hvor kun Titel og % vises, kan kun de to sorteres
+- **Klik på et link i kolonnen Reference** for at åbne arbejdspakkens eller opgavens [eksterne reference](#external-reference) i en ny fane. Klikket åbner hverken elementets dialog eller starter et træk. Kolonnen vises ikke på en telefon
 - **Træk** bjælker for at om-planlægge elementer
 - **Træk en række i opgavelisten** for at omarrangere den: slip den over eller under en anden række for at placere den dér, eller på en arbejdspakke for at flytte den ind i den, til sidst. Slippes den lige under en åben arbejdspakke, bliver den pakkens første element; slippes den på en opgave, kommer den lige efter den opgave. Arbejdspakker bliver altid over de opgaver, der har samme overordnede, så en opgave, der slippes ved siden af en arbejdspakke, havner øverst blandt den overordnedes opgaver. En milepæl kan ikke indeholde andre elementer. Mens listen er sorteret efter en kolonneoverskrift, skal du først rydde sorteringen.
 - **Skift størrelse** af bjælkeenderne for at ændre varighed (1-dags granularitet)
@@ -278,7 +288,7 @@ Interager med Gantt-diagrammet ved hjælp af:
 
 Den sidste fane viser den fulde kortdetaljevisning, inklusive alle standardsektioner (beskrivelse, livscyklus, egenskaber, relationer, interessenter, kommentarer, historik).
 
-### Initiativrapport
+### Initiativrapport {: #initiative-report }
 
 ![PPM-initiativrapport](../assets/img/da/103_ppm_initiative_report.png)
 
@@ -305,6 +315,7 @@ WBS'en tilbyder en hierarkisk nedbrydning af projektets scope:
 - **Arbejdspakker** — Logiske grupperinger af opgaver med start-/slutdatoer og fuldførelses­sporing
 - **Milepæle** — Betydelige hændelser eller fuldførelsespunkter
 - **Hierarki** — Forældre-barn-relationer mellem WBS-elementer
+- **Ekstern reference** — Et valgfrit link til det element, der følger arbejdspakken i et andet værktøj som Jira eller Planner, med et valgfrit visningsnavn; angives i arbejdspakkens dialog og vises i Gantts kolonne Reference. Kun et link, aldrig synkroniseret; se [Ekstern reference](#external-reference)
 - **Auto-fuldførelse** — Fuldførelse beregnes automatisk ud fra opgaverne i en arbejdspakkes undertræ: hver opgave tæller som 0% (To Do, Blocked), 50% (In Progress) eller 100% (Done), vægtet efter dens varighed i dage (én dag, når en dato mangler), hvorefter den rulles rekursivt op til forældre-elementer. En arbejdspakke uden opgaver noget sted under sig beholder den værdi, der er indtastet manuelt. Gennemsnittet af arbejdspakkerne på øverste niveau er initiativets samlede fremdrift — tallet på Overview-fanen og variablen `ppm.completion`, som et [beregnet felt](../admin/calculations.md#ppm-data-on-initiative-cards) kan vise på kortet og i en portal
 
 ## Kortdetalje-integration
