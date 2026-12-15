@@ -55,7 +55,7 @@ Eine Karte kann nicht auf **Freigegeben** gesetzt werden, solange eine anwendbar
 
 Sobald Sie die erforderlichen Tags hinzufügen, kann die Karte normal freigegeben werden.
 
-Dieselbe Fehlerantwort listet alles andere auf, was die Freigabe blockiert: neben den fehlenden Beziehungen und Tag-Gruppen `missing_required_fields` (noch leere Pflichtfelder) und `data_quality` (der Score der Karte und das Minimum, wenn er darunter liegt) — beides stammt aus den [Genehmigungsanforderungen](metamodel.md#approval-requirements) des Kartentyps. Wenn nur diese Anforderungen die Freigabe blockieren und keine Pflichtbeziehung oder Pflicht-Tag-Gruppe fehlt, lautet der Fehlercode stattdessen `approval_blocked_policy`.
+Dieselbe Fehlerantwort listet alles andere auf, was die Freigabe blockiert: neben den fehlenden Beziehungen und Tag-Gruppen `missing_required_fields` (noch leere Pflichtfelder, gefolgt von jedem leeren [erforderlichen integrierten Attribut](metamodel.md#required-built-in-attributes), gekennzeichnet mit `kind: "builtin"`, dann von jeder [erforderlichen Stakeholder-Rolle](metamodel.md#required-stakeholder-roles), die niemand innehat, gekennzeichnet mit `kind: "stakeholder_role"` samt den `translations` der Rolle; ein Feld ist mit `kind: "field"` gekennzeichnet) und `data_quality` (der Score der Karte und das Minimum, wenn er darunter liegt) — beides stammt aus den [Genehmigungsanforderungen](metamodel.md#approval-requirements) des Kartentyps. Wenn nur diese Anforderungen die Freigabe blockieren und keine Pflichtbeziehung oder Pflicht-Tag-Gruppe fehlt, lautet der Fehlercode stattdessen `approval_blocked_policy`.
 
 ### Beitrag zur Datenqualität
 

@@ -79,6 +79,8 @@ Use as caixas de seleção das linhas na tabela de usuários para selecionar vá
 
 A salvaguarda do «último administrador» se aplica: alterações de função em massa que deixariam zero administradores ativos são recusadas. O mesmo vale para a desativação ou exclusão do último administrador. Pelo mesmo motivo, a sua própria conta é ignorada nas alterações de função e nas desativações em massa.
 
+Eliminar um utilizador, individualmente ou em massa, também o remove de todos os cards em que detém um papel de parte interessada. Cada remoção fica registada na aba **Histórico** desse card, e a pontuação de qualidade dos dados do card é recalculada de imediato — a um card cujo único titular de um [papel de parte interessada obrigatório](metamodel.md#required-stakeholder-roles) foi eliminado passa então a faltar esse papel.
+
 #### Importar usuários a partir de uma planilha
 
 1. Clique no botão **Importar** (no canto superior direito). O assistente abre com uma área de arrastar e soltar para arquivos `.xlsx`.

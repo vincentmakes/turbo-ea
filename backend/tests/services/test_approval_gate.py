@@ -47,7 +47,9 @@ SCHEMA = [
 ]
 
 
-def breakdown(score: float = 50.0, *, total: float = 4.0, blocked=()) -> ScoreBreakdown:
+def breakdown(
+    score: float = 50.0, *, total: float = 4.0, blocked=(), builtins=(), roles=()
+) -> ScoreBreakdown:
     return ScoreBreakdown(
         score=score,
         ungated_score=score,
@@ -55,6 +57,8 @@ def breakdown(score: float = 50.0, *, total: float = 4.0, blocked=()) -> ScoreBr
         filled_weight=total * score / 100,
         blocked_by_required=list(blocked),
         factors=[],
+        blocked_by_required_builtins=list(builtins),
+        blocked_by_required_roles=list(roles),
     )
 
 
@@ -202,7 +206,15 @@ def test_requires_fields_blocks_on_an_empty_required_field_with_label_and_sectio
         breakdown(0.0, blocked=["owner"]),
         SCHEMA,
     )
-    assert b.missing_required_fields == [{"key": "owner", "label": "Owner", "section": "General"}]
+    assert b.missing_required_fields == [
+        {
+            "key": "owner",
+            "label": "Owner",
+            "section": "General",
+            "kind": "field",
+            "translations": None,
+        }
+    ]
     assert b.data_quality is None
     assert b.code == CODE_POLICY
 
@@ -215,7 +227,13 @@ def test_a_weight_zero_required_field_is_labelled_from_the_schema():
         SCHEMA,
     )
     assert b.missing_required_fields == [
-        {"key": "zero", "label": "Zero weight", "section": "Hidden weight"}
+        {
+            "key": "zero",
+            "label": "Zero weight",
+            "section": "Hidden weight",
+            "kind": "field",
+            "translations": None,
+        }
     ]
 
 
@@ -227,8 +245,44 @@ def test_a_field_without_label_or_definition_falls_back_to_its_key():
         SCHEMA,
     )
     assert b.missing_required_fields == [
-        {"key": "nolabel", "label": "nolabel", "section": "Odd"},
-        {"key": "ghost", "label": "ghost", "section": None},
+        {
+            "key": "nolabel",
+            "label": "nolabel",
+            "section": "Odd",
+            "kind": "field",
+            "translations": None,
+        },
+        {"key": "ghost", "label": "ghost", "section": None, "kind": "field", "translations": None},
+    ]
+
+
+def test_a_required_key_the_schema_no_longer_names_is_a_plain_field_entry():
+    """A required field the schema no longer holds (renamed or dropped since the
+    card was scored) is still a field entry, the key standing in as label,
+    exactly as wide as a schema field's entry."""
+    retired = {
+        "key": "retired",
+        "label": "retired",
+        "section": None,
+        "kind": "field",
+        "translations": None,
+    }
+    assert gate._unknown_field("retired") == retired
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, blocked=["owner", "retired"]),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {
+            "key": "owner",
+            "label": "Owner",
+            "section": "General",
+            "kind": "field",
+            "translations": None,
+        },
+        retired,
     ]
 
 
@@ -239,7 +293,9 @@ def test_a_malformed_schema_labels_nothing_but_still_blocks():
         breakdown(0.0, blocked=["owner"]),
         {"not": "a list"},
     )
-    assert b.missing_required_fields == [{"key": "owner", "label": "owner", "section": None}]
+    assert b.missing_required_fields == [
+        {"key": "owner", "label": "owner", "section": None, "kind": "field", "translations": None}
+    ]
 
 
 def test_requires_fields_passes_when_every_required_field_is_filled():
@@ -304,7 +360,15 @@ def test_minimum_alone_still_lists_and_blocks_on_required_fields():
         breakdown(0.0, total=0.0, blocked=["owner"]),
         SCHEMA,
     )
-    assert b.missing_required_fields == [{"key": "owner", "label": "Owner", "section": "General"}]
+    assert b.missing_required_fields == [
+        {
+            "key": "owner",
+            "label": "Owner",
+            "section": "General",
+            "kind": "field",
+            "translations": None,
+        }
+    ]
     assert b.data_quality is None
     assert b.blocked is True
 
@@ -320,9 +384,264 @@ def test_both_rules_combined_report_everything():
         "code": CODE_MANDATORY_MISSING,
         "missing_relations": [REL],
         "missing_tag_groups": [TAG],
-        "missing_required_fields": [{"key": "owner", "label": "Owner", "section": "General"}],
+        "missing_required_fields": [
+            {
+                "key": "owner",
+                "label": "Owner",
+                "section": "General",
+                "kind": "field",
+                "translations": None,
+            }
+        ],
         "data_quality": {"score": 0, "minimum": 70},
     }
+
+
+# ── Mandatory built-in attributes (#1527) ──────────────────────────────
+
+ALL_BUILTINS = ["description", "lifecycle", "subtype"]
+
+
+def test_builtin_labels_are_the_english_names():
+    assert gate.BUILTIN_LABELS == {
+        "description": "Description",
+        "lifecycle": "Lifecycle",
+        "subtype": "Subtype",
+    }
+
+
+def test_builtins_are_listed_after_the_fields_with_kind_builtin():
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, blocked=["owner"], builtins=ALL_BUILTINS),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {
+            "key": "owner",
+            "label": "Owner",
+            "section": "General",
+            "kind": "field",
+            "translations": None,
+        },
+        {
+            "key": "description",
+            "label": "Description",
+            "section": None,
+            "kind": "builtin",
+            "translations": None,
+        },
+        {
+            "key": "lifecycle",
+            "label": "Lifecycle",
+            "section": None,
+            "kind": "builtin",
+            "translations": None,
+        },
+        {
+            "key": "subtype",
+            "label": "Subtype",
+            "section": None,
+            "kind": "builtin",
+            "translations": None,
+        },
+    ]
+    assert b.blocked is True
+    assert b.code == CODE_POLICY
+    assert b.as_detail() == {
+        "code": CODE_POLICY,
+        "missing_relations": [],
+        "missing_tag_groups": [],
+        "missing_required_fields": b.missing_required_fields,
+        "data_quality": None,
+    }
+
+
+def test_a_builtin_alone_blocks_with_the_policy_code():
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, builtins=["subtype"]),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {
+            "key": "subtype",
+            "label": "Subtype",
+            "section": None,
+            "kind": "builtin",
+            "translations": None,
+        }
+    ]
+    assert b.blocked is True
+    assert b.code == CODE_POLICY
+
+
+def test_a_builtin_keyed_like_a_field_stays_a_builtin():
+    """A custom field keyed ``description`` and the built-in are two entries."""
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, blocked=["description"], builtins=["description"]),
+        [{"section": "S", "fields": [{"key": "description", "label": "Summary"}]}],
+    )
+    assert b.missing_required_fields == [
+        {
+            "key": "description",
+            "label": "Summary",
+            "section": "S",
+            "kind": "field",
+            "translations": None,
+        },
+        {
+            "key": "description",
+            "label": "Description",
+            "section": None,
+            "kind": "builtin",
+            "translations": None,
+        },
+    ]
+
+
+def test_builtins_are_not_listed_with_the_policy_off():
+    b = evaluate(NO_POLICY, NOTHING_MISSING, breakdown(0.0, builtins=ALL_BUILTINS), SCHEMA)
+    assert b.missing_required_fields == []
+    assert b.blocked is False
+    assert b.code is None
+
+
+def test_builtins_are_listed_with_only_the_minimum_on():
+    b = evaluate(
+        ApprovalPolicy(min_data_quality=50),
+        NOTHING_MISSING,
+        breakdown(0.0, total=0.0, builtins=["lifecycle"]),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {
+            "key": "lifecycle",
+            "label": "Lifecycle",
+            "section": None,
+            "kind": "builtin",
+            "translations": None,
+        }
+    ]
+    assert b.data_quality is None
+    assert b.blocked is True
+    assert b.code == CODE_POLICY
+
+
+# ── Required stakeholder roles (#1527) ──────────────────────────────────
+
+ROLES = {
+    "sponsor": {"label": "Sponsor", "translations": {"label": {"de": "Auftraggeber"}}},
+    "owner": {"label": "Business owner", "translations": {}},
+}
+
+
+def test_the_entry_kinds():
+    assert (gate.KIND_FIELD, gate.KIND_BUILTIN, gate.KIND_STAKEHOLDER_ROLE) == (
+        "field",
+        "builtin",
+        "stakeholder_role",
+    )
+
+
+def test_fields_then_builtins_then_roles_each_with_its_kind():
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, blocked=["owner"], builtins=["subtype"], roles=["sponsor", "owner"]),
+        SCHEMA,
+        ROLES,
+    )
+    assert b.missing_required_fields == [
+        {
+            "key": "owner",
+            "label": "Owner",
+            "section": "General",
+            "kind": "field",
+            "translations": None,
+        },
+        {
+            "key": "subtype",
+            "label": "Subtype",
+            "section": None,
+            "kind": "builtin",
+            "translations": None,
+        },
+        {
+            "key": "sponsor",
+            "label": "Sponsor",
+            "section": None,
+            "kind": "stakeholder_role",
+            "translations": {"label": {"de": "Auftraggeber"}},
+        },
+        {
+            "key": "owner",
+            "label": "Business owner",
+            "section": None,
+            "kind": "stakeholder_role",
+            "translations": {},
+        },
+    ]
+    assert b.blocked is True
+    assert b.code == CODE_POLICY
+
+
+def test_a_role_alone_blocks_and_one_without_a_definition_is_named_by_its_key():
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(100.0, roles=["ghost"]),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {
+            "key": "ghost",
+            "label": "ghost",
+            "section": None,
+            "kind": "stakeholder_role",
+            "translations": {},
+        }
+    ]
+    assert b.blocked is True
+    assert b.code == CODE_POLICY
+
+
+def test_role_entry_copies_the_translations():
+    stored = {"label": "Sponsor", "translations": {"label": {"fr": "Commanditaire"}}}
+    entry = gate.role_entry("sponsor", stored)
+    assert entry["translations"] == {"label": {"fr": "Commanditaire"}}
+    assert entry["translations"] is not stored["translations"]
+    assert gate.role_entry("x", {"label": "", "translations": None}) == {
+        "key": "x",
+        "label": "x",
+        "section": None,
+        "kind": "stakeholder_role",
+        "translations": {},
+    }
+
+
+def test_roles_are_not_listed_with_the_policy_off():
+    b = evaluate(NO_POLICY, NOTHING_MISSING, breakdown(0.0, roles=["sponsor"]), SCHEMA, ROLES)
+    assert b.missing_required_fields == []
+    assert b.blocked is False
+
+
+def test_roles_are_listed_with_only_the_minimum_on():
+    b = evaluate(
+        ApprovalPolicy(min_data_quality=50),
+        NOTHING_MISSING,
+        breakdown(0.0, total=0.0, roles=["sponsor"]),
+        SCHEMA,
+        ROLES,
+    )
+    assert [(e["key"], e["kind"]) for e in b.missing_required_fields] == [
+        ("sponsor", "stakeholder_role")
+    ]
+    assert b.blocked is True
 
 
 def test_an_active_policy_without_a_breakdown_blocks_on_nothing_extra():
@@ -554,7 +873,9 @@ def test_a_schema_that_is_not_a_list_labels_the_empty_field_by_its_key(fields_sc
         fields_schema,
     )
     assert b.blocked is True
-    assert b.missing_required_fields == [{"key": "owner", "label": "owner", "section": None}]
+    assert b.missing_required_fields == [
+        {"key": "owner", "label": "owner", "section": None, "kind": "field", "translations": None}
+    ]
 
 
 def test_approved_without_a_verdict_names_what_is_missing():

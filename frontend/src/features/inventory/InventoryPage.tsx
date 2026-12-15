@@ -251,6 +251,7 @@ import { readableCardTypes } from "@/hooks/useReadableCardTypes";
 import { canCreateAnyCardType, hasTypePermission } from "@/components/RequirePermission";
 import { useCardSearch } from "@/hooks/useCardSearch";
 import { useTypeLabel, useTypeDescription, useRelationLabel, useFieldLabel, useOptionLabel, useSubtypeLabel } from "@/hooks/useResolveLabel";
+import { useMissingRequiredName } from "@/hooks/useRequiredBuiltinName";
 import { isWriteLockedField, useFieldHelp } from "@/features/cards/sections/cardDetailUtils";
 import { OptionChip } from "@/components/OptionChip";
 import { readableTextColor } from "@/lib/color";
@@ -1221,6 +1222,7 @@ export default function InventoryPage() {
   const typeLabel = useTypeLabel();
   const relLabel = useRelationLabel();
   const fieldLabel = useFieldLabel();
+  const missingRequiredName = useMissingRequiredName();
   // Read-mode help reaches the grid as AG Grid's native header tooltip.
   const fieldHelp = useFieldHelp();
   const roleDescription = useTypeDescription();
@@ -4004,10 +4006,16 @@ export default function InventoryPage() {
               name,
               missingRelations: block.missing_relations.map((x) => x.label),
               missingTagGroups: block.missing_tag_groups.map((x) => x.name),
-              missingRequiredFields: block.missing_required_fields.map((x) => {
-                const def = fieldDefs.get(x.key);
-                return (def && fieldLabel(def)) || x.label || x.key;
-              }),
+              // Named by kind (#1527): a mandatory built-in from its key,
+              // never looked up among the fields (one may be keyed
+              // `description`); a required stakeholder role from its own
+              // label and translations ("Stakeholder: Sponsor").
+              missingRequiredFields: block.missing_required_fields.map((x) =>
+                missingRequiredName(x, (key) => {
+                  const def = fieldDefs.get(key);
+                  return def && fieldLabel(def);
+                }),
+              ),
               dataQuality: block.data_quality,
               message: null,
             });

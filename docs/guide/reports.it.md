@@ -340,7 +340,7 @@ Il **Report Qualità dei Dati** è una **dashboard di completezza** che mostra q
 - **Per tipo** — Dettaglio che mostra quali tipi di card hanno la migliore/peggiore completezza
 - **Card individuali** — Elenco delle card con la qualità dei dati più bassa, prioritizzate per il miglioramento
 
-Le card con un **campo obbligatorio** vuoto ottengono sempre **0%** — il calcolo ponderato riprende solo quando tutti i campi obbligatori sono compilati — così l'elenco dei punteggi più bassi evidenzia esattamente le card a cui mancano ancora dati obbligatori.
+Le card con un **campo obbligatorio** o un attributo integrato obbligatorio vuoto, o con un ruolo stakeholder obbligatorio che nessuno ricopre, ottengono sempre **0%** — il calcolo ponderato riprende solo quando tutti gli elementi obbligatori sono compilati — così l'elenco dei punteggi più bassi evidenzia esattamente le card a cui mancano ancora dati obbligatori.
 
 ### Approfondire un numero
 

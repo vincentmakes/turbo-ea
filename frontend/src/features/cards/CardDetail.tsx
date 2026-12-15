@@ -611,11 +611,21 @@ export default function CardDetail() {
   // "no" from the server for this card.
   const blockedReasons =
     readiness && !readiness.can_approve
-      ? approvalReasons(readiness.blockers).map((r) => ({
-          key: r.key,
-          label: r.label,
-          onClick: () => (r.jump ? jumpTo(r.jump) : openBreakdown()),
-        }))
+      ? approvalReasons(readiness.blockers).map((r) => {
+          const jump = r.jump;
+          return {
+            key: r.key,
+            label: r.label,
+            // The score shortfall opens the breakdown; a reason with nowhere to
+            // go (a mandatory Subtype, set from the header chip) only closes
+            // the menu.
+            onClick: jump
+              ? () => jumpTo(jump)
+              : r.key === "data_quality"
+                ? openBreakdown
+                : undefined,
+          };
+        })
       : undefined;
   const shownBlock = approvalBlock ? approvalReasons(approvalBlock) : [];
 

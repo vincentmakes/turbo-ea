@@ -79,6 +79,8 @@ Use las casillas de las filas en la tabla de usuarios para seleccionar varios us
 
 La salvaguarda del «último administrador» se aplica: los cambios de rol masivos que dejarían sin ningún administrador activo se rechazan. Lo mismo ocurre al desactivar o eliminar al último administrador. Por la misma razón, su propia cuenta se omite en los cambios de rol y las desactivaciones masivas.
 
+Eliminar un usuario, individualmente o de forma masiva, también lo quita de todas las fichas en las que ostenta un rol de parte interesada. Cada retirada queda registrada en la pestaña **Historial** de esa ficha, y la puntuación de calidad de datos de la ficha se recalcula de inmediato: a una ficha cuyo único titular de un [rol de parte interesada obligatorio](metamodel.md#required-stakeholder-roles) se eliminó le falta entonces ese rol.
+
 #### Importar usuarios desde una hoja de cálculo
 
 1. Haga clic en el botón **Importar** (arriba a la derecha). El asistente se abre con un área de arrastrar y soltar para archivos `.xlsx`.

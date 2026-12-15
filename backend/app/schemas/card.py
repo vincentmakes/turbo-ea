@@ -324,6 +324,17 @@ class DataQualityFactor(BaseModel):
     name: str | None = None
 
 
+class DataQualityRequiredRole(BaseModel):
+    """A required stakeholder role nobody holds on the card (#1527): its key,
+    English label and its stored metamodel ``translations``
+    (``{"label": {locale: text}, "description": {...}}``), so the card page
+    names it in the user's language without loading the type's roles."""
+
+    key: str
+    label: str
+    translations: dict = Field(default_factory=dict)
+
+
 class DataQualityBreakdown(BaseModel):
     """Why a card scores what it scores, factor by factor (#1334)."""
 
@@ -335,6 +346,12 @@ class DataQualityBreakdown(BaseModel):
     # Keys of the empty required fields that hold the score at 0.
     blocked_by_required: list[str]
     factors: list[DataQualityFactor]
+    # The empty mandatory built-in attributes (description, lifecycle,
+    # subtype) that hold the score at 0 too (#1527).
+    blocked_by_required_builtins: list[str] = Field(default_factory=list)
+    # The required stakeholder roles nobody holds on the card, in the type's
+    # role order — they hold the score at 0 too (#1527).
+    blocked_by_required_roles: list[DataQualityRequiredRole] = Field(default_factory=list)
 
 
 class ApprovalMissingRelation(BaseModel):
@@ -352,11 +369,19 @@ class ApprovalMissingTagGroup(BaseModel):
 
 
 class ApprovalMissingField(BaseModel):
-    """A visible required field that is empty (the scorer's definition)."""
+    """Something a card must have that it lacks (the scorer's definition), by
+    ``kind`` (#1527): a visible required field that is empty (``field``), an
+    empty mandatory built-in attribute (``builtin``: key ``description``,
+    ``lifecycle`` or ``subtype``, English label), or a required stakeholder
+    role nobody holds (``stakeholder_role``: the role key, its English label
+    and its stored metamodel ``translations``, ``{"label": {locale: text},
+    ...}``, so a client names it without the role list)."""
 
     key: str
     label: str
     section: str | None = None
+    kind: Literal["field", "builtin", "stakeholder_role"] = "field"
+    translations: dict | None = None
 
 
 class ApprovalScoreShortfall(BaseModel):

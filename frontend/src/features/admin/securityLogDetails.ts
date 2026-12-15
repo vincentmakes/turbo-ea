@@ -286,12 +286,30 @@ export function hasPermissionValue(d: DescribedDetails): boolean {
  */
 const NAME_ARGS: Record<string, string[]> = {
   "*": ["property", "component"],
+  // A mandatory built-in attribute (#1527): `description`, `lifecycle` or
+  // `subtype` (`stakeholders` in an entry written before roles were required
+  // one by one), named like a data-quality weight's component.
+  "builtin_required.changed": ["attribute"],
   "portal_option.changed": ["option"],
   "user.changed": ["field"],
 };
 
 export function isNameArg(kind: string, arg: string): boolean {
   return NAME_ARGS["*"].includes(arg) || NAME_ARGS[kind]?.includes(arg) === true;
+}
+
+/**
+ * The i18next `context` an item's sentence is read in, for a kind whose
+ * sentence depends on a value: a `builtin_required.changed` reads "is now
+ * required" (`_true`) or "is no longer required" (`_false`) from its `new`.
+ * Without one (or for a value of another type) the kind's plain template
+ * applies.
+ */
+export function changeKindContext(item: ChangeItem): string | undefined {
+  if (item.kind === "builtin_required.changed" && typeof item.new === "boolean") {
+    return String(item.new);
+  }
+  return undefined;
 }
 
 /**

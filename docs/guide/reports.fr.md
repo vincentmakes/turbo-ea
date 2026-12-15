@@ -340,7 +340,7 @@ Le **Rapport Qualité des données** est un **tableau de bord de complétude** q
 - **Par type** -- Ventilation montrant quels types de fiches ont la meilleure/pire complétude
 - **Fiches individuelles** -- Liste des fiches avec la qualité de données la plus faible, priorisées pour amélioration
 
-Les fiches dont un **champ obligatoire** est vide obtiennent toujours **0 %** — le calcul pondéré ne reprend qu'une fois tous les champs obligatoires remplis — la liste des scores les plus bas fait donc ressortir précisément les fiches dont les données obligatoires manquent encore.
+Les fiches dont un **champ obligatoire** ou un attribut intégré obligatoire est vide, ou dont un rôle de partie prenante obligatoire n'est occupé par personne, obtiennent toujours **0 %** — le calcul pondéré ne reprend qu'une fois tous les éléments obligatoires remplis — la liste des scores les plus bas fait donc ressortir précisément les fiches dont les données obligatoires manquent encore.
 
 ### Explorer un chiffre
 

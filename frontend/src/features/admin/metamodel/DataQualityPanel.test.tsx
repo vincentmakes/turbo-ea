@@ -34,12 +34,12 @@ describe("DataQualityPanel built-in factors", () => {
   it("renders all five built-in factors, each with a weight tier", () => {
     render(<DataQualityPanel cardType={makeType()} onRefresh={() => {}} />);
 
-    // All five built-in factor rows are present.
-    expect(screen.getByText("Description")).toBeInTheDocument();
-    expect(screen.getByText("Lifecycle")).toBeInTheDocument();
-    expect(screen.getByText("Mandatory relations")).toBeInTheDocument();
-    expect(screen.getByText("Mandatory tags")).toBeInTheDocument();
-    expect(screen.getByText("Stakeholder roles")).toBeInTheDocument();
+    // All five built-in factor rows are present (by the row's title).
+    expect(screen.getByTitle("Description")).toBeInTheDocument();
+    expect(screen.getByTitle("Lifecycle")).toBeInTheDocument();
+    expect(screen.getByTitle("Mandatory relations")).toBeInTheDocument();
+    expect(screen.getByTitle("Mandatory tags")).toBeInTheDocument();
+    expect(screen.getByTitle("Stakeholder roles")).toBeInTheDocument();
 
     // One slider per built-in (5) + one per field (1) = 6.
     expect(screen.getAllByRole("slider")).toHaveLength(6);
@@ -322,5 +322,34 @@ describe("DataQualityPanel approval requirements", () => {
     expect(MIN_VALUE()).toBeEnabled();
     expect(MIN_ON()).toBeChecked();
     expect(onRefresh).not.toHaveBeenCalled();
+  });
+});
+
+/* ------------------------------------------------------------------------- */
+/*  Required built-in attributes (#1527) moved to the type drawer's rows       */
+/* ------------------------------------------------------------------------- */
+
+describe("DataQualityPanel and the required built-in attributes", () => {
+  it("no longer offers the required built-in switches: they are edited from each attribute's row", () => {
+    render(
+      <DataQualityPanel
+        cardType={makeType({
+          section_config: { __required: ["description"] } as unknown as CardType["section_config"],
+        })}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("type-required-builtins")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Description" })).not.toBeInTheDocument();
+    // Only the two approval switches remain.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  });
+
+  it("says that the required-fields approval rule also covers the required built-in attributes", () => {
+    render(<DataQualityPanel cardType={makeType()} onRefresh={() => {}} />);
+    const section = screen.getByTestId("type-approval-requirements");
+    expect(
+      within(section).getByText(/also covers the built-in attributes marked required/),
+    ).toBeInTheDocument();
   });
 });

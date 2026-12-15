@@ -340,7 +340,7 @@ Excel-eksport giver to ark: gitteret, som det ser ud på skærmen, og én række
 - **Efter type** — Nedbrydning, der viser hvilke korttyper der har den bedste/dårligste fuldstændighed
 - **Individuelle kort** — Liste over kort med den laveste datakvalitet, prioriteret til forbedring
 
-Kort med et tomt **påkrævet felt** scorer altid **0 %** — den vægtede beregning genoptages først, når alle påkrævede felter er udfyldt — så listen med de laveste scorer viser præcis de kort, der stadig mangler påkrævede data.
+Kort med et tomt **påkrævet felt** eller en tom påkrævet indbygget attribut, eller en påkrævet interessentrolle, som ingen har, scorer altid **0 %** — den vægtede beregning genoptages først, når alle påkrævede elementer er udfyldt — så listen med de laveste scorer viser præcis de kort, der stadig mangler påkrævede data.
 
 ### Bor ned i et tal
 

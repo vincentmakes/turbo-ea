@@ -79,6 +79,8 @@ Verwenden Sie die Zeilen-Kontrollkästchen in der Benutzertabelle, um mehrere Be
 
 Die «Letzter Administrator»-Sicherung gilt: Massen-Rollenänderungen, die keinen aktiven Administrator übrig lassen würden, werden abgelehnt. Das Gleiche gilt für das Deaktivieren oder Löschen des letzten Administrators. Ihr eigenes Konto wird aus demselben Grund bei Massen-Rollenänderungen und Massen-Deaktivierungen übersprungen.
 
+Das Löschen eines Benutzers, einzeln oder in der Masse, entfernt ihn außerdem von jeder Karte, auf der er eine Stakeholder-Rolle innehat. Jede Entfernung wird auf dem Tab **Historie** der jeweiligen Karte festgehalten, und der Datenqualitätswert der Karte wird sofort neu berechnet — einer Karte, deren einziger Inhaber einer [erforderlichen Stakeholder-Rolle](metamodel.md#required-stakeholder-roles) gelöscht wurde, fehlt diese Rolle dann.
+
 #### Benutzer aus einer Tabelle importieren
 
 1. Klicken Sie auf die Schaltfläche **Importieren** (oben rechts). Der Assistent öffnet sich mit einem Drag-and-Drop-Bereich für `.xlsx`-Dateien.

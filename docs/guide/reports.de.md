@@ -340,7 +340,7 @@ Der **Datenqualitätsbericht** ist ein **Vollständigkeits-Dashboard**, das zeig
 - **Nach Typ** — Aufschlüsselung, die zeigt, welche Kartentypen die beste/schlechteste Vollständigkeit haben
 - **Einzelne Karten** — Liste der Karten mit der niedrigsten Datenqualität, priorisiert zur Verbesserung
 
-Karten mit einem leeren **Pflichtfeld** erhalten immer **0 %** — die gewichtete Berechnung greift erst wieder, wenn alle Pflichtfelder ausgefüllt sind — die Liste der schlechtesten Werte zeigt also genau die Karten, deren Pflichtangaben noch fehlen.
+Karten mit einem leeren **Pflichtfeld** oder erforderlichen integrierten Attribut oder einer erforderlichen Stakeholder-Rolle, die niemand innehat, erhalten immer **0 %** — die gewichtete Berechnung greift erst wieder, wenn alle erforderlichen Angaben ausgefüllt sind — die Liste der schlechtesten Werte zeigt also genau die Karten, deren Pflichtangaben noch fehlen.
 
 ### In eine Zahl hineinnavigieren
 

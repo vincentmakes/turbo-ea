@@ -55,7 +55,7 @@ Une fiche ne peut pas passer à **Approuvée** tant qu'un groupe de tags obligat
 
 Une fois les tags requis ajoutés, la fiche peut être approuvée normalement.
 
-La même réponse d'erreur liste tout ce qui bloque par ailleurs l'approbation : outre les relations et groupes de tags manquants, `missing_required_fields` (champs obligatoires encore vides) et `data_quality` (le score de la fiche et le minimum, lorsqu'il est en dessous) — tous deux issus des [exigences d'approbation](metamodel.md#approval-requirements) du type de fiche. Lorsque seules ces exigences bloquent l'approbation, sans qu'aucune relation obligatoire ni aucun groupe de tags obligatoire ne manque, le code d'erreur est `approval_blocked_policy`.
+La même réponse d'erreur liste tout ce qui bloque par ailleurs l'approbation : outre les relations et groupes de tags manquants, `missing_required_fields` (champs obligatoires encore vides, suivis de tout [attribut intégré obligatoire](metamodel.md#required-built-in-attributes) vide, marqué `kind: "builtin"`, puis de tout [rôle de partie prenante obligatoire](metamodel.md#required-stakeholder-roles) que personne n'occupe, marqué `kind: "stakeholder_role"` avec les `translations` du rôle ; un champ est marqué `kind: "field"`) et `data_quality` (le score de la fiche et le minimum, lorsqu'il est en dessous) — tous deux issus des [exigences d'approbation](metamodel.md#approval-requirements) du type de fiche. Lorsque seules ces exigences bloquent l'approbation, sans qu'aucune relation obligatoire ni aucun groupe de tags obligatoire ne manque, le code d'erreur est `approval_blocked_policy`.
 
 ### Contribution à la qualité des données
 

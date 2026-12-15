@@ -7035,6 +7035,8 @@ async def seed_metamodel(db: AsyncSession) -> None:
                     permissions=permissions,
                     sort_order=idx,
                     counts_for_quality=sr.get("counts_for_quality", True),
+                    # No seeded role is required; an admin opts in per type.
+                    required=sr.get("required", False),
                     translations=_nonblank_translations(sr.get("translations")),
                 )
             )

@@ -55,7 +55,7 @@
 
 补齐所需标签后，卡片即可正常审批。
 
-同一错误响应还会列出阻止审批的其他所有原因：除缺失的关系和标签组外，还有 `missing_required_fields`（仍为空的必填字段）和 `data_quality`（卡片的评分及最低值，当评分低于最低值时）——两者都来自卡片类型的[审批要求](metamodel.md#approval-requirements)。当只有这些要求阻止审批、且没有缺失任何必填关系或必填标签组时，错误代码为 `approval_blocked_policy`。
+同一错误响应还会列出阻止审批的其他所有原因：除缺失的关系和标签组外，还有 `missing_required_fields`（仍为空的必填字段，其后是任何为空的[必填内置属性](metamodel.md#required-built-in-attributes)，标记为 `kind: "builtin"`，然后是任何无人担任的[必填干系人角色](metamodel.md#required-stakeholder-roles)，标记为 `kind: "stakeholder_role"` 并附带该角色的 `translations`；字段标记为 `kind: "field"`）和 `data_quality`（卡片的评分及最低值，当评分低于最低值时）——两者都来自卡片类型的[审批要求](metamodel.md#approval-requirements)。当只有这些要求阻止审批、且没有缺失任何必填关系或必填标签组时，错误代码为 `approval_blocked_policy`。
 
 ### 数据质量贡献
 

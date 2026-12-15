@@ -148,7 +148,7 @@ Lorsque vous choisissez **Ajouter un lien** pour un type de relation qui porte d
 
 Le champ de saisie s'adapte au type de champ : une liste à choix multiples affiche ses options avec des cases à cocher, un champ oui/non une liste Oui / Non, un champ date un sélecteur de date. Laisser la valeur vide — **Aucun** pour un champ oui/non — efface le champ sur toutes les fiches sélectionnées. Les champs calculés par une formule, ainsi que les champs de coût que vous n'êtes pas autorisé à voir, ne sont pas proposés.
 
-Passer le statut d'approbation à **Approuvé** applique les mêmes contrôles que l'approbation d'une seule fiche (voir [Ce qui peut bloquer l'approbation](card-details.md#what-can-block-approval)). Les fiches qui les respectent sont approuvées. Pour chaque fiche qui ne les respecte pas, la boîte de dialogue reste ouverte et liste ce qui l'a bloquée : relations manquantes, groupes de tags manquants, champs obligatoires vides, ou score de qualité des données inférieur au minimum du type de fiche.
+Passer le statut d'approbation à **Approuvé** applique les mêmes contrôles que l'approbation d'une seule fiche (voir [Ce qui peut bloquer l'approbation](card-details.md#what-can-block-approval)). Les fiches qui les respectent sont approuvées. Pour chaque fiche qui ne les respecte pas, la boîte de dialogue reste ouverte et liste ce qui l'a bloquée : relations manquantes, groupes de tags manquants, champs obligatoires ou attributs intégrés obligatoires vides, rôles de parties prenantes obligatoires que personne n'occupe, ou score de qualité des données inférieur au minimum du type de fiche.
 
 ### Restructurer la hiérarchie { #mass-edit-parent }
 

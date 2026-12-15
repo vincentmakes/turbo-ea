@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import i18n from "@/i18n";
 import {
+  changeKindContext,
   changeKindKey,
   classifyValue,
   describeDetails,
@@ -474,5 +475,20 @@ describe("codeLabelKey / hasValueLabel without a field", () => {
   it("reads the code as a plain enumeration value", () => {
     expect(codeLabelKey("1:n")).toBe("admin:securityLog.values.1_n");
     expect(hasValueLabel("1:n")).toBe(true);
+  });
+});
+
+describe("mandatory built-in attributes (#1527)", () => {
+  it("names the attribute, and only on its own kind", () => {
+    expect(isNameArg("builtin_required.changed", "attribute")).toBe(true);
+    expect(isNameArg("field.changed", "attribute")).toBe(false);
+  });
+
+  it("reads the sentence in the context of the new value", () => {
+    expect(changeKindContext({ kind: "builtin_required.changed", attribute: "subtype", old: false, new: true })).toBe("true");
+    expect(changeKindContext({ kind: "builtin_required.changed", attribute: "subtype", old: true, new: false })).toBe("false");
+    // A value of another type, or another kind, has no context.
+    expect(changeKindContext({ kind: "builtin_required.changed", attribute: "subtype", new: "yes" })).toBeUndefined();
+    expect(changeKindContext({ kind: "field.changed", property: "required", old: false, new: true })).toBeUndefined();
   });
 });

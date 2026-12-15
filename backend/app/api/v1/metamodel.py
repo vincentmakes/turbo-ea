@@ -28,6 +28,7 @@ from app.models.relation_type import RelationType
 from app.models.resource_type import ResourceType
 from app.models.role import Role
 from app.models.stakeholder import Stakeholder
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.user import User
 from app.schemas.principle import (
     PrincipleImportRequest,
@@ -43,6 +44,7 @@ from app.services import (
     card_reference,
     card_type_categories,
     card_type_delete,
+    data_quality,
     principle_service,
 )
 from app.services.extensions import contribution_guard, field_gate
@@ -417,9 +419,10 @@ def _scoring_signature(
     Used to detect when an admin edit changes how scores are computed (field
     weights, the required/readonly flags feeding the mandatory-field gate, the
     built-in contributor weights, or what a subtype drops out of the score —
-    its ``hidden_fields`` and its ``optional_relations``, #1296) so existing
-    cards can be re-scored. Label/icon/order edits leave this signature
-    unchanged, and so does reordering either subtype list.
+    its ``hidden_fields`` and its ``optional_relations``, #1296, and the
+    mandatory built-ins that apply, #1527) so existing cards can be re-scored.
+    Label/icon/order edits leave this signature unchanged, and so does
+    reordering either subtype list.
     """
     field_weights: dict[str, tuple] = {}
     for section in fields_schema or []:
@@ -442,7 +445,20 @@ def _scoring_signature(
             )
             if any(scope):
                 subtype_scope[st["key"]] = scope
-    return {"fields": field_weights, "dq": dq_cfg, "subtypes": subtype_scope}
+    # The mandatory built-ins as the scorer applies them: hiding the
+    # Description or Lifecycle section, or giving a type its first subtype,
+    # changes which of them gate the score.
+    required = tuple(
+        key
+        for key in data_quality.effective_required_builtins(section_config)
+        if key != "subtype" or subtypes
+    )
+    return {
+        "fields": field_weights,
+        "dq": dq_cfg,
+        "subtypes": subtype_scope,
+        "required": required,
+    }
 
 
 # ── Extension-gated field capabilities ─────────────────────────────────
@@ -599,7 +615,35 @@ async def _validated_role_permissions(db: AsyncSession, raw: object) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> dict:
+async def _required_roles_by_type(
+    db: AsyncSession, type_keys: list[str] | None = None
+) -> dict[str, list[str]]:
+    """``{type key: [role key, ...]}`` of the required, non-archived
+    stakeholder roles (#1527), in the scorer's order (``sort_order``, then
+    key). One grouped query for every type (or just ``type_keys``); a type
+    with none is absent."""
+    q = (
+        select(StakeholderRoleDefinition.card_type_key, StakeholderRoleDefinition.key)
+        .where(
+            StakeholderRoleDefinition.required.is_(True),
+            StakeholderRoleDefinition.is_archived.is_(False),
+        )
+        .order_by(StakeholderRoleDefinition.sort_order, StakeholderRoleDefinition.key)
+    )
+    if type_keys is not None:
+        q = q.where(StakeholderRoleDefinition.card_type_key.in_(type_keys))
+    out: dict[str, list[str]] = {}
+    for type_key, role_key in (await db.execute(q)).all():
+        out.setdefault(type_key, []).append(role_key)
+    return out
+
+
+def _serialize_type(
+    t: CardType,
+    *,
+    include_role_permissions: bool = True,
+    required_stakeholder_roles: list[str] | None = None,
+) -> dict:
     """Serialise a card type.
 
     ``role_permissions`` is the per-role RBAC matrix of the type — which roles
@@ -607,6 +651,11 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
     ``include_role_permissions=False`` for callers without ``admin.metamodel``:
     nothing outside the admin Permissions tab needs it, and it would tell any
     user which types are hidden from which role.
+
+    ``required_stakeholder_roles`` (#1527) is read-only and derived from the
+    role definitions (:func:`_required_roles_by_type`): the keys of the type's
+    required, non-archived roles, so the card page knows without another
+    request whether a card can be missing one. A create or update ignores it.
     """
     out = {
         "key": t.key,
@@ -638,6 +687,7 @@ def _serialize_type(t: CardType, *, include_role_permissions: bool = True) -> di
         # Seed default for built-in types (None for custom types) — powers the
         # admin "reset to default color" affordance.
         "default_color": DEFAULT_TYPE_COLORS.get(t.key),
+        "required_stakeholder_roles": list(required_stakeholder_roles or []),
     }
     if not include_role_permissions:
         out.pop("role_permissions", None)
@@ -693,6 +743,25 @@ def _validated_approval_policy(body: dict) -> dict:
     try:
         return approval_gate.validate_policy(body)
     except approval_gate.ApprovalPolicyError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+def _validate_required_builtins(body: dict, stored_config: object = None) -> None:
+    """400 for a ``section_config.__required`` the body carries that is not a
+    list of distinct mandatory built-ins (#1527). An absent key is left alone,
+    and so is re-sending the value ``stored_config`` already carries: an import
+    may store a malformed one, and every other section-config save echoes it
+    back, so it must not block an unrelated edit of the type."""
+    key = data_quality.REQUIRED_BUILTINS_KEY
+    config = body.get("section_config")
+    if not isinstance(config, dict) or key not in config:
+        return
+    if isinstance(stored_config, dict) and key in stored_config:
+        if config[key] == stored_config[key]:
+            return
+    try:
+        data_quality.validate_required_builtins(config[key])
+    except data_quality.RequiredBuiltinsError as exc:
         raise HTTPException(400, str(exc)) from exc
 
 
@@ -1016,7 +1085,13 @@ async def list_types(
         q = q.where(CardType.is_hidden == False)  # noqa: E712
     result = await db.execute(q)
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
-    return [_serialize_type(t, include_role_permissions=rbac) for t in result.scalars().all()]
+    required = await _required_roles_by_type(db)
+    return [
+        _serialize_type(
+            t, include_role_permissions=rbac, required_stakeholder_roles=required.get(t.key)
+        )
+        for t in result.scalars().all()
+    ]
 
 
 @router.get("/types/{key}")
@@ -1028,7 +1103,10 @@ async def get_type(
     if not t:
         raise HTTPException(404, "Card type not found")
     rbac = await PermissionService.has_app_permission(db, user, "admin.metamodel")
-    return _serialize_type(t, include_role_permissions=rbac)
+    required = await _required_roles_by_type(db, [t.key])
+    return _serialize_type(
+        t, include_role_permissions=rbac, required_stakeholder_roles=required.get(t.key)
+    )
 
 
 @router.get("/types/{key}/permissions")
@@ -1361,6 +1439,7 @@ async def create_type(
     _validate_color(body)
     _validate_type_archimate(body)
     approval_policy = _validated_approval_policy(body)
+    _validate_required_builtins(body)
     existing = await db.execute(select(CardType).where(CardType.key == body.get("key", "")))
     if existing.scalar_one_or_none():
         raise HTTPException(400, "Type key already exists")
@@ -1457,6 +1536,7 @@ async def update_type(
         raise HTTPException(404, "Type not found")
     _validate_type_archimate(body, t)
     _validated_approval_policy(body)
+    _validate_required_builtins(body, t.section_config)
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
@@ -1654,7 +1734,8 @@ async def update_type(
     if new_signature != old_signature:
         await _recompute_data_quality_for_type(db, key)
 
-    return _serialize_type(t)
+    required = await _required_roles_by_type(db, [key])
+    return _serialize_type(t, required_stakeholder_roles=required.get(key))
 
 
 async def _recompute_data_quality_for_type(db: AsyncSession, type_key: str) -> None:

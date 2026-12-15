@@ -11,7 +11,7 @@ import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import { api } from "@/api/client";
 import { useResolveLabel, useFieldLabel } from "@/hooks/useResolveLabel";
-import type { CardType, DataQualityConfig } from "@/types";
+import type { CardType, DataQualityConfig, SectionConfigReserved } from "@/types";
 import ImportanceSlider, { useTierColor, weightToTier } from "./ImportanceSlider";
 import { alpha } from "@mui/material/styles";
 
@@ -47,9 +47,8 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
   const fieldLabel = useFieldLabel();
   const tierColor = useTierColor();
 
-  const secCfg = (cardType.section_config || {}) as Record<string, unknown> & {
-    __dataQuality?: DataQualityConfig;
-  };
+  const secCfg = (cardType.section_config || {}) as Record<string, unknown> &
+    SectionConfigReserved;
   const dqConfig: DataQualityConfig = secCfg.__dataQuality || {};
 
   // A weight change re-scores every card of the type on the server, which can

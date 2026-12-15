@@ -51,6 +51,33 @@ class TestListStakeholderRoles:
         assert "responsible" in keys
         assert "observer" in keys
 
+    async def test_each_role_carries_its_required_flag(self, client, db):
+        """``required`` (#1527) on the admin list, the single read and the
+        card page's picker list (``GET /stakeholder-roles?type_key=``)."""
+        await create_role(db, key="admin", label="Admin", permissions={"*": True})
+        admin = await create_user(db, email="admin@test.com", role="admin")
+        await create_card_type(db, key="Application", label="Application")
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="responsible", label="Responsible", required=True
+        )
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="observer", label="Observer", sort_order=1
+        )
+        h = auth_headers(admin)
+        base = "/api/v1/metamodel/types/Application/stakeholder-roles"
+        listed = (await client.get(base, headers=h)).json()
+        assert {r["key"]: r["required"] for r in listed} == {
+            "responsible": True,
+            "observer": False,
+        }
+        assert (await client.get(f"{base}/responsible", headers=h)).json()["required"] is True
+        assert (await client.get(f"{base}/observer", headers=h)).json()["required"] is False
+        picker = await client.get("/api/v1/stakeholder-roles?type_key=Application", headers=h)
+        assert {r["key"]: r["required"] for r in picker.json()} == {
+            "responsible": True,
+            "observer": False,
+        }
+
     async def test_excludes_archived_by_default(self, client, db):
         await create_role(db, key="admin", label="Admin", permissions={"*": True})
         admin = await create_user(db, email="admin@test.com", role="admin")
@@ -297,6 +324,75 @@ class TestUpdateStakeholderRole:
         )
         [role] = [r for r in listed.json() if r["key"] == "responsible"]
         assert role["description"] is None
+
+    async def test_explicit_null_on_a_not_null_field_is_422_and_changes_nothing(self, client, db):
+        """``required: null`` (and the same on every other NOT NULL column) used
+        to reach ``setattr`` and 500 on the flush; the schema refuses it."""
+        from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+
+        await create_role(db, key="admin", label="Admin", permissions={"*": True})
+        admin = await create_user(db, email="admin@test.com", role="admin")
+        await create_card_type(db, key="Application", label="Application")
+        srd = await create_stakeholder_role_def(
+            db,
+            card_type_key="Application",
+            key="responsible",
+            label="Responsible",
+            permissions={"card.view": True},
+            required=True,
+            counts_for_quality=True,
+            color="#123456",
+            sort_order=3,
+            description="Keeps the card current.",
+        )
+        path = "/api/v1/metamodel/types/Application/stakeholder-roles/responsible"
+
+        for field in (
+            "required",
+            "counts_for_quality",
+            "label",
+            "color",
+            "permissions",
+            "sort_order",
+        ):
+            response = await client.patch(
+                path,
+                # Paired with a valid edit, so a 422 proves the whole body was refused.
+                json={field: None, "description": "Should not land."},
+                headers=auth_headers(admin),
+            )
+            assert response.status_code == 422, (field, response.text)
+            [error] = response.json()["detail"]
+            assert error["loc"][-1] == field
+
+        stored = await db.get(StakeholderRoleDefinition, srd.id)
+        await db.refresh(stored)
+        assert stored.required is True
+        assert stored.counts_for_quality is True
+        assert stored.label == "Responsible"
+        assert stored.color == "#123456"
+        assert stored.sort_order == 3
+        assert stored.permissions == {"card.view": True}
+        assert stored.description == "Keeps the card current."
+
+    async def test_a_normal_patch_of_the_same_fields_still_works(self, client, db):
+        await create_role(db, key="admin", label="Admin", permissions={"*": True})
+        admin = await create_user(db, email="admin@test.com", role="admin")
+        await create_card_type(db, key="Application", label="Application")
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="responsible", label="Responsible"
+        )
+
+        response = await client.patch(
+            "/api/v1/metamodel/types/Application/stakeholder-roles/responsible",
+            json={"required": True, "counts_for_quality": False, "color": "#abcdef"},
+            headers=auth_headers(admin),
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["required"] is True
+        assert body["counts_for_quality"] is False
+        assert body["color"] == "#abcdef"
 
     async def test_viewer_cannot_update_description(self, client, db):
         from app.core.permissions import VIEWER_PERMISSIONS
@@ -1221,6 +1317,7 @@ class TestStakeholderRolesByType:
             label="Responsible",
             description="Owns it",
             translations={"de": {"label": "Verantwortlich"}},
+            required=True,
         )
         await create_card_type(
             db, key="Legacy", label="Legacy", stakeholder_roles=[{"key": "owner", "label": "Own"}]
@@ -1239,9 +1336,10 @@ class TestStakeholderRolesByType:
                 "description": "Owns it",
                 "translations": {"de": {"label": "Verantwortlich"}},
                 "counts_for_quality": True,
+                "required": True,
             }
         ]
-        # A legacy entry is completed to the same shape.
+        # A legacy entry is completed to the same shape (never required).
         assert body["Legacy"] == [
             {
                 "key": "owner",
@@ -1250,6 +1348,7 @@ class TestStakeholderRolesByType:
                 "description": None,
                 "translations": {},
                 "counts_for_quality": True,
+                "required": False,
             }
         ]
 

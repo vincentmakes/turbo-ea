@@ -340,7 +340,7 @@ El **Informe de Calidad de Datos** es un **panel de completitud** que muestra qu
 - **Por tipo** — Desglose que muestra qué tipos de fichas tienen la mejor/peor completitud
 - **Fichas individuales** — Lista de fichas con la calidad de datos más baja, priorizadas para mejora
 
-Las tarjetas con un **campo obligatorio** vacío siempre puntúan **0 %** — el cálculo ponderado solo se reanuda cuando todos los campos obligatorios están completos — de modo que la lista de puntuaciones más bajas muestra exactamente las tarjetas a las que aún les faltan datos obligatorios.
+Las tarjetas con un **campo obligatorio** o un atributo integrado obligatorio vacío, o con un rol de parte interesada obligatorio que nadie ostenta, siempre puntúan **0 %** — el cálculo ponderado solo se reanuda cuando todos los elementos obligatorios están completos — de modo que la lista de puntuaciones más bajas muestra exactamente las tarjetas a las que aún les faltan datos obligatorios.
 
 ### Profundizar en una cifra
 

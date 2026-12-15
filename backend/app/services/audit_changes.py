@@ -67,6 +67,7 @@ AUDIT_ITEM_KINDS: frozenset[str] = frozenset(
         # Layout (``section_config``).
         "layout.reordered",
         "quality_weight.changed",
+        "builtin_required.changed",
         # Translations.
         "translation.changed",
         # Permissions.
@@ -128,6 +129,7 @@ _SECTION_PROP_DEFAULTS: Mapping[str, Mapping[str, Any]] = {
 
 _ORDER_KEY = "__order"
 _QUALITY_KEY = "__dataQuality"
+_REQUIRED_KEY = "__required"
 _CUSTOM_PREFIX = "custom:"
 
 _SCALARS = (str, int, float, bool)
@@ -525,9 +527,16 @@ def section_config_items(old: Any, new: Any, section_names: Any) -> list[dict[st
     resolved through ``section_names``, the type's section names in
     ``fields_schema`` order; built-in keys such as ``description`` reported as
     they are), ``section.changed`` for a section's ``hidden`` /
-    ``defaultExpanded``, and ``quality_weight.changed`` {component, old, new}
-    for each ``__dataQuality`` weight that moved.
+    ``defaultExpanded``, ``quality_weight.changed`` {component, old, new}
+    for each ``__dataQuality`` weight that moved, and
+    ``builtin_required.changed`` {attribute, old, new} (booleans) for each
+    built-in attribute whose ``__required`` state changed — ``attribute`` is
+    the key (``description``, ``lifecycle``, ``subtype``),
+    a system enumeration the frontend labels. ``__required`` is read as the
+    scorer reads it, so a malformed value counts as none.
     """
+    from app.services.data_quality import REQUIRED_BUILTINS, required_builtins
+
     before, after = _as_dict(old), _as_dict(new)
     names = list(section_names) if isinstance(section_names, (list, tuple)) else []
 
@@ -543,7 +552,7 @@ def section_config_items(old: Any, new: Any, section_names: Any) -> list[dict[st
         items.append(item("layout.reordered", old=old_order, new=new_order))
 
     for key in [*before, *(k for k in after if k not in before)]:
-        if key in (_ORDER_KEY, _QUALITY_KEY):
+        if key in (_ORDER_KEY, _QUALITY_KEY, _REQUIRED_KEY):
             continue
         was, now = _as_dict(before.get(key)), _as_dict(after.get(key))
         items += _property_items(
@@ -567,6 +576,12 @@ def section_config_items(old: Any, new: Any, section_names: Any) -> list[dict[st
                     new=_compact(b),
                 )
             )
+
+    was_required, now_required = required_builtins(before), required_builtins(after)
+    for attribute in REQUIRED_BUILTINS:
+        a, b = attribute in was_required, attribute in now_required
+        if a != b:
+            items.append(item("builtin_required.changed", attribute=attribute, old=a, new=b))
     return items
 
 

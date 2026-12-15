@@ -1342,10 +1342,20 @@
         "type": "object"
       },
       "ApprovalMissingField": {
-        "description": "A visible required field that is empty (the scorer's definition).",
+        "description": "Something a card must have that it lacks (the scorer's definition), by\n``kind`` (#1527): a visible required field that is empty (``field``), an\nempty mandatory built-in attribute (``builtin``: key ``description``,\n``lifecycle`` or ``subtype``, English label), or a required stakeholder\nrole nobody holds (``stakeholder_role``: the role key, its English label\nand its stored metamodel ``translations``, ``{\"label\": {locale: text},\n...}``, so a client names it without the role list).",
         "properties": {
           "key": {
             "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "default": "field",
+            "enum": [
+              "field",
+              "builtin",
+              "stakeholder_role"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "label": {
@@ -1362,6 +1372,18 @@
               }
             ],
             "title": "Section"
+          },
+          "translations": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translations"
           }
         },
         "required": [
@@ -6459,6 +6481,20 @@
             "title": "Blocked By Required",
             "type": "array"
           },
+          "blocked_by_required_builtins": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocked By Required Builtins",
+            "type": "array"
+          },
+          "blocked_by_required_roles": {
+            "items": {
+              "$ref": "#/components/schemas/DataQualityRequiredRole"
+            },
+            "title": "Blocked By Required Roles",
+            "type": "array"
+          },
           "factors": {
             "items": {
               "$ref": "#/components/schemas/DataQualityFactor"
@@ -6610,6 +6646,30 @@
           "filled"
         ],
         "title": "DataQualityFactor",
+        "type": "object"
+      },
+      "DataQualityRequiredRole": {
+        "description": "A required stakeholder role nobody holds on the card (#1527): its key,\nEnglish label and its stored metamodel ``translations``\n(``{\"label\": {locale: text}, \"description\": {...}}``), so the card page\nnames it in the user's language without loading the type's roles.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "translations": {
+            "additionalProperties": true,
+            "title": "Translations",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "DataQualityRequiredRole",
         "type": "object"
       },
       "DateFormatPayload": {
@@ -18123,6 +18183,11 @@
             "title": "Permissions",
             "type": "object"
           },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
           "translations": {
             "additionalProperties": true,
             "default": {},
@@ -18226,6 +18291,17 @@
               }
             ],
             "title": "Permissions"
+          },
+          "required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
           },
           "sort_order": {
             "anyOf": [

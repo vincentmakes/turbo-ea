@@ -79,6 +79,8 @@ Brug række-checkboksene i brugergittret til at vælge flere brugere på én gan
 
 Vagten "sidste admin" gælder: bulk-rolleændringer, der ville efterlade nul aktive admins, afvises, og det samme gælder for deaktivering eller sletning af den sidste admin. Af samme grund springes din egen konto over ved bulk-rolleændringer og bulk-deaktivering.
 
+Sletning af en bruger, enkeltvis eller i bulk, fjerner også brugeren fra alle kort, hvor vedkommende har en interessentrolle. Hver fjernelse registreres på kortets fane **Historik**, og kortets datakvalitetsscore genberegnes straks — et kort, hvis eneste indehaver af en [påkrævet interessentrolle](metamodel.md#required-stakeholder-roles) blev slettet, mangler derefter den rolle.
+
 #### Import af brugere fra et regneark
 
 1. Klik på knappen **Import** (øverst til højre). Guiden åbner med et træk-og-slip-område til `.xlsx`-filer.

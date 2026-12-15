@@ -692,6 +692,7 @@ async def create_stakeholder_role_def(
         sort_order=kwargs.get("sort_order", 0),
         is_archived=kwargs.get("is_archived", False),
         counts_for_quality=kwargs.get("counts_for_quality", True),
+        required=kwargs.get("required", False),
         description=kwargs.get("description"),
         translations=kwargs.get("translations", {}),
     )

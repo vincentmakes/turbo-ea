@@ -27,6 +27,7 @@ from app.services import (
     custom_locale_store,
     directory_roles,
     proxy_auth_service,
+    stakeholder_service,
 )
 from app.services.extensions import notification_channels, notification_types
 from app.services.permission_service import PermissionService
@@ -698,6 +699,9 @@ async def bulk_delete_users(
         ],
     )
 
+    # The stakeholder rows go first, explicitly, so their cards say who left
+    # and are re-scored (the FK cascade would drop them silently).
+    await stakeholder_service.remove_user_assignments(db, deletable, actor_id=current_user.id)
     deleted_count = 0
     for u in deletable:
         await db.execute(delete(SsoInvitation).where(SsoInvitation.email == u.email))
@@ -1182,6 +1186,9 @@ async def delete_user(
             "display_name": u.display_name,
         },
     )
+    # Stakeholder rows go first, explicitly: an event on each card and a
+    # re-score, where the cascade would drop them and leave the score standing.
+    await stakeholder_service.remove_user_assignments(db, [u], actor_id=current_user.id)
     await db.execute(delete(SsoInvitation).where(SsoInvitation.email == u.email))
     await db.delete(u)
     await db.commit()

@@ -11,13 +11,15 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useRelationLabel, useTypeLabel } from "@/hooks/useResolveLabel";
+import { useRequiredBuiltinName } from "@/hooks/useRequiredBuiltinName";
+import { missingRequiredId, missingRequiredName } from "@/lib/requiredBuiltins";
 import {
   fieldJumpTarget,
   relationJumpTarget,
   sectionJumpTarget,
   type DataQualityJumpTarget,
 } from "@/features/cards/dataQualityJump";
-import type { ApprovalBlockers, FieldDef } from "@/types";
+import type { ApprovalBlockers, FieldDef, MissingRequiredEntry } from "@/types";
 
 export interface ApprovalReason {
   key: string;
@@ -27,8 +29,20 @@ export interface ApprovalReason {
   jump: DataQualityJumpTarget | null;
 }
 
+/** Where a mandatory built-in attribute (#1527) is filled: its section for
+ * Description and Lifecycle, and nowhere for Subtype, which is edited from
+ * the chip in the card's header. */
+export function builtinJumpTarget(key: string): DataQualityJumpTarget | null {
+  return key === "description" || key === "lifecycle" ? sectionJumpTarget(key) : null;
+}
+
+/** Where a required stakeholder role (#1527) is assigned: the Stakeholders tab. */
+export const ROLE_JUMP_TARGET: DataQualityJumpTarget = { tab: "stakeholders" };
+
 /** The blockers as reasons, in the order the menu lists them: required
- * fields, relations, tag groups, then the data quality shortfall. */
+ * fields (the mandatory built-ins, then the required stakeholder roles after
+ * them, as the server lists them), relations, tag groups, then the data
+ * quality shortfall. */
 export function useApprovalReasons(
   cardType: string | undefined,
 ): (blockers: ApprovalBlockers) => ApprovalReason[] {
@@ -37,6 +51,7 @@ export function useApprovalReasons(
   const fieldLabel = useFieldLabel();
   const relLabel = useRelationLabel();
   const typeLabel = useTypeLabel();
+  const builtinName = useRequiredBuiltinName();
 
   return useCallback(
     (b: ApprovalBlockers) => {
@@ -47,14 +62,31 @@ export function useApprovalReasons(
         for (const f of section.fields || []) fields.set(f.key, f);
       }
       const out: ApprovalReason[] = [];
+      const namers = {
+        field: (key: string) => {
+          const def = fields.get(key);
+          return def && fieldLabel(def);
+        },
+        builtin: builtinName,
+        // A role in the user's language: its translations, then the
+        // server's English label.
+        role: (f: MissingRequiredEntry) =>
+          typeLabel({ key: f.key, label: f.label, translations: f.translations ?? undefined }),
+      };
       for (const f of b.missing_required_fields) {
-        const def = fields.get(f.key);
+        const name = missingRequiredName(f, namers);
+        const role = f.kind === "stakeholder_role";
         out.push({
-          key: `field:${f.key}`,
-          label: t("approval.missingRequiredField", {
-            field: (def && fieldLabel(def)) || f.label || f.key,
-          }),
-          jump: fieldJumpTarget(f.key, f.section),
+          // A built-in or a role never shares a key with a field keyed the same.
+          key: missingRequiredId(f),
+          label: role
+            ? t("approval.missingRequiredRole", { role: name })
+            : t("approval.missingRequiredField", { field: name }),
+          jump: role
+            ? ROLE_JUMP_TARGET
+            : f.kind === "builtin"
+              ? builtinJumpTarget(f.key)
+              : fieldJumpTarget(f.key, f.section),
         });
       }
       for (const r of b.missing_relations) {
@@ -92,6 +124,6 @@ export function useApprovalReasons(
       }
       return out;
     },
-    [cardType, getType, relationTypes, fieldLabel, relLabel, typeLabel, t],
+    [cardType, getType, relationTypes, fieldLabel, relLabel, typeLabel, builtinName, t],
   );
 }

@@ -79,6 +79,8 @@ Use the row checkboxes in the user grid to select multiple users at once. A bulk
 
 The "last admin" guard applies: bulk role changes that would leave zero active admins are refused, and the same applies to deactivating or deleting the final admin. Your own account is skipped by bulk role changes and bulk deactivation for the same reason.
 
+Deleting a user, alone or in bulk, also removes them from every card they hold a stakeholder role on. Each removal is recorded on that card's **History** tab, and the card's data quality score is recalculated straight away — a card whose only holder of a [required stakeholder role](metamodel.md#required-stakeholder-roles) was deleted is then missing that role.
+
 #### Importing Users from a Spreadsheet
 
 1. Click the **Import** button (top right). The wizard opens with a drag-and-drop area for `.xlsx` files.

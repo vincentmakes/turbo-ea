@@ -57,11 +57,19 @@ from app.models.stakeholder import Stakeholder
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
 from app.services import card_type_categories
+from app.services.data_quality import rescore_cards
 from app.services.event_bus import event_bus
 from app.services.extensions import field_gate, lifecycle_gate
 from app.services.lifecycle import normalize_relation_lifecycle
 from app.services.relation_orientation import orient_endpoints
-from app.services.stakeholder_service import DEFAULT_STAKEHOLDER_ROLES, ensure_role_definitions
+from app.services.stakeholder_service import (
+    DEFAULT_STAKEHOLDER_ROLES,
+    ensure_role_definitions,
+    publish_stakeholder_event,
+    role_label_for,
+    role_labels,
+    roles_by_type,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1283,6 +1291,11 @@ async def _apply_subscription_pass(
         .scalars()
         .all()
     )
+    # A stakeholder added here is added the way the app adds one: an event on
+    # the card's History, then a re-score of every card the pass touched — a
+    # required role or the stakeholders slot it fills moves the score.
+    touched: set[uuid.UUID] = set()
+    labels_by_type: dict[str, dict[str, str]] | None = None
     for staged in rows:
         if staged.action == "conflict":
             counts["conflicts"] += 1
@@ -1316,14 +1329,43 @@ async def _apply_subscription_pass(
                 staged.status = "applied"
                 staged.target_id = existing.id
                 continue
+            # The row is atomic without a savepoint (this module uses none — see
+            # its docstring): every lookup runs, and the History event is
+            # written, *before* the stakeholder row exists. Anything that raises
+            # up to that point leaves nothing behind for the ``except`` to
+            # orphan; the insert itself is last, so a row reported applied
+            # always has its event and is always re-scored below. The event
+            # can precede the insert because it names the stakeholder by an id
+            # chosen here, never by a foreign key.
+            if labels_by_type is None:
+                labels_by_type = {
+                    key: role_labels(roles) for key, roles in (await roles_by_type(db)).items()
+                }
+            card_type, person = (
+                await db.execute(
+                    select(Card.type, User)
+                    .join(User, User.id == user_uuid)
+                    .where(Card.id == card_uuid)
+                )
+            ).one()
             stake = Stakeholder(
                 id=uuid.uuid4(),
                 card_id=card_uuid,
                 user_id=user_uuid,
                 role=role_key,
             )
+            await publish_stakeholder_event(
+                db,
+                "stakeholder.added",
+                stake,
+                role_label=role_label_for(labels_by_type, card_type, role_key),
+                user_display_name=person.display_name or person.email,
+                actor_id=user.id,
+                extra={"source": "migration", "source_type": staged.source_type},
+            )
             db.add(stake)
             await db.flush()
+            touched.add(card_uuid)
             staged.target_id = stake.id
             staged.status = "applied"
             counts["created"] += 1
@@ -1333,6 +1375,8 @@ async def _apply_subscription_pass(
             staged.status = "error"
             staged.error_message = str(exc)[:1000]
     await db.flush()
+    if touched:
+        await rescore_cards(db, sorted(touched))
     return counts
 
 

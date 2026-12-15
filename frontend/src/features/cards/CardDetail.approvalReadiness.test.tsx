@@ -58,6 +58,7 @@ vi.mock("@/features/cards/RestoreDialog", () => ({ default: () => null }));
 vi.mock("@/components/CardLogoMenu", () => ({ default: () => null }));
 
 import CardDetail from "./CardDetail";
+import { DATA_QUALITY_PANEL_KEY } from "@/lib/dataQualityPanel";
 import { ApiError } from "@/api/client";
 import { mockApi } from "@/test/apiMock";
 import { hookState, withMetamodel } from "@/test/hooks";
@@ -380,6 +381,52 @@ describe("CardDetail — approval readiness in the menu", () => {
     menu = await openMenu(user);
     await user.click(await within(menu).findByText(SCORE));
     expect(await screen.findByTestId("breakdown")).toHaveAttribute("data-card", "c1");
+  });
+
+  it("names the mandatory built-ins and required roles and jumps to each; Subtype only closes the menu (#1527)", async () => {
+    // An earlier test left the breakdown open (it is remembered per browser).
+    window.localStorage.removeItem(DATA_QUALITY_PANEL_KEY);
+    mockApi.on("get", "/cards/c1/approval-readiness", {
+      can_approve: false,
+      code: "approval_blocked_policy",
+      blockers: {
+        ...NONE,
+        missing_required_fields: [
+          { key: "description", label: "Description", section: null, kind: "builtin" },
+          { key: "subtype", label: "Subtype", section: null, kind: "builtin" },
+          {
+            key: "sponsor",
+            label: "Sponsor",
+            section: null,
+            kind: "stakeholder_role",
+            translations: {},
+          },
+        ],
+      },
+    });
+    const { user } = renderPage();
+    const focus = () => JSON.parse(screen.getByTestId("content").dataset.focus || "null");
+
+    let menu = await openMenu(user);
+    await user.click(await within(menu).findByText("Required field: Description"));
+    await waitFor(() =>
+      expect(focus()).toEqual({
+        tab: "card",
+        anchor: "card-section-description",
+        sectionAnchor: "card-section-description",
+      }),
+    );
+
+    menu = await openMenu(user);
+    await user.click(await within(menu).findByText("Required stakeholder role: Sponsor"));
+    await waitFor(() => expect(focus()).toEqual({ tab: "stakeholders" }));
+
+    menu = await openMenu(user);
+    await user.click(await within(menu).findByText("Required field: Subtype"));
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    // Nowhere to go: no new jump, and not the breakdown either.
+    expect(focus()).toEqual({ tab: "stakeholders" });
+    expect(screen.queryByTestId("breakdown")).not.toBeInTheDocument();
   });
 
   it("shows the full list in the warning from the 'more' item", async () => {

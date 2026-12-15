@@ -79,6 +79,8 @@ Usa le caselle di selezione delle righe nella tabella utenti per selezionare pi�
 
 Si applica la protezione «ultimo amministratore»: le modifiche di ruolo in blocco che lascerebbero zero amministratori attivi vengono rifiutate. Lo stesso vale per la disattivazione o l'eliminazione dell'ultimo amministratore. Per lo stesso motivo il tuo account viene ignorato dalle modifiche di ruolo e dalle disattivazioni in blocco.
 
+Eliminare un utente, singolarmente o in blocco, lo rimuove anche da ogni card su cui ricopre un ruolo stakeholder. Ogni rimozione viene registrata nella scheda **Cronologia** di quella card, e il punteggio di qualità dei dati della card viene ricalcolato subito — a una card il cui unico titolare di un [ruolo stakeholder obbligatorio](metamodel.md#required-stakeholder-roles) è stato eliminato manca quindi quel ruolo.
+
 #### Importazione utenti da un foglio di calcolo
 
 1. Fai clic sul pulsante **Importa** (in alto a destra). La procedura guidata si apre con un'area di trascinamento per file `.xlsx`.

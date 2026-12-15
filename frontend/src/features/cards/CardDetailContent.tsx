@@ -22,6 +22,8 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { useTranslation } from "react-i18next";
 import { missingRequiredFields } from "@/features/cards/sections/cardDetailUtils";
 import { useFieldLabel, useResolveLabel } from "@/hooks/useResolveLabel";
+import { useRequiredBuiltinName, useRequiredRoleName } from "@/hooks/useRequiredBuiltinName";
+import { useBlockedRequired } from "@/features/cards/useBlockedRequired";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import EolLinkSection from "@/components/EolLinkSection";
 import ProcessFlowTab from "@/features/bpm/ProcessFlowTab";
@@ -377,6 +379,18 @@ export default function CardDetailContent({
     card.subtype,
     card.attributes,
   ).filter((f) => !isCalculated(card.type, f.key) && !autoFieldKeys.includes(f.key));
+  // The type's mandatory built-in attributes still empty and its required
+  // stakeholder roles nobody holds (#1527), as the server reports them (it
+  // alone holds the card's stakeholders); named after the fields in the same
+  // banner: fields, then built-ins, then roles.
+  const blockedRequired = useBlockedRequired(card, typeConfig);
+  const builtinName = useRequiredBuiltinName();
+  const roleName = useRequiredRoleName();
+  const bannerNames = [
+    ...missingMandatory.map((f) => fieldLabel(f)),
+    ...blockedRequired.builtins.map((key) => builtinName(key) ?? key),
+    ...blockedRequired.roles.map(roleName),
+  ];
 
   // Calculated field keys (includes auto-computed PPM fields)
   const calcFieldKeys = calculatedFieldKeys(
@@ -1074,11 +1088,9 @@ export default function CardDetailContent({
       {tab === "card" && (
         <LiveListChangeContext.Provider value={reportLiveList}>
           <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-            {missingMandatory.length > 0 && (
+            {bannerNames.length > 0 && (
               <Alert severity="warning">
-                {t("requiredBanner", {
-                  fields: missingMandatory.map((f) => fieldLabel(f)).join(", "),
-                })}
+                {t("requiredBanner", { fields: bannerNames.join(", ") })}
               </Alert>
             )}
             {sectionOrder.map(renderSection)}

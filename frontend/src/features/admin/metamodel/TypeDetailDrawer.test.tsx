@@ -170,6 +170,7 @@ vi.mock("@/features/admin/CardLayoutEditor", () => ({
     openEditField: (si: number, fi: number) => void;
     promptDeleteField: (si: number, fi: number) => void;
     promptDeleteSection?: (si: number) => void;
+    openEditBuiltin?: (attribute: "description" | "lifecycle") => void;
   }) => (
     <div
       data-testid="card-layout-editor"
@@ -180,6 +181,8 @@ vi.mock("@/features/admin/CardLayoutEditor", () => ({
       <button onClick={() => props.openEditField(1, 0)}>stub-edit-field</button>
       <button onClick={() => props.promptDeleteField(1, 0)}>stub-delete-field</button>
       <button onClick={() => props.promptDeleteSection?.(1)}>stub-delete-section</button>
+      <button onClick={() => props.openEditBuiltin?.("description")}>stub-edit-description</button>
+      <button onClick={() => props.openEditBuiltin?.("lifecycle")}>stub-edit-lifecycle</button>
     </div>
   ),
 }));
@@ -1307,6 +1310,18 @@ describe("TypeDetailDrawer — header Save commits a role being edited", () => {
     expect(headerSave()).toBeEnabled();
   });
 
+  it("refreshes the metamodel when a role's Required is switched and saved (#1527)", async () => {
+    mockApi.on("patch", ROLE_PATH, {});
+    const { user, onRefresh } = await openRoleEdit();
+    await user.click(screen.getByRole("checkbox", { name: ta("metamodel.stakeholderPanel.required") }));
+    // The role form's own Save, below the header's.
+    await user.click(screen.getAllByRole("button", { name: tc("actions.save") })[1]);
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(mockApi.callsOf("patch").map((c) => c.path)).toEqual([ROLE_PATH]);
+    expect(mockApi.callsOf("patch")[0].body).toMatchObject({ required: true });
+  });
+
   it("saves only the type when no role form is open on the tab", async () => {
     const { user, onRefresh } = renderDrawer("Application", [APP_WITH_EN]);
     await screen.findByRole("dialog");
@@ -1949,5 +1964,186 @@ describe("TypeDetailDrawer — approval requirements live on the Data quality ta
     expect(body).toHaveProperty("label");
     expect(body).not.toHaveProperty("approval_requires_fields");
     expect(body).not.toHaveProperty("approval_min_data_quality");
+  });
+});
+
+/* ------------------------------------------------------------------------- */
+/*  Built-in attributes (#1527): the Subtype row and the shared dialog        */
+/* ------------------------------------------------------------------------- */
+
+describe("TypeDetailDrawer — built-in attribute dialog", () => {
+  const TYPE_PATH = "/metamodel/types/Application";
+  const SAVED_CONFIG = {
+    __order: ["description", "lifecycle", "custom:0", "relations"],
+    __dataQuality: { lifecycle: 3 },
+    lifecycle: { defaultExpanded: false },
+    __required: ["description"],
+  };
+  const APP: CardType = {
+    ...APPLICATION_TYPE,
+    section_config: SAVED_CONFIG as unknown as CardType["section_config"],
+  };
+  const subtypeRow = () => screen.getByTestId("builtin-attribute-subtype");
+  const dialog = () => screen.getByRole("dialog", { name: "Edit built-in attribute" });
+  const requiredSwitch = () => within(dialog()).getByRole("checkbox", { name: "Required" });
+  const save = () => within(dialog()).getByRole("button", { name: tc("actions.save") });
+
+  async function openSubtype(types: CardType[] = [APP]) {
+    const utils = renderDrawer("Application", types);
+    await utils.user.click(
+      await screen.findByRole("button", { name: "Edit built-in attribute Subtype" }),
+    );
+    await screen.findByRole("dialog", { name: "Edit built-in attribute" });
+    return utils;
+  }
+
+  beforeEach(() => {
+    mockApi.on("get", TYPE_PATH, APP);
+  });
+
+  it("shows the Subtype row under Subtypes, dotted only when the type requires it", async () => {
+    const { rerender } = renderDrawer("Application", [APP]);
+    const row = await screen.findByTestId("builtin-attribute-subtype");
+    const label = within(row).getByText("Subtype", { selector: "p" });
+    expect(label.previousElementSibling).toBeNull();
+    expect(within(row).getByText("single select")).toBeInTheDocument();
+    const heading = screen.getByText(ta("metamodel.typeDrawer.subtypes"));
+    expect(heading.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const required = {
+      ...APP,
+      section_config: { ...SAVED_CONFIG, __required: ["subtype"] } as unknown as CardType["section_config"],
+    };
+    rerender(
+      wrapWithProviders(
+        <TypeDetailDrawer
+          open
+          typeKey="Application"
+          types={[required]}
+          relationTypes={RELATION_TYPES}
+          onClose={() => {}}
+          onRefresh={() => {}}
+        />,
+      ),
+    );
+    expect(
+      within(subtypeRow()).getByText("Subtype", { selector: "p" }).previousElementSibling,
+    ).not.toBeNull();
+  });
+
+  it("opens with Key, Label and Type read-only and Required from the stored type", async () => {
+    await openSubtype();
+    expect(within(dialog()).getByLabelText(ta("metamodel.fieldEditor.keyLabel"))).toHaveValue("subtype");
+    expect(within(dialog()).getByLabelText(ta("metamodel.fieldEditor.keyLabel"))).toBeDisabled();
+    expect(within(dialog()).getByLabelText(ta("metamodel.fieldEditor.labelLabel"))).toBeDisabled();
+    expect(within(dialog()).getByLabelText(ta("metamodel.fieldEditor.typeLabel"))).toHaveValue(
+      tc("fieldTypes.singleSelect"),
+    );
+    expect(requiredSwitch()).not.toBeChecked();
+    expect(requiredSwitch()).toBeEnabled();
+  });
+
+  it("saves Required on top of the stored section config, re-read at save time, in canonical order", async () => {
+    // The server holds a newer config than the drawer's copy (a layout save
+    // that has not reached it yet): that one is sent back, never the stale copy.
+    const STORED = { ...SAVED_CONFIG, __order: ["lifecycle", "description"], tags: { hidden: true } };
+    mockApi.on("get", TYPE_PATH, { ...APP, section_config: STORED });
+    const { user, onRefresh } = await openSubtype();
+    expect(save()).toBeDisabled();
+    await user.click(requiredSwitch());
+    await user.click(save());
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(lastPatchBody()).toEqual({
+      section_config: { ...STORED, __required: ["description", "subtype"] },
+    });
+    // The read came before the write.
+    const order = mockApi.calls.map((c) => `${c.method} ${c.path}`);
+    expect(order.indexOf(`get ${TYPE_PATH}`)).toBeLessThan(order.indexOf(`patch ${TYPE_PATH}`));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Edit built-in attribute" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("cancels without saving, and Save stays disabled until Required changes", async () => {
+    const { user } = await openSubtype();
+    await user.click(requiredSwitch());
+    expect(save()).toBeEnabled();
+    await user.click(requiredSwitch());
+    expect(save()).toBeDisabled();
+    await user.click(within(dialog()).getByRole("button", { name: tc("actions.cancel") }));
+    expect(screen.queryByRole("dialog", { name: "Edit built-in attribute" })).not.toBeInTheDocument();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("shows a failed save in the dialog and keeps it open", async () => {
+    mockApi.fail("patch", TYPE_PATH, 400, "rescore failed");
+    const { user, onRefresh } = await openSubtype();
+    await user.click(requiredSwitch());
+    await user.click(save());
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
+      `PATCH ${TYPE_PATH} failed`,
+    );
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(requiredSwitch()).toBeChecked();
+  });
+
+  it("refuses Subtype on a type without subtypes, saying why, but lets a stored one be switched off", async () => {
+    const noSubtypes: CardType = {
+      ...APP,
+      subtypes: [],
+      section_config: { ...SAVED_CONFIG, __required: ["description", "subtype"] } as unknown as CardType["section_config"],
+    };
+    mockApi.on("get", TYPE_PATH, noSubtypes);
+    const { user, onRefresh } = await openSubtype([noSubtypes]);
+    const reason = within(dialog()).getByText(ta("metamodel.builtinAttribute.reason.noSubtypes"));
+    expect(requiredSwitch()).toHaveAttribute("aria-describedby", reason.closest("[id]")?.id);
+    expect(requiredSwitch()).toBeChecked();
+    await user.click(requiredSwitch());
+    expect(requiredSwitch()).not.toBeChecked();
+    // Off once, it cannot be switched back on.
+    expect(requiredSwitch()).toBeDisabled();
+    await user.click(save());
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    expect((lastPatchBody().section_config as { __required: string[] }).__required).toEqual([
+      "description",
+    ]);
+  });
+
+  it("opens the same dialog from the card layout editor, with a hidden section's reason", async () => {
+    const hidden: CardType = {
+      ...APP,
+      section_config: {
+        ...SAVED_CONFIG,
+        lifecycle: { hidden: true },
+      } as unknown as CardType["section_config"],
+    };
+    const { user } = renderDrawer("Application", [hidden]);
+    await user.click(await screen.findByRole("button", { name: "stub-edit-lifecycle" }));
+    await screen.findByRole("dialog", { name: "Edit built-in attribute" });
+    expect(within(dialog()).getByLabelText(ta("metamodel.fieldEditor.keyLabel"))).toHaveValue("lifecycle");
+    expect(within(dialog()).getByText(ta("metamodel.builtinAttribute.reason.sectionHidden"))).toBeInTheDocument();
+    expect(requiredSwitch()).toBeDisabled();
+    await user.click(within(dialog()).getByRole("button", { name: tc("actions.cancel") }));
+    await user.click(screen.getByRole("button", { name: "stub-edit-description" }));
+    expect(within(dialog()).getByLabelText(ta("metamodel.fieldEditor.keyLabel"))).toHaveValue("description");
+    expect(requiredSwitch()).toBeChecked();
+    expect(
+      within(dialog()).queryByText(ta("metamodel.builtinAttribute.reason.sectionHidden")),
+    ).not.toBeInTheDocument();
+    expect(requiredSwitch()).toBeEnabled();
+  });
+
+  it("locks the Subtype row's edit button while another type write is in flight", async () => {
+    let release: (v: unknown) => void = () => {};
+    mockApi.on("patch", TYPE_PATH, () => new Promise((resolve) => (release = resolve)));
+    const { user } = renderDrawer("Application", [APP]);
+    const edit = await screen.findByRole("button", { name: "Edit built-in attribute Subtype" });
+    expect(edit).toBeEnabled();
+    // Removing a subtype is a type-level write.
+    const chip = screen.getByText("Microservice (microservice)").closest(".MuiChip-root")!;
+    await user.click(chip.querySelector(".MuiChip-deleteIcon")!);
+    await waitFor(() => expect(edit).toBeDisabled());
+    release({});
+    await waitFor(() => expect(edit).toBeEnabled());
   });
 });

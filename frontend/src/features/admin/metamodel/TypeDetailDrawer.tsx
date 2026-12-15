@@ -33,6 +33,11 @@ import type {
   FieldDef,
   SectionDef,
 } from "@/types";
+import { customSectionsOf, makeSectionConfigReader } from "@/features/cards/sectionConfig";
+import { requiredBuiltinBlock, requiredBuiltinsOf, withRequiredBuiltin } from "@/lib/requiredBuiltins";
+import BuiltinAttributeDialog from "./BuiltinAttributeDialog";
+import BuiltinAttributeRow from "./BuiltinAttributeRow";
+import type { EditableBuiltin } from "./builtinAttributes";
 import { emptyField } from "./helpers";
 import TypeColorPreview from "./TypeColorPreview";
 import ArchimateElementPicker from "./ArchimateElementPicker";
@@ -182,6 +187,11 @@ export default function TypeDetailDrawer({
   const [editingField, setEditingField] = useState<FieldDef>(emptyField());
   const [fieldError, setFieldError] = useState<string | null>(null);
 
+  /* --- Built-in attribute editor (#1527) --- */
+  // The attribute whose dialog is open.
+  const [builtinEdit, setBuiltinEdit] = useState<EditableBuiltin | null>(null);
+  const [builtinError, setBuiltinError] = useState<string | null>(null);
+
   /* --- Field deletion confirmation --- */
   const [deleteFieldConfirm, setDeleteFieldConfirm] = useState<{
     sectionIdx: number;
@@ -266,6 +276,11 @@ export default function TypeDetailDrawer({
     }
   }, [cardTypeKey, locale]);
 
+  /* The built-in attribute dialog belongs to the type it was opened on. */
+  useEffect(() => {
+    setBuiltinEdit(null);
+  }, [typeKey]);
+
   if (!cardTypeKey) return null;
 
   /**
@@ -274,7 +289,7 @@ export default function TypeDetailDrawer({
    * admin is looking at). Returns whether the write landed.
    */
   const runTypePatch = async (
-    body: Record<string, unknown>,
+    body: Record<string, unknown> | (() => Promise<Record<string, unknown>>),
     onFailure: (message: string) => void,
     fallbackMessageKey: string,
   ): Promise<boolean> => {
@@ -282,7 +297,10 @@ export default function TypeDetailDrawer({
     mutatingRef.current = true;
     setMutating(true);
     try {
-      await api.patch(`/metamodel/types/${cardTypeKey.key}`, body);
+      // A body built from the stored type is built inside the guard, so no
+      // other write can land between reading the type and saving it.
+      const payload = typeof body === "function" ? await body() : body;
+      await api.patch(`/metamodel/types/${cardTypeKey.key}`, payload);
       onRefresh();
       return true;
     } catch (e: unknown) {
@@ -640,6 +658,51 @@ export default function TypeDetailDrawer({
       "metamodel.typeDrawer.failedToDeleteSection",
     );
     if (saved) setDeleteSectionConfirm(null);
+  };
+
+  /* --- Built-in attributes (#1527) --- */
+  const requiredBuiltins = requiredBuiltinsOf(cardTypeKey.section_config);
+
+  const openEditBuiltin = (attribute: EditableBuiltin) => {
+    setBuiltinError(null);
+    setBuiltinEdit(attribute);
+  };
+
+  // Read from the type as it is now, on every render, so the reason follows a
+  // section shown again or a subtype added meanwhile.
+  const builtinBlock = builtinEdit
+    ? requiredBuiltinBlock(builtinEdit, {
+        hasSubtypes: (cardTypeKey.subtypes?.length ?? 0) > 0,
+        sectionHidden: makeSectionConfigReader(
+          cardTypeKey.section_config,
+          customSectionsOf(cardTypeKey.fields_schema),
+        ).hidden,
+      })
+    : null;
+
+  const handleSaveBuiltin = async (on: boolean) => {
+    if (!builtinEdit) return;
+    const attribute = builtinEdit;
+    setBuiltinError(null);
+    // The section config is read from the server at save time, not from the
+    // drawer's copy: a layout change saved a moment ago may not have reached
+    // that copy yet, and every other key (sections, __order, __dataQuality)
+    // must be sent back exactly as stored.
+    const saved = await runTypePatch(
+      async () => {
+        const stored = await api.get<FSType>(`/metamodel/types/${cardTypeKey.key}`);
+        const sectionConfig = (stored.section_config || {}) as Record<string, unknown>;
+        return {
+          section_config: {
+            ...sectionConfig,
+            __required: withRequiredBuiltin(requiredBuiltinsOf(sectionConfig), attribute, on),
+          },
+        };
+      },
+      setBuiltinError,
+      "metamodel.typeDrawer.failedToSave",
+    );
+    if (saved) setBuiltinEdit(null);
   };
 
   /* --- Hide / Unhide --- */
@@ -1006,6 +1069,14 @@ export default function TypeDetailDrawer({
             <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
               {t("metamodel.typeDrawer.subtypes")}
             </Typography>
+            <Box sx={{ mb: 1.5 }}>
+              <BuiltinAttributeRow
+                attribute="subtype"
+                required={requiredBuiltins.includes("subtype")}
+                onEdit={() => openEditBuiltin("subtype")}
+                disabled={mutating}
+              />
+            </Box>
             {(cardTypeKey.subtypes || []).length > 0 ? (
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mb: 1.5 }}>
                 {(cardTypeKey.subtypes || []).map((s) => {
@@ -1151,6 +1222,7 @@ export default function TypeDetailDrawer({
             openEditField={openEditField}
             promptDeleteField={promptDeleteField}
             promptDeleteSection={promptDeleteSection}
+            openEditBuiltin={openEditBuiltin}
             calculatedFieldKeys={calculatedFieldKeys}
           />
         )}
@@ -1179,6 +1251,7 @@ export default function TypeDetailDrawer({
           ref={panelRef}
           typeKey={cardTypeKey.key}
           onError={(msg) => setError(msg)}
+          onRolesChanged={onRefresh}
         />
         )}
 
@@ -1332,6 +1405,22 @@ export default function TypeDetailDrawer({
         }}
         onSave={handleSaveField}
       />
+
+      {/* --- Built-in attribute dialog (#1527) --- */}
+      {builtinEdit && (
+        <BuiltinAttributeDialog
+          open
+          attribute={builtinEdit}
+          required={requiredBuiltins.includes(builtinEdit)}
+          block={builtinBlock}
+          saving={mutating}
+          error={builtinError}
+          onClose={() => {
+            if (!mutating) setBuiltinEdit(null);
+          }}
+          onSave={handleSaveBuiltin}
+        />
+      )}
 
       {/* --- Translation dialog --- */}
       <TranslationDialog

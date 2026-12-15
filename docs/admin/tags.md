@@ -55,7 +55,7 @@ A card cannot move to **Approved** while any applicable mandatory tag group is u
 
 Once you add the required tags, the card can be approved normally.
 
-The same error response lists everything else that blocks the approval: besides the missing relations and tag groups, `missing_required_fields` (required fields still empty) and `data_quality` (the card's score and the minimum, when it is below it) — both come from the card type's [approval requirements](metamodel.md#approval-requirements). When only those requirements block the approval, and no mandatory relation or tag group is missing, the error code is `approval_blocked_policy` instead.
+The same error response lists everything else that blocks the approval: besides the missing relations and tag groups, `missing_required_fields` (required fields still empty, followed by any empty [required built-in attribute](metamodel.md#required-built-in-attributes), marked `kind: "builtin"`, then any [required stakeholder role](metamodel.md#required-stakeholder-roles) nobody holds, marked `kind: "stakeholder_role"` with the role's `translations`; a field is marked `kind: "field"`) and `data_quality` (the card's score and the minimum, when it is below it) — both come from the card type's [approval requirements](metamodel.md#approval-requirements). When only those requirements block the approval, and no mandatory relation or tag group is missing, the error code is `approval_blocked_policy` instead.
 
 ### Data-quality contribution
 

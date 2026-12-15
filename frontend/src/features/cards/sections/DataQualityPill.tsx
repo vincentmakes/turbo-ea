@@ -114,7 +114,11 @@ export function DataQualityPill({
   // Fetch on first interest: hovered or focused.
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const { data, blocked, unmet } = useDataQualityBreakdown(cardId, hovered || focused, value);
+  const { data, blocked, blockedBuiltins, blockedRoles, unmet } = useDataQualityBreakdown(
+    cardId,
+    hovered || focused,
+    value,
+  );
   const text = useFactorText(cardType);
 
   const headline = t("utils.dataQuality", { value: v });
@@ -124,7 +128,7 @@ export function DataQualityPill({
         <Typography variant="caption" fontWeight={700} component="div">
           {headline}
         </Typography>
-        {blocked.length > 0 && (
+        {blocked.length + blockedBuiltins.length + blockedRoles.length > 0 && (
           <Typography variant="caption" component="div">
             {t("dataQuality.blockedShort")}
           </Typography>
@@ -135,9 +139,12 @@ export function DataQualityPill({
             {/* The gain reads as the good news it is: green, like the chip below. */}
             <Box
               component="span"
-              sx={{ fontWeight: 700, ...(!unlocksScore(f, blocked) && { color: "success.light" }) }}
+              sx={{
+                fontWeight: 700,
+                ...(!unlocksScore(f, blocked, blockedBuiltins, blockedRoles) && { color: "success.light" }),
+              }}
             >
-              {text.gain(f, blocked)}
+              {text.gain(f, blocked, blockedBuiltins, blockedRoles)}
             </Box>
           </Typography>
         ))}

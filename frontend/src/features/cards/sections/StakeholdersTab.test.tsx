@@ -465,3 +465,104 @@ describe("StakeholdersTab — passive roles follow the owners (#1439)", () => {
     expect(screen.queryByText("Following this card")).toBeNull();
   });
 });
+
+describe("StakeholdersTab — required roles (#1527)", () => {
+  const REQUIRED_ROLES = [
+    { key: "responsible", label: "Responsible", allowed_types: null, required: true },
+    { key: "steward", label: "Steward", allowed_types: null },
+    // A passive role the type requires all the same.
+    {
+      key: "auditor",
+      label: "Auditor",
+      allowed_types: null,
+      counts_for_quality: false,
+      required: true,
+    },
+    { key: "observer", label: "Observer", allowed_types: null, counts_for_quality: false },
+  ];
+  const SUB = {
+    id: "s1",
+    user_id: "u1",
+    role: "responsible",
+    user_display_name: "Alice Wonder",
+    user_email: "alice@nexatech.com",
+  };
+
+  function primeRoles(subs: unknown[] = []) {
+    const get = api.get as unknown as ReturnType<typeof vi.fn>;
+    get.mockImplementation((path: string) => {
+      if (path.startsWith("/cards/") && path.endsWith("/stakeholders")) {
+        return Promise.resolve(subs);
+      }
+      if (path.startsWith("/stakeholder-roles")) return Promise.resolve(REQUIRED_ROLES);
+      if (path === "/users") return Promise.resolve(USERS);
+      return Promise.resolve([]);
+    });
+  }
+
+  it("marks a required role's title, and only a required role's", async () => {
+    primeRoles();
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    const responsible = await screen.findByTestId("stakeholder-role-responsible");
+    expect(
+      within(responsible).getByTestId("stakeholder-role-required-responsible"),
+    ).toHaveTextContent("*");
+    expect(screen.queryByTestId("stakeholder-role-required-steward")).toBeNull();
+    expect(screen.queryByTestId("stakeholder-role-required-observer")).toBeNull();
+  });
+
+  it("shows an empty required role as missing, a passive one included", async () => {
+    primeRoles();
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    const responsible = await screen.findByTestId("stakeholder-role-responsible");
+    expect(within(responsible).getByText(/no responsible assigned/i)).toBeInTheDocument();
+    expect(within(responsible).getByTestId("stakeholder-role-missing-responsible")).toHaveTextContent(
+      "Required",
+    );
+    const auditor = screen.getByTestId("stakeholder-role-auditor");
+    expect(within(auditor).getByText(/no auditor assigned/i)).toBeInTheDocument();
+    expect(within(auditor).getByTestId("stakeholder-role-missing-auditor")).toBeInTheDocument();
+    // Not required: an owner role keeps its plain line, a passive one stays bare.
+    const steward = screen.getByTestId("stakeholder-role-steward");
+    expect(within(steward).getByText(/no steward assigned/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("stakeholder-role-missing-steward")).toBeNull();
+    expect(screen.queryByText(/no observer assigned/i)).toBeNull();
+  });
+
+  it("drops the missing chip once someone holds the role, keeping the marker", async () => {
+    primeRoles([SUB]);
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    expect(await screen.findByText("Alice Wonder")).toBeInTheDocument();
+    expect(screen.queryByTestId("stakeholder-role-missing-responsible")).toBeNull();
+    expect(screen.getByTestId("stakeholder-role-required-responsible")).toBeInTheDocument();
+  });
+
+  it("asks the page to reload the card after a removal, so the banner follows", async () => {
+    primeRoles([SUB]);
+    const onRefresh = vi.fn();
+    render(<StakeholdersTab card={card} onRefresh={onRefresh} />);
+    const row = (await screen.findByText("Alice Wonder")).closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button"));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/stakeholders/s1"));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("asks the page to reload the card after an assignment, so the banner follows", async () => {
+    authRef.user = { id: "me", email: "me@test.com", permissions: {} };
+    primeRoles();
+    const onRefresh = vi.fn();
+    render(<StakeholdersTab card={card} onRefresh={onRefresh} />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/users"));
+    await openPicker();
+    await userEvent.click(screen.getByLabelText(/^user$/i));
+    await userEvent.click(await screen.findByText("Alice Wonder"));
+    await userEvent.click(screen.getByRole("button", { name: /^add$/i }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/cards/card-1/stakeholders", {
+        user_id: "u1",
+        role: "responsible",
+      }),
+    );
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+  });
+});

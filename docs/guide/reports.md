@@ -340,7 +340,7 @@ The **Data Quality Report** is a **completeness dashboard** that shows how well 
 - **By type** — Breakdown showing which card types have the best/worst completeness
 - **Individual cards** — List of cards with the lowest data quality, prioritized for improvement
 
-Cards with an empty **mandatory field** always score **0%** — the weighted calculation only resumes once every required field is filled — so the lowest-scoring list surfaces exactly the cards whose required data is still missing.
+Cards with an empty **mandatory field** or required built-in attribute, or a required stakeholder role nobody holds, always score **0%** — the weighted calculation only resumes once every required one is filled — so the lowest-scoring list surfaces exactly the cards whose required data is still missing.
 
 ### Drilling into a number
 

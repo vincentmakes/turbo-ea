@@ -6,7 +6,13 @@ Approving a card is gated by two kinds of requirement:
   (``card_completeness.missing_mandatory``), as before this module existed.
 * **Per card type, off by default** (``card_types.approval_requires_fields`` /
   ``card_types.approval_min_data_quality``): every visible required field
-  filled, and a minimum data-quality score *as displayed*.
+  filled, and a minimum data-quality score *as displayed*. A mandatory
+  built-in attribute (``section_config.__required``, #1527) and a required
+  stakeholder role nobody holds (``StakeholderRoleDefinition.required``) count
+  as required fields: ``missing_required_fields`` lists the fields
+  (``kind: "field"``), then the built-ins (``kind: "builtin"``, English
+  label), then the roles (``kind: "stakeholder_role"``, the role's label and
+  its stored metamodel ``translations``, ``{"label": {locale: text}, ...}``).
 
 The gate applies only at the moment of approving: tightening a policy or a
 falling score never breaks an existing approval, and reject / reset are never
@@ -29,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
 from app.models.card_type import CardType
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services.card_completeness import missing_mandatory
 from app.services.data_quality import (
     ScoreBreakdown,
@@ -43,6 +50,19 @@ CODE_MANDATORY_MISSING = "approval_blocked_mandatory_missing"
 CODE_POLICY = "approval_blocked_policy"
 # Bulk create: a non-DRAFT status was asked for without the approval permission.
 CODE_PERMISSION_MISSING = "approval_permission_missing"
+
+# The English name of each mandatory built-in attribute (#1527); clients name
+# a ``builtin`` entry in the user's language from its key.
+BUILTIN_LABELS: dict[str, str] = {
+    "description": "Description",
+    "lifecycle": "Lifecycle",
+    "subtype": "Subtype",
+}
+
+# What a ``missing_required_fields`` entry is.
+KIND_FIELD = "field"
+KIND_BUILTIN = "builtin"
+KIND_STAKEHOLDER_ROLE = "stakeholder_role"
 
 MIN_SCORE_FLOOR = 1
 MIN_SCORE_CEILING = 100
@@ -123,7 +143,7 @@ def displayed_score(score: float) -> int:
 
 
 def _field_info(fields_schema: object) -> dict[str, dict]:
-    """``{field key: {key, label, section}}`` from a type's ``fields_schema``."""
+    """``{field key: {key, label, section, kind}}`` from a type's ``fields_schema``."""
     out: dict[str, dict] = {}
     for section in fields_schema if isinstance(fields_schema, list) else []:
         if not isinstance(section, dict):
@@ -136,9 +156,28 @@ def _field_info(fields_schema: object) -> dict[str, dict]:
                         "key": f["key"],
                         "label": f.get("label") or f["key"],
                         "section": section.get("section"),
+                        "kind": KIND_FIELD,
+                        "translations": None,
                     },
                 )
     return out
+
+
+def _unknown_field(key: str) -> dict:
+    """The missing entry of a required field ``fields_schema`` does not name."""
+    return {"key": key, "label": key, "section": None, "kind": KIND_FIELD, "translations": None}
+
+
+def role_entry(key: str, role: dict | None) -> dict:
+    """The missing entry of a required stakeholder role nobody holds."""
+    role = role or {}
+    return {
+        "key": key,
+        "label": role.get("label") or key,
+        "section": None,
+        "kind": KIND_STAKEHOLDER_ROLE,
+        "translations": dict(role.get("translations") or {}),
+    }
 
 
 def evaluate(
@@ -146,26 +185,45 @@ def evaluate(
     missing: dict,
     breakdown: ScoreBreakdown | None,
     fields_schema: object = None,
+    roles: dict[str, dict] | None = None,
 ) -> ApprovalBlockers:
     """The verdict for one card. Pure.
 
     ``missing`` is ``missing_mandatory``'s result. ``breakdown`` is the card's
     score breakdown, needed only while the policy is active (``None``
     otherwise, or when the type is gone). ``fields_schema`` labels the empty
-    required fields — a weight-0 required field is not among the factors.
+    required fields — a weight-0 required field is not among the factors —
+    and ``roles`` (``{role key: {"label", "translations"}}``) the required
+    stakeholder roles nobody holds.
 
     Required fields are listed whenever either rule is on (they explain a
-    score pinned to 0) and always block. The minimum compares the displayed
-    score and is vacuous on a type whose scoring counts nothing.
+    score pinned to 0) and always block, each ``{"key", "label", "section",
+    "kind": "field", "translations": None}``; the empty mandatory built-ins
+    follow them, ``{"key", "label", "section": None, "kind": "builtin",
+    "translations": None}``, then the required roles nobody holds,
+    ``{"key", "label", "section": None, "kind": "stakeholder_role",
+    "translations"}``. The minimum compares the displayed score and is
+    vacuous on a type whose scoring counts nothing.
     """
     required: list[dict] = []
     shortfall: dict | None = None
     if policy.active and breakdown is not None:
         info = _field_info(fields_schema)
-        required = [
-            info.get(key, {"key": key, "label": key, "section": None})
-            for key in breakdown.blocked_by_required
-        ]
+        roles = roles or {}
+        required = (
+            [info.get(key, _unknown_field(key)) for key in breakdown.blocked_by_required]
+            + [
+                {
+                    "key": key,
+                    "label": BUILTIN_LABELS[key],
+                    "section": None,
+                    "kind": KIND_BUILTIN,
+                    "translations": None,
+                }
+                for key in breakdown.blocked_by_required_builtins
+            ]
+            + [role_entry(key, roles.get(key)) for key in breakdown.blocked_by_required_roles]
+        )
         minimum = policy.min_data_quality
         if minimum is not None and breakdown.total_weight > 0:
             score = displayed_score(breakdown.score)
@@ -328,6 +386,27 @@ async def load_policy(db: AsyncSession, type_key: str) -> ApprovalPolicy:
     return ApprovalPolicy(requires_fields=bool(requires_fields), min_data_quality=minimum)
 
 
+async def role_labels(db: AsyncSession, type_key: str, keys: list[str]) -> dict[str, dict]:
+    """``{role key: {"label", "translations"}}`` for the type's roles ``keys``;
+    no query for no keys."""
+    if not keys:
+        return {}
+    rows = await db.execute(
+        select(
+            StakeholderRoleDefinition.key,
+            StakeholderRoleDefinition.label,
+            StakeholderRoleDefinition.translations,
+        ).where(
+            StakeholderRoleDefinition.card_type_key == type_key,
+            StakeholderRoleDefinition.key.in_(keys),
+        )
+    )
+    return {
+        key: {"label": label, "translations": translations or {}}
+        for key, label, translations in rows
+    }
+
+
 async def approval_blockers(
     db: AsyncSession,
     card: Card,
@@ -352,4 +431,14 @@ async def approval_blockers(
             facts = await load_scoring_facts(db, ctx, [card.id])
             breakdown = score_breakdown(card, ctx, facts[card.id])
             fields_schema = ctx.fields_schema
-    return evaluate(policy, missing, breakdown, fields_schema)
+    # The required roles nobody holds are labelled only where ``evaluate`` lists
+    # them: an active policy with a score.
+    return evaluate(
+        policy,
+        missing,
+        breakdown,
+        fields_schema,
+        await role_labels(db, card.type, breakdown.blocked_by_required_roles)
+        if policy.active and breakdown is not None
+        else None,
+    )

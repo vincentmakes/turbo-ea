@@ -55,7 +55,7 @@ Una ficha no puede pasar a **Aprobada** mientras un grupo obligatorio aplicable 
 
 Una vez agregue las etiquetas requeridas, la ficha puede aprobarse con normalidad.
 
-La misma respuesta de error enumera todo lo demás que bloquea la aprobación: además de las relaciones y grupos de etiquetas que faltan, `missing_required_fields` (campos obligatorios aún vacíos) y `data_quality` (la puntuación de la ficha y el mínimo, cuando está por debajo); ambos proceden de los [requisitos de aprobación](metamodel.md#approval-requirements) del tipo de ficha. Cuando solo esos requisitos bloquean la aprobación y no falta ninguna relación obligatoria ni ningún grupo de etiquetas obligatorio, el código de error es `approval_blocked_policy`.
+La misma respuesta de error enumera todo lo demás que bloquea la aprobación: además de las relaciones y grupos de etiquetas que faltan, `missing_required_fields` (campos obligatorios aún vacíos, seguidos de cualquier [atributo integrado obligatorio](metamodel.md#required-built-in-attributes) vacío, marcado con `kind: "builtin"`, y después de cualquier [rol de parte interesada obligatorio](metamodel.md#required-stakeholder-roles) que nadie ostente, marcado con `kind: "stakeholder_role"` junto con las `translations` del rol; un campo se marca con `kind: "field"`) y `data_quality` (la puntuación de la ficha y el mínimo, cuando está por debajo); ambos proceden de los [requisitos de aprobación](metamodel.md#approval-requirements) del tipo de ficha. Cuando solo esos requisitos bloquean la aprobación y no falta ninguna relación obligatoria ni ningún grupo de etiquetas obligatorio, el código de error es `approval_blocked_policy`.
 
 ### Aporte a la calidad de datos
 
