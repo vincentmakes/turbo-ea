@@ -4020,10 +4020,245 @@ class TestApprovalPolicy:
         sig = _scoring_signature([], {}, [])
         assert "approval_requires_fields" not in json.dumps(sig)
         assert "approval_min_data_quality" not in json.dumps(sig)
-        assert set(sig) == {"fields", "dq", "subtypes"}
+        assert set(sig) == {"fields", "dq", "subtypes", "required"}
 
     def test_both_columns_are_audited_scalars(self):
         from app.api.v1.metamodel import _TYPE_AUDIT_SCALARS
 
         assert "approval_requires_fields" in _TYPE_AUDIT_SCALARS
         assert "approval_min_data_quality" in _TYPE_AUDIT_SCALARS
+
+
+class TestRequiredBuiltins:
+    """``section_config.__required`` (#1527): which built-in attributes a card
+    of the type must have. Validated on save, stored as sent, audited per
+    attribute, and a change rescores the type's cards."""
+
+    _SCHEMA = [{"section": "S", "fields": [{"key": "a", "label": "A", "type": "text"}]}]
+
+    async def _patch(self, client, user, body, key="Application"):
+        return await client.patch(
+            f"/api/v1/metamodel/types/{key}", json=body, headers=auth_headers(user)
+        )
+
+    async def _type(self, db, **kwargs):
+        return await create_card_type(
+            db, key="Application", label="Application", fields_schema=self._SCHEMA, **kwargs
+        )
+
+    async def test_a_valid_list_is_stored_and_returned_as_sent(self, client, db, metamodel_env):
+        admin = metamodel_env["admin"]
+        await self._type(db, section_config={"__order": ["description"]})
+        config = {"__order": ["description"], "__required": ["subtype", "description"]}
+        resp = await self._patch(client, admin, {"section_config": config})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["section_config"] == config
+        read = await client.get("/api/v1/metamodel/types/Application", headers=auth_headers(admin))
+        assert read.json()["section_config"] == config
+        stored = (
+            await db.execute(select(CardType).where(CardType.key == "Application"))
+        ).scalar_one()
+        assert stored.section_config == config
+
+    _NOT_A_LIST = (
+        "section_config.__required must be a list of built-in attributes "
+        "(description, lifecycle, stakeholders, subtype)"
+    )
+
+    @pytest.mark.parametrize(
+        ("value", "detail"),
+        [
+            ("description", _NOT_A_LIST),
+            ({"description": True}, _NOT_A_LIST),
+            (None, _NOT_A_LIST),
+            (
+                ["description", "owner"],
+                "section_config.__required: 'owner' is not a built-in attribute "
+                "(description, lifecycle, stakeholders, subtype)",
+            ),
+            (
+                [1],
+                "section_config.__required: 1 is not a built-in attribute "
+                "(description, lifecycle, stakeholders, subtype)",
+            ),
+            (
+                ["lifecycle", "lifecycle"],
+                "section_config.__required lists 'lifecycle' more than once",
+            ),
+        ],
+    )
+    async def test_patch_rejects_a_bad_value(self, client, db, metamodel_env, value, detail):
+        await self._type(db, section_config={"__required": ["subtype"]})
+        resp = await self._patch(
+            client, metamodel_env["admin"], {"section_config": {"__required": value}}
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == detail
+        stored = (
+            await db.execute(select(CardType).where(CardType.key == "Application"))
+        ).scalar_one()
+        assert stored.section_config == {"__required": ["subtype"]}
+
+    async def test_a_section_config_without_the_key_is_not_checked(self, client, db, metamodel_env):
+        await self._type(db)
+        resp = await self._patch(
+            client, metamodel_env["admin"], {"section_config": {"lifecycle": {"hidden": True}}}
+        )
+        assert resp.status_code == 200, resp.text
+
+    async def test_create_rejects_a_bad_value(self, client, db, metamodel_env):
+        resp = await client.post(
+            "/api/v1/metamodel/types",
+            json={"key": "Bad", "label": "Bad", "section_config": {"__required": ["owner"]}},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == (
+            "section_config.__required: 'owner' is not a built-in attribute "
+            "(description, lifecycle, stakeholders, subtype)"
+        )
+        stored = (await db.execute(select(CardType).where(CardType.key == "Bad"))).scalar()
+        assert stored is None
+
+    async def test_create_accepts_a_valid_value(self, client, db, metamodel_env):
+        resp = await client.post(
+            "/api/v1/metamodel/types",
+            json={"key": "Good", "label": "Good", "section_config": {"__required": ["subtype"]}},
+            headers=auth_headers(metamodel_env["admin"]),
+        )
+        assert resp.status_code == 201, resp.text
+
+    async def test_a_viewer_cannot_set_it(self, client, db, metamodel_env):
+        await self._type(db)
+        resp = await self._patch(
+            client, metamodel_env["viewer"], {"section_config": {"__required": ["description"]}}
+        )
+        assert resp.status_code == 403
+        stored = (
+            await db.execute(select(CardType).where(CardType.key == "Application"))
+        ).scalar_one()
+        assert stored.section_config == {}
+
+    async def test_a_change_rescores_the_cards(self, client, db, metamodel_env, card_update_sql):
+        admin = metamodel_env["admin"]
+        await self._type(db)
+        # a filled + description, lifecycle, stakeholders (no counting role:
+        # no slot) → a + description of a + description + lifecycle = 66.7.
+        card = await create_card(
+            db, card_type="Application", name="CRM", attributes={"a": "x"}, description="d"
+        )
+        card.data_quality = 66.7
+        await db.flush()
+        card_update_sql.clear()
+
+        resp = await self._patch(client, admin, {"section_config": {"__required": ["lifecycle"]}})
+        assert resp.status_code == 200, resp.text
+        await db.refresh(card)
+        assert card.data_quality == 0.0
+        # Derived maintenance: the rescore does not re-date the card.
+        assert len(card_update_sql.statements) == 1
+        assert card_update_sql.bumped() is False
+
+        # Hiding the Lifecycle section lifts the requirement again.
+        resp = await self._patch(
+            client,
+            admin,
+            {"section_config": {"__required": ["lifecycle"], "lifecycle": {"hidden": True}}},
+        )
+        assert resp.status_code == 200, resp.text
+        await db.refresh(card)
+        assert card.data_quality == 66.7
+
+        resp = await self._patch(
+            client, admin, {"section_config": {"__required": ["lifecycle"], "lifecycle": {}}}
+        )
+        await db.refresh(card)
+        assert card.data_quality == 0.0
+
+        resp = await self._patch(client, admin, {"section_config": {"__required": []}})
+        assert resp.status_code == 200, resp.text
+        await db.refresh(card)
+        assert card.data_quality == 66.7
+
+    async def test_the_change_is_audited_per_attribute(self, client, db, metamodel_env):
+        await self._type(db, section_config={"__required": ["subtype"]})
+        resp = await self._patch(
+            client,
+            metamodel_env["admin"],
+            {"section_config": {"__required": ["description", "stakeholders"]}},
+        )
+        assert resp.status_code == 200, resp.text
+        [row] = await _audit_rows(db, "admin.metamodel.type.updated")
+        assert row.details == {
+            "items": [
+                {
+                    "kind": "builtin_required.changed",
+                    "attribute": "description",
+                    "old": False,
+                    "new": True,
+                },
+                {
+                    "kind": "builtin_required.changed",
+                    "attribute": "stakeholders",
+                    "old": False,
+                    "new": True,
+                },
+                {
+                    "kind": "builtin_required.changed",
+                    "attribute": "subtype",
+                    "old": True,
+                    "new": False,
+                },
+            ]
+        }
+
+    def test_the_scoring_signature_follows_the_effective_requirements(self):
+        from app.api.v1.metamodel import _scoring_signature
+
+        subtypes = [{"key": "saas", "label": "SaaS"}]
+        every = ["subtype", "stakeholders", "lifecycle", "description"]
+        sig = _scoring_signature([], {"__required": every}, subtypes)
+        assert sig["required"] == ("description", "lifecycle", "stakeholders", "subtype")
+        # Order and malformed entries do not count.
+        assert (
+            _scoring_signature([], {"__required": [*reversed(every), "bogus", 3]}, subtypes) == sig
+        )
+        assert _scoring_signature([], {}, subtypes)["required"] == ()
+        assert _scoring_signature([], {"__required": "description"}, subtypes)["required"] == ()
+        # A hidden section drops its requirement.
+        hidden = {"__required": every, "description": {"hidden": True}}
+        assert _scoring_signature([], hidden, subtypes)["required"] == (
+            "lifecycle",
+            "stakeholders",
+            "subtype",
+        )
+        hidden = {"__required": every, "lifecycle": {"hidden": True}}
+        assert _scoring_signature([], hidden, subtypes)["required"] == (
+            "description",
+            "stakeholders",
+            "subtype",
+        )
+        # Subtype applies only once the type has a subtype.
+        assert _scoring_signature([], {"__required": every}, [])["required"] == (
+            "description",
+            "lifecycle",
+            "stakeholders",
+        )
+        assert _scoring_signature([], {"__required": every}, None)["required"] == (
+            "description",
+            "lifecycle",
+            "stakeholders",
+        )
+
+    async def test_giving_the_type_its_first_subtype_rescores(self, client, db, metamodel_env):
+        admin = metamodel_env["admin"]
+        await self._type(db, section_config={"__required": ["subtype"]})
+        card = await create_card(
+            db, card_type="Application", name="CRM", attributes={"a": "x"}, description="d"
+        )
+        card.data_quality = 66.7
+        await db.flush()
+        resp = await self._patch(client, admin, {"subtypes": [{"key": "saas", "label": "SaaS"}]})
+        assert resp.status_code == 200, resp.text
+        await db.refresh(card)
+        assert card.data_quality == 0.0

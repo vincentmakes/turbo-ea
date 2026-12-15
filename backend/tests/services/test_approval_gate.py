@@ -47,7 +47,9 @@ SCHEMA = [
 ]
 
 
-def breakdown(score: float = 50.0, *, total: float = 4.0, blocked=()) -> ScoreBreakdown:
+def breakdown(
+    score: float = 50.0, *, total: float = 4.0, blocked=(), builtins=()
+) -> ScoreBreakdown:
     return ScoreBreakdown(
         score=score,
         ungated_score=score,
@@ -55,6 +57,7 @@ def breakdown(score: float = 50.0, *, total: float = 4.0, blocked=()) -> ScoreBr
         filled_weight=total * score / 100,
         blocked_by_required=list(blocked),
         factors=[],
+        blocked_by_required_builtins=list(builtins),
     )
 
 
@@ -323,6 +326,95 @@ def test_both_rules_combined_report_everything():
         "missing_required_fields": [{"key": "owner", "label": "Owner", "section": "General"}],
         "data_quality": {"score": 0, "minimum": 70},
     }
+
+
+# ── Mandatory built-in attributes (#1527) ──────────────────────────────
+
+ALL_BUILTINS = ["description", "lifecycle", "stakeholders", "subtype"]
+
+
+def test_builtin_labels_are_the_english_names():
+    assert gate.BUILTIN_LABELS == {
+        "description": "Description",
+        "lifecycle": "Lifecycle",
+        "stakeholders": "Stakeholders",
+        "subtype": "Subtype",
+    }
+
+
+def test_builtins_are_listed_after_the_fields_with_builtin_true():
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, blocked=["owner"], builtins=ALL_BUILTINS),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {"key": "owner", "label": "Owner", "section": "General"},
+        {"key": "description", "label": "Description", "section": None, "builtin": True},
+        {"key": "lifecycle", "label": "Lifecycle", "section": None, "builtin": True},
+        {"key": "stakeholders", "label": "Stakeholders", "section": None, "builtin": True},
+        {"key": "subtype", "label": "Subtype", "section": None, "builtin": True},
+    ]
+    assert b.blocked is True
+    assert b.code == CODE_POLICY
+    assert b.as_detail() == {
+        "code": CODE_POLICY,
+        "missing_relations": [],
+        "missing_tag_groups": [],
+        "missing_required_fields": b.missing_required_fields,
+        "data_quality": None,
+    }
+
+
+def test_a_builtin_alone_blocks_with_the_policy_code():
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, builtins=["subtype"]),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {"key": "subtype", "label": "Subtype", "section": None, "builtin": True}
+    ]
+    assert b.blocked is True
+    assert b.code == CODE_POLICY
+
+
+def test_a_builtin_keyed_like_a_field_stays_a_builtin():
+    """A custom field keyed ``description`` and the built-in are two entries."""
+    b = evaluate(
+        ApprovalPolicy(requires_fields=True),
+        NOTHING_MISSING,
+        breakdown(0.0, blocked=["description"], builtins=["description"]),
+        [{"section": "S", "fields": [{"key": "description", "label": "Summary"}]}],
+    )
+    assert b.missing_required_fields == [
+        {"key": "description", "label": "Summary", "section": "S"},
+        {"key": "description", "label": "Description", "section": None, "builtin": True},
+    ]
+
+
+def test_builtins_are_not_listed_with_the_policy_off():
+    b = evaluate(NO_POLICY, NOTHING_MISSING, breakdown(0.0, builtins=ALL_BUILTINS), SCHEMA)
+    assert b.missing_required_fields == []
+    assert b.blocked is False
+    assert b.code is None
+
+
+def test_builtins_are_listed_with_only_the_minimum_on():
+    b = evaluate(
+        ApprovalPolicy(min_data_quality=50),
+        NOTHING_MISSING,
+        breakdown(0.0, total=0.0, builtins=["lifecycle"]),
+        SCHEMA,
+    )
+    assert b.missing_required_fields == [
+        {"key": "lifecycle", "label": "Lifecycle", "section": None, "builtin": True}
+    ]
+    assert b.data_quality is None
+    assert b.blocked is True
+    assert b.code == CODE_POLICY
 
 
 def test_an_active_policy_without_a_breakdown_blocks_on_nothing_extra():

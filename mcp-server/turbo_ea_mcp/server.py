@@ -2180,9 +2180,13 @@ async def transition_card_lifecycle(
     "missing_required_fields": [...], "data_quality": {"score", "minimum"}
     or null}, "card_id", "target"}``, code ``approval_blocked_mandatory_missing``
     (relations or tag groups missing) or ``approval_blocked_policy`` (only
-    the type's requirements). Do not retry as is: fill what the detail lists
-    (relations, tags, fields) first, then approve again. Reject and reset are
-    never gated.
+    the type's requirements). An entry of ``missing_required_fields`` with
+    ``builtin: true`` is a mandatory built-in attribute of the card rather
+    than a field: key ``description``, ``lifecycle`` (no phase date),
+    ``stakeholders`` (nobody in a role that counts for data quality) or
+    ``subtype``. Do not retry as is: fill what the detail lists (relations,
+    tags, fields, built-in attributes) first, then approve again. Reject and
+    reset are never gated.
 
     Args:
         card_id: Card UUID.

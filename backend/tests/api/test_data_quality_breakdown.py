@@ -106,6 +106,7 @@ async def test_lists_every_slot_and_what_filling_it_would_reach(client, env):
     assert body["filled_weight"] == 3.0
     assert body["score"] == body["ungated_score"] == 37.5
     assert body["blocked_by_required"] == []
+    assert body["blocked_by_required_builtins"] == []
 
     rows = {(f["kind"], f["key"]): f for f in body["factors"]}
     assert set(rows) == {
@@ -166,6 +167,24 @@ async def test_an_empty_required_field_pins_the_score_and_is_named(client, db, e
     # team, description and the relation of 9 slots.
     assert body["ungated_score"] == 33.3
     assert len(body["factors"]) == 8
+
+
+async def test_an_empty_mandatory_builtin_pins_the_score_and_is_named(client, db, env):
+    """#1527: listed apart from the field keys, in canonical order."""
+    ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+    # Description is filled; lifecycle and stakeholders are empty.
+    ct.section_config = {
+        **ct.section_config,
+        "__required": ["stakeholders", "description", "lifecycle"],
+    }
+    await db.flush()
+    resp = await client.get(_url(env["app"].id), headers=auth_headers(env["admin"]))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["blocked_by_required_builtins"] == ["lifecycle", "stakeholders"]
+    assert body["blocked_by_required"] == []
+    assert body["score"] == 0.0
+    assert body["ungated_score"] == 37.5
 
 
 async def test_a_member_reads_it(client, env):

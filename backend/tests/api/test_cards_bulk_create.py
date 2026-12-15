@@ -468,7 +468,11 @@ async def test_bulk_approved_failing_the_gate_lands_as_draft(client, db, approva
         "requested": "APPROVED",
         "code": "approval_blocked_policy",
         **_NO_BLOCKERS,
-        "missing_required_fields": [{"key": "owner", "label": "Owner", "section": "Ownership"}],
+        # Serialised through the response model: a field entry says it is
+        # not a built-in attribute (#1527).
+        "missing_required_fields": [
+            {"key": "owner", "label": "Owner", "section": "Ownership", "builtin": False}
+        ],
     }
     # The Organization type has no policy: approved as asked.
     assert org["approval_status"] == "APPROVED"
@@ -477,6 +481,52 @@ async def test_bulk_approved_failing_the_gate_lands_as_draft(client, db, approva
     assert body["approval_downgraded"] == 1
     assert await _stored_status(db, gap["id"]) == "DRAFT"
     assert await _stored_status(db, org["id"]) == "APPROVED"
+
+
+async def test_bulk_approved_with_an_empty_mandatory_builtin_lands_as_draft(
+    client, db, approval_bulk_env
+):
+    """A mandatory built-in attribute gates bulk create like a required field (#1527)."""
+    approval_bulk_env["app_type"].section_config = {"__required": ["description"]}
+    await db.flush()
+    resp = await _bulk(
+        client,
+        approval_bulk_env["admin"],
+        [
+            {
+                "row_index": 1,
+                "type": "Application",
+                "name": "Undescribed",
+                "attributes": {"owner": "Ops"},
+                "approval_status": "APPROVED",
+            },
+            {
+                "row_index": 2,
+                "type": "Application",
+                "name": "Described",
+                "attributes": {"owner": "Ops"},
+                "description": "Runs billing",
+                "approval_status": "APPROVED",
+            },
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    gap, ready = body["results"]
+    assert gap["approval_status"] == "DRAFT"
+    assert gap["approval_blocked"] == {
+        "requested": "APPROVED",
+        "code": "approval_blocked_policy",
+        **_NO_BLOCKERS,
+        "missing_required_fields": [
+            {"key": "description", "label": "Description", "section": None, "builtin": True}
+        ],
+    }
+    assert ready["approval_status"] == "APPROVED"
+    assert ready["approval_blocked"] is None
+    assert body["approval_downgraded"] == 1
+    assert await _stored_status(db, gap["id"]) == "DRAFT"
+    assert await _stored_status(db, ready["id"]) == "APPROVED"
 
 
 async def test_bulk_approved_blocked_by_a_mandatory_relation_keeps_that_code(

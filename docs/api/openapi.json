@@ -1342,8 +1342,13 @@
         "type": "object"
       },
       "ApprovalMissingField": {
-        "description": "A visible required field that is empty (the scorer's definition).",
+        "description": "A visible required field that is empty (the scorer's definition), or\nan empty mandatory built-in attribute (``builtin``: key ``description``,\n``lifecycle``, ``stakeholders`` or ``subtype``, English label, #1527).",
         "properties": {
+          "builtin": {
+            "default": false,
+            "title": "Builtin",
+            "type": "boolean"
+          },
           "key": {
             "title": "Key",
             "type": "string"
@@ -6457,6 +6462,13 @@
               "type": "string"
             },
             "title": "Blocked By Required",
+            "type": "array"
+          },
+          "blocked_by_required_builtins": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocked By Required Builtins",
             "type": "array"
           },
           "factors": {

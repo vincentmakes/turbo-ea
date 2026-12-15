@@ -1801,6 +1801,34 @@ async def test_card_type_role_permissions_roundtrip(db):
     assert restored.role_permissions == {"member": {"inventory.create": False}}
 
 
+async def test_card_type_required_builtins_roundtrip(db):
+    """The mandatory built-in attributes (#1527) live under the reserved
+    ``section_config.__required`` key and must survive export → import, next
+    to the layout keys around them."""
+    user = await create_user(db, email="rb@test.com", role="admin")
+    ct = await create_card_type(db, key="Application", label="Application")
+    config = {
+        "__required": ["description", "stakeholders", "subtype"],
+        "__dataQuality": {"stakeholders": 0},
+        "lifecycle": {"hidden": True},
+    }
+    ct.section_config = config
+    await db.flush()
+
+    raw = await build_bundle(db)
+
+    ct.section_config = {}
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    restored = (
+        await db.execute(select(CardType).where(CardType.key == "Application"))
+    ).scalar_one()
+    assert restored.section_config == config
+
+
 async def test_hierarchy_link_labels_roundtrip(db):
     """The vocabulary AND each card's chosen label must survive a clone (#1100).
 

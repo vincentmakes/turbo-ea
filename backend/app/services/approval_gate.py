@@ -6,7 +6,10 @@ Approving a card is gated by two kinds of requirement:
   (``card_completeness.missing_mandatory``), as before this module existed.
 * **Per card type, off by default** (``card_types.approval_requires_fields`` /
   ``card_types.approval_min_data_quality``): every visible required field
-  filled, and a minimum data-quality score *as displayed*.
+  filled, and a minimum data-quality score *as displayed*. A mandatory
+  built-in attribute (``section_config.__required``, #1527) counts as a
+  required field: it is listed in ``missing_required_fields`` after the
+  fields, with ``builtin: True`` and its English label.
 
 The gate applies only at the moment of approving: tightening a policy or a
 falling score never breaks an existing approval, and reject / reset are never
@@ -43,6 +46,15 @@ CODE_MANDATORY_MISSING = "approval_blocked_mandatory_missing"
 CODE_POLICY = "approval_blocked_policy"
 # Bulk create: a non-DRAFT status was asked for without the approval permission.
 CODE_PERMISSION_MISSING = "approval_permission_missing"
+
+# The English name of each mandatory built-in attribute (#1527); clients name
+# a ``builtin`` entry in the user's language from its key.
+BUILTIN_LABELS: dict[str, str] = {
+    "description": "Description",
+    "lifecycle": "Lifecycle",
+    "stakeholders": "Stakeholders",
+    "subtype": "Subtype",
+}
 
 MIN_SCORE_FLOOR = 1
 MIN_SCORE_CEILING = 100
@@ -155,8 +167,10 @@ def evaluate(
     required fields — a weight-0 required field is not among the factors.
 
     Required fields are listed whenever either rule is on (they explain a
-    score pinned to 0) and always block. The minimum compares the displayed
-    score and is vacuous on a type whose scoring counts nothing.
+    score pinned to 0) and always block; the empty mandatory built-ins follow
+    them, ``{"key", "label", "section": None, "builtin": True}``. The minimum
+    compares the displayed score and is vacuous on a type whose scoring counts
+    nothing.
     """
     required: list[dict] = []
     shortfall: dict | None = None
@@ -165,6 +179,9 @@ def evaluate(
         required = [
             info.get(key, {"key": key, "label": key, "section": None})
             for key in breakdown.blocked_by_required
+        ] + [
+            {"key": key, "label": BUILTIN_LABELS[key], "section": None, "builtin": True}
+            for key in breakdown.blocked_by_required_builtins
         ]
         minimum = policy.min_data_quality
         if minimum is not None and breakdown.total_weight > 0:

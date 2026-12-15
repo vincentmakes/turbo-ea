@@ -335,6 +335,9 @@ class DataQualityBreakdown(BaseModel):
     # Keys of the empty required fields that hold the score at 0.
     blocked_by_required: list[str]
     factors: list[DataQualityFactor]
+    # The empty mandatory built-in attributes (description, lifecycle,
+    # stakeholders, subtype) that hold the score at 0 too (#1527).
+    blocked_by_required_builtins: list[str] = Field(default_factory=list)
 
 
 class ApprovalMissingRelation(BaseModel):
@@ -352,11 +355,14 @@ class ApprovalMissingTagGroup(BaseModel):
 
 
 class ApprovalMissingField(BaseModel):
-    """A visible required field that is empty (the scorer's definition)."""
+    """A visible required field that is empty (the scorer's definition), or
+    an empty mandatory built-in attribute (``builtin``: key ``description``,
+    ``lifecycle``, ``stakeholders`` or ``subtype``, English label, #1527)."""
 
     key: str
     label: str
     section: str | None = None
+    builtin: bool = False
 
 
 class ApprovalScoreShortfall(BaseModel):

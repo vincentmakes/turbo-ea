@@ -18,6 +18,18 @@ the card can be approved.
 A **mandatory-field gate** precedes the ratio: while any visible required field
 (excluding boolean and readonly fields) is empty, the score is pinned to 0.
 
+The same gate covers the **mandatory built-in attributes** (discussion #1527):
+a type lists, under the reserved ``section_config.__required`` key, which of
+Description, Lifecycle, Stakeholders and Subtype a card must have. "Empty" is
+the bucket's own test (blank description, no lifecycle date, nobody in a
+counting role, no subtype), and a requirement nobody could meet does not
+apply: Description / Lifecycle whose section the type hides, Subtype on a type
+with no subtypes, Stakeholders on a type with no counting role. A bucket
+weight of 0 does not lift a requirement, as it does not for a required field.
+The empty ones are listed apart from the field keys
+(``ScoreBreakdown.blocked_by_required_builtins``), since a custom field may be
+keyed ``description``.
+
 This is the single source of truth: ``cards.py``, ``ppm.py`` and
 ``turbolens_commit.py`` all call :func:`calc_data_quality`, and the batched
 :func:`rescore_cards` runs the same :func:`score_card` over a
@@ -29,6 +41,7 @@ exist and cannot evaluate the mandatory buckets.
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -55,6 +68,88 @@ from app.services.derived_writes import derived_maintenance
 DATA_QUALITY_CONFIG_KEY = "__dataQuality"
 _BUILT_IN_BUCKETS = ("description", "lifecycle", "relations", "tags", "stakeholders")
 
+# Reserved key on CardType.section_config listing the mandatory built-in
+# attributes (#1527), and the attributes it may name, in canonical order.
+REQUIRED_BUILTINS_KEY = "__required"
+REQUIRED_BUILTINS: tuple[str, ...] = ("description", "lifecycle", "stakeholders", "subtype")
+# The built-ins that are card-detail sections an admin can hide.
+_SECTION_BUILTINS = ("description", "lifecycle")
+_REQUIRED_BUILTINS_HINT = ", ".join(REQUIRED_BUILTINS)
+
+
+class RequiredBuiltinsError(ValueError):
+    """A ``section_config.__required`` value a save may not store."""
+
+
+def required_builtins(section_config: object) -> tuple[str, ...]:
+    """The mandatory built-ins ``section_config`` lists, in canonical order.
+
+    Tolerant, because an imported workspace bundle must never break scoring: a
+    value that is not a list reads as none, and an entry that is not one of
+    :data:`REQUIRED_BUILTINS` is ignored.
+    """
+    raw = section_config.get(REQUIRED_BUILTINS_KEY) if isinstance(section_config, dict) else None
+    if not isinstance(raw, list):
+        return ()
+    listed = {entry for entry in raw if isinstance(entry, str)}
+    return tuple(key for key in REQUIRED_BUILTINS if key in listed)
+
+
+def _js_truthy(value: object) -> bool:
+    """JavaScript's ``!!value`` for a JSON value: only null, false, 0 and ""
+    are false (an empty list or object is true)."""
+    if value is None or value is False or value == "":
+        return False
+    if isinstance(value, (int, float)):
+        return value != 0
+    return True
+
+
+def section_hidden(section_config: object, key: str) -> bool:
+    """Whether card detail hides the built-in section ``key``.
+
+    Mirrors ``hidden`` of ``makeSectionConfigReader``
+    (``frontend/src/features/cards/sectionConfig.ts``): ``!!sc[key]?.hidden``.
+    Its legacy label lookup is for ``custom:N`` sections only, so a built-in
+    section is read under its own key alone.
+    """
+    cfg = section_config.get(key) if isinstance(section_config, dict) else None
+    return isinstance(cfg, dict) and _js_truthy(cfg.get("hidden"))
+
+
+def effective_required_builtins(section_config: object) -> tuple[str, ...]:
+    """:func:`required_builtins` less Description / Lifecycle while the type
+    hides that section — a requirement nobody could see to meet."""
+    return tuple(
+        key
+        for key in required_builtins(section_config)
+        if key not in _SECTION_BUILTINS or not section_hidden(section_config, key)
+    )
+
+
+def validate_required_builtins(value: object) -> list[str]:
+    """Check a ``section_config.__required`` value a save carries: a list of
+    :data:`REQUIRED_BUILTINS` keys, each at most once. Returns it unchanged;
+    raises :class:`RequiredBuiltinsError` otherwise."""
+    if not isinstance(value, list):
+        raise RequiredBuiltinsError(
+            f"section_config.{REQUIRED_BUILTINS_KEY} must be a list of built-in "
+            f"attributes ({_REQUIRED_BUILTINS_HINT})"
+        )
+    seen: set[str] = set()
+    for entry in value:
+        if not isinstance(entry, str) or entry not in REQUIRED_BUILTINS:
+            raise RequiredBuiltinsError(
+                f"section_config.{REQUIRED_BUILTINS_KEY}: {entry!r} is not a built-in "
+                f"attribute ({_REQUIRED_BUILTINS_HINT})"
+            )
+        if entry in seen:
+            raise RequiredBuiltinsError(
+                f"section_config.{REQUIRED_BUILTINS_KEY} lists {entry!r} more than once"
+            )
+        seen.add(entry)
+    return value
+
 
 def _bucket_weight(dq_cfg: dict, name: str) -> float:
     """Return the admin-tuned weight for a built-in contributor.
@@ -74,7 +169,9 @@ class ScoringContext:
 
     ``mandatory`` is ``None`` when both the relations and tags buckets are
     switched off, and ``counting_role_keys`` is empty when the stakeholders
-    bucket is off — in both cases nothing about the card is loaded for them.
+    bucket is off and Stakeholders is not required — in both cases nothing
+    about the card is loaded for them. ``required_builtins`` is
+    :func:`effective_required_builtins` of the type's ``section_config``.
     """
 
     fields_schema: list
@@ -82,6 +179,7 @@ class ScoringContext:
     dq_cfg: dict
     mandatory: MandatoryConfig | None
     counting_role_keys: tuple[str, ...]
+    required_builtins: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -105,6 +203,7 @@ async def load_scoring_context(db: AsyncSession, type_key: str) -> ScoringContex
         return None
     schema, subtypes, section_config = row
     dq_cfg = (section_config or {}).get(DATA_QUALITY_CONFIG_KEY) or {}
+    required = effective_required_builtins(section_config)
 
     mandatory = None
     if _bucket_weight(dq_cfg, "relations") > 0 or _bucket_weight(dq_cfg, "tags") > 0:
@@ -113,9 +212,10 @@ async def load_scoring_context(db: AsyncSession, type_key: str) -> ScoringContex
     # `counts_for_quality` is what keeps the stakeholders slot honest: a purely
     # passive role (the built-in `observer`) is excluded, so watching a card can
     # never stand in for owning it. Archived roles are excluded too, so an
-    # assignment held under one does not fill the slot.
+    # assignment held under one does not fill the slot. A required Stakeholders
+    # needs them too, even with the bucket weighted 0 (it then adds no slot).
     role_keys: tuple[str, ...] = ()
-    if _bucket_weight(dq_cfg, "stakeholders") > 0:
+    if _bucket_weight(dq_cfg, "stakeholders") > 0 or "stakeholders" in required:
         role_keys = tuple(
             (
                 await db.execute(
@@ -133,6 +233,7 @@ async def load_scoring_context(db: AsyncSession, type_key: str) -> ScoringContex
         dq_cfg=dq_cfg,
         mandatory=mandatory,
         counting_role_keys=role_keys,
+        required_builtins=required,
     )
 
 
@@ -200,7 +301,9 @@ class ScoreBreakdown:
 
     ``score`` is exactly what :func:`score_card` returns. ``ungated_score`` is
     the weighted ratio before the mandatory-field gate; the two differ only
-    while ``blocked_by_required`` (the empty required field keys) is non-empty.
+    while ``blocked_by_required`` (the empty required field keys) or
+    ``blocked_by_required_builtins`` (the empty mandatory built-ins, in
+    :data:`REQUIRED_BUILTINS` order) is non-empty.
     """
 
     score: float
@@ -209,6 +312,7 @@ class ScoreBreakdown:
     filled_weight: float
     blocked_by_required: list[str]
     factors: list[Factor]
+    blocked_by_required_builtins: list[str] = dataclasses.field(default_factory=list)
 
     def score_if_filled(self, factor: Factor) -> float:
         """The ungated score the card would reach with ``factor`` filled too."""
@@ -290,23 +394,23 @@ def score_breakdown(card: Card, ctx: ScoringContext, facts: CardFacts) -> ScoreB
             )
 
     # Description bucket (admin-tunable; default weight 1, 0 = exclude)
+    desc_filled = bool(card.description and card.description.strip())
     desc_w = _bucket_weight(dq_cfg, "description")
     if desc_w > 0:
         total_weight += desc_w
-        filled = bool(card.description and card.description.strip())
-        if filled:
+        if desc_filled:
             filled_weight += desc_w
-        factors.append(Factor("description", "description", desc_w, filled))
+        factors.append(Factor("description", "description", desc_w, desc_filled))
 
     # Lifecycle bucket (at least one date set)
+    lc = card.lifecycle or {}
+    lc_filled = any(lc.get(p) for p in ("plan", "phaseIn", "active", "phaseOut", "endOfLife"))
     lc_w = _bucket_weight(dq_cfg, "lifecycle")
     if lc_w > 0:
         total_weight += lc_w
-        lc = card.lifecycle or {}
-        filled = any(lc.get(p) for p in ("plan", "phaseIn", "active", "phaseOut", "endOfLife"))
-        if filled:
+        if lc_filled:
             filled_weight += lc_w
-        factors.append(Factor("lifecycle", "lifecycle", lc_w, filled))
+        factors.append(Factor("lifecycle", "lifecycle", lc_w, lc_filled))
 
     # Mandatory relation sides and mandatory tag groups: each applicable item
     # contributes its bucket weight to total, and to filled only when satisfied.
@@ -370,14 +474,30 @@ def score_breakdown(card: Card, ctx: ScoringContext, facts: CardFacts) -> ScoreB
             Factor("stakeholders", "stakeholders", stake_w, facts.holds_counting_stakeholder)
         )
 
+    # Mandatory built-ins (#1527) gate exactly like required fields, each
+    # "empty" by its bucket's own test. Stakeholders applies only on a type
+    # with a counting role (loaded whenever it is required), Subtype only on a
+    # type that defines a subtype; hidden sections are already left out of
+    # `ctx.required_builtins`.
+    empty_builtin = {
+        "description": not desc_filled,
+        "lifecycle": not lc_filled,
+        "stakeholders": bool(ctx.counting_role_keys) and not facts.holds_counting_stakeholder,
+        "subtype": bool(subtypes) and not card.subtype,
+    }
+    blocked_builtins = [
+        key for key in REQUIRED_BUILTINS if key in ctx.required_builtins and empty_builtin[key]
+    ]
+
     ungated = round((filled_weight / total_weight) * 100, 1) if total_weight else 0.0
     return ScoreBreakdown(
-        score=0.0 if blocked else ungated,
+        score=0.0 if blocked or blocked_builtins else ungated,
         ungated_score=ungated,
         total_weight=total_weight,
         filled_weight=filled_weight,
         blocked_by_required=blocked,
         factors=factors,
+        blocked_by_required_builtins=blocked_builtins,
     )
 
 

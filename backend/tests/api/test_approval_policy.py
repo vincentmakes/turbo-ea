@@ -57,6 +57,10 @@ EMPTY_BLOCKERS = {
     "data_quality": None,
 }
 OWNER_MISSING = [{"key": "owner", "label": "Owner", "section": "Ownership"}]
+# The readiness read is serialised through its response model, so a field
+# entry there also says it is not a built-in attribute (#1527); the approve
+# 400 passes the gate's dict as it is.
+OWNER_MISSING_READ = [{**OWNER_MISSING[0], "builtin": False}]
 
 
 @pytest.fixture
@@ -408,6 +412,135 @@ class TestApprovePermission:
         assert resp.json()["detail"]["code"] == "approval_blocked_policy"
 
 
+# ── Mandatory built-in attributes (#1527) ──────────────────────────────
+
+
+def _builtin(key: str, label: str) -> dict:
+    return {"key": key, "label": label, "section": None, "builtin": True}
+
+
+async def _require(db, env, *keys, **sections):
+    env["type"].section_config = {**DQ, "__required": list(keys), **sections}
+    await db.flush()
+
+
+class TestRequiredBuiltins:
+    async def test_an_empty_description_blocks_then_passes(self, client, db, env):
+        await _policy(db, env, requires_fields=True)
+        await _require(db, env, "description")
+        card = await _card(db, env, attributes={"owner": "Ops"})
+
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"] == {
+            "code": "approval_blocked_policy",
+            **EMPTY_BLOCKERS,
+            "missing_required_fields": [_builtin("description", "Description")],
+        }
+        await db.refresh(card)
+        assert card.approval_status == "DRAFT"
+
+        card.description = "Runs billing"
+        await db.flush()
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"approval_status": "APPROVED"}
+
+    async def test_fields_come_first_then_the_builtins(self, client, db, env):
+        env["type"].subtypes = [{"key": "saas", "label": "SaaS"}]
+        await _policy(db, env, requires_fields=True)
+        await _require(db, env, "subtype", "lifecycle", "description")
+        card = await _card(db, env)
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"]["missing_required_fields"] == [
+            *OWNER_MISSING,
+            _builtin("description", "Description"),
+            _builtin("lifecycle", "Lifecycle"),
+            _builtin("subtype", "Subtype"),
+        ]
+
+    async def test_stakeholders_pass_once_someone_holds_a_counting_role(self, client, db, env):
+        await create_stakeholder_role_def(db, card_type_key="Application", key="responsible")
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="observer", counts_for_quality=False
+        )
+        await _policy(db, env, requires_fields=True)
+        # The stakeholders bucket weighs 0 in DQ: the requirement still holds.
+        await _require(db, env, "stakeholders")
+        card = await _card(db, env, attributes={"owner": "Ops"})
+
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"]["missing_required_fields"] == [
+            _builtin("stakeholders", "Stakeholders")
+        ]
+        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="observer"))
+        await db.flush()
+        assert (await _approve(client, card.id, env["admin"])).status_code == 400
+
+        db.add(Stakeholder(card_id=card.id, user_id=env["member"].id, role="responsible"))
+        await db.flush()
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 200, resp.text
+
+    async def test_subtype_passes_once_set(self, client, db, env):
+        env["type"].subtypes = [{"key": "saas", "label": "SaaS"}]
+        await _policy(db, env, requires_fields=True)
+        await _require(db, env, "subtype")
+        card = await _card(db, env, attributes={"owner": "Ops"})
+        assert (await _approve(client, card.id, env["admin"])).status_code == 400
+        card.subtype = "saas"
+        await db.flush()
+        assert (await _approve(client, card.id, env["admin"])).status_code == 200
+
+    async def test_requirements_nobody_could_meet_do_not_apply(self, client, db, env):
+        # Lifecycle section hidden, no subtypes, no counting role.
+        await _policy(db, env, requires_fields=True)
+        await _require(db, env, "lifecycle", "subtype", "stakeholders", lifecycle={"hidden": True})
+        card = await _card(db, env, attributes={"owner": "Ops"})
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 200, resp.text
+
+    async def test_nothing_is_listed_with_the_policy_off(self, client, db, env):
+        await _require(db, env, "description")
+        card = await _card(db, env)
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 200, resp.text
+
+    async def test_the_minimum_rule_alone_lists_them_too(self, client, db, env):
+        await _policy(db, env, minimum=10)
+        await _require(db, env, "lifecycle")
+        card = await _card(db, env, attributes={"owner": "Ops"}, description="d")
+        resp = await _approve(client, card.id, env["admin"])
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"] == {
+            "code": "approval_blocked_policy",
+            **EMPTY_BLOCKERS,
+            "missing_required_fields": [_builtin("lifecycle", "Lifecycle")],
+            # Held at 0 by the empty lifecycle (owner + description = 50 ungated).
+            "data_quality": {"score": 0, "minimum": 10},
+        }
+
+    async def test_readiness_names_the_builtin(self, client, db, env):
+        await _policy(db, env, requires_fields=True)
+        await _require(db, env, "description")
+        card = await _card(db, env)
+        resp = await _readiness(client, card.id, env["viewer"])
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {
+            "can_approve": False,
+            "code": "approval_blocked_policy",
+            "blockers": {
+                **EMPTY_BLOCKERS,
+                "missing_required_fields": [
+                    *OWNER_MISSING_READ,
+                    _builtin("description", "Description"),
+                ],
+            },
+        }
+
+
 # ── Readiness ──────────────────────────────────────────────────────────
 
 
@@ -424,7 +557,7 @@ class TestReadiness:
             "blockers": {
                 "missing_relations": [REL_MISSING],
                 "missing_tag_groups": [],
-                "missing_required_fields": OWNER_MISSING,
+                "missing_required_fields": OWNER_MISSING_READ,
                 "data_quality": {"score": 0, "minimum": 70},
             },
         }

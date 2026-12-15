@@ -1383,6 +1383,7 @@ async def get_data_quality_breakdown(
         total_weight=breakdown.total_weight,
         filled_weight=breakdown.filled_weight,
         blocked_by_required=breakdown.blocked_by_required,
+        blocked_by_required_builtins=breakdown.blocked_by_required_builtins,
         factors=[
             DataQualityFactor(
                 kind=f.kind,

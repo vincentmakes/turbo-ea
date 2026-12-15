@@ -75,6 +75,7 @@ def test_the_kinds_are_the_vocabulary():
         "stakeholder_role.changed",
         "layout.reordered",
         "quality_weight.changed",
+        "builtin_required.changed",
         "translation.changed",
         "permission.granted",
         "permission.revoked",
@@ -727,6 +728,41 @@ def test_section_config_section_flags_and_quality_weights():
         {"kind": "quality_weight.changed", "component": "lifecycle", "old": 1, "new": 0},
         {"kind": "quality_weight.changed", "component": "tags", "old": None, "new": 2},
     ]
+
+
+def test_section_config_required_builtins_one_item_per_attribute_that_changed():
+    # Reported in canonical order, whatever order the lists were saved in;
+    # ``attribute`` is the key (a system enumeration the drawer labels).
+    old = {"__required": ["subtype", "description"]}
+    new = {"__required": ["lifecycle", "description", "stakeholders"]}
+    assert section_config_items(old, new, NAMES) == [
+        {"kind": "builtin_required.changed", "attribute": "lifecycle", "old": False, "new": True},
+        {
+            "kind": "builtin_required.changed",
+            "attribute": "stakeholders",
+            "old": False,
+            "new": True,
+        },
+        {"kind": "builtin_required.changed", "attribute": "subtype", "old": True, "new": False},
+    ]
+
+
+def test_section_config_required_builtins_absent_and_empty_are_the_same():
+    assert section_config_items({}, {"__required": []}, NAMES) == []
+    assert section_config_items({"__required": ["subtype"]}, {}, NAMES) == [
+        {"kind": "builtin_required.changed", "attribute": "subtype", "old": True, "new": False}
+    ]
+
+
+def test_section_config_required_builtins_is_never_a_section():
+    # A malformed value (a dict carrying ``hidden``) is read as no requirement
+    # by the scorer, and is not reported as a section called ``__required``.
+    old = {"__required": {"hidden": True, "defaultExpanded": False}}
+    assert section_config_items(old, {}, NAMES) == []
+    # Unknown entries and non-strings are ignored, as the scorer ignores them.
+    assert (
+        section_config_items({"__required": ["owner", 3]}, {"__required": "subtype"}, NAMES) == []
+    )
 
 
 def test_section_config_absent_default_expanded_reads_as_expanded():
