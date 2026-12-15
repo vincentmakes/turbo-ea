@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [2.244.0] - 2026-12-15
 
 ### Added
-- A card type can make Description, Lifecycle, Stakeholders and Subtype required, under **Required built-in attributes** on its **Data quality** tab: like a required field, an empty one holds the data quality score at 0, is named on the card and blocks approval when **Required fields must be filled** is on ([#1527](https://github.com/vincentmakes/turbo-ea/discussions/1527)).
+- A card type can make Description, Lifecycle and Subtype required, under **Required built-in attributes** on its **Data quality** tab, and mark each of its stakeholder roles required: like a required field, an empty attribute or a required role nobody holds holds the data quality score at 0, is named on the card and blocks approval when **Required fields must be filled** is on ([#1527](https://github.com/vincentmakes/turbo-ea/discussions/1527)).
 
 ## [2.243.0] - 2026-12-11
 

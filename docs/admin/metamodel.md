@@ -72,7 +72,7 @@ Fields define the custom attributes available on cards of this type. Each field 
 
 **How Required is enforced.** Creating a card never requires these fields — cards can be created quickly and completed later. While any required field is still empty, the card's data-quality score is pinned to **0** and the card detail page shows a warning banner listing what must be filled. When a card section is edited, a required field that is still empty is marked with a note but does not stop the section from being saved, so a card can be completed one field at a time; emptying a required field that already has a value is refused, both in the editor and by the API. Boolean and read-only (calculated) fields are exempt.
 
-The built-in Description, Lifecycle, Stakeholders and Subtype are not fields and have no **Required** setting here; they are made mandatory on the **Data quality** tab instead (see [Required built-in attributes](#required-built-in-attributes)).
+The built-in Description, Lifecycle and Subtype are not fields, but each has a row of its own in the card-type editor with an edit button, where it can be made required (see [Required built-in attributes](#required-built-in-attributes)).
 
 Click **+ Add Field** to create a new field, or click an existing field to edit it in the **Field Editor Dialog**.
 
@@ -118,7 +118,7 @@ Each factor has an importance set with a simple slider across four tiers, which 
 
 The panel lists the five **built-in factors** — **Description**, **Lifecycle** (whether any lifecycle date is set), **mandatory Relations**, **mandatory Tags**, and **Stakeholder roles** (a single slot, filled as soon as anyone is assigned to the card in a role that counts toward data quality) — followed by every field grouped by its section, each with the same slider. For example, set **Lifecycle** to *Ignore* for a type whose cards legitimately never carry dates, so they are not penalized. An importance of *Ignore* only takes a factor out of the weighted score: if Description, Lifecycle or Stakeholders is also a [required built-in attribute](#required-built-in-attributes), an empty one still pins the score to 0.
 
-A **score composition** bar, below the [approval requirements](#approval-requirements) and the [required built-in attributes](#required-built-in-attributes), shows each factor's share of the maximum possible score, so you can see at a glance which factors dominate. In the **Main** tab's card layout, each field — and the built-in Description, Lifecycle and Relations sections — shows a small badge with its current tier number, so you can see the weighting without leaving that tab.
+A **score composition** bar, below the [approval requirements](#approval-requirements), shows each factor's share of the maximum possible score, so you can see at a glance which factors dominate. In the **Main** tab's card layout, each field — and the built-in Description, Lifecycle and Relations sections — shows a small badge with its current tier number, so you can see the weighting without leaving that tab.
 
 Users see the result factor by factor on the card itself: hovering the data quality ring lists the slots that would raise the score most, and clicking it opens the full breakdown (see [Card Details](../guide/card-details.md#card-header)).
 
@@ -144,7 +144,15 @@ The rules apply **only at the moment a card is approved**:
 
 #### Required built-in attributes { #required-built-in-attributes }
 
-Description, Lifecycle, Stakeholders and Subtype are built into every card rather than defined as fields, so they have no **Required** setting of their own. To make any of them mandatory for a card type, use the **Required built-in attributes** block on the card-type editor's **Data quality** tab, directly under **Approval requirements**. It has one switch per attribute, all off by default, and each is saved as soon as you toggle it.
+Description, Lifecycle and Subtype are built into every card rather than defined as fields, but the card-type editor shows each of them as a field row, in the same box as a custom field, where that attribute is configured:
+
+| Attribute | Where its row is |
+|-----------|------------------|
+| **Description** | **Main** tab, card layout, in the **Description** section, under **Name** |
+| **Lifecycle** | **Main** tab, card layout, in the **Lifecycle** section |
+| **Subtype** | **Main** tab, under the **Subtypes** heading, above the list of subtypes |
+
+A required attribute's row carries the same dot as a required field. Hover the row, or move the keyboard focus onto it, and click its **edit** button to open **Edit built-in attribute**. Like the [Field Editor Dialog](#fields), it shows the attribute's **Key**, **Label** and **Type**, but these are read-only: only **Required** can be changed. Click **Save** to apply the change, or **Cancel** to leave the attribute as it was. All three are off by default.
 
 A required built-in attribute behaves like a required field:
 
@@ -157,14 +165,15 @@ What counts as filled:
 |-----------|-------------|
 | **Description** | The description is not blank |
 | **Lifecycle** | At least one lifecycle date is set |
-| **Stakeholders** | At least one person holds a role on the card that counts toward data quality (see [Stakeholder Roles](#stakeholder-roles)); an Observer alone is not enough |
 | **Subtype** | A subtype is chosen |
 
-A requirement that no card could meet does not apply. The **Description** and **Lifecycle** switches cannot be switched on while that section is hidden for the card type, and **Subtype** cannot be switched on for a card type with no subtypes, each with a note saying why; one that was already on can still be switched off. **Stakeholders** does not apply on a card type where no role counts toward data quality. Setting the matching factor's importance to *Ignore* does not lift a requirement.
+A requirement on **Stakeholders** works the same way: it is filled once at least one person holds a role on the card that counts toward data quality (see [Stakeholder Roles](#stakeholder-roles)); an Observer alone is not enough.
+
+A requirement that no card could meet does not apply. **Required** cannot be switched on for **Description** or **Lifecycle** while that section is hidden from card detail, nor for **Subtype** on a card type with no subtypes; the dialog says why. A requirement that was already on can always be switched off and saved, so you do not have to show the section again or add a subtype just to clear it. While a section is hidden, its row stays in the card layout for that reason. Setting the matching factor's importance to *Ignore* does not lift a requirement.
 
 Unlike a required field, a required built-in attribute that is already filled can still be emptied — a description cleared, the last stakeholder removed. Editing an approved card still changes it to **Broken**, and it then has to meet the rules again to be approved.
 
-Switching an attribute on or off re-scores the type's existing cards straight away. Cards that are already approved stay approved.
+Saving a change re-scores the type's existing cards straight away. Cards that are already approved stay approved.
 
 #### Subtypes (Sub-Templates)
 

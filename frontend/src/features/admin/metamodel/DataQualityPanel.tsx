@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -11,15 +11,7 @@ import Typography from "@mui/material/Typography";
 import Tooltip from "@mui/material/Tooltip";
 import { api } from "@/api/client";
 import { useResolveLabel, useFieldLabel } from "@/hooks/useResolveLabel";
-import type { CardType, DataQualityConfig, RequiredBuiltin, SectionConfigReserved } from "@/types";
-import { customSectionsOf, makeSectionConfigReader } from "@/features/cards/sectionConfig";
-import {
-  REQUIRED_BUILTINS,
-  requiredBuiltinBlock,
-  requiredBuiltinsOf,
-  withRequiredBuiltin,
-  type RequiredBuiltinBlock,
-} from "@/lib/requiredBuiltins";
+import type { CardType, DataQualityConfig, SectionConfigReserved } from "@/types";
 import ImportanceSlider, { useTierColor, weightToTier } from "./ImportanceSlider";
 import { alpha } from "@mui/material/styles";
 
@@ -58,15 +50,6 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
   const secCfg = (cardType.section_config || {}) as Record<string, unknown> &
     SectionConfigReserved;
   const dqConfig: DataQualityConfig = secCfg.__dataQuality || {};
-  // The mandatory built-in attributes (#1527), read as the scorer reads them.
-  const required = requiredBuiltinsOf(secCfg);
-  // The card page's own "hidden" rule, so a switch is disabled exactly when
-  // the card hides the section it would require.
-  const sectionHidden = makeSectionConfigReader(
-    cardType.section_config,
-    customSectionsOf(cardType.fields_schema),
-  ).hidden;
-  const hasSubtypes = (cardType.subtypes?.length ?? 0) > 0;
 
   // A weight change re-scores every card of the type on the server, which can
   // take a moment on a large landscape. While it is in flight the panel says
@@ -98,11 +81,6 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
 
   const setBuiltin = (bucket: string, weight: number) =>
     patch({ section_config: { ...secCfg, __dataQuality: { ...dqConfig, [bucket]: weight } } });
-
-  // Every other key of the section config is kept; the list is saved in
-  // canonical order.
-  const setRequired = (key: RequiredBuiltin, on: boolean) =>
-    patch({ section_config: { ...secCfg, __required: withRequiredBuiltin(required, key, on) } });
 
   const setFieldWeight = (sectionIdx: number, fieldIdx: number, weight: number) =>
     patch({
@@ -226,36 +204,6 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
         )}
       </Box>
 
-      {/* Required built-in attributes (#1527) — saved as soon as switched, like
-          the approval requirements above, and read from the stored type. */}
-      <Box
-        data-testid="type-required-builtins"
-        // Stryker disable next-line ObjectLiteral,StringLiteral: presentation only
-        sx={{ display: "flex", flexDirection: "column", gap: 1, mb: 3 }}
-      >
-        <Typography variant="subtitle2" fontWeight={700}>
-          {t("metamodel.dataQuality.requiredBuiltins.title")}
-        </Typography>
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          // Stryker disable next-line ObjectLiteral,UnaryOperator: presentation only
-          sx={{ mt: -0.5 }}
-        >
-          {t("metamodel.dataQuality.requiredBuiltins.help")}
-        </Typography>
-        {REQUIRED_BUILTINS.map((key) => (
-          <RequiredBuiltinSwitch
-            key={key}
-            attribute={key}
-            checked={required.includes(key)}
-            saving={saving}
-            block={requiredBuiltinBlock(key, { hasSubtypes, sectionHidden })}
-            onChange={(on) => setRequired(key, on)}
-          />
-        ))}
-      </Box>
-
       {/* Composition bar — each counted factor's share of the max score */}
       {totalWeight > 0 && (
         <Box sx={{ mb: 3 }}>
@@ -308,59 +256,6 @@ export default function DataQualityPanel({ cardType, onRefresh }: DataQualityPan
             ),
         )}
       </Box>
-    </Box>
-  );
-}
-
-/** One mandatory built-in attribute's switch. A requirement that cannot apply
- * on the type can never be switched on, but one already stored as on can
- * always be switched off (so the admin need not un-hide a section, re-scoring
- * every card, just to clear it); either way a line under it says why. */
-function RequiredBuiltinSwitch({
-  attribute,
-  checked,
-  saving,
-  block,
-  onChange,
-}: {
-  attribute: RequiredBuiltin;
-  checked: boolean;
-  saving: boolean;
-  block: RequiredBuiltinBlock | null;
-  onChange: (on: boolean) => void;
-}) {
-  const { t } = useTranslation("admin");
-  const hintId = useId();
-  return (
-    <Box data-testid={`required-builtin-${attribute}`}>
-      <FormControlLabel
-        control={
-          <Switch
-            checked={checked}
-            disabled={saving || (block !== null && !checked)}
-            onChange={(e) => {
-              // An inapplicable requirement is never switched on, even by a
-              // change event that reaches a disabled input.
-              if (block !== null && e.target.checked) return;
-              onChange(e.target.checked);
-            }}
-            inputProps={block ? { "aria-describedby": hintId } : undefined}
-          />
-        }
-        label={t(`metamodel.dataQuality.requiredBuiltins.${attribute}`)}
-      />
-      {block && (
-        <Typography
-          id={hintId}
-          variant="caption"
-          color="text.secondary"
-          component="div"
-          // Stryker disable next-line ObjectLiteral: presentation only
-          sx={{ ml: 6, mt: -0.75 }}
-        >
-          {t(`metamodel.dataQuality.requiredBuiltins.${block}`)}
-        </Typography>
-      )}
     </Box>
   );
 }

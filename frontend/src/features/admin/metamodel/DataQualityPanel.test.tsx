@@ -34,8 +34,7 @@ describe("DataQualityPanel built-in factors", () => {
   it("renders all five built-in factors, each with a weight tier", () => {
     render(<DataQualityPanel cardType={makeType()} onRefresh={() => {}} />);
 
-    // All five built-in factor rows are present (by the row's title: the
-    // required built-in switches above carry some of the same names).
+    // All five built-in factor rows are present (by the row's title).
     expect(screen.getByTitle("Description")).toBeInTheDocument();
     expect(screen.getByTitle("Lifecycle")).toBeInTheDocument();
     expect(screen.getByTitle("Mandatory relations")).toBeInTheDocument();
@@ -327,280 +326,30 @@ describe("DataQualityPanel approval requirements", () => {
 });
 
 /* ------------------------------------------------------------------------- */
-/*  Required built-in attributes (#1527) — saved as soon as they are switched  */
+/*  Required built-in attributes (#1527) moved to the type drawer's rows       */
 /* ------------------------------------------------------------------------- */
 
-describe("DataQualityPanel required built-in attributes", () => {
-  const patch = api.patch as unknown as Mock;
-  const block = () => screen.getByTestId("type-required-builtins");
-  const sw = (name: string) => within(block()).getByRole("checkbox", { name });
-  const NAMES = ["Description", "Lifecycle", "Stakeholders", "Subtype"];
-  const SUBTYPES = [{ key: "Business", label: "Business" }] as CardType["subtypes"];
-
-  beforeEach(() => {
-    patch.mockReset();
-    patch.mockResolvedValue({});
-  });
-
-  function renderPanel(overrides: Partial<CardType> = {}) {
-    const onRefresh = vi.fn();
-    const user = userEvent.setup();
+describe("DataQualityPanel and the required built-in attributes", () => {
+  it("no longer offers the required built-in switches: they are edited from each attribute's row", () => {
     render(
       <DataQualityPanel
-        cardType={makeType({ subtypes: SUBTYPES, ...overrides })}
-        onRefresh={onRefresh}
+        cardType={makeType({
+          section_config: { __required: ["description"] } as unknown as CardType["section_config"],
+        })}
+        onRefresh={() => {}}
       />,
     );
-    return { user, onRefresh };
-  }
+    expect(screen.queryByTestId("type-required-builtins")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Description" })).not.toBeInTheDocument();
+    // Only the two approval switches remain.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  });
 
-  it("is titled and explained, between the approval requirements and the composition", () => {
-    renderPanel();
-    expect(within(block()).getByText("Required built-in attributes")).toBeInTheDocument();
+  it("says that the required-fields approval rule also covers the required built-in attributes", () => {
+    render(<DataQualityPanel cardType={makeType()} onRefresh={() => {}} />);
+    const section = screen.getByTestId("type-approval-requirements");
     expect(
-      within(block()).getByText(
-        "While one of these is empty on a card, its data quality score is held at 0, and the card cannot be approved when “Required fields must be filled” is on. Stakeholders is filled once someone holds a role that counts for data quality.",
-      ),
+      within(section).getByText(/also covers the built-in attributes marked required/),
     ).toBeInTheDocument();
-    const approval = screen.getByTestId("type-approval-requirements");
-    const composition = screen.getByText("Score composition");
-    expect(approval.compareDocumentPosition(block()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(block().compareDocumentPosition(composition) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("shows the four switches in order, off on a type that requires none", () => {
-    renderPanel();
-    const boxes = within(block()).getAllByRole("checkbox");
-    expect(boxes.map((b) => b.closest("label")?.textContent)).toEqual(NAMES);
-    for (const b of boxes) {
-      expect(b).not.toBeChecked();
-      expect(b).toBeEnabled();
-      expect(b).not.toHaveAttribute("aria-describedby");
-    }
-  });
-
-  it("reflects the stored list, ignoring what is not a built-in", () => {
-    renderPanel({
-      section_config: { __required: ["subtype", "nonsense", "description"] } as unknown as CardType["section_config"],
-    });
-    expect(sw("Description")).toBeChecked();
-    expect(sw("Lifecycle")).not.toBeChecked();
-    expect(sw("Stakeholders")).not.toBeChecked();
-    expect(sw("Subtype")).toBeChecked();
-  });
-
-  it.each([
-    ["Description", [], ["description"]],
-    ["Lifecycle", ["description", "subtype"], ["description", "lifecycle", "subtype"]],
-    ["Stakeholders", ["subtype"], ["stakeholders", "subtype"]],
-    ["Subtype", ["lifecycle"], ["lifecycle", "subtype"]],
-    ["Description", ["description", "stakeholders"], ["stakeholders"]],
-    ["Subtype", ["subtype"], []],
-  ])(
-    "switching %s on a type requiring %j saves %j, keeping every other key",
-    async (name, stored, sent) => {
-      const others = {
-        __order: ["lifecycle", "description"],
-        __dataQuality: { lifecycle: 3 },
-        tags: { defaultExpanded: false },
-      };
-      const { user, onRefresh } = renderPanel({
-        section_config: { ...others, __required: stored } as unknown as CardType["section_config"],
-      });
-      await user.click(sw(name));
-      await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
-      expect(patch).toHaveBeenCalledTimes(1);
-      expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
-        section_config: { ...others, __required: sent },
-      });
-    },
-  );
-
-  it("starts a list on a type that never stored a section config", async () => {
-    const { user } = renderPanel({ section_config: undefined });
-    await user.click(sw("Stakeholders"));
-    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
-    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
-      section_config: { __required: ["stakeholders"] },
-    });
-  });
-
-  it("disables Subtype on a type with no subtypes when it is off, saying why, so it cannot be switched on", () => {
-    renderPanel({
-      subtypes: [],
-      section_config: { __required: ["description"] } as unknown as CardType["section_config"],
-    });
-    const subtype = sw("Subtype");
-    expect(subtype).toBeDisabled();
-    expect(subtype).not.toBeChecked();
-    expect(subtype).toHaveAccessibleDescription(
-      "This card type has no subtypes, so this does not apply.",
-    );
-    expect(sw("Description")).toBeEnabled();
-    expect(sw("Stakeholders")).toBeEnabled();
-    expect(within(block()).getAllByText(/does not apply/)).toHaveLength(1);
-    fireEvent.click(subtype);
-    expect(patch).not.toHaveBeenCalled();
-  });
-
-  it("keeps Subtype switchable OFF on a type with no subtypes when it is stored on", async () => {
-    const others = { __order: ["lifecycle"], tags: { defaultExpanded: false } };
-    const { user, onRefresh } = renderPanel({
-      subtypes: [],
-      section_config: {
-        ...others,
-        __required: ["description", "subtype"],
-      } as unknown as CardType["section_config"],
-    });
-    const subtype = sw("Subtype");
-    expect(subtype).toBeEnabled();
-    expect(subtype).toBeChecked();
-    expect(subtype).toHaveAccessibleDescription(
-      "This card type has no subtypes, so this does not apply.",
-    );
-    expect(
-      within(block()).getByText("This card type has no subtypes, so this does not apply."),
-    ).toBeInTheDocument();
-    await user.click(subtype);
-    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
-    expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
-      section_config: { ...others, __required: ["description"] },
-    });
-  });
-
-  it("disables a hidden section's switch when it is off: no save is possible", () => {
-    renderPanel({
-      section_config: {
-        lifecycle: { hidden: true },
-        __required: ["stakeholders"],
-      } as unknown as CardType["section_config"],
-    });
-    const lifecycle = sw("Lifecycle");
-    expect(lifecycle).toBeDisabled();
-    expect(lifecycle).not.toBeChecked();
-    expect(lifecycle).toHaveAccessibleDescription(
-      "This section is hidden on the card page, so this does not apply.",
-    );
-    fireEvent.click(lifecycle);
-    expect(patch).not.toHaveBeenCalled();
-  });
-
-  it("keeps a hidden section's switch enabled when it is stored on, and switching it off saves", async () => {
-    const others = { __dataQuality: { lifecycle: 3 }, description: { hidden: true } };
-    const { user, onRefresh } = renderPanel({
-      section_config: {
-        ...others,
-        __required: ["description", "lifecycle", "subtype"],
-      } as unknown as CardType["section_config"],
-    });
-    const description = sw("Description");
-    expect(description).toBeEnabled();
-    expect(description).toBeChecked();
-    expect(description).toHaveAccessibleDescription(
-      "This section is hidden on the card page, so this does not apply.",
-    );
-    expect(within(block()).getAllByText(/does not apply/)).toHaveLength(1);
-    expect(sw("Lifecycle")).not.toHaveAttribute("aria-describedby");
-    await user.click(description);
-    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
-    expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch).toHaveBeenCalledWith("/metamodel/types/Application", {
-      section_config: { ...others, __required: ["lifecycle", "subtype"] },
-    });
-  });
-
-  it("locks an inapplicable switch while saving, whether it is stored on or off", async () => {
-    let resolvePatch: (v: unknown) => void = () => {};
-    patch.mockImplementation(() => new Promise((resolve) => (resolvePatch = resolve)));
-    const { user, onRefresh } = renderPanel({
-      subtypes: [],
-      section_config: {
-        lifecycle: { hidden: true },
-        __required: ["lifecycle"],
-      } as unknown as CardType["section_config"],
-    });
-    expect(sw("Lifecycle")).toBeEnabled();
-    expect(sw("Subtype")).toBeDisabled();
-
-    await user.click(sw("Stakeholders"));
-    expect(await screen.findByRole("status")).toHaveTextContent("Saving...");
-    expect(sw("Lifecycle")).toBeDisabled();
-    expect(sw("Lifecycle")).toBeChecked();
-    expect(sw("Subtype")).toBeDisabled();
-    fireEvent.click(sw("Lifecycle"));
-    expect(patch).toHaveBeenCalledTimes(1);
-
-    resolvePatch({});
-    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(sw("Lifecycle")).toBeEnabled());
-    expect(sw("Subtype")).toBeDisabled();
-  });
-
-  it("disables Subtype when the type's subtypes are not given at all", () => {
-    renderPanel({ subtypes: undefined });
-    expect(sw("Subtype")).toBeDisabled();
-  });
-
-  it("disables Description and Lifecycle while their section is hidden on the card page", () => {
-    renderPanel({
-      section_config: {
-        description: { hidden: true },
-        lifecycle: { hidden: false },
-      },
-    });
-    const description = sw("Description");
-    expect(description).toBeDisabled();
-    expect(description).toHaveAccessibleDescription(
-      "This section is hidden on the card page, so this does not apply.",
-    );
-    expect(sw("Lifecycle")).toBeEnabled();
-    expect(sw("Lifecycle")).not.toHaveAttribute("aria-describedby");
-    expect(sw("Subtype")).toBeEnabled();
-  });
-
-  it("disables Lifecycle alone when only its section is hidden", () => {
-    renderPanel({ section_config: { lifecycle: { hidden: true } } });
-    expect(sw("Lifecycle")).toBeDisabled();
-    expect(sw("Description")).toBeEnabled();
-  });
-
-  it("never disables Stakeholders: the panel does not hold the roles", () => {
-    renderPanel({
-      subtypes: [],
-      section_config: { description: { hidden: true }, lifecycle: { hidden: true } },
-    });
-    expect(sw("Stakeholders")).toBeEnabled();
-    expect(within(block()).getAllByText(/does not apply/)).toHaveLength(3);
-  });
-
-  it("locks the switches while a save is in flight and refuses a second change", async () => {
-    let resolvePatch: (v: unknown) => void = () => {};
-    patch.mockImplementation(() => new Promise((resolve) => (resolvePatch = resolve)));
-    const { user, onRefresh } = renderPanel();
-
-    await user.click(sw("Description"));
-    expect(await screen.findByRole("status")).toHaveTextContent("Saving...");
-    for (const name of NAMES) expect(sw(name)).toBeDisabled();
-    fireEvent.click(sw("Lifecycle"));
-    expect(patch).toHaveBeenCalledTimes(1);
-
-    resolvePatch({});
-    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(sw("Description")).toBeEnabled());
-    for (const name of NAMES) expect(sw(name)).toBeEnabled();
-  });
-
-  it("after a failed save shows the error and the switch shows the stored state", async () => {
-    patch.mockRejectedValue(new Error("rescore failed"));
-    const { user, onRefresh } = renderPanel({
-      section_config: { __required: ["lifecycle"] } as unknown as CardType["section_config"],
-    });
-    await user.click(sw("Lifecycle"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("rescore failed");
-    expect(onRefresh).not.toHaveBeenCalled();
-    await waitFor(() => expect(sw("Lifecycle")).toBeEnabled());
-    expect(sw("Lifecycle")).toBeChecked();
-    expect(sw("Description")).not.toBeChecked();
   });
 });
