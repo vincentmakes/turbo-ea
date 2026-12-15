@@ -1632,3 +1632,21 @@ class TestExternalReference:
         assert ppm.external_reference_fields(untouched, stored) is untouched
         no_name = {"external_url": None}
         assert ppm.external_reference_fields(no_name, {"external_url": self.URL}) is no_name
+
+    @pytest.mark.parametrize(
+        "first",
+        [
+            {"title": "No link at all"},
+            {"title": "Name cleared", "external_ref": None},
+            {"title": "Name blanked", "external_ref": ""},
+        ],
+    )
+    def test_a_row_without_a_name_does_not_end_the_check(self, first):
+        rows = self._rows(
+            ppm.TASKS,
+            first,
+            {"title": "Has a URL", "external_url": self.URL, "external_ref": "OK-1"},
+            {"title": "Name only", "external_ref": "X-1"},
+        )
+        errors = ppm.external_reference_errors(rows, {})
+        assert [(e["index"], e["field"]) for e in errors] == [(2, "external_ref")]

@@ -490,3 +490,37 @@ class TestGuards:
         assert len(await _versions(db, d.id)) == 2
         assert await _versions(db, other.id) == []
         assert (await db.get(Diagram, other.id)).data["xml"] == PAGE_B
+
+
+class TestNotFoundDetail:
+    """Each 404 says which id was not found, on every route that takes it."""
+
+    @pytest.mark.parametrize(
+        ("method", "path", "detail"),
+        [
+            # list
+            ("get", "/api/v1/diagrams/not-a-uuid/versions", "Diagram not found"),
+            ("get", "/api/v1/diagrams/{missing}/versions", "Diagram not found"),
+            # read
+            ("get", "/api/v1/diagrams/not-a-uuid/versions/{v}", "Diagram not found"),
+            ("get", "/api/v1/diagrams/{missing}/versions/{v}", "Diagram not found"),
+            ("get", "/api/v1/diagrams/{d}/versions/not-a-uuid", "Version not found"),
+            ("get", "/api/v1/diagrams/{d}/versions/{missing}", "Version not found"),
+            ("get", "/api/v1/diagrams/{other}/versions/{v}", "Version not found"),
+            # restore
+            ("post", "/api/v1/diagrams/not-a-uuid/versions/{v}/restore", "Diagram not found"),
+            ("post", "/api/v1/diagrams/{missing}/versions/{v}/restore", "Diagram not found"),
+            ("post", "/api/v1/diagrams/{d}/versions/not-a-uuid/restore", "Version not found"),
+            ("post", "/api/v1/diagrams/{d}/versions/{missing}/restore", "Version not found"),
+            ("post", "/api/v1/diagrams/{other}/versions/{v}/restore", "Version not found"),
+        ],
+    )
+    async def test_detail_names_what_was_not_found(self, client, db, env, method, path, detail):
+        d = await create_diagram(db, data={"xml": PAGE_A})
+        await _patch(client, env["admin"], d.id, data={"xml": PAGE_B})
+        v = (await _versions(db, d.id))[0]
+        other = await create_diagram(db, name="Other", data={"xml": PAGE_B})
+        url = path.format(missing=uuid.uuid4(), d=d.id, v=v.id, other=other.id)
+        resp = await getattr(client, method)(url, headers=auth_headers(env["admin"]))
+        assert resp.status_code == 404
+        assert resp.json() == {"detail": detail}

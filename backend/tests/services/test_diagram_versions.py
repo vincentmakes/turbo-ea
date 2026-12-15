@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
 import pytest
@@ -331,3 +332,159 @@ class TestReadAndRestore:
         target = (await _rows(db, d.id))[0]
         await dv.restore_version(db, d, target, user=user)
         assert [r.kind for r in await _rows(db, d.id)] == ["save", "save", "restore"]
+
+
+# ── two diagrams, two savers, and the statements themselves ───────────────────
+
+
+def _capture(db):
+    """Record every statement (and its parameters) the session sends."""
+    seen: list[tuple[str, object]] = []
+    bind = db.sync_session.get_bind()
+
+    def _record(conn, cursor, statement, parameters, context, executemany):
+        seen.append((statement, parameters))
+
+    sa_event.listen(bind, "before_cursor_execute", _record)
+    return seen, lambda: sa_event.remove(bind, "before_cursor_execute", _record)
+
+
+class TestTwoDiagramsAreKeptApart:
+    """Versions of different diagrams carry the same numbers; nothing that
+    reads one diagram's versions may see another's."""
+
+    async def test_another_diagrams_newest_data_is_not_this_ones(self, db, user):
+        # The other diagram's version 1 holds exactly the canvas this one is
+        # about to replace, and was written first.
+        other = await create_diagram(db, data={})
+        await _save(db, other, user, 7)
+        d = await create_diagram(db, data={})
+        await _save(db, d, user, 1)
+        d.data = {"xml": _xml(2)}
+        await dv.record_version(db, d, user=user, kind=dv.KIND_SAVE, old_data={"xml": _xml(7)})
+        rows = await _rows(db, d.id)
+        assert [(r.version_no, r.kind) for r in rows] == [(1, "save"), (2, "baseline"), (3, "save")]
+        assert rows[1].data == {"xml": _xml(7)}
+
+    async def test_this_diagrams_newest_data_is_found_among_others(self, db, user):
+        # This diagram's version 1 holds the outgoing canvas; another diagram's
+        # version 1, written after it, holds something else.
+        d = await create_diagram(db, data={})
+        await _save(db, d, user, 1)
+        other = await create_diagram(db, data={})
+        await _save(db, other, user, 9)
+        d.data = {"xml": _xml(2)}
+        await dv.record_version(db, d, user=user, kind=dv.KIND_SAVE, old_data={"xml": _xml(1)})
+        assert [(r.version_no, r.kind) for r in await _rows(db, d.id)] == [
+            (1, "save"),
+            (2, "save"),
+        ]
+
+    async def test_current_and_list_read_only_their_own_diagram(self, db, user):
+        a = await create_diagram(db, data={})
+        b = await create_diagram(db, data={})
+        a_newest = await _save(db, a, user, 1)
+        b_newest = await _save(db, b, user, 1)
+        b.data = {"xml": _xml(1), "view": {"mode": "card_type"}}  # b drifted
+        await db.flush()
+        assert await dv.is_current(db, a_newest) is True
+        assert await dv.is_current(db, b_newest) is False
+        a_list = await dv.list_versions(db, a.id)
+        b_list = await dv.list_versions(db, b.id)
+        assert [(v["id"], v["is_current"]) for v in a_list] == [(str(a_newest.id), True)]
+        assert [(v["id"], v["is_current"]) for v in b_list] == [(str(b_newest.id), False)]
+
+
+class TestListNamesTheSaver:
+    async def test_each_version_names_its_own_saver_and_a_baseline_nobody(self, db, user):
+        other = await create_user(
+            db, email="second@test.com", role="admin", display_name="Second Saver"
+        )
+        d = await create_diagram(db, data={})
+        d.data = {"xml": _xml(1)}
+        await dv.record_version(
+            db, d, user=user, kind=dv.KIND_SAVE, old_data={"xml": _xml(0)}
+        )  # baseline (nobody) + save by ``user``
+        await _save(db, d, other, 2, old={"xml": _xml(1)})
+        listed = await dv.list_versions(db, d.id)
+        assert [(v["version_no"], v["saved_by"]) for v in listed] == [
+            (3, {"id": str(other.id), "display_name": "Second Saver"}),
+            (2, {"id": str(user.id), "display_name": "Test User"}),
+            (1, None),
+        ]
+
+    async def test_every_row_has_an_iso_created_at(self, db, user):
+        d = await create_diagram(db, data={})
+        when = datetime(2021, 6, 7, 8, 9, 10, tzinfo=UTC)
+        d.data = {"xml": _xml(1)}
+        await dv.record_version(
+            db, d, user=user, kind=dv.KIND_SAVE, old_data={"xml": _xml(0)}, previous_updated_at=when
+        )
+        listed = await dv.list_versions(db, d.id)
+        assert len(listed) == 2
+        for v in listed:
+            assert isinstance(v["created_at"], str)
+            assert datetime.fromisoformat(v["created_at"]).tzinfo is not None
+        assert datetime.fromisoformat(listed[1]["created_at"]) == when
+
+
+class TestPruneCount:
+    async def test_several_deleted_are_counted_exactly(self, db, user):
+        d = await create_diagram(db, data={})
+        for n in range(1, 26):
+            db.add(DiagramVersion(diagram_id=d.id, version_no=n, kind="save", data={}))
+        await db.flush()
+        assert await dv.prune_versions(db, d.id) == 5
+        assert await dv.prune_versions(db, d.id) == 0
+
+    async def test_a_delete_that_matched_nothing_reports_zero(self):
+        # A concurrent prune can remove the cutoff row between the read and the
+        # delete: the delete then matches no row and nothing went.
+        class _Result:
+            rowcount = 0
+
+        class _Session:
+            async def scalar(self, stmt):
+                return 3
+
+            async def execute(self, stmt):
+                return _Result()
+
+        assert await dv.prune_versions(_Session(), uuid.uuid4()) == 0
+
+
+class TestStatements:
+    async def test_the_lock_targets_exactly_the_diagrams_own_row(self, db, user):
+        d = await create_diagram(db, data={})
+        await create_diagram(db, data={})
+        seen, stop = _capture(db)
+        try:
+            await dv._lock_and_last_no(db, d.id)
+        finally:
+            stop()
+        locks = [(s, p) for s, p in seen if "FOR UPDATE" in s]
+        assert len(locks) == 1
+        stmt, params = locks[0]
+        flat = " ".join(stmt.split())
+        assert flat.startswith("SELECT diagrams.id FROM diagrams WHERE diagrams.id = ")
+        assert "!=" not in flat
+        assert flat.endswith("FOR UPDATE")
+        assert list(params) == [d.id]
+
+    async def test_current_version_and_prune_read_one_row(self, db, user):
+        d = await create_diagram(db, data={})
+        for n in range(1, 22):
+            db.add(DiagramVersion(diagram_id=d.id, version_no=n, kind="save", data={}))
+        await db.flush()
+        seen, stop = _capture(db)
+        try:
+            await dv._current_version_no(db, d.id)
+            await dv.prune_versions(db, d.id)
+        finally:
+            stop()
+        current, cutoff = seen[0], seen[1]
+        assert "diagram_versions.data = diagrams.data" in current[0]
+        assert "LIMIT" in current[0]
+        assert list(current[1])[-1] == 1
+        assert "OFFSET" in cutoff[0] and "LIMIT" in cutoff[0]
+        assert list(cutoff[1])[1:] == [1, dv.MAX_DIAGRAM_VERSIONS]
