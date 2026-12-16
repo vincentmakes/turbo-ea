@@ -87,6 +87,23 @@ from app.services.workspace_io.sections import (
 _SAFE_SYNTHETIC_ROLE = "member"
 
 
+@dataclass(frozen=True)
+class PendingCardEvent:
+    """A ``card.created`` event the Cards pass holds until the run stands."""
+
+    event_type: str
+    data: dict[str, Any]
+    card_id: uuid.UUID
+    user_id: uuid.UUID
+
+    async def publish(self, db: AsyncSession) -> None:
+        from app.services.event_bus import event_bus
+
+        await event_bus.publish(
+            self.event_type, self.data, db=db, card_id=self.card_id, user_id=self.user_id
+        )
+
+
 @dataclass
 class SectionResult:
     sheet: str
@@ -364,7 +381,7 @@ async def _run_sections(
     # event bus hands a message to its live subscribers (browsers, extension
     # handlers) at publish time, so an event published mid-run would announce
     # a card that a refused apply then rolls back.
-    pending_events: list[dict[str, Any]] = []
+    pending_events: list[PendingCardEvent] = []
 
     sections = [
         # Categories first: the card types name them, and a built-in one on the
@@ -464,10 +481,8 @@ async def _run_sections(
         if check is not None:
             check(result)
         if not dry_run:
-            from app.services.event_bus import event_bus
-
             for event in pending_events:
-                await event_bus.publish(**event, db=db)
+                await event.publish(db)
     finally:
         if root is not None:
             await root.rollback()
@@ -1396,7 +1411,7 @@ async def _finalize_cards(db) -> None:
 def _make_cards_applier(
     user: User,
     id_map: rm.IdMap | None = None,
-    pending_events: list[dict[str, Any]] | None = None,
+    pending_events: list[PendingCardEvent] | None = None,
 ):
     """The Cards pass. ``pending_events`` collects the ``card.created`` events
     for the caller to publish once the run is known to stand; without it each
@@ -1409,7 +1424,6 @@ def _make_cards_applier(
             _sync_hierarchy_levels,
             _validate_url_attributes,
         )
-        from app.services.event_bus import event_bus
 
         rows = bundle.rows(schema.SHEET_CARDS)
         type_keys: set[str] = {str(r["type"]) for r in rows if r.get("type")}
@@ -1572,14 +1586,14 @@ def _make_cards_applier(
                 # running them here would evaluate relation-dependent formulas
                 # against an empty landscape and clobber the exported values.
                 if not dry_run:
-                    event = {
-                        "event_type": "card.created",
-                        "data": {"id": str(card.id), "type": card.type, "name": card.name},
-                        "card_id": card.id,
-                        "user_id": user.id,
-                    }
+                    event = PendingCardEvent(
+                        event_type="card.created",
+                        data={"id": str(card.id), "type": card.type, "name": card.name},
+                        card_id=card.id,
+                        user_id=user.id,
+                    )
                     if pending_events is None:
-                        await event_bus.publish(**event, db=db)
+                        await event.publish(db)
                     else:
                         pending_events.append(event)
             except Exception as exc:  # noqa: BLE001
