@@ -119,6 +119,11 @@ describe("refusalMessage", () => {
     expect(refusalMessage(err, withCode)).toBe("Bad Request");
   });
 
+  it("reads a structured refusal only off an ApiError", () => {
+    const err = Object.assign(new Error("network down"), { detail: { code: "revoked" } });
+    expect(refusalMessage(err, withCode)).toBe("network down");
+  });
+
   it("falls back to the error's own message, or its text", () => {
     expect(refusalMessage(new Error("network down"), withCode)).toBe("network down");
     expect(refusalMessage("boom", withCode)).toBe("boom");

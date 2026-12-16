@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import "@/i18n";
+import i18n from "@/i18n";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
@@ -36,6 +36,14 @@ function open(item: CommunityItem | null, h = handlers(), onClose = vi.fn()) {
 beforeEach(() => {
   mockGet.mockReset();
   mockGet.mockResolvedValue({ date_format: "YYYY-MM-DD" });
+});
+
+afterEach(async () => {
+  if (i18n.language !== "en") {
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+  }
 });
 
 describe("CommunityDetailDialog", () => {
@@ -166,5 +174,80 @@ describe("CommunityDetailDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads every label from the viewer's language", async () => {
+    const es = i18n.getFixedT("es", "admin");
+    const en = i18n.getFixedT("en", "admin");
+    const translated = (key: string, opts?: Record<string, string>) => {
+      const text = es(key, opts);
+      expect(text).not.toBe(en(key, opts));
+      return text;
+    };
+    const item = communityItem({
+      source_url: "https://example.test/src",
+      report_url: "https://example.test/report",
+    });
+    const labels = {
+      by: translated("extensions.community.byPublisher", { publisher: "alice" }),
+      close: translated("extensions.store.closeDetails"),
+      publisher: translated("extensions.community.publisher"),
+      version: translated("extensions.community.version"),
+      capabilities: translated("extensions.community.capabilities"),
+      size: translated("extensions.community.size"),
+      published: translated("extensions.community.published"),
+      requires: translated("extensions.community.requires"),
+      requiresValue: translated("extensions.community.requiresValue", {
+        version: item.core_min,
+      }),
+      source: translated("extensions.community.source"),
+      report: translated("extensions.community.report"),
+      closeButton: translated("extensions.install.close"),
+      mismatch: translated("extensions.community.keyMismatch"),
+      incompatible: translated("extensions.community.incompatible", { version: "9.1.0" }),
+    };
+    await act(async () => {
+      await i18n.changeLanguage("es");
+    });
+    const { rerender } = render(
+      <CommunityDetailDialog item={item} handlers={handlers()} onClose={vi.fn()} />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: item.name });
+    expect(within(dialog).getByText(`${labels.by} · ${item.key}`)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: labels.close })).toBeInTheDocument();
+    for (const label of [
+      labels.publisher,
+      labels.version,
+      labels.capabilities,
+      labels.size,
+      labels.published,
+      labels.requires,
+      labels.requiresValue,
+    ]) {
+      expect(within(dialog).getByText(label)).toBeInTheDocument();
+    }
+    const links = within(dialog).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      `code${labels.source}`,
+      `flag${labels.report}`,
+    ]);
+    expect(within(dialog).getByRole("button", { name: labels.closeButton })).toBeInTheDocument();
+
+    rerender(
+      <CommunityDetailDialog
+        item={codeItem({ publisher_trust: "key_mismatch" })}
+        handlers={handlers()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(labels.mismatch)).toBeInTheDocument();
+    rerender(
+      <CommunityDetailDialog
+        item={communityItem({ compatible: false, core_min: "9.1.0" })}
+        handlers={handlers()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(labels.incompatible)).toBeInTheDocument();
   });
 });

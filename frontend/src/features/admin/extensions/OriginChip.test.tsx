@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import "@/i18n";
+import i18n from "@/i18n";
 
 import OriginChip from "./OriginChip";
 
@@ -55,5 +55,58 @@ describe("OriginChip", () => {
     expect(screen.getByText("Third-party")).toBeInTheDocument();
     rerender(<OriginChip origin="community" />);
     expect(screen.getByText("Community")).toBeInTheDocument();
+  });
+
+  it("reads every label and hint from the viewer's language", async () => {
+    const es = i18n.getFixedT("es", "admin");
+    const en = i18n.getFixedT("en", "admin");
+    const translated = (key: string, opts?: Record<string, string>) => {
+      const text = es(key, opts);
+      expect(text).not.toBe(en(key, opts));
+      return text;
+    };
+    const cases: [Parameters<typeof OriginChip>[0], string, string][] = [
+      [
+        { origin: "local" },
+        translated("extensions.origin.local"),
+        translated("extensions.origin.localHint"),
+      ],
+      [
+        { origin: "publisher", publisher: "alice" },
+        translated("extensions.origin.publisher", { publisher: "alice" }),
+        translated("extensions.origin.publisherHint"),
+      ],
+      [
+        { origin: "publisher" },
+        translated("extensions.origin.publisherUnnamed"),
+        translated("extensions.origin.publisherHint"),
+      ],
+      [
+        { origin: "community", publisher: "bob" },
+        translated("extensions.origin.community", { publisher: "bob" }),
+        translated("extensions.origin.communityHint"),
+      ],
+      [
+        { origin: "community" },
+        translated("extensions.origin.communityUnnamed"),
+        translated("extensions.origin.communityHint"),
+      ],
+    ];
+    await act(async () => {
+      await i18n.changeLanguage("es");
+    });
+    try {
+      for (const [props, label, hint] of cases) {
+        const user = userEvent.setup();
+        const { unmount } = render(<OriginChip {...props} />);
+        await user.hover(screen.getByText(label));
+        expect(await screen.findByRole("tooltip", { name: hint })).toBeInTheDocument();
+        unmount();
+      }
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
   });
 });

@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import "@/i18n";
+import i18n from "@/i18n";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
@@ -38,6 +38,14 @@ function renderSection(props: Partial<Parameters<typeof CommunitySection>[0]> = 
 
 beforeEach(() => {
   mockGet.mockReset();
+});
+
+afterEach(async () => {
+  if (i18n.language !== "en") {
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+  }
 });
 
 describe("CommunitySection", () => {
@@ -329,4 +337,124 @@ describe("CommunitySection", () => {
     expect(onInstall).toHaveBeenCalledWith("community-alice--iso27001-controls");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+
+  it("says the library is unreachable only when there is nothing else to show", async () => {
+    serve(communityCatalog());
+    const { unmount } = render(
+      <CommunitySection onInstall={vi.fn()} busyKey={null} isWorking={false} />,
+    );
+    await screen.findByText("ISO 27001 controls");
+    expect(screen.queryByText(/could not be reached right now/)).not.toBeInTheDocument();
+    unmount();
+
+    serve(communityCatalog({ items: [] }));
+    renderSection();
+    await screen.findByText(/No community extensions have been shared yet\./);
+    expect(screen.queryByText(/could not be reached right now/)).not.toBeInTheDocument();
+  });
+
+  it("notes staleness only above tiles, never beside the unreachable hint", async () => {
+    serve(communityCatalog({ status: "unreachable", stale: true, items: [] }));
+    renderSection();
+    await screen.findByText("The community library could not be reached right now.");
+    expect(screen.queryByText(/may be out of date/)).not.toBeInTheDocument();
+  });
+
+  it("names the date a stale list was last updated", async () => {
+    serve(communityCatalog({ stale: true, fetched_at: "2026-12-14T10:00:00Z" }));
+    renderSection();
+    expect(await screen.findByText(/may be out of date/)).toHaveTextContent(
+      /Last updated 2026-12-14[^.]*\.$/,
+    );
+  });
+
+  it("separates the empty-state sentence from the share link", async () => {
+    serve(communityCatalog({ items: [] }));
+    renderSection();
+    const link = await screen.findByRole("link", { name: "Share your own" });
+    expect(link.parentElement?.textContent).toBe(
+      "No community extensions have been shared yet. Share your own",
+    );
+  });
+
+  it("closes the details from Close", async () => {
+    const user = userEvent.setup();
+    serve(communityCatalog());
+    renderSection();
+    await user.click(
+      await screen.findByRole("button", { name: "Open details for ISO 27001 controls" }),
+    );
+    const details = await screen.findByRole("dialog", { name: "ISO 27001 controls" });
+    await user.click(within(details).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  describe("in the viewer's language", () => {
+    const es = i18n.getFixedT("es", "admin");
+    const en = i18n.getFixedT("en", "admin");
+    const translated = (key: string, opts?: Record<string, string>) => {
+      const text = es(key, opts);
+      expect(text).not.toBe(en(key, opts));
+      return text;
+    };
+    const inSpanish = async () => {
+      await act(async () => {
+        await i18n.changeLanguage("es");
+      });
+    };
+
+    it("titles the section and words the notice", async () => {
+      const title = translated("extensions.community.title");
+      const notice = translated("extensions.community.notice");
+      await inSpanish();
+      serve(communityCatalog());
+      renderSection();
+      expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(notice);
+    });
+
+    it("words the unreachable, empty and stale states", async () => {
+      const unavailable = translated("extensions.community.unavailable");
+      const empty = translated("extensions.community.empty");
+      const share = translated("extensions.community.shareYourOwn");
+      const stale = translated("extensions.community.stale");
+      await inSpanish();
+
+      serve(communityCatalog({ status: "unreachable", items: [] }));
+      let view = renderSectionAgain();
+      expect(await screen.findByText(unavailable)).toBeInTheDocument();
+      view.unmount();
+
+      serve(communityCatalog({ items: [] }));
+      view = renderSectionAgain();
+      expect(await screen.findByRole("link", { name: share })).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(`^${escapeRe(empty)}`))).toBeInTheDocument();
+      view.unmount();
+
+      serve(communityCatalog({ stale: true, fetched_at: null }));
+      renderSectionAgain();
+      expect(await screen.findByText(stale)).toBeInTheDocument();
+    });
+
+    it("words a stale list's date", async () => {
+      serve(communityCatalog({ stale: true, fetched_at: "2026-12-14T10:00:00Z" }));
+      const english = en("extensions.community.staleSince", { date: "@DATE@" });
+      const spanish = translated("extensions.community.staleSince", { date: "@DATE@" });
+      const [before] = spanish.split("@DATE@");
+      expect(english.startsWith(before)).toBe(false);
+      await inSpanish();
+      renderSection();
+      expect(
+        await screen.findByText(new RegExp(`^${escapeRe(before)}2026-12-14`)),
+      ).toBeInTheDocument();
+    });
+  });
 });
+
+function renderSectionAgain() {
+  return render(<CommunitySection onInstall={vi.fn()} busyKey={null} isWorking={false} />);
+}
+
+function escapeRe(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

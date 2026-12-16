@@ -258,3 +258,30 @@ describe("StoreTile state chip and action", () => {
     });
   });
 });
+
+describe("StoreTile — an unlicensed listing", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGet.mockRejectedValue(new Error("offline"));
+  });
+
+  it("carries no licence chip on a paid listing nobody has bought", () => {
+    renderTile(
+      item({ free: false, price: "990 EUR / year", entitlement_state: "unlicensed" }),
+      handlers(),
+      true,
+    );
+    expect(screen.queryByText("Unlicensed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Service")).not.toBeInTheDocument();
+  });
+
+  it("says what an unlicensed service is, not that it is unlicensed", () => {
+    renderTile(
+      item({ free: false, service: true, price: "On request", entitlement_state: "unlicensed" }),
+      handlers(),
+      true,
+    );
+    expect(screen.getByText("Service")).toBeInTheDocument();
+    expect(screen.queryByText("Unlicensed")).not.toBeInTheDocument();
+  });
+});

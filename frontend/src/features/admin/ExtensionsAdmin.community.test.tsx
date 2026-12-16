@@ -4,10 +4,12 @@
  * pipeline (stopping on the preview), and the Installed tab marks community
  * and third-party extensions and withdrawn ones.
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import i18n from "@/i18n";
 
 import ExtensionsAdmin from "./ExtensionsAdmin";
 
@@ -106,6 +108,14 @@ describe("ExtensionsAdmin — community library", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+  });
+
+  afterEach(async () => {
+    if (i18n.language !== "en") {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
   });
 
   it("still renders the vendor catalogue when the community call fails", async () => {
@@ -209,6 +219,38 @@ describe("ExtensionsAdmin — community library", () => {
     ).toBeInTheDocument();
   });
 
+  it("names the refused code in the viewer's language", async () => {
+    const es = i18n.getFixedT("es", "admin");
+    const en = i18n.getFixedT("en", "admin");
+    const code = { code: "publisher_not_trusted" };
+    const refused = es("extensions.community.refusedCode", code);
+    expect(refused).not.toBe(en("extensions.community.refusedCode", code));
+    primeGets();
+    mockPost.mockRejectedValue(new ApiError("Bad Request", 400, code));
+    await act(async () => {
+      await i18n.changeLanguage("es");
+    });
+    renderPage();
+    const user = userEvent.setup();
+    const section = await screen.findByRole("region", {
+      name: es("extensions.community.title"),
+    });
+    const install = es("extensions.store.install");
+    await user.click(
+      await within(section).findByRole("button", { name: new RegExp(`${install}$`) }),
+    );
+    const confirm = await screen.findByRole("dialog", {
+      name: es("extensions.community.confirmTitle", { name: "ISO 27001 controls" }),
+    });
+    await user.click(within(confirm).getByRole("checkbox"));
+    await user.click(
+      within(confirm).getByRole("button", {
+        name: new RegExp(`${es("extensions.community.confirmInstall")}$`),
+      }),
+    );
+    expect(await screen.findByText(refused)).toBeInTheDocument();
+  });
+
   it("refreshes the community section after an install lands", async () => {
     let installed = false;
     mockGet.mockImplementation(async (path: string) => {
@@ -231,6 +273,62 @@ describe("ExtensionsAdmin — community library", () => {
     renderPage();
     await confirmCommunityInstall();
     expect(await screen.findByText("Installed 1.2.0", {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("refreshes the community section after every install, not only the first", async () => {
+    const second = communityItem({
+      key: "community-alice--nist-controls",
+      name: "NIST controls",
+    });
+    const installed = new Set<string>();
+    let pending: string | null = null;
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === "/admin/extensions") return [];
+      if (path === "/admin/extensions/license") throw new Error("none");
+      if (path === "/admin/extensions/store/catalog") return STORE_CATALOG;
+      if (path === "/admin/extensions/instance") return { instance_id: "" };
+      if (path === "/settings/date-format") return { date_format: "YYYY-MM-DD" };
+      if (path === COMMUNITY_PATH)
+        return communityCatalog({
+          items: [communityItem(), second].map((item) =>
+            installed.has(item.key) ? { ...item, installed_version: item.version } : item,
+          ),
+        });
+      if (path.startsWith("/admin/extensions/install/") && pending) {
+        installed.add(pending);
+        return { id: pending, filename: "x.teax", status: "installed" };
+      }
+      throw new Error(`unexpected GET ${path}`);
+    });
+    mockPost.mockImplementation(async (_path: string, body: { key: string }) => {
+      pending = body.key;
+      return { id: body.key, filename: "x.teax", status: "applying" };
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const section = await screen.findByRole("region", { name: "Community" });
+    const installFrom = async (name: string) => {
+      const tile = (await within(section).findByText(name)).closest(".MuiCard-root")!;
+      await user.click(within(tile as HTMLElement).getByRole("button", { name: /Install$/ }));
+      const confirm = await screen.findByRole("dialog", { name: `Install ${name}?` });
+      await user.click(within(confirm).getByRole("checkbox"));
+      await user.click(within(confirm).getByRole("button", { name: /Continue to preview$/ }));
+    };
+
+    await installFrom("ISO 27001 controls");
+    await waitFor(
+      () => expect(within(section).getAllByText("Installed 1.2.0")).toHaveLength(1),
+      { timeout: 5000 },
+    );
+    // The install dialog reports the result; close it to reach the section.
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await installFrom("NIST controls");
+    await waitFor(
+      () => expect(within(section).getAllByText("Installed 1.2.0")).toHaveLength(2),
+      { timeout: 5000 },
+    );
   });
 
   it("marks community and third-party extensions, and warns on a withdrawn one", async () => {
