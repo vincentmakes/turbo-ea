@@ -1351,7 +1351,7 @@ async def _card_records(
     if q.subtype:
         stmt = stmt.where(Card.subtype == q.subtype)
 
-    rows = []
+    rows: list[Sequence[Any]] = []
     for row in (await db.execute(stmt)).all():
         lifecycle = row[4]
         if q.lifecycle_phase and lifecycle_key(lifecycle) != q.lifecycle_phase:

@@ -160,7 +160,7 @@ async def _get_all_products() -> list[str]:
 
     _products_cache = resp.json()
     _products_cache_time = now
-    return _products_cache  # type: ignore[return-value]
+    return _products_cache  # type: ignore[return-value, no-any-return]
 
 
 def _normalize(text: str) -> str:

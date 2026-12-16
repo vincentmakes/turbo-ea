@@ -103,12 +103,13 @@ async def _newest_data(db: AsyncSession, diagram_id: uuid.UUID, last: int) -> di
     canvas, read only to tell whether the outgoing state is already kept."""
     if last == 0:
         return None
-    return await db.scalar(
+    data: dict | None = await db.scalar(
         select(DiagramVersion.data).where(
             DiagramVersion.diagram_id == diagram_id,
             DiagramVersion.version_no == last,
         )
     )
+    return data
 
 
 async def _current_version_no(db: AsyncSession, diagram_id: uuid.UUID) -> int | None:
