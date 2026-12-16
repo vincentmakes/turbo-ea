@@ -348,7 +348,7 @@ function HelloPage() {
 
 window.TurboEA.register("local-hello", {
   key: "local-hello",
-  sdkVersion: "1.47",
+  sdkVersion: "1.48",
   routes: [
     {
       id: "hello",
@@ -404,6 +404,7 @@ Use these instead of bundling your own copies, so your UI shares the app's singl
 - **Labels and metamodel:** `useMetamodel`, `useTypeLabel` / `typeLabel`, `useRelationLabel` / `relationLabel`, `useSubtypeLabel` / `subtypeLabel`, `useFieldLabel` / `fieldLabel`, `useOptionLabel` / `optionLabel`, `OptionChip`, `SELECT_CHIP_BASE`, `chipWidthForField`, `readableTextColor`, `isAliveAtDate`, `todayLifecycleMs`, `isPpmCostField`.
 - **Dates and text:** `useDateFormat`, `DateField`, `LifecycleSection`, `PHASES`, `getPhaseLabels`, `LinkifiedText`, `sanitizeRichHtml`, `useCurrency`.
 - **Cards:** `CardPicker`, `CardMultiPicker`, `CardScopeDialog`, `CardScopeFilter`, `useCardScope`, `applyScope`, `dedupeScopeRoots`, `CardDetailSidePanel`, `CreateCardDialog`.
+- **Card fields:** `FieldValue` and `FieldEditor` (one card field shown and edited as on the card page), and the rules a form checks around them: `isWriteLockedField`, `isEnforcedRequiredField`, `isEmptyAttrValue`, `requiredFieldState`, `missingRequiredFields`, `isValidUrl`.
 - **Reports:** `ReportShell`, `useSavedReport`, `SaveReportDialog`, `FilterSelect`, `MetricCard`, `ReportLegend`, `UserMultiSelect`, `useThumbnailCapture`, `FilterSectionHeader`, `FilterCheckboxList`, `ColumnFreezeToggle`, `ColumnsResetMenu`, `buildGanttArrowPath`.
 - **Loaded on demand** (each returns a promise): `loadAgGrid` (the data grid with the app's grid hooks), `loadECharts` (charts), `loadTimeline` (the time-travel slider and its helpers), `loadDependencyView` (the Layered Dependency View), `loadReportExport` (Excel and PowerPoint report export), `loadSpreadsheet` (Excel read and write).
 
@@ -411,7 +412,7 @@ The comments above `initExtensionHost` in `frontend/src/lib/extensionHost.tsx` d
 
 ### The UI SDK version
 
-`sdkVersion` in the plugin is the UI SDK version you built against (`1.47` at the time of writing; the app's value is `uiSdkVersion` on the SDK object). Only the major version is checked: a plugin with a different major version is not registered, so none of its pages or panels appear. Minor versions only add things; check that an entry exists before using one that is newer than the oldest Turbo EA you support.
+`sdkVersion` in the plugin is the UI SDK version you built against (`1.48` at the time of writing; the app's value is `uiSdkVersion` on the SDK object). Only the major version is checked: a plugin with a different major version is not registered, so none of its pages or panels appear. Minor versions only add things; check that an entry exists before using one that is newer than the oldest Turbo EA you support.
 
 ### Two ways to write the UI
 

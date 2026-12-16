@@ -34,7 +34,7 @@ function HelloPage() {
 
 window.TurboEA.register("local-hello", {
   key: "local-hello",
-  sdkVersion: "1.47",
+  sdkVersion: "1.48",
   routes: [
     {
       id: "hello",
