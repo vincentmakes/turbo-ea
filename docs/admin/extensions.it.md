@@ -8,7 +8,7 @@ La pagina ha due schede: **Store** sfoglia il catalogo di estensioni del fornito
 
 Le estensioni dello Store sono **create e firmate da Turbo EA, e gratuite**: si installano e funzionano senza licenza. Una licenza, un file di testo firmato, serve solo per un'estensione venduta. Per quel caso la gestione delle licenze resta nel prodotto, e la pagina mostra richieste di licenza solo quando qualcosa sulla tua istanza ne ha bisogno.
 
-Puoi anche **creare la tua estensione** per la tua istanza, firmata con la tua chiave, a tuo rischio. Vedi [Estensioni autoprodotte](#self-built-extensions). Se preferisci che una funzionalità ti venga realizzata, vedi la [consulenza Turbo EA](https://www.turbo-ea.org/consulting).
+Puoi anche **creare la tua estensione** per la tua istanza, firmata con la tua chiave, a tuo rischio. Vedi [Estensioni autoprodotte](#self-built-extensions).
 
 Altri utenti di Turbo EA condividono le estensioni che hanno creato nella **libreria della community**, elencata in una sezione **Community** della scheda Store. Turbo EA non le crea né le verifica, e le installi a tuo rischio. Vedi [Libreria della community](#community-library).
 

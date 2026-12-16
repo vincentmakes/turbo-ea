@@ -8,7 +8,7 @@ La page comporte deux onglets : **Boutique** parcourt le catalogue d'extensions 
 
 Les extensions de la Boutique sont **créées et signées par Turbo EA, et gratuites** : elles s'installent et s'exécutent sans licence. Une licence, un fichier texte signé, n'est nécessaire que pour une extension vendue. La gestion des licences reste dans le produit pour ce cas, et la page n'affiche d'invites de licence que lorsque quelque chose sur votre instance en requiert une.
 
-Vous pouvez aussi **créer votre propre extension** pour votre instance, signée avec votre propre clé, à vos risques. Voir [Extensions auto-construites](#self-built-extensions). Si vous préférez qu'on vous construise une fonctionnalité, voir [le conseil Turbo EA](https://www.turbo-ea.org/consulting).
+Vous pouvez aussi **créer votre propre extension** pour votre instance, signée avec votre propre clé, à vos risques. Voir [Extensions auto-construites](#self-built-extensions).
 
 D'autres utilisateurs de Turbo EA partagent les extensions qu'ils ont créées dans la **bibliothèque communautaire**, listée dans une section **Communauté** de l'onglet Boutique. Turbo EA ne les crée ni ne les vérifie, et vous les installez à vos propres risques. Voir [Bibliothèque communautaire](#community-library).
 

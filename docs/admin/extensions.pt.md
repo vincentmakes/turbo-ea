@@ -8,7 +8,7 @@ A página tem dois separadores: **Loja** percorre o catálogo de extensões do f
 
 As extensões da Loja são **criadas e assinadas pela Turbo EA, e gratuitas**: instalam-se e funcionam sem licença. Uma licença, um ficheiro de texto assinado, só é necessária para uma extensão que é vendida. Para esse caso o licenciamento continua no produto, e a página só mostra pedidos de licença quando algo na sua instância precisa de uma.
 
-Também pode **criar a sua própria extensão** para a sua instância, assinada com a sua própria chave, por sua conta e risco. Consulte [Extensões criadas internamente](#self-built-extensions). Se preferir que uma capacidade seja criada para si, consulte a [consultoria Turbo EA](https://www.turbo-ea.org/consulting).
+Também pode **criar a sua própria extensão** para a sua instância, assinada com a sua própria chave, por sua conta e risco. Consulte [Extensões criadas internamente](#self-built-extensions).
 
 Outros utilizadores do Turbo EA partilham as extensões que criaram na **biblioteca da comunidade**, listada numa secção **Comunidade** do separador Loja. A Turbo EA não as cria nem as revê, e você instala-as por sua conta e risco. Consulte [Biblioteca da comunidade](#community-library).
 

@@ -12,7 +12,6 @@ import {
   DialogContentText,
   DialogTitle,
   LinearProgress,
-  Link,
   Stack,
   Switch,
   Tab,
@@ -101,7 +100,7 @@ function makeClaimToken(): string {
 }
 
 /**
- * The "Install from file…" trigger. Bespoke and air-gapped installs go through
+ * The "Install from file…" trigger. File and air-gapped installs go through
  * the same pipeline as a store install, and on an offline instance this is the
  * only way in at all.
  *
@@ -137,7 +136,7 @@ function InstallFromFileButton({
     <Tooltip
       title={t(
         "extensions.store.installFromFileHint",
-        "For air-gapped installs and bespoke or self-built extensions: upload a signed .teax bundle, whether you received it from the vendor or built and signed it yourself.",
+        "For air-gapped installs and self-built extensions: upload a signed .teax bundle, whether you received it from the vendor or built and signed it yourself.",
       )}
     >
       {/* A disabled button swallows the pointer events the Tooltip listens
@@ -1270,19 +1269,11 @@ export default function ExtensionsAdmin() {
         {t("extensions.intro")}
       </Typography>
 
-      <Alert severity="info" icon={<MaterialSymbol icon="handshake" />}>
+      <Alert severity="info" icon={<MaterialSymbol icon="verified" />}>
         {t(
-          "extensions.consulting",
-          "Store extensions are built and signed by Turbo EA. You can also build and sign your own for this instance, at your own risk — they are marked Self-built. We can also build one tailored to your needs.",
-        )}{" "}
-        <Link
-          href="https://www.turbo-ea.org/consulting"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t("extensions.consultingLink", "More info here")}
-        </Link>
-        .
+          "extensions.signingNote",
+          "Store extensions are built and signed by Turbo EA. You can also build and sign your own for this instance, at your own risk — they are marked Self-built.",
+        )}
       </Alert>
 
       {error && <Alert severity="error">{error}</Alert>}

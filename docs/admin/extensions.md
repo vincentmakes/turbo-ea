@@ -8,7 +8,7 @@ The page has two tabs: **Store** browses the vendor's extension catalogue with o
 
 The extensions in the Store are **built and signed by Turbo EA, and free**: they install and run without a license. A license, a signed text file, is only needed for an extension that is sold. Licensing stays in the product for that case, and the page only shows license prompts when something on your instance needs one.
 
-You can also **build your own extension** for your instance, signed with your own key, at your own risk. See [Self-built extensions](#self-built-extensions). If you would rather have a capability built for you, see [Turbo EA consulting](https://www.turbo-ea.org/consulting).
+You can also **build your own extension** for your instance, signed with your own key, at your own risk. See [Self-built extensions](#self-built-extensions).
 
 Other Turbo EA users share extensions they built in the **community library**, listed in a **Community** section of the Store tab. Turbo EA does not build or review them, and you install them at your own risk. See [Community library](#community-library).
 

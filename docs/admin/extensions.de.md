@@ -8,7 +8,7 @@ Die Seite hat zwei Tabs: **Store** durchsucht den Erweiterungskatalog des Anbiet
 
 Die Erweiterungen im Store werden **von Turbo EA erstellt und signiert und sind kostenlos**: Sie werden ohne Lizenz installiert und ausgeführt. Eine Lizenz, eine signierte Textdatei, wird nur für eine verkaufte Erweiterung benötigt. Für diesen Fall bleibt die Lizenzverwaltung im Produkt; die Seite zeigt Lizenzhinweise nur, wenn etwas auf Ihrer Instanz eine Lizenz braucht.
 
-Sie können auch **eine eigene Erweiterung bauen**, signiert mit Ihrem eigenen Schlüssel, auf eigenes Risiko. Siehe [Selbst gebaute Erweiterungen](#self-built-extensions). Wenn Sie eine Funktion lieber für sich erstellen lassen möchten, siehe [Turbo-EA-Beratung](https://www.turbo-ea.org/consulting).
+Sie können auch **eine eigene Erweiterung bauen**, signiert mit Ihrem eigenen Schlüssel, auf eigenes Risiko. Siehe [Selbst gebaute Erweiterungen](#self-built-extensions).
 
 Andere Turbo-EA-Nutzer teilen selbst gebaute Erweiterungen in der **Community-Bibliothek**, die in einem Abschnitt **Community** des Store-Tabs aufgelistet ist. Turbo EA erstellt oder prüft sie nicht, und Sie installieren sie auf eigenes Risiko. Siehe [Community-Bibliothek](#community-library).
 

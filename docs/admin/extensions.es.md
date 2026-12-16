@@ -8,7 +8,7 @@ La página tiene dos pestañas: **Tienda** explora el catálogo de extensiones d
 
 Las extensiones de la Tienda están **creadas y firmadas por Turbo EA, y son gratuitas**: se instalan y funcionan sin licencia. Una licencia, un archivo de texto firmado, solo hace falta para una extensión que se vende. Para ese caso la gestión de licencias sigue en el producto, y la página solo muestra avisos de licencia cuando algo de su instancia necesita una.
 
-También puede **crear su propia extensión** para su instancia, firmada con su propia clave, bajo su propia responsabilidad. Consulte [Extensiones autoconstruidas](#self-built-extensions). Si prefiere que le creen una capacidad a medida, consulte la [consultoría de Turbo EA](https://www.turbo-ea.org/consulting).
+También puede **crear su propia extensión** para su instancia, firmada con su propia clave, bajo su propia responsabilidad. Consulte [Extensiones autoconstruidas](#self-built-extensions).
 
 Otros usuarios de Turbo EA comparten las extensiones que han creado en la **biblioteca de la comunidad**, que aparece en una sección **Comunidad** de la pestaña Tienda. Turbo EA no las crea ni las revisa, y usted las instala bajo su propia responsabilidad. Consulte [Biblioteca de la comunidad](#community-library).
 

@@ -8,7 +8,7 @@ Siden har to faner: **Butik** gennemser leverandørens udvidelseskatalog med ins
 
 Udvidelserne i Butikken er **bygget og signeret af Turbo EA og gratis**: de installeres og kører uden licens. En licens, en signeret tekstfil, er kun nødvendig for en udvidelse, der sælges. Licenshåndteringen forbliver i produktet til det tilfælde, og siden viser kun licensprompter, når noget på din instans har brug for en.
 
-Du kan også **bygge din egen udvidelse** til din instans, signeret med din egen nøgle, på eget ansvar. Se [Selvbyggede udvidelser](#self-built-extensions). Hvis du hellere vil have en funktion bygget til dig, se [Turbo EA-rådgivning](https://www.turbo-ea.org/consulting).
+Du kan også **bygge din egen udvidelse** til din instans, signeret med din egen nøgle, på eget ansvar. Se [Selvbyggede udvidelser](#self-built-extensions).
 
 Andre Turbo EA-brugere deler de udvidelser, de har bygget, i **fællesskabsbiblioteket**, som vises i en sektion **Fællesskab** på fanen Butik. Turbo EA bygger eller gennemgår dem ikke, og du installerer dem på eget ansvar. Se [Fællesskabsbibliotek](#community-library).
 

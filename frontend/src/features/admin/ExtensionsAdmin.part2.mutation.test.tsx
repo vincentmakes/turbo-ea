@@ -180,11 +180,17 @@ describe("ExtensionsAdmin part 2 — page chrome", () => {
     expect(await screen.findByText("This license is bound to another instance.")).toBeInTheDocument();
   });
 
-  it("keeps a space between the consulting pitch and its link", async () => {
+  it("shows the signing note as plain text, with no link", async () => {
     prime({ license: null });
     renderPage("/admin/extensions");
-    const link = await screen.findByRole("link", { name: "More info here" });
-    expect(link.closest("[role=alert]")).toHaveTextContent("tailored to your needs. More info here.");
+    const text =
+      "Store extensions are built and signed by Turbo EA. You can also build and sign your own for this instance, at your own risk — they are marked Self-built.";
+    const note = await screen.findByText(text);
+    const alert = note.closest("[role=alert]") as HTMLElement;
+    expect(alert).not.toBeNull();
+    // The alert's message holds the note and nothing after it.
+    expect(alert.querySelector(".MuiAlert-message")?.textContent).toBe(text);
+    expect(within(alert).queryByRole("link")).toBeNull();
   });
 
   it("flips the instance-ID chip to a check while the copy is fresh, then back", async () => {
@@ -1087,7 +1093,6 @@ describe("ExtensionsAdmin part 2 — Spanish locale", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/sin cambiar el núcleo/)).toBeInTheDocument();
     expect(screen.getByText(/Las extensiones de la Tienda las desarrolla y firma Turbo EA/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Más información aquí" })).toBeInTheDocument();
     expect(screen.getByText(/Reinicie el contenedor del backend/)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tienda" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Instaladas" })).toBeInTheDocument();
