@@ -202,6 +202,33 @@ class TestAdminDashboardReport:
         overdue = body["oldest_overdue_todos"][0]
         assert overdue["assignee_name"] == env["bob"].display_name
 
+    async def test_a_person_who_stays_signed_in_is_active_not_idle(self, client, db):
+        """#1537: the browser renews its session through ``/auth/refresh``;
+        someone whose last real sign-in was 100 days ago but who kept the app
+        open is active, not idle."""
+        await create_role(db, key="admin", permissions={"*": True})
+        await create_role(db, key="member", permissions=MEMBER_PERMISSIONS)
+        admin = await create_user(db, email="admin@test.com", role="admin")
+        stays = await create_user(db, email="stays@test.com", role="member")
+        now = datetime.now(timezone.utc)
+        admin.last_login = now
+        stays.last_login = now - timedelta(days=100)
+        await db.flush()
+        url = "/api/v1/reports/admin-dashboard"
+
+        before = (await client.get(url, headers=auth_headers(admin))).json()
+        assert before["kpis"]["active_users_30d"] == 1
+        assert "stays@test.com" in {u["email"] for u in before["idle_users"]}
+
+        refreshed = await client.post("/api/v1/auth/refresh", headers=auth_headers(stays))
+        assert refreshed.status_code == 200
+
+        resp = await client.get(url, headers=auth_headers(admin))
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["kpis"]["active_users_30d"] == 2
+        assert "stays@test.com" not in {u["email"] for u in body["idle_users"]}
+
 
 class TestAdminDashboardRecentActivity:
     async def test_recent_activity_keeps_ops_events(self, client, db):

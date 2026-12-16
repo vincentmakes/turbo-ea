@@ -32,6 +32,7 @@ from app.services import (
     proxy_auth_service,
     sso_service,
 )
+from app.services.session_activity import touch_last_login
 
 # SSO / OIDC machinery lives in ``app.services.sso_service`` so more than one
 # route module can reuse it (user login here, SSO-gated portals in
@@ -691,6 +692,11 @@ async def me(
     from app.models.user import DEFAULT_UI_PREFERENCES
     from app.services.permission_service import PermissionService
 
+    # The app calls this on every load: a visit shorter than the refresh timer
+    # still counts as using the session (#1537). Not for an MCP connection's token.
+    if await touch_last_login(db, user, request.state.token_claims):
+        await db.commit()
+
     # Detect an active role-impersonation session from the JWT. We could
     # read the contextvar, but the middleware already set it from the same
     # token we'd decode here — the explicit decode keeps this endpoint
@@ -834,10 +840,15 @@ async def refresh_token(
 ):
     """Issue a new short-lived access token. Re-reads role and active status from DB.
 
-    A token of an MCP connection is refused (``_refuse_mcp_connection_token``)."""
+    A token of an MCP connection is refused (``_refuse_mcp_connection_token``).
+    Moves ``last_login`` forward (``session_activity.touch_last_login``)."""
     _refuse_mcp_connection_token(request)
     if not user.is_active:
         raise HTTPException(403, "Account disabled")
+    # A session kept alive counts as being used: Last Login, and the admin
+    # dashboard's active / idle users, follow it (#1537).
+    if await touch_last_login(db, user, request.state.token_claims):
+        await db.commit()
     token = create_access_token(user.id, user.role)
     _set_auth_cookie(response, token, secure=_is_secure_request(request))
     return TokenResponse(access_token=token)

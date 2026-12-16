@@ -25128,7 +25128,7 @@
     },
     "/api/v1/auth/refresh": {
       "post": {
-        "description": "Issue a new short-lived access token. Re-reads role and active status from DB.\n\nA token of an MCP connection is refused (``_refuse_mcp_connection_token``).",
+        "description": "Issue a new short-lived access token. Re-reads role and active status from DB.\n\nA token of an MCP connection is refused (``_refuse_mcp_connection_token``).\nMoves ``last_login`` forward (``session_activity.touch_last_login``).",
         "operationId": "refresh_token_api_v1_auth_refresh_post",
         "responses": {
           "200": {

@@ -14,7 +14,7 @@ La lista de usuarios es un **AG Grid** (el mismo diseño Quartz utilizado en la 
 | **Correo** | Dirección de correo electrónico (utilizada para iniciar sesión) |
 | **Rol** | Rol asignado (seleccionable directamente mediante un desplegable) |
 | **Autenticación** | Método de autenticación: «Local», «SSO», «SSO + Contraseña» o «Configuración pendiente» |
-| **Último acceso** | Fecha y hora del último inicio de sesión del usuario. Muestra «—» si el usuario nunca ha iniciado sesión |
+| **Último acceso** | Fecha y hora del último inicio de sesión del usuario o del último uso de una sesión iniciada (una sesión que queda abierta en el navegador se renueva sola cada pocos minutos). Muestra «—» si el usuario nunca ha iniciado sesión. |
 | **Estado** | Activo o Desactivado |
 | **Acciones** | Editar, activar/desactivar o eliminar el usuario |
 

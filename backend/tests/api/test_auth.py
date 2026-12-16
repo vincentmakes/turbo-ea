@@ -5,6 +5,12 @@ These tests require a PostgreSQL test database and an HTTP test client.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from app.core.security import create_access_token
+from app.models.user import User
 from tests.conftest import LONG_ROLE_KEY, auth_headers, create_role, create_user, stored_role
 
 # ---------------------------------------------------------------------------
@@ -350,6 +356,50 @@ class TestMe:
         assert response.status_code == 401
 
 
+async def _stored_last_login(db, user) -> datetime | None:
+    """``users.last_login`` as the database holds it, not the in-memory object."""
+    return await db.scalar(select(User.last_login).where(User.id == user.id))
+
+
+class TestMeMovesLastLogin:
+    """``GET /auth/me`` counts as using the session (#1537)."""
+
+    async def test_never_set_is_set(self, client, db):
+        await create_role(db, key="admin", permissions={"*": True})
+        user = await create_user(db, email="new@test.com", role="admin")
+        assert await _stored_last_login(db, user) is None
+        before = datetime.now(timezone.utc)
+
+        response = await client.get("/api/v1/auth/me", headers=auth_headers(user))
+
+        assert response.status_code == 200
+        assert response.json()["email"] == "new@test.com"
+        stored = await _stored_last_login(db, user)
+        assert stored is not None
+        assert stored >= before
+
+    async def test_an_mcp_connection_token_leaves_it_alone(self, client, db):
+        from app.services import mcp_session_service
+
+        await create_role(db, key="admin", permissions={"*": True})
+        user = await create_user(db, email="mcp@test.com", role="admin")
+        stale = datetime.now(timezone.utc) - timedelta(days=3)
+        user.last_login = stale
+        connection, _ = await mcp_session_service.create(
+            db, user.id, client_name="Claude", scope="mcp:read"
+        )
+        token = create_access_token(user.id, user.role, mcp_session_id=connection.id)
+
+        response = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+        assert response.status_code == 200
+        assert response.json()["email"] == "mcp@test.com"
+        assert await _stored_last_login(db, user) == stale
+        # The same person's own session does move it.
+        assert (await client.get("/api/v1/auth/me", headers=auth_headers(user))).status_code == 200
+        assert await _stored_last_login(db, user) > stale
+
+
 # ---------------------------------------------------------------------------
 # POST /auth/refresh
 # ---------------------------------------------------------------------------
@@ -366,3 +416,44 @@ class TestRefreshToken:
         )
         assert response.status_code == 200
         assert "access_token" in response.json()
+
+    async def test_refresh_moves_a_stale_last_login_forward(self, client, db):
+        """Regression for #1537: a session kept alive by refresh is in use."""
+        await create_role(db, key="admin", permissions={"*": True})
+        user = await create_user(db, email="stays@test.com", role="admin")
+        stale = datetime.now(timezone.utc) - timedelta(days=3)
+        user.last_login = stale
+        await db.flush()
+        before = datetime.now(timezone.utc)
+
+        response = await client.post("/api/v1/auth/refresh", headers=auth_headers(user))
+
+        assert response.status_code == 200
+        stored = await _stored_last_login(db, user)
+        assert stored is not None
+        assert stored >= before
+
+    async def test_refresh_leaves_a_recent_last_login_alone(self, client, db):
+        await create_role(db, key="admin", permissions={"*": True})
+        user = await create_user(db, email="recent@test.com", role="admin")
+        recent = datetime.now(timezone.utc) - timedelta(minutes=1)
+        user.last_login = recent
+        await db.flush()
+
+        response = await client.post("/api/v1/auth/refresh", headers=auth_headers(user))
+
+        assert response.status_code == 200
+        assert await _stored_last_login(db, user) == recent
+
+    async def test_an_inactive_user_is_refused_and_last_login_stays(self, client, db):
+        await create_role(db, key="admin", permissions={"*": True})
+        user = await create_user(db, email="gone@test.com", role="admin")
+        stale = datetime.now(timezone.utc) - timedelta(days=3)
+        user.last_login = stale
+        user.is_active = False
+        await db.flush()
+
+        response = await client.post("/api/v1/auth/refresh", headers=auth_headers(user))
+
+        assert response.status_code == 401
+        assert await _stored_last_login(db, user) == stale

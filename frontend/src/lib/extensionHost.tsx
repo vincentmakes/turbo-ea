@@ -209,6 +209,23 @@ import { FilterCheckboxList, FilterSectionHeader } from "@/components/FilterSide
 import LifecycleSection from "@/features/cards/sections/LifecycleSection";
 import { PHASES, getPhaseLabels } from "@/lib/lifecyclePhases";
 import { buildGanttArrowPath } from "@/features/ppm/ganttArrowPath";
+// SDK 1.48 — the rules a form over a card's fields asks around the field
+// editor. A types-only leaf, lifted out of `cardDetailUtils` (which imports
+// THIS module) so a static import closes no cycle.
+import {
+  isEmptyAttrValue,
+  isEnforcedRequiredField,
+  isValidUrl,
+  isWriteLockedField,
+  missingRequiredFields,
+  requiredFieldState,
+} from "@/lib/fieldRules";
+// Types only (erased at build): the components themselves are reached through
+// a dynamic import, see `ExtensionFieldValue` / `ExtensionFieldEditor`.
+import type {
+  FieldEditorProps,
+  FieldValueProps,
+} from "@/features/cards/sections/cardDetailUtils";
 import type {
   ArchitectureDecision,
   Card,
@@ -242,7 +259,13 @@ import type {
 // (#1514): `loadAgGrid()` also resolves `useColumnWidths`, `TruncatedText` and
 // `titleWhenTruncated`, and `ColumnsResetMenu` is the Columns tab's Reset
 // (a menu: Reset columns / Reset widths). Plain cells get their hover text from `useColumnFreeze` unchanged.
-export const UI_SDK_VERSION = "1.47";
+// SDK 1.48 — a card field shown and edited as core does it: `FieldValue` and
+// `FieldEditor` (lazy wrappers over the card page's own pair, one control per
+// field type, extension field types included), and the rules a form asks
+// around them: `isWriteLockedField`, `isEnforcedRequiredField`,
+// `isEmptyAttrValue`, `requiredFieldState`, `missingRequiredFields` and
+// `isValidUrl`.
+export const UI_SDK_VERSION = "1.48";
 
 /**
  * Core nav groups an extension route may request placement into (instead of the
@@ -894,6 +917,64 @@ export function ExtensionCreateCardDialog(props: {
 }
 
 /**
+ * SDK 1.48 — a card field, shown and edited the way the card page does it.
+ *
+ * `FieldValue` is the read-only rendering of one field's value (option pills
+ * in the option's colour and translated label, the Yes / No pill, the
+ * percentage bar, a cost in the workspace currency, links in free text);
+ * `FieldEditor` is the one control core offers for that field type (select
+ * with the field's options, date, number, cost, percentage, Yes / No / Not
+ * set, URL, text), with the field's translated label, its help icon, the
+ * required marker, and `error` / `hint` under it. Both render an installed
+ * extension's own `fieldTypes` display / editor for an `ext.*` type, and both
+ * take plain props and make no API call:
+ *
+ * - `field` is the `FieldDef` from the card type's `fields_schema`
+ *   (`sdk.useMetamodel()`); `value` is the stored attribute value.
+ * - `FieldEditor` is controlled: `onChange(next)` hands back the value to
+ *   store, `undefined` when the control was emptied.
+ * - `currencyFmt` (`FieldValue`) and `currencySymbol` (`FieldEditor`) are
+ *   `fmt` and `symbol` from `sdk.useCurrency()`.
+ * - `canViewCosts` (default true) is the caller's to supply: false shows a
+ *   cost field as restricted and does not offer its control. For one card it
+ *   is `effective.can_view_costs` on `GET /cards/{id}/my-permissions`.
+ *
+ * What the editor does NOT decide is whether a field may be written at all, or
+ * whether what was typed is acceptable — the caller asks the rules handed out
+ * beside it (`isWriteLockedField`, `requiredFieldState`, `isValidUrl`, …) and
+ * shows `FieldValue` instead of the editor for a locked field, as the card
+ * page does.
+ *
+ * LAZY for the cycle, not the weight: the pair lives in `cardDetailUtils`,
+ * which imports this module for the field-type registry. One dynamic import
+ * serves both, and Suspense is handled here, so a form renders nothing for the
+ * first field while the chunk arrives and every later field at once.
+ */
+const loadCardFieldControls = () => import("@/features/cards/sections/cardDetailUtils");
+const LazyFieldValue = React.lazy(() =>
+  loadCardFieldControls().then((m) => ({ default: m.FieldValue })),
+);
+const LazyFieldEditor = React.lazy(() =>
+  loadCardFieldControls().then((m) => ({ default: m.FieldEditor })),
+);
+
+export function ExtensionFieldValue(props: FieldValueProps) {
+  return (
+    <React.Suspense fallback={null}>
+      <LazyFieldValue {...props} />
+    </React.Suspense>
+  );
+}
+
+export function ExtensionFieldEditor(props: FieldEditorProps) {
+  return (
+    <React.Suspense fallback={null}>
+      <LazyFieldEditor {...props} />
+    </React.Suspense>
+  );
+}
+
+/**
  * SDK 1.6 — saved-report participation for extension reports.
  *
  * An extension report saves with `report_type: "ext:{key}:{routeId}"` (the
@@ -1200,6 +1281,17 @@ export function initExtensionHost(): void {
       isAliveAtDate,
       todayLifecycleMs,
       isPpmCostField,
+      // SDK 1.48 — one card field, shown and edited as on the card page (lazy
+      // wrappers; see the doc block above ExtensionFieldValue), and the rules
+      // a form asks around the editor — core's own functions.
+      FieldValue: ExtensionFieldValue,
+      FieldEditor: ExtensionFieldEditor,
+      isWriteLockedField,
+      isEnforcedRequiredField,
+      isEmptyAttrValue,
+      requiredFieldState,
+      missingRequiredFields,
+      isValidUrl,
       // SDK 1.6 — saved-report participation (see useExtensionSavedReport).
       useSavedReport: useExtensionSavedReport,
       SaveReportDialog,
