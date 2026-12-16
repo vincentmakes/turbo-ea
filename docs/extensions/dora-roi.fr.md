@@ -42,7 +42,7 @@ des fiches à chaque validation ou export.
 
 | | |
 |---|---|
-| **Licence** | Commerciale — un droit signé est requis |
+| **Licence** | Aucune licence requise à partir de la version 2.8.0. Une version plus ancienne a besoin de sa licence jusqu'à sa mise à jour |
 | **Version minimale de Turbo EA** | 2.182.0 |
 | **Permissions** | `ext.dora-roi.view`, `ext.dora-roi.manage`, `ext.dora-roi.submit`, `ext.dora-roi.admin` |
 | **Autorisations d'accès aux données** | `core.cards.read`, `core.cards.write`, `metamodel.custom_field_types` |

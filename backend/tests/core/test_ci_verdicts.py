@@ -45,6 +45,8 @@ def test_the_parser_reads_the_real_block():
         "scripts/guard_ratchet.py",
         "scripts/docs/**",
         "frontend/src/i18n/locales/en/**",
+        "scripts/extension-tools/**",
+        "examples/extensions/**",
     ]
     assert filters["ci"] == [".github/workflows/**", "scripts/ci/**"]
     assert "!deploy/terraform/**" in filters["deploy"]

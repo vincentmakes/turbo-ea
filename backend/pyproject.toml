@@ -76,6 +76,11 @@ dev = [
     "pip-audit>=2.7.0",
     "pip-tools>=7.4.0",
     "mypy>=1.11.0",
+    # tests/services/test_sample_local_extension.py builds the sample
+    # extension's wheel offline (`pip wheel --no-build-isolation --no-index`),
+    # which needs the build backend installed. pip-tools pulls it in today;
+    # named here so that test never depends on a transitive dependency.
+    "setuptools>=75.0",
 ]
 
 [tool.setuptools.packages.find]

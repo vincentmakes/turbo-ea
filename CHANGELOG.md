@@ -5,6 +5,40 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.247.0] - 2026-12-16
+
+### Added
+- Self-built extensions: an operator can build an extension for their own instance, sign it with their own key registered in the new `EXTENSION_LOCAL_PUBLIC_KEYS` setting, and upload it on **Admin → Extensions → Installed**. Its key must start with `local-`, it needs no license, it is marked **Self-built**, and it runs at the operator's own risk.
+- An extension authoring guide in the user manual, and a small sample extension (`examples/extensions/local-hello`) to start from.
+- `teax lint` reports any backend import of Turbo EA internals other than the extension SDK.
+- A **Community** section on the Extensions Store tab lists extensions shared by other Turbo EA users through the community library, marked as not built or reviewed by Turbo EA; installing one asks you to confirm the risk and always stops on the preview.
+- Data-only packs from the community library install from the Community section out of the box: they add card types, fields, tags, cards and other data, and never change what is already in your workspace.
+- Full extensions from the community library install once the operator trusts their publisher by adding `<publisher>=<key>` to `EXTENSION_LOCAL_PUBLIC_KEYS`; **Trust publisher…** shows the entry to add and the key's fingerprint.
+- Installed extensions from the community library carry a **Community** or **Third-party** chip naming their publisher, and one withdrawn from the library shows a notice and sends administrators a notification; it keeps running until you disable or uninstall it.
+- The `EXTENSION_COMMUNITY_URL` setting points the Community section at the library, or switches it off when empty.
+- `teax lint` checks a `community-` pack against the limits of a data-only community extension.
+- The authoring guide explains how to publish an extension to the community library.
+
+### Changed
+- The Extensions page shows license notices and purchase hints only when something on the instance needs a license; otherwise **Enter license…** is a plain button.
+- The Extensions page shows the **Free** label, and the price of a free listing, only when something on the instance or in the Store needs a license.
+- The documentation now states that the Store's extensions are free, each from a named release.
+- The note at the top of the Extensions page is shorter and no longer carries a link.
+
+### Security
+- Installing from the Store refuses a bundle whose extension key is not the one its listing names.
+- Each extension key shape is accepted only from its own signer: a publisher's key signs only that publisher's extensions, and the community library's key signs only data-only packs and never a license.
+- A data-only community pack is held to an allow-list of contents at install and at every start, and is applied append-only.
+- An install from the community library is checked against the size and checksum the library lists before its signature is verified.
+- A data-only community pack's new rows may only link to rows the same install creates, checked on the rows as the importer resolved them, and its flags that reach beyond its own rows are never applied.
+- A data-only community pack's fields on existing card types are never required and never count toward data quality, and its manifest text is limited to short plain text.
+- Every extension bundle's unpacked size is checked before any of its files is read, and a data-only community pack has its own size and row limits.
+- An extension key of the form `local-<publisher>--<name>` is reserved for that publisher on every instance.
+- A withdrawal in the community library refuses a library install of any extension and a file upload of a data-only pack; an operator's file upload of a full extension is not refused.
+- A data-only community pack's update sends no notification, and its release notes are readable by administrators only.
+- Uploading an extension bundle is rate-limited.
+- A refused content-pack install no longer announces cards that were never created.
+
 ## [2.246.0] - 2026-12-16
 
 ### Added

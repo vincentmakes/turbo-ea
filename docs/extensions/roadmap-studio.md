@@ -17,7 +17,7 @@ against what the inventory says today, it never silently drifts from reality.
 
 | | |
 |---|---|
-| **Licence** | Commercial — a signed entitlement is required |
+| **Licence** | No licence needed from version 1.38.0. An older version needs its licence until you update it |
 | **Minimum Turbo EA version** | 2.119.0 |
 | **Permissions** | `ext.roadmap-studio.view`, `.manage`, `.apply`, `.admin` |
 | **Data access grants** | Cards (read + write), card events, todos (read + write), the user directory, decision records |

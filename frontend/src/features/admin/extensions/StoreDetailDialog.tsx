@@ -40,7 +40,13 @@ import {
   TrialButton,
   type StoreActionHandlers,
 } from "./StoreActions";
-import { canBuy, canBuyMonthly, canInstall, canTrial } from "./storeActionRules";
+import {
+  canBuy,
+  canBuyMonthly,
+  canInstall,
+  canTrial,
+  showPrice,
+} from "./storeActionRules";
 import {
   MODEL_TAGS,
   STORE_CATEGORIES,
@@ -55,6 +61,11 @@ interface Props {
   handlers: StoreActionHandlers;
   onClose: () => void;
   onToggleTag: (tag: string) => void;
+  /**
+   * Show the "Free" chip — `showFreeLabel(licensingRelevant(...))`, decided
+   * once by the page. Defaults to showing for a caller that cannot know.
+   */
+  showFree?: boolean;
 }
 
 /** The release-notes query for an item: the listed version, from the installed one when updating. */
@@ -74,6 +85,7 @@ export default function StoreDetailDialog({
   handlers,
   onClose,
   onToggleTag,
+  showFree = true,
 }: Props) {
   const { t } = useTranslation("admin");
   const isRtl = useIsRtl();
@@ -204,7 +216,7 @@ export default function StoreDetailDialog({
                 )}
               />
             )}
-            {!item.installed_version && item.free && (
+            {showFree && !item.installed_version && item.free && (
               <Chip
                 size="small"
                 color="info"
@@ -226,10 +238,16 @@ export default function StoreDetailDialog({
               />
             )}
             {!item.free && item.entitlement_state !== "unlicensed" && (
-              <EntitlementChip ent={storeEntitlement(item)} />
+              <EntitlementChip ent={storeEntitlement(item)} showFree={showFree} />
             )}
-            <Box sx={{ flex: 1 }} />
-            <Typography variant="subtitle2">{item.price}</Typography>
+            {/* The spacer only pushes the price right: without a price it
+                would be one more gap at the end of the row. */}
+            {showPrice(item, showFree) && (
+              <>
+                <Box sx={{ flex: 1 }} />
+                <Typography variant="subtitle2">{item.price}</Typography>
+              </>
+            )}
           </Stack>
 
           <Divider />

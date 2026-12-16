@@ -18,7 +18,7 @@ l'inventario dice oggi, non si allontana mai in silenzio dalla realtà.
 
 | | |
 |---|---|
-| **Licenza** | Commerciale: serve un'abilitazione firmata |
+| **Licenza** | Nessuna licenza necessaria dalla versione 1.38.0. Una versione precedente richiede la propria licenza finché non la aggiornate |
 | **Versione minima di Turbo EA** | 2.119.0 |
 | **Permessi** | `ext.roadmap-studio.view`, `.manage`, `.apply`, `.admin` |
 | **Concessioni di accesso ai dati** | Schede (lettura + scrittura), eventi di scheda, attività (lettura + scrittura), la rubrica utenti, i verbali di decisione |

@@ -108,6 +108,10 @@ jobs:
               # The English UI strings: custom languages diff, validate and
               # export against them, and backend tests read them.
               - 'frontend/src/i18n/locales/en/**'
+              # Tested by backend/tests/services/test_teax_grants_lint.py.
+              - 'scripts/extension-tools/**'
+              # Tested by backend/tests/services/test_sample_local_extension.py.
+              - 'examples/extensions/**'
             frontend:
               - 'frontend/**'
               - '.github/audit-ci.jsonc'

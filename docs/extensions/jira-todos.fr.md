@@ -11,7 +11,7 @@ assignées se synchronisent dans les deux sens.
 
 | | |
 |---|---|
-| **Licence** | Commerciale — un droit signé est requis |
+| **Licence** | Aucune licence requise à partir de la version 1.2.0. Une version plus ancienne a besoin de sa licence jusqu'à sa mise à jour |
 | **Version minimale de Turbo EA** | 2.68.0 |
 | **Permission** | `ext.jira-todos.admin` |
 | **Autorisations d'accès aux données** | `core.todos.read`, `core.todos.write`, `core.events.todo`, `core.users.read` |

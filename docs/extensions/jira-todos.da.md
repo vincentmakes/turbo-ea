@@ -10,7 +10,7 @@ todos. Titler, frister og ansvarlige synkroniseres begge veje.
 
 | | |
 |---|---|
-| **Licens** | Kommerciel — kræver en signeret licensrettighed |
+| **Licens** | Ingen licens påkrævet fra version 1.2.0. En ældre version har brug for sin licens, indtil du opdaterer den |
 | **Mindste Turbo EA-version** | 2.68.0 |
 | **Rettighed** | `ext.jira-todos.admin` |
 | **Tilladelser til dataadgang** | `core.todos.read`, `core.todos.write`, `core.events.todo`, `core.users.read` |

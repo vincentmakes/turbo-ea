@@ -17,7 +17,37 @@ from typing import Any
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from app.config import settings
 from app.core import extension_signing
+
+
+def trust_local_key(monkeypatch, *public_b64: str) -> None:
+    """Register ``public_b64`` as the operator's ``EXTENSION_LOCAL_PUBLIC_KEYS``.
+
+    The setting is read on every verification, so this takes effect at once and
+    leaves the vendor trust map alone. A bundle signed with one of these keys
+    must carry a ``local-`` extension key.
+    """
+    monkeypatch.setattr(settings, "EXTENSION_LOCAL_PUBLIC_KEYS", ",".join(public_b64))
+
+
+def trust_publisher_key(monkeypatch, publisher: str, public_b64: str, *unnamed: str) -> None:
+    """Register ``publisher=public_b64`` (plus any ``unnamed`` keys) as the operator's
+    ``EXTENSION_LOCAL_PUBLIC_KEYS``. A bundle signed with it must be named
+    ``local-<publisher>--<name>``."""
+    entries = [*unnamed, f"{publisher}={public_b64}"]
+    monkeypatch.setattr(settings, "EXTENSION_LOCAL_PUBLIC_KEYS", ",".join(entries))
+
+
+def trust_community_key(monkeypatch, public_b64: str, *, key_id: str = "community-1") -> None:
+    """Make ``public_b64`` the baked-in community key for the duration of a test.
+
+    Replaces ``DEFAULT_COMMUNITY_PUBLIC_KEYS`` in-process (it ships the community
+    library's public key, whose private half no test holds). A
+    bundle signed with it must be named ``community-<publisher>--<name>`` and
+    stay inside the data-only limits.
+    """
+    monkeypatch.setattr(extension_signing, "DEFAULT_COMMUNITY_PUBLIC_KEYS", {key_id: public_b64})
 
 
 def trust_test_key(monkeypatch, public_b64: str, *, key_id: str = "test") -> None:

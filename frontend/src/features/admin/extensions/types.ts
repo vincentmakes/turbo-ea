@@ -32,7 +32,20 @@ export interface ExtensionInfo {
   // Available for a disabled or unlicensed extension too — artwork is not
   // code, and the Installed tab lists both.
   logo_url?: string | null;
+  // Who signed the bundle: the vendor (store extensions), this instance's
+  // own unnamed operator key (a self-built `local-*` extension), a named
+  // publisher the operator trusts (`local-<publisher>--*`), or the community
+  // library's key (`community-*`). Everything but vendor is always `free`.
+  // Optional so an older backend still type-checks; absent = vendor.
+  origin?: ExtensionOrigin;
+  // The publisher's name for the `publisher` and `community` origins.
+  publisher?: string | null;
+  // Set when the community library has withdrawn this extension (read from
+  // the cached index). Informational: nothing is disabled by it.
+  revoked?: { reason: string } | null;
 }
+
+export type ExtensionOrigin = "vendor" | "local" | "publisher" | "community";
 
 export interface LicenseInfo {
   licensee: string;
@@ -162,6 +175,53 @@ export interface StoreCatalog {
   status_code?: number | null;
   store_url: string;
   items: StoreItem[];
+}
+
+/**
+ * One entry of the community library (`GET /admin/extensions/community/catalog`).
+ *
+ * `data` entries are content and metamodel only (`community-<publisher>--*`,
+ * signed by the community key); `code` entries are FULL extensions signed by
+ * their author (`local-<publisher>--*`) — everything the SDK allows, possibly
+ * no code at all — and install only once the operator trusts that author's
+ * key. Never priced and never licensed.
+ */
+export type CommunityTier = "data" | "code";
+export type PublisherTrust = "trusted" | "untrusted" | "key_mismatch";
+
+export interface CommunityItem {
+  key: string;
+  tier: CommunityTier;
+  publisher: string;
+  name: string;
+  summary: string;
+  description: string;
+  version: string;
+  core_min: string;
+  capabilities: string[];
+  size: number;
+  published_at: string;
+  installed_version: string | null;
+  update_available: boolean;
+  compatible: boolean;
+  // Code entries only; null on data entries.
+  publisher_trust: PublisherTrust | null;
+  publisher_key: string | null;
+  publisher_key_fingerprint: string | null;
+  // `<publisher>=<publisher_key>`, the entry to add to EXTENSION_LOCAL_PUBLIC_KEYS.
+  trust_line: string | null;
+  source_url: string | null;
+  report_url: string | null;
+}
+
+export interface CommunityCatalog {
+  enabled: boolean;
+  status: "ok" | "unreachable" | "invalid";
+  stale: boolean;
+  fetched_at: string | null;
+  repo_url: string | null;
+  data_tier_available: boolean;
+  items: CommunityItem[];
 }
 
 export interface ClaimResult {

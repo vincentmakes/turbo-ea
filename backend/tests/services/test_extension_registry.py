@@ -166,6 +166,39 @@ class TestRegistryEntitlement:
         reg.load_installed([make_info(manifest={"free": "yes"})])
         assert reg.entitlement("sample-ext").state == "unlicensed"
 
+    def test_local_extension_is_usable_without_license(self):
+        """``local-*`` is self-built: no licence exists for it, none is needed."""
+        reg = ExtensionRegistry()
+        reg.load_installed([make_info(key="local-hello")])
+        status = reg.entitlement("local-hello", now=NOW)
+        assert status.state == "free"
+        assert status.usable is True
+        assert status.expires_at is None
+
+    def test_local_key_is_free_before_its_row_is_registered(self):
+        """apply_install asks before the extension row exists."""
+        assert ExtensionRegistry().entitlement("local-new").state == "free"
+
+    def test_local_key_ignores_a_licence_that_names_it(self):
+        reg = ExtensionRegistry()
+        reg.set_license(
+            make_license(
+                Entitlement(extension_key="local-hello", expires_at=NOW - timedelta(days=90))
+            )
+        )
+        assert reg.entitlement("local-hello", now=NOW).state == "free"
+
+    @pytest.mark.parametrize("key", ["sample-ext", "hello-local", "localhello", "local"])
+    def test_non_local_key_still_needs_a_license(self, key):
+        reg = ExtensionRegistry()
+        reg.load_installed([make_info(key=key)])
+        assert reg.entitlement(key, now=NOW).state == "unlicensed"
+
+    def test_local_extension_grants_count_without_license(self):
+        reg = ExtensionRegistry()
+        reg.load_installed([make_info(key="local-hello", manifest={"grants": ["core.cards.read"]})])
+        assert reg.grants_for("local-hello", now=NOW) == ["core.cards.read"]
+
 
 class TestGrantedCapabilities:
     """Grants only count from enabled + licensed (usable) extensions."""

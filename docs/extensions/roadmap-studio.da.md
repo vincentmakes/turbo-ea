@@ -17,7 +17,7 @@ ubemærket væk fra virkeligheden.
 
 | | |
 |---|---|
-| **Licens** | Kommerciel — en signeret rettighed er påkrævet |
+| **Licens** | Ingen licens påkrævet fra version 1.38.0. En ældre version har brug for sin licens, indtil du opdaterer den |
 | **Mindste Turbo EA-version** | 2.119.0 |
 | **Tilladelser** | `ext.roadmap-studio.view`, `.manage`, `.apply`, `.admin` |
 | **Dataadgange** | Kort (læs + skriv), korthændelser, opgaver (læs + skriv), brugerkataloget, beslutningsdokumenter |

@@ -810,3 +810,45 @@ def test_a_versionless_service_never_looks_like_an_update():
         seeded=True,
     )
     assert changes.new == [] and changes.updates == []
+
+
+async def test_run_counts_the_store_and_the_community_notices_together(db, monkeypatch):
+    """What one run reports and stamps is the store's notices plus the
+    community revocation notices, never one of them alone."""
+    stamped: list[int] = []
+
+    async def enabled(_db):
+        return True
+
+    async def fetch(_url):
+        return [], None
+
+    async def record(_db, *, items, error):
+        return "digests"
+
+    async def deliver(digests):
+        assert digests == "digests"
+        return 2
+
+    async def community():
+        return 3
+
+    async def notified(_db, count):
+        stamped.append(count)
+
+    async def status(_db):
+        return {"last_new": 0, "last_updates": 0, "error": None, "checked_at": None}
+
+    monkeypatch.setattr(check.settings, "EXTENSION_STORE_URL", STORE)
+    monkeypatch.setattr(check, "extension_notices_enabled", enabled)
+    monkeypatch.setattr(check, "fetch_store_catalog_safe", fetch)
+    monkeypatch.setattr(check, "record_result", record)
+    monkeypatch.setattr(check, "deliver_digests", deliver)
+    monkeypatch.setattr(check, "check_community_revocations", community)
+    monkeypatch.setattr(check, "record_notified", notified)
+    monkeypatch.setattr(check, "read_status", status)
+
+    result = await check.run_extension_store_check()
+
+    assert result["notified"] == 5
+    assert stamped == [5]

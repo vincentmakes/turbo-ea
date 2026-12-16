@@ -23,6 +23,34 @@ with different keys and rotate either without a format change; the
 private halves and their custody are the vendor's concern and live
 outside this repo.
 
+A second, operator-configured tier exists for **self-built ("local")
+extensions**: public keys listed in ``EXTENSION_LOCAL_PUBLIC_KEYS``
+(:func:`local_public_keys`). They are deliberately narrow — they verify
+*bundles only* (never a licence: :func:`trusted_public_keys` never returns
+them, so ``license.parse_and_verify`` cannot see them) and a bundle they
+sign must carry a ``local-`` extension key (``bundle.check_origin``), so a
+local key can neither impersonate a store extension nor be impersonated by
+one. :func:`verify_bundle_signature` reports which tier matched.
+
+The same variable also takes **named publisher entries**, ``<publisher>=<key>``
+(:func:`publisher_public_keys`): a key trusted for exactly one publisher's
+extensions, ``local-<publisher>--<name>``, and for nothing else — an unnamed
+operator key never verifies such a bundle, and a publisher's key never
+verifies another publisher's or an ordinary ``local-*`` one.
+
+A fourth tier is baked in like the vendor keys, in a map of its own:
+:data:`DEFAULT_COMMUNITY_PUBLIC_KEYS`, the key the community extension
+repository signs data-only packs with (``community-<publisher>--<name>``). It
+holds the public half of the library's key (``community-1``); a fork that
+empties it installs no community pack. Like the operator keys it never
+verifies a licence and never a bundle of another tier.
+
+Every key belongs to exactly one tier (and one publisher): an operator entry
+that repeats a vendor key, a community key or another entry's key is dropped,
+so the signer of a manifest is unambiguous and :func:`identify_bundle_signer`
+can name it before anything in the manifest is parsed. What that signer may
+sign is ``bundle.check_origin``'s rule, applied at install and at every boot.
+
 Keys are base64 of the raw 32-byte Ed25519 public key; signatures are
 base64 of the raw signature — the same encoding ``ops_auth.py`` uses.
 Signatures always cover the *exact bytes as shipped* (raw
@@ -33,23 +61,50 @@ for licenses); there is deliberately no JSON canonicalization step.
 from __future__ import annotations
 
 import base64
+import binascii
+import logging
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Literal
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
 # The vendor's trusted Ed25519 public keys (base64, raw 32 bytes), keyed by
 # ``key_id``. Public keys only *verify* — they are safe to publish — so the
 # vendor's own keys are baked in here and ship in every release image. An
-# operator shipping their *own* commercial extensions from a fork generates
-# keypairs with ``python scripts/extension-tools/teax.py keygen`` and replaces
-# these. If this map is emptied, every bundle and license is refused — the
-# Extension Store is dormant.
+# operator who builds extensions for their own instance does NOT edit this map:
+# they generate a keypair with ``python scripts/extension-tools/teax.py
+# keygen`` and list the public half in ``EXTENSION_LOCAL_PUBLIC_KEYS`` (see
+# :func:`local_public_keys`), which trusts it for ``local-*`` bundles only.
+# Replacing these keys is only for a fork that replaces the vendor itself
+# (its own store, its own licences). If this map is emptied, every vendor
+# bundle and every license is refused.
 DEFAULT_VENDOR_PUBLIC_KEYS: dict[str, str] = {
     # Primary vendor key — signs .teax bundles + manually issued licenses.
     "vendor-1": "y+L5r+Pj6K0oc4mSA3dVWtGhW+PMoRkjCvEJkTryijg=",
     # Secondary license-signing key, kept separate from vendor-1; never signs
     # bundles. Rotates with a core release.
     "store-1": "rfjoGjveWUvMnmwo72N2nufua1iEkpPcH/xd1gg/ZDQ=",
+}
+
+# The community extension library's data-pack signing keys (base64, raw 32
+# bytes), keyed by ``key_id``. ``community-1`` is the public half of the key
+# the library signs its data-only packs with; the private half is held by the
+# library repository's owner and never by core. A code constant like the
+# vendor map — never an env var, and never part of :func:`trusted_public_keys`,
+# so a community key can never sign a licence, and ``bundle.check_origin``
+# holds whatever it signs to a ``community-*`` key. A fork that empties this
+# map gets no community data packs: no ``community-*`` bundle verifies and the
+# community catalogue leaves its data entries out.
+DEFAULT_COMMUNITY_PUBLIC_KEYS: dict[str, str] = {
+    # Community library key — signs data-only community packs, never a licence.
+    "community-1": "Bcq+2PkXxH1BFvKm7C5TdSNZ1WwnWxuabn0slA/xZQo=",
 }
 
 # Key id assumed for signed envelopes that carry no ``key_id`` of their own.
@@ -81,8 +136,203 @@ def trusted_public_keys() -> dict[str, str]:
     The trust anchor is the baked-in :data:`DEFAULT_VENDOR_PUBLIC_KEYS`.
     Returns ``{}`` only if that map is empty, which callers must treat as
     "refuse everything".
+
+    Operator keys from ``EXTENSION_LOCAL_PUBLIC_KEYS`` are never part of this
+    map — licence verification reads it, and a local key must never sign a
+    licence. Bundle verification reaches them through
+    :func:`verify_bundle_signature` alone.
     """
     return dict(DEFAULT_VENDOR_PUBLIC_KEYS)
+
+
+# Prefix of the positional ids :func:`local_public_keys` assigns.
+LOCAL_KEY_ID_PREFIX = "local-"
+
+# Raw entries of ``EXTENSION_LOCAL_PUBLIC_KEYS`` already reported as unusable,
+# so a bad entry is logged once per process rather than on every verification.
+_reported_local_key_problems: set[str] = set()
+
+
+def _report_local_key_problem(entry: str, why: str) -> None:
+    if entry in _reported_local_key_problems:
+        return
+    _reported_local_key_problems.add(entry)
+    logger.warning("Ignoring an EXTENSION_LOCAL_PUBLIC_KEYS entry (%s): %.12s…", why, entry)
+
+
+def _raw_public_key(value: str) -> bytes | None:
+    """The 32 raw key bytes ``value`` encodes in strict base64, else ``None``."""
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return raw if len(raw) == 32 else None
+
+
+#: A publisher name: a lower-cased GitHub login. Never two hyphens in a row, so
+#: ``--`` separates the publisher from the extension name unambiguously.
+PUBLISHER_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}\Z")
+
+
+def _split_named_entry(entry: str) -> tuple[str, str] | None:
+    """``(publisher, key)`` when ``entry`` is a named ``<publisher>=<key>`` entry.
+
+    Split at the first ``=``: an unnamed base64 key is 43 characters plus
+    padding, longer than any publisher name, so it never parses as named.
+    """
+    name, sep, key = entry.partition("=")
+    if sep and key and PUBLISHER_PATTERN.match(name):
+        return name, key
+    return None
+
+
+def _raw_keys(values: Iterable[str]) -> set[bytes]:
+    return {raw for raw in (_raw_public_key(v) for v in values) if raw is not None}
+
+
+def community_public_keys() -> dict[str, str]:
+    """The baked-in community keys (``key_id`` → key) that may sign ``community-*`` bundles.
+
+    Bundle-only, never part of :func:`trusted_public_keys`. A value that is not
+    a usable key, or that repeats a vendor key, is left out.
+    """
+    vendor_raw = _raw_keys(DEFAULT_VENDOR_PUBLIC_KEYS.values())
+    out: dict[str, str] = {}
+    for key_id, value in DEFAULT_COMMUNITY_PUBLIC_KEYS.items():
+        raw = _raw_public_key(value)
+        if raw is None or raw in vendor_raw:
+            continue
+        out[key_id] = value
+    return out
+
+
+def _operator_entries() -> list[str]:
+    return [e for e in re.split(r"[\s,]+", settings.EXTENSION_LOCAL_PUBLIC_KEYS or "") if e]
+
+
+def local_public_keys() -> dict[str, str]:
+    """Operator-registered keys for self-built bundles (``local-1``, ``local-2``, …).
+
+    Parsed from ``settings.EXTENSION_LOCAL_PUBLIC_KEYS`` on every call (it is
+    tiny), split on commas and whitespace. Each entry must be strict base64 of
+    a raw 32-byte Ed25519 public key — exactly what ``teax keygen`` prints as
+    ``TEAX_PUBLIC_KEY``. An entry that is not, or that equals a baked-in
+    vendor or community key (which would let one key sign under two tiers), is
+    dropped and logged once; a repeated entry is kept once. Ids are positional
+    over the accepted entries. Named ``<publisher>=<key>`` entries are not
+    here — see :func:`publisher_public_keys`.
+
+    These keys verify bundles only — see :func:`verify_bundle_signature`.
+    """
+    vendor_raw = _raw_keys(DEFAULT_VENDOR_PUBLIC_KEYS.values())
+    community_raw = _raw_keys(community_public_keys().values())
+    accepted: list[str] = []
+    seen: set[bytes] = set()
+    for entry in _operator_entries():
+        if _split_named_entry(entry) is not None:
+            continue
+        raw = _raw_public_key(entry)
+        if raw is None:
+            _report_local_key_problem(entry, "not base64 of a 32-byte Ed25519 public key")
+            continue
+        if raw in vendor_raw:
+            _report_local_key_problem(entry, "it is a vendor key")
+            continue
+        if raw in community_raw:
+            _report_local_key_problem(entry, "it is a community key")
+            continue
+        if raw in seen:
+            continue
+        seen.add(raw)
+        accepted.append(entry)
+    return {f"{LOCAL_KEY_ID_PREFIX}{i}": key for i, key in enumerate(accepted, start=1)}
+
+
+def publisher_public_keys() -> dict[str, str]:
+    """Named operator entries: ``{publisher: key}``, parsed per call.
+
+    An entry ``<publisher>=<key>`` trusts ``key`` for that publisher's
+    extensions (``local-<publisher>--<name>``) only. The key gets the same
+    check as an unnamed one; an entry whose key equals a vendor key, a
+    community key, an unnamed entry or an earlier named entry is dropped and
+    logged once, and a publisher listed twice keeps its first entry — so every
+    key names one signer.
+    """
+    vendor_raw = _raw_keys(DEFAULT_VENDOR_PUBLIC_KEYS.values())
+    community_raw = _raw_keys(community_public_keys().values())
+    unnamed_raw = _raw_keys(local_public_keys().values())
+    out: dict[str, str] = {}
+    used: set[bytes] = set()
+    for entry in _operator_entries():
+        named = _split_named_entry(entry)
+        if named is None:
+            continue
+        publisher, key = named
+        raw = _raw_public_key(key)
+        if raw is None:
+            _report_local_key_problem(entry, "not base64 of a 32-byte Ed25519 public key")
+            continue
+        if publisher in out:
+            _report_local_key_problem(entry, f"publisher {publisher!r} is listed twice")
+            continue
+        if raw in vendor_raw:
+            _report_local_key_problem(entry, "it is a vendor key")
+            continue
+        if raw in community_raw:
+            _report_local_key_problem(entry, "it is a community key")
+            continue
+        if raw in unnamed_raw:
+            _report_local_key_problem(entry, "it is also listed as an unnamed key")
+            continue
+        if raw in used:
+            _report_local_key_problem(entry, "another publisher already uses this key")
+            continue
+        used.add(raw)
+        out[publisher] = key
+    return out
+
+
+BundleOrigin = Literal["vendor", "local", "publisher", "community"]
+
+
+@dataclass(frozen=True)
+class BundleSigner:
+    """Who signed a bundle manifest: the tier, and for ``publisher`` its name."""
+
+    tier: BundleOrigin
+    publisher: str | None = None
+
+
+def identify_bundle_signer(payload: bytes, signature_b64: str) -> BundleSigner | None:
+    """Which key signed a bundle manifest, or ``None`` when no trusted key did.
+
+    Tries the bundle-permitted vendor keys, the community keys, the unnamed
+    operator keys and the named publisher keys. Each key belongs to one tier
+    (the parsers drop a key listed under two), so at most one signer matches.
+    Fail closed: any error is ``None``. The caller must still hold the
+    manifest to its signer (``bundle.check_origin``) — the signature alone says
+    who signed, not what they may sign.
+    """
+    if verify_with_trusted(payload, signature_b64, None, trusted_public_keys(), artifact="bundle"):
+        return BundleSigner("vendor")
+    if any(verify_bytes(payload, signature_b64, key) for key in community_public_keys().values()):
+        return BundleSigner("community")
+    if any(verify_bytes(payload, signature_b64, key) for key in local_public_keys().values()):
+        return BundleSigner("local")
+    for publisher, key in publisher_public_keys().items():
+        if verify_bytes(payload, signature_b64, key):
+            return BundleSigner("publisher", publisher)
+    return None
+
+
+def verify_bundle_signature(payload: bytes, signature_b64: str) -> BundleOrigin | None:
+    """The trust tier that signed a bundle manifest, or ``None``.
+
+    The tier alone; :func:`identify_bundle_signer` also names the publisher of
+    a ``publisher``-signed bundle, which ``bundle.check_origin`` needs.
+    """
+    signer = identify_bundle_signer(payload, signature_b64)
+    return signer.tier if signer else None
 
 
 def vendor_public_key() -> str:

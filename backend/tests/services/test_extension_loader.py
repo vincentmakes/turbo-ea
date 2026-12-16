@@ -29,7 +29,13 @@ from app.services.extensions.loader import (
 )
 from app.services.extensions.registry import ExtensionInfo, extension_registry
 from app.services.extensions.sdk import SDK_VERSION, sdk_compatible
-from tests.teax_helpers import build_manifest, build_wheel, make_keypair, trust_test_key
+from tests.teax_helpers import (
+    build_manifest,
+    build_wheel,
+    make_keypair,
+    trust_local_key,
+    trust_test_key,
+)
 
 
 def sample_source(key: str, *, sdk_version: str = SDK_VERSION, crash: bool = False) -> str:
@@ -152,6 +158,18 @@ class TestLoadExtensions:
         assert len(report.failed) == 1
         assert "signature re-verification" in report.failed[0].error
 
+    def test_a_failed_re_verification_says_why(self, tmp_path, vendor):
+        from app.services.extensions.bundle import UNTRUSTED_SIGNATURE_HINT, BundleError
+        from app.services.extensions.loader import _verify_installed_dir
+
+        ext_dir = install_ext_dir(tmp_path, vendor, tamper_after_signing=True)
+        with pytest.raises(BundleError) as refused:
+            _verify_installed_dir(ext_dir)
+        assert str(refused.value) == (
+            "Installed extension failed signature re-verification — refusing to load: "
+            + UNTRUSTED_SIGNATURE_HINT
+        )
+
     def test_hand_edited_manifest_is_quarantined(self, tmp_path, vendor):
         """Editing files on the volume after install must not survive a reboot."""
         ext_dir = install_ext_dir(tmp_path, vendor)
@@ -235,6 +253,62 @@ class TestLoadExtensions:
         assert sdk_compatible("1.9") is True
         assert sdk_compatible("2.0") is False
         assert sdk_compatible("garbage") is False
+
+
+class TestLocalExtensionsAtBoot:
+    """Boot re-verification holds a self-built extension to its operator key."""
+
+    @pytest.fixture
+    def local(self, monkeypatch):
+        _, vendor_pub = make_keypair()
+        trust_test_key(monkeypatch, vendor_pub)
+        private, public_b64 = make_keypair()
+        trust_local_key(monkeypatch, public_b64)
+        extension_registry.clear()
+        yield private
+        extension_registry.clear()
+
+    def test_local_extension_loads_while_its_key_is_registered(self, tmp_path, local):
+        install_ext_dir(tmp_path, local, key="local-boot")
+        report = load_extensions(tmp_path)
+        assert [f.error for f in report.failed] == []
+        assert [e.key for e in report.loaded] == ["local-boot"]
+        assert report.loaded[0].instance is not None
+
+    def test_removing_the_key_quarantines_and_keeps_the_files(self, tmp_path, local, monkeypatch):
+        ext_dir = install_ext_dir(tmp_path, local, key="local-boot")
+        before = sorted(p.relative_to(ext_dir) for p in ext_dir.rglob("*"))
+        trust_local_key(monkeypatch)  # the operator unset EXTENSION_LOCAL_PUBLIC_KEYS
+        report = load_extensions(tmp_path)
+        assert report.loaded == []
+        assert [f.key for f in report.failed] == ["local-boot"]
+        assert "signature re-verification" in report.failed[0].error
+        assert "EXTENSION_LOCAL_PUBLIC_KEYS" in report.failed[0].error
+        # Quarantine, never deletion: every installed file is still there.
+        assert sorted(p.relative_to(ext_dir) for p in ext_dir.rglob("*")) == before
+
+    def test_local_signed_non_local_key_is_quarantined(self, tmp_path, local):
+        install_ext_dir(tmp_path, local, key="sample-ext")
+        report = load_extensions(tmp_path)
+        assert report.loaded == []
+        assert "must start with 'local-'" in report.failed[0].error
+
+    def test_vendor_signed_local_key_is_quarantined(self, tmp_path, local, monkeypatch):
+        vendor_priv, vendor_pub = make_keypair()
+        trust_test_key(monkeypatch, vendor_pub)
+        install_ext_dir(tmp_path, vendor_priv, key="local-boot")
+        report = load_extensions(tmp_path)
+        assert report.loaded == []
+        assert "reserved for self-built" in report.failed[0].error
+
+    def test_vendor_extension_still_loads_beside_a_local_one(self, tmp_path, local, monkeypatch):
+        vendor_priv, vendor_pub = make_keypair()
+        trust_test_key(monkeypatch, vendor_pub)
+        install_ext_dir(tmp_path, vendor_priv, key="sample-ext")
+        install_ext_dir(tmp_path, local, key="local-boot")
+        report = load_extensions(tmp_path)
+        assert [f.error for f in report.failed] == []
+        assert sorted(e.key for e in report.loaded) == ["local-boot", "sample-ext"]
 
 
 class TestMergePermissions:

@@ -45,6 +45,14 @@ EXTENSION_STORE_URL = "https://store.turbo-ea.org"
 DEFAULT_LANGUAGE_CATALOGUE_URL = (
     "https://raw.githubusercontent.com/vincentmakes/turbo-ea-translations/main/index.json"
 )
+#: The index of the community extension catalogue
+#: (services/extensions/community_catalog.py), on the repository's ``dist`` branch.
+DEFAULT_EXTENSION_COMMUNITY_URL = (
+    "https://raw.githubusercontent.com/vincentmakes/turbo-ea-community-extensions/dist/index.json"
+)
+#: The community extension repository's web address, used for source and report
+#: links only while EXTENSION_COMMUNITY_URL is the default.
+COMMUNITY_REPO_URL = "https://github.com/vincentmakes/turbo-ea-community-extensions"
 
 
 def _parse_role_map(raw: str) -> list[tuple[str, str]]:
@@ -293,6 +301,15 @@ class Settings:
     # constant by design (see the module-level comment) — no env override.
     EXTENSION_STORE_URL: str = EXTENSION_STORE_URL
 
+    # Operator-registered Ed25519 public keys (base64 raw 32 bytes, as
+    # ``teax keygen`` prints them; comma- or whitespace-separated) that may
+    # sign the operator's OWN extension bundles. Bundle-only and scoped to
+    # ``local-*`` extension keys: they never verify a licence and never a
+    # store extension (``extension_signing.local_public_keys``). Empty — the
+    # default — means only vendor-signed bundles install. Operator-level on
+    # purpose: a backend extension runs code inside this process.
+    EXTENSION_LOCAL_PUBLIC_KEYS: str = os.getenv("EXTENSION_LOCAL_PUBLIC_KEYS", "")
+
     # Extension write-bridge guardrails (SDK 1.5). Mirrors the MCP_* write
     # guardrails: a kill switch that pauses all extension writes without a
     # restart (reads keep working), a per-batch write cap, and an in-process
@@ -321,6 +338,16 @@ class Settings:
     # off (air-gapped installs). Packs are downloaded from beside it.
     LANGUAGE_CATALOGUE_URL: str = os.getenv(
         "LANGUAGE_CATALOGUE_URL", DEFAULT_LANGUAGE_CATALOGUE_URL
+    ).strip()
+
+    # The community extension catalogue's index.json (community-written
+    # extensions, not reviewed by the project). Read only when an administrator
+    # opens or refreshes the catalogue, installs from it, or — once a day, and
+    # only while a community or publisher extension is installed — to check for
+    # revocations. Empty switches the feature off (air-gapped installs).
+    # Bundles are downloaded from beside it.
+    EXTENSION_COMMUNITY_URL: str = os.getenv(
+        "EXTENSION_COMMUNITY_URL", DEFAULT_EXTENSION_COMMUNITY_URL
     ).strip()
 
     @property

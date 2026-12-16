@@ -6,15 +6,29 @@
  * for `useTranslation` / `useDateFormat` itself rather than a closure over
  * them — three surfaces render this now, and a second implementation is
  * exactly how "Trial until …" and "Renews on …" would drift apart.
+ *
+ * `showFree` hides the chip for the `free` state alone (see `showFreeLabel`
+ * in `storeActionRules.ts`): a "Free" label on every row says nothing while
+ * nothing on the instance or in the store needs a licence. It defaults to
+ * showing, so a caller that cannot know keeps the label. Every other state
+ * renders whatever `showFree` says.
  */
 import Chip from "@mui/material/Chip";
 import { useTranslation } from "react-i18next";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { ENTITLEMENT_COLOR, type EntitlementInfo } from "./types";
 
-export default function EntitlementChip({ ent }: { ent: EntitlementInfo }) {
+export default function EntitlementChip({
+  ent,
+  showFree = true,
+}: {
+  ent: EntitlementInfo;
+  showFree?: boolean;
+}) {
   const { t } = useTranslation("admin");
   const { formatDate: fmtDate } = useDateFormat();
+
+  if (ent.state === "free" && !showFree) return null;
 
   // Trials first: they have no grace window (expiry is a hard stop), so the
   // chip says exactly that — and an ended trial points at the fix.

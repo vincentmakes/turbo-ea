@@ -115,6 +115,38 @@ class TestCallAiTakesNoSession:
             "run_extension_store_check",
             "deliver_digests(",
         ),
+        # The community catalogue: the index download and the revocation
+        # notices' SMTP handshakes run with no session open.
+        pytest.param(
+            "app/services/extension_store_check.py",
+            "check_community_revocations",
+            "refresh_cache(",
+            id="community-revocations-refresh-cache",
+        ),
+        pytest.param(
+            "app/services/extension_store_check.py",
+            "check_community_revocations",
+            "deliver_notification_batch(",
+            id="community-revocations-notify",
+        ),
+        pytest.param(
+            "app/services/extensions/community_catalog.py",
+            "catalogue",
+            "fetch_index(",
+            id="community-catalogue-fetch-index",
+        ),
+        pytest.param(
+            "app/services/extensions/community_catalog.py",
+            "download",
+            "fetch_index(",
+            id="community-download-fetch-index",
+        ),
+        pytest.param(
+            "app/services/extensions/community_catalog.py",
+            "download",
+            "fetch_limited(",
+            id="community-download-fetch-bundle",
+        ),
     ],
 )
 def test_parse_happens_outside_any_session_block(module: str, func: str, slow_call: str):
@@ -175,6 +207,28 @@ def test_manual_store_check_releases_the_request_session_first():
         "run_extension_store_check_now must `await db.commit()` between recording "
         "and delivering — delivery is an SMTP round-trip per emailed admin and "
         "must not sit on this request's pooled connection."
+    )
+
+
+@pytest.mark.source_scan
+@pytest.mark.parametrize(
+    ("func", "slow_call"),
+    [
+        ("community_catalog_list", "community_catalog.catalogue("),
+        ("install_from_community", "community_catalog.download("),
+    ],
+    ids=["community-catalogue-list", "install-from-community"],
+)
+def test_community_routes_release_the_request_session_first(func: str, slow_call: str):
+    """Both community routes download (the index, a bundle) through the service,
+    which opens its own short sessions; the request's connection is handed back
+    first, after the permission check."""
+    body = _function_source("app/api/v1/extensions.py", func)
+    fetch_at = body.find(slow_call)
+    assert fetch_at != -1, f"{func} must call {slow_call}"
+    assert body.rfind("await db.commit()", 0, fetch_at) != -1, (
+        f"{func} must `await db.commit()` before {slow_call} — get_db would otherwise "
+        "pin the connection for the whole download."
     )
 
 

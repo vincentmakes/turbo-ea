@@ -38,7 +38,7 @@ Information** 把 Turbo EA 变成您的登记册。
 
 | | |
 |---|---|
-| **许可** | 商业——需要已签名的许可授权 |
+| **许可** | 自 2.8.0 版起无需许可证。较旧的版本在您更新之前仍需要其许可证 |
 | **Turbo EA 最低版本** | 2.182.0 |
 | **权限** | `ext.dora-roi.view`、`ext.dora-roi.manage`、`ext.dora-roi.submit`、`ext.dora-roi.admin` |
 | **数据访问授权** | `core.cards.read`、`core.cards.write`、`metamodel.custom_field_types` |

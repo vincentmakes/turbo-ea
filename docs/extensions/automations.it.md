@@ -18,7 +18,7 @@ audit, così una regola che ha sbagliato si annulla con un clic.
 
 | | |
 |---|---|
-| **Licenza** | Commerciale: serve un'abilitazione firmata |
+| **Licenza** | Nessuna licenza necessaria dalla versione 1.10.0. Una versione precedente richiede la propria licenza finché non la aggiornate |
 | **Versione minima di Turbo EA** | 2.128.0 |
 | **Permessi** | `ext.automations.view`, `ext.automations.manage` |
 | **Concessioni di accesso ai dati** | Schede (lettura + scrittura), eventi di scheda e di todo, todo (lettura + scrittura), la rubrica utenti, rischi (lettura + scrittura), verbali di decisione, notifiche, ruoli di stakeholder |

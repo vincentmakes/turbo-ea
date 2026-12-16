@@ -71,3 +71,14 @@ condition = "AND"
 paths = ['''^backend/tests/conftest\.py$''']
 regexTarget = "secret"
 regexes = ['''^regional_application_owner_for_emea_and_apac_zone1$''']
+
+# The community extension library's PUBLIC Ed25519 key (``community-1``), which
+# test_extension_signing_tiers.py pins as the shipped value. It is published in
+# the product and in the community repository, and is flagged only because the
+# constant's name ends in KEY; no private half is in this repository.
+[[allowlists]]
+description = "backend/tests/core/test_extension_signing_tiers.py — the community library's public key"
+condition = "AND"
+paths = ['''^backend/tests/core/test_extension_signing_tiers\.py$''']
+regexTarget = "secret"
+regexes = ['''^Bcq\+2PkXxH1BFvKm7C5TdSNZ1WwnWxuabn0slA/xZQo=$''']

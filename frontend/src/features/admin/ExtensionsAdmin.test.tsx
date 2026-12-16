@@ -86,6 +86,13 @@ const STORE_ITEM = {
   entitlement_state: "unlicensed",
 };
 
+const ONLINE_PAID_CATALOG = {
+  configured: true,
+  reachable: true,
+  store_url: "https://store.test",
+  items: [STORE_ITEM],
+};
+
 function primeInitialLoad({
   extensions = [] as unknown[],
   license = null as unknown,
@@ -154,7 +161,8 @@ describe("ExtensionsAdmin", () => {
   });
 
   it("shows the empty state and the no-license hint on the Installed tab", async () => {
-    primeInitialLoad();
+    // A paid listing in the catalogue is what makes the hint relevant.
+    primeInitialLoad({ catalog: ONLINE_PAID_CATALOG });
     renderPage();
     await openInstalledTab();
     await waitFor(() =>
@@ -383,13 +391,16 @@ describe("ExtensionsAdmin", () => {
   });
 
   it("applies a pasted license through the dialog", async () => {
+    // Nothing on this instance needs a licence: the notice is gone, but the
+    // quiet Enter license… action still reaches the dialog.
     primeInitialLoad();
     mockPut.mockResolvedValue(LICENSE);
     renderPage();
     await openInstalledTab();
     await waitFor(() =>
-      expect(screen.getByText(/No license installed/)).toBeInTheDocument(),
+      expect(screen.getByText("No extensions installed yet.")).toBeInTheDocument(),
     );
+    expect(screen.queryByText(/No license installed/)).not.toBeInTheDocument();
 
     await userEvent.click(
       screen.getByText("Enter license…", { selector: "button" }),

@@ -42,7 +42,7 @@ a partir de las tarjetas cada vez que valida o exporta.
 
 | | |
 |---|---|
-| **Licencia** | Comercial — se requiere un derecho firmado |
+| **Licencia** | No se necesita licencia desde la versión 2.8.0. Una versión anterior necesita su licencia hasta que la actualice |
 | **Versión mínima de Turbo EA** | 2.182.0 |
 | **Permisos** | `ext.dora-roi.view`, `ext.dora-roi.manage`, `ext.dora-roi.submit`, `ext.dora-roi.admin` |
 | **Permisos de acceso a datos** | `core.cards.read`, `core.cards.write`, `metamodel.custom_field_types` |

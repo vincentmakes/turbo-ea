@@ -11,7 +11,7 @@ Zuständigkeiten werden in beide Richtungen abgeglichen.
 
 | | |
 |---|---|
-| **Lizenz** | Kommerziell — eine signierte Berechtigung ist erforderlich |
+| **Lizenz** | Keine Lizenz erforderlich ab Version 1.2.0. Eine ältere Version benötigt ihre Lizenz, bis Sie sie aktualisieren |
 | **Mindestversion von Turbo EA** | 2.68.0 |
 | **Berechtigung** | `ext.jira-todos.admin` |
 | **Datenzugriffs-Grants** | `core.todos.read`, `core.todos.write`, `core.events.todo`, `core.users.read` |

@@ -16,7 +16,7 @@ what could we actually do about it?*
 
 | | |
 |---|---|
-| **Licence** | **Free** — installs and runs with no licence entitlement |
+| **Licence** | No licence needed: installs and runs with no licence entitlement |
 | **Minimum Turbo EA version** | 2.17.0 |
 | **Permission** | `ext.digital-autonomy.view` |
 | **Data access grants** | None |

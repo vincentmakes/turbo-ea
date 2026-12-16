@@ -84,7 +84,7 @@ eingestellt oder so umgestaltet werden, dass es nicht mehr unter Art. 5 fällt).
 
 | | |
 |---|---|
-| **Lizenz** | Kommerziell — eine signierte Berechtigung ist erforderlich |
+| **Lizenz** | Keine Lizenz erforderlich ab Version 1.9.0. Eine ältere Version benötigt ihre Lizenz, bis Sie sie aktualisieren |
 | **Mindestversion von Turbo EA** | 2.186.0 |
 | **Berechtigungen** | `ext.eu-ai-act.view`, `ext.eu-ai-act.manage`, `ext.eu-ai-act.submit`, `ext.eu-ai-act.admin` |
 | **Datenzugriffs-Grants** | `core.cards.read`, `core.cards.write`, `core.users.read`, `metamodel.custom_field_types` |

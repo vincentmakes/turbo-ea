@@ -38,7 +38,7 @@ import {
   TrialButton,
   type StoreActionHandlers,
 } from "./StoreActions";
-import { isUpdate, tileActions } from "./storeActionRules";
+import { isUpdate, showPrice, tileActions } from "./storeActionRules";
 import { storeEntitlement, type StoreItem } from "./types";
 
 interface Props {
@@ -47,6 +47,11 @@ interface Props {
   bundleLogoUrl?: string | null;
   handlers: StoreActionHandlers;
   onOpen: (key: string) => void;
+  /**
+   * Show the "Free" chip — `showFreeLabel(licensingRelevant(...))`, decided
+   * once by the page. Defaults to showing for a caller that cannot know.
+   */
+  showFree?: boolean;
 }
 
 /**
@@ -60,13 +65,17 @@ interface Props {
  * a tile is read for "is this on my instance?" before anything else (#1515).
  * The button still names the version on offer ("Update to 2.0.0"), so the
  * chip says where you are and the button where it takes you.
+ *
+ * A free listing shows "Free" only while `showFree` says so; hidden, the tile
+ * carries no chip at all rather than falling through to the entitlement chip,
+ * which would only say "Free" again.
  */
-function StateChip({ item }: { item: StoreItem }) {
+function StateChip({ item, showFree }: { item: StoreItem; showFree: boolean }) {
   const { t } = useTranslation("admin");
   const ent = storeEntitlement(item);
   const urgent =
     ent.trial === true || ent.state === "grace" || ent.state === "expired";
-  if (urgent) return <EntitlementChip ent={ent} />;
+  if (urgent) return <EntitlementChip ent={ent} showFree={showFree} />;
   if (isUpdate(item)) {
     return (
       <Chip
@@ -93,9 +102,12 @@ function StateChip({ item }: { item: StoreItem }) {
     );
   }
   if (item.free) {
+    if (!showFree) return null;
     return <Chip size="small" color="info" label={t("extensions.store.free", "Free")} />;
   }
-  if (item.entitlement_state !== "unlicensed") return <EntitlementChip ent={ent} />;
+  if (item.entitlement_state !== "unlicensed") {
+    return <EntitlementChip ent={ent} showFree={showFree} />;
+  }
   if (item.service) {
     // Nothing to install, so no "Installed" chip can ever appear here; the
     // one thing worth saying about an unlicensed service is what it is.
@@ -110,7 +122,13 @@ function StateChip({ item }: { item: StoreItem }) {
   return null;
 }
 
-export default function StoreTile({ item, bundleLogoUrl, handlers, onOpen }: Props) {
+export default function StoreTile({
+  item,
+  bundleLogoUrl,
+  handlers,
+  onOpen,
+  showFree = true,
+}: Props) {
   const { t } = useTranslation("admin");
   const actions = tileActions(item, handlers.claimingKey);
   const claiming = handlers.claimingKey === item.key;
@@ -193,8 +211,10 @@ export default function StoreTile({ item, bundleLogoUrl, handlers, onOpen }: Pro
               {item.name}
             </Typography>
           </Stack>
-          <Box>
-            <StateChip item={item} />
+          {/* Hidden while the chip renders nothing, so the stack keeps one
+              gap between the name and the description, not two. */}
+          <Box data-testid="store-tile-state" sx={{ "&:empty": { display: "none" } }}>
+            <StateChip item={item} showFree={showFree} />
           </Box>
           <Typography
             variant="body2"
@@ -224,9 +244,11 @@ export default function StoreTile({ item, bundleLogoUrl, handlers, onOpen }: Pro
             <LinearProgress sx={{ mt: 0.5 }} />
           </Box>
         )}
-        <Typography variant="caption" color="text.secondary">
-          {item.price}
-        </Typography>
+        {showPrice(item, showFree) && (
+          <Typography variant="caption" color="text.secondary">
+            {item.price}
+          </Typography>
+        )}
         <Stack direction="row" spacing={1}>
           {actions.includes("trial") && (
             <TrialButton item={item} handlers={handlers} fullWidth compact />

@@ -39,7 +39,7 @@ registret samles løbende ud fra kortene, hver gang I validerer eller eksportere
 
 | | |
 |---|---|
-| **Licens** | Kommerciel — kræver en signeret licensrettighed |
+| **Licens** | Ingen licens påkrævet fra version 2.8.0. En ældre version har brug for sin licens, indtil du opdaterer den |
 | **Mindste Turbo EA-version** | 2.182.0 |
 | **Rettigheder** | `ext.dora-roi.view`, `ext.dora-roi.manage`, `ext.dora-roi.submit`, `ext.dora-roi.admin` |
 | **Tilladelser til dataadgang** | `core.cards.read`, `core.cards.write`, `metamodel.custom_field_types` |

@@ -15,7 +15,7 @@ quatro olhos. Um painel consolida tudo, pelo que a resposta na revisão orçamen
 
 | | |
 |---|---|
-| **Licença** | Comercial — é necessário um direito assinado |
+| **Licença** | Não é necessária licença a partir da versão 1.12.0. Uma versão mais antiga precisa da sua licença até a atualizar |
 | **Versão mínima do Turbo EA** | 2.14.0 |
 | **Permissões** | `ext.value-savings.record`, `ext.value-savings.approve` |
 | **Autorizações de acesso a dados** | nenhuma |

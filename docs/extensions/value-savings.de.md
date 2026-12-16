@@ -15,7 +15,7 @@ ist statt einer Suche in Tabellenkalkulationen.
 
 | | |
 |---|---|
-| **Lizenz** | Kommerziell — eine signierte Berechtigung ist erforderlich |
+| **Lizenz** | Keine Lizenz erforderlich ab Version 1.12.0. Eine ältere Version benötigt ihre Lizenz, bis Sie sie aktualisieren |
 | **Mindestversion von Turbo EA** | 2.14.0 |
 | **Berechtigungen** | `ext.value-savings.record`, `ext.value-savings.approve` |
 | **Datenzugriffs-Grants** | keine |

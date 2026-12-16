@@ -180,11 +180,17 @@ describe("ExtensionsAdmin part 2 — page chrome", () => {
     expect(await screen.findByText("This license is bound to another instance.")).toBeInTheDocument();
   });
 
-  it("keeps a space between the consulting pitch and its link", async () => {
+  it("shows the signing note as plain text, with no link", async () => {
     prime({ license: null });
     renderPage("/admin/extensions");
-    const link = await screen.findByRole("link", { name: "More info here" });
-    expect(link.closest("[role=alert]")).toHaveTextContent("specific business needs. More info here.");
+    const text =
+      "Store extensions are built and signed by Turbo EA. You can also build and sign your own for this instance, at your own risk — they are marked Self-built.";
+    const note = await screen.findByText(text);
+    const alert = note.closest("[role=alert]") as HTMLElement;
+    expect(alert).not.toBeNull();
+    // The alert's message holds the note and nothing after it.
+    expect(alert.querySelector(".MuiAlert-message")?.textContent).toBe(text);
+    expect(within(alert).queryByRole("link")).toBeNull();
   });
 
   it("flips the instance-ID chip to a check while the copy is fresh, then back", async () => {
@@ -220,6 +226,213 @@ describe("ExtensionsAdmin part 2 — page chrome", () => {
     expect(await screen.findByText("Sample Extension")).toBeInTheDocument();
     expect(screen.getByText("Installed extensions")).toBeInTheDocument();
     expect(screen.queryByText(/failed to render/)).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Licensing prompts only where licensing matters; self-built rows
+// ---------------------------------------------------------------------------
+
+describe("ExtensionsAdmin part 2 — licensing prompts and origin", () => {
+  const FREE_EXT = { ...EXT, key: "free-ext", name: "Free Extension", entitlement: { state: "free" } };
+  const FREE_ITEM = {
+    ...STORE_ITEM,
+    key: "free-item",
+    name: "Free Item",
+    price: "Free",
+    payment_link: "",
+    free: true,
+    entitlement_state: "free",
+  };
+  const NO_LICENSE = /No license installed/;
+  const AFTER_PURCHASE = /Payment opens in a new tab/;
+  const PURCHASE_HINT = /Quote it when purchasing/;
+  const NEUTRAL_HINT =
+    "Identifies this instance. You only need it if you are ever issued a license for it.";
+
+  it("drops the licence notice when nothing needs a licence, but keeps the way in", async () => {
+    prime({ extensions: [FREE_EXT], license: null, catalog: catalogOf([FREE_ITEM]) });
+    const { user } = renderPage();
+    expect(await screen.findByText("Free Extension")).toBeInTheDocument();
+    expect(screen.queryByText(NO_LICENSE)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Enter license…" }));
+    expect(await screen.findByRole("dialog", { name: "Apply a license" })).toBeInTheDocument();
+  });
+
+  it("drops the after-purchase caption from an all-free store", async () => {
+    prime({ extensions: [FREE_EXT], license: null, catalog: catalogOf([FREE_ITEM]) });
+    renderPage("/admin/extensions");
+    expect(await screen.findByText("Free Item")).toBeInTheDocument();
+    expect(screen.queryByText(AFTER_PURCHASE)).not.toBeInTheDocument();
+  });
+
+  it("describes the instance ID neutrally when nothing is for sale", async () => {
+    prime({ extensions: [FREE_EXT], license: null, catalog: catalogOf([FREE_ITEM]), instanceId: INSTANCE });
+    renderPage();
+    expect(await screen.findByRole("button", { name: NEUTRAL_HINT })).toHaveTextContent(
+      `Instance ID: ${INSTANCE}`,
+    );
+    expect(screen.queryByRole("button", { name: PURCHASE_HINT })).not.toBeInTheDocument();
+  });
+
+  it("keeps every licence prompt while a paid listing is on offer", async () => {
+    prime({ extensions: [FREE_EXT], license: null, catalog: catalogOf([FREE_ITEM, STORE_ITEM]), instanceId: INSTANCE });
+    const { user } = renderPage("/admin/extensions");
+    expect(await screen.findByText(AFTER_PURCHASE)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: PURCHASE_HINT })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Installed" }));
+    const notice = await screen.findByText(NO_LICENSE);
+    // The enter-licence action rides the notice, not a second button beside it.
+    expect(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Enter license…" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Enter license…" })).toHaveLength(1);
+  });
+
+  it("keeps the licence notice when an installed extension needs one, store or no store", async () => {
+    prime({
+      extensions: [FREE_EXT, { ...EXT, entitlement: { state: "unlicensed" } }],
+      license: null,
+    });
+    renderPage();
+    expect(await screen.findByText(NO_LICENSE)).toBeInTheDocument();
+  });
+
+  it("marks a self-built row and leaves a vendor row unmarked", async () => {
+    prime({
+      extensions: [
+        { ...EXT, origin: "vendor" },
+        { ...FREE_EXT, key: "local-hello", name: "Local Hello", origin: "local" },
+      ],
+      license: null,
+    });
+    renderPage();
+    const localRow = (await screen.findByText("Local Hello")).closest("tr") as HTMLElement;
+    expect(within(localRow).getByText("Self-built")).toBeInTheDocument();
+    const vendorRow = screen.getByText("Sample Extension").closest("tr") as HTMLElement;
+    expect(within(vendorRow).queryByText("Self-built")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Self-built")).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The Free label follows the licensing verdict
+// ---------------------------------------------------------------------------
+
+describe("ExtensionsAdmin part 2 — the Free label", () => {
+  const FREE_EXT = { ...EXT, key: "free-ext", name: "Free Extension", entitlement: { state: "free" } };
+  const LOCAL_EXT = { ...FREE_EXT, key: "local-hello", name: "Local Hello", origin: "local" };
+  // The catalogue's price string is the item's own text, not the label: a
+  // neutral one keeps "no Free text anywhere" about the label alone.
+  const FREE_ITEM = {
+    ...STORE_ITEM,
+    key: "free-item",
+    name: "Free Item",
+    price: "Included",
+    payment_link: "",
+    free: true,
+    entitlement_state: "free",
+    tags: ["free", "governance"],
+  };
+  const FREE = /^free$/i;
+
+  it("shows no Free label on either tab while nothing needs a licence", async () => {
+    prime({ extensions: [FREE_EXT, LOCAL_EXT], license: null, catalog: catalogOf([FREE_ITEM]) });
+    const { user } = renderPage("/admin/extensions");
+    expect(await screen.findByText("Free Item")).toBeInTheDocument();
+    // The filter bar rendered, without the free pill.
+    expect(screen.getByText("governance")).toBeInTheDocument();
+    expect(screen.queryByText(FREE)).not.toBeInTheDocument();
+    // Nor the catalogue's price text, its own way of saying free.
+    expect(screen.queryByText("Included")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open details for Free Item" }));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).getByRole("heading", { name: "Free Item" })).toBeInTheDocument();
+    expect(screen.queryByText(FREE)).not.toBeInTheDocument();
+    expect(screen.queryByText("Included")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Installed" }));
+    const localRow = (await screen.findByText("Local Hello")).closest("tr") as HTMLElement;
+    expect(screen.getByText("Free Extension")).toBeInTheDocument();
+    expect(screen.queryByText(FREE)).not.toBeInTheDocument();
+    // The Self-built chip is then the only one in its cell, with nothing
+    // before it to sit a margin against.
+    const chip = within(localRow).getByText("Self-built").closest(".MuiChip-root") as HTMLElement;
+    expect(chip.parentElement?.children).toHaveLength(1);
+  });
+
+  it("shows Free on the free rows once an installed extension needs a licence", async () => {
+    prime({
+      extensions: [FREE_EXT, { ...EXT, entitlement: { state: "unlicensed" } }],
+      license: null,
+    });
+    renderPage();
+    const row = (await screen.findByText("Free Extension")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Free")).toBeInTheDocument();
+    const paidRow = screen.getByText("Sample Extension").closest("tr") as HTMLElement;
+    expect(within(paidRow).getByText("Unlicensed")).toBeInTheDocument();
+  });
+
+  it("shows Free on the free tiles, the dialog, the rows and the pill once something is sold", async () => {
+    prime({
+      extensions: [FREE_EXT],
+      license: null,
+      catalog: catalogOf([FREE_ITEM, { ...STORE_ITEM, tags: ["commercial"] }]),
+    });
+    const { user } = renderPage("/admin/extensions");
+    const tile = (await screen.findByText("Free Item")).closest(".MuiCard-root") as HTMLElement;
+    expect(within(tile).getByText("Free")).toBeInTheDocument();
+    expect(within(tile).getByText("Included")).toBeInTheDocument();
+    // The free pill is back in the filter bar.
+    expect(screen.getByText("free")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open details for Free Item" }));
+    expect(within(await screen.findByRole("dialog")).getByText("Free")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Installed" }));
+    const row = (await screen.findByText("Free Extension")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Free")).toBeInTheDocument();
+  });
+
+  it("stops applying a picked free tag once its pill is gone", async () => {
+    let lic: unknown = LICENSE;
+    prime({
+      extensions: [FREE_EXT],
+      catalog: catalogOf([FREE_ITEM, { ...FREE_ITEM, key: "other", name: "Other Item", tags: ["governance"] }]),
+    });
+    mockApi.on("get", "/admin/extensions/license", () => {
+      if (!lic) throw new ApiError("none", 404, null);
+      return lic;
+    });
+    mockApi.on("delete", "/admin/extensions/license", () => {
+      lic = null;
+      return undefined;
+    });
+    const { user } = renderPage("/admin/extensions");
+    await screen.findByText("Other Item");
+
+    // A licence is installed, so the free pill is offered and filters.
+    await user.click(screen.getByText("free"));
+    await waitFor(() => expect(screen.queryByText("Other Item")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Installed" }));
+    await user.click(await screen.findByRole("button", { name: "Remove license" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /Remove license$/ }));
+    await screen.findByText(/License removed\./);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Store" }));
+    expect(await screen.findByText("Other Item")).toBeInTheDocument();
+    expect(screen.getByText("Free Item")).toBeInTheDocument();
+    expect(screen.queryByText(FREE)).not.toBeInTheDocument();
+    // With the hidden tag no longer applied, All reads as selected again.
+    expect(screen.getByText("All").closest(".MuiChip-root")).toHaveClass("MuiChip-filled");
   });
 });
 
@@ -879,8 +1092,7 @@ describe("ExtensionsAdmin part 2 — Spanish locale", () => {
       screen.getByLabelText(/La identidad de licencia de esta instancia/),
     ).toBeInTheDocument();
     expect(screen.getByText(/sin cambiar el núcleo/)).toBeInTheDocument();
-    expect(screen.getByText(/Las extensiones las desarrolla y firma Turbo EA/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Más información aquí" })).toBeInTheDocument();
+    expect(screen.getByText(/Las extensiones de la Tienda las desarrolla y firma Turbo EA/)).toBeInTheDocument();
     expect(screen.getByText(/Reinicie el contenedor del backend/)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tienda" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Instaladas" })).toBeInTheDocument();

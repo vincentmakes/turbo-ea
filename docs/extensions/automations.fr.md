@@ -18,7 +18,7 @@ le Journal d'audit, si bien qu'une règle qui a mal tourné s'annule en un clic.
 
 | | |
 |---|---|
-| **Licence** | Commerciale — une habilitation signée est nécessaire |
+| **Licence** | Aucune licence requise à partir de la version 1.10.0. Une version plus ancienne a besoin de sa licence jusqu'à sa mise à jour |
 | **Version minimale de Turbo EA** | 2.128.0 |
 | **Permissions** | `ext.automations.view`, `ext.automations.manage` |
 | **Autorisations d'accès aux données** | Fiches (lecture + écriture), événements de fiche et de tâche, tâches (lecture + écriture), l'annuaire des utilisateurs, risques (lecture + écriture), décisions, notifications, rôles de parties prenantes |

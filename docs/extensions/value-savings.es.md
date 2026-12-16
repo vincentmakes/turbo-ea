@@ -15,7 +15,7 @@ revisión presupuestaria es un informe y no una búsqueda entre hojas de cálcul
 
 | | |
 |---|---|
-| **Licencia** | Comercial — se requiere un derecho firmado |
+| **Licencia** | No se necesita licencia desde la versión 1.12.0. Una versión anterior necesita su licencia hasta que la actualice |
 | **Versión mínima de Turbo EA** | 2.14.0 |
 | **Permisos** | `ext.value-savings.record`, `ext.value-savings.approve` |
 | **Permisos de acceso a datos** | ninguno |

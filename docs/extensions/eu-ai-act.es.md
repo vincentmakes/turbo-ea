@@ -82,7 +82,7 @@ rediseñarse para salir del Art. 5).
 
 | | |
 |---|---|
-| **Licencia** | Comercial — se requiere un derecho de uso firmado |
+| **Licencia** | No se necesita licencia desde la versión 1.9.0. Una versión anterior necesita su licencia hasta que la actualice |
 | **Versión mínima de Turbo EA** | 2.186.0 |
 | **Permisos** | `ext.eu-ai-act.view`, `ext.eu-ai-act.manage`, `ext.eu-ai-act.submit`, `ext.eu-ai-act.admin` |
 | **Concesiones de acceso a datos** | `core.cards.read`, `core.cards.write`, `core.users.read`, `metamodel.custom_field_types` |

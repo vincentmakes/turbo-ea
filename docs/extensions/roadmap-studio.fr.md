@@ -19,7 +19,7 @@ réalité.
 
 | | |
 |---|---|
-| **Licence** | Commerciale — une habilitation signée est nécessaire |
+| **Licence** | Aucune licence requise à partir de la version 1.38.0. Une version plus ancienne a besoin de sa licence jusqu'à sa mise à jour |
 | **Version minimale de Turbo EA** | 2.119.0 |
 | **Permissions** | `ext.roadmap-studio.view`, `.manage`, `.apply`, `.admin` |
 | **Autorisations d'accès aux données** | Cartes (lecture + écriture), événements de fiche, tâches (lecture + écriture), l'annuaire des utilisateurs, les décisions |

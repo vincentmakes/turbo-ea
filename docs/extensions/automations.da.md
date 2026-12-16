@@ -17,7 +17,7 @@ som en mutationsbatch i Auditloggen, så en regel, der gik galt, fortrydes med
 
 | | |
 |---|---|
-| **Licens** | Kommerciel — en signeret rettighed er påkrævet |
+| **Licens** | Ingen licens påkrævet fra version 1.10.0. En ældre version har brug for sin licens, indtil du opdaterer den |
 | **Mindste Turbo EA-version** | 2.128.0 |
 | **Tilladelser** | `ext.automations.view`, `ext.automations.manage` |
 | **Dataadgange** | Kort (læs + skriv), kort- og opgavehændelser, opgaver (læs + skriv), brugerkataloget, risici (læs + skriv), beslutningsdokumenter, notifikationer, interessentroller |

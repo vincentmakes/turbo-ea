@@ -52,7 +52,7 @@
 
 | | |
 |---|---|
-| **许可** | 商业——需要已签名的许可授权 |
+| **许可** | 自 1.9.0 版起无需许可证。较旧的版本在您更新之前仍需要其许可证 |
 | **Turbo EA 最低版本** | 2.186.0 |
 | **权限** | `ext.eu-ai-act.view`、`ext.eu-ai-act.manage`、`ext.eu-ai-act.submit`、`ext.eu-ai-act.admin` |
 | **数据访问授权** | `core.cards.read`、`core.cards.write`、`core.users.read`、`metamodel.custom_field_types` |

@@ -40,7 +40,7 @@ jedem Export live aus den Karten zusammengesetzt.
 
 | | |
 |---|---|
-| **Lizenz** | Kommerziell — eine signierte Berechtigung ist erforderlich |
+| **Lizenz** | Keine Lizenz erforderlich ab Version 2.8.0. Eine ältere Version benötigt ihre Lizenz, bis Sie sie aktualisieren |
 | **Mindestversion von Turbo EA** | 2.182.0 |
 | **Berechtigungen** | `ext.dora-roi.view`, `ext.dora-roi.manage`, `ext.dora-roi.submit`, `ext.dora-roi.admin` |
 | **Datenzugriffs-Grants** | `core.cards.read`, `core.cards.write`, `metamodel.custom_field_types` |

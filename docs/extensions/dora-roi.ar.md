@@ -44,7 +44,7 @@
 
 | | |
 |---|---|
-| **الترخيص** | تجارية — يلزم حق ترخيص موقّع |
+| **الترخيص** | لا يلزم ترخيص اعتبارًا من الإصدار 2.8.0. أما الإصدار الأقدم فيحتاج إلى ترخيصه إلى أن تحدّثه |
 | **الحد الأدنى لإصدار Turbo EA** | 2.182.0 |
 | **الصلاحيات** | `ext.dora-roi.view`، `ext.dora-roi.manage`، `ext.dora-roi.submit`، `ext.dora-roi.admin` |
 | **تصاريح الوصول إلى البيانات** | `core.cards.read`، `core.cards.write`، `metamodel.custom_field_types` |

@@ -13,7 +13,7 @@ types reach them there. **Nothing is switched on by default.**
 
 | | |
 |---|---|
-| **Licence** | Commercial — a signed entitlement is required |
+| **Licence** | No licence needed from version 1.4.0. An older version needs its licence until you update it |
 | **Minimum Turbo EA version** | 2.89.1 |
 | **Permission** | `ext.slack-notify.admin` |
 | **Data access grants** | `core.notifications.channel`, `core.users.read` |

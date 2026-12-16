@@ -52,7 +52,7 @@
 
 | | |
 |---|---|
-| **الترخيص** | تجاري — يلزم استحقاق موقّع |
+| **الترخيص** | لا يلزم ترخيص اعتبارًا من الإصدار 1.9.0. أما الإصدار الأقدم فيحتاج إلى ترخيصه إلى أن تحدّثه |
 | **الحد الأدنى لإصدار Turbo EA** | 2.186.0 |
 | **الصلاحيات** | `ext.eu-ai-act.view` و`ext.eu-ai-act.manage` و`ext.eu-ai-act.submit` و`ext.eu-ai-act.admin` |
 | **منح الوصول إلى البيانات** | `core.cards.read` و`core.cards.write` و`core.users.read` و`metamodel.custom_field_types` |

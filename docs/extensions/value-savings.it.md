@@ -15,7 +15,7 @@ di revisione di budget è un report, non una caccia tra fogli di calcolo.
 
 | | |
 |---|---|
-| **Licenza** | Commerciale — è richiesto un diritto firmato |
+| **Licenza** | Nessuna licenza necessaria dalla versione 1.12.0. Una versione precedente richiede la propria licenza finché non la aggiornate |
 | **Versione minima di Turbo EA** | 2.14.0 |
 | **Permessi** | `ext.value-savings.record`, `ext.value-savings.approve` |
 | **Autorizzazioni di accesso ai dati** | nessuna |

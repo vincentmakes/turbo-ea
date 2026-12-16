@@ -58,6 +58,28 @@ class TestActiveExtensionKeys:
         )
         assert g.active_extension_keys(reg) == frozenset({"a", "b", "c"})
 
+    def test_a_quarantined_community_pack_is_not_active(self):
+        reg = ExtensionRegistry()
+        reg.load_installed(
+            [
+                ExtensionInfo(
+                    key="community-alice--iso",
+                    name="ISO",
+                    version="1",
+                    status="failed",
+                    enabled=True,
+                ),
+                ExtensionInfo(
+                    key="community-alice--soc",
+                    name="SOC",
+                    version="1",
+                    status="installed",
+                    enabled=True,
+                ),
+            ]
+        )
+        assert g.active_extension_keys(reg) == frozenset({"community-alice--soc"})
+
 
 class TestSchemaStamps:
     def test_stamps_follow_the_stored_ones_and_flags_are_stripped(self):

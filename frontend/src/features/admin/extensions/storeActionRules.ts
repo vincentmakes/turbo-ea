@@ -6,7 +6,7 @@
  * and "a trialing customer may still convert" is precisely the kind of rule
  * that drifts when it is written twice.
  */
-import type { StoreItem } from "./types";
+import type { ExtensionInfo, LicenseInfo, StoreCatalog, StoreItem } from "./types";
 
 export function canTrial(item: StoreItem, claimingKey: string | null): boolean {
   return (
@@ -127,3 +127,77 @@ export function tileActions(item: StoreItem, claimingKey: string | null): TileAc
   return actions;
 }
 
+
+/**
+ * Does licensing matter on this instance right now?
+ *
+ * Store extensions are free, so most instances hold no licence and need
+ * none; the page only talks about licences and buying when one of these is
+ * true:
+ *
+ * - a licence is installed (it can lapse, be renewed or be removed);
+ * - an installed extension needs one — any entitlement state but `free`;
+ * - the catalogue offers something one pays for: a non-free listing with a
+ *   payment or trial link, or a non-free service.
+ *
+ * A `free` listing never counts, even with a stray payment link: `canBuy` and
+ * `canTrial` refuse it too, so there is no purchase on offer to talk about.
+ * An unconfigured, unreachable or not-yet-loaded catalogue (`null`, or no
+ * items) adds nothing — it answers from the licence and the installed rows.
+ */
+export function licensingRelevant(
+  license: LicenseInfo | null,
+  extensions: readonly ExtensionInfo[],
+  catalog: StoreCatalog | null,
+): boolean {
+  if (license) return true;
+  if (extensions.some((ext) => ext.entitlement.state !== "free")) return true;
+  return (catalog?.items ?? []).some(
+    (item) =>
+      !item.free &&
+      (Boolean(item.payment_link) ||
+        Boolean(item.monthly_payment_link) ||
+        Boolean(item.trial_link) ||
+        Boolean(item.service)),
+  );
+}
+
+/**
+ * Should the "Free" label show?
+ *
+ * "Free" says something only beside something that is not free. With every
+ * store extension free and every self-built one free, a label on every row
+ * and every tile is noise, so it follows the same verdict as the licence
+ * prompts: pass `licensingRelevant(...)` and the label is back on its own the
+ * moment a licence is installed, an installed extension needs one or the
+ * catalogue sells something. It covers the `free` entitlement state of
+ * `EntitlementChip`, the store tile's and the detail dialog's Free chip, and
+ * the `free` filter pill. Every other entitlement state always shows.
+ */
+export function showFreeLabel(licensing: boolean): boolean {
+  return licensing;
+}
+
+/** The commercial-model tag the catalogue gives every free listing. */
+export const FREE_TAG = "free";
+
+/**
+ * The tags the store's filter bar offers (and applies), given the licensing
+ * verdict: without licensing every listing is free, so a `free` pill would be
+ * a filter that matches everything — it is dropped with the other Free labels.
+ */
+export function storeFilterTags(tags: readonly string[], licensing: boolean): string[] {
+  return showFreeLabel(licensing) ? [...tags] : tags.filter((tag) => tag !== FREE_TAG);
+}
+
+/**
+ * Should a listing's catalogue price text show?
+ *
+ * For a free listing the catalogue's price is its own way of saying "Free"
+ * (in whatever words, unlocalized), so it follows the label: hidden while
+ * `showFree` is false. Decided on `item.free`, never on the text. A listing
+ * that is not free always shows its price.
+ */
+export function showPrice(item: Pick<StoreItem, "free">, showFree: boolean): boolean {
+  return !item.free || showFree;
+}

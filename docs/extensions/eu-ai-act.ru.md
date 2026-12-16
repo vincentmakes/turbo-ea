@@ -52,7 +52,7 @@
 
 | | |
 |---|---|
-| **Лицензия** | Коммерческая — требуется подписанное разрешение |
+| **Лицензия** | Лицензия не требуется начиная с версии 1.9.0. Более старой версии нужна её лицензия, пока вы её не обновите |
 | **Минимальная версия Turbo EA** | 2.186.0 |
 | **Права** | `ext.eu-ai-act.view`, `ext.eu-ai-act.manage`, `ext.eu-ai-act.submit`, `ext.eu-ai-act.admin` |
 | **Гранты доступа к данным** | `core.cards.read`, `core.cards.write`, `core.users.read`, `metamodel.custom_field_types` |

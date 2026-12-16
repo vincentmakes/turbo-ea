@@ -56,6 +56,7 @@ from typing import Any, Literal
 
 from app.services.extensions.field_contributions import (
     contributions_from_manifest,
+    contributions_live,
     is_custom_section,
     resolve_placement,
     subtype_contributions_from_manifest,
@@ -77,7 +78,11 @@ def active_extension_keys(registry: ExtensionRegistry | None = None) -> frozense
     ``field_contributions.heal_contributions``; the licence is irrelevant."""
     reg = extension_registry if registry is None else registry
     return frozenset(
-        info.key for info in reg.all() if info.enabled and info.status not in _INACTIVE_STATUSES
+        info.key
+        for info in reg.all()
+        if info.enabled
+        and info.status not in _INACTIVE_STATUSES
+        and contributions_live(info.key, info.status)
     )
 
 

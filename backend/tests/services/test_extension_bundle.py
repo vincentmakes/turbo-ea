@@ -2,13 +2,28 @@
 
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
 
-from app.services.extensions.bundle import BundleError, read_bundle
+from app.services.extensions.bundle import (
+    LOCAL_KEY_PREFIX,
+    BundleError,
+    check_origin,
+    is_local_key,
+    read_bundle,
+    read_bundle_fileobj,
+)
 from app.services.extensions.installer import extract_bundle_to_dir
-from tests.teax_helpers import build_manifest, build_teax, build_wheel, make_keypair, trust_test_key
+from tests.teax_helpers import (
+    build_manifest,
+    build_teax,
+    build_wheel,
+    make_keypair,
+    trust_local_key,
+    trust_test_key,
+)
 
 CORE_VERSION = "1.69.0"
 
@@ -144,9 +159,11 @@ class TestReadBundle:
             read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
 
     def test_empty_vendor_map_rejects_everything(self, tmp_path, monkeypatch):
-        """A build with an empty baked trust map refuses all bundles."""
+        """A build with empty baked trust maps refuses all bundles."""
         private, _ = make_keypair()
         monkeypatch.setattr("app.core.extension_signing.DEFAULT_VENDOR_PUBLIC_KEYS", {})
+        # The community map ships a key; "no keys at all" empties it too.
+        monkeypatch.setattr("app.core.extension_signing.DEFAULT_COMMUNITY_PUBLIC_KEYS", {})
         raw = build_teax(private, files={"content/pack.json": CONTENT})
         with pytest.raises(BundleError, match="no extension vendor key"):
             read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
@@ -368,3 +385,108 @@ class TestNotificationTypesBlock:
         )
         with pytest.raises(BundleError, match="ext.sample-ext."):
             read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
+
+
+class TestOrigin:
+    """A local key signs ``local-*`` bundles only; a vendor key never signs one."""
+
+    @pytest.fixture
+    def keys(self, monkeypatch):
+        vendor_priv, vendor_pub = make_keypair()
+        local_priv, local_pub = make_keypair()
+        trust_test_key(monkeypatch, vendor_pub)
+        trust_local_key(monkeypatch, local_pub)
+        return vendor_priv, local_priv
+
+    def test_prefix_constant(self):
+        assert LOCAL_KEY_PREFIX == "local-"
+        assert is_local_key("local-hello")
+        assert not is_local_key("hello-local")
+        assert not is_local_key("localhello")
+        assert not is_local_key(None)
+
+    def test_local_signed_local_key_is_accepted_as_local(self, tmp_path, keys):
+        _, local_priv = keys
+        raw = build_teax(local_priv, files={"content/pack.json": CONTENT}, key="local-pack")
+        bundle = read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
+        assert bundle.key == "local-pack"
+        assert bundle.origin == "local"
+
+    def test_vendor_signed_bundle_reports_vendor(self, tmp_path, keys):
+        vendor_priv, _ = keys
+        raw = build_teax(vendor_priv, files={"content/pack.json": CONTENT})
+        bundle = read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
+        assert bundle.origin == "vendor"
+
+    def test_local_signed_non_local_key_is_refused(self, tmp_path, keys):
+        """An operator key can never produce (or update) a store extension."""
+        _, local_priv = keys
+        raw = build_teax(local_priv, files={"content/pack.json": CONTENT}, key="sample-ext")
+        with pytest.raises(BundleError, match="must start with 'local-'"):
+            read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
+        with pytest.raises(BundleError, match="must start with 'local-'"):
+            read_bundle_fileobj(io.BytesIO(raw), core_version=CORE_VERSION)
+
+    def test_vendor_signed_local_key_is_refused(self, tmp_path, keys):
+        vendor_priv, _ = keys
+        raw = build_teax(vendor_priv, files={"content/pack.json": CONTENT}, key="local-pack")
+        with pytest.raises(BundleError, match="reserved for self-built"):
+            read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
+
+    def test_local_bundle_may_declare_every_grant(self, tmp_path, keys):
+        from app.services.extensions.bundle import VALID_GRANTS
+
+        _, local_priv = keys
+        raw = build_teax(
+            local_priv,
+            files={"content/pack.json": CONTENT},
+            key="local-pack",
+            grants=sorted(VALID_GRANTS),
+            sdk_version="1.23",
+        )
+        bundle = read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
+        assert set(bundle.manifest["grants"]) == set(VALID_GRANTS)
+
+    def test_unregistered_local_key_error_names_the_setting(self, tmp_path, monkeypatch):
+        _, vendor_pub = make_keypair()
+        stranger, _ = make_keypair()
+        trust_test_key(monkeypatch, vendor_pub)
+        trust_local_key(monkeypatch)  # nothing registered
+        raw = build_teax(stranger, files={"content/pack.json": CONTENT}, key="local-pack")
+        with pytest.raises(BundleError, match="EXTENSION_LOCAL_PUBLIC_KEYS") as err:
+            read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
+        assert "signature verification failed" in str(err.value)
+        assert "local-" in str(err.value)
+
+    def test_only_local_keys_configured_still_verifies(self, tmp_path, monkeypatch):
+        """An emptied vendor map does not switch the local tier off."""
+        local_priv, local_pub = make_keypair()
+        monkeypatch.setattr("app.core.extension_signing.DEFAULT_VENDOR_PUBLIC_KEYS", {})
+        trust_local_key(monkeypatch, local_pub)
+        raw = build_teax(local_priv, files={"content/pack.json": CONTENT}, key="local-pack")
+        assert read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION).origin == "local"
+
+    def test_no_keys_at_all_is_refused_up_front(self, tmp_path, monkeypatch):
+        priv, _ = make_keypair()
+        monkeypatch.setattr("app.core.extension_signing.DEFAULT_VENDOR_PUBLIC_KEYS", {})
+        monkeypatch.setattr("app.core.extension_signing.DEFAULT_COMMUNITY_PUBLIC_KEYS", {})
+        trust_local_key(monkeypatch)
+        raw = build_teax(priv, files={"content/pack.json": CONTENT}, key="local-pack")
+        with pytest.raises(BundleError, match="no extension vendor key configured"):
+            read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
+
+    @pytest.mark.parametrize(
+        ("key", "origin", "ok"),
+        [
+            ("local-a", "local", True),
+            ("vendor-a", "vendor", True),
+            ("vendor-a", "local", False),
+            ("local-a", "vendor", False),
+        ],
+    )
+    def test_check_origin_both_ways(self, key, origin, ok):
+        if ok:
+            check_origin({"key": key}, origin)
+        else:
+            with pytest.raises(BundleError):
+                check_origin({"key": key}, origin)

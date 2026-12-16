@@ -39,7 +39,7 @@ the register is assembled live from the cards whenever you validate or export.
 
 | | |
 |---|---|
-| **Licence** | Commercial — a signed entitlement is required |
+| **Licence** | No licence needed from version 2.8.0. An older version needs its licence until you update it |
 | **Minimum Turbo EA version** | 2.182.0 |
 | **Permissions** | `ext.dora-roi.view`, `ext.dora-roi.manage`, `ext.dora-roi.submit`, `ext.dora-roi.admin` |
 | **Data access grants** | `core.cards.read`, `core.cards.write`, `metamodel.custom_field_types` |

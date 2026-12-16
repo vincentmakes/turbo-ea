@@ -83,7 +83,7 @@ encore défini) ou **Prohibited practice** (rien à mettre en œuvre — le syst
 
 | | |
 |---|---|
-| **Licence** | Commerciale — un droit signé est requis |
+| **Licence** | Aucune licence requise à partir de la version 1.9.0. Une version plus ancienne a besoin de sa licence jusqu'à sa mise à jour |
 | **Version minimale de Turbo EA** | 2.186.0 |
 | **Permissions** | `ext.eu-ai-act.view`, `ext.eu-ai-act.manage`, `ext.eu-ai-act.submit`, `ext.eu-ai-act.admin` |
 | **Accès aux données (grants)** | `core.cards.read`, `core.cards.write`, `core.users.read`, `metamodel.custom_field_types` |

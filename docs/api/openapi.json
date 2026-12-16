@@ -5203,6 +5203,247 @@
         "title": "CatalogueInstall",
         "type": "object"
       },
+      "CommunityCatalogOut": {
+        "properties": {
+          "data_tier_available": {
+            "default": false,
+            "title": "Data Tier Available",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CommunityItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "repo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Url"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "default": "ok",
+            "enum": [
+              "ok",
+              "unreachable",
+              "invalid"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "CommunityCatalogOut",
+        "type": "object"
+      },
+      "CommunityInstallIn": {
+        "properties": {
+          "key": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "CommunityInstallIn",
+        "type": "object"
+      },
+      "CommunityItemOut": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "compatible": {
+            "default": true,
+            "title": "Compatible",
+            "type": "boolean"
+          },
+          "core_min": {
+            "title": "Core Min",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "installed_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed Version"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "published_at": {
+            "title": "Published At",
+            "type": "string"
+          },
+          "publisher": {
+            "title": "Publisher",
+            "type": "string"
+          },
+          "publisher_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Key"
+          },
+          "publisher_key_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Key Fingerprint"
+          },
+          "publisher_trust": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trusted",
+                  "untrusted",
+                  "key_mismatch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Trust"
+          },
+          "report_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Url"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "data",
+              "code"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "trust_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trust Line"
+          },
+          "update_available": {
+            "default": false,
+            "title": "Update Available",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "tier",
+          "publisher",
+          "name",
+          "summary",
+          "version",
+          "core_min",
+          "capabilities",
+          "size",
+          "published_at"
+        ],
+        "title": "CommunityItemOut",
+        "type": "object"
+      },
       "ComplianceBundleOut": {
         "properties": {
           "findings": {
@@ -8547,6 +8788,38 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "origin": {
+            "default": "vendor",
+            "enum": [
+              "vendor",
+              "local",
+              "publisher",
+              "community"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "revoked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevokedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "title": "Status",
@@ -15944,6 +16217,19 @@
         "title": "RestoreImpactResponse",
         "type": "object"
       },
+      "RevokedOut": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RevokedOut",
+        "type": "object"
+      },
       "RiskCardLinkOut": {
         "properties": {
           "card_id": {
@@ -21818,6 +22104,92 @@
           }
         },
         "summary": "List Extensions",
+        "tags": [
+          "Extensions"
+        ]
+      }
+    },
+    "/api/v1/admin/extensions/community/catalog": {
+      "get": {
+        "description": "The community catalogue, annotated for this instance.\n\nThe index is downloaded when ``refresh`` is asked or the cached copy is\nolder than a few minutes; a failed download serves the last good copy\nwith ``stale`` set. Revoked entries are never listed.",
+        "operationId": "community_catalog_list_api_v1_admin_extensions_community_catalog_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityCatalogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Community Catalog List",
+        "tags": [
+          "Extensions"
+        ]
+      }
+    },
+    "/api/v1/admin/extensions/community/install": {
+      "post": {
+        "description": "Download a community catalogue bundle and run it through the upload pipeline.\n\nBefore anything lands: the index is read afresh, the entry must be listed,\nnot revoked, compatible and installable here (a data entry needs the\ncommunity key, a code entry its publisher's key configured exactly as the\nindex states), and the download must match the entry's size and sha256,\ncarry the entry's key and verify as the entry's tier and publisher. The\nbackground job then verifies everything else, as for a manual upload.",
+        "operationId": "install_from_community_api_v1_admin_extensions_community_install_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommunityInstallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionInstallOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install From Community",
         "tags": [
           "Extensions"
         ]
@@ -35460,7 +35832,7 @@
     },
     "/api/v1/extensions/{key}/release-notes": {
       "get": {
-        "description": "What changed in an extension release, for the person who was told about it.\n\nAuthenticated but **not** permission-gated, exactly as ``/settings/whats-new``\nis: everyone who receives the \"extension updated\" notification has to be\nable to read what changed, and a changelog is not privileged information \u2014\nthe same text is on the vendor's public store page.\n\nPrefers the installed bundle: this describes a release that has *landed on\nthis instance*, so the bytes on disk are the authority, not whatever the\ncatalogue has moved on to since.",
+        "description": "What changed in an extension release, for the person who was told about it.\n\nAuthenticated but **not** permission-gated, exactly as ``/settings/whats-new``\nis: everyone who receives the \"extension updated\" notification has to be\nable to read what changed, and a changelog is not privileged information \u2014\nthe same text is on the vendor's public store page. A ``community-*`` pack\nis the exception: its changelog is a stranger's text, announced to no one,\nso reading it needs ``admin.manage_extensions``.\n\nPrefers the installed bundle: this describes a release that has *landed on\nthis instance*, so the bytes on disk are the authority, not whatever the\ncatalogue has moved on to since.",
         "operationId": "extension_release_notes_api_v1_extensions__key__release_notes_get",
         "parameters": [
           {

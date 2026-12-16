@@ -15,7 +15,7 @@ er én rapport i stedet for en jagt gennem regneark.
 
 | | |
 |---|---|
-| **Licens** | Kommerciel — kræver en signeret licensrettighed |
+| **Licens** | Ingen licens påkrævet fra version 1.12.0. En ældre version har brug for sin licens, indtil du opdaterer den |
 | **Mindste Turbo EA-version** | 2.14.0 |
 | **Rettigheder** | `ext.value-savings.record`, `ext.value-savings.approve` |
 | **Tilladelser til dataadgang** | ingen |

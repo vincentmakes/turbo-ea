@@ -17,7 +17,7 @@ auditoria, pelo que uma regra que correu mal se desfaz com um clique.
 
 | | |
 |---|---|
-| **Licença** | Comercial — é necessária uma habilitação assinada |
+| **Licença** | Não é necessária licença a partir da versão 1.10.0. Uma versão mais antiga precisa da sua licença até a atualizar |
 | **Versão mínima do Turbo EA** | 2.128.0 |
 | **Permissões** | `ext.automations.view`, `ext.automations.manage` |
 | **Concessões de acesso a dados** | Cartões (leitura + escrita), eventos de cartão e de tarefa, tarefas (leitura + escrita), o diretório de utilizadores, riscos (leitura + escrita), registos de decisão, notificações, papéis de partes interessadas |

@@ -81,7 +81,7 @@ or redesigned out of Art. 5).
 
 | | |
 |---|---|
-| **Licence** | Commercial — a signed entitlement is required |
+| **Licence** | No licence needed from version 1.9.0. An older version needs its licence until you update it |
 | **Minimum Turbo EA version** | 2.186.0 |
 | **Permissions** | `ext.eu-ai-act.view`, `ext.eu-ai-act.manage`, `ext.eu-ai-act.submit`, `ext.eu-ai-act.admin` |
 | **Data access grants** | `core.cards.read`, `core.cards.write`, `core.users.read`, `metamodel.custom_field_types` |

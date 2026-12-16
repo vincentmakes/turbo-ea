@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 #: The manifest grant that unlocks offering agent tools.
 GRANT = "core.agent.tools"
 
-NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,62}\Z")
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 READ_METHODS = frozenset({"GET", "POST"})
 #: Methods whose arguments all travel in the query string (the MCP server
@@ -86,7 +86,7 @@ CONFIG_WORDS = frozenset(
 #: Whole segments that mark a configuration route.
 CONFIG_SEGMENTS = frozenset({"test-connection", "test_connection"})
 
-_FILE_EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,10}$")
+_FILE_EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,10}\Z")
 _PATH_PARAM = re.compile(r"\{([^}:]+)(?::[^}]*)?\}")
 _TOKEN_SPLIT = re.compile(r"[-_.]")
 

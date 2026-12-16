@@ -6,16 +6,21 @@ new grants lint."""
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
+import zipfile
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.services.extensions.bundle import _BUILTIN_FIELD_TYPES as BACKEND_FIELD_TYPES
 from app.services.extensions.bundle import (
     DEFAULT_SECTION_PLACEMENT as BACKEND_DEFAULT_PLACEMENT,
 )
+from app.services.extensions.bundle import LOCAL_KEY_PREFIX as BACKEND_LOCAL_KEY_PREFIX
 from app.services.extensions.bundle import LOGO_EXTENSIONS as BACKEND_LOGO_EXTENSIONS
 from app.services.extensions.bundle import MAX_LOGO_BYTES as BACKEND_MAX_LOGO_BYTES
 from app.services.extensions.bundle import (
@@ -376,3 +381,632 @@ class TestTeaxNotificationTypesLint:
         )
         assert not [p for p in problems if "notifications" in p]
         assert not any("notifications.types" in w for w in warnings)
+
+
+def write_backend_module(src: Path, rel: str, code: str) -> Path:
+    path = src / "backend" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(code, encoding="utf-8")
+    return path
+
+
+class TestTeaxLocalExtensions:
+    def test_local_key_prefix_mirrors_backend(self, teax):
+        assert teax.LOCAL_KEY_PREFIX == BACKEND_LOCAL_KEY_PREFIX == "local-"
+
+    def test_sdk_module_is_the_real_sdk(self, teax):
+        import app.services.extensions.sdk as sdk
+
+        assert teax.SDK_MODULE == sdk.__name__
+
+    def test_local_key_gets_a_note_not_a_problem(self, teax, tmp_path):
+        src = write_source(tmp_path, {**BASE_MANIFEST, "key": "local-sample"})
+        manifest, _, problems, warnings = teax._lint_source(src)
+        assert problems == []
+        assert not any("EXTENSION_LOCAL_PUBLIC_KEYS" in w for w in warnings)
+        notes = teax._lint_notes(manifest)
+        assert len(notes) == 1
+        assert "EXTENSION_LOCAL_PUBLIC_KEYS" in notes[0]
+
+    def test_vendor_key_gets_no_note(self, teax, tmp_path):
+        assert teax._lint_notes({"key": "sample-ext"}) == []
+        assert teax._lint_notes({"key": "sample-local-ext"}) == []
+        assert teax._lint_notes({}) == []
+
+    def test_lint_command_prints_the_note(self, teax, tmp_path, capsys):
+        src = write_source(tmp_path, {**BASE_MANIFEST, "key": "local-sample"})
+        assert teax.main(["lint", str(src)]) == 0
+        assert "lint: note:" in capsys.readouterr().out
+
+    def test_keygen_explains_the_local_route_first(self, teax, capsys):
+        assert teax.main(["keygen"]) == 0
+        out = capsys.readouterr().out
+        assert "EXTENSION_LOCAL_PUBLIC_KEYS" in out
+        assert "'local-'" in out
+        assert out.index("EXTENSION_LOCAL_PUBLIC_KEYS") < out.index("DEFAULT_VENDOR_PUBLIC_KEYS")
+        assert "TEAX_PUBLIC_KEY=" in out and "TEAX_PRIVATE_KEY=" in out
+
+    @pytest.mark.parametrize(
+        ("key", "key_id_arg", "expected"),
+        [
+            ("local-sample", [], None),
+            ("sample-ext", [], "vendor-1"),
+            ("local-sample", ["--key-id", "mine"], "mine"),
+            ("sample-ext", ["--key-id", "vendor-2"], "vendor-2"),
+        ],
+    )
+    def test_pack_stamps_a_key_id_only_for_vendor_bundles(
+        self, teax, tmp_path, key, key_id_arg, expected
+    ):
+        (tmp_path / "src").mkdir()
+        src = write_source(tmp_path / "src", {**BASE_MANIFEST, "key": key})
+        raw = Ed25519PrivateKey.generate().private_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PrivateFormat.Raw,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        out = tmp_path / "out.teax"
+        args = ["pack", str(src), "--key", base64.b64encode(raw).decode(), "--out", str(out)]
+        assert teax.main(args + key_id_arg) == 0
+        manifest = json.loads(zipfile.ZipFile(out).read("manifest.json"))
+        assert manifest.get("key_id") == expected
+
+
+class TestTeaxSdkImportLint:
+    """Extension backend code may import core only through the SDK."""
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "from app.services.extensions.sdk import ExtensionContext\n",
+            "from app.services.extensions.sdk.sub import thing\n",
+            "import app.services.extensions.sdk\n",
+            "import app.services.extensions.sdk as sdk\n",
+            "from app.services.extensions import sdk\n",
+            "from . import helpers\nfrom .models import Thing\n",
+            "import fastapi\nfrom sqlalchemy import select\nimport application\n",
+            "from apps.x import y\n",
+        ],
+        ids=[
+            "from-sdk-import",
+            "from-sdk-submodule",
+            "import-sdk",
+            "import-sdk-as",
+            "from-extensions-import-sdk",
+            "relative-imports",
+            "third-party-and-lookalike",
+            "apps-lookalike",
+        ],
+    )
+    def test_allowed_imports_are_clean(self, teax, tmp_path, code):
+        write_backend_module(tmp_path, "pkg/__init__.py", code)
+        assert teax.sdk_import_problems(tmp_path) == []
+
+    @pytest.mark.parametrize(
+        ("code", "module"),
+        [
+            ("from app.models import Card\n", "app.models"),
+            ("import app.models.card\n", "app.models.card"),
+            ("import app\n", "app"),
+            ("from app import models\n", "app"),
+            ("from app.services.extensions import bundle\n", "app.services.extensions"),
+            ("from app.services.extensions import sdk, bundle\n", "app.services.extensions"),
+            ("from app.services.extensions.sdkx import y\n", "app.services.extensions.sdkx"),
+            ("import app.services.extensions.sdkx\n", "app.services.extensions.sdkx"),
+            ("def f():\n    from app.core import permissions\n", "app.core"),
+        ],
+        ids=[
+            "from-app-models",
+            "import-app-models-card",
+            "import-app",
+            "from-app-import-models",
+            "from-extensions-import-bundle",
+            "from-extensions-import-sdk-and-bundle",
+            "from-sdkx-lookalike",
+            "import-sdkx-lookalike",
+            "nested-import-in-function",
+        ],
+    )
+    def test_core_internals_are_a_problem(self, teax, tmp_path, code, module):
+        write_backend_module(tmp_path, "pkg/mod.py", code)
+        problems = teax.sdk_import_problems(tmp_path)
+        assert len(problems) == 1
+        assert problems[0].startswith("backend/pkg/mod.py:")
+        assert repr(module) in problems[0]
+        assert "app.services.extensions.sdk" in problems[0]
+
+    def test_problem_names_the_line(self, teax, tmp_path):
+        write_backend_module(tmp_path, "pkg/mod.py", "import os\n\nfrom app.models import X\n")
+        assert teax.sdk_import_problems(tmp_path)[0].startswith("backend/pkg/mod.py:3:")
+
+    def test_every_offending_import_is_reported(self, teax, tmp_path):
+        write_backend_module(tmp_path, "a.py", "import app.models\nimport app.core\n")
+        write_backend_module(tmp_path, "b.py", "from app.database import get_db\n")
+        assert len(teax.sdk_import_problems(tmp_path)) == 3
+
+    @pytest.mark.parametrize(
+        "rel",
+        [
+            "build/lib/pkg/mod.py",
+            "dist/pkg/mod.py",
+            "tests/test_mod.py",
+            "test/helpers.py",
+            "pkg/tests/fixtures.py",
+            "pkg/test_mod.py",
+            "conftest.py",
+            "pkg.egg-info/mod.py",
+            ".venv/lib/mod.py",
+            "__pycache__/mod.py",
+            "node_modules/x/mod.py",
+        ],
+        ids=[
+            "build-dir",
+            "dist-dir",
+            "tests-dir",
+            "test-dir",
+            "nested-tests-dir",
+            "test-module",
+            "conftest",
+            "egg-info",
+            "venv",
+            "pycache",
+            "node-modules",
+        ],
+    )
+    def test_build_output_and_tests_are_not_scanned(self, teax, tmp_path, rel):
+        write_backend_module(tmp_path, rel, "from app.models import Card\n")
+        assert teax.sdk_import_problems(tmp_path) == []
+
+    def test_unparseable_file_is_a_problem(self, teax, tmp_path):
+        write_backend_module(tmp_path, "pkg/broken.py", "def (:\n")
+        problems = teax.sdk_import_problems(tmp_path)
+        assert len(problems) == 1 and "cannot be parsed" in problems[0]
+
+    def test_no_backend_dir_is_clean(self, teax, tmp_path):
+        assert teax.sdk_import_problems(tmp_path) == []
+
+    def test_lint_source_reports_it(self, teax, tmp_path):
+        src = write_source(tmp_path, BASE_MANIFEST)
+        write_backend_module(src, "pkg/mod.py", "from app.models import Card\n")
+        _, _, problems, _ = teax._lint_source(src)
+        assert any("app.models" in p for p in problems)
+
+
+class TestTeaxCollectFiles:
+    def test_build_debris_is_not_packed(self, teax, tmp_path):
+        src = write_source(tmp_path, BASE_MANIFEST)
+        for rel in (
+            "backend/pkg/__init__.py",
+            "backend/pyproject.toml",
+            "backend/build/lib/pkg/__init__.py",
+            "backend/pkg.egg-info/PKG-INFO",
+            "backend/pkg/__pycache__/x.cpython-312.pyc",
+            "frontend/dist/entry.js",
+            "frontend/build/entry.js",
+        ):
+            path = src / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+        assert sorted(teax._collect_files(src)) == [
+            "backend/pkg/__init__.py",
+            "backend/pyproject.toml",
+            "content/pack.json",
+            "frontend/build/entry.js",
+            "frontend/dist/entry.js",
+        ]
+
+
+# ---------------------------------------------------------------------------
+# Publisher and community keys
+# ---------------------------------------------------------------------------
+
+
+COMMUNITY_SOURCE = {
+    "key": "community-alice--iso",
+    "name": "ISO controls",
+    "version": "1.0.0",
+    "capabilities": ["content"],
+    "core": {"min": "0.0.1"},
+    "content": ["content/pack.json"],
+}
+
+
+class TestTeaxCommunityMirror:
+    def test_constants_mirror_backend(self, teax):
+        from app.services.extensions import bundle as backend
+        from app.services.extensions.content_pack import CONTENT_ALLOWED_SHEETS
+
+        assert teax.COMMUNITY_KEY_PREFIX == backend.COMMUNITY_KEY_PREFIX == "community-"
+        assert teax.PUBLISHER_SEPARATOR == backend.PUBLISHER_SEPARATOR == "--"
+        assert teax.PUBLISHER_PATTERN.pattern == backend.PUBLISHER_PATTERN.pattern
+        assert teax.EXTENSION_NAME_PATTERN.pattern == backend.EXTENSION_NAME_PATTERN.pattern
+        assert teax.COMMUNITY_CAPABILITIES == set(backend.COMMUNITY_CAPABILITIES)
+        assert teax.COMMUNITY_MANIFEST_KEYS == set(backend.COMMUNITY_MANIFEST_KEYS)
+        assert teax.COMMUNITY_EXTRA_MEMBERS == set(backend.COMMUNITY_EXTRA_MEMBERS)
+        assert teax.COMMUNITY_CONTENT_PATH.pattern == backend.COMMUNITY_CONTENT_PATH.pattern
+        assert teax.COMMUNITY_CONTENT_SHEETS == set(backend.COMMUNITY_CONTENT_SHEETS)
+        assert teax.COMMUNITY_MAX_ROWS == backend.COMMUNITY_MAX_ROWS == 5000
+        assert teax.COMMUNITY_MAX_UNPACKED_BYTES == backend.COMMUNITY_MAX_UNPACKED_BYTES
+        # The community repository accepts 5 MiB of source: core is never lower.
+        assert backend.COMMUNITY_MAX_UNPACKED_BYTES >= 5 * 1024 * 1024
+        assert teax.COMMUNITY_REFUSED_VALUES == backend.COMMUNITY_REFUSED_VALUES
+        assert teax.COMMUNITY_FIELD_KEY.pattern == backend.COMMUNITY_FIELD_KEY.pattern
+        assert teax.HIDDEN_CHARACTERS == backend.HIDDEN_CHARACTERS
+        for name in (
+            "COMMUNITY_MAX_LABEL",
+            "COMMUNITY_MAX_HELP",
+            "COMMUNITY_MAX_NAME",
+            "COMMUNITY_MAX_DESCRIPTION",
+            "COMMUNITY_MAX_FIELDS",
+            "COMMUNITY_MAX_OPTIONS",
+            "COMMUNITY_MAX_SUBTYPES",
+            "COMMUNITY_MAX_TRANSLATIONS",
+        ):
+            assert getattr(teax, name) == getattr(backend, name), name
+        assert teax.COMMUNITY_CONTENT_SHEETS == set(CONTENT_ALLOWED_SHEETS) - {
+            "Calculations",
+            "Surveys",
+        }
+
+    def test_community_key_id_matches_the_signing_constant(self, teax):
+        import inspect
+
+        from tests.teax_helpers import trust_community_key
+
+        default = inspect.signature(trust_community_key).parameters["key_id"].default
+        assert teax.COMMUNITY_KEY_ID == default == "community-1"
+
+    @pytest.mark.parametrize(
+        ("key", "expected"),
+        [
+            ("community-alice--iso", ("alice", "iso")),
+            ("community-a-b--c", ("a-b", "c")),
+            ("community-alice-iso", None),
+            ("community--iso", None),
+            ("community-alice--a--b", None),
+            ("community-Alice--iso", None),
+            ("local-alice--iso", None),
+            (7, None),
+        ],
+    )
+    def test_split_scoped_key_mirrors_backend(self, teax, key, expected):
+        from app.services.extensions.bundle import split_scoped_key
+
+        assert teax.split_scoped_key(key, "community-") == expected
+        assert split_scoped_key(key, "community-") == expected
+
+
+def write_community(tmp_path: Path, manifest: dict, sheets: dict, extra: dict | None = None):
+    (tmp_path / "extension.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (tmp_path / "content").mkdir()
+    (tmp_path / "content" / "pack.json").write_text(json.dumps(sheets), encoding="utf-8")
+    for rel, data in (extra or {}).items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return tmp_path
+
+
+COMMUNITY_CASES = [
+    pytest.param({}, {"Cards": [{"type": "Application", "name": "A"}]}, {}, id="clean"),
+    pytest.param({"grants": ["core.cards.read"]}, {"Cards": []}, {}, id="grants"),
+    pytest.param({"capabilities": ["content", "backend"]}, {"Cards": []}, {}, id="backend"),
+    pytest.param({"capabilities": []}, {"Cards": []}, {}, id="no-capability"),
+    pytest.param({}, {"Calculations": []}, {}, id="calculations"),
+    pytest.param({}, {"Surveys": []}, {}, id="surveys"),
+    pytest.param({}, {"Cards": []}, {"docs/x.md": b"x"}, id="stray-member"),
+    pytest.param({}, {"Cards": []}, {"README.md": b"r", "LICENSE": b"l"}, id="extras-ok"),
+    pytest.param(
+        {},
+        {
+            "Cards": [{"type": "Application", "name": "A"}],
+            "Relations": [
+                {
+                    "type": "r",
+                    "source_type": "Application",
+                    "source_ref": "A",
+                    "target_type": "Application",
+                    "target_ref": "B",
+                }
+            ],
+        },
+        {},
+        id="relation-to-foreign-card",
+    ),
+    pytest.param(
+        {},
+        {"CardTags": [{"card_type": "Application", "card_ref": "A", "group_name": "G"}]},
+        {},
+        id="card-tag-to-foreign-card",
+    ),
+    pytest.param(
+        {
+            "capabilities": ["metamodel"],
+            "metamodel": {
+                "field_sections": [
+                    {
+                        "card_type": "Application",
+                        "section": "S",
+                        "fields": [{"key": "a", "label": "A", "type": "ext.x.y"}],
+                    }
+                ]
+            },
+        },
+        {"Cards": []},
+        {},
+        id="custom-field-type",
+    ),
+    pytest.param(
+        {},
+        {
+            "Cards": [
+                {"type": "Application", "name": "Root"},
+                {"type": "Application", "name": "Mid", "parent_path": "Root"},
+                {"type": "Application", "name": "Leaf", "parent_path": "Root / Mid"},
+            ]
+        },
+        {},
+        id="nested-parents-shipped",
+    ),
+    pytest.param(
+        {},
+        {"Cards": [{"type": "Application", "name": "Child", "parent_path": "Theirs"}]},
+        {},
+        id="parent-not-shipped",
+    ),
+    pytest.param(
+        {},
+        {
+            "Cards": [
+                {"type": "ITComponent", "name": "Root"},
+                {"type": "Application", "name": "Leaf", "parent_path": "Root"},
+                {"type": "Application", "name": "Deep", "parent_path": "Root / Gone"},
+            ]
+        },
+        {},
+        id="parent-of-another-type-or-missing",
+    ),
+    # Wrong-shaped content: a hostile pack may put any JSON value anywhere,
+    # and both copies must report it rather than raise.
+    pytest.param({}, {"Cards": {"type": "Application"}}, {}, id="sheet-is-an-object"),
+    pytest.param({}, {"Cards": ["Application"], "Tags": [7]}, {}, id="rows-are-not-objects"),
+    pytest.param(
+        {},
+        {"Cards": [{"type": ["Application"], "name": {"a": 1}, "parent_path": [1]}]},
+        {},
+        id="card-type-is-a-list",
+    ),
+    pytest.param(
+        {},
+        {
+            "TagGroups": [{"name": ["G"]}, {"name": {"a": 1}}],
+            "Tags": [{"group_name": ["G"]}],
+            "CardTags": [{"card_type": [], "card_ref": {}, "group_name": {"a": 1}}],
+        },
+        {},
+        id="tag-group-names-are-not-strings",
+    ),
+    pytest.param(
+        {},
+        {"Relations": [{"source_type": [1], "source_ref": {}, "target_type": None}]},
+        {},
+        id="relation-ends-are-not-strings",
+    ),
+    pytest.param(
+        {
+            "capabilities": ["metamodel"],
+            "metamodel": {
+                "field_sections": [
+                    {"card_type": "Application", "section": "S", "fields": {"a": 1}},
+                    {"card_type": "Application", "section": "T", "fields": [{"type": ["x"]}]},
+                ]
+            },
+        },
+        {"Cards": []},
+        {},
+        id="field-type-is-a-list",
+    ),
+    pytest.param(
+        {"capabilities": ["metamodel"], "metamodel": {"field_sections": {"a": 1}}},
+        {"Cards": []},
+        {},
+        id="field-sections-is-an-object",
+    ),
+    pytest.param({"capabilities": [["content"]]}, {"Cards": []}, {}, id="capability-is-a-list"),
+    pytest.param({"content": {"a": 1}}, {"Cards": []}, {}, id="content-is-an-object"),
+    # Columns with workspace-wide effect (B): refused, readable; the two flags
+    # that are clamped only (is_active, is_enabled) are not.
+    pytest.param(
+        {},
+        {
+            "CardTypes": [{"key": "T", "label": "T", "built_in": True, "role_permissions": {}}],
+            "RelationTypes": [{"key": "r", "source_mandatory": True, "target_mandatory": 1}],
+            "TagGroups": [{"name": "G", "mandatory": True}],
+            "StakeholderRoles": [{"card_type_key": "T", "key": "o", "required": True}],
+            "Cards": [{"type": "T", "name": "A", "approval_status": "APPROVED"}],
+            "CardTypeCategories": [{"key": "c", "built_in": True}],
+            "ComplianceRegs": [{"key": "k", "is_enabled": True, "built_in": True}],
+            "ResourceTypes": [{"key": "k", "built_in": True}],
+            "Principles": [{"title": "P", "is_active": True}],
+        },
+        {},
+        id="workspace-wide-columns",
+    ),
+    pytest.param(
+        {},
+        {"Cards": [{"type": "Application", "name": f"c{i}"} for i in range(5001)]},
+        {},
+        id="too-many-rows",
+    ),
+    # Field contributions (C).
+    pytest.param(
+        {
+            "capabilities": ["metamodel"],
+            "metamodel": {
+                "field_sections": [
+                    {
+                        "card_type": "Application",
+                        "section": "Visit https://evil.example",
+                        "placement": "start",
+                        "columns": 9,
+                        "translations": {"xx-not-a-locale!": "x", "de": "www.evil.example"},
+                        "fields": [
+                            {
+                                "key": "x",
+                                "label": "Pay here",
+                                "type": "single_select",
+                                "required": True,
+                                "weight": 100,
+                                "help": "https://evil.example",
+                                "options": [{"key": "a b", "label": "\u202eA", "color": "red"}],
+                                "config": {"a": [1]},
+                                "column": 7,
+                            },
+                            {"key": "comm_ok", "label": "L" * 81, "type": "text", "weight": 0},
+                        ],
+                    }
+                ],
+                "subtypes": [
+                    {"card_type": "Application", "subtypes": [{"key": "s", "label": "a\u200bb"}]}
+                ],
+            },
+        },
+        {"Cards": []},
+        {},
+        id="field-contribution-limits",
+    ),
+    # Manifest text (I).
+    pytest.param(
+        {
+            "version": "1.0.0\n2026-12-14 CRITICAL",
+            "name": "Turbo EA \u202eetadpU" + "A" * 200,
+            "description": "d" * 2001,
+            "vendor": "line\nbreak",
+            "homepage": "http://example.com",
+            "entitlement_key": "community-alice--other",
+            "key_id": "vendor-1",
+            "sdk_version": "x",
+            "core": {"min": "0.0.1", "other": 1},
+        },
+        {"Cards": []},
+        {},
+        id="manifest-text",
+    ),
+]
+
+
+class TestTeaxCommunityLint:
+    @pytest.mark.parametrize(("overrides", "sheets", "extra"), COMMUNITY_CASES)
+    def test_problems_match_the_backend(self, teax, tmp_path, overrides, sheets, extra):
+        from app.services.extensions.bundle import community_problems as backend_problems
+
+        manifest = {**COMMUNITY_SOURCE, **overrides}
+        src = write_community(tmp_path, manifest, sheets, extra)
+        files = teax._collect_files(src)
+        expected = backend_problems(
+            manifest,
+            list(files) + ["manifest.json", "manifest.sig"],
+            lambda r: files[r].read_bytes(),
+        )
+        assert teax.community_problems(src, manifest) == expected
+        # ``lint`` reports exactly those, on top of the general checks.
+        _, _, problems, _ = teax._lint_source(src)
+        for p in expected:
+            assert p in problems
+
+    def test_a_clean_pack_lints_clean_without_a_logo_warning(self, teax, tmp_path):
+        src = write_community(
+            tmp_path, COMMUNITY_SOURCE, {"Cards": [{"type": "Application", "name": "A"}]}
+        )
+        _, _, problems, warnings = teax._lint_source(src)
+        assert problems == []
+        assert not any("logo" in w for w in warnings)
+        (note,) = teax._lint_notes(COMMUNITY_SOURCE)
+        assert "community-1" in note and "append-only" in note
+
+    def test_a_card_under_a_parent_the_pack_does_not_ship_is_a_problem(self, teax, tmp_path):
+        sheets = {"Cards": [{"type": "Application", "name": "Child", "parent_path": "Theirs"}]}
+        src = write_community(tmp_path, COMMUNITY_SOURCE, sheets)
+        _, _, problems, _ = teax._lint_source(src)
+        assert (
+            "Cards row 1: the parent card 'Theirs' (Application) is not a card this pack ships"
+            in problems
+        )
+
+    def test_a_badly_scoped_community_key_is_a_problem(self, teax, tmp_path):
+        manifest = {**COMMUNITY_SOURCE, "key": "community-iso"}
+        src = write_community(tmp_path, manifest, {"Cards": []})
+        _, _, problems, _ = teax._lint_source(src)
+        assert any("community-<publisher>--<name>" in p for p in problems)
+
+    def test_pack_stamps_the_community_key_id(self, teax, tmp_path):
+        (tmp_path / "src").mkdir()
+        src = write_community(tmp_path / "src", COMMUNITY_SOURCE, {"Cards": []})
+        raw = Ed25519PrivateKey.generate().private_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PrivateFormat.Raw,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        out = tmp_path / "out.teax"
+        args = ["pack", str(src), "--key", base64.b64encode(raw).decode(), "--out", str(out)]
+        assert teax.main(args) == 0
+        manifest = json.loads(zipfile.ZipFile(out).read("manifest.json"))
+        assert manifest["key_id"] == "community-1"
+        from app.services.extensions.bundle import COMMUNITY_MANIFEST_KEYS
+
+        assert set(manifest) <= set(COMMUNITY_MANIFEST_KEYS)
+
+
+FULL_SOURCE = {
+    "name": "Full",
+    "version": "1.0.0",
+    "capabilities": ["content", "frontend", "metamodel"],
+    "core": {"min": "0.0.1"},
+    "sdk_version": "1.23",
+    "grants": sorted(BACKEND_VALID_GRANTS),
+    "frontend": {"entry": "frontend/entry.js"},
+    "metamodel": {
+        "field_sections": [
+            {
+                "card_type": "Application",
+                "section": "Extra",
+                "fields": [{"key": "score", "label": "Score", "type": "number"}],
+            }
+        ]
+    },
+}
+
+
+class TestTeaxPublisherIsLocal:
+    """§1a: ``local-<publisher>--<name>`` lints exactly like ``local-<name>``."""
+
+    def lint(self, teax, tmp_path, key):
+        src = tmp_path / key
+        src.mkdir()
+        write_source(src, {**FULL_SOURCE, "key": key})
+        (src / "content" / "pack.json").write_text(
+            json.dumps({"Calculations": [], "Cards": []}), encoding="utf-8"
+        )
+        (src / "frontend").mkdir()
+        (src / "frontend" / "entry.js").write_text("export default {};", encoding="utf-8")
+        (src / "notes").mkdir()
+        (src / "notes" / "anything.md").write_text("x", encoding="utf-8")
+        _, _, problems, warnings = teax._lint_source(src)
+        # The one difference: a warning that the scoped shape is reserved for
+        # its named publisher (F) — a warning, never a problem.
+        reserved = [w for w in warnings if "reserved for a named publisher" in w]
+        assert len(reserved) == (1 if "--" in key else 0)
+        warnings = [w for w in warnings if w not in reserved]
+        return problems, warnings, teax._lint_notes({"key": key})
+
+    def test_same_verdict_as_a_plain_local_key(self, teax, tmp_path):
+        local = self.lint(teax, tmp_path, "local-full")
+        published = self.lint(teax, tmp_path, "local-alice--full")
+
+        def neutral(verdict):
+            return [[s.replace(key, "K") for s in part] for part, key in verdict]
+
+        assert neutral((p, "local-full") for p in local) == neutral(
+            (p, "local-alice--full") for p in published
+        )
+        assert local[0] == []

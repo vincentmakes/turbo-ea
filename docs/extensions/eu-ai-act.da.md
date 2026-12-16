@@ -83,7 +83,7 @@ udfases eller omdesignes, så det kommer ud af Art. 5).
 
 | | |
 |---|---|
-| **Licens** | Kommerciel — en underskrevet rettighed er påkrævet |
+| **Licens** | Ingen licens påkrævet fra version 1.9.0. En ældre version har brug for sin licens, indtil du opdaterer den |
 | **Mindsteversion af Turbo EA** | 2.186.0 |
 | **Tilladelser** | `ext.eu-ai-act.view`, `ext.eu-ai-act.manage`, `ext.eu-ai-act.submit`, `ext.eu-ai-act.admin` |
 | **Dataadgangsrettigheder** | `core.cards.read`, `core.cards.write`, `core.users.read`, `metamodel.custom_field_types` |

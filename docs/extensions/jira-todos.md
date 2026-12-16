@@ -10,7 +10,7 @@ Summaries, due dates and assignees sync both ways.
 
 | | |
 |---|---|
-| **Licence** | Commercial — a signed entitlement is required |
+| **Licence** | No licence needed from version 1.2.0. An older version needs its licence until you update it |
 | **Minimum Turbo EA version** | 2.68.0 |
 | **Permission** | `ext.jira-todos.admin` |
 | **Data access grants** | `core.todos.read`, `core.todos.write`, `core.events.todo`, `core.users.read` |

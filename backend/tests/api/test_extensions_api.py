@@ -21,7 +21,7 @@ from app.services.extensions import installer as ext_installer
 from app.services.extensions.license import LICENSE_UNDECRYPTABLE_MESSAGE
 from app.services.extensions.registry import extension_registry
 from tests.conftest import auth_headers, create_role, create_user
-from tests.teax_helpers import build_teax, make_keypair, trust_test_key
+from tests.teax_helpers import build_teax, make_keypair, trust_local_key, trust_test_key
 
 EXPIRES = (datetime.now(timezone.utc) + timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -2635,4 +2635,142 @@ class TestLicenseTextAtRest:
     async def test_member_cannot_read_the_license(self, client, db, vendor):
         member = await make_member(db)
         res = await client.get("/api/v1/admin/extensions/license", headers=auth_headers(member))
+        assert res.status_code == 403
+
+
+class TestSelfBuiltExtensions:
+    """``local-*`` bundles signed with a key from EXTENSION_LOCAL_PUBLIC_KEYS."""
+
+    @pytest.fixture
+    def local(self, monkeypatch, vendor):
+        private, public_b64 = make_keypair()
+        trust_local_key(monkeypatch, public_b64)
+        return private
+
+    async def test_local_bundle_installs_without_a_license(self, client, db, vendor, local):
+        admin = await make_admin(db)
+        install = await upload_and_preview(client, db, admin, local, key="local-pack")
+        assert install.status == "previewed", install.error_message
+        assert install.extension_key == "local-pack"
+
+        res = await client.post(
+            f"/api/v1/admin/extensions/install/{install.id}/apply",
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 202, res.text
+        await ext_api.run_apply(db, install, admin)
+        assert install.status == "installed"
+
+        res = await client.get("/api/v1/admin/extensions", headers=auth_headers(admin))
+        (row,) = res.json()
+        assert row["key"] == "local-pack"
+        assert row["origin"] == "local"
+        assert row["entitlement"]["state"] == "free"
+
+    async def test_vendor_bundle_reports_vendor_origin(self, client, db, vendor, local):
+        admin = await make_admin(db)
+        install = await upload_and_preview(client, db, admin, vendor, free=True)
+        await client.post(
+            f"/api/v1/admin/extensions/install/{install.id}/apply",
+            headers=auth_headers(admin),
+        )
+        await ext_api.run_apply(db, install, admin)
+        res = await client.get("/api/v1/admin/extensions", headers=auth_headers(admin))
+        (row,) = res.json()
+        assert row["key"] == "sample-ext"
+        assert row["origin"] == "vendor"
+
+    async def test_local_key_cannot_sign_a_store_extension(self, client, db, vendor, local):
+        admin = await make_admin(db)
+        install = await upload_and_preview(client, db, admin, local)  # key sample-ext
+        assert install.status == "failed"
+        assert "must start with 'local-'" in install.error_message
+
+    async def test_vendor_key_cannot_sign_a_local_extension(self, client, db, vendor, local):
+        admin = await make_admin(db)
+        install = await upload_and_preview(client, db, admin, vendor, key="local-pack")
+        assert install.status == "failed"
+        assert "reserved for self-built" in install.error_message
+
+    async def test_unregistered_key_fails_preview_naming_the_setting(
+        self, client, db, vendor, monkeypatch
+    ):
+        admin = await make_admin(db)
+        stranger, _ = make_keypair()
+        trust_local_key(monkeypatch)
+        install = await upload_and_preview(client, db, admin, stranger, key="local-pack")
+        assert install.status == "failed"
+        assert "EXTENSION_LOCAL_PUBLIC_KEYS" in install.error_message
+
+    async def test_member_cannot_upload_a_local_bundle(self, client, db, vendor, local):
+        member = await make_member(db)
+        raw = build_teax(
+            local,
+            files={"content/pack.json": json.dumps(CONTENT_PACK).encode()},
+            key="local-pack",
+        )
+        res = await client.post(
+            "/api/v1/admin/extensions/install",
+            files={"file": ("local.teax", raw, "application/zip")},
+            headers=auth_headers(member),
+        )
+        assert res.status_code == 403
+
+    async def test_catalog_drops_local_rows(self, client, db, vendor, monkeypatch):
+        admin = await make_admin(db)
+        catalog = catalog_payload()
+        catalog["extensions"].append({"key": "local-sneaky", "name": "Sneaky", "version": "1"})
+        mock_store(monkeypatch, catalog=catalog)
+        res = await client.get(
+            "/api/v1/admin/extensions/store/catalog", headers=auth_headers(admin)
+        )
+        assert [i["key"] for i in res.json()["items"]] == ["sample-ext"]
+
+    async def test_store_install_refuses_a_local_key(self, client, db, vendor, monkeypatch):
+        admin = await make_admin(db)
+        mock_store(monkeypatch, catalog=catalog_payload(key="local-sneaky"))
+        res = await client.post(
+            "/api/v1/admin/extensions/store/install",
+            json={"key": "local-sneaky"},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 400
+        assert "self-built" in res.json()["detail"]
+        installs = (await db.execute(select(ExtensionInstall))).scalars().all()
+        assert installs == []
+
+    async def test_store_install_refuses_a_bundle_for_another_key(
+        self, client, db, vendor, monkeypatch
+    ):
+        admin = await make_admin(db)
+        raw = build_teax(
+            vendor,
+            files={"content/pack.json": json.dumps(CONTENT_PACK).encode()},
+            key="other-ext",
+        )
+        mock_store(
+            monkeypatch,
+            catalog=catalog_payload(),
+            bundles={"/bundles/sample-ext-1.0.0.teax": raw},
+        )
+        res = await client.post(
+            "/api/v1/admin/extensions/store/install",
+            json={"key": "sample-ext"},
+            headers=auth_headers(admin),
+        )
+        assert res.status_code == 400
+        assert "'other-ext'" in res.json()["detail"]
+        installs = (await db.execute(select(ExtensionInstall))).scalars().all()
+        assert installs == []
+
+    async def test_member_cannot_install_a_local_key_from_store(
+        self, client, db, vendor, monkeypatch
+    ):
+        member = await make_member(db)
+        mock_store(monkeypatch, catalog=catalog_payload())
+        res = await client.post(
+            "/api/v1/admin/extensions/store/install",
+            json={"key": "local-sneaky"},
+            headers=auth_headers(member),
+        )
         assert res.status_code == 403

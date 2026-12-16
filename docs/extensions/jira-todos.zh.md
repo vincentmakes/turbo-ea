@@ -9,7 +9,7 @@ Jira 事务，完成它会把该事务流转为「完成」；符合您所设过
 
 | | |
 |---|---|
-| **许可** | 商业——需要已签名的许可授权 |
+| **许可** | 自 1.2.0 版起无需许可证。较旧的版本在您更新之前仍需要其许可证 |
 | **Turbo EA 最低版本** | 2.68.0 |
 | **权限** | `ext.jira-todos.admin` |
 | **数据访问授权** | `core.todos.read`、`core.todos.write`、`core.events.todo`、`core.users.read` |

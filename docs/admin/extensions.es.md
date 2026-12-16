@@ -1,12 +1,16 @@
 # Extensiones
 
-La **tienda de extensiones** (Admin → Extensiones) instala extensiones firmadas por el proveedor que añaden capacidades específicas del cliente — contenido adicional del metamodelo, integraciones, tareas en segundo plano e incluso páginas nuevas — sin cambiar el núcleo de Turbo EA (principio «clean core»).
+La **Tienda de extensiones** (Admin → Extensiones) instala extensiones que añaden capacidades a Turbo EA — contenido adicional de metamodelo, integraciones, tareas en segundo plano e incluso páginas nuevas — sin modificar el núcleo de Turbo EA (principio de «núcleo limpio»).
 
-Las extensiones se instalan de dos maneras: **con un clic desde la Tienda integrada** (si la instancia tiene acceso a Internet) o **subiendo los archivos directamente** — la extensión es un paquete `.teax` firmado y la licencia un archivo de texto firmado, ambos enviados normalmente por correo electrónico. El flujo basado en archivos no requiere cuenta de tienda ni conexión saliente, por lo que funciona igual en instancias **aisladas (air-gapped)**.
+Las extensiones se pueden instalar de dos maneras: **con un clic desde la Tienda integrada** (cuando su instancia tiene acceso a internet) o **subiendo el archivo directamente**. Una extensión es un paquete `.teax` firmado. El flujo basado en archivos no necesita cuenta de tienda ni conexión saliente, por lo que todo el proceso funciona igual en instancias **aisladas (air-gapped)**.
 
-La página tiene dos pestañas: **Tienda** explora el catálogo de extensiones de tu proveedor con instalación en un clic, e **Instaladas** gestiona licencias e instala desde archivos.
+La página tiene dos pestañas: **Tienda** explora el catálogo de extensiones del proveedor con instalación en un clic, seguido de la sección **Comunidad**, e **Instaladas** gestiona lo instalado, instala desde archivos y contiene una licencia si tiene una. En la pestaña Instaladas, una extensión que no procede de la Tienda lleva una etiqueta que indica su origen: **Autoconstruida**, **Tercero · *editor*** o **Comunidad · *editor***.
 
-**Las extensiones las crea y firma Turbo EA** — no son de creación propia ni están abiertas a terceros. Si necesitas una funcionalidad adaptada a tu organización, podemos crearla y licenciarla para ti. Consulta [la consultoría de Turbo EA](https://www.turbo-ea.org/consulting).
+Las extensiones de la Tienda están **creadas y firmadas por Turbo EA, y son gratuitas**: se instalan y funcionan sin licencia. Una licencia, un archivo de texto firmado, solo hace falta para una extensión que se vende. Para ese caso la gestión de licencias sigue en el producto, y la página solo muestra avisos de licencia cuando algo de su instancia necesita una.
+
+También puede **crear su propia extensión** para su instancia, firmada con su propia clave, bajo su propia responsabilidad. Consulte [Extensiones autoconstruidas](#self-built-extensions).
+
+Otros usuarios de Turbo EA comparten las extensiones que han creado en la **biblioteca de la comunidad**, que aparece en una sección **Comunidad** de la pestaña Tienda. Turbo EA no las crea ni las revisa, y usted las instala bajo su propia responsabilidad. Consulte [Biblioteca de la comunidad](#community-library).
 
 ## Guías de cada extensión
 
@@ -16,37 +20,194 @@ Cada extensión publicada en la tienda tiene su propia guía de usuario: qué ha
 
 Dos comprobaciones independientes protegen su instancia:
 
-1. **Procedencia (firma).** Cada paquete lleva una firma Ed25519 de la clave del proveedor. Turbo EA la verifica al subirlo *y de nuevo en cada arranque del backend*. Los paquetes sin firma, manipulados o de terceros se rechazan — una extensión instalada es exactamente lo que el proveedor construyó.
-2. **Activación (licencia).** Un archivo de licencia firmado enumera sus derechos — uno por extensión, cada uno con su propia caducidad. Una extensión instalada solo funciona mientras exista un derecho utilizable. Las licencias están **vinculadas al ID de su instancia** — una licencia emitida para otra instancia se rechaza.
+1. **Procedencia (firma).** Cada paquete lleva una firma Ed25519. Turbo EA la verifica al subirlo *y de nuevo en cada arranque del backend*. Cada extensión procede de uno de cuatro orígenes, y cada origen tiene su propio firmante y su propia forma de clave de extensión:
+
+    | Origen | Firmada por | Clave de la extensión |
+    |---|---|---|
+    | **Tienda** | las claves del proveedor integradas en Turbo EA | ninguna de las formas siguientes |
+    | **Autoconstruida** | una clave de operador listada en el ajuste del backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vacío mientras no lo rellene) | empieza por `local-` y no contiene `--` |
+    | **Tercero** (una extensión completa de la [biblioteca de la comunidad](#community-library)) | la clave de su autor, listada como `<publisher>=<key>` en el mismo ajuste una vez que [confía en ese editor](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Comunidad** (un paquete de solo datos de la biblioteca de la comunidad) | la clave de la biblioteca de la comunidad, integrada en las versiones de Turbo EA que ofrecen paquetes de solo datos | `community-<publisher>--<name>` |
+
+    La clave de la extensión debe corresponder al firmante, en ambos sentidos: una clave de una forma es rechazada por cualquier otro firmante. La clave de un editor firma únicamente las extensiones de ese editor, sus propias claves de operador nunca firman ninguna de ellas, y la clave de la biblioteca de la comunidad solo firma paquetes de solo datos. Se rechazan los paquetes sin firma o manipulados, los paquetes firmados por cualquier otra clave y los paquetes que incumplen esta regla. Una extensión que se instala es exactamente lo que construyó su firmante.
+2. **Activación (licencia), para una extensión de pago.** Una extensión gratuita, lo que incluye toda extensión autoconstruida, de terceros o de la comunidad, se ejecuta en cuanto se instala. Una extensión que se vende solo se ejecuta mientras un archivo de licencia firmado liste un derecho utilizable para ella. Cada derecho tiene su propio vencimiento. Las licencias están **vinculadas al ID de su instancia**: se rechaza una licencia emitida para otra instancia. Solo las claves del proveedor pueden firmar una licencia: las claves de operador, las claves de editor y la clave de la biblioteca de la comunidad nunca pueden.
 
    El archivo de licencia pegado se almacena cifrado con el `SECRET_KEY` de su instancia. Si rota `SECRET_KEY`, o restaura una copia de seguridad de la base de datos en un host configurado con otra distinta, cada extensión de pago muestra *No se pudo descifrar la licencia almacenada* y se pausa hasta que vuelva a pegar su archivo de licencia; no se modifica ningún dato de las extensiones.
 
+Cuando esta página dice que una extensión debe estar *licenciada*, significa que tiene un derecho utilizable. Una extensión gratuita, autoconstruida, de terceros o de la comunidad siempre lo tiene; una de pago lo tiene mientras su licencia esté vigente o dentro de su periodo de gracia.
+
 ## Extensiones gratuitas
 
-Algunas extensiones son **gratuitas** y no requieren ninguna licencia. Se instalan y se ejecutan de inmediato: no hay paso de compra ni archivo de licencia que pegar. Las extensiones gratuitas se marcan con una insignia **Gratis** en las pestañas Tienda e Instaladas, y las acciones **Comprar** y **Renovar** quedan ocultas para ellas. La comprobación de firma se sigue aplicando igual que en las extensiones de pago (una extensión gratuita también está firmada por el proveedor), por lo que la procedencia está garantizada en cualquier caso. Como no necesitan ninguna licencia, las extensiones gratuitas nunca caducan ni entran en un periodo de gracia.
+Una extensión **gratuita** no requiere ninguna licencia. Se instala y funciona de inmediato: no hay paso de compra ni archivo de licencia que pegar. Las acciones **Comprar** y **Renovar** se ocultan para ellas. Una etiqueta **Gratis** las marca en las pestañas Tienda e Instaladas solo mientras algo de su instancia o de la Tienda necesite una licencia; cuando todas las extensiones son gratuitas, una etiqueta en cada una no diría nada, por lo que no se muestra ninguna. La verificación de la firma se aplica exactamente igual que en las extensiones de pago, por lo que la procedencia está garantizada en cualquier caso. Como no necesitan derecho, las extensiones gratuitas nunca caducan ni entran en periodo de gracia.
+
+Las extensiones de la Tienda son gratuitas a partir de una versión concreta de cada una. Una versión anterior que instaló con licencia sigue necesitando esa licencia hasta que la actualice a una versión gratuita; la página de cada extensión en [Extensiones](../extensions/index.md) indica la versión. Una [extensión autoconstruida](#self-built-extensions) es siempre gratuita.
+
+## Extensiones autoconstruidas {: #self-built-extensions }
+
+Su organización puede crear una extensión para su propia instancia de Turbo EA y firmarla con su propia clave. Turbo EA no interviene: usted la crea, la firma y la instala. El ingeniero que la crea sigue la [guía de creación de extensiones](extension-authoring.md); en el repositorio hay un pequeño ejemplo funcional en [`examples/extensions/local-hello`](https://github.com/vincentmakes/turbo-ea/tree/main/examples/extensions/local-hello).
+
+### Qué puede hacer y el riesgo que asume {: #what-it-can-do-and-the-risk-you-take }
+
+Una extensión autoconstruida puede hacer todo lo que hace una extensión de la Tienda: añadir campos y subtipos a los tipos de ficha, aportar contenido, añadir páginas, paneles de ficha y otra interfaz, ejecutar rutas de backend y tareas programadas, y declarar cualquier grant de acceso a datos.
+
+Ese es también el riesgo. Léalo antes de activarlo:
+
+- **El código de backend se ejecuta dentro del backend de Turbo EA.** Se importa en el proceso del backend y tiene el mismo alcance que el código propio de Turbo EA: la base de datos, los secretos de la instancia y la red.
+- **El código de interfaz se ejecuta en la sesión del navegador de cada usuario conectado**, con el acceso de ese usuario.
+- **Limitar una extensión al SDK es una convención, no un entorno aislado.** `teax lint` informa de una importación de backend de elementos internos de Turbo EA distintos del SDK, pero nada impide en ejecución que el código lo haga.
+- **Turbo EA no revisa, no da soporte ni garantiza las extensiones autoconstruidas.** Una actualización de Turbo EA puede romper una que salga del SDK.
+
+Instale solo código que estaría dispuesto a ejecutar como parte del propio Turbo EA.
+
+### Activarlas
+
+Registrar una clave es un ajuste del operador, deliberadamente no algo que un administrador pueda activar en la aplicación: quien controla la clave puede ejecutar código en el servidor.
+
+1. Genere un par de claves con `python scripts/extension-tools/teax.py keygen`. Mantenga en secreto la `TEAX_PRIVATE_KEY` impresa; firma sus paquetes.
+2. Establezca la variable de entorno del backend `EXTENSION_LOCAL_PUBLIC_KEYS` con la `TEAX_PUBLIC_KEY` impresa. Separe varias claves con comas o espacios. Con Docker Compose, añádala a su `.env` (el archivo compose se la pasa al backend); con Helm, establézcala en `backend.extraEnv`.
+3. Reinicie el backend.
+
+Una entrada que no sea una clave pública válida, o que sea una de las claves del proveedor, se ignora y se registra una vez.
+
+### Las reglas
+
+- **La clave de la extensión debe empezar por `local-`** (por ejemplo `local-risk-sync`). Turbo EA exige ese prefijo en todo paquete firmado con una clave de `EXTENSION_LOCAL_PUBLIC_KEYS` y lo rechaza en uno firmado por el proveedor. Lo comprueba al instalar y de nuevo en cada arranque del backend. Así, una extensión autoconstruida nunca puede sustituir, actualizar ni hacerse pasar por una extensión de la Tienda. Una clave que contiene `--`, como `local-alice--sync`, está reservada al editor que nombra: sus propias claves nunca la firman, aunque no haya confiado en ese editor.
+- **No se necesita licencia.** Una extensión `local-` funciona en cuanto se instala.
+- **Se instala desde un archivo.** Suba el `.teax` con **Instalar desde archivo…** en la pestaña Instaladas. Nunca aparece en la Tienda, y la Tienda no puede instalar una clave `local-`.
+- **Sus claves solo firman extensiones.** Nunca se usan para comprobar una licencia.
+
+En la pestaña Instaladas, una extensión autoconstruida lleva una etiqueta **Autoconstruida**. Su información emergente dice *Creada y firmada por su propia organización. No ha sido creada ni revisada por Turbo EA.*
+
+### Quitar una clave {: #removing-a-key }
+
+Si quita una clave de `EXTENSION_LOCAL_PUBLIC_KEYS`, las extensiones que firmó no superan la comprobación de firma en el siguiente arranque del backend. Se marcan como fallidas y no se cargan; el error se muestra en la pestaña Instaladas. Sus datos, tablas y valores de ficha se conservan. Vuelva a poner la clave y reinicie el backend, y se cargarán de nuevo.
+
+## Biblioteca de la comunidad {: #community-library }
+
+La **biblioteca de la comunidad** es el lugar donde los usuarios de Turbo EA comparten las extensiones que crean. Es un repositorio público de GitHub, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), y sus extensiones aparecen en la sección **Comunidad**, al pie de la pestaña **Tienda**, bajo el aviso *Estas extensiones las comparten otros usuarios de Turbo EA. Turbo EA no las crea ni las revisa: instálelas bajo su propia responsabilidad.*
+
+Qué es la biblioteca y qué no es:
+
+- **Es un lugar donde los autores publican su propio trabajo.** En cada envío se ejecutan comprobaciones automáticas. Nadie en Turbo EA revisa, prueba, da soporte ni garantiza lo que se publica allí.
+- **No es la Tienda.** Las extensiones de la Tienda las crea y firma Turbo EA. La Tienda nunca lista una extensión de la comunidad, y la sección Comunidad nunca lista una extensión de la Tienda.
+- **Cada extensión de la biblioteca pertenece a la cuenta de GitHub que la publicó primero.** Solo esa cuenta puede publicar una nueva versión de ella.
+
+Para compartir una extensión propia, consulte [Publicar en la biblioteca de la comunidad](extension-authoring.md#publishing-to-the-community-library) en la guía de creación.
+
+### Los dos tipos de extensión de la comunidad
+
+Cada entrada lleva una de dos etiquetas.
+
+**Solo añade datos.** Un paquete de datos añade contenido a su metamodelo e inventario: tipos de ficha, tipos de relación, roles de partes interesadas, principios, normativas de cumplimiento, tipos de recurso, grupos de etiquetas, etiquetas, fichas, relaciones, y campos y subtipos adicionales en tipos de ficha existentes. La biblioteca comprueba y publica estos paquetes automáticamente y los firma con su propia clave. Turbo EA no depende de esas comprobaciones: aplica por sí mismo los siguientes límites cuando se instala el paquete y vuelve a comprobar los archivos del paquete en cada arranque del backend.
+
+- **No puede ejecutar código.** Se rechaza un paquete que incluya código de backend o de interfaz, o cualquier archivo aparte de sus datos y un archivo readme, changelog o de licencia.
+- **Solo añade.** Si instalarlo cambiara algo que ya existe en su instancia, como un tipo de ficha, una ficha o una etiqueta, se rechaza la instalación y no se escribe nada. Se acepta una fila idéntica a otra que ya tenga, de modo que instalar dos veces el mismo paquete no cambia nada.
+- **No puede asociar nada a sus propios datos.** Sus relaciones y etiquetas solo pueden vincular fichas y grupos de etiquetas que el propio paquete aporta, y una ficha que añade solo puede colgar de una ficha padre que el propio paquete aporta.
+- **No incluye cálculos ni encuestas.** Un cálculo reescribe valores en fichas existentes, y una encuesta se dirige a personas.
+- **Los campos que añade a tipos de ficha existentes usan solo los tipos de campo integrados.**
+
+Una versión de Turbo EA que no incluya la clave de la biblioteca de la comunidad no ofrece paquetes de datos: la sección Comunidad lista entonces solo extensiones completas, y se rechaza un paquete de datos si lo sube como archivo.
+
+**Extensión completa.** Una extensión completa puede hacer todo lo que puede hacer una extensión de Turbo EA: ejecutar código de backend, añadir páginas y otros elementos de interfaz, usar cada [concesión de acceso a datos](#data-access-grants) y modificar datos a través de ella. Tiene exactamente el alcance de una [extensión autoconstruida](#self-built-extensions) y los mismos riesgos. Su autor la firma con su propia clave; la biblioteca nunca firma ninguna. Su instancia instala una extensión completa solo después de que quien opera su despliegue haya [confiado en su editor](#trusting-a-publisher). Hasta entonces, su mosaico ofrece **Confiar en el editor…** en lugar de **Instalar**.
+
+### Instalar una extensión de la comunidad
+
+Cualquier persona cuyo rol conceda `admin.manage_extensions` puede instalar desde la sección Comunidad.
+
+1. Abra **Admin → Extensiones**, permanezca en la pestaña **Tienda** y desplácese hasta **Comunidad**. Haga clic en un mosaico para ver la descripción de la extensión, su **Editor**, su **Versión**, lo que **Contiene**, su **Tamaño**, cuándo se **Publicó** y qué versión de Turbo EA **Requiere**, con un enlace **Origen** a sus archivos en la biblioteca y un enlace **Denunciar** para informar de un problema.
+2. Pulse **Instalar**. Una confirmación indica quién compartió la extensión y qué puede hacer. Marque *Entiendo que Turbo EA no ha creado ni revisado esta extensión y la instalo bajo mi propia responsabilidad.* y pulse **Continuar a la vista previa**.
+3. Turbo EA descarga la extensión, comprueba que el archivo es exactamente el que lista la biblioteca, verifica su firma y abre el diálogo de instalación con una vista previa de todo lo que añadiría. Todavía no se escribe nada.
+4. Revise la vista previa y pulse **Instalar extensión**. Una instalación desde la Tienda puede aplicarse en un clic; una instalación de la comunidad siempre se detiene en la vista previa.
+
+Un mosaico muestra **Requiere un Turbo EA más reciente** cuando la extensión exige una versión más reciente que la suya, y **La clave no coincide** en el caso descrito en [La huella de la clave](#the-key-fingerprint).
+
+También puede instalar una extensión de la comunidad con **Instalar desde archivo…**, por ejemplo en una instancia sin acceso a internet. Se aplican la misma comprobación de firma y los mismos límites, y una extensión completa sigue necesitando la entrada de su editor en `EXTENSION_LOCAL_PUBLIC_KEYS`.
+
+### Confiar en un editor {: #trusting-a-publisher }
+
+Confiar en un editor es un ajuste del operador, deliberadamente no algo que un administrador pueda hacer en la página: una extensión completa ejecuta código en su servidor, así que la decisión corresponde a quien controla el servidor.
+
+1. En el mosaico de la extensión completa o en sus detalles, pulse **Confiar en el editor…**. El diálogo muestra el editor, la **Huella de la clave** y la entrada exacta que hay que añadir, con la forma `<publisher>=<key>`, con un botón **Copiar**.
+2. Compruebe la huella (véase [más abajo](#the-key-fingerprint)).
+3. El operador añade la entrada a la variable de entorno del backend `EXTENSION_LOCAL_PUBLIC_KEYS`. Separe varias entradas con comas; las claves que ya figuran allí para sus extensiones autoconstruidas se mantienen como están. Con Docker Compose, edite su `.env`; con Helm, defínala en `backend.extraEnv`.
+4. El operador reinicia el backend.
+5. El mosaico ofrece ahora **Instalar**.
+
+Usted confía en una clave, no en una sola extensión. **Toda extensión que ese editor firme, y toda versión posterior de ella, podrá instalarse entonces en su instancia**, con el acceso que muestra su vista previa de instalación. Sigue viendo la vista previa de cada versión antes de que se aplique, pero nadie en Turbo EA la ha revisado. La clave está limitada a ese editor: solo firma extensiones llamadas `local-<publisher>--<name>`, y nunca una extensión de la Tienda, una autoconstruida, la extensión de otro editor ni una licencia.
+
+Se ignora una entrada que no sea una clave válida, que repita una clave ya listada o que nombre a un editor por segunda vez, y el registro del backend lo indica una sola vez.
+
+Para dejar de confiar en un editor, elimine la entrada y reinicie el backend. Las extensiones que firmó su clave fallan entonces la comprobación de firma al arrancar: se marcan como fallidas y no se cargan, y sus datos se conservan, igual que cuando [quita una clave](#removing-a-key) propia.
+
+### La huella de la clave {: #the-key-fingerprint }
+
+La huella es un breve resumen de la clave del editor (su hash SHA-256, mostrado en grupos de cuatro caracteres). Le permite comprobar que la clave en la que está a punto de confiar es la que el editor usa realmente, sin comparar la clave larga en sí. Si conoce al editor, pídale su huella por un canal distinto de la biblioteca y compare ambas.
+
+Un mosaico muestra **La clave no coincide** cuando la biblioteca lista para un editor una clave distinta de la que es de confianza en su instancia: el editor cambió su clave, o la clave listada no es suya. No se puede instalar ni actualizar nada de ese editor hasta que el operador haya consultado con el editor y sustituido la entrada. Al sustituirla, las extensiones instaladas que firmó la clave antigua fallan la comprobación en el siguiente reinicio, hasta que instale sus versiones firmadas con la clave nueva.
+
+### Actualizaciones
+
+Cuando la biblioteca publica una versión más reciente de una extensión que ha instalado, su mosaico muestra **Instalada *versión* · actualización disponible** y su botón dice **Actualizar a *versión***. Una actualización pasa por la misma confirmación y la misma vista previa que una primera instalación. La actualización de un paquete de datos también solo puede añadir, de modo que nunca cambia lo que una versión anterior dejó en su instancia.
+
+Solo la cuenta de GitHub que publicó una extensión primero puede publicar una nueva versión de ella. La biblioteca pone a disposición una extensión nueva o una versión nueva 72 horas después de aceptarla. Turbo EA no envía una notificación cuando una extensión de la comunidad tiene una versión más reciente: abra la sección Comunidad para verla.
+
+### Extensiones retiradas
+
+La biblioteca puede retirar una extensión, algunas de sus versiones o todo lo que un editor ha publicado, e indica un motivo. Una extensión retirada desaparece de la sección Comunidad y ya no puede instalarse ni actualizarse desde ella. Una vez que su instancia ha leído la lista de la biblioteca, un paquete de datos retirado también se rechaza desde un archivo; una extensión completa cargada como archivo no, porque es usted quien decide en qué editores confía.
+
+Donde hay instalada una extensión retirada, su fila en la pestaña Instaladas muestra *Retirada de la biblioteca de la comunidad. Sigue funcionando aquí; considere desactivarla o desinstalarla.* seguido del motivo. **Turbo EA nunca la desactiva por usted**: usted decide si la conserva, la desactiva o la desinstala.
+
+Una vez al día, mientras haya instalada una extensión de la comunidad o de terceros, la instancia lee la lista de retiradas de la biblioteca. Cuando se ha retirado una extensión que usted ejecuta, todas las personas cuyo rol concede `admin.manage_extensions` reciben una notificación en la campana para esa versión, con el tipo **Actualización de extensión disponible**. Esta comprobación se ejecuta junto con la comprobación diaria de la Tienda y se desactiva con ella, en [Admin → Configuración → Notificaciones de actualización](settings.md#update-notifications).
+
+### Extensiones de la comunidad en la pestaña Instaladas
+
+Un paquete de datos lleva una etiqueta **Comunidad · *editor***, y una extensión completa una etiqueta **Tercero · *editor***. Pase el cursor sobre la etiqueta para leer de dónde procede la extensión y que Turbo EA no la creó ni la revisó. Ninguno de los dos tipos necesita licencia.
+
+Desactivar o desinstalar un paquete de datos elimina los campos que añadió a tipos de ficha existentes (sus valores permanecen en las fichas, como con cualquier extensión). A diferencia de otras extensiones, **no** oculta los tipos de ficha que trajo su contenido: esos tipos de ficha, y las fichas, etiquetas y relaciones que añadió, permanecen tal como están. Elimínelos usted mismo si ya no los quiere.
+
+### Desactivar la sección
+
+La variable de entorno del backend `EXTENSION_COMMUNITY_URL` indica de dónde se lee el índice de la biblioteca. Por defecto apunta a la biblioteca pública.
+
+- **Para desactivar la sección**, déjela con un valor vacío (`EXTENSION_COMMUNITY_URL=` en su `.env` con Docker Compose, un valor vacío en `backend.extraEnv` con Helm) y reinicie el backend. La sección Comunidad desaparece, la comprobación diaria de extensiones retiradas se detiene y la instancia deja de contactar con la biblioteca. Las extensiones que instaló siguen funcionando.
+- **Para usar una copia de la biblioteca**, indique la dirección del `index.json` de esa copia. Entonces no se muestran los enlaces **Origen** y **Denunciar**.
+
+Una instancia sin acceso a internet que mantiene el valor por defecto muestra *No se pudo acceder a la biblioteca de la comunidad en este momento.* en la sección; desactive la sección para ocultarlo.
+
+### Lo que sigue bajo su propia responsabilidad
+
+- **Las comprobaciones automáticas no demuestran que una extensión sea segura.** Las comprobaciones de la biblioteca y los propios límites de Turbo EA detectan problemas conocidos. No pueden decirle qué hará el código de una extensión completa ni si los datos que añade un paquete son correctos.
+- **Confiar en un editor es confiar también en sus versiones futuras**, mientras su entrada permanezca en `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Una extensión completa conlleva todos los riesgos de una [extensión autoconstruida](#what-it-can-do-and-the-risk-you-take)**, escrita por alguien ajeno a su organización.
+- **Un paquete de datos no puede ejecutar código ni modificar sus datos existentes, pero puede añadir cosas que usted no quiere.** Lea la vista previa antes de pulsar **Instalar extensión**.
+- **Desinstalar un paquete de datos no elimina lo que añadió.**
 
 ## El ID de su instancia
 
-Cada instalación genera una única vez un **ID de instancia** (`TEA-XXXX-XXXX-XXXX`), visible en la parte superior de Admin → Extensiones con un botón de copia. Es su identidad de licencia: indíquelo al comprar (la Tienda integrada lo envía automáticamente; el pago de la tienda en línea lo solicita) para que cada extensión comprada para esta instancia — por cualquier administrador, con cualquier correo — termine en una única licencia combinada. Solo identifica su instancia; nunca es una credencial, así que puede compartirlo con su proveedor sin riesgo.
+Cada instalación genera una única vez un **ID de instancia** (`TEA-XXXX-XXXX-XXXX`), visible en la parte superior de Admin → Extensiones con un botón de copia. Solo la necesita para una extensión de pago o una licencia que se le haya emitido. Es su identidad de licencia: indíquelo al comprar (la Tienda integrada lo envía automáticamente; el pago de la tienda en línea lo solicita) para que cada extensión comprada para esta instancia — por cualquier administrador, con cualquier correo — termine en una única licencia combinada. Solo identifica su instancia; nunca es una credencial, así que puede compartirlo con su proveedor sin riesgo.
 
 ![Extensiones — pestaña Instaladas con el ID de instancia](../assets/img/es/93a_admin_extensiones_instaladas.png)
 
-El ID viaja con una transferencia de espacio de trabajo, por lo que mudarse a un nuevo servidor mantiene la licencia válida. Las extensiones instaladas no viajan: un paquete de espacio de trabajo incluye los campos, valores y cálculos que añadió una extensión, pero no la extensión en sí, así que en el nuevo servidor sus fichas parecen completas mientras la Tienda ofrece **Instalar**. Instale de nuevo cada extensión allí (y pegue otra vez la licencia en una de pago) — la importación del espacio de trabajo lista las extensiones que encontró y que el nuevo servidor no tiene instaladas. Tras una **reinstalación completa**, la instancia recibe un ID nuevo — pida a su proveedor que vuelva a emitir su licencia para él (un rápido «re-key» por su parte).
+El ID viaja con una transferencia de espacio de trabajo, por lo que mudarse a un nuevo servidor mantiene la licencia válida. Las extensiones instaladas no viajan: un paquete de espacio de trabajo incluye los campos, valores y cálculos que añadió una extensión, pero no la extensión en sí, así que en el nuevo servidor sus fichas parecen completas mientras la Tienda ofrece **Instalar**. Instale de nuevo cada extensión allí (y pegue otra vez la licencia en una de pago; suba otra vez una autoconstruida y registre su clave en `EXTENSION_LOCAL_PUBLIC_KEYS` en el nuevo servidor) — la importación del espacio de trabajo lista las extensiones que encontró y que el nuevo servidor no tiene instaladas. Tras una **reinstalación completa**, la instancia recibe un ID nuevo — pida a su proveedor que vuelva a emitir su licencia para él (un rápido «re-key» por su parte).
 
 ## La pestaña Tienda
 
-La pestaña **Tienda** funciona sin configuración alguna y lista las extensiones publicadas por el proveedor como una cuadrícula de fichas compactas: logotipo, nombre, estado de licencia y precio. Haga clic en cualquier ficha para abrir una ventana de detalles grande: a un lado, una galería de capturas de pantalla — recórrala con las flechas o las miniaturas y haga clic en una captura para verla a tamaño completo — y, junto a ella, la descripción completa, las etiquetas de categoría, los créditos de origen y licencia y las acciones. Cuando la tienda publica notas de versión de la extensión, las dos versiones más recientes aparecen bajo **Novedades**, con un enlace **Registro de cambios completo** a la página de la extensión en la tienda. Las extensiones que no incluyen imagen muestran una ficha generada con sus iniciales.
+La pestaña **Tienda** funciona sin configuración alguna y lista las extensiones publicadas por el proveedor como una cuadrícula de fichas compactas: logotipo, nombre, estado (versión instalada, estado de licencia o **Gratis** cuando se aplica la etiqueta) y precio. El precio de un listado gratuito sigue a la etiqueta **Gratis**: solo se muestra mientras algo de su instancia o de la Tienda necesite una licencia. Haga clic en cualquier ficha para abrir una ventana de detalles grande: a un lado, una galería de capturas de pantalla — recórrala con las flechas o las miniaturas y haga clic en una captura para verla a tamaño completo — y, junto a ella, la descripción completa, las etiquetas de categoría, los créditos de origen y licencia y las acciones. Cuando la tienda publica notas de versión de la extensión, las dos versiones más recientes aparecen bajo **Novedades**, con un enlace **Registro de cambios completo** a la página de la extensión en la tienda. Las extensiones que no incluyen imagen muestran una ficha generada con sus iniciales.
 
 ![Extensiones — pestaña Tienda](../assets/img/es/93_admin_extensiones_tienda.png)
+
+Una oferta gratuita ofrece solo **Instalar**. Las acciones Comprar, plan y prueba que se describen abajo aparecen solo en una oferta que se vende.
 
 - **Comprar** abre la página de pago en una pestaña nueva del navegador. En cuanto se confirma el pago, tu licencia se aplica automáticamente (también llega una copia por correo).
 - **Comprar** se ofrece siempre que ninguna suscripción renueve la extensión por ti: cuando no tienes licencia para ella, durante y después de una prueba, y también cuando tienes una licencia con fecha de fin que se te emitió directamente (una licencia de evaluación o sin conexión) — antes de esa fecha, durante su periodo de gracia y después. Así puedes suscribirte antes de la fecha de fin y no tener nunca un hueco. No se ofrece mientras una suscripción renueva la extensión, ni para una licencia sin fecha de fin.
 - Algunas ofertas se venden con **dos planes**: mensual y anual, normalmente el anual con descuento. Su ventana de detalles muestra entonces **Comprar mensual** y **Comprar anual** en lugar de un único botón; ambos llevan al mismo pago.
-- **Instalar** (o **Actualizar** cuando se publica una versión más reciente) comprueba primero tu licencia — si la extensión aún no tiene licencia, un diálogo ofrece comprarla o pegar una licencia y luego continúa automáticamente — y descarga el paquete con exactamente la misma verificación de firma y vista previa de simulación que una carga manual. Las extensiones con demo muestran un enlace **Verlo en acción**. El botón dice **Actualizar** solo en una extensión que ya tienes instalada; en las demás es un simple **Instalar** que descarga la versión publicada.
+- **Instalar** (o **Actualizar** cuando se publica una versión más reciente) descarga el paquete. Para una extensión de pago comprueba primero tu licencia — si la extensión aún no tiene licencia, un diálogo ofrece comprarla o pegar una licencia y luego continúa automáticamente. La descarga pasa por exactamente la misma verificación de firma y vista previa de simulación que una carga manual. Las extensiones con demo muestran un enlace **Verlo en acción**. El botón dice **Actualizar** solo en una extensión que ya tienes instalada; en las demás es un simple **Instalar** que descarga la versión publicada.
 
-El catálogo se organiza en cinco secciones — **Estrategia, planificación y transformación**, **Gobernanza y automatización**, **Integraciones**, **Regulaciones** y **Servicios** — cada una con su propio encabezado, para ver de un vistazo de qué tipo de oferta se trata; lo que el catálogo no ha clasificado aparece bajo **Otras** al final. Dentro de las secciones, las píldoras de etiquetas (gratuita o comercial, más temas como integración) funcionan como filtro: aparece una barra de filtros sobre la lista, pulsar píldoras la acota (varias píldoras se combinan), las secciones sin coincidencias desaparecen y **Todas** restablece la vista.
+El catálogo se organiza en cinco secciones — **Estrategia, planificación y transformación**, **Gobernanza y automatización**, **Integraciones**, **Regulaciones** y **Servicios** — cada una con su propio encabezado, para ver de un vistazo de qué tipo de oferta se trata; lo que el catálogo no ha clasificado aparece bajo **Otras** al final. Dentro de las secciones, las píldoras de etiquetas (comercial, temas como integración y gratuita mientras algo de la Tienda o de su instancia necesite una licencia) funcionan como filtro: aparece una barra de filtros sobre la lista, pulsar píldoras la acota (varias píldoras se combinan), las secciones sin coincidencias desaparecen y **Todas** restablece la vista.
 
 Una **oferta de servicio** — algo que no se instala, como una suscripción de soporte — se vende y licencia como una extensión, pero sin paquete. Su ficha y su ventana de detalles solo ofrecen **Comprar**, no muestran versión y lo indican claramente; una vez confirmada la compra, el mismo chip de licencia (*Se renueva el …*) aparece en la ficha, y el correo de confirmación explica cómo usar lo que ha comprado.
+
+La Tienda nunca lista ni instala una extensión autoconstruida o de la comunidad: la Tienda rechaza una clave de extensión que empiece por `local-` o `community-`, así como un paquete descargado cuya clave de extensión difiera de la oferta que instaló. Las extensiones autoconstruidas se suben en la pestaña Instaladas, y las extensiones de la comunidad se instalan desde la sección Comunidad, situada bajo las ofertas propias de la Tienda.
 
 La pestaña Tienda es de solo lectura y anónima: sin cuenta, sin token, y no se envía nada sobre tu instancia — solo se lee el catálogo público del proveedor. Las instancias aisladas no necesitan configuración — la pestaña muestra entonces simplemente un aviso amable — y usan el flujo basado en archivos de abajo; el sitio web de la tienda del proveedor ofrece las mismas compras y descargas desde cualquier navegador con conexión a Internet. Si algo entre su instancia y la tienda bloquea la solicitud — un proxy, un cortafuegos o una protección anti-bots delante de la tienda —, la pestaña lo indica y muestra el estado HTTP recibido, de modo que una instancia bloqueada nunca se confunda con una aislada.
 
@@ -56,7 +217,7 @@ La pestaña también muestra cuándo se leyó la tienda por última vez y un bot
 
 ## Pruebas
 
-Algunas extensiones de pago ofrecen una **prueba gratuita de 30 días** — busque el botón **Iniciar prueba de 30 días** en la pestaña Tienda (o la opción de prueba en el sitio web de la tienda). Iniciar una prueba funciona como una compra sin pago: no se necesita tarjeta de crédito, su licencia se actualiza automáticamente (también llega una copia por correo electrónico para instalaciones aisladas) y la extensión funciona con toda su funcionalidad durante 30 días.
+Las pruebas solo se aplican a una extensión que se vende. Una extensión así puede ofrecer una **prueba gratuita de 30 días** — busque el botón **Iniciar prueba de 30 días** en la pestaña Tienda (o la opción de prueba en el sitio web de la tienda). Iniciar una prueba funciona como una compra sin pago: no se necesita tarjeta de crédito, su licencia se actualiza automáticamente (también llega una copia por correo electrónico para instalaciones aisladas) y la extensión funciona con toda su funcionalidad durante 30 días.
 
 - Cada instancia de Turbo EA puede probar una extensión determinada **una sola vez**.
 - Una prueba termina exactamente en su fecha de finalización — no hay período de gracia. La extensión deja entonces de funcionar hasta que se suscriba; **sus datos nunca se eliminan**, y todo vuelve en cuanto se aplica una licencia de suscripción.
@@ -65,8 +226,8 @@ Algunas extensiones de pago ofrecen una **prueba gratuita de 30 días** — busq
 
 ## Instalar una extensión
 
-1. Si aún no lo ha hecho, aplique primero su licencia (véase más abajo).
-2. Abre **Admin → Extensiones**, pulsa **Instalar desde archivo…** encima del catálogo en la pestaña Tienda o encima de la lista en la pestaña Instaladas (y dentro del aviso que aparece cuando no se puede acceder a la tienda) y sube el archivo `.teax` recibido.
+1. Para una extensión de pago, aplique primero su licencia si aún no lo ha hecho (véase más abajo). Una extensión gratuita o autoconstruida no necesita ninguna.
+2. Abre **Admin → Extensiones**, pulsa **Instalar desde archivo…** encima del catálogo en la pestaña Tienda o encima de la lista en la pestaña Instaladas (y dentro del aviso que aparece cuando no se puede acceder a la tienda) y sube el archivo `.teax` recibido o creado.
 3. Turbo EA verifica la firma y abre un **diálogo de instalación** con una **vista previa**: para extensiones con contenido es una simulación de cada tipo de tarjeta, grupo de etiquetas, tarjeta y relación que la extensión crearía o actualizaría — todavía no se escribe nada.
 4. Revise la vista previa —se desplaza dentro del diálogo— y pulse **Instalar extensión** al pie del diálogo, donde el botón permanece por larga que sea la vista previa.
 5. Si la extensión incluye código de backend, un aviso pide reiniciar el contenedor del backend (`docker compose restart backend`). Las extensiones de contenido y de interfaz quedan activas de inmediato: los usuarios ven la nueva interfaz al recargar la página.
@@ -80,9 +241,13 @@ Cuando la tienda publica una versión más reciente de una extensión instalada,
 - Actualizar una extensión que usted ha **desactivado** deliberadamente la mantiene desactivada: la nueva versión se instala en el disco, pero su contenido permanece oculto y nada se ejecuta hasta que la vuelva a activar.
 - Instalar un paquete **más antiguo** que la versión instalada pide primero una confirmación explícita: una versión anterior puede no entender los datos escritos por la más reciente. En ningún caso se elimina nada.
 
-Cuando la actualización se aplica, todas las personas que pueden usar la extensión reciben una notificación **Extensión actualizada** en la campana y pueden abrir desde ella las mismas notas de la versión. Está activada de forma predeterminada y nunca se envía por correo electrónico; cada persona puede silenciarla en sus preferencias de notificación.
+Cuando la actualización se aplica, todas las personas que pueden usar la extensión reciben una notificación **Extensión actualizada** en la campana y pueden abrir desde ella las mismas notas de la versión. Un paquete de datos de la comunidad es la excepción: su actualización no envía ninguna notificación y solo los administradores pueden leer sus notas de la versión. Está activada de forma predeterminada y nunca se envía por correo electrónico; cada persona puede silenciarla en sus preferencias de notificación.
 
 ## Licencias y renovación
+
+Esta sección se aplica a una extensión de pago o a una licencia que se le haya emitido directamente. Las extensiones gratuitas y autoconstruidas no necesitan nada de esto.
+
+Cuando nada de su instancia necesita una licencia (no hay ninguna instalada, todas las extensiones instaladas son gratuitas y la Tienda no vende nada), la pestaña Instaladas no muestra ningún aviso de licencia, solo un sencillo botón **Introducir licencia…**. Cuando algo la necesita y aún no hay ninguna licencia instalada, la pestaña muestra el aviso *No hay licencia instalada* con el mismo botón. Las indicaciones de compra de la pestaña Tienda y del ID de instancia siguen la misma regla.
 
 Aplica una licencia mediante **Introducir licencia…** en la pestaña Instaladas (pega el texto o sube el archivo); el botón también aparece en cada fila de extensión que la necesite. La página muestra entonces el titular y un distintivo por derecho con su fecha de caducidad.
 
@@ -137,7 +302,7 @@ El bloqueo se mantiene **solo mientras la extensión esté habilitada y con lice
 
 El **texto de ayuda del campo** — una guía plegable que se muestra debajo de un campo durante la entrada de datos — no necesita ninguna extensión: desde la versión 2.174.0, cualquier administrador del metamodelo lo escribe en el editor de campos (consulta [Metamodelo](metamodel.md)). Una extensión todavía puede incluir texto de ayuda en los campos que aporta; esa ayuda se muestra como solo lectura en el editor de campos.
 
-## Permisos de acceso a datos
+## Permisos de acceso a datos {: #data-access-grants }
 
 La mayoría de las extensiones solo trabajan con sus propios datos. Una extensión que se integra con los datos del núcleo — por ejemplo, un conector que sincroniza los todos con un gestor de tareas externo como Jira o MS Planner ([#921](https://github.com/vincentmakes/turbo-ea/discussions/921)) — debe declarar **grants** en su manifiesto firmado:
 
@@ -159,7 +324,7 @@ La mayoría de las extensiones solo trabajan con sus propios datos. Una extensi�
 - `core.surveys.write` — enviar una encuesta de mantenimiento de datos a las partes interesadas de un conjunto de tarjetas, por ejemplo una regla programada que pide a los responsables de cada aplicación crítica por debajo del objetivo de calidad de datos que completen sus tarjetas — una solicitud por persona en lugar de un todo por tarjeta. Escribir implica leer. La encuesta aparece en **Admin → Encuestas** sin autor, sus campos son exactamente los que define el tipo de tarjeta y cada persona recibe la notificación de encuesta habitual. Una extensión nunca puede cerrar una encuesta ni aplicar sus respuestas — eso queda en sus manos — y revertir la ejecución que la envió (Admin → Registro de auditoría) cierra la encuesta y retira las solicitudes que nadie había respondido todavía.
 - `core.agent.tools` — ofrecer algunas de las propias operaciones de la extensión a los asistentes de IA a través del [servidor MCP](mcp.md#extension-operations), como listar o crear los registros de la extensión. Un asistente solo las ve mientras la extensión está instalada, activada y con licencia, y solo las que permiten los permisos de su usuario; las llama con el propio inicio de sesión de ese usuario, de modo que las comprobaciones de permisos de la extensión se aplican como en la aplicación web. La configuración de la extensión — ajustes, credenciales, pruebas de conexión, datos de demostración — nunca se ofrece, ni tampoco las descargas de archivos.
 
-Los grants forman parte del paquete firmado por el proveedor: quedan fijados al empaquetar y son visibles antes de instalar. Solo se aplican mientras la extensión está instalada, habilitada y con licencia — deshabilitarla o dejar caducar la licencia revoca el acceso de inmediato, sin reinicio. Cada cambio hecho por una extensión se registra en **Admin → Registro de auditoría** bajo el origen **Extensión**, y un todo reflejado desde un gestor externo muestra un chip con enlace al elemento externo.
+Los grants forman parte del paquete firmado: quedan fijados al empaquetar y son visibles antes de instalar. Solo se aplican mientras la extensión está instalada, habilitada y con licencia — deshabilitarla o dejar caducar la licencia revoca el acceso de inmediato, sin reinicio. Cada cambio hecho por una extensión se registra en **Admin → Registro de auditoría** bajo el origen **Extensión**, y un todo reflejado desde un gestor externo muestra un chip con enlace al elemento externo.
 
 Cada cambio realizado por una extensión aparece en **Admin → Registro de auditoría** como un lote `ext:<clave>` con diferencias campo a campo, y puede revertirse desde allí como cualquier otro lote. Los operadores tienen la última palabra: la variable de entorno `EXTENSION_WRITES_ENABLED=false` pausa al instante todas las escrituras de extensiones (las lecturas siguen funcionando, sin reinicio), y `EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` limitan cuánto puede cambiar una extensión por lote y por minuto.
 

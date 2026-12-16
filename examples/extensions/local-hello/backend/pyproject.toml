@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=70.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "turbo_ext_local_hello"
+version = "1.0.0"
+description = "Backend half of the local-hello sample extension"
+requires-python = ">=3.11"
+# No dependencies: the extension runs inside the Turbo EA backend, which
+# already provides FastAPI. Everything else from core comes through
+# app.services.extensions.sdk.
+dependencies = []
+
+[tool.setuptools]
+packages = ["turbo_ext_local_hello"]

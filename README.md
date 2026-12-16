@@ -173,7 +173,7 @@ AI-powered EA analysis module that runs natively in Turbo EA using the same AI p
 
 ### Extensions
 
-Turbo EA ships an **Extension Store** (Admin → Extensions). Extensions are vendor-signed `.teax` bundles that install in seconds from the in-product store or from a file on an air-gapped instance, are licensed per instance, keep working across core upgrades, and never delete your data when a licence lapses or the extension is removed. Published extensions today:
+Turbo EA ships an **Extension Store** (Admin → Extensions). Extensions are signed `.teax` bundles that install in seconds from the in-product store or from a file on an air-gapped instance, keep working across core upgrades, and never delete your data when they are disabled or removed. The store's extensions are free from a named release of each, listed on its page in the user manual; an older version installed under a licence needs that licence until it is updated. Published extensions today:
 
 | Extension | What it adds |
 |---|---|
@@ -190,7 +190,7 @@ Turbo EA ships an **Extension Store** (Admin → Extensions). Extensions are ven
 |---|---|
 | ![Roadmap Studio scenario roadmap](marketing-site/assets/screenshots/ext-roadmap-studio-roadmap.png) | ![Roadmap Studio scenario comparison](marketing-site/assets/screenshots/ext-roadmap-studio-compare.png) |
 
-Extensions are built, signed and published by the Turbo EA vendor. An instance installs only bundles that carry the vendor's signature, so third-party or self-built extensions are not supported. Each extension integrates through a versioned SDK (backend SDK 1.17, UI SDK 1.35), which is what keeps it working across core upgrades. Two authoring capabilities in core, per-field help text and custom field types, are unlocked by an extension grant. The customer-facing guide is the [Extension Store page](https://docs.turbo-ea.org/admin/extensions/) of the user manual, and the store itself lives at [store.turbo-ea.org](https://store.turbo-ea.org).
+The store's extensions are built, signed and published by the Turbo EA vendor. You can also build your own: an operator registers their own signing key with the backend, and an extension signed with it, named `local-…`, installs from a file on that instance with no licence, at the operator's own risk. Other users' extensions can be installed from the **community library** ([turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions)), shown as a Community section of the Store tab and not built or reviewed by Turbo EA: data-only packs install after a preview and may only add, while full extensions install only once the operator trusts their author's key. Each extension integrates through a versioned SDK (backend SDK 1.23, UI SDK 1.47), which is what keeps it working across core upgrades. Custom field types in the metamodel are unlocked by an extension grant. The customer-facing guide is the [Extension Store page](https://docs.turbo-ea.org/admin/extensions/) of the user manual, building your own is covered by the [extension authoring guide](https://docs.turbo-ea.org/admin/extension-authoring/) with a sample in [`examples/extensions/local-hello`](examples/extensions/local-hello), and the store itself lives at [store.turbo-ea.org](https://store.turbo-ea.org).
 
 ### Administration
 

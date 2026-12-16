@@ -18,7 +18,7 @@ sodass eine fehlgelaufene Regel mit einem Klick zurückgenommen ist.
 
 | | |
 |---|---|
-| **Lizenz** | Kommerziell — eine signierte Berechtigung ist erforderlich |
+| **Lizenz** | Keine Lizenz erforderlich ab Version 1.10.0. Eine ältere Version benötigt ihre Lizenz, bis Sie sie aktualisieren |
 | **Mindestversion von Turbo EA** | 2.128.0 |
 | **Berechtigungen** | `ext.automations.view`, `ext.automations.manage` |
 | **Datenzugriffs-Grants** | Karten (lesen + schreiben), Karten- und Todo-Ereignisse, Todos (lesen + schreiben), das Benutzerverzeichnis, Risiken (lesen + schreiben), Entscheidungsdokumente, Benachrichtigungen, Stakeholder-Rollen |

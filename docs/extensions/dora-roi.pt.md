@@ -46,7 +46,7 @@ cartões sempre que valida ou exporta.
 
 | | |
 |---|---|
-| **Licença** | Comercial — é necessário um direito assinado |
+| **Licença** | Não é necessária licença a partir da versão 2.8.0. Uma versão mais antiga precisa da sua licença até a atualizar |
 | **Versão mínima do Turbo EA** | 2.182.0 |
 | **Permissões** | `ext.dora-roi.view`, `ext.dora-roi.manage`, `ext.dora-roi.submit`, `ext.dora-roi.admin` |
 | **Autorizações de acesso a dados** | `core.cards.read`, `core.cards.write`, `metamodel.custom_field_types` |

@@ -587,6 +587,22 @@ describe("ExtensionsAdmin — translated (es)", () => {
     await i18n.changeLanguage("es");
   });
 
+  it("translates the neutral instance-ID hint and the plain way to enter a licence", async () => {
+    const es = i18n.getFixedT("es", "admin");
+    const en = i18n.getFixedT("en", "admin");
+    const hint = es("extensions.instanceIdHintNeutral");
+    const enter = es("extensions.rows.enterLicense");
+    expect(hint).not.toBe(en("extensions.instanceIdHintNeutral"));
+    expect(enter).not.toBe(en("extensions.rows.enterLicense"));
+    // Nothing here is sold or licensed, so the page stays neutral.
+    prime({ extensions: [{ ...EXT, entitlement: { state: "free" } }], license: null });
+    mockApi.on("get", "/admin/extensions/instance", { instance_id: "TEA-AAAA-BBBB-CCCC" });
+    const { user } = renderPage();
+    expect(await screen.findByRole("button", { name: enter })).toBeInTheDocument();
+    await user.hover(await screen.findByText(/TEA-AAAA-BBBB-CCCC$/));
+    expect(await screen.findByRole("tooltip", { name: hint })).toBeInTheDocument();
+  });
+
   it("translates the store's filters, the no-match hint and the purchase note", async () => {
     prime({
       catalog: online([
@@ -650,7 +666,8 @@ describe("ExtensionsAdmin — translated (es)", () => {
   });
 
   it("translates the no-license hint and the empty list", async () => {
-    prime({ extensions: [], license: null });
+    // A paid listing makes licensing relevant, so the hint shows.
+    prime({ extensions: [], license: null, catalog: online([STORE_ITEM]) });
     renderPage();
     expect(await screen.findByText("Aún no hay extensiones instaladas.")).toBeInTheDocument();
     expect(screen.getByText(/^No hay licencia instalada\./)).toBeInTheDocument();
