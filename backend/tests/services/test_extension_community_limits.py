@@ -22,9 +22,10 @@ from app.models.compliance_regulation import ComplianceRegulation
 from app.models.ea_principle import EAPrinciple
 from app.models.extension import Extension
 from app.models.relation_type import RelationType
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import TagGroup
 from app.services.card_completeness import missing_mandatory
-from app.services.data_quality import calc_data_quality
+from app.services.data_quality import calc_data_quality, calc_data_quality_breakdown
 from app.services.extensions import bundle as bundle_mod
 from app.services.extensions.bundle import (
     COMMUNITY_MAX_ROWS,
@@ -35,6 +36,7 @@ from app.services.extensions.bundle import (
 from app.services.extensions.content_pack import apply_content, preview_content
 from app.services.extensions.field_contributions import (
     apply_field_contributions,
+    apply_subtype_contributions,
     contributions_live,
     heal_contributions,
 )
@@ -190,6 +192,52 @@ class TestWorkspaceWideColumns:
         await apply_content(db, rows, admin, append_only=True)
         assert principle.is_active is True and reg.is_enabled is True
 
+    # A required stakeholder role (#1532): nobody holds it on a card the pack
+    # did not create, so it would hold the score at 0 and block approval.
+    REQUIRED_ROLE = {
+        "CardTypes": [{"key": "Control", "label": "Control"}],
+        "StakeholderRoles": [
+            {"card_type_key": "Control", "key": "owner", "label": "Owner", "required": True}
+        ],
+    }
+
+    def test_a_required_stakeholder_role_is_refused_readably(self):
+        assert problems_for(self.REQUIRED_ROLE) == [
+            "StakeholderRoles row 1: a community pack may not set required to True "
+            "(allowed: absent or False)"
+        ]
+
+    async def test_the_engine_lands_a_required_stakeholder_role_as_not_required(self, db, admin):
+        result = await apply_content(db, self.REQUIRED_ROLE, admin, append_only=True)
+        assert result.append_only_problems == []
+        role = (
+            await db.execute(
+                select(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == "Control",
+                    StakeholderRoleDefinition.key == "owner",
+                )
+            )
+        ).scalar_one()
+        assert role.required is False
+
+    async def test_an_admin_requiring_the_role_keeps_a_reinstall_a_no_op(self, db, admin):
+        pack = json.loads(json.dumps(self.REQUIRED_ROLE))
+        pack["StakeholderRoles"][0]["required"] = False
+        await apply_content(db, pack, admin, append_only=True)
+        role = (
+            await db.execute(
+                select(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == "Control"
+                )
+            )
+        ).scalar_one()
+        role.required = True
+        await db.flush()
+        result = await preview_content(db, pack, admin, append_only=True)
+        assert sum(s.updated + s.conflict for s in result.sections) == 0
+        await apply_content(db, pack, admin, append_only=True)
+        assert role.required is True
+
 
 # ---------------------------------------------------------------------------
 # C. Field contributions to existing card types
@@ -286,6 +334,59 @@ class TestFieldContributions:
         ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
         (field,) = [f for s in ct.fields_schema for f in s["fields"] if f["key"] == "comm_x"]
         assert (field["weight"], field["required"]) == (2, True)
+
+    # Required built-in attributes (#1532) live in the type's
+    # ``section_config.__required``. A field section never writes there, but a
+    # Subtype requirement applies only once the type has subtypes, so the
+    # first subtype on a type that lists one would switch it on.
+    SUBTYPES = {
+        "subtypes": [{"card_type": "Application", "subtypes": [{"key": "comm_s", "label": "S"}]}]
+    }
+
+    async def _dormant_subtype_requirement(self, db) -> tuple[CardType, Card]:
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.section_config = {"__required": ["subtype"]}
+        ct.subtypes = []
+        card = await create_card(db, name="SAP ERP", description="x", attributes={"owner": "me"})
+        await db.flush()
+        return ct, card
+
+    async def test_a_subtype_does_not_switch_on_a_dormant_subtype_requirement(self, db, admin):
+        ct, card = await self._dormant_subtype_requirement(db)
+        before = await calc_data_quality_breakdown(db, card)
+        assert before.blocked_by_required_builtins == [] and before.score > 0
+
+        await apply_subtype_contributions(db, KEY, {"key": KEY, "metamodel": self.SUBTYPES})
+        await db.refresh(ct)
+
+        assert ct.subtypes == []
+        after = await calc_data_quality_breakdown(db, card)
+        assert after.blocked_by_required_builtins == [] and after.score == before.score
+
+    async def test_a_vendor_subtype_still_lands_there(self, db, admin):
+        ct, card = await self._dormant_subtype_requirement(db)
+        await apply_subtype_contributions(
+            db, "vendor-ext", {"key": "vendor-ext", "metamodel": self.SUBTYPES}
+        )
+        await db.refresh(ct)
+        assert [s["key"] for s in ct.subtypes] == ["comm_s"]
+        after = await calc_data_quality_breakdown(db, card)
+        assert after.blocked_by_required_builtins == ["subtype"]
+
+    async def test_a_subtype_lands_where_the_type_already_has_subtypes(self, db, admin):
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.section_config = {"__required": ["subtype"]}
+        ct.subtypes = [{"key": "ours", "label": "Ours"}]
+        await db.flush()
+        await apply_subtype_contributions(db, KEY, {"key": KEY, "metamodel": self.SUBTYPES})
+        await db.refresh(ct)
+        assert [s["key"] for s in ct.subtypes] == ["ours", "comm_s"]
+
+    async def test_a_subtype_lands_on_a_type_with_no_subtype_requirement(self, db, admin):
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        await apply_subtype_contributions(db, KEY, {"key": KEY, "metamodel": self.SUBTYPES})
+        await db.refresh(ct)
+        assert [s["key"] for s in ct.subtypes] == ["comm_s"]
 
 
 class TestQuarantinedCommunityPack:

@@ -16,9 +16,11 @@ from sqlalchemy import func, select
 
 from app.models.calculation import Calculation
 from app.models.card import Card
+from app.models.card_type import CardType
 from app.models.relation import Relation
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import CardTag, Tag
+from app.services.data_quality import calc_data_quality_breakdown
 from app.services.event_bus import event_bus
 from app.services.extensions.bundle import read_bundle
 from app.services.extensions.content_pack import (
@@ -241,6 +243,57 @@ class TestWhatAPackMayDo:
         }
         with pytest.raises(AppendOnlyError, match="Relations row 1"):
             await preview_content(db, second, admin, append_only=True)
+
+
+class TestRequiredBuiltinAttributes:
+    """#1532 stores a type's required Description / Lifecycle / Subtype in its
+    ``section_config.__required``. A pack's ``CardTypes`` row that matches an
+    existing type is compared, never applied, so it cannot set one there; a
+    type the pack creates is its own and may."""
+
+    async def test_a_matched_type_is_refused_not_made_to_require_a_built_in(self, db, admin):
+        card = await create_card(db, name="SAP ERP")
+        sheets = {
+            "CardTypes": [
+                {
+                    "key": "Application",
+                    "label": "Application",
+                    "section_config": {"__required": ["description", "lifecycle"]},
+                }
+            ]
+        }
+        with pytest.raises(AppendOnlyError, match="CardTypes: 1 existing row"):
+            await preview_content(db, sheets, admin, append_only=True)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        await db.refresh(ct)
+        assert ct.section_config.get("__required") is None
+        assert (await calc_data_quality_breakdown(db, card)).blocked_by_required_builtins == []
+        # The real apply refuses it too (its caller then rolls the run back).
+        with pytest.raises(AppendOnlyError, match="CardTypes: 1 existing row"):
+            await apply_content(db, sheets, admin, append_only=True)
+
+    async def test_the_packs_own_type_may_require_its_built_ins(self, db, admin):
+        sheets = {
+            "CardTypes": [
+                {
+                    "key": "Control",
+                    "label": "Control",
+                    "subtypes": [{"key": "preventive", "label": "Preventive"}],
+                    "section_config": {"__required": ["description", "subtype"]},
+                }
+            ],
+            "Cards": [{"type": "Control", "name": "Backups"}],
+        }
+        result = await apply_content(db, json.loads(json.dumps(sheets)), admin, append_only=True)
+        assert result.append_only_problems == []
+        ct = (await db.execute(select(CardType).where(CardType.key == "Control"))).scalar_one()
+        assert ct.section_config["__required"] == ["description", "subtype"]
+        made = (await db.execute(select(Card).where(Card.name == "Backups"))).scalar_one()
+        breakdown = await calc_data_quality_breakdown(db, made)
+        assert breakdown.blocked_by_required_builtins == ["description", "subtype"]
+        # A re-install stays a no-op.
+        again = await apply_content(db, sheets, admin, append_only=True)
+        assert sum(s.created + s.updated + s.conflict for s in again.sections) == 0
 
 
 class TestRefusedByDefault:

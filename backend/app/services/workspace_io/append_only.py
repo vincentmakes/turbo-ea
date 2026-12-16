@@ -87,6 +87,9 @@ APPEND_ONLY_CLAMPS: dict[str, dict[str, Any]] = {
         "target_mandatory": False,
     },
     schema.SHEET_TAG_GROUPS: {"mandatory": False},
+    # A required role nobody holds holds the score of every card of its type
+    # at 0 and blocks their approval.
+    schema.SHEET_STAKEHOLDER_ROLES: {"required": False},
     schema.SHEET_CARDS: {"approval_status": "DRAFT", "created_via": None},
     schema.SHEET_PRINCIPLES: {"is_active": False},
     schema.SHEET_COMPLIANCE_REGS: {"is_enabled": False, "built_in": False},
@@ -223,6 +226,7 @@ COLUMN_CLASSES: dict[str, dict[str, str]] = {
         "permissions": DATA,  # card-level, on cards of the pack's own type
         "is_archived": DATA,
         "counts_for_quality": DATA,
+        "required": CLAMP,
         "sort_order": DATA,
         "translations": DATA,
     },

@@ -407,6 +407,7 @@ COMMUNITY_REFUSED_VALUES: dict[str, dict[str, tuple[Any, ...]]] = {
         "target_mandatory": (False,),
     },
     "TagGroups": {"mandatory": (False,)},
+    "StakeholderRoles": {"required": (False,)},
     "Cards": {"approval_status": ("", "DRAFT")},
     "ComplianceRegs": {"built_in": (False,)},
     "ResourceTypes": {"built_in": (False,)},

@@ -599,6 +599,20 @@ def _merge_subtypes(
     return out
 
 
+def _would_switch_on_subtype_requirement(ct: CardType, existing: list) -> bool:
+    """Whether the first subtype on ``ct`` would make Subtype required.
+
+    A type can list Subtype among its required built-in attributes
+    (``section_config.__required``) while it has no subtypes; the requirement
+    then applies to nobody, and applies to every card of the type as soon as
+    one subtype exists. A community pack does not take that step for the
+    administrator.
+    """
+    from app.services.data_quality import required_builtins
+
+    return not existing and "subtype" in required_builtins(ct.section_config)
+
+
 async def apply_subtype_contributions(
     db: AsyncSession, ext_key: str, manifest: dict[str, Any] | None
 ) -> int:
@@ -634,6 +648,16 @@ async def apply_subtype_contributions(
             continue
 
         existing = [dict(s) if isinstance(s, dict) else s for s in (ct.subtypes or [])]
+        if ext_key.startswith(COMMUNITY_KEY_PREFIX) and _would_switch_on_subtype_requirement(
+            ct, existing
+        ):
+            logger.warning(
+                "Extension %s: %s requires a subtype but has none, so a contributed "
+                "subtype would make it required on every card — skipped",
+                ext_key,
+                type_key,
+            )
+            continue
         foreign = {
             s.get("key")
             for s in existing

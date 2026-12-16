@@ -788,6 +788,7 @@ COMMUNITY_CASES = [
             "CardTypes": [{"key": "T", "label": "T", "built_in": True, "role_permissions": {}}],
             "RelationTypes": [{"key": "r", "source_mandatory": True, "target_mandatory": 1}],
             "TagGroups": [{"name": "G", "mandatory": True}],
+            "StakeholderRoles": [{"card_type_key": "T", "key": "o", "required": True}],
             "Cards": [{"type": "T", "name": "A", "approval_status": "APPROVED"}],
             "CardTypeCategories": [{"key": "c", "built_in": True}],
             "ComplianceRegs": [{"key": "k", "is_enabled": True, "built_in": True}],
