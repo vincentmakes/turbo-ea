@@ -7,6 +7,8 @@ and the 400 codes."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from sqlalchemy import select
 
@@ -236,7 +238,10 @@ class TestPlaces:
         body = r.json()
         assert ("Munich", 50, 3) in _summary(body)
         assert ("Berlin", 0, 2) in _summary(body)
-        assert "999" not in r.text
+        # A card id is random hex and now and then spells "999" itself, so the
+        # amount is looked for in the payload with the ids taken out.
+        ids = [card["id"] for place in body["places"] for card in place["cards"]]
+        assert "999" not in re.sub("|".join(ids), "", r.text)
 
     async def test_a_child_without_a_size_does_not_cancel_its_parent(self, client, db, env):
         await create_card(
