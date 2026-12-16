@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 - **Last Login** in Users & Roles, and the admin dashboard's **Active users** and **Idle users**, now follow a person who stays signed in: the time moves when their session is used, not only when they sign in again ([#1537](https://github.com/vincentmakes/turbo-ea/issues/1537)).
 
+### Security
+- Updated the semver library used by the process-flow (BPMN) editor to a version that fixes a denial-of-service weakness in version-range parsing (GHSA-rfgr-cjwv-66j6).
+
 ## [2.245.0] - 2026-12-15
 
 ### Added
