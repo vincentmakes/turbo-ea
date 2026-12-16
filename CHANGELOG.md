@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.246.0] - 2026-12-16
+
+### Added
+- UI SDK 1.48 for extensions: an extension form can show and edit a card field with the same value display and input the card page uses for that field's type, and check whether a field is locked, required or a valid link with the rules the card page applies.
+
 ## [2.245.0] - 2026-12-15
 
 ### Added
