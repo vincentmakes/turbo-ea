@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
@@ -638,3 +639,173 @@ async def test_no_extension_install_row_is_left_by_a_refused_route(client, db, k
     )
     assert res.status_code == 403
     assert (await db.execute(select(ExtensionInstall))).first() is None
+
+
+# ---------------------------------------------------------------------------
+# Exact values the mutation run showed no test compared: the refusal texts and
+# status codes, a version-scoped revocation on the Installed tab, which
+# bundles have content to preview, and the append-only rule on the real
+# apply (checked before anything is written, and held again at the apply).
+# ---------------------------------------------------------------------------
+
+
+class TestRefusalShapes:
+    def test_the_store_names_where_a_self_built_or_community_key_comes_from(self):
+        assert ext_api.store_install_key_refusal("local-foo") == (
+            "Extensions whose key starts with 'local-' are self-built and never come from "
+            "the store — upload the bundle on the Installed tab instead"
+        )
+        assert ext_api.store_install_key_refusal(DATA_KEY) == (
+            "Extensions whose key starts with 'community-' come from the community "
+            "catalogue, never from the store — install it from the Community section instead"
+        )
+        assert ext_api.store_install_key_refusal("sample-ext") is None
+
+    def test_a_community_refusal_carries_its_code_and_status(self):
+        known = ext_api._community_refused(cat.CommunityError(cat.REVOKED))
+        assert known.status_code == 409
+        assert known.detail == {"code": cat.REVOKED, "message": cat.MESSAGES[cat.REVOKED]}
+
+    def test_a_code_the_contract_does_not_list_is_a_bad_gateway(self):
+        unknown = ext_api._community_refused(cat.CommunityError("something_new"))
+        assert "something_new" not in cat.STATUS
+        assert unknown.status_code == 502
+        assert unknown.detail == {
+            "code": "something_new",
+            "message": "The community catalogue refused the request.",
+        }
+
+
+class TestVersionScopedRevocation:
+    @staticmethod
+    def _row(version: str) -> Extension:
+        now = datetime.now(timezone.utc)
+        return Extension(
+            key=DATA_KEY,
+            name="ISO 27001",
+            version=version,
+            status="installed",
+            enabled=True,
+            capabilities=["content"],
+            manifest={},
+            created_at=now,
+            updated_at=now,
+        )
+
+    def test_only_the_revoked_version_is_flagged(self):
+        index = cat.Index(revoked=[{**revoke(DATA_KEY, ["1.0.0"]), "versions": ["1.0.0"]}])
+        assert ext_api._extension_out(self._row("1.0.0"), index).revoked.reason == (
+            "It deletes cards."
+        )
+        assert ext_api._extension_out(self._row("1.1.0"), index).revoked is None
+
+
+class TestWhatIsPreviewed:
+    def test_a_bundle_without_the_content_capability_has_no_sheets(self, keys, tmp_path):
+        path = tmp_path / "ui.teax"
+        path.write_bytes(
+            build_teax(
+                keys["vendor"],
+                files={"frontend/entry.js": b"window.TurboEA.register('sample-ext', {});"},
+                capabilities=["frontend"],
+                frontend={"entry": "frontend/entry.js"},
+            )
+        )
+        bundle, sheets = ext_api._read_verified(path)
+        assert bundle.key == "sample-ext"
+        assert sheets is None
+
+
+COMMUNITY_CARDS_PACK = {
+    "Cards": [
+        {"type": "Application", "name": "Vault"},
+        {"type": "ITComponent", "name": "Store"},
+    ],
+    "Relations": [
+        {
+            "type": "relAppToITC",
+            "source_type": "Application",
+            "source_ref": "Vault",
+            "target_type": "ITComponent",
+            "target_ref": "Store",
+        }
+    ],
+    "Principles": [{"title": "Keys stay in the vault", "is_active": True}],
+}
+
+
+async def _community_vocabulary(db) -> None:
+    from tests.conftest import create_card_type, create_relation_type
+
+    await create_card_type(db, key="Application", label="Application")
+    await create_card_type(db, key="ITComponent", label="IT Component")
+    await create_relation_type(db, key="relAppToITC", label="uses")
+
+
+class TestCommunityApply:
+    async def test_a_pack_that_only_adds_is_previewed_and_applied_whole(self, client, db, keys):
+        from app.models.card import Card
+        from app.models.ea_principle import EAPrinciple
+        from app.models.relation import Relation
+
+        admin = await make_admin(db)
+        await _community_vocabulary(db)
+        install = await upload_and_preview(
+            client,
+            db,
+            admin,
+            keys["community"],
+            key=DATA_KEY,
+            files={"content/pack.json": json.dumps(COMMUNITY_CARDS_PACK).encode()},
+        )
+        assert install.status == "previewed", install.error_message
+        assert install.diff["totals"]["created"] == 4
+        assert install.diff["totals"]["failed"] == 0
+        assert install.diff["totals"]["conflict"] == 0
+
+        await ext_api.run_apply(db, install, admin)
+        assert install.status == "installed", install.error_message
+        assert install.result["totals"]["created"] == 4
+        assert install.result["totals"]["failed"] == 0
+        vault = (await db.execute(select(Card).where(Card.name == "Vault"))).scalar_one()
+        assert vault.created_by == admin.id
+        assert len((await db.execute(select(Relation))).scalars().all()) == 1
+        principle = (
+            await db.execute(
+                select(EAPrinciple).where(EAPrinciple.title == "Keys stay in the vault")
+            )
+        ).scalar_one()
+        # Clamped at the real apply: an enabled principle is the administrator's call.
+        assert principle.is_active is False
+
+    async def test_a_workspace_that_changed_since_the_preview_refuses_before_any_write(
+        self, client, db, keys
+    ):
+        admin = await make_admin(db)
+        install = await upload_and_preview(
+            client,
+            db,
+            admin,
+            keys["community"],
+            key=DATA_KEY,
+            files={"content/pack.json": json.dumps(PACK).encode()},
+        )
+        assert install.status == "previewed", install.error_message
+        # An administrator makes the same tag group in between.
+        group = await create_tag_group(db, name="ISO 27001", description="Ours", mode="multi")
+        await db.commit()
+
+        await ext_api.run_apply(db, install, admin)
+
+        assert install.status == "failed"
+        assert install.error_message.startswith(
+            "A community pack may only add to this workspace, never change what is already "
+            "there: TagGroups: 1 existing row(s) would change"
+        )
+        # Refused before the extension row and its files were written.
+        assert (
+            await db.execute(select(Extension).where(Extension.key == DATA_KEY))
+        ).scalar_one_or_none() is None
+        assert not (ext_installer.EXTENSIONS_DIR / DATA_KEY).exists()
+        await db.refresh(group)
+        assert group.description == "Ours"

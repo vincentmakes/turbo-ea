@@ -192,3 +192,66 @@ class TestCheckCommunityRevocations:
         await check.check_community_revocations()
         cached = await cat.revocations(db, URL)
         assert cat.revocation_for(cached, "community-alice--iso", "1.0.0") == "It deletes cards."
+
+
+# ---------------------------------------------------------------------------
+# Exact values the mutation run showed no test compared.
+# ---------------------------------------------------------------------------
+
+
+class TestRecordRevocationsExact:
+    async def test_the_notice_says_nothing_is_disabled(self, db, admin):
+        await install(db, "community-alice--iso")
+        index = cat.build_index({"revoked": [revoke("community-alice--iso")]})
+        (row,) = await check.record_revocations(db, index)
+        assert row["message"] == (
+            "The community catalogue revoked ISO 1.0.0: It deletes cards. "
+            "It keeps running until you disable or uninstall it."
+        )
+
+    async def test_a_removed_extension_is_not_announced(self, db, admin):
+        row = await install(db, "community-alice--iso")
+        row.status = "removed"
+        await db.flush()
+        index = cat.build_index({"revoked": [revoke("community-alice--iso")]})
+        assert await check.record_revocations(db, index) == []
+
+    async def test_the_settings_row_it_creates_is_whole(self, db, admin):
+        from app.models.app_settings import AppSettings
+
+        assert await check._settings_row(db) is None
+        await install(db, "community-alice--iso")
+        index = cat.build_index({"revoked": [revoke("community-alice--iso")]})
+        await check.record_revocations(db, index)
+        await db.flush()
+        row = (await db.execute(select(AppSettings))).scalar_one()
+        assert row.id == "default"
+        assert row.email_settings == {}
+        assert row.general_settings == {
+            check.STATE_SETTING: {check.REVOKED_STATE: ["community-alice--iso@1.0.0"]}
+        }
+
+    async def test_whoever_may_manage_extensions_is_told(self, db):
+        await create_role(db, key="extensions", permissions={check.ADMIN_PERMISSION: True})
+        await create_role(db, key="viewer", permissions={"inventory.view": True})
+        keeper = await create_user(db, role="extensions", email="keeper@example.com")
+        await create_user(db, role="viewer", email="viewer@example.com")
+        await install(db, "community-alice--iso")
+        index = cat.build_index({"revoked": [revoke("community-alice--iso")]})
+        rows = await check.record_revocations(db, index)
+        assert [r["user_id"] for r in rows] == [keeper.id]
+
+
+class TestCheckCommunityRevocationsLog:
+    async def test_an_unreachable_catalogue_is_logged_with_its_code(
+        self, server, db, admin, caplog
+    ):
+        import logging
+
+        await install(db, "community-alice--iso")
+        with caplog.at_level(logging.INFO, logger="app.services.extension_store_check"):
+            assert await check.check_community_revocations() == 0
+        lines = [
+            r.getMessage() for r in caplog.records if r.name == "app.services.extension_store_check"
+        ]
+        assert lines == [f"Community extension catalogue not refreshed: {cat.UNREACHABLE}"]

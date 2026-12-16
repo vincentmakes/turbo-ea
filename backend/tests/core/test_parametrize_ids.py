@@ -31,6 +31,7 @@ BACKEND = Path(__file__).resolve().parents[2]
 
 FILES = [
     "tests/api/test_extensions_community_api.py",
+    "tests/core/test_extension_signing_exact.py",
     "tests/core/test_extension_signing_tiers.py",
     "tests/services/test_append_only_columns.py",
     "tests/services/test_community_catalog.py",

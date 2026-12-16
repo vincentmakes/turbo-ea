@@ -158,6 +158,18 @@ class TestLoadExtensions:
         assert len(report.failed) == 1
         assert "signature re-verification" in report.failed[0].error
 
+    def test_a_failed_re_verification_says_why(self, tmp_path, vendor):
+        from app.services.extensions.bundle import UNTRUSTED_SIGNATURE_HINT, BundleError
+        from app.services.extensions.loader import _verify_installed_dir
+
+        ext_dir = install_ext_dir(tmp_path, vendor, tamper_after_signing=True)
+        with pytest.raises(BundleError) as refused:
+            _verify_installed_dir(ext_dir)
+        assert str(refused.value) == (
+            "Installed extension failed signature re-verification — refusing to load: "
+            + UNTRUSTED_SIGNATURE_HINT
+        )
+
     def test_hand_edited_manifest_is_quarantined(self, tmp_path, vendor):
         """Editing files on the volume after install must not survive a reboot."""
         ext_dir = install_ext_dir(tmp_path, vendor)

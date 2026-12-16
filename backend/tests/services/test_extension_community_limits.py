@@ -408,6 +408,46 @@ class TestFieldContributions:
         await db.refresh(ct)
         assert [s["key"] for s in ct.subtypes] == ["comm_s"]
 
+    async def test_the_skip_is_logged_and_the_next_type_still_gets_its_subtype(
+        self, db, admin, caplog
+    ):
+        import logging
+
+        await self._dormant_subtype_requirement(db)
+        other = await create_card_type(db, key="ITComponent", label="IT Component")
+        mm = {
+            "subtypes": [
+                {"card_type": "Application", "subtypes": [{"key": "comm_s", "label": "S"}]},
+                {"card_type": "ITComponent", "subtypes": [{"key": "comm_t", "label": "T"}]},
+            ]
+        }
+        logger = "app.services.extensions.field_contributions"
+        with caplog.at_level(logging.WARNING, logger=logger):
+            await apply_subtype_contributions(db, KEY, {"key": KEY, "metamodel": mm})
+        await db.refresh(other)
+        assert [s["key"] for s in other.subtypes] == ["comm_t"]
+        lines = [r.getMessage() for r in caplog.records if r.name == logger]
+        assert lines == [
+            f"Extension {KEY}: Application requires a subtype but has none, so a "
+            "contributed subtype would make it required on every card — skipped"
+        ]
+
+    async def test_a_community_section_takes_the_default_place_not_its_own(self, db, admin):
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.section_config = {"__order": ["description", "custom:0", "lifecycle", "relations"]}
+        await db.flush()
+        mm = contribution()
+        mm["field_sections"][0]["placement"] = "start"
+        await apply_field_contributions(db, KEY, {"key": KEY, "metamodel": mm})
+        await db.refresh(ct)
+        assert ct.section_config["__order"] == [
+            "description",
+            "custom:0",
+            "lifecycle",
+            "custom:1",
+            "relations",
+        ]
+
 
 class TestQuarantinedCommunityPack:
     @pytest.mark.parametrize(
@@ -498,6 +538,21 @@ class TestSizeAndRows:
         monkeypatch.setattr(bundle_mod, "COMMUNITY_MAX_UNPACKED_BYTES", 1024)
         (failure,) = load_extensions(exts).failed
         assert "of files" in failure.error
+
+    def test_the_boot_refusal_names_the_pack(self, tmp_path, community, monkeypatch):
+        from app.services.extensions.loader import _verify_installed_dir
+
+        files = {"content/pack.json": b'{"Cards": []}' + b" " * 2000}
+        path = tmp_path / "pack.teax"
+        path.write_bytes(build_teax(community, key=KEY, files=files))
+        exts = tmp_path / "extensions"
+        extract_bundle_to_dir(read_bundle(path, core_version=CORE), exts / KEY)
+        monkeypatch.setattr(bundle_mod, "COMMUNITY_MAX_UNPACKED_BYTES", 1024)
+        with pytest.raises(BundleError) as refused:
+            _verify_installed_dir(exts / KEY)
+        assert str(refused.value).startswith(
+            f"Community pack {KEY!r}: a community pack may hold at most 0 MiB of files"
+        )
 
     def test_a_vendor_bundle_is_not_held_to_the_community_cap(self, tmp_path, monkeypatch):
         from tests.teax_helpers import trust_test_key

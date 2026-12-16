@@ -63,6 +63,29 @@ class TestAppendOnlyProblems:
         (problem,) = append_only_problems(result)
         assert "row 4" in problem and "row 5" not in problem
 
+    def test_every_sheet_is_read_and_each_part_spelled_out(self):
+        result = ApplyResult(
+            dry_run=True,
+            sections=[
+                SectionResult(sheet="TagGroups", created=1),
+                SectionResult(
+                    sheet="Cards", updated=2, conflict=1, errors=["Vault: description", "Box"]
+                ),
+            ],
+        )
+        result.append_only_problems = ["Relations row 1: would attach to the existing card 'x'"]
+        assert append_only_problems(result) == [
+            "Relations row 1: would attach to the existing card 'x'",
+            "Cards: 2 existing row(s) would change, 1 conflict(s) (Vault: description; Box)",
+        ]
+        with pytest.raises(AppendOnlyError) as err:
+            require_append_only(result)
+        assert str(err.value) == (
+            "A community pack may only add to this workspace, never change what is already "
+            "there: Relations row 1: would attach to the existing card 'x' | "
+            "Cards: 2 existing row(s) would change, 1 conflict(s) (Vault: description; Box)"
+        )
+
 
 @pytest.fixture
 async def admin(db):
@@ -87,6 +110,16 @@ async def vault_count(db) -> int:
     return (
         await db.execute(select(func.count()).select_from(Card).where(Card.name == "Vault"))
     ).scalar_one()
+
+
+class TestApplyContentIsReal:
+    async def test_the_result_says_it_is_not_a_dry_run(self, db, admin):
+        result = await apply_content(
+            db, {"Cards": [{"type": "Application", "name": "Vault"}]}, admin
+        )
+        assert result.dry_run is False
+        assert result.as_dict()["dry_run"] is False
+        assert await vault_count(db) == 1
 
 
 class TestCommunityApply:
