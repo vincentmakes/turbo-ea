@@ -375,6 +375,10 @@ class TestRevocation:
             return [i["key"] for i in payload["items"]]
 
         kw = {"status": "ok", "stale": False, "fetched_at": None, "installed": {}, "publishers": {}}
+        from app.core import extension_signing
+
+        # A build with no community key (a fork that emptied the map).
+        monkeypatch.setattr(extension_signing, "DEFAULT_COMMUNITY_PUBLIC_KEYS", {})
         payload = cat.listing(URL, index, **kw)
         assert payload["data_tier_available"] is False
         assert keys(payload) == [CODE_KEY]
@@ -384,6 +388,14 @@ class TestRevocation:
         assert payload["data_tier_available"] is True
         assert keys(payload) == [DATA_KEY, CODE_KEY]
         assert payload["repo_url"] == COMMUNITY_REPO_URL
+
+    def test_the_shipped_build_lists_data_entries(self):
+        """Core ships the community library's key, so data packs are listed."""
+        index = cat.build_index(index_doc(data_entry(), code_entry(PUBLIC)))
+        kw = {"status": "ok", "stale": False, "fetched_at": None, "installed": {}, "publishers": {}}
+        payload = cat.listing(URL, index, **kw)
+        assert payload["data_tier_available"] is True
+        assert [i["key"] for i in payload["items"]] == [DATA_KEY, CODE_KEY]
 
     def test_disabled_listing(self):
         payload = cat.disabled_listing()

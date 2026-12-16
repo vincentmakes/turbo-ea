@@ -159,9 +159,11 @@ class TestReadBundle:
             read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
 
     def test_empty_vendor_map_rejects_everything(self, tmp_path, monkeypatch):
-        """A build with an empty baked trust map refuses all bundles."""
+        """A build with empty baked trust maps refuses all bundles."""
         private, _ = make_keypair()
         monkeypatch.setattr("app.core.extension_signing.DEFAULT_VENDOR_PUBLIC_KEYS", {})
+        # The community map ships a key; "no keys at all" empties it too.
+        monkeypatch.setattr("app.core.extension_signing.DEFAULT_COMMUNITY_PUBLIC_KEYS", {})
         raw = build_teax(private, files={"content/pack.json": CONTENT})
         with pytest.raises(BundleError, match="no extension vendor key"):
             read_bundle(write_bundle(tmp_path, raw), core_version=CORE_VERSION)
@@ -467,6 +469,7 @@ class TestOrigin:
     def test_no_keys_at_all_is_refused_up_front(self, tmp_path, monkeypatch):
         priv, _ = make_keypair()
         monkeypatch.setattr("app.core.extension_signing.DEFAULT_VENDOR_PUBLIC_KEYS", {})
+        monkeypatch.setattr("app.core.extension_signing.DEFAULT_COMMUNITY_PUBLIC_KEYS", {})
         trust_local_key(monkeypatch)
         raw = build_teax(priv, files={"content/pack.json": CONTENT}, key="local-pack")
         with pytest.raises(BundleError, match="no extension vendor key configured"):

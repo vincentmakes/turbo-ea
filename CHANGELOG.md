@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - An extension authoring guide in the user manual, and a small sample extension (`examples/extensions/local-hello`) to start from.
 - `teax lint` reports any backend import of Turbo EA internals other than the extension SDK.
 - A **Community** section on the Extensions Store tab lists extensions shared by other Turbo EA users through the community library, marked as not built or reviewed by Turbo EA; installing one asks you to confirm the risk and always stops on the preview.
+- Data-only packs from the community library install from the Community section out of the box: they add card types, fields, tags, cards and other data, and never change what is already in your workspace.
 - Full extensions from the community library install once the operator trusts their publisher by adding `<publisher>=<key>` to `EXTENSION_LOCAL_PUBLIC_KEYS`; **Trust publisher…** shows the entry to add and the key's fingerprint.
 - Installed extensions from the community library carry a **Community** or **Third-party** chip naming their publisher, and one withdrawn from the library shows a notice and sends administrators a notification; it keeps running until you disable or uninstall it.
 - The `EXTENSION_COMMUNITY_URL` setting points the Community section at the library, or switches it off when empty.

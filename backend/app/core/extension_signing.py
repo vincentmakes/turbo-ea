@@ -41,8 +41,9 @@ verifies another publisher's or an ordinary ``local-*`` one.
 A fourth tier is baked in like the vendor keys, in a map of its own:
 :data:`DEFAULT_COMMUNITY_PUBLIC_KEYS`, the key the community extension
 repository signs data-only packs with (``community-<publisher>--<name>``). It
-ships empty; with no community key, no community bundle installs. Like the
-operator keys it never verifies a licence and never a bundle of another tier.
+holds the public half of the library's key (``community-1``); a fork that
+empties it installs no community pack. Like the operator keys it never
+verifies a licence and never a bundle of another tier.
 
 Every key belongs to exactly one tier (and one publisher): an operator entry
 that repeats a vendor key, a community key or another entry's key is dropped,
@@ -92,14 +93,19 @@ DEFAULT_VENDOR_PUBLIC_KEYS: dict[str, str] = {
     "store-1": "rfjoGjveWUvMnmwo72N2nufua1iEkpPcH/xd1gg/ZDQ=",
 }
 
-# The community extension repository's data-pack signing keys (base64, raw 32
-# bytes), keyed by ``key_id`` (``community-1`` by convention). A code constant
-# like the vendor map — never an env var, never part of
-# :func:`trusted_public_keys` (a community key can never sign a licence) — and
-# deliberately EMPTY until the repository owner publishes the public key: with
-# no key here, no ``community-*`` bundle verifies and the community catalogue
-# leaves its data entries out.
-DEFAULT_COMMUNITY_PUBLIC_KEYS: dict[str, str] = {}
+# The community extension library's data-pack signing keys (base64, raw 32
+# bytes), keyed by ``key_id``. ``community-1`` is the public half of the key
+# the library signs its data-only packs with; the private half is held by the
+# library repository's owner and never by core. A code constant like the
+# vendor map — never an env var, and never part of :func:`trusted_public_keys`,
+# so a community key can never sign a licence, and ``bundle.check_origin``
+# holds whatever it signs to a ``community-*`` key. A fork that empties this
+# map gets no community data packs: no ``community-*`` bundle verifies and the
+# community catalogue leaves its data entries out.
+DEFAULT_COMMUNITY_PUBLIC_KEYS: dict[str, str] = {
+    # Community library key — signs data-only community packs, never a licence.
+    "community-1": "Bcq+2PkXxH1BFvKm7C5TdSNZ1WwnWxuabn0slA/xZQo=",
+}
 
 # Key id assumed for signed envelopes that carry no ``key_id`` of their own.
 DEFAULT_VENDOR_KEY_ID = "vendor-1"

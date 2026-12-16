@@ -13,6 +13,7 @@ import json
 import logging
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from app.config import settings
 from app.core import extension_signing
@@ -26,6 +27,7 @@ from app.core.extension_signing import (
     trusted_public_keys,
     verify_bundle_signature,
 )
+from app.services.extensions.bundle import BundleError, check_origin
 from app.services.extensions.license import LicenseError, parse_and_verify
 from tests.teax_helpers import make_keypair
 
@@ -59,15 +61,57 @@ def env(monkeypatch):
     return Env
 
 
+#: The community library's public key, as shipped. A change to it is a
+#: deliberate change of who signs community data packs, so it is pinned here.
+SHIPPED_COMMUNITY_KEY = "Bcq+2PkXxH1BFvKm7C5TdSNZ1WwnWxuabn0slA/xZQo="
+
+
+class TestTheShippedCommunityKey:
+    """What the baked-in map holds, read without any monkeypatching."""
+
+    def test_exactly_one_key_named_community_1(self):
+        assert extension_signing.DEFAULT_COMMUNITY_PUBLIC_KEYS == {
+            "community-1": SHIPPED_COMMUNITY_KEY
+        }
+
+    def test_it_is_a_32_byte_ed25519_public_key(self):
+        raw = base64.b64decode(SHIPPED_COMMUNITY_KEY, validate=True)
+        assert len(raw) == 32
+        assert isinstance(Ed25519PublicKey.from_public_bytes(raw), Ed25519PublicKey)
+
+    def test_it_is_a_usable_community_key(self):
+        assert community_public_keys() == {"community-1": SHIPPED_COMMUNITY_KEY}
+
+    def test_it_is_no_vendor_key_and_never_trusted_for_licences(self):
+        assert SHIPPED_COMMUNITY_KEY not in extension_signing.DEFAULT_VENDOR_PUBLIC_KEYS.values()
+        assert SHIPPED_COMMUNITY_KEY not in trusted_public_keys().values()
+
+    @pytest.mark.parametrize("key_id", [None, "community-1", "vendor-1"])
+    def test_it_cannot_verify_a_licence(self, key_id):
+        """No private half is at hand, so a licence signed by anyone else and
+        presented under the community key id is refused, and the trust map a
+        licence is checked against never holds the community key."""
+        stranger, _ = make_keypair()
+        with pytest.raises(LicenseError, match="signature verification failed"):
+            parse_and_verify(_licence(stranger, key_id))
+
+    @pytest.mark.parametrize(
+        "key", ["vendor-ext", "local-tool", "local-alice--tool", "community-a"]
+    )
+    def test_what_it_signs_must_be_a_community_pack(self, key):
+        with pytest.raises(BundleError):
+            check_origin({"key": key}, "community")
+
+    def test_control_a_community_pack_passes_the_origin_check(self):
+        check_origin({"key": "community-alice--iso"}, "community")
+
+
 @pytest.mark.source_scan
 class TestCommunityKeysAreACodeConstant:
-    def test_ships_empty(self):
-        assert (
-            inspect.getsource(extension_signing).count(
-                "DEFAULT_COMMUNITY_PUBLIC_KEYS: dict[str, str] = {}"
-            )
-            == 1
-        )
+    def test_ships_the_community_library_key(self):
+        source = inspect.getsource(extension_signing)
+        assert source.count("DEFAULT_COMMUNITY_PUBLIC_KEYS: dict[str, str] = {") == 1
+        assert source.count(f'"community-1": "{SHIPPED_COMMUNITY_KEY}"') == 1
 
     def test_never_read_from_the_environment(self):
         source = inspect.getsource(extension_signing)

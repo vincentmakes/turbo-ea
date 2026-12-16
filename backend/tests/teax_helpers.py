@@ -42,7 +42,8 @@ def trust_publisher_key(monkeypatch, publisher: str, public_b64: str, *unnamed: 
 def trust_community_key(monkeypatch, public_b64: str, *, key_id: str = "community-1") -> None:
     """Make ``public_b64`` the baked-in community key for the duration of a test.
 
-    Replaces ``DEFAULT_COMMUNITY_PUBLIC_KEYS`` in-process (it ships empty). A
+    Replaces ``DEFAULT_COMMUNITY_PUBLIC_KEYS`` in-process (it ships the community
+    library's public key, whose private half no test holds). A
     bundle signed with it must be named ``community-<publisher>--<name>`` and
     stay inside the data-only limits.
     """
