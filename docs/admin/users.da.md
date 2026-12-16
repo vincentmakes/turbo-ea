@@ -14,7 +14,7 @@ Brugerlisten er et **AG Grid** (samme Quartz-layout som bruges på siden [Lager]
 | **E-mail** | E-mailadresse (bruges til login) |
 | **Rolle** | Tildelt rolle (kan vælges inline via dropdown) |
 | **Auth** | Autentificeringsmetode: "Local", "SSO", "SSO + Password" eller "Pending Setup" |
-| **Sidste login** | Dato og tidspunkt for brugerens seneste login. Viser "—", hvis brugeren aldrig har logget ind |
+| **Sidste login** | Dato og tidspunkt for brugerens seneste login eller seneste brug af en logget ind-session (en session, der er åben i browseren, fornyer sig selv hvert par minutter). Viser "—", hvis brugeren aldrig har logget ind. |
 | **Status** | Aktiv eller Deaktiveret |
 | **Handlinger** | Rediger, aktivér/deaktivér eller slet brugeren |
 

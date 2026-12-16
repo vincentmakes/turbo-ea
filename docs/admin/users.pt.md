@@ -14,7 +14,7 @@ A lista de usuários é um **AG Grid** (o mesmo layout Quartz usado na página d
 | **E-mail** | Endereço de e-mail (usado para login) |
 | **Papel** | Papel atribuído (selecionável inline via dropdown) |
 | **Auth** | Método de autenticação: "Local", "SSO", "SSO + Senha" ou "Configuração Pendente" |
-| **Último login** | Data e hora do último login do usuário. Mostra "—" se o usuário nunca fez login |
+| **Último login** | Data e hora do último login do usuário ou da última utilização de uma sessão iniciada (uma sessão deixada aberta no navegador renova-se sozinha a cada poucos minutos). Mostra "—" se o usuário nunca fez login. |
 | **Status** | Ativo ou Desabilitado |
 | **Ações** | Editar, ativar/desativar ou excluir o usuário |
 

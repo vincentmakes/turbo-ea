@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - UI SDK 1.48 for extensions: an extension form can show and edit a card field with the same value display and input the card page uses for that field's type, and check whether a field is locked, required or a valid link with the rules the card page applies.
 
+### Fixed
+- **Last Login** in Users & Roles, and the admin dashboard's **Active users** and **Idle users**, now follow a person who stays signed in: the time moves when their session is used, not only when they sign in again ([#1537](https://github.com/vincentmakes/turbo-ea/issues/1537)).
+
 ## [2.245.0] - 2026-12-15
 
 ### Added
