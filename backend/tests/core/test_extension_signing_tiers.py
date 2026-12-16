@@ -90,11 +90,28 @@ class TestCommunityKeysAreACodeConstant:
 
 
 class TestPublisherPattern:
-    @pytest.mark.parametrize("name", ["alice", "a", "a-b", "a1-b2-c3", "x" * 39])
+    @pytest.mark.parametrize(
+        "name",
+        ["alice", "a", "a-b", "a1-b2-c3", "x" * 39],
+        ids=["word", "one-letter", "hyphenated", "three-parts", "longest"],
+    )
     def test_valid(self, name):
         assert PUBLISHER_PATTERN.match(name)
 
-    @pytest.mark.parametrize("name", ["", "-a", "a-", "a--b", "Alice", "a_b", "x" * 40, "a.b"])
+    @pytest.mark.parametrize(
+        "name",
+        ["", "-a", "a-", "a--b", "Alice", "a_b", "x" * 40, "a.b"],
+        ids=[
+            "empty",
+            "leading-hyphen",
+            "trailing-hyphen",
+            "double-hyphen",
+            "upper-case",
+            "underscore",
+            "too-long",
+            "dot",
+        ],
+    )
     def test_invalid(self, name):
         assert not PUBLISHER_PATTERN.match(name)
 
@@ -136,7 +153,11 @@ class TestPublisherPublicKeys:
             assert publisher_public_keys() == {"alice": first}
         assert ["listed twice" in r.getMessage() for r in caplog.records] == [True]
 
-    @pytest.mark.parametrize("clash", ["vendor", "community", "unnamed", "other publisher"])
+    @pytest.mark.parametrize(
+        "clash",
+        ["vendor", "community", "unnamed", "other publisher"],
+        ids=["vendor", "community", "unnamed", "other-publisher"],
+    )
     def test_a_key_held_by_another_signer_is_dropped(self, env, clash, caplog):
         _, key = make_keypair()
         entries = [f"alice={key}"]

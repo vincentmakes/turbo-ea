@@ -234,6 +234,18 @@ class TestIndex:
             json.dumps(index_doc(revoked={})).encode(),
             json.dumps(index_doc(*[data_entry()] * (cat.MAX_ENTRIES + 1))).encode(),
         ],
+        ids=[
+            "not-utf8",
+            "not-json",
+            "a-list",
+            "format-twice",
+            "other-format",
+            "format-version-2",
+            "format-version-bool",
+            "extensions-an-object",
+            "revoked-an-object",
+            "too-many-entries",
+        ],
     )
     def test_a_file_that_is_not_an_index(self, data):
         with pytest.raises(cat.CommunityError) as err:
@@ -255,6 +267,7 @@ class TestBundleUrl:
     @pytest.mark.parametrize(
         ("key", "version"),
         [("../etc", "1.0.0"), (DATA_KEY, "1.0.0/../../x"), ("sample", "1.0.0")],
+        ids=["key-climbs-out", "version-climbs-out", "key-not-listed"],
     )
     def test_never_a_path(self, key, version):
         with pytest.raises(cat.CommunityError) as err:
@@ -427,7 +440,9 @@ class TestBundleRefusal:
         raw = data_bundle(carol, key=CODE_KEY)
         assert cat.bundle_refusal(code_entry(keys["bob_pub"]), raw) == cat.BUNDLE_TIER_MISMATCH
 
-    @pytest.mark.parametrize("raw", [b"not a zip", b"PK\x03\x04broken"])
+    @pytest.mark.parametrize(
+        "raw", [b"not a zip", b"PK\x03\x04broken"], ids=["not-a-zip", "broken-zip-header"]
+    )
     def test_unreadable_bytes(self, keys, raw):
         assert cat.bundle_refusal(data_entry(), raw) == cat.BUNDLE_TIER_MISMATCH
 

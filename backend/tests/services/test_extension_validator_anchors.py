@@ -50,7 +50,27 @@ PATTERNS = [
 ]
 
 
-@pytest.mark.parametrize(("pattern", "valid"), PATTERNS)
+@pytest.mark.parametrize(
+    ("pattern", "valid"),
+    PATTERNS,
+    ids=[
+        "key",
+        "extension-name",
+        "community-content-path",
+        "notification-type",
+        "community-field-key",
+        "community-version",
+        "community-key-id",
+        "locale",
+        "option-key",
+        "color",
+        "sdk-version",
+        "publisher",
+        "catalogue-stamp",
+        "sha256",
+        "agent-tool-name",
+    ],
+)
 def test_core_patterns(pattern, valid):
     compiled: re.Pattern[str] = pattern()
     assert compiled.match(valid)
@@ -70,6 +90,7 @@ def test_agent_tool_file_extension_check():
         (cat.is_version, "1.2.0"),
         (cat._is_stamp, "2026-12-01T10:00:00Z"),
     ],
+    ids=["community-key", "local-key", "version", "stamp"],
 )
 def test_core_checks(check, valid):
     assert check(valid)
@@ -108,6 +129,15 @@ def test_a_newline_key_never_verifies(tmp_path, monkeypatch):
         ("PUBLISHER_PATTERN", "alice"),
         ("COMMUNITY_FIELD_KEY", "comm_owner"),
         ("_COMMUNITY_VERSION", "1.0.0"),
+    ],
+    ids=[
+        "key-pattern",
+        "extension-name",
+        "community-content-path",
+        "notification-type",
+        "publisher",
+        "community-field-key",
+        "community-version",
     ],
 )
 def test_teax_patterns(teax, name, valid):

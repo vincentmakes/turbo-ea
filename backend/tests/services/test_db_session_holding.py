@@ -117,19 +117,36 @@ class TestCallAiTakesNoSession:
         ),
         # The community catalogue: the index download and the revocation
         # notices' SMTP handshakes run with no session open.
-        (
+        pytest.param(
             "app/services/extension_store_check.py",
             "check_community_revocations",
             "refresh_cache(",
+            id="community-revocations-refresh-cache",
         ),
-        (
+        pytest.param(
             "app/services/extension_store_check.py",
             "check_community_revocations",
             "deliver_notification_batch(",
+            id="community-revocations-notify",
         ),
-        ("app/services/extensions/community_catalog.py", "catalogue", "fetch_index("),
-        ("app/services/extensions/community_catalog.py", "download", "fetch_index("),
-        ("app/services/extensions/community_catalog.py", "download", "fetch_limited("),
+        pytest.param(
+            "app/services/extensions/community_catalog.py",
+            "catalogue",
+            "fetch_index(",
+            id="community-catalogue-fetch-index",
+        ),
+        pytest.param(
+            "app/services/extensions/community_catalog.py",
+            "download",
+            "fetch_index(",
+            id="community-download-fetch-index",
+        ),
+        pytest.param(
+            "app/services/extensions/community_catalog.py",
+            "download",
+            "fetch_limited(",
+            id="community-download-fetch-bundle",
+        ),
     ],
 )
 def test_parse_happens_outside_any_session_block(module: str, func: str, slow_call: str):
@@ -200,6 +217,7 @@ def test_manual_store_check_releases_the_request_session_first():
         ("community_catalog_list", "community_catalog.catalogue("),
         ("install_from_community", "community_catalog.download("),
     ],
+    ids=["community-catalogue-list", "install-from-community"],
 )
 def test_community_routes_release_the_request_session_first(func: str, slow_call: str):
     """Both community routes download (the index, a bundle) through the service,

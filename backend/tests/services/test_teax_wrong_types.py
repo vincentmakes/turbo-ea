@@ -45,8 +45,22 @@ COMMUNITY = {
     "content": ["content/pack.json"],
 }
 
-# Every JSON shape a field can take.
-VALUES = [0, 1.5, True, "2.244.0", "", [], [1], [None], [[]], [{}], {}, {"a": 1}, {"a": [1]}]
+# Every JSON shape a field can take, each with a short, stable test id.
+VALUES = [
+    pytest.param(0, id="int-zero"),
+    pytest.param(1.5, id="float"),
+    pytest.param(True, id="bool-true"),
+    pytest.param("2.244.0", id="str-version"),
+    pytest.param("", id="str-empty"),
+    pytest.param([], id="list-empty"),
+    pytest.param([1], id="list-of-int"),
+    pytest.param([None], id="list-of-null"),
+    pytest.param([[]], id="list-of-list"),
+    pytest.param([{}], id="list-of-object"),
+    pytest.param({}, id="object-empty"),
+    pytest.param({"a": 1}, id="object-of-int"),
+    pytest.param({"a": [1]}, id="object-of-list"),
+]
 
 # The field's expected problem line, for the values of the wrong type.
 TYPED_FIELDS = {
@@ -98,7 +112,7 @@ def _wrong(kind: type, value) -> bool:
 
 @pytest.mark.parametrize("base", [VENDOR, COMMUNITY], ids=["vendor", "community"])
 @pytest.mark.parametrize("field", sorted(TYPED_FIELDS))
-@pytest.mark.parametrize("value", VALUES, ids=repr)
+@pytest.mark.parametrize("value", VALUES)
 def test_a_wrong_typed_field_is_a_problem_line(teax, tmp_path, base, field, value):
     kind, message = TYPED_FIELDS[field]
     problems = _lint(teax, _write(tmp_path, {**base, field: value}))
@@ -110,7 +124,7 @@ def test_a_wrong_typed_field_is_a_problem_line(teax, tmp_path, base, field, valu
 
 @pytest.mark.parametrize("base", [VENDOR, COMMUNITY], ids=["vendor", "community"])
 @pytest.mark.parametrize("field", OTHER_FIELDS)
-@pytest.mark.parametrize("value", VALUES, ids=repr)
+@pytest.mark.parametrize("value", VALUES)
 def test_no_json_value_in_any_other_field_raises(teax, tmp_path, base, field, value):
     _lint(teax, _write(tmp_path, {**base, field: value}))
 
@@ -125,9 +139,13 @@ NESTED = [
     ("metamodel", "subtypes", "manifest field `metamodel.subtypes` must be a list"),
 ]
 NESTED_CASES = [
-    pytest.param(block, field, message, value, id=f"{block}.{field}={value!r}")
+    pytest.param(block, field, message, value, id=f"{block}.{field}-{shape}")
     for block, field, message in NESTED
-    for value in (7, {"a": 1}, *([[1]] if field in ("min", "wheels") else []))
+    for shape, value in (
+        ("int", 7),
+        ("object", {"a": 1}),
+        *([("list-of-list", [[1]])] if field in ("min", "wheels") else []),
+    )
 ]
 
 
@@ -144,7 +162,7 @@ def test_core_as_a_string_is_reported_once(teax, tmp_path):
     assert not any("core.min" in p for p in problems)
 
 
-@pytest.mark.parametrize("value", [[1, 2], "x", 3, None], ids=repr)
+@pytest.mark.parametrize("value", [[1, 2], "x", 3, None], ids=["list", "str", "int", "null"])
 def test_a_manifest_that_is_not_an_object_is_a_problem(teax, tmp_path, value):
     problems = _lint(teax, _write(tmp_path, value))
     assert "extension.json must be a JSON object" in problems
@@ -199,7 +217,15 @@ def test_wrong_shaped_metamodel_entries_are_problems(teax, tmp_path, base, metam
         [1, 2],
         "x",
     ],
-    ids=repr,
+    ids=[
+        "cards-an-object",
+        "card-row-a-string",
+        "card-type-a-list",
+        "tag-names-lists",
+        "card-tag-refs-wrong",
+        "content-a-list",
+        "content-a-string",
+    ],
 )
 def test_community_problems_on_wrong_shaped_content_do_not_raise(teax, tmp_path, sheets):
     src = _write(tmp_path, COMMUNITY, sheets)

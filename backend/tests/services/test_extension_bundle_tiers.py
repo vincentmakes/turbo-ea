@@ -119,6 +119,20 @@ class TestKeyShapes:
             ("local-alice--x", COMMUNITY_KEY_PREFIX, None),
             (None, COMMUNITY_KEY_PREFIX, None),
         ],
+        ids=[
+            "community-key",
+            "community-key-with-hyphens",
+            "local-prefix",
+            "no-separator",
+            "empty-publisher",
+            "empty-name",
+            "two-separators",
+            "upper-case",
+            "trailing-hyphen",
+            "name-too-long",
+            "wrong-prefix",
+            "none",
+        ],
     )
     def test_split_scoped_key(self, key, prefix, expected):
         assert split_scoped_key(key, prefix) == expected
@@ -215,6 +229,20 @@ class TestScopedVerification:
             ("community", "local-alice--x", "must be community-<publisher>--<name>"),
             ("community", "sample-ext", "must be community-<publisher>--<name>"),
             ("vendor", "local-alice--x", "reserved for self-built"),
+        ],
+        ids=[
+            "local-signs-alice",
+            "local-signs-bob",
+            "local-signs-scoped-two-names",
+            "alice-signs-two-names",
+            "carol-signs-alice",
+            "alice-signs-plain-local",
+            "alice-signs-community",
+            "vendor-signs-community",
+            "local-signs-community",
+            "community-signs-local",
+            "community-signs-vendor-key",
+            "vendor-signs-local",
         ],
     )
     def test_refused(self, tmp_path, signers, signer, key, message):

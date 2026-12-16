@@ -87,41 +87,77 @@ TIERS = pytest.mark.parametrize("tier", list(KEYS))
 
 # (field, value, the refusal it must produce)
 WRONG_FIELDS = [
-    ("capabilities", "content", "at least one capability"),
-    ("capabilities", {"content": True}, "at least one capability"),
-    ("capabilities", [["content"]], "`capabilities` must be a list of strings"),
-    ("capabilities", [{"a": 1}], "`capabilities` must be a list of strings"),
-    ("capabilities", [7], "`capabilities` must be a list of strings"),
-    ("core", "2.244.0", "`core` must be an object"),
-    ("core", ["2.244.0"], "`core` must be an object"),
-    ("core", 7, "`core` must be an object"),
-    ("core", {"min": 7}, "`core.min` must be a version"),
-    ("core", {"min": ["0.0.1"]}, "`core.min` must be a version"),
-    ("core", {"min": "9" * 5000}, "`core.min` must be a version"),
-    ("core", {"min": "1.²"}, "`core.min` must be a version"),
-    ("core", {"min": "0.0.1", "max_exclusive": {"a": 1}}, "`core.max_exclusive` must be"),
-    ("content", {"a": 1}, "`content` must be a list of file paths"),
-    ("content", "content/pack.json", "`content` must be a list of file paths"),
-    ("content", [["content/pack.json"]], "`content` must be a list of file paths"),
-    ("content", [{"a": 1}], "`content` must be a list of file paths"),
-    ("backend", "x", "`backend` must be an object"),
-    ("frontend", ["x"], "`frontend` must be an object"),
-    ("name", 7, "name"),
-    ("version", [], "version"),
-    ("key", ["x"], "key"),
-    ("key", {"a": 1}, "key"),
-    ("files", [], "files"),
-    ("files", {"content/pack.json": 7}, "hash"),
-    ("grants", 7, "grants"),
-    ("grants", [[1]], "grants"),
-    ("notifications", "x", "notifications"),
-    ("sdk_version", [1], "sdk_version"),
-    ("logo", 7, "logo"),
+    pytest.param("capabilities", "content", "at least one capability", id="capabilities-a-string"),
+    pytest.param(
+        "capabilities", {"content": True}, "at least one capability", id="capabilities-an-object"
+    ),
+    pytest.param(
+        "capabilities",
+        [["content"]],
+        "`capabilities` must be a list of strings",
+        id="capabilities-list-of-list",
+    ),
+    pytest.param(
+        "capabilities",
+        [{"a": 1}],
+        "`capabilities` must be a list of strings",
+        id="capabilities-list-of-object",
+    ),
+    pytest.param(
+        "capabilities",
+        [7],
+        "`capabilities` must be a list of strings",
+        id="capabilities-list-of-int",
+    ),
+    pytest.param("core", "2.244.0", "`core` must be an object", id="core-a-string"),
+    pytest.param("core", ["2.244.0"], "`core` must be an object", id="core-a-list"),
+    pytest.param("core", 7, "`core` must be an object", id="core-an-int"),
+    pytest.param("core", {"min": 7}, "`core.min` must be a version", id="core-min-an-int"),
+    pytest.param("core", {"min": ["0.0.1"]}, "`core.min` must be a version", id="core-min-a-list"),
+    pytest.param("core", {"min": "9" * 5000}, "`core.min` must be a version", id="core-min-huge"),
+    pytest.param("core", {"min": "1.²"}, "`core.min` must be a version", id="core-min-non-ascii"),
+    pytest.param(
+        "core",
+        {"min": "0.0.1", "max_exclusive": {"a": 1}},
+        "`core.max_exclusive` must be",
+        id="core-max-an-object",
+    ),
+    pytest.param(
+        "content", {"a": 1}, "`content` must be a list of file paths", id="content-an-object"
+    ),
+    pytest.param(
+        "content",
+        "content/pack.json",
+        "`content` must be a list of file paths",
+        id="content-a-string",
+    ),
+    pytest.param(
+        "content",
+        [["content/pack.json"]],
+        "`content` must be a list of file paths",
+        id="content-list-of-list",
+    ),
+    pytest.param(
+        "content", [{"a": 1}], "`content` must be a list of file paths", id="content-list-of-object"
+    ),
+    pytest.param("backend", "x", "`backend` must be an object", id="backend-a-string"),
+    pytest.param("frontend", ["x"], "`frontend` must be an object", id="frontend-a-list"),
+    pytest.param("name", 7, "name", id="name-an-int"),
+    pytest.param("version", [], "version", id="version-a-list"),
+    pytest.param("key", ["x"], "key", id="key-a-list"),
+    pytest.param("key", {"a": 1}, "key", id="key-an-object"),
+    pytest.param("files", [], "files", id="files-a-list"),
+    pytest.param("files", {"content/pack.json": 7}, "hash", id="files-hash-an-int"),
+    pytest.param("grants", 7, "grants", id="grants-an-int"),
+    pytest.param("grants", [[1]], "grants", id="grants-list-of-list"),
+    pytest.param("notifications", "x", "notifications", id="notifications-a-string"),
+    pytest.param("sdk_version", [1], "sdk_version", id="sdk-version-a-list"),
+    pytest.param("logo", 7, "logo", id="logo-an-int"),
 ]
 
 
 @TIERS
-@pytest.mark.parametrize(("field", "value", "message"), WRONG_FIELDS, ids=repr)
+@pytest.mark.parametrize(("field", "value", "message"), WRONG_FIELDS)
 def test_a_wrong_typed_field_is_a_bundle_error(tmp_path, signers, tier, field, value, message):
     manifest = _manifest(tier, **{field: value})
     path = _bundle(tmp_path, signers[tier], manifest)

@@ -467,6 +467,16 @@ class TestTeaxSdkImportLint:
             "import fastapi\nfrom sqlalchemy import select\nimport application\n",
             "from apps.x import y\n",
         ],
+        ids=[
+            "from-sdk-import",
+            "from-sdk-submodule",
+            "import-sdk",
+            "import-sdk-as",
+            "from-extensions-import-sdk",
+            "relative-imports",
+            "third-party-and-lookalike",
+            "apps-lookalike",
+        ],
     )
     def test_allowed_imports_are_clean(self, teax, tmp_path, code):
         write_backend_module(tmp_path, "pkg/__init__.py", code)
@@ -484,6 +494,17 @@ class TestTeaxSdkImportLint:
             ("from app.services.extensions.sdkx import y\n", "app.services.extensions.sdkx"),
             ("import app.services.extensions.sdkx\n", "app.services.extensions.sdkx"),
             ("def f():\n    from app.core import permissions\n", "app.core"),
+        ],
+        ids=[
+            "from-app-models",
+            "import-app-models-card",
+            "import-app",
+            "from-app-import-models",
+            "from-extensions-import-bundle",
+            "from-extensions-import-sdk-and-bundle",
+            "from-sdkx-lookalike",
+            "import-sdkx-lookalike",
+            "nested-import-in-function",
         ],
     )
     def test_core_internals_are_a_problem(self, teax, tmp_path, code, module):
@@ -517,6 +538,19 @@ class TestTeaxSdkImportLint:
             ".venv/lib/mod.py",
             "__pycache__/mod.py",
             "node_modules/x/mod.py",
+        ],
+        ids=[
+            "build-dir",
+            "dist-dir",
+            "tests-dir",
+            "test-dir",
+            "nested-tests-dir",
+            "test-module",
+            "conftest",
+            "egg-info",
+            "venv",
+            "pycache",
+            "node-modules",
         ],
     )
     def test_build_output_and_tests_are_not_scanned(self, teax, tmp_path, rel):

@@ -272,7 +272,11 @@ class TestInstallRoute:
         assert res.status_code == 403
         assert server.requested == []
 
-    @pytest.mark.parametrize("key", ["../etc", "A", "community-alice--ISO", "x" * 65, ""])
+    @pytest.mark.parametrize(
+        "key",
+        ["../etc", "A", "community-alice--ISO", "x" * 65, ""],
+        ids=["climbs-out", "upper-case", "upper-case-name", "too-long", "empty"],
+    )
     async def test_rejects_a_malformed_key(self, client, db, keys, server, key):
         admin = await make_admin(db)
         res = await client.post(INSTALL, json={"key": key}, headers=auth_headers(admin))
