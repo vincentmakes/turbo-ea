@@ -233,7 +233,7 @@ class ExtensionTodos(TodosBridge):
         external_ref: str | None = None,
         external_url: str | None = None,
     ) -> ExtTodo:
-        async def op(db: AsyncSession):
+        async def op(db: AsyncSession) -> ExtTodo:
             todo = await todo_service.create_todo(
                 db,
                 self._actor(),
@@ -285,7 +285,7 @@ class ExtensionTodos(TodosBridge):
             if v is not None
         }
 
-        async def op(db: AsyncSession):
+        async def op(db: AsyncSession) -> ExtTodo:
             # A system todo accepts an update iff it touches nothing but the
             # external mirror fields (evaluated on the pre-stamp changes —
             # the external_source stamp below is bridge-injected, not caller
@@ -308,7 +308,7 @@ class ExtensionTodos(TodosBridge):
         return await self._write(op)
 
     async def complete(self, todo_id: str) -> ExtTodo:
-        async def op(db: AsyncSession):
+        async def op(db: AsyncSession) -> ExtTodo:
             todo = await self._load_writable(db, todo_id)
             todo = await todo_service.update_todo(db, self._actor(), todo, {"status": "done"})
             await db.refresh(todo)
@@ -317,7 +317,7 @@ class ExtensionTodos(TodosBridge):
         return await self._write(op)
 
     async def delete(self, todo_id: str) -> None:
-        async def op(db: AsyncSession):
+        async def op(db: AsyncSession) -> None:
             todo = await self._load_writable(db, todo_id)
             await todo_service.delete_todo(db, self._actor(), todo)
             return None
