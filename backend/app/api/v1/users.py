@@ -192,7 +192,7 @@ async def _role_label(db: AsyncSession, key: str | None) -> str | None:
 
 
 async def _another_admin_remains(db: AsyncSession, leaving: User) -> bool:
-    """Whether an administrator is left once ``leaving`` is deleted or demoted.
+    """Whether an administrator is left once ``leaving`` is deleted, demoted or deactivated.
 
     An active admin must leave another *active* admin behind, or nobody can
     administer the instance. A deactivated admin takes nothing away from who can
@@ -1030,6 +1030,15 @@ async def update_user(
     # holders can reach this field at all (non-admin self-updates 403 above).
     if is_self and data.get("is_active") is False:
         raise HTTPException(400, "Cannot deactivate your own account.")
+    # The last active admin stays active: the floor the role change above and
+    # the delete below hold, and the one the bulk change holds.
+    if (
+        data.get("is_active") is False
+        and u.is_active
+        and u.role == "admin"
+        and not await _another_admin_remains(db, u)
+    ):
+        raise HTTPException(400, "Cannot deactivate the last active admin")
 
     if "email" in data:
         existing = await db.execute(

@@ -1125,6 +1125,98 @@ class TestUpdateUser:
         assert resp.json()["detail"] == "Cannot remove the last admin role"
         assert (await _stored_user(db, admin.id)).role == "admin"
 
+    async def test_deactivate_sole_active_admin_refused(self, client, db, users_env):
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"is_active": False},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot deactivate the last active admin"
+        assert (await _stored_user(db, admin.id)).is_active is True
+
+    async def test_deactivate_active_admin_whose_only_fellow_admin_is_deactivated_refused(
+        self, client, db, users_env
+    ):
+        """A deactivated fellow admin does not count as an active admin left."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        other = await create_user(db, email="old-admin@test.com", role="admin")
+        await _deactivate(db, other)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"is_active": False},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Cannot deactivate the last active admin"
+        assert (await _stored_user(db, admin.id)).is_active is True
+
+    async def test_admin_deactivates_another_active_admin(self, client, db, users_env):
+        admin = users_env["admin"]
+        other = await create_user(db, email="admin2@test.com", role="admin")
+        resp = await client.patch(
+            f"/api/v1/users/{other.id}",
+            json={"is_active": False},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200
+        assert (await _stored_user(db, other.id)).is_active is False
+
+    async def test_edit_of_sole_deactivated_admin_row_with_is_active_false_allowed(
+        self, client, db, users_env
+    ):
+        """The last-active-admin floor concerns an active account only."""
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        await _deactivate(db, admin)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"display_name": "Renamed", "is_active": False},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 200
+        stored = await _stored_user(db, admin.id)
+        assert stored.display_name == "Renamed"
+        assert stored.is_active is False
+
+    async def test_rename_sole_active_admin_allowed(self, client, db, users_env):
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"display_name": "Renamed"},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 200
+        stored = await _stored_user(db, admin.id)
+        assert stored.display_name == "Renamed"
+        assert stored.is_active is True
+
+    async def test_keep_sole_active_admin_active_allowed(self, client, db, users_env):
+        admin = users_env["admin"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{admin.id}",
+            json={"is_active": True},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 200
+        assert (await _stored_user(db, admin.id)).is_active is True
+
+    async def test_deactivate_non_admin_beside_sole_active_admin(self, client, db, users_env):
+        member = users_env["member"]
+        ops = await _ops_caller(db)
+        resp = await client.patch(
+            f"/api/v1/users/{member.id}",
+            json={"is_active": False},
+            headers=auth_headers(ops),
+        )
+        assert resp.status_code == 200
+        assert (await _stored_user(db, member.id)).is_active is False
+
 
 # -------------------------------------------------------------------
 # DELETE /users/{id}  (hard delete — row is removed)
