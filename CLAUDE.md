@@ -121,8 +121,9 @@ Author **English only**: `frontend/src/i18n/locales/en/*.json`, the English `lab
 
 ### Pull Request Conventions
 - **Always use the PR template** at `.github/pull_request_template.md` when creating pull requests. Do not use a custom format — fill in the template sections exactly as defined.
-- The PR template has four required sections: **Summary**, **Changes**, **Test Plan**, and **Checklist**. All must be completed.
+- The PR template has five required sections: **Summary**, **Merge assessment**, **Changes**, **Test Plan**, and **Checklist**. All must be completed.
 - **Summary**: 1-3 sentences explaining what the PR does and why.
+- **Merge assessment**: written for the person who merges. The verdict is exactly one of *Safe to merge*, *Merge after the checks below*, *Do not merge yet*; **Not verified** is never left out (a browser, the dark theme, a real integration you could not run) and "Nothing" is written only when true; **Decisions taken** lists every choice made without asking, with the alternative and why.
 - **Changes**: Bulleted list of the key changes made.
 - **Test Plan**: Describe how you verified the changes work. Always include the four CI checkboxes (all CI checks pass, manually tested, added/updated tests, mutation gate). Check the boxes that apply. For the mutation gate, give the score on changed lines and list every surviving mutant and every new suppression pragma with its reason.
 - **Checklist**: Review every item and check all that apply. These enforce the project's core conventions (permission checks, Alembic migrations, async handlers, data-driven metamodel, no exposed secrets). Do not remove unchecked items — leave them unchecked so reviewers can see what was considered.
