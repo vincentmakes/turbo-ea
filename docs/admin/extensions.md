@@ -149,7 +149,7 @@ A tile shows **Key does not match** when the library lists a different key for a
 
 When the library publishes a newer version of an extension you installed, its tile shows **Installed *version* · update available** and its button reads **Update to *version***. An update goes through the same confirmation and preview as a first install. A data pack's update may only add as well, so it never changes what an earlier version put on your instance.
 
-Only the GitHub account that first published an extension can publish a new version of it. The library makes a new extension or a new version available 72 hours after it is accepted. Turbo EA does not send a notification when a community extension has a newer version: open the Community section to see it.
+Only the GitHub account that first published an extension can publish a new version of it. The library makes a new extension or a new version available 48 hours after it is accepted. Turbo EA does not send a notification when a community extension has a newer version: open the Community section to see it.
 
 ### Withdrawn extensions
 

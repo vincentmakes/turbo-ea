@@ -525,7 +525,7 @@ For a `local-<login>--<name>` key, lint behaves as for any self-built extension.
 
 ### Waiting time, updates and withdrawal
 
-- A new extension or a new version becomes installable 72 hours after it is merged into the library.
+- A new extension or a new version becomes installable 48 hours after it is merged into the library.
 - An extension belongs to the GitHub account that first published it. Only that account can publish a new version, by raising `version` in the same folder; a published version is never replaced.
 - The library can withdraw an extension, some of its versions or all of a publisher's extensions. A withdrawn extension can no longer be installed or updated from the library, nor a withdrawn data pack uploaded by hand; where it is installed, administrators see a notice and a notification. An operator may still upload a full extension by hand, since they decide which publisher keys they trust. It is never disabled automatically.
 - Users are not notified when a data pack is updated, and only administrators read its changelog.

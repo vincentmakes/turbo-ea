@@ -149,7 +149,7 @@ Un riquadro mostra **Chiave non corrispondente** quando la libreria elenca per u
 
 Quando la libreria pubblica una versione più recente di un'estensione che hai installato, il suo riquadro mostra **Installata *versione* · aggiornamento disponibile** e il suo pulsante riporta **Aggiorna a *versione***. Un aggiornamento passa per la stessa conferma e la stessa anteprima di una prima installazione. Anche l'aggiornamento di un pacchetto di dati può solo aggiungere, quindi non cambia mai ciò che una versione precedente ha messo sulla tua istanza.
 
-Solo l'account GitHub che ha pubblicato per primo un'estensione può pubblicarne una nuova versione. La libreria rende disponibile una nuova estensione o una nuova versione 72 ore dopo la sua accettazione. Turbo EA non invia una notifica quando un'estensione della community ha una versione più recente: apri la sezione Community per vederla.
+Solo l'account GitHub che ha pubblicato per primo un'estensione può pubblicarne una nuova versione. La libreria rende disponibile una nuova estensione o una nuova versione 48 ore dopo la sua accettazione. Turbo EA non invia una notifica quando un'estensione della community ha una versione più recente: apri la sezione Community per vederla.
 
 ### Estensioni ritirate
 

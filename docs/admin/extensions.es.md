@@ -149,7 +149,7 @@ Un mosaico muestra **La clave no coincide** cuando la biblioteca lista para un e
 
 Cuando la biblioteca publica una versión más reciente de una extensión que ha instalado, su mosaico muestra **Instalada *versión* · actualización disponible** y su botón dice **Actualizar a *versión***. Una actualización pasa por la misma confirmación y la misma vista previa que una primera instalación. La actualización de un paquete de datos también solo puede añadir, de modo que nunca cambia lo que una versión anterior dejó en su instancia.
 
-Solo la cuenta de GitHub que publicó una extensión primero puede publicar una nueva versión de ella. La biblioteca pone a disposición una extensión nueva o una versión nueva 72 horas después de aceptarla. Turbo EA no envía una notificación cuando una extensión de la comunidad tiene una versión más reciente: abra la sección Comunidad para verla.
+Solo la cuenta de GitHub que publicó una extensión primero puede publicar una nueva versión de ella. La biblioteca pone a disposición una extensión nueva o una versión nueva 48 horas después de aceptarla. Turbo EA no envía una notificación cuando una extensión de la comunidad tiene una versión más reciente: abra la sección Comunidad para verla.
 
 ### Extensiones retiradas
 

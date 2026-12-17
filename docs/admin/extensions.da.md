@@ -149,7 +149,7 @@ Et felt viser **Nøglen passer ikke**, når biblioteket angiver en anden nøgle 
 
 Når biblioteket udgiver en nyere version af en udvidelse, du har installeret, viser dens felt **Installeret *version* · opdatering tilgængelig**, og dens knap lyder **Opdater til *version***. En opdatering gennemgår den samme bekræftelse og forhåndsvisning som en første installation. En datapakkes opdatering må også kun tilføje, så den aldrig ændrer det, en tidligere version har lagt på din instans.
 
-Kun den GitHub-konto, der udgav en udvidelse først, kan udgive en ny version af den. Biblioteket gør en ny udvidelse eller en ny version tilgængelig 72 timer efter, at den er accepteret. Turbo EA sender ikke en notifikation, når en fællesskabsudvidelse har en nyere version: åbn sektionen Fællesskab for at se den.
+Kun den GitHub-konto, der udgav en udvidelse først, kan udgive en ny version af den. Biblioteket gør en ny udvidelse eller en ny version tilgængelig 48 timer efter, at den er accepteret. Turbo EA sender ikke en notifikation, når en fællesskabsudvidelse har en nyere version: åbn sektionen Fællesskab for at se den.
 
 ### Tilbagetrukne udvidelser
 
