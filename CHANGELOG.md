@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.247.1] - 2026-12-17
+
+### Changed
+- Deactivating a user is refused when it would leave no active administrator, from the user's row as from the bulk action.
+
+### Fixed
+- A deactivated administrator can be deleted, or given another role, while another administrator is active ([#1543](https://github.com/vincentmakes/turbo-ea/issues/1543)).
+
 ## [2.247.0] - 2026-12-16
 
 ### Added
