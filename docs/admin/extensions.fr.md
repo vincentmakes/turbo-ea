@@ -149,7 +149,7 @@ Une vignette affiche **La clé ne correspond pas** lorsque la bibliothèque list
 
 Lorsque la bibliothèque publie une version plus récente d'une extension que vous avez installée, sa vignette affiche **Installée *version* · mise à jour disponible** et son bouton indique **Mettre à jour vers *version***. Une mise à jour passe par la même confirmation et le même aperçu qu'une première installation. La mise à jour d'un pack de données ne peut elle aussi qu'ajouter, si bien qu'elle ne modifie jamais ce qu'une version antérieure a déposé sur votre instance.
 
-Seul le compte GitHub qui a publié une extension en premier peut en publier une nouvelle version. La bibliothèque rend une nouvelle extension ou une nouvelle version disponible 72 heures après son acceptation. Turbo EA n'envoie pas de notification lorsqu'une extension communautaire a une version plus récente : ouvrez la section Communauté pour la voir.
+Seul le compte GitHub qui a publié une extension en premier peut en publier une nouvelle version. La bibliothèque rend une nouvelle extension ou une nouvelle version disponible 48 heures après son acceptation. Turbo EA n'envoie pas de notification lorsqu'une extension communautaire a une version plus récente : ouvrez la section Communauté pour la voir.
 
 ### Extensions retirées
 

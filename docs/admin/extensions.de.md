@@ -149,7 +149,7 @@ Eine Kachel zeigt **Schlüssel stimmt nicht überein**, wenn die Bibliothek für
 
 Veröffentlicht die Bibliothek eine neuere Version einer Erweiterung, die Sie installiert haben, zeigt ihre Kachel **Installiert *Version* · Update verfügbar**, und ihre Schaltfläche lautet **Auf *Version* aktualisieren**. Ein Update durchläuft dieselbe Bestätigung und dieselbe Vorschau wie eine Erstinstallation. Auch das Update eines Datenpakets darf nur hinzufügen, sodass es nie ändert, was eine frühere Version auf Ihrer Instanz abgelegt hat.
 
-Nur das GitHub-Konto, das eine Erweiterung zuerst veröffentlicht hat, kann eine neue Version davon veröffentlichen. Die Bibliothek stellt eine neue Erweiterung oder eine neue Version 72 Stunden nach ihrer Annahme bereit. Turbo EA sendet keine Benachrichtigung, wenn eine Community-Erweiterung eine neuere Version hat: Öffnen Sie den Abschnitt Community, um sie zu sehen.
+Nur das GitHub-Konto, das eine Erweiterung zuerst veröffentlicht hat, kann eine neue Version davon veröffentlichen. Die Bibliothek stellt eine neue Erweiterung oder eine neue Version 48 Stunden nach ihrer Annahme bereit. Turbo EA sendet keine Benachrichtigung, wenn eine Community-Erweiterung eine neuere Version hat: Öffnen Sie den Abschnitt Community, um sie zu sehen.
 
 ### Zurückgezogene Erweiterungen
 

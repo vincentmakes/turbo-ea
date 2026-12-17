@@ -149,7 +149,7 @@ Um mosaico mostra **A chave não corresponde** quando a biblioteca lista para um
 
 Quando a biblioteca publica uma versão mais recente de uma extensão que instalou, o seu mosaico mostra **Instalada *versão* · atualização disponível** e o seu botão diz **Atualizar para *versão***. Uma atualização passa pela mesma confirmação e pela mesma pré-visualização que uma primeira instalação. A atualização de um pacote de dados também só pode acrescentar, pelo que nunca altera o que uma versão anterior deixou na sua instância.
 
-Só a conta do GitHub que publicou uma extensão primeiro pode publicar uma nova versão da mesma. A biblioteca disponibiliza uma extensão nova ou uma versão nova 72 horas depois de aceite. O Turbo EA não envia uma notificação quando uma extensão da comunidade tem uma versão mais recente: abra a secção Comunidade para a ver.
+Só a conta do GitHub que publicou uma extensão primeiro pode publicar uma nova versão da mesma. A biblioteca disponibiliza uma extensão nova ou uma versão nova 48 horas depois de aceite. O Turbo EA não envia uma notificação quando uma extensão da comunidade tem uma versão mais recente: abra a secção Comunidade para a ver.
 
 ### Extensões retiradas
 

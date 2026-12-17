@@ -3,7 +3,7 @@ title: "People may build extensions for their own instance with their own signin
 author: Claude
 date: 2026-12-14
 branch: claude/exciting-cori-sfvksb
-cost: { minutes: 110, tokens: 1207415 }
+cost: { minutes: 550, tokens: 4856380 }
 id: l-f60285cb
 scope: repo
 status: active
@@ -50,6 +50,7 @@ Why the split works without review: automation is trusted only with a tier that 
 - Fields a community pack adds to existing card types: never required, weight 0, no placement, key prefix `comm_`.
 - A key `local-<publisher>--<name>` belongs to the publisher tier whether or not that publisher is configured. Otherwise trusting publisher foo later would hand it an extension the operator built under `local-foo--x`.
 - A revocation refuses a catalogue install of either tier and a file upload of a community pack, but not a file upload of a publisher-tier bundle: the cached list can be poisoned, and the operator chose that key.
+On 17 December 2026 the owner shortened the wait between a submission being merged into the community library and its publication from 72 hours to 48. The first listing had just been merged and the owner asked for the shorter wait the same morning. The wait is the owner's window to revoke a bad submission before any instance can install it, so its length is the owner's call, not a technical limit.
 
 ## Tried and ruled out
 - Vendor-issued developer certificates (the vendor signs a statement that a customer key may sign bundles for one instance). It keeps a single root of trust and tells the vendor who is building, but the owner does not want to be involved at all.
@@ -67,6 +68,7 @@ Why the split works without review: automation is trusted only with a tier that 
 - Keeping the name-based checker as the only gate: any difference between how the checker and the importer read a cell is a bypass.
 - Recording which pack created which row (provenance), so a later version could link to an earlier version's cards: needs a table and a migration; left out. Consequence accepted: a later version of a community pack can add self-contained content only.
 - Making a revoked upload a confirmable warning: needs a frontend change; the tier split does the job.
+Nothing else was considered. An earlier learning (14 December, on people building extensions for their own use) still says 72 hours; that number is out of date, the rest of it holds.
 
 ## Watch out
 - If the operator removes their key from the environment, installed `local-…` extensions fail the boot re-verification and are quarantined. Data is kept; that is the intended fail-closed behaviour and is documented.
@@ -91,3 +93,6 @@ In the code: `backend/app/core/extension_signing.py`, `backend/app/services/exte
 - An install row records no source, so a publisher bundle downloaded from the catalogue is not re-checked against a revocation that arrives between download and apply.
 
 In the code: backend/app/services/workspace_io/append_only.py (ledger, APPEND_ONLY_SECTIONS, APPEND_ONLY_CLAMPS, COLUMN_CLASSES), applier.py, bundle.py (COMMUNITY_REFUSED_VALUES, key_origin), field_contributions.py (contributions_live), tests test_extension_community_append_only_resolved.py, test_append_only_columns.py.
+The number is stated in two repositories and they must move together: the limit and its tests live in the community library's repository, and this repository's user manual repeats it on two pages plus nine translated copies. In Russian the noun changes with the number (72 часа, 48 часов), so a numeral swap alone is wrong there. The release process's "48–72 hours" bake for release candidates is unrelated.
+
+In the code: `docs/admin/extensions.md` (and `extensions.<locale>.md`), `docs/admin/extension-authoring.md`; in the community repository `tools/community/limits.py` (`PUBLISH_DELAY_SECONDS`).
