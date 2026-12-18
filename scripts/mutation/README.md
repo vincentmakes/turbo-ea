@@ -260,20 +260,36 @@ Each of these was found the hard way while wiring it up; keep them.
 - **A new function is linked to the tests that already run it.** mutmut
   records the functions a test runs once, the first time it sees the test,
   and the PR jobs use the nightly's map. A function written after that is
-  linked only to tests that are new too, so a helper extracted from code the
+  linked only to tests that are new too. A helper extracted from code the
   existing tests already ran scored "no tests" on every mutant, in its PR
-  and every night after (#1222). Before naming, `relink_untested` takes each
-  function in scope that the map links to no test, finds the tests linked to
-  the functions that call it (resolved through imports, `self`/`cls` and
-  module attributes, never a bare `obj.name`, which would make every `d.get`
-  a caller of a new `get`; up through three levels of callers linked to
-  none) and the tests of its module, narrowed to the test modules named
-  after it — a route handler is a caller mutmut never links, being
-  decorated — and drops their durations from `mutmut-stats.json`: mutmut
-  then takes them for new and collects them again. A shard also resets the function's "no tests"
-  verdicts so they are named. Each function is tried once per version of its
-  code (mutmut's own hash, kept in `mutants/mutmut-relinked.json`), so one no
-  test reaches costs one extra stats pass, not one a night.
+  and every night after (#1222). One that came with tests of its own was
+  scored against those alone: #1538 moved the body of the workspace import's
+  `_run` into a new `_run_sections`, the map linked it to that pull
+  request's 41 tests and not to the 265 that had run the same code the night
+  before, 104 of its 167 mutants survived, and `workspace_io/applier.py`
+  fell from 99.5% to 95.6%, under its 97% floor (nightly of 2026-12-17).
+  Before naming, `relink_underlinked` therefore takes each function in
+  scope, linked to a test or not, finds the tests linked to the functions
+  that call it (resolved through imports, `self`/`cls` and module
+  attributes, never a bare `obj.name`, which would make every `d.get` a
+  caller of a new `get`; up through three levels of callers linked to none)
+  and the tests of its module, narrowed to the test modules named after it —
+  a route handler is a caller mutmut never links, being decorated — and
+  drops the durations of those the map does not link to it from
+  `mutmut-stats.json`: mutmut then takes them for new and collects them
+  again. In a PR job that is all, since its mutants are named anyway. A
+  shard looks at every function with a mutant unchecked, untested or
+  **survived**, generates a second time so the collection happens before
+  anything is named, and resets the survived and "no tests" verdicts of the
+  functions the map now links to a test it lacked: only those, because most
+  of a module's tests do not run a given function, and re-testing every
+  survivor whose function was looked at would be some 13,000 of the slowest
+  mutants. Each function is tried once per version of its code (mutmut's own
+  hash, kept in `mutants/mutmut-relinked.json`), so one whose callers' tests
+  do not reach it costs one extra collection, not one a night. The first
+  night a shard runs this it looks at every function with a survivor: on
+  shard 6's state of 2026-12-17 that was 199 functions and 3,582 of 20,205
+  tests to collect again, about ten minutes of test time.
 - **`TEST_DB_REQUIRED=1`.** `backend/tests/conftest.py` skips every database
   test when Postgres is unreachable. Under mutmut that reads as "nothing kills
   anything" and still exits 0, so the mutation jobs turn the skip into a
