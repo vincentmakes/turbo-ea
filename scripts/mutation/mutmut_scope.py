@@ -48,11 +48,13 @@ a set of mutant-name patterns, never on nothing: without names mutmut's
   the cached map links to a test is stale for the same reason and is reset
   too (``linked_no_tests``).
 
-Both then make sure a function in scope that mutmut's cached map links to no
-test is not scored "no tests" for the wrong reason (``relink_untested``).
+Both then make sure a function in scope is scored against the tests that run
+it, not only those mutmut's cached map links to it (``relink_underlinked``).
 mutmut records which functions a test runs once, the first time it sees the
 test, so a function written after that — a helper extracted from code the
-existing tests already run — is linked only to tests that are new as well.
+existing tests already run — is linked only to tests that are new as well:
+to none ("no tests" on every mutant), or to the few its pull request added
+(survivors the older tests kill).
 Its callers' tests and its module's are made to look new so mutmut collects
 them again; once per version of the function's code.
 
@@ -140,9 +142,11 @@ _GENERATE_ONLY = "mutmut_scope.generate_only__mutmut_0"
 TESTS_DIGEST = "mutmut-tests-digest.json"
 # Verdicts a new test can change: survived (0) and no tests (33).
 _REOPENABLE = (0, 33)
-# Beside it: the functions relink_untested has tried, by their code's hash.
+# Those, and no verdict yet: what a test mutmut's map lacks would change.
+_OPEN = (None, *_REOPENABLE)
+# Beside it: the functions relink_underlinked has tried, by their code's hash.
 RELINKED = "mutmut-relinked.json"
-# How many levels of callers relink_untested goes up for a function's tests.
+# How many levels of callers relink_underlinked goes up for a function's tests.
 RELINK_DEPTH = 3
 
 
@@ -589,6 +593,20 @@ def generate_only(directory: Path, max_children: int) -> subprocess.CompletedPro
     return mutmut(directory, "run", "--max-children", str(max_children), _GENERATE_ONLY)
 
 
+def generate(directory: Path, max_children: int) -> int:
+    """``generate_only``, read: 0 when mutmut stopped where it should, on
+    finding nothing to test, else its exit code with its output printed. It
+    collects the stats of the tests it takes for new on the way, so a test
+    failing on unmutated code stops it."""
+    generated = generate_only(directory, max_children)
+    # mutmut's assertion lands on stderr when its output is captured
+    stopped = _NOTHING_MATCHES in generated.stdout + generated.stderr
+    if generated.returncode != 0 and not stopped:
+        print(generated.stdout, generated.stderr, sep="\n")
+        return generated.returncode
+    return 0
+
+
 def unchecked_patterns(directory: Path, files: list[str]) -> list[str]:
     """The mutants of ``files`` that still have no verdict, read from the
     ``.meta`` file mutmut keeps beside each mutated file: one pattern for a
@@ -827,24 +845,42 @@ def module_tests(function: str, tests_by_function: dict[str, list[str]]) -> set[
     return named or found
 
 
-def relink_untested(directory: Path, functions: set[str], files: list[str]) -> set[str]:
-    """Have mutmut collect again the stats of the tests that probably run the
-    functions of ``functions`` its cached map links to no test; return the
-    functions that found some.
+def linked_tests(directory: Path) -> dict[str, set[str]]:
+    """mutmut's cached map: each mangled function → the tests linked to it."""
+    stats_file = directory / "mutants" / "mutmut-stats.json"
+    if not stats_file.is_file():
+        return {}
+    linked = json.loads(stats_file.read_text("utf-8")).get("tests_by_mangled_function_name", {})
+    return {function: set(tests) for function, tests in linked.items()}
+
+
+def relink_underlinked(directory: Path, functions: set[str], files: list[str]) -> set[str]:
+    """Have mutmut collect again the tests that probably run the functions of
+    ``functions`` and that its cached map does not link to them; return the
+    functions that had some.
 
     mutmut collects a test's stats once, the first time it sees the test, and
     records only the functions that existed then. A function added later is
-    linked to no test but a new one: a helper extracted from code the
+    linked to no test but a new one. A helper extracted from code the
     existing tests already run scored "no tests" on every mutant, in the PR
-    job and every night after (the cached map is the nightly's). Dropping a
-    test's duration is what makes mutmut take it for new on its next run and
-    collect it again. Which tests: those linked to the functions that call it
-    (``caller_tests``) and those of its module (``module_tests``), since a
-    route handler is a caller mutmut never links, being decorated.
+    job and every night after (the cached map is the nightly's). One that
+    came with tests of its own was linked to those alone: #1538 moved the
+    workspace import's ``_run`` into ``_run_sections``, the map linked it to
+    the 41 tests of that pull request and not to the 265 that had run the
+    same code the night before, and 104 of its mutants survived (nightly of
+    2026-12-17, ``applier.py`` under its floor). So being linked to a test
+    is no reason to skip a function: every test in the two sets below that
+    the map does not link to it is collected again.
+
+    Dropping a test's duration is what makes mutmut take it for new on its
+    next run and collect it again. Which tests: those linked to the functions
+    that call it (``caller_tests``) and those of its module
+    (``module_tests``), since a route handler is a caller mutmut never
+    links, being decorated.
 
     Each function is tried once per version of its code, by mutmut's own
-    hash, kept in ``mutants/`` beside the stats: one that no test reaches
-    then costs a single extra stats pass, not one a night.
+    hash, kept in ``mutants/`` beside the stats: one whose callers' tests do
+    not reach it then costs a single extra collection, not one a night.
     """
     mutants = directory / "mutants"
     stats_file = mutants / "mutmut-stats.json"
@@ -855,39 +891,39 @@ def relink_untested(directory: Path, functions: set[str], files: list[str]) -> s
     hashes = stats.get("function_hashes", {})
     tried_file = mutants / RELINKED
     tried = json.loads(tried_file.read_text("utf-8")) if tried_file.is_file() else {}
-    untested = sorted(
-        f
-        for f in functions
-        if not tests_by_function.get(f) and (f not in tried or tried[f] != hashes.get(f))
-    )
-    if not untested:
+    untried = sorted(f for f in functions if f not in tried or tried[f] != hashes.get(f))
+    if not untried:
         return set()
     index = call_index(directory, files)
     relinked: set[str] = set()
     dropped: set[str] = set()
-    for function in untested:
+    for function in untried:
         tests = caller_tests(function, index, tests_by_function)
         tests |= module_tests(function, tests_by_function)
+        tests -= set(tests_by_function.get(function, ()))
         tried[function] = hashes.get(function)
         if tests:
             relinked.add(function)
             dropped |= tests
-    durations = stats.get("duration_by_test", {})
-    for test in dropped:
-        durations.pop(test, None)
-    stats_file.write_text(json.dumps(stats), "utf-8")
+    if dropped:
+        durations = stats.get("duration_by_test", {})
+        for test in dropped:
+            durations.pop(test, None)
+        stats_file.write_text(json.dumps(stats), "utf-8")
     tried_file.write_text(json.dumps(tried, indent=1, sort_keys=True), "utf-8")
     if relinked:
         print(
             f"{len(dropped)} test(s) to collect again: they probably run {len(relinked)} "
-            "function(s) mutmut's cached map links to no test."
+            "function(s) mutmut's cached map does not link them to."
         )
     return relinked
 
 
-def untested_functions(directory: Path, files: list[str]) -> set[str]:
+def untested_functions(
+    directory: Path, files: list[str], codes: tuple[int | None, ...] = (None, 33)
+) -> set[str]:
     """The functions of ``files`` with a mutant still unchecked or scored
-    "no tests"."""
+    "no tests"; with ``codes``, with a mutant holding one of those verdicts."""
     found: set[str] = set()
     for rel in files:
         meta = directory / "mutants" / f"{rel}.meta"
@@ -895,14 +931,17 @@ def untested_functions(directory: Path, files: list[str]) -> set[str]:
             continue
         verdicts = json.loads(meta.read_text("utf-8")).get("exit_code_by_key", {})
         found |= {
-            name.rpartition("__mutmut_")[0] for name, code in verdicts.items() if code in (None, 33)
+            name.rpartition("__mutmut_")[0] for name, code in verdicts.items() if code in codes
         }
     return found
 
 
-def reset_no_tests(directory: Path, files: list[str], functions: set[str]) -> int:
-    """Reset to unchecked the "no tests" verdicts of ``functions``; return how
-    many, so ``unchecked_patterns`` names them again."""
+def reset_verdicts(
+    directory: Path, files: list[str], functions: set[str], codes: tuple[int, ...] = (33,)
+) -> int:
+    """Reset to unchecked the "no tests" verdicts of ``functions`` (with
+    ``codes``, the verdicts it lists); return how many, so
+    ``unchecked_patterns`` names them again."""
     reset = 0
     for rel in files:
         meta = directory / "mutants" / f"{rel}.meta"
@@ -913,7 +952,7 @@ def reset_no_tests(directory: Path, files: list[str], functions: set[str]) -> in
         stale = [
             name
             for name, code in verdicts.items()
-            if code == 33 and name.rpartition("__mutmut_")[0] in functions
+            if code in codes and name.rpartition("__mutmut_")[0] in functions
         ]
         if stale:
             for name in stale:
@@ -984,12 +1023,9 @@ def run(
     shadow_root.build(SUITE_DIRS[suite], repo)
     if changed is not None or not files:
         started = time.monotonic()
-        generated = generate_only(directory, max_children)
-        # mutmut's assertion lands on stderr when its output is captured
-        stopped = _NOTHING_MATCHES in generated.stdout + generated.stderr
-        if generated.returncode != 0 and not stopped:
-            print(generated.stdout, generated.stderr, sep="\n")
-            return generated.returncode
+        failed = generate(directory, max_children)
+        if failed:
+            return failed
         if changed is not None:
             names = changed_line_mutants(suite, changed, repo)
             if names == []:
@@ -998,7 +1034,7 @@ def run(
             if names:
                 print(f"{len(names)} mutant(s) on changed lines.")
                 patterns = names
-            relink_untested(
+            relink_underlinked(
                 directory,
                 {p.rpartition("__mutmut_")[0] for p in patterns},
                 mutable_files(suite, repo),
@@ -1012,13 +1048,28 @@ def run(
             reopened = reopen_survivors(directory, mutable_files(suite, repo))
             if reopened:
                 print(f"{reopened} survivor(s) reopened: a test that runs them changed.")
-            stale = reset_no_tests(directory, in_scope, linked_no_tests(directory, in_scope))
+            stale = reset_verdicts(directory, in_scope, linked_no_tests(directory, in_scope))
             if stale:
                 print(f'{stale} "no tests" verdict(s) reset: the cached map links a test to them.')
-            relinked = relink_untested(
-                directory, untested_functions(directory, in_scope), mutable_files(suite, repo)
+            linked = linked_tests(directory)
+            relinked = relink_underlinked(
+                directory,
+                untested_functions(directory, in_scope, _OPEN),
+                mutable_files(suite, repo),
             )
-            reset_no_tests(directory, in_scope, relinked)
+            if relinked:
+                # Collected now, not by the run below: only a function the map
+                # then links to a test it lacked is worth testing again.
+                failed = generate(directory, max_children)
+                if failed:
+                    return failed
+                now = linked_tests(directory)
+                gained = {f for f in relinked if now.get(f, set()) - linked.get(f, set())}
+                reset = reset_verdicts(directory, in_scope, gained, _REOPENABLE)
+                print(
+                    f"{len(gained)} function(s) gained a test in mutmut's map; "
+                    f"{reset} survived or untested mutant(s) of theirs reopened."
+                )
             patterns = unchecked_patterns(directory, in_scope)
             if not patterns:
                 print(f"Every {suite} mutant in this scope has a verdict.")
