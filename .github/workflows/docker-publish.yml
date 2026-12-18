@@ -246,8 +246,18 @@ jobs:
       # `DOCKERHUB_PAT` secret being present so the workflow stays green if
       # credentials are ever removed; re-add the secret and Scout lights up
       # again on the next run.
+      #
+      # `continue-on-error`: an observer must not fail a publish. `exit-code:
+      # false` only covers findings; the action still fails the step when it
+      # cannot run at all (2026-12-18: HTTP 403 downloading its own binary,
+      # which failed one image's job on the first run with Scout enabled).
+      # The step after it turns that into a warning on the run, so a Scout
+      # outage is visible without being a red job. This is the ONLY step in
+      # this job allowed to carry it: the Trivy gate must fail the job.
       - name: Docker Scout CVE scan
+        id: scout
         if: always() && env.DOCKERHUB_PAT != ''
+        continue-on-error: true
         env:
           DOCKERHUB_PAT: ${{ secrets.DOCKERHUB_PAT }}
         uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
@@ -260,6 +270,13 @@ jobs:
           summary: true
           dockerhub-user: ${{ secrets.DOCKERHUB_USER }}
           dockerhub-password: ${{ secrets.DOCKERHUB_PAT }}
+
+      - name: Warn when Docker Scout did not complete
+        if: always() && steps.scout.outcome == 'failure'
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          echo "::warning title=Docker Scout did not complete::${IMAGE}: the Scout step failed, so this run uploaded no Scout result for this image. Trivy's result and the gate are not affected."
 
       - name: Upload Docker Scout SARIF to Security tab
         if: always() && hashFiles(format('scout-{0}.sarif', matrix.image)) != ''

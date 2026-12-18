@@ -44,7 +44,7 @@ Two scanners covering the same layer is deliberate — different vuln DBs have d
    - **Verify with the documented minimum client** — a second `cosign-installer` step pins `cosign-release: v2.6.3` (the oldest client `docs/admin/supply-chain.md` promises) into `$RUNNER_TEMP/cosign-floor` and verifies the digest with a strict `--certificate-identity` for this workflow. Fails the publish if the signature is missing or unreadable by that client. See *Image signing + verification* below.
 4. **Trivy observe** (HIGH + CRITICAL, `ignore-unfixed: true`) — SARIF → Security tab under `trivy-<image>`. Never fails the job.
 5. **Trivy gate** (CRITICAL only, `exit-code: 1`, `ignore-unfixed: true`) — fails the publish on any CRITICAL not in [`.github/trivy-allowlist`](trivy-allowlist). Introduced after CVE-2026-42945 ("NGINX Rift") slipped through the observe-only setup.
-6. **Scout observe** (`only-severities: critical,high`, `exit-code: false`) — SARIF → Security tab under `scout-<image>`. Gated on `DOCKERHUB_PAT` secret presence so the workflow stays green if credentials are removed.
+6. **Scout observe** (`only-severities: critical,high`, `exit-code: false`) — SARIF → Security tab under `scout-<image>`. Gated on `DOCKERHUB_PAT` secret presence so the workflow stays green if credentials are removed. Never fails the job: a Scout that cannot run leaves a warning on the run instead (`continue-on-error`, see [Docker Scout did not complete](#docker-scout-did-not-complete)).
 
 [`helm-publish.yml`](workflows/helm-publish.yml) — on `v*.*.*` tags only: packages `charts/turbo-ea` with `version` and `appVersion` stamped from `/VERSION` (the job fails if the tag disagrees), pushes it to `oci://ghcr.io/vincentmakes/turbo-ea/charts/turbo-ea`, **cosign**-signs the chart digest with the same keyless OIDC identity as the images, and re-verifies it with the same pinned minimum client. `main` never publishes a chart — a chart version must be unique semver. A `workflow_dispatch` with `sign_only_version: <X.Y.Z>` skips packaging and pushing and only signs an already-published chart tag (used once for `2.141.0`, whose first run pushed the chart and then failed at *Sign chart* before #1113).
 
@@ -284,7 +284,16 @@ The Scout step requires Docker Hub credentials — it cannot run anonymously, de
 2. PAT expired? Generate a new one at https://hub.docker.com/settings/personal-access-tokens (scope: **Public Repo Read** is sufficient — Scout only needs to verify the account is entitled).
 3. Update the `DOCKERHUB_PAT` secret. No code change needed.
 
-The Scout step is gated on `env.DOCKERHUB_PAT != ''`, so an unset secret skips the step rather than failing it.
+The Scout step is gated on `env.DOCKERHUB_PAT != ''`, so an unset secret skips the step rather than failing it. The secrets must be **repository** secrets under *Settings → Secrets and variables → Actions*: neither job declares an `environment:`, so an environment secret of the same name never reaches it (the step sat skipped that way until 2026-12-18), and the Dependabot and Codespaces lists are separate stores.
+
+### Docker Scout did not complete
+
+Scout is an observer, so a Scout that cannot run does not fail the job: the step carries `continue-on-error`, and the step after it puts a **Docker Scout did not complete** warning on the run, naming the image. `exit-code: false` alone was not enough. It only covers findings, and on 2026-12-18 the action answered `Unexpected HTTP response: 403` while downloading its own binary and failed the `backend` job of the daily scan. What to do with the warning:
+1. A download error (403, 5xx) on one image of five is transient. Re-run the job if you want that image's Scout result today; otherwise the next scan brings it.
+2. The same warning on every image, or `not entitled to use Docker Scout`, is the credential: see the section above.
+3. No `scout-<image>` / `daily-scout-<image>` row among the report's *Recent code-scanning analyses* for two days means Scout is not running at all, whatever colour the runs are.
+
+`continue-on-error` is on the Scout step only. `backend/tests/services/test_scan_workflow_scout_observer.py` fails if it appears on any other step of the two workflows, the Trivy gate above all.
 
 ### A Dependabot PR opened
 

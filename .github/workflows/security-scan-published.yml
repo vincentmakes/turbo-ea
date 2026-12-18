@@ -87,9 +87,12 @@ jobs:
 
       # Docker Scout — second-opinion scanner. Observe-only here too.
       # Gated on the `DOCKERHUB_PAT` secret (Scout cannot run anonymously);
-      # see the rationale in docker-publish.yml.
+      # see the rationale in docker-publish.yml, including why this is the one
+      # step that carries `continue-on-error` and why a warning step follows it.
       - name: Docker Scout CVE scan
+        id: scout
         if: always() && env.DOCKERHUB_PAT != ''
+        continue-on-error: true
         env:
           DOCKERHUB_PAT: ${{ secrets.DOCKERHUB_PAT }}
         uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
@@ -102,6 +105,13 @@ jobs:
           summary: true
           dockerhub-user: ${{ secrets.DOCKERHUB_USER }}
           dockerhub-password: ${{ secrets.DOCKERHUB_PAT }}
+
+      - name: Warn when Docker Scout did not complete
+        if: always() && steps.scout.outcome == 'failure'
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          echo "::warning title=Docker Scout did not complete::${IMAGE}: the Scout step failed, so this run uploaded no Scout result for this image. Trivy's result and the gate are not affected."
 
       - name: Upload Docker Scout SARIF to Security tab
         if: always() && hashFiles(format('scout-{0}.sarif', matrix.image)) != ''
