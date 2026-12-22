@@ -26,7 +26,7 @@ PostgreSQL
 ```
 
 1. A user adds the MCP server URL to their AI tool.
-2. On first connection, the AI tool opens a browser window. A Turbo EA **approval page** names the tool and the address that will receive access. The person clicks **Allow** and signs in through SSO; **Cancel** connects nothing.
+2. On first connection, the AI tool opens a browser window. A Turbo EA **approval page** names the tool and the address that will receive access. The person clicks **Allow** and signs in through SSO; **Cancel** connects nothing. The page is shown in the browser's language when it is one Turbo EA ships with, otherwise in English.
 3. After login, the backend opens a durable **connection** for that person and AI tool, and the MCP server hands the AI tool an access token and a refresh token.
 4. The AI tool uses the access token for all subsequent requests and renews it automatically with the refresh token. The connection survives MCP container restarts and upgrades; see [How long a connection lasts](#connection-lifetime).
 5. Every query goes through the normal Turbo EA permission system — users only see data they have access to.

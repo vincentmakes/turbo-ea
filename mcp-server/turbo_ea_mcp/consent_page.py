@@ -8,7 +8,8 @@ prominent part, and the name is labelled as the tool's own claim.
 
 Every value on the page may come from an attacker. It is escaped, invisible and
 text-direction characters are taken out or shown as escapes, and the page runs
-no script, loads nothing and cannot be framed.
+no script, loads nothing and cannot be framed. The wording comes from
+``consent_text``, in the browser's language.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from urllib.parse import SplitResult, quote, unquote, urlsplit
 
 from starlette.responses import HTMLResponse
 
+from turbo_ea_mcp.consent_text import ACCEPT_LANGUAGE, direction, html_text
+
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 _WEB_SCHEMES = frozenset({"http", "https"})
 
@@ -32,16 +35,20 @@ _LOCATION_SAFE = ":/%#?=@[]!$&'()*+,;"
 # browsers keep them, so a host holding one would be shown as a different host.
 _IDNA_DEVIATIONS = frozenset("\u00df\u03c2\u200c\u200d")
 
-# The characters no browser accepts in a host, beside the control ones.
-_REFUSED_IN_HOST = frozenset(" #/:<>?@[\\]^|%\x7f")
+# The characters no browser accepts in a host, beside the space and the control
+# ones below it.
+_REFUSED_IN_HOST = frozenset("#/:<>?@[\\]^|%\x7f")
 
-_LOOPBACK_NOTE = "This address is an app on this computer."
-_APP_NOTE = "This address opens an app on this device."
-
-# Shown in place of an address whose host cannot be read. Never the address
-# itself: its text is the attacker's and may start with a name people trust.
-_UNREADABLE = "An address this page cannot read"
-_UNREADABLE_NOTE = "Choose Cancel unless you know exactly what this address is."
+# Constants rather than literals in ``_page``: header names are case-insensitive,
+# so a mutated spelling could never fail a test.
+_CSP = "Content-Security-Policy"
+_PAGE_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Vary": ACCEPT_LANGUAGE,
+}
 
 _STYLE = """
 :root { color-scheme: light dark; --page: #f3f5f8; --card: #ffffff; --ink: #1b2430;
@@ -77,11 +84,12 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 """
 
 
-def _page(title: str, content: str, status_code: int) -> HTMLResponse:
-    """The shell both pages share. ``title`` and ``content`` are already HTML."""
+def _page(locale: str, title: str, content: str, status_code: int) -> HTMLResponse:
+    """The shell every page here shares. ``title`` and ``content`` are already HTML."""
     nonce = secrets.token_urlsafe()
     html = (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="{locale}" dir="{direction(locale)}">'
+        '<head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>{title}</title><style nonce="{nonce}">{_STYLE}</style></head>'
         f"<body><main><h1>{title}</h1>{content}</main></body></html>"
@@ -92,13 +100,7 @@ def _page(title: str, content: str, status_code: int) -> HTMLResponse:
     return HTMLResponse(
         html,
         status_code=status_code,
-        headers={
-            "Content-Security-Policy": csp,
-            "X-Frame-Options": "DENY",
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers={**_PAGE_HEADERS, _CSP: csp},
     )
 
 
@@ -118,7 +120,7 @@ def _host(parts: SplitResult) -> str:
     if parts.netloc.rpartition("@")[2].startswith("["):
         # A zone ("%eth0") is valid to ipaddress and refused by browsers.
         if "%" in escaped:
-            raise ValueError("an IPv6 zone in a web address")
+            raise ValueError
         return f"[{ipaddress.IPv6Address(escaped)}]"
 
     # Browsers undo the escapes in a host, then fold compatibility characters:
@@ -129,8 +131,8 @@ def _host(parts: SplitResult) -> str:
             host = host.encode("idna").decode()
         except UnicodeError:
             pass  # escaped below, as the browser will be sent it
-    if not host or any(c < " " or c in _REFUSED_IN_HOST for c in host):
-        raise ValueError("not a host")
+    if not host or any(c <= " " or c in _REFUSED_IN_HOST for c in host):
+        raise ValueError
     return quote(host, safe=_LOCATION_SAFE)
 
 
@@ -151,13 +153,15 @@ def is_loopback(redirect_uri: str) -> bool:
 
 
 def describe_address(redirect_uri: str) -> tuple[str, str]:
-    """Who receives the access at ``redirect_uri``, and a note on what kind of
-    address it is (empty for an ordinary web address).
+    """Who receives the access at ``redirect_uri``, and the ``consent_text``
+    key of a note on what kind of address it is (empty for an ordinary web
+    address).
 
     The address is read as the browser will be sent it, escaped: the registered
-    text can split differently. One whose host cannot be read is said to be
-    unreadable, also when a browser might make something of it, as it does of
-    ``https:evil.example``.
+    text can split differently. One whose host cannot be read has no receiver,
+    also when a browser might make something of it, as it does of
+    ``https:evil.example``; its own text is the attacker's, and may start with a
+    name people trust.
 
     Under a scheme other than http(s) the receiver is whatever app owns the
     scheme, so the scheme is what is shown: the "host" of
@@ -165,48 +169,58 @@ def describe_address(redirect_uri: str) -> tuple[str, str]:
     try:
         parts = _as_sent(redirect_uri)
         if parts.scheme and parts.scheme not in _WEB_SCHEMES:
-            return f"{parts.scheme}:", _APP_NOTE
+            return f"{parts.scheme}:", "note_app"
         host = _host(parts)
         receiver = host if parts.port is None else f"{host}:{parts.port}"
     except ValueError:
-        return _UNREADABLE, _UNREADABLE_NOTE
-    return receiver, _LOOPBACK_NOTE if is_loopback(redirect_uri) else ""
+        return "", "note_unreadable"
+    return receiver, "note_loopback" if is_loopback(redirect_uri) else ""
 
 
 def approval_page(
-    *, client_name: str, default_name: str, redirect_uri: str, request_id: str, action: str
+    *,
+    locale: str,
+    client_name: str,
+    default_name: str,
+    redirect_uri: str,
+    request_id: str,
+    action: str,
 ) -> HTMLResponse:
-    """Ask whether this tool, at this address, may act for the person."""
-    name = escape(display_name(client_name, default_name), quote=True)
-    receiver, note = describe_address(redirect_uri)
-    note_html = f'<div class="note">{escape(note, quote=True)}</div>' if note else ""
-    address = escape(quote(redirect_uri, safe=_LOCATION_SAFE), quote=True)
+    """Ask whether this tool, at this address, may act for the person.
+
+    The host and the address keep their left-to-right order on a right-to-left
+    page: reordered, a host would read as another."""
+    name = escape(display_name(client_name, default_name))
+    host, note = describe_address(redirect_uri)
+    receiver = f'<bdi dir="ltr">{escape(host)}</bdi>' if host else html_text(locale, "unreadable")
+    note_html = f'<div class="note">{html_text(locale, note)}</div>' if note else ""
+    address = escape(quote(redirect_uri, safe=_LOCATION_SAFE))
     content = (
-        "<p>An AI tool is asking to connect to Turbo EA with your account.</p>"
+        f"<p>{html_text(locale, 'intro')}</p>"
         "<dl>"
-        "<dt>Access will be sent to</dt>"
-        f'<dd class="well"><div class="host">{escape(receiver, quote=True)}</div>'
-        f'<code class="address">{address}</code>{note_html}</dd>'
-        "<dt>Name the tool gave itself (not verified)</dt>"
+        f"<dt>{html_text(locale, 'receiver_label')}</dt>"
+        f'<dd class="well"><div class="host">{receiver}</div>'
+        f'<code class="address"><bdi dir="ltr">{address}</bdi></code>{note_html}</dd>'
+        f"<dt>{html_text(locale, 'name_label')}</dt>"
         f"<dd><bdi>{name}</bdi></dd>"
-        "<dt>What it will be able to do</dt>"
-        "<dd>Read and change Turbo EA data with your permissions, until the connection is "
-        "revoked or expires.</dd>"
+        f"<dt>{html_text(locale, 'grant_label')}</dt>"
+        f"<dd>{html_text(locale, 'grant')}</dd>"
         "</dl>"
-        "<p><strong>Allow this only if you started it yourself from the tool, just now.</strong> "
-        "If you followed a link someone sent you, or do not recognise the address, "
-        "choose Cancel.</p>"
+        f"<p><strong>{html_text(locale, 'advice_lead')}</strong> {html_text(locale, 'advice')}</p>"
         # autocomplete: Firefox otherwise restores a hidden field's old value on reload.
-        f'<form method="post" action="{escape(action, quote=True)}" autocomplete="off">'
-        f'<input type="hidden" name="request" value="{escape(request_id, quote=True)}">'
-        '<button class="allow" type="submit" name="decision" value="allow">Allow</button>'
-        '<button type="submit" name="decision" value="deny">Cancel</button>'
+        f'<form method="post" action="{escape(action)}" autocomplete="off">'
+        f'<input type="hidden" name="request" value="{escape(request_id)}">'
+        '<button class="allow" type="submit" name="decision" value="allow">'
+        f"{html_text(locale, 'allow')}</button>"
+        '<button type="submit" name="decision" value="deny">'
+        f"{html_text(locale, 'cancel')}</button>"
         "</form>"
     )
-    return _page("Connect an AI tool to Turbo EA?", content, 200)
+    return _page(locale, html_text(locale, "title"), content, 200)
 
 
-def message_page(title: str, text: str, status_code: int = 400) -> HTMLResponse:
-    """A short message a person will read in their browser: a refusal (400)
-    unless told otherwise."""
-    return _page(escape(title, quote=True), f"<p>{escape(text, quote=True)}</p>", status_code)
+def message_page(locale: str, message: str, status_code: int) -> HTMLResponse:
+    """A short message a person will read in their browser: the strings
+    ``<message>_title`` and ``<message>_text``."""
+    text = html_text(locale, f"{message}_text")
+    return _page(locale, html_text(locale, f"{message}_title"), f"<p>{text}</p>", status_code)

@@ -53,7 +53,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from turbo_ea_mcp import api_client, consent_page
+from turbo_ea_mcp import api_client, consent_page, consent_text
 from turbo_ea_mcp.api_client import RefreshUnavailableError
 from turbo_ea_mcp.config import (
     MCP_OAUTH_ALLOWED_REDIRECT_URIS,
@@ -538,14 +538,15 @@ def _browser_matches(request: Request, pending: PendingAuth) -> bool:
     return value is not None and hmac.compare_digest(_browser_hash(value), pending.browser_hash)
 
 
-def _sign_in_refused() -> HTMLResponse:
+def _locale(request: Request) -> str:
+    """The language this browser is answered in."""
+    return consent_text.negotiate(request.headers.get(consent_text.ACCEPT_LANGUAGE))
+
+
+def _sign_in_refused(request: Request) -> HTMLResponse:
     """The direct 400 for a sign-in this browser may not continue. Never a
     redirect: the request may be an attacker's, and so may its address."""
-    return consent_page.message_page(
-        "This sign-in cannot continue",
-        "It was started in another browser, was not approved, or has expired. "
-        "Go back to your AI tool and start the connection again.",
-    )
+    return consent_page.message_page(_locale(request), "refused", 400)
 
 
 # ── Authorization endpoint ──────────────────────────────────────────────────
@@ -625,6 +626,7 @@ async def authorize(request: Request) -> Response:
     )
 
     response = consent_page.approval_page(
+        locale=_locale(request),
         client_name=client_name,
         default_name=DEFAULT_CLIENT_NAME,
         redirect_uri=redirect_uri,
@@ -674,13 +676,13 @@ async def authorize_decision(request: Request) -> Response:
         return JSONResponse({"error": "invalid_request"}, status_code=400)
     request_id, decision = body.get("request"), body.get("decision")
     if not isinstance(request_id, str) or not isinstance(decision, str):
-        return _sign_in_refused()
+        return _sign_in_refused(request)
 
     pending = store.pending.get(request_id)
     # An approved entry is keyed by the state the SSO provider was given; it
     # has had its decision and takes no other.
     if pending is None or pending.approved or not _browser_matches(request, pending):
-        return _sign_in_refused()
+        return _sign_in_refused(request)
 
     if decision == "deny":
         del store.pending[request_id]
@@ -688,11 +690,7 @@ async def authorize_decision(request: Request) -> Response:
         # delivered to it, arriving from Turbo EA. An app on their own computer
         # is told at once, so it does not sit waiting.
         if not consent_page.is_loopback(pending.redirect_uri):
-            return consent_page.message_page(
-                "Cancelled",
-                "Nothing was connected. You can close this page.",
-                status_code=200,
-            )
+            return consent_page.message_page(_locale(request), "cancelled", 200)
         error_params = urlencode(
             {
                 "error": "access_denied",
@@ -702,7 +700,7 @@ async def authorize_decision(request: Request) -> Response:
         )
         return RedirectResponse(f"{pending.redirect_uri}?{error_params}", status_code=303)
     if decision != "allow":
-        return _sign_in_refused()
+        return _sign_in_refused(request)
 
     sso_config = await _get_sso_config()
     if not sso_config.get("enabled"):
@@ -710,7 +708,7 @@ async def authorize_decision(request: Request) -> Response:
 
     # Popped, not deleted: a second click may have been answered during the wait.
     if store.pending.pop(request_id, None) is None:
-        return _sign_in_refused()
+        return _sign_in_refused(request)
     # A fresh key: the id in the page never travels to the SSO provider, and
     # the state that does was never in the page.
     internal_state = secrets.token_urlsafe()
@@ -767,7 +765,7 @@ async def sso_callback(request: Request) -> Response:
     # Refused before the SSO code is spent, and the request is left in place:
     # this browser has no say over a sign-in that is not its own.
     if not pending.approved or not _browser_matches(request, pending):
-        return _sign_in_refused()
+        return _sign_in_refused(request)
     del store.pending[internal_state]
 
     # Exchange the SSO code via Turbo EA's existing SSO callback

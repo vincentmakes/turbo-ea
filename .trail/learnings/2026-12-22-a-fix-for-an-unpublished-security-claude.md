@@ -3,7 +3,7 @@ title: "A fix for an unpublished security advisory is built locally and handed t
 author: Claude
 date: 2026-12-22
 branch: claude/pensive-wozniak-7zc9os
-cost: { minutes: 42, tokens: 322472 }
+cost: { minutes: 53, tokens: 383025 }
 id: l-8e049c19
 scope: repo
 status: active
@@ -38,6 +38,7 @@ The owner approved (22 December 2026): Cancel on the approval page sends the bro
 On 22 December 2026 the owner changed the delivery of the GHSA-wmfg-mcm9-w52p fix from "local patch for the private fork" to a normal public pull request. Reasons: the advisory's private fork runs no CI, so the merge would be blind, and the time between the pull request and the release is short. "Never pushed" was the first choice for this advisory, not a standing rule; ask the owner each time.
 
 The owner also wants the wording sober: say who is concerned first (only instances running the optional MCP service with SSO), no incident-style instructions. The severity label stays High (7.1); the tone is set in the text.
+On 22 December 2026 the owner asked for the approval page's translations in the same pull request as the fix (#1550), not in a later one. The page follows the browser's `Accept-Language`, in the ten shipped languages, English otherwise; admin-added custom languages are not covered.
 
 ## Tried and ruled out
 - Pushing the fix to the public session branch and releasing quickly: it shows the hole to anyone watching the repository before users can upgrade.
@@ -69,3 +70,6 @@ In the code: `consent_page.is_loopback`, the `deny` branch of `oauth.authorize_d
 Device rules at the identity provider do not stop this kind of attack, because the attacker's own requests never pass through it. Restricting the `/mcp/` path at the network does.
 
 In the code: `CHANGELOG.md` (the 2.247.2 Security entry), `mcp-server/turbo_ea_mcp/oauth.py` (`authorize`, `authorize_decision`).
+`scripts/i18n/check_locales.py` does not know these files, so `/translate` only fills them when they are named. A changed English sentence is not detected; a missing key is, by the parity test.
+
+In the code: `mcp-server/turbo_ea_mcp/consent_text.py`, `mcp-server/turbo_ea_mcp/consent_locales/*.json`, `mcp-server/tests/test_consent_text.py`.

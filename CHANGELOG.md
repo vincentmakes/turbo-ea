@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [2.247.2] - 2026-12-22
 
 ### Security
-- **Connecting an AI tool now asks for your approval first.** Only instances that run the optional MCP service with SSO are concerned. Before the sign-in goes to your identity provider, the browser shows a Turbo EA page with the tool's name and the address that will receive access, and nothing is connected until you click **Allow**. The sign-in can only be finished in the browser that approved it. Before this, a person who opened a crafted link while signed in at the identity provider could connect someone else's tool to their own account. Reported by John Lee (johnax0), whose proposed design the fix follows (GHSA-wmfg-mcm9-w52p).
+- **Connecting an AI tool now asks for your approval first.** Only instances that run the optional MCP service with SSO are concerned. Before the sign-in goes to your identity provider, the browser shows a Turbo EA page with the tool's name and the address that will receive access, and nothing is connected until you click **Allow**. The page follows the browser's language. The sign-in can only be finished in the browser that approved it. Before this, a person who opened a crafted link while signed in at the identity provider could connect someone else's tool to their own account. Reported by John Lee (johnax0), whose proposed design the fix follows (GHSA-wmfg-mcm9-w52p).
 - As a precaution, you can check **Settings > AI > Active connections** after upgrading: a connection made earlier stays valid until it is revoked or expires.
 
 ## [2.247.1] - 2026-12-17

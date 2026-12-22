@@ -25,14 +25,13 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from tests.browser import BROWSER, allow, approved, as_browser, decide, request_id
-from turbo_ea_mcp import api_client, oauth
+from turbo_ea_mcp import api_client, consent_text, oauth
 from turbo_ea_mcp.api_client import McpSessionTokens
 from turbo_ea_mcp.consent_page import (
     approval_page,
     describe_address,
     display_name,
     is_loopback,
-    message_page,
 )
 from turbo_ea_mcp.oauth import AUTH_CODE_TTL, OAuthStore, PendingAuth
 
@@ -52,12 +51,8 @@ LOOKALIKES = [
     "http://localhost.evil.example/",
 ]
 REFUSED = "It was started in another browser, was not approved, or has expired."
-LOOPBACK = "This address is an app on this computer."
-UNREADABLE = (
-    "An address this page cannot read",
-    "Choose Cancel unless you know exactly what this address is.",
-)
-APP = "This address opens an app on this device."
+LOOPBACK, APP = "note_loopback", "note_app"
+UNREADABLE = ("", "note_unreadable")
 
 
 @pytest.fixture
@@ -127,12 +122,31 @@ def query_of(resp) -> dict:
     return dict(parse_qsl(urlsplit(resp.headers["location"]).query))
 
 
+def host_line(name: str) -> str:
+    """The prominent line for a host. It reads left to right in any language."""
+    return f'<div class="host"><bdi dir="ltr">{name}</bdi></div>'
+
+
+def an_approval_page(**overrides) -> str:
+    """The page for values no request can carry."""
+    values = {
+        "locale": "en",
+        "client_name": "Tool",
+        "default_name": "MCP Client",
+        "redirect_uri": EVIL_CB,
+        "request_id": "rid",
+        "action": "/decide",
+    }
+    return approval_page(**{**values, **overrides}).body.decode()
+
+
 def assert_refused(resp):
     """The readable page, and no way on from it."""
     assert resp.status_code == 400
     assert "location" not in resp.headers
     assert resp.headers["content-type"] == "text/html; charset=utf-8"
     assert resp.headers["x-frame-options"] == "DENY"
+    assert '<html lang="en" dir="ltr">' in resp.text
     assert "<h1>This sign-in cannot continue</h1>" in resp.text
     assert (
         f"<p>{REFUSED} Go back to your AI tool and start the connection again.</p>"
@@ -151,6 +165,7 @@ def assert_page_headers(resp):
     assert resp.headers["cache-control"] == "no-store"
     assert resp.headers["referrer-policy"] == "no-referrer"
     assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["vary"] == "Accept-Language"
     # No form-action: it would block the redirect to the identity provider.
     assert resp.headers["content-security-policy"] == (
         f"default-src 'none'; style-src 'nonce-{nonce_of(resp.text)}'; frame-ancestors 'none'; "
@@ -167,7 +182,7 @@ class TestTheAdvisory:
         resp = start(browser, EVIL_CB, name="Claude")
         assert resp.status_code == 200
         assert "location" not in resp.headers
-        assert '<div class="host">evil.example</div>' in resp.text
+        assert host_line("evil.example") in resp.text
         [pending] = store.pending.values()
         assert pending.approved is False
         assert store.codes == {}
@@ -522,14 +537,15 @@ class TestThePage:
         [shown] = store.pending
         text = re.sub(r"<style.*?</style>", "", page.text, flags=re.S)
         assert text == (
-            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             "<title>Connect an AI tool to Turbo EA?</title></head><body><main>"
             "<h1>Connect an AI tool to Turbo EA?</h1>"
             "<p>An AI tool is asking to connect to Turbo EA with your account.</p>"
             "<dl><dt>Access will be sent to</dt>"
-            '<dd class="well"><div class="host">127.0.0.1:5000</div>'
-            f'<code class="address">{CB}</code><div class="note">{LOOPBACK}</div></dd>'
+            '<dd class="well"><div class="host"><bdi dir="ltr">127.0.0.1:5000</bdi></div>'
+            f'<code class="address"><bdi dir="ltr">{CB}</bdi></code>'
+            '<div class="note">This address is an app on this computer.</div></dd>'
             "<dt>Name the tool gave itself (not verified)</dt><dd><bdi>Claude</bdi></dd>"
             "<dt>What it will be able to do</dt>"
             "<dd>Read and change Turbo EA data with your permissions, until the connection is "
@@ -565,8 +581,10 @@ class TestThePage:
     def test_a_hostile_address_is_text(self, browser):
         uri = "https://evil.example/\"><script>alert(1)</script>'\u202e&x"
         page = start(browser, uri)
-        assert '<div class="host">evil.example</div>' in page.text
-        [address] = re.findall(r'<code class="address">([^<]*)</code>', page.text)
+        assert host_line("evil.example") in page.text
+        [address] = re.findall(
+            r'<code class="address"><bdi dir="ltr">([^<]*)</bdi></code>', page.text
+        )
         # As the browser would be sent it, so what is read is where it goes.
         assert unescape(address) == (
             "https://evil.example/%22%3E%3Cscript%3Ealert(1)%3C/script%3E'%E2%80%AE&x"
@@ -577,24 +595,29 @@ class TestThePage:
         assert back.headers["location"].startswith(unescape(address))
         assert "<script" not in page.text
 
-    def test_every_value_passed_in_is_escaped(self):
-        page = approval_page(
-            client_name="",
-            default_name="<d>",
-            redirect_uri="<nowhere>",
-            request_id='"r',
-            action='"a',
-        )
-        text = page.body.decode()
-        assert "<bdi>&lt;d&gt;</bdi>" in text
-        assert '<code class="address">%3Cnowhere%3E</code>' in text
-        assert 'value="&quot;r"' in text
-        assert 'action="&quot;a"' in text
-        message = message_page("<t>\"'", "<p>\"'").body.decode()
-        assert "<h1>&lt;t&gt;&quot;&#x27;</h1><p>&lt;p&gt;&quot;&#x27;</p>" in message
+    @pytest.mark.parametrize(
+        ("value", "where"),
+        [
+            ("client_name", "<bdi>{}</bdi>"),
+            ("default_name", "<bdi>{}</bdi>"),
+            ("request_id", 'name="request" value="{}">'),
+            ("action", 'action="{}" autocomplete'),
+        ],
+    )
+    def test_every_value_passed_in_is_escaped(self, value, where):
+        page = an_approval_page(**{"client_name": "", value: "<b>\"'&"})
+        assert where.format("&lt;b&gt;&quot;&#x27;&amp;") in page
+
+    def test_the_host_and_the_address_are_escaped(self):
+        page = an_approval_page(redirect_uri="https://a'b.example/\"'")
+        assert host_line("a&#x27;b.example") in page
+        assert "https://a&#x27;b.example/%22&#x27;</bdi></code>" in page
+
+    def test_a_name_with_nothing_visible_reads_as_the_default(self, browser):
+        assert "<bdi>MCP Client</bdi>" in start(browser, name="\u200b").text
 
     def test_an_ordinary_web_address_has_no_note(self, browser):
-        assert '<div class="note">' not in start(browser, EVIL_CB).text
+        assert f"{EVIL_CB}</bdi></code></dd>" in start(browser, EVIL_CB).text
 
 
 class TestDisplayName:
@@ -629,6 +652,9 @@ class TestDescribeAddress:
             ("http://[0:0:0:0:0:0:0:1]:5000/cb", "[::1]:5000", LOOPBACK),
             ("http://127.0.0.1.evil.example/cb", "127.0.0.1.evil.example", ""),
             ("http://[2001:db8::1]/cb", "[2001:db8::1]", ""),
+            ("http://claude.ai@[2001:db8::1]/cb", "[2001:db8::1]", ""),
+            # Allowed in a host, so shown as it is.
+            ("https://claude.ai;evil.example/", "claude.ai;evil.example", ""),
             # Whoever owns the scheme receives it, whatever follows.
             ("cursor://anysphere.cursor-mcp/oauth/callback", "cursor:", APP),
             ("vscode:callback", "vscode:", APP),
@@ -661,6 +687,7 @@ class TestDescribeAddress:
         [
             # Refused in a host, written out, escaped or folded into one.
             "https://claude.ai .evil.example/cb",
+            "https://claude.ai%20evil.example/cb",
             "https://claude.ai%40evil.example/",
             "https://claude.ai%00.evil.example/",
             "https://claude.ai%1F.evil.example/",
@@ -692,15 +719,22 @@ class TestDescribeAddress:
 
     def test_a_name_in_front_of_the_real_host_is_not_the_prominent_line(self, browser):
         page = start(browser, "https://claude.ai\uff0f@evil.example/")
-        [host] = re.findall(r'<div class="host">([^<]*)</div>', page.text)
+        [host] = re.findall(r'<div class="host"><bdi dir="ltr">([^<]*)</bdi></div>', page.text)
         assert "evil.example" in host
         assert "claude.ai" not in host
 
     def test_an_unreadable_address_is_still_written_out_below(self, browser):
         page = start(browser, "https:claude.ai/cb")
-        assert f'<div class="host">{UNREADABLE[0]}</div>' in page.text
-        assert '<code class="address">https:claude.ai/cb</code>' in page.text
-        assert f'<div class="note">{UNREADABLE[1]}</div>' in page.text
+        assert '<div class="host">An address this page cannot read</div>' in page.text
+        assert '<code class="address"><bdi dir="ltr">https:claude.ai/cb</bdi></code>' in page.text
+        assert (
+            '<div class="note">Choose Cancel unless you know exactly what this address is.</div>'
+        ) in page.text
+
+    def test_an_app_scheme_carries_its_note(self, browser):
+        page = start(browser, "vscode:callback")
+        assert host_line("vscode:") in page.text
+        assert '<div class="note">This address opens an app on this device.</div>' in page.text
 
 
 class TestIsLoopback:
@@ -732,3 +766,75 @@ class TestIsLoopback:
     )
     def test_anything_else(self, uri):
         assert is_loopback(uri) is False
+
+
+# ── The language ────────────────────────────────────────────────────────────
+
+
+class TestTheLanguage:
+    """The wording itself is in ``test_consent_text.py``."""
+
+    @pytest.fixture
+    def pages(self, browser):
+        """Every page a person can meet, asked for in one language."""
+
+        def ask(accept_language):
+            browser.headers["accept-language"] = accept_language
+            approval = start(browser, EVIL_CB)
+            refused = decide(browser, approval, "neither")
+            callback = browser.get(
+                "/oauth/callback", params={"code": "c", "state": request_id(approval)}
+            )
+            cancelled = decide(browser, approval, "deny")
+            assert [r.status_code for r in (approval, refused, callback, cancelled)] == [
+                *(200, 400, 400, 200)
+            ]
+            return [approval, refused, callback, cancelled]
+
+        return ask
+
+    @pytest.mark.parametrize(
+        ("accept", "attributes"),
+        [
+            ("ar", 'lang="ar" dir="rtl"'),
+            ("de-CH, en;q=0.5", 'lang="de" dir="ltr"'),
+            ("xx", 'lang="en" dir="ltr"'),
+        ],
+    )
+    def test_every_page_is_in_the_browsers_language(self, pages, accept, attributes):
+        for page in pages(accept):
+            assert f"<!doctype html><html {attributes}>" in page.text
+            assert page.headers["vary"] == "Accept-Language"
+
+    def test_every_string_on_every_page_is_translated(self, pages, monkeypatch):
+        """No English is left in the code: each string shows as its own key."""
+        english = consent_text._STRINGS["en"]
+        monkeypatch.setitem(consent_text._STRINGS, "de", {key: f"[{key}]" for key in english})
+        text = "".join(page.text for page in pages("de"))
+        text += an_approval_page(locale="de", redirect_uri=CB)
+        text += an_approval_page(locale="de", redirect_uri="vscode:x")
+        text += an_approval_page(locale="de", redirect_uri="https:x")
+        assert set(re.findall(r">\[(\w+)\]", text)) | {"advice"} == set(english)
+        assert "</strong> [advice]</p>" in text
+        for wording in english.values():
+            assert f">{wording}<" not in text
+
+    def test_a_language_file_cannot_put_markup_on_the_page(self, monkeypatch):
+        english = consent_text._STRINGS["en"]
+        hostile = dict.fromkeys(english, "<script>\"'")
+        monkeypatch.setitem(consent_text._STRINGS, "de", hostile)
+        page = an_approval_page(locale="de", redirect_uri="https:x")
+        page += oauth.consent_page.message_page("de", "refused", 400).body.decode()
+        assert "<script" not in page
+        assert page.count("&lt;script&gt;&quot;&#x27;") == 16
+
+    def test_a_right_to_left_page_keeps_the_address_left_to_right(self, browser):
+        browser.headers["accept-language"] = "ar"
+        page = start(browser, EVIL_CB)
+        assert host_line("evil.example") in page.text
+        assert f'<code class="address"><bdi dir="ltr">{EVIL_CB}</bdi></code>' in page.text
+
+    def test_what_the_tool_reads_stays_english(self, browser):
+        browser.headers["accept-language"] = "de"
+        resp = decide(browser, start(browser), "deny")
+        assert query_of(resp)["error_description"] == "The connection was not approved"
