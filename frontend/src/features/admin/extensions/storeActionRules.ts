@@ -100,6 +100,36 @@ export function isUpdate(item: StoreItem): boolean {
 }
 
 /**
+ * May this item be downloaded and applied without asking for a license first?
+ *
+ * Free listings, and anything already covered: a grace period still runs.
+ * Everything else stops on the license dialog before the download starts.
+ */
+export function installsWithoutLicence(item: StoreItem): boolean {
+  return Boolean(item.free) || ["free", "active", "grace"].includes(item.entitlement_state);
+}
+
+/**
+ * The store updates waiting on this instance, split by whether "Update all"
+ * can run them unattended. `needsLicence` is shown, never run: the license
+ * dialog is a question, and the batch asks none.
+ *
+ * Nothing is pending while the catalogue is unreachable, since there is
+ * nowhere to download from. Community-library updates are not store items and
+ * are never part of this: each one always stops on its own preview.
+ */
+export function pendingStoreUpdates(catalog: StoreCatalog | null): {
+  runnable: StoreItem[];
+  needsLicence: StoreItem[];
+} {
+  const updates = catalog?.reachable ? catalog.items.filter(isUpdate) : [];
+  return {
+    runnable: updates.filter(installsWithoutLicence),
+    needsLicence: updates.filter((item) => !installsWithoutLicence(item)),
+  };
+}
+
+/**
  * The actions a compact tile shows, in render order.
  *
  * At most two — a third does not fit at this width, and a tile with three
