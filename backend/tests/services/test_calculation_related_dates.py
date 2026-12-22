@@ -15,6 +15,7 @@ import pytest
 
 from app.models.calculation import Calculation
 from app.services import calculation_engine as engine
+from app.services import lifecycle
 from app.services.calculation_engine import build_shared_context, run_calculations_for_card
 from tests.conftest import (
     create_card,
@@ -29,7 +30,10 @@ FIRST_EOL = 'EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))'
 
 @pytest.fixture
 async def land(db, monkeypatch):
+    # Both bindings: the engine reads its own for `TODAY()`, the relation-in-effect filter
+    # reads `lifecycle`'s — freezing only the first let the real date pick the relations.
     monkeypatch.setattr(engine, "_utc_today", lambda: DAY)
+    monkeypatch.setattr(lifecycle, "_utc_today", lambda: DAY)
     await create_card_type(db, key="Application", label="Application", has_hierarchy=True)
     await create_card_type(db, key="ITComponent", label="IT Component")
     await create_relation_type(
