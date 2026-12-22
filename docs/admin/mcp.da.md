@@ -26,7 +26,7 @@ PostgreSQL
 ```
 
 1. En bruger tilføjer MCP-server-URL'en til sit AI-værktøj.
-2. Ved første forbindelse åbner AI-værktøjet et browservindue til SSO-autentificering.
+2. Ved første forbindelse åbner AI-værktøjet et browservindue. En **godkendelsesside** fra Turbo EA angiver værktøjet og den adresse, der får adgang. Personen klikker på **Allow** og logger ind via SSO; **Cancel** forbinder ingenting.
 3. Efter login åbner backend en varig **forbindelse** for den pågældende person og det pågældende AI-værktøj, og MCP-serveren giver AI-værktøjet et adgangstoken og et opdateringstoken.
 4. AI-værktøjet bruger adgangstokenet til alle efterfølgende forespørgsler og fornyer det automatisk med opdateringstokenet. Forbindelsen overlever genstarter og opgraderinger af MCP-containeren; se [Hvor længe en forbindelse varer](#connection-lifetime).
 5. Hver forespørgsel går gennem det normale Turbo EA-tilladelsessystem — brugere ser kun data, de har adgang til.
@@ -111,14 +111,15 @@ Under kontakten viser tabellen **Aktive forbindelser** alle AI-værktøjer, der 
 
 ## Tilslutning af AI-værktøjer
 
-Når MCP er aktiveret, så del **MCP-server-URL'en** med dit team. Hver bruger tilføjer den til sit AI-værktøj:
+Når MCP er aktiveret, så del **MCP-server-URL'en** med dit team. Hver bruger tilføjer den til sit AI-værktøj. Uanset værktøjet viser browseren først Turbo EA's godkendelsesside: kontrollér, at adressen tilhører det værktøj, du er ved at forbinde (værktøjer installeret på din egen computer viser `localhost` eller `127.0.0.1`), og klik derefter på **Allow** for at fortsætte til SSO.
 
 ### Claude Desktop
 
 1. Åbn **Settings > Connectors > Add custom connector**.
 2. Indtast MCP-server-URL'en: `https://your-domain.example.com/mcp`
-3. Klik på **Connect** — et browservindue åbner for SSO-login.
-4. Efter autentificering kan Claude forespørge dine EA-data.
+3. Klik på **Connect** — et browservindue åbner med Turbo EA's godkendelsesside.
+4. Kontrollér adressen, klik på **Allow**, og log ind via SSO.
+5. Efter autentificering kan Claude forespørge dine EA-data.
 
 ### VS Code (GitHub Copilot / Cursor)
 
@@ -144,7 +145,7 @@ Copilot Studio forbinder til MCP-servere fra Microsofts cloud, ikke fra brugeren
 1. Åbn **Værktøjer > Tilføj et værktøj > Nyt værktøj > Model Context Protocol** i din agent.
 2. Indtast server-URL'en `https://your-domain.example.com/mcp`.
 3. Vælg **OAuth 2.0** under **Godkendelse** og derefter **Dynamisk registrering** (Dynamic discovery).
-4. Opret forbindelsen, og log ind med din SSO-konto, når du bliver bedt om det.
+4. Opret forbindelsen. Klik på **Allow** på Turbo EA's godkendelsesside, når du bliver bedt om det, og log ind med din SSO-konto.
 
 Copilot Studio registrerer sig én gang og beholder det klient-id, det modtager. Dette id bærer sine egne omdirigerings-URI'er, signeret med instansens `SECRET_KEY`, og siden 2.219.0 gemmer backend selve den oprettede forbindelse, så den fortsætter med at virke, når MCP-containeren genstartes eller opgraderes, og fornyer sig, mens agenten bruges. Ændres `SECRET_KEY`, ugyldiggøres alle registrerede klienter og alle forbindelser: opret derefter forbindelsen igen i Copilot Studio.
 
@@ -615,6 +616,7 @@ Dataadgang gennem MCP — læse eller skrive — følger den samme RBAC-model so
 
 - **SSO-delegeret autentificering**: Brugere autentificerer sig via deres virksomheds SSO-udbyder. MCP-serveren ser eller gemmer aldrig adgangskoder.
 - **OAuth 2.1 med PKCE**: Autentificeringsflowet bruger Proof Key for Code Exchange (S256) for at forhindre autorisationskode-aflytning.
+- **Godkendelse ved hvert login**: Intet AI-værktøj forbindes, før personen klikker på **Allow** på en Turbo EA-side, der viser værktøjets navn og den adresse, der får adgang. Ethvert værktøj kan registrere sig hos MCP-serveren under et hvilket som helst navn, så navnet beviser intet: kontrollér adressen, og tillad kun en forbindelse, du selv har startet. Godkendelsen gælder kun i den browser, der gav den, så et login startet af en anden kan ikke fuldføres med din konto, og siden kan ikke indlejres på et andet websted.
 - **Per-bruger RBAC**: Hver MCP-forespørgsel — læse eller skrive — kører med den autentificerede brugers tilladelser. Ingen delte servicekonti.
 - **Dry-run som standard på skrivninger**: Skriveværktøjer har som standard en valider-og-tilbageruk-forhåndsvisning. AI-værktøjet skal eksplicit kalde igen med `dry_run=false`, før noget persisteres, og hver ændring revideres under brugerens identitet.
 - **Hver post siger, at den kom via MCP**: hvert kort, diagram, risiko, beslutning, SoAW, kommentar og BPM-flowversion, en agent opretter, bærer `created_via: mcp` ved siden af den person, der kørte agenten, og en agents senere redigering sætter `updated_via: mcp`. Webgrænsefladen viser det som en **MCP**-chip på posten, og Lagerets filter **Oprindelse** viser alt, en agent har oprettet.
@@ -643,6 +645,7 @@ En forbindelse bliver ved med at virke uden nyt login, så længe den bruges min
 | MCP-kontakten er deaktiveret i indstillinger | SSO skal konfigureres først. Gå til fanebladet Indstillinger > Autentificering og opsæt en SSO-udbyder. |
 | "host not found" i Nginx-logs | MCP-tjenesten kører ikke. Start den med `docker compose --profile mcp up -d`. Nginx-konfigurationen håndterer dette elegant (502-svar, intet nedbrud). |
 | OAuth-callback fejler | Bekræft, at du har tilføjet `https://your-domain.example.com/mcp/oauth/callback` som en redirect-URI i din SSO-app-registrering. |
+| Browseren viser *This sign-in cannot continue* (startet i en anden browser, ikke godkendt eller udløbet) | Browseren blokerer cookies for Turbo EA-adressen, login blev fuldført i en anden browser eller profil end den, der viste godkendelsessiden, eller det tog mere end 10 minutter. Start forbindelsen igen fra AI-værktøjet, og fuldfør den i den samme browser. Hvis du ikke selv har startet den, så luk siden. |
 | AI-værktøjet kan ikke oprette forbindelse | Tjek, at `MCP_PUBLIC_URL` matcher den URL, der er tilgængelig fra brugerens maskine. Sørg for, at HTTPS virker. |
 | Links, som et AI-værktøj returnerer, åbner `http://localhost:8920` | MCP-containeren kender ikke den adresse, brugerne når appen på. Sæt `TURBO_EA_PUBLIC_URL` (eller `MCP_PUBLIC_URL`, hvis vært den falder tilbage til) til den offentlige URL, og genstart MCP-containeren. |
 | Et værktøjskald fejler med `Unknown argument(s): …` | AI-værktøjet sendte en parameter, som værktøjet ikke tager; fejlen lister de gyldige, og intet blev udført. Til trinlinks på et procesflow skal du bruge `link_process_flow_elements` i stedet for `import_bpmn`. |

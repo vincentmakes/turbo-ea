@@ -159,6 +159,7 @@ def test_the_default_resolver_is_the_oauth_module():
     [
         "/",
         "/oauth/authorize",
+        "/oauth/authorize/decision",
         "/.well-known/oauth-protected-resource",
         "/mcpx",
         "/api/mcp",

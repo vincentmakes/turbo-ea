@@ -13,6 +13,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
+from tests.browser import allow, as_browser
 from turbo_ea_mcp import oauth
 from turbo_ea_mcp.oauth import (
     AuthCode,
@@ -357,6 +358,7 @@ def _oauth_app() -> Starlette:
     return Starlette(
         routes=[
             Route("/oauth/authorize", oauth.authorize, methods=["GET"]),
+            Route("/oauth/authorize/decision", oauth.authorize_decision, methods=["POST"]),
             Route("/oauth/callback", oauth.sso_callback, methods=["GET"]),
             Route("/oauth/token", oauth.token_endpoint, methods=["POST"]),
             Route("/oauth/register", oauth.register_client, methods=["POST"]),
@@ -388,7 +390,8 @@ class TestAuthorizeRoute:
         assert "attacker" not in resp.headers.get("location", "")
 
     def test_registered_redirect_uri_redirects_to_sso(self, fresh_store):
-        """A properly registered redirect_uri proceeds to the SSO provider."""
+        """A properly registered redirect_uri proceeds to the SSO provider
+        once the person allows it."""
         _, challenge = _pkce_pair()
         fresh_store.clients["good-client"] = RegisteredClient(
             client_id="good-client",
@@ -400,8 +403,8 @@ class TestAuthorizeRoute:
             "authorization_endpoint": "https://sso.example.com/authorize",
         }
         with patch.object(oauth, "_get_sso_config", AsyncMock(return_value=sso_config)):
-            client = TestClient(_oauth_app())
-            resp = client.get(
+            client = as_browser(TestClient(_oauth_app()))
+            page = client.get(
                 "/oauth/authorize",
                 params={
                     "response_type": "code",
@@ -414,7 +417,7 @@ class TestAuthorizeRoute:
                 },
                 follow_redirects=False,
             )
-        assert resp.status_code == 302
+            resp = allow(client, page)
         assert resp.headers["location"].startswith("https://sso.example.com/authorize")
 
 

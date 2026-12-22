@@ -223,7 +223,7 @@ class TestCreateApp:
         ):
             assert path in paths
             assert client.post(path).status_code == 405, path
-        for path in ("/oauth/token", "/oauth/register"):
+        for path in ("/oauth/authorize/decision", "/oauth/token", "/oauth/register"):
             assert path in paths
             assert client.get(path).status_code == 405, path
 

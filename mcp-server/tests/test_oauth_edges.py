@@ -19,6 +19,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
+from tests.browser import approved, as_browser
 from turbo_ea_mcp import api_client, oauth
 from turbo_ea_mcp.oauth import (
     AuthCode,
@@ -118,16 +119,20 @@ class TestEstimateJwtExpiry:
 class TestSsoCallbackLogs:
     @pytest.fixture
     def app(self, store, monkeypatch):
-        store.pending["st8"] = PendingAuth(
-            client_id="good",
-            redirect_uri=CB,
-            scope="mcp:read",
-            state="client-state",
-            code_challenge="chal",
-            code_challenge_method="S256",
+        store.pending["st8"] = approved(
+            PendingAuth(
+                client_id="good",
+                redirect_uri=CB,
+                scope="mcp:read",
+                state="client-state",
+                code_challenge="chal",
+                code_challenge_method="S256",
+            )
         )
-        return TestClient(
-            Starlette(routes=[Route("/oauth/callback", oauth.sso_callback)]),
+        return as_browser(
+            TestClient(
+                Starlette(routes=[Route("/oauth/callback", oauth.sso_callback)]),
+            )
         )
 
     def test_an_idp_error_without_a_description(self, app, caplog):
