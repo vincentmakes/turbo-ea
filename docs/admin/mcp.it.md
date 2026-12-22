@@ -26,7 +26,7 @@ PostgreSQL
 ```
 
 1. Un utente aggiunge l'URL del server MCP al proprio strumento IA.
-2. Alla prima connessione, lo strumento IA apre una finestra del browser per l'autenticazione SSO.
+2. Alla prima connessione, lo strumento IA apre una finestra del browser. Una **pagina di approvazione** di Turbo EA indica il nome dello strumento e l'indirizzo che riceverà l'accesso. La persona fa clic su **Consenti** e accede tramite SSO; **Annulla** non collega nulla. La pagina è mostrata nella lingua del browser quando è una di quelle incluse in Turbo EA, altrimenti in inglese.
 3. Dopo l'accesso, il backend apre una **connessione** duratura per quella persona e quello strumento di IA, e il server MCP consegna allo strumento di IA un token di accesso e un token di aggiornamento.
 4. Lo strumento di IA usa il token di accesso per tutte le richieste successive e lo rinnova automaticamente con il token di aggiornamento. La connessione sopravvive ai riavvii e agli aggiornamenti del container MCP; vedere [Quanto dura una connessione](#connection-lifetime).
 5. Ogni query passa attraverso il normale sistema di permessi di Turbo EA — gli utenti vedono solo i dati a cui hanno accesso.
@@ -111,14 +111,15 @@ Sotto l'interruttore, la tabella **Connessioni attive** elenca tutti gli strumen
 
 ## Connettere gli strumenti IA
 
-Una volta abilitato MCP, condividere l'**URL del server MCP** con il team. Ogni utente lo aggiunge al proprio strumento IA:
+Una volta abilitato MCP, condividere l'**URL del server MCP** con il team. Ogni utente lo aggiunge al proprio strumento IA. Qualunque sia lo strumento, il browser mostra prima la pagina di approvazione di Turbo EA: verificare che l'indirizzo sia quello dello strumento che si sta collegando (gli strumenti installati sul proprio computer mostrano `localhost` o `127.0.0.1`), quindi fare clic su **Consenti** per proseguire con l'SSO.
 
 ### Claude Desktop
 
 1. Aprire **Impostazioni > Connettori > Aggiungi connettore personalizzato**.
 2. Inserire l'URL del server MCP: `https://il-tuo-dominio.esempio.com/mcp`
-3. Fare clic su **Connetti** — si apre una finestra del browser per il login SSO.
-4. Dopo l'autenticazione, Claude può interrogare i dati EA.
+3. Fare clic su **Connetti** — si apre una finestra del browser con la pagina di approvazione di Turbo EA.
+4. Verificare l'indirizzo, fare clic su **Consenti** e accedere tramite SSO.
+5. Dopo l'autenticazione, Claude può interrogare i dati EA.
 
 ### VS Code (GitHub Copilot / Cursor)
 
@@ -144,7 +145,7 @@ Copilot Studio si connette ai server MCP dal cloud di Microsoft, non dal compute
 1. Nel tuo agente, apri **Strumenti > Aggiungi uno strumento > Nuovo strumento > Model Context Protocol**.
 2. Inserisci l'URL del server `https://il-tuo-dominio.esempio.com/mcp`.
 3. In **Autenticazione**, scegli **OAuth 2.0**, poi **Individuazione dinamica** (Dynamic discovery).
-4. Crea la connessione e accedi con il tuo account SSO quando richiesto.
+4. Crea la connessione. Quando richiesto, fai clic su **Consenti** nella pagina di approvazione di Turbo EA e accedi con il tuo account SSO.
 
 Copilot Studio si registra una sola volta e conserva l'identificatore client ricevuto. Quell'identificatore contiene i propri URI di reindirizzamento, firmati con il `SECRET_KEY` dell'istanza, e dalla versione 2.219.0 la connessione attiva stessa è memorizzata dal backend, quindi continua a funzionare quando il container MCP viene riavviato o aggiornato e si rinnova mentre l'agente è in uso. Modificare `SECRET_KEY` invalida ogni client registrato e ogni connessione: ricreare poi la connessione in Copilot Studio.
 
@@ -615,6 +616,7 @@ L'accesso ai dati tramite MCP — in lettura o in scrittura — segue lo stesso 
 
 - **Autenticazione delegata tramite SSO**: Gli utenti si autenticano tramite il provider SSO aziendale. Il server MCP non vede né memorizza mai le password.
 - **OAuth 2.1 con PKCE**: Il flusso di autenticazione utilizza Proof Key for Code Exchange (S256) per prevenire l'intercettazione dei codici di autorizzazione.
+- **Approvazione a ogni accesso**: Nessuno strumento IA viene collegato finché la persona non fa clic su **Consenti** su una pagina di Turbo EA che mostra il nome dello strumento e l'indirizzo che riceverà l'accesso. Qualsiasi strumento può registrarsi presso il server MCP con un nome qualsiasi, quindi il nome non prova nulla: verificare l'indirizzo e consentire solo una connessione avviata di persona. L'approvazione vale solo nel browser che l'ha data, perciò un accesso avviato da qualcun altro non può essere completato con il proprio account, e la pagina non può essere incorporata in un altro sito.
 - **RBAC per utente**: Ogni azione MCP — in lettura o in scrittura — viene eseguita con i permessi dell'utente autenticato. Nessun account di servizio condiviso.
 - **Esecuzione di prova predefinita sulle scritture**: Gli strumenti di scrittura propongono per impostazione predefinita un'anteprima valida-e-annulla. Lo strumento di IA deve richiamare esplicitamente con `dry_run=false` prima che qualunque dato venga persistito, e ogni modifica è registrata sotto l'identità dell'utente.
 - **Ogni record indica che è passato da MCP**: ogni card, diagramma, rischio, decisione, SoAW, commento e versione di flusso BPM creati da un agente riporta `created_via: mcp` accanto alla persona che ha eseguito l'agente, e una modifica successiva di un agente imposta `updated_via: mcp`. L'interfaccia web lo mostra come chip **MCP** sul record, e il filtro **Origine** dell'Inventario elenca tutto ciò che un agente ha creato.
@@ -643,6 +645,7 @@ Una connessione continua a funzionare, senza nuovo accesso, finché viene usata 
 | L'interruttore MCP è disabilitato nelle impostazioni | L'SSO deve essere configurato prima. Andare su Impostazioni > scheda Autenticazione e configurare un provider SSO. |
 | «host not found» nei log di Nginx | Il servizio MCP non è in esecuzione. Avviarlo con `docker compose --profile mcp up -d`. La configurazione di Nginx gestisce questo in modo elegante (risposta 502, nessun crash). |
 | Il callback OAuth fallisce | Verificare di aver aggiunto `https://il-tuo-dominio.esempio.com/mcp/oauth/callback` come URI di reindirizzamento nella registrazione dell'app SSO. |
+| Il browser mostra *Questo accesso non può continuare* (avviato in un altro browser, non approvato o scaduto) | Il browser blocca i cookie per l'indirizzo di Turbo EA, l'accesso è stato completato in un browser o profilo diverso da quello che ha mostrato la pagina di approvazione, oppure ha richiesto più di 10 minuti. Riavviare la connessione dallo strumento IA e completarla nello stesso browser. Se non è stata avviata da voi, chiudere la pagina. |
 | Lo strumento IA non riesce a connettersi | Verificare che `MCP_PUBLIC_URL` corrisponda all'URL accessibile dalla macchina dell'utente. Assicurarsi che HTTPS funzioni. |
 | I link restituiti da uno strumento IA aprono `http://localhost:8920` | Il container MCP non conosce l'indirizzo con cui gli utenti raggiungono l'applicazione. Impostare `TURBO_EA_PUBLIC_URL` (o `MCP_PUBLIC_URL`, al cui host ricorre in mancanza) sull'URL pubblico e riavviare il container MCP. |
 | Una chiamata a uno strumento fallisce con `Unknown argument(s): …` | Lo strumento IA ha passato un parametro che lo strumento non accetta; l'errore elenca quelli validi e non è stato fatto nulla. Per i collegamenti dei passi di un flusso di processo, usare `link_process_flow_elements` anziché `import_bpmn`. |

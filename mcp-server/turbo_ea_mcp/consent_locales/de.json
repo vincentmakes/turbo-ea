@@ -1,0 +1,20 @@
+{
+  "title": "Ein KI-Werkzeug mit Turbo EA verbinden?",
+  "intro": "Ein KI-Werkzeug möchte sich mit Ihrem Konto mit Turbo EA verbinden.",
+  "receiver_label": "Der Zugriff wird gesendet an",
+  "note_loopback": "Diese Adresse ist eine App auf diesem Computer.",
+  "note_app": "Diese Adresse öffnet eine App auf diesem Gerät.",
+  "unreadable": "Eine Adresse, die diese Seite nicht lesen kann",
+  "note_unreadable": "Wählen Sie „{{cancel}}“, sofern Sie nicht genau wissen, was diese Adresse ist.",
+  "name_label": "Name, den sich das Werkzeug selbst gegeben hat (nicht überprüft)",
+  "grant_label": "Was es tun darf",
+  "grant": "Turbo-EA-Daten mit Ihren Berechtigungen lesen und ändern, bis die Verbindung widerrufen wird oder abläuft.",
+  "advice_lead": "Lassen Sie dies nur zu, wenn Sie die Verbindung gerade eben selbst aus dem Werkzeug heraus gestartet haben.",
+  "advice": "Wenn Sie einem Link gefolgt sind, den Ihnen jemand geschickt hat, oder die Adresse nicht kennen, wählen Sie „{{cancel}}“.",
+  "allow": "Zulassen",
+  "cancel": "Abbrechen",
+  "cancelled_title": "Abgebrochen",
+  "cancelled_text": "Es wurde nichts verbunden. Sie können diese Seite schließen.",
+  "refused_title": "Diese Anmeldung kann nicht fortgesetzt werden",
+  "refused_text": "Sie wurde in einem anderen Browser gestartet, nicht genehmigt oder ist abgelaufen. Kehren Sie zu Ihrem KI-Werkzeug zurück und starten Sie die Verbindung erneut."
+}

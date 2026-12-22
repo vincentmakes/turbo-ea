@@ -1,0 +1,20 @@
+{
+  "title": "Connect an AI tool to Turbo EA?",
+  "intro": "An AI tool is asking to connect to Turbo EA with your account.",
+  "receiver_label": "Access will be sent to",
+  "note_loopback": "This address is an app on this computer.",
+  "note_app": "This address opens an app on this device.",
+  "unreadable": "An address this page cannot read",
+  "note_unreadable": "Choose {{cancel}} unless you know exactly what this address is.",
+  "name_label": "Name the tool gave itself (not verified)",
+  "grant_label": "What it will be able to do",
+  "grant": "Read and change Turbo EA data with your permissions, until the connection is revoked or expires.",
+  "advice_lead": "Allow this only if you started it yourself from the tool, just now.",
+  "advice": "If you followed a link someone sent you, or do not recognise the address, choose {{cancel}}.",
+  "allow": "Allow",
+  "cancel": "Cancel",
+  "cancelled_title": "Cancelled",
+  "cancelled_text": "Nothing was connected. You can close this page.",
+  "refused_title": "This sign-in cannot continue",
+  "refused_text": "It was started in another browser, was not approved, or has expired. Go back to your AI tool and start the connection again."
+}

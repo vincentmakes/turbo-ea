@@ -26,6 +26,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
+from tests.browser import allow, approved, as_browser, request_id
 from tests.refresh_tokens import KEY as REFRESH_KEY
 from tests.refresh_tokens import signed_refresh
 from turbo_ea_mcp import api_client, config, oauth
@@ -69,16 +70,19 @@ def store(monkeypatch):
 
 @pytest.fixture
 def app(store):
-    return TestClient(
-        Starlette(
-            routes=[
-                Route("/rs", oauth.protected_resource_metadata),
-                Route("/as", oauth.authorization_server_metadata),
-                Route("/oauth/authorize", oauth.authorize, methods=["GET"]),
-                Route("/oauth/callback", oauth.sso_callback, methods=["GET"]),
-                Route("/oauth/token", oauth.token_endpoint, methods=["POST"]),
-                Route("/oauth/register", oauth.register_client, methods=["POST"]),
-            ]
+    return as_browser(
+        TestClient(
+            Starlette(
+                routes=[
+                    Route("/rs", oauth.protected_resource_metadata),
+                    Route("/as", oauth.authorization_server_metadata),
+                    Route("/oauth/authorize", oauth.authorize, methods=["GET"]),
+                    Route("/oauth/authorize/decision", oauth.authorize_decision, methods=["POST"]),
+                    Route("/oauth/callback", oauth.sso_callback, methods=["GET"]),
+                    Route("/oauth/token", oauth.token_endpoint, methods=["POST"]),
+                    Route("/oauth/register", oauth.register_client, methods=["POST"]),
+                ]
+            )
         )
     )
 
@@ -314,7 +318,7 @@ class TestAuthorize:
     def test_the_operator_allowlist_admits_a_static_uri(self, app, monkeypatch):
         monkeypatch.setattr(oauth, "MCP_OAUTH_ALLOWED_REDIRECT_URIS", ["https://fixed/cb"])
         resp = self.get(app, client_id="unregistered", redirect_uri="https://fixed/cb")
-        assert resp.status_code == 302
+        assert resp.status_code == 200
 
     @pytest.mark.parametrize("sso", [{"enabled": False}, {}])
     def test_sso_must_be_configured(self, app, store, sso):
@@ -325,8 +329,11 @@ class TestAuthorize:
         assert store.pending == {}
 
     def test_redirects_to_the_idp_and_remembers_the_request(self, app, store):
-        resp = self.get(app)
-        assert resp.status_code == 302
+        page = self.get(app)
+        [shown] = store.pending
+        assert request_id(page) == shown
+        assert len(shown) == 43
+        resp = allow(app, page)
         url = urlsplit(resp.headers["location"])
         assert f"{url.scheme}://{url.netloc}{url.path}" == SSO["authorization_endpoint"]
         query = dict(parse_qsl(url.query))
@@ -340,6 +347,7 @@ class TestAuthorize:
             "state": internal,
         }
         assert len(internal) == 43
+        assert internal != shown
         pending = store.pending[internal]
         assert (
             pending.client_id,
@@ -366,15 +374,14 @@ class TestAuthorize:
         """The backend's ``/auth/sso/config`` scopes, extra scopes included, so an MCP
         sign-in carries the same groups claim as the app's own login."""
         self.sso.return_value = {**SSO, "scopes": "openid email profile groups"}
-        resp = self.get(app)
-        assert resp.status_code == 302
+        resp = allow(app, self.get(app))
         query = dict(parse_qsl(urlsplit(resp.headers["location"]).query))
         assert query["scope"] == "openid email profile groups"
 
     @pytest.mark.parametrize("scopes", ["", None])
     def test_empty_scopes_fall_back_to_the_base_set(self, app, store, scopes):
         self.sso.return_value = {**SSO, "scopes": scopes}
-        resp = self.get(app)
+        resp = allow(app, self.get(app))
         query = dict(parse_qsl(urlsplit(resp.headers["location"]).query))
         assert query["scope"] == "openid email profile"
 
@@ -399,14 +406,16 @@ class TestAuthorize:
 class TestSsoCallback:
     @pytest.fixture(autouse=True)
     def _pending(self, store, monkeypatch):
-        store.pending["st8"] = PendingAuth(
-            client_id="good",
-            redirect_uri=CB,
-            scope="mcp:read",
-            state="client-state",
-            code_challenge="chal",
-            code_challenge_method="S256",
-            client_name="Claude",
+        store.pending["st8"] = approved(
+            PendingAuth(
+                client_id="good",
+                redirect_uri=CB,
+                scope="mcp:read",
+                state="client-state",
+                code_challenge="chal",
+                code_challenge_method="S256",
+                client_name="Claude",
+            )
         )
         self.exchange = AsyncMock(return_value={"access_token": "turbo.jwt.value"})
         monkeypatch.setattr(api_client, "exchange_sso_code", self.exchange)
@@ -1148,12 +1157,14 @@ class TestPublicUrlEndingInX:
     def test_authorize_callback_url(self, app, store, monkeypatch):
         store.clients["good"] = RegisteredClient(client_id="good", redirect_uris=[CB])
         monkeypatch.setattr(oauth, "_get_sso_config", AsyncMock(return_value=SSO))
-        resp = app.get("/oauth/authorize", params=authorize_params(), follow_redirects=False)
+        page = app.get("/oauth/authorize", params=authorize_params(), follow_redirects=False)
+        assert f'action="{self.BASE}/oauth/authorize/decision"' in page.text
+        resp = allow(app, page)
         query = dict(parse_qsl(urlsplit(resp.headers["location"]).query))
         assert query["redirect_uri"] == f"{self.BASE}/oauth/callback"
 
     def test_sso_callback_exchange_url(self, app, store, monkeypatch):
-        store.pending["st8"] = PendingAuth("good", CB, "s", "st", "ch", "S256")
+        store.pending["st8"] = approved(PendingAuth("good", CB, "s", "st", "ch", "S256"))
         exchange = AsyncMock(return_value={"access_token": "j"})
         monkeypatch.setattr(api_client, "exchange_sso_code", exchange)
         app.get("/oauth/callback", params={"code": "c", "state": "st8"}, follow_redirects=False)

@@ -1,0 +1,20 @@
+{
+  "title": "将 AI 工具连接到 Turbo EA？",
+  "intro": "某个 AI 工具请求使用您的账户连接到 Turbo EA。",
+  "receiver_label": "访问权限将发送至",
+  "note_loopback": "此地址是本计算机上的一个应用。",
+  "note_app": "此地址会打开本设备上的一个应用。",
+  "unreadable": "此页面无法读取的地址",
+  "note_unreadable": "除非您确切知道此地址是什么，否则请选择「{{cancel}}」。",
+  "name_label": "工具自行填写的名称（未经验证）",
+  "grant_label": "它将能够执行的操作",
+  "grant": "以您的权限读取和更改 Turbo EA 数据，直到该连接被撤销或过期。",
+  "advice_lead": "仅当这是您本人刚刚从该工具发起的连接时，才可允许。",
+  "advice": "如果您是点击他人发来的链接进入此页面，或者不认识该地址，请选择「{{cancel}}」。",
+  "allow": "允许",
+  "cancel": "取消",
+  "cancelled_title": "已取消",
+  "cancelled_text": "未建立任何连接。您可以关闭此页面。",
+  "refused_title": "此次登录无法继续",
+  "refused_text": "此次登录是在其他浏览器中发起的、未获批准或已过期。请返回您的 AI 工具，重新发起连接。"
+}

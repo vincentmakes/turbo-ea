@@ -75,6 +75,10 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["turbo_ea_mcp*"]
 
+# The approval page's wording, one file per language (consent_text.py).
+[tool.setuptools.package-data]
+turbo_ea_mcp = ["consent_locales/*.json"]
+
 [tool.pytest.ini_options]
 # Never collect the copy of the suite mutmut keeps under mutants/.
 testpaths = ["tests"]

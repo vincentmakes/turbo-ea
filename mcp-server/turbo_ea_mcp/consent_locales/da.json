@@ -1,0 +1,20 @@
+{
+  "title": "Forbind et AI-værktøj til Turbo EA?",
+  "intro": "Et AI-værktøj beder om at oprette forbindelse til Turbo EA med din konto.",
+  "receiver_label": "Adgangen sendes til",
+  "note_loopback": "Denne adresse er en app på denne computer.",
+  "note_app": "Denne adresse åbner en app på denne enhed.",
+  "unreadable": "En adresse, som denne side ikke kan læse",
+  "note_unreadable": "Vælg «{{cancel}}», medmindre du ved præcis, hvad denne adresse er.",
+  "name_label": "Navn, som værktøjet har givet sig selv (ikke bekræftet)",
+  "grant_label": "Det vil kunne gøre følgende",
+  "grant": "Læse og ændre Turbo EA-data med dine tilladelser, indtil forbindelsen tilbagekaldes eller udløber.",
+  "advice_lead": "Tillad kun dette, hvis du selv lige har startet det fra værktøjet.",
+  "advice": "Hvis du har fulgt et link, som en anden har sendt dig, eller ikke genkender adressen, så vælg «{{cancel}}».",
+  "allow": "Tillad",
+  "cancel": "Annullér",
+  "cancelled_title": "Annulleret",
+  "cancelled_text": "Intet blev forbundet. Du kan lukke denne side.",
+  "refused_title": "Dette login kan ikke fortsætte",
+  "refused_text": "Det blev startet i en anden browser, blev ikke godkendt eller er udløbet. Gå tilbage til dit AI-værktøj, og start forbindelsen igen."
+}
