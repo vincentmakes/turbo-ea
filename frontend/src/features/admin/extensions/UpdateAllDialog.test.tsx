@@ -138,6 +138,14 @@ describe("UpdateAllDialog — review", () => {
     expect(screen.getByRole("button", { name: /Update 2 extensions$/ })).toBeEnabled();
   });
 
+  it("says so when the answer carries no notes at all", async () => {
+    vi.mocked(api.get).mockResolvedValue(undefined as never);
+    renderDialog();
+    await userEvent.click(screen.getByRole("button", { name: /Alpha/ }));
+    expect(await screen.findByText("The release notes could not be loaded.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Update 2 extensions$/ })).toBeEnabled();
+  });
+
   it("cannot start with nothing left to update", () => {
     renderDialog({ runnable: [] });
     expect(screen.getByRole("button", { name: /Update 0 extensions$/ })).toBeDisabled();
@@ -187,6 +195,36 @@ describe("UpdateAllDialog — running", () => {
     expect(within(rowOf("Delta")).queryByRole("progressbar")).not.toBeInTheDocument();
     // The summary, restart notice included, belongs to the end of the run.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("counts a skipped extension as finished", () => {
+    renderDialog(
+      {},
+      {
+        ...RUNNING,
+        states: {
+          alpha: { phase: "updated" },
+          beta: { phase: "skipped", reason: "downgrade" },
+          gamma: { phase: "installing" },
+          delta: { phase: "queued" },
+        },
+      },
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 4 finished");
+    expect(screen.getByRole("progressbar", { name: "Updating extensions" })).toHaveAttribute(
+      "aria-valuenow",
+      "50",
+    );
+  });
+
+  it("explains a row only when there is something to explain", () => {
+    renderDialog({}, RUNNING);
+    // Logo initial, name, versions, status icon (a spinner has no text), status.
+    expect(rowOf("Alpha").textContent).toBe("AAlpha1.0.0 → 1.1.0check_circleUpdated");
+    expect(rowOf("Gamma").textContent).toBe("GGamma1.0.0 → 1.1.0Installing");
+    expect(rowOf("Delta").textContent).toBe("DDelta1.0.0 → 1.1.0scheduleWaiting");
+    // A reason is a paragraph of its own, not loose text in the row.
+    expect(within(rowOf("Beta")).getByText("Bad signature", { selector: "p" })).toBeInTheDocument();
   });
 
   it("cannot be closed, only stopped", async () => {

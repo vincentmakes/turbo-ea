@@ -70,8 +70,8 @@ const PHASE_ICON = {
   skipped: "skip_next",
 } as const;
 
-const isFinished = (state: UpdateState | undefined) =>
-  state?.phase === "updated" || state?.phase === "failed" || state?.phase === "skipped";
+const isFinished = (state: UpdateState) =>
+  state.phase === "updated" || state.phase === "failed" || state.phase === "skipped";
 
 /** Logo, name and "installed → new version": the start of every row. */
 function ItemHeading({ item, logoUrl }: { item: StoreItem; logoUrl?: string | null }) {
@@ -226,7 +226,7 @@ function RunProgress({
   const total = items.length;
   const finished = items.filter((item) => isFinished(states[item.key])).length;
   const keysIn = (phase: UpdateState["phase"]) =>
-    items.filter((item) => states[item.key]?.phase === phase).map((item) => item.key);
+    items.filter((item) => states[item.key].phase === phase).map((item) => item.key);
   const updated = keysIn("updated");
   const failed = keysIn("failed");
   const skipped = keysIn("skipped");

@@ -76,6 +76,15 @@ describe("useUpdateAll", () => {
     expect(UPDATE_POLL_MS).toBe(2000);
   });
 
+  it("starts with the newest poll interval", () => {
+    const { result, rerender } = renderHook(({ pollMs }) => useUpdateAll(() => {}, pollMs), {
+      initialProps: { pollMs: 7 },
+    });
+    rerender({ pollMs: 11 });
+    act(() => result.current.start(ITEMS));
+    expect(queue.pollMs).toBe(11);
+  });
+
   it("starts nothing for an empty list, and never two runs at once", () => {
     const { result } = renderHook(() => useUpdateAll(() => {}));
     act(() => result.current.start([]));
