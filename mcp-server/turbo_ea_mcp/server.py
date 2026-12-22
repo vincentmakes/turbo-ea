@@ -10396,6 +10396,11 @@ class RequireBearerForMcp:
         await self.app(scope, receive, send)
 
 
+# A module constant rather than a literal at the call: Starlette upper-cases
+# method names, so a mutated spelling could never fail a test.
+_POST = ["POST"]
+
+
 def create_app() -> Starlette:
     """Create the full ASGI application with OAuth + MCP routes."""
     # OAuth routes (handled by Starlette, not MCP)
@@ -10407,11 +10412,7 @@ def create_app() -> Starlette:
         # instead of (or before) the OAuth 2.1 / RFC 8414 well-known.
         Route("/.well-known/openid-configuration", oauth.authorization_server_metadata),
         Route("/oauth/authorize", oauth.authorize),
-        Route(
-            "/oauth/authorize/decision",
-            oauth.authorize_decision,
-            methods=["POST"],  # pragma: no mutate, Starlette upper-cases method names
-        ),
+        Route("/oauth/authorize/decision", oauth.authorize_decision, methods=_POST),
         Route("/oauth/callback", oauth.sso_callback),
         Route("/oauth/token", oauth.token_endpoint, methods=["POST"]),
         Route("/oauth/register", oauth.register_client, methods=["POST"]),
