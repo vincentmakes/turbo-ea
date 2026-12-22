@@ -56,6 +56,18 @@
 # that is why the AJAX spider runs. Reviewed 2026-09-30.
 10109	IGNORE	informational: it is an SPA, the AJAX spider is on
 
+# Authentication Request Identified. Informational; ZAP's own text reads
+# "this is an informational alert rather than a vulnerability and so there
+# is nothing to fix". It fires when ZAP sees a request that carries a
+# password field, which is what POST /api/v1/auth/login is. It only shows
+# up on the anonymous pass, and only in a week where the AJAX spider happens
+# to press Sign in on the login page: the first time was 2026-12-22 (run
+# 50992699200), after eleven clean weekly runs; the week before, the same
+# ZAP release (2.17.1) passed the rule on an unchanged login page. That
+# request had an empty email and was refused by validation (422), so it
+# named no account and counted towards no lockout. Reviewed 2026-12-22.
+10111	IGNORE	informational: ZAP noticed the login request the spider itself sent; nothing to fix
+
 # Sub Resource Integrity Attribute Missing. Medium in ZAP's rating, not
 # actionable here: the only cross-origin <link> tags are the Google Fonts
 # stylesheets (Material Symbols, Inter), whose CSS is generated per user
