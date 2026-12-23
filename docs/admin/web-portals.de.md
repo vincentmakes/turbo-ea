@@ -225,5 +225,7 @@ https://ihre-turbo-ea-domain/portal/{slug}
 
 Keine Anmeldung erforderlich. Besucher können die Kartenliste durchsuchen, suchen und Kartendetails ansehen — aber nur die von Ihnen aktivierten Eigenschaften werden angezeigt.
 
+In einem Portal vom Typ **Kartenliste** durchsucht das Suchfeld den Kartennamen sowie die Beschreibung, solange die Zeile **Beschreibung** für das Portal eingeschaltet ist. Der Alias einer Karte wird in einem Portal nicht durchsucht.
+
 !!! note
     Portale sind schreibgeschützt. Besucher können keine Karten bearbeiten, kommentieren oder mit ihnen interagieren. Kommentare und Verlauf werden in Portalen nie offengelegt. Stakeholder werden nur angezeigt, solange die Zeile **Stakeholder** eingeschaltet ist, und dann nur als Rolle und Anzeigename – nie mit der ID oder E-Mail-Adresse eines Benutzers.

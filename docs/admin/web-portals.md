@@ -231,5 +231,7 @@ https://your-turbo-ea-domain/portal/{slug}
 
 For a **public** portal no login is required. For an **SSO-gated** portal, visitors are prompted to sign in first. In both cases visitors can browse the card list, search, and view card details — but only the properties you've enabled are shown.
 
+On a **Card list** portal, the search box looks in the card name, and in the description while the **Description** row is switched on for the portal. A card's alias is not searched on a portal.
+
 !!! note
     Portals are read-only. Visitors cannot edit, comment, or interact with cards. Comments and history are never exposed on portals. Stakeholders are shown only while the **Stakeholders** row is switched on, and then only as a role and a display name — never a user's id or email address.

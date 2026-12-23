@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.248.1] - 2026-12-23
+
+### Security
+- **A PPM portfolio or process navigator portal now answers only its own board's requests.** Only instances with such a portal published are concerned. Before this, the card-list address of such a portal also answered and returned the cards behind the board with properties the board does not publish: the names of the people responsible (although **Show project manager names** is off by default), tags, approval status, data quality, other fields and, on a portfolio portal, the description. Cost fields were not included. While its module is switched off, a board portal now serves no data. Reported by John Lee (johnax0).
+- **The search box of a card-list portal now searches only what the portal shows**: the card name, and the description while it is switched on. Before this, a search also matched a description the portal hides and the card's alias, so the number of results could reveal that text to a visitor. A portal no longer finds a card by its alias; search inside Turbo EA is unchanged. Reported by John Lee (johnax0).
+
 ## [2.248.0] - 2026-12-22
 
 ### Added

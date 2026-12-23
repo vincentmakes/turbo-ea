@@ -222,5 +222,7 @@ https://your-turbo-ea-domain/portal/{slug}
 
 Intet login er påkrævet. Besøgende kan browse kortlisten, søge og se kortdetaljer — men kun de egenskaber, du har aktiveret, vises.
 
+På en portal af typen **Kortliste** søger søgefeltet i kortets navn og også i beskrivelsen, så længe rækken **Beskrivelse** er slået til for portalen. Et korts alias gennemsøges ikke på en portal.
+
 !!! note
     Portaler er skrivebeskyttede. Besøgende kan ikke redigere, kommentere eller interagere med kort. Kommentarer og historik eksponeres aldrig på portaler. Interessenter vises kun, så længe rækken **Interessenter** er slået til, og da kun som en rolle og et visningsnavn — aldrig en brugers id eller e-mailadresse.

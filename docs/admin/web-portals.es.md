@@ -226,5 +226,7 @@ https://su-dominio-turbo-ea/portal/{slug}
 
 No se requiere inicio de sesión. Los visitantes pueden explorar la lista de fichas, buscar y ver los detalles de las fichas, pero solo se muestran las propiedades que usted ha habilitado.
 
+En un portal de tipo **Lista de tarjetas**, el cuadro de búsqueda busca en el nombre de la ficha, y también en la descripción mientras la fila **Descripción** está activada para el portal. El alias de una ficha no se incluye en la búsqueda de un portal.
+
 !!! note
     Los portales son de solo lectura. Los visitantes no pueden editar, comentar ni interactuar con las fichas. Los comentarios y el historial nunca se exponen en los portales. Las partes interesadas solo se muestran mientras la fila **Partes interesadas** está activada, y solo como un rol y un nombre visible, nunca el identificador ni la dirección de correo de un usuario.
