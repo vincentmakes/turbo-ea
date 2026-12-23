@@ -40,6 +40,29 @@ class TestSearchedColumns:
         sql = _compiled(card_search_filter("100%"))
         assert sql.count("100\\%") == 3
 
+    def test_filter_without_the_description(self):
+        sql = _compiled(card_search_filter("crm", description=False))
+        assert "cards.name" in sql
+        assert "cards.description" not in sql
+        assert "cards.alias" in sql
+
+    def test_filter_without_the_alias(self):
+        sql = _compiled(card_search_filter("crm", alias=False))
+        assert "cards.name" in sql
+        assert "cards.description" in sql
+        assert "cards.alias" not in sql
+
+    def test_filter_on_the_name_alone(self):
+        sql = _compiled(card_search_filter("crm", description=False, alias=False))
+        assert "cards.name" in sql
+        assert "cards.description" not in sql
+        assert "cards.alias" not in sql
+
+    def test_rank_without_the_alias(self):
+        sql = _compiled(card_search_rank("crm", alias=False))
+        assert "cards.name" in sql
+        assert "cards.alias" not in sql
+
 
 class TestNoSeventhCopy:
     """No endpoint may rebuild the card filter out of single-column helpers.

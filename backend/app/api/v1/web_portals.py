@@ -42,7 +42,6 @@ from app.services import (
 from app.services import ppm_portfolio_service as ppm_portfolio
 from app.services import process_map_service as process_map
 from app.services.card_read_scope import CardReadScope
-from app.services.card_search import card_search_filter, card_search_rank
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
 from app.services.lifecycle import lifecycle_in_effect_sql
 from app.services.permission_service import PermissionService
@@ -1227,7 +1226,8 @@ async def get_public_portal_cards(
 
     Each card carries only what the portal's page shows (``card_config.toggles``),
     and a filter or sort on anything else is ignored: a filtered ``total`` would
-    otherwise reveal the value the page hides. A visitor filters with
+    otherwise reveal the value the page hides. ``search`` matches the card name,
+    and the description while the portal shows it. A visitor filters with
     ``filters`` (or the legacy parameters ``subtype``, ``tag_ids``,
     ``attr_filters``, ``relation_filters``, ``related_type`` / ``related_id``);
     both are cut to the portal's ``visitor_filters.allowed`` and, when both
@@ -1254,9 +1254,12 @@ async def get_public_portal_cards(
         q = q.where(*preset)
         count_q = count_q.where(*preset)
 
-    # Apply user-supplied search
+    # Apply user-supplied search, over what the portal shows only
+    search_rank = None
     if search:
-        match = card_search_filter(search)
+        match, search_rank = portal_card_filters.public_search(
+            search, shows_description=visibility.shows_built_in("description")
+        )
         q = q.where(match)
         count_q = count_q.where(match)
 
@@ -1308,8 +1311,8 @@ async def get_public_portal_cards(
     # otherwise be name-ascending, which relevance *refines* (each tier is
     # still name-ascending) rather than contradicts. A visitor who picked a
     # different column or direction keeps exactly what they asked for (#918).
-    if search and sort_by == "name" and sort_dir != "desc":
-        order.insert(0, card_search_rank(search).asc())
+    if search_rank is not None and sort_by == "name" and sort_dir != "desc":
+        order.insert(0, search_rank.asc())
     q = q.order_by(*order)
     q = q.offset((page - 1) * page_size).limit(page_size)
 

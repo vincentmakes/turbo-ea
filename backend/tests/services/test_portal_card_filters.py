@@ -1444,3 +1444,24 @@ class TestStakeholderVisitor:
             )
         )
         assert set(rows.scalars().all()) == {"Gamma"}
+
+
+class TestPublicSearch:
+    """A visitor's search reads only what the portal shows."""
+
+    @staticmethod
+    def _sql(clause) -> str:
+        return str(clause.compile(compile_kwargs={"literal_binds": True}))
+
+    @pytest.mark.parametrize("shows_description", [True, False])
+    def test_reads_the_name_and_never_the_alias(self, shows_description):
+        for clause in pcf.public_search("crm", shows_description=shows_description):
+            sql = self._sql(clause)
+            assert "cards.name" in sql
+            assert "cards.alias" not in sql
+
+    @pytest.mark.parametrize("shows_description", [True, False])
+    def test_matches_the_description_only_while_it_is_shown(self, shows_description):
+        match, rank = pcf.public_search("crm", shows_description=shows_description)
+        assert ("cards.description" in self._sql(match)) is shows_description
+        assert "cards.description" not in self._sql(rank)
