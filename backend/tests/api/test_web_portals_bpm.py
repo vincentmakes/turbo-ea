@@ -20,8 +20,16 @@ import pytest
 from sqlalchemy import select
 
 from app.models.app_settings import AppSettings
-from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
+from tests.conftest import (
+    auth_headers,
+    create_card,
+    create_card_type,
+    create_relation_type,
+    create_role,
+    create_user,
+)
 
+HOUSE = "/api/v1/web-portals/public/house"
 MAP = "/api/v1/web-portals/public/house/bpm/process-map"
 FLOW = "/api/v1/web-portals/public/house/bpm/processes/{pid}/flow"
 
@@ -201,6 +209,22 @@ async def _set_bpm_config(client, admin, portal_id, **cfg):
         headers=auth_headers(admin),
     )
     assert resp.status_code == 200, resp.text
+
+
+async def _create_cards_portal(client, admin):
+    """Publish a card-list portal over BusinessProcess under the slug ``proc-cards``."""
+    resp = await client.post(
+        "/api/v1/web-portals",
+        json={
+            "name": "Processes",
+            "slug": "proc-cards",
+            "card_type": "BusinessProcess",
+            "is_published": True,
+        },
+        headers=auth_headers(admin),
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["view"] == "cards"
 
 
 class TestPortalTypeAdmin:
@@ -650,9 +674,72 @@ class TestGuards:
 
     async def test_disabling_bpm_takes_the_portal_dark(self, client, db, bpm_portal_env):
         """No admin should have to unpublish portals one by one to switch BPM off."""
+        assert (await client.get(HOUSE)).status_code == 200
         await _set_module(db, "bpmEnabled", False)
-        assert (await client.get(MAP)).status_code == 404
-        assert (await client.get(FLOW.format(pid=bpm_portal_env["parent"].id))).status_code == 404
+        flow = FLOW.format(pid=bpm_portal_env["parent"].id)
+        for url in (MAP, flow, HOUSE, f"{HOUSE}/cards"):
+            resp = await client.get(url)
+            assert resp.status_code == 404, url
+            assert resp.json()["detail"] == "Portal not found"
+
+    async def test_metadata_served_when_the_toggle_is_absent(self, client, db, bpm_portal_env):
+        """BPM is opt-out: an instance that never touched the toggle has it on."""
+        row = (
+            await db.execute(select(AppSettings).where(AppSettings.id == "default"))
+        ).scalar_one()
+        row.general_settings = {}
+        await db.flush()
+        assert (await client.get(HOUSE)).status_code == 200
+        assert (await client.get(MAP)).status_code == 200
+
+    async def test_card_list_routes_404_on_a_navigator_portal(self, client, db, bpm_portal_env):
+        """The house publishes neither custom attributes nor a person's name, so
+        the card-list routes, which carry both, must not answer for its slug."""
+        from app.models.stakeholder import Stakeholder
+
+        parent = bpm_portal_env["parent"]
+        owner = await create_user(
+            db, email="owner@company.com", role="admin", display_name="Dana Fischer"
+        )
+        db.add(Stakeholder(card_id=parent.id, user_id=owner.id, role="responsible"))
+        await db.flush()
+
+        for url in (MAP, FLOW.format(pid=parent.id)):
+            board = await client.get(url)
+            assert board.status_code == 200
+            raw = json.dumps(board.json())
+            assert "Invoice" in raw
+            assert "Do not publish me" not in raw
+            assert "Dana Fischer" not in raw
+
+        for url in (f"{HOUSE}/cards", f"{HOUSE}/relation-options?type_key=Application"):
+            resp = await client.get(url)
+            assert resp.status_code == 404, f"{url}: {resp.text}"
+            assert resp.json()["detail"] == "Portal not found"
+
+    async def test_metadata_omits_the_card_list_filter_lists(self, client, db, bpm_portal_env):
+        """Tag groups and relation types feed the card list's filter bar only."""
+        from app.models.tag import TagGroup
+
+        await create_relation_type(
+            db,
+            key="relProcessToApp",
+            label="is supported by",
+            source_type_key="BusinessProcess",
+            target_type_key="Application",
+        )
+        db.add(TagGroup(name="Domain"))
+        await db.flush()
+        await _create_cards_portal(client, bpm_portal_env["admin"])
+
+        house = (await client.get(HOUSE)).json()
+        assert house["tag_groups"] == []
+        assert house["relation_types"] == []
+        assert house["type_info"]["key"] == "BusinessProcess"
+
+        card_list = (await client.get("/api/v1/web-portals/public/proc-cards")).json()
+        assert [g["name"] for g in card_list["tag_groups"]] == ["Domain"]
+        assert [r["key"] for r in card_list["relation_types"]] == ["relProcessToApp"]
 
     async def test_routes_404_on_a_cards_portal(self, client, bpm_portal_env):
         """A card portal's slug must not confirm these routes exist."""
@@ -731,3 +818,17 @@ class TestCardPortalUnaffected:
         cards = await client.get("/api/v1/web-portals/public/proc-cards/cards")
         assert cards.status_code == 200
         assert cards.json()["total"] >= 2
+
+    async def test_process_card_list_does_not_depend_on_bpm(self, client, db, bpm_portal_env):
+        """Only a board needs its module: a card list over the same type stays up."""
+        await _create_cards_portal(client, bpm_portal_env["admin"])
+        await _set_module(db, "bpmEnabled", False)
+
+        base = "/api/v1/web-portals/public/proc-cards"
+        assert (await client.get(base)).status_code == 200
+        cards = await client.get(f"{base}/cards")
+        assert cards.status_code == 200
+        names = {c["name"] for c in cards.json()["items"]}
+        assert names == {"Order to Cash", "Invoice Customer"}
+        options = await client.get(f"{base}/relation-options?type_key=Application")
+        assert options.status_code == 200

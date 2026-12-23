@@ -15,9 +15,17 @@ import pytest
 from sqlalchemy import select
 
 from app.models.app_settings import AppSettings
-from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
+from tests.conftest import (
+    auth_headers,
+    create_card,
+    create_card_type,
+    create_relation_type,
+    create_role,
+    create_user,
+)
 
-PUBLIC = "/api/v1/web-portals/public/board/ppm/portfolio"
+BOARD = "/api/v1/web-portals/public/board"
+PUBLIC = f"{BOARD}/ppm/portfolio"
 
 # Any 8-4 hex prefix — catches a raw UUID wherever it appears in the payload.
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-", re.IGNORECASE)
@@ -136,6 +144,22 @@ async def _set_toggles(client, admin, portal_id, **toggles):
         headers=auth_headers(admin),
     )
     assert resp.status_code == 200, resp.text
+
+
+async def _create_cards_portal(client, admin, card_type):
+    """Publish a card-list portal over ``card_type`` under the slug ``catalog``."""
+    resp = await client.post(
+        "/api/v1/web-portals",
+        json={
+            "name": "Catalog",
+            "slug": "catalog",
+            "card_type": card_type,
+            "is_published": True,
+        },
+        headers=auth_headers(admin),
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["view"] == "cards"
 
 
 class TestPortalTypeAdmin:
@@ -668,8 +692,60 @@ class TestPublicPortfolioGuards:
     async def test_disabling_ppm_takes_the_portal_dark(self, client, db, ppm_portal_env):
         """No need to unpublish: switching the module off is enough."""
         assert (await client.get(PUBLIC)).status_code == 200
+        assert (await client.get(BOARD)).status_code == 200
         await _set_ppm_enabled(db, False)
-        assert (await client.get(PUBLIC)).status_code == 404
+        for url in (PUBLIC, BOARD, f"{BOARD}/cards"):
+            resp = await client.get(url)
+            assert resp.status_code == 404, url
+            assert resp.json()["detail"] == "Portal not found"
+
+    async def test_card_list_routes_404_on_a_portfolio_portal(self, client, db, ppm_portal_env):
+        """The board publishes neither the description nor a person's name, so the
+        card-list routes, which carry both, must not answer for its slug."""
+        initiative = ppm_portal_env["initiative"]
+        initiative.description = "Confidential vendor shortlist"
+        await db.flush()
+        named = await create_user(
+            db, email="pm@company.com", role="admin", display_name="Dana Fischer"
+        )
+        await _add_stakeholder(db, initiative, named, role="responsible")
+
+        board = await client.get(PUBLIC)
+        assert board.status_code == 200
+        raw = json.dumps(board.json())
+        assert "ERP Replacement" in raw
+        assert "Confidential vendor shortlist" not in raw
+        assert "Dana Fischer" not in raw
+
+        for url in (f"{BOARD}/cards", f"{BOARD}/relation-options?type_key=Application"):
+            resp = await client.get(url)
+            assert resp.status_code == 404, f"{url}: {resp.text}"
+            assert resp.json()["detail"] == "Portal not found"
+
+    async def test_metadata_omits_the_card_list_filter_lists(self, client, db, ppm_portal_env):
+        """Tag groups and relation types feed the card list's filter bar only."""
+        from app.models.tag import TagGroup
+
+        await create_card_type(db, key="Application", label="Application")
+        await create_relation_type(
+            db,
+            key="relInitiativeToApp",
+            label="affects",
+            source_type_key="Initiative",
+            target_type_key="Application",
+        )
+        db.add(TagGroup(name="Domain"))
+        await db.flush()
+        await _create_cards_portal(client, ppm_portal_env["admin"], "Initiative")
+
+        board = (await client.get(BOARD)).json()
+        assert board["tag_groups"] == []
+        assert board["relation_types"] == []
+        assert board["type_info"]["key"] == "Initiative"
+
+        card_list = (await client.get("/api/v1/web-portals/public/catalog")).json()
+        assert [g["name"] for g in card_list["tag_groups"]] == ["Domain"]
+        assert [r["key"] for r in card_list["relation_types"]] == ["relInitiativeToApp"]
 
     async def test_unknown_slug_404s(self, client, db, ppm_portal_env):
         resp = await client.get("/api/v1/web-portals/public/nope/ppm/portfolio")
@@ -799,3 +875,16 @@ class TestCardPortalUnaffected:
         assert meta.status_code == 200
         assert meta.json()["view"] == "cards"
         assert (await client.get("/api/v1/web-portals/public/catalog/cards")).status_code == 200
+
+    async def test_initiative_card_list_does_not_depend_on_ppm(self, client, db, ppm_portal_env):
+        """Only a board needs its module: a card list over the same type stays up."""
+        await _create_cards_portal(client, ppm_portal_env["admin"], "Initiative")
+        await _set_ppm_enabled(db, False)
+
+        base = "/api/v1/web-portals/public/catalog"
+        assert (await client.get(base)).status_code == 200
+        cards = await client.get(f"{base}/cards")
+        assert cards.status_code == 200
+        assert [c["name"] for c in cards.json()["items"]] == ["ERP Replacement"]
+        options = await client.get(f"{base}/relation-options?type_key=Application")
+        assert options.status_code == 200
