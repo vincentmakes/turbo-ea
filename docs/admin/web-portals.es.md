@@ -136,6 +136,14 @@ El **modo SSO** reutiliza el inicio de sesión único ya configurado en **Admin 
 !!! note
     **Iniciar sesión con SSO** solo se puede elegir cuando el inicio de sesión único está configurado. Reutiliza la misma URI de redirección que el inicio de sesión normal (`/auth/callback`) en tu proveedor de identidad, por lo que **no se necesita configuración adicional** — si funciona el inicio de sesión, funciona el SSO del portal. Los visitantes con una sesión activa en el proveedor de identidad inician sesión automáticamente, sin hacer clic. Despublicar un portal revoca el acceso de inmediato en todos los modos.
 
+### Buena práctica: limitar quién puede llegar a un portal
+
+Un portal publica datos de tu repositorio de arquitectura, así que decide quién puede llegar a él del mismo modo que para el propio Turbo EA (consulta [Exposición en la red](../getting-started/setup.md#exposicion-en-la-red)).
+
+- **Mantén en tu red interna los portales con contenido interno.** Permite el acceso solo a dispositivos corporativos aprobados, a través de tu VPN o de una pasarela de acceso zero-trust, con reglas de red delante de Turbo EA.
+- **Elige «Iniciar sesión con SSO» para todo lo que no esté destinado a todo el mundo.** Las reglas de red y el SSO se complementan; ninguno sustituye al otro.
+- **Abre un portal a internet en el modo «Cualquiera con el enlace» solo para contenido que publicarías en tu sitio web.** En ese modo, el enlace es la única protección: quien lo tenga puede leer el portal.
+
 ## Creación de un Portal
 
 1. Navegue a **Administrador > Configuración > Portales Web**

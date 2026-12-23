@@ -221,6 +221,14 @@ Each portal has an **access mode** that controls who can open it:
 
 Unpublishing a portal immediately revokes access in every mode.
 
+### Best practice: limit who can reach a portal
+
+A portal publishes data from your architecture repository, so decide who can reach it the same way as for Turbo EA itself (see [Network exposure](../getting-started/setup.md#network-exposure)).
+
+- **Keep a portal with internal content on your internal network.** Let only approved corporate devices reach it, through your VPN or a zero-trust access gateway, with network rules in front of Turbo EA.
+- **Choose Sign in with SSO for anything that is not meant for everyone.** Network rules and SSO add to each other; neither replaces the other.
+- **Open a portal to the internet in Anyone with the link mode only for content you would publish on your website.** In that mode the link is the only protection: whoever has it can read the portal.
+
 ## Portal Access
 
 Portals are accessed at:

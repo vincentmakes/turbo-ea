@@ -6,10 +6,10 @@ Turbo EA is self-hosted Enterprise Architecture software. A vulnerability in it 
 
 Only the latest minor release line is supported with security fixes. Older minor lines are end-of-life — backporting is not feasible for a solo project. Fixes ship as patch releases on the latest minor.
 
-| Version | Supported          |
-|---------|--------------------|
-| Latest minor (currently `1.x`) | :white_check_mark: |
-| Older minors                   | :x:                |
+| Version                                       | Supported          |
+|-----------------------------------------------|--------------------|
+| Latest minor (the line of the newest release) | :white_check_mark: |
+| Older minors                                  | :x:                |
 
 This is the pre-LTS posture. If a longer support window matters for your deployment, fork.
 
@@ -35,6 +35,23 @@ This is a solo side project, so response is best-effort:
 - **Acknowledgement:** within 7 days.
 - **Mitigation guidance or fix plan:** within 30 days where feasible.
 - **Disclosure:** coordinated. The advisory is published alongside the patch release, with credit to the reporter unless you ask otherwise.
+
+## CVE requests
+
+Every confirmed vulnerability gets a published advisory and credit to the reporter. A CVE is requested for some of them.
+
+A CVE is requested when both hold:
+
+- A released version is affected in its default or a documented configuration.
+- Data is returned or changed directly across a boundary the product enforces: sign-in, a permission, a card's visibility, or what a public portal publishes.
+
+An advisory is published without a CVE for:
+
+- A leak by inference, where hidden data is never returned but can be deduced from a count, an order or a response time.
+- A remaining case of a weakness that was already fixed and announced.
+- Hardening with no demonstrated crossing of a boundary.
+
+The maintainer decides per advisory. Credit does not depend on the decision.
 
 ## Out of scope
 

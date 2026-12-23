@@ -135,6 +135,14 @@ Der **SSO-Modus** nutzt das bereits unter **Admin > Einstellungen > Authentifizi
 !!! note
     **Mit SSO anmelden** ist erst wählbar, wenn Single Sign-On konfiguriert ist. Es verwendet dieselbe Redirect-URI beim Identitätsanbieter wie die normale Anmeldung (`/auth/callback`), sodass **keine zusätzliche Konfiguration beim Anbieter nötig ist** — wenn die Anmeldung funktioniert, funktioniert auch Portal-SSO. Besucher mit einer aktiven Sitzung beim Identitätsanbieter werden ohne Klick automatisch angemeldet. Das Aufheben der Veröffentlichung entzieht den Zugriff in jedem Modus sofort.
 
+### Bewährte Vorgehensweise: begrenzen, wer ein Portal erreichen kann
+
+Ein Portal veröffentlicht Daten aus Ihrem Architektur-Repository. Entscheiden Sie deshalb nach denselben Maßstäben wie bei Turbo EA selbst, wer es erreichen kann (siehe [Erreichbarkeit im Netzwerk](../getting-started/setup.md#erreichbarkeit-im-netzwerk)).
+
+- **Belassen Sie ein Portal mit internen Inhalten in Ihrem internen Netzwerk.** Lassen Sie nur freigegebene Firmengeräte darauf zugreifen, über Ihr VPN oder ein Zero-Trust-Zugangsgateway und mit Netzwerkregeln vor Turbo EA.
+- **Wählen Sie „Mit SSO anmelden“ für alles, was nicht für jeden bestimmt ist.** Netzwerkregeln und SSO ergänzen einander; keines ersetzt das andere.
+- **Öffnen Sie ein Portal im Modus „Jeder mit dem Link“ nur dann zum Internet, wenn Sie den Inhalt auch auf Ihrer Website veröffentlichen würden.** In diesem Modus ist der Link der einzige Schutz: Wer ihn hat, kann das Portal lesen.
+
 ## Ein Portal erstellen
 
 1. Navigieren Sie zu **Admin > Einstellungen > Web-Portale**
