@@ -45,11 +45,27 @@ export const PAD_X = 80;
 export const PAD_Y = 80;
 export const LAYER_LABEL_W = 180;
 
-/* Edge routing */
-export const TRACK_GAP = 10;
-export const TRACK_MARGIN = 16;
-export const SAME_LAYER_ARC_BASE = 32;
-export const SAME_LAYER_ARC_STEP = 18;
-export const CORNER_R = 10;
+/* Room for the relation lines */
+/** Gap between two neighbours joined side to side: the label plus both line ends. */
+export const DIRECT_GAP_X = 120;
+/** The least free height between two layers. */
+export const MIN_GAP_Y = 60;
+/** The least room above the arcs of the top layer. */
+export const TOP_MARGIN = 24;
+/** Horizontal runs between two layers: from the nodes to the first, and apart. */
+export const RUN_STUB = 26;
+export const RUN_SEP = 22;
+/** Runs nearer to each other than this get separate levels. */
+export const RUN_TOUCH = 20;
+/** Same-layer arcs: the lowest one, the step to the next, the room above the last. */
+export const ARC_BASE = 28;
+export const ARC_STEP = 26;
+export const ARC_CLEARANCE = 18;
+/** Half the width of a self-relation's loop; between the router's attachment slots. */
+export const LOOP_HALF_W = 16;
+/** Lines sharing an attachment slot are fanned out by this, never past the maximum. */
+export const FAN_STEP = 6;
+export const FAN_MAX = 9;
+export const CORNER_R = 8;
 export const LABEL_W = 84;
 export const LABEL_H = 20;

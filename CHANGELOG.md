@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.248.2] - 2026-12-23
+
+### Changed
+- The **Metamodel Graph** draws its relation lines with the routing of the Layered Dependency View: neighbouring card types of a layer are joined by a short straight line, every label sits on its own line, lines no longer run on top of each other, and the space between layers grows with the number of lines. The graph is somewhat larger as a result.
+
+### Fixed
+- The **Metamodel Graph** makes room for the relations between card types of the same layer: with four or more of them in the top layer, the lines and their labels ran off the top of the graph while the extra space was added at the bottom, and in a lower layer they could run into the layer above ([#1556](https://github.com/vincentmakes/turbo-ea/issues/1556)).
+
 ## [2.248.1] - 2026-12-23
 
 ### Security
