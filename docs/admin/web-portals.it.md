@@ -225,5 +225,7 @@ https://your-turbo-ea-domain/portal/{slug}
 
 Non è richiesto alcun login. I visitatori possono sfogliare l'elenco delle card, cercare e visualizzare i dettagli delle card — ma solo le proprietà che avete abilitato vengono mostrate.
 
+In un portale di tipo **Elenco di schede**, la casella di ricerca cerca nel nome della card, e anche nella descrizione finché la riga **Descrizione** è attiva per il portale. L'alias di una card non viene incluso nella ricerca di un portale.
+
 !!! note
     I portali sono di sola lettura. I visitatori non possono modificare, commentare o interagire con le card. Commenti e cronologia non vengono mai esposti sui portali. Gli stakeholder sono mostrati solo finché la riga **Stakeholder** è attiva, e solo come ruolo e nome visualizzato, mai con l'ID o l'indirizzo e-mail di un utente.

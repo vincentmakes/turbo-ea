@@ -196,6 +196,39 @@ class TestHiddenValuesCannotBeProbed:
         # descending, ERP does.
         assert [item["name"] for item in data["items"]] == ["ERP", "CRM"]
 
+    async def test_search_does_not_match_a_hidden_description(self, client, env):
+        data = await _cards(client, "?search=relationship")
+        assert data["total"] == 0
+        assert data["items"] == []
+
+    async def test_search_matches_the_name(self, client, env):
+        data = await _cards(client, "?search=CRM")
+        assert data["total"] == 1
+        assert [item["name"] for item in data["items"]] == ["CRM"]
+
+    async def test_search_matches_a_shown_description(self, client, db, env):
+        shown = {key: value for key, value in TOGGLES.items() if key != "description"}
+        env["portal"].card_config = {"toggles": shown}
+        await db.flush()
+        data = await _cards(client, "?search=relationship")
+        assert data["total"] == 1
+        assert [item["name"] for item in data["items"]] == ["CRM"]
+
+    async def test_search_does_not_match_the_alias(self, client, db, env):
+        await create_card(db, card_type="Application", name="Payroll", alias="Zephyr")
+        data = await _cards(client, "?search=Zephyr")
+        assert data["total"] == 0
+        assert data["items"] == []
+
+    async def test_the_alias_does_not_move_a_card_in_the_search_order(self, client, db, env):
+        # Both names match in the same relevance tier (the term starts a word),
+        # so they sort by name. Ranked on its alias, which starts with the
+        # term, "Beta Ledger" would come first.
+        await create_card(db, card_type="Application", name="Alpha Ledger")
+        await create_card(db, card_type="Application", name="Beta Ledger", alias="Ledger-v2")
+        data = await _cards(client, "?search=ledger")
+        assert [item["name"] for item in data["items"]] == ["Alpha Ledger", "Beta Ledger"]
+
 
 class TestRelationOptions:
     async def test_lists_cards_of_a_visible_relation_type(self, client, env):

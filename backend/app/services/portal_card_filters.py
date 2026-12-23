@@ -59,6 +59,7 @@ from app.models.relation_type import RelationType
 from app.models.stakeholder import Stakeholder
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
+from app.services.card_search import card_search_filter, card_search_rank
 from app.services.lifecycle import _SQL_DATE_PATTERN, lifecycle_in_effect_sql
 from app.services.search_rank import search_filter
 
@@ -1077,3 +1078,18 @@ async def public_visitor_conditions(
         restricted = restrict_visitor_filters(value, allowed, field_types)
         conditions.extend(await visitor_conditions(db, card_type, restricted))
     return conditions
+
+
+def public_search(
+    search: str, *, shows_description: bool
+) -> tuple[ColumnElement[bool], ColumnElement[int]]:
+    """A visitor's search as ``(filter clause, relevance rank)``.
+
+    It reads only what the portal shows: the name always, the description only
+    while the portal shows it, the alias never. The rows, their order and the
+    total would otherwise reveal a text the page hides.
+    """
+    return (
+        card_search_filter(search, description=shows_description, alias=False),
+        card_search_rank(search, alias=False),
+    )

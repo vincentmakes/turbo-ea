@@ -224,5 +224,7 @@ https://your-turbo-ea-domain/portal/{slug}
 
 Nenhum login é necessário. Visitantes podem navegar pela lista de cards, pesquisar e ver detalhes dos cards — mas apenas as propriedades que você habilitou são mostradas.
 
+Num portal do tipo **Lista de cartões**, a caixa de pesquisa procura no nome do card, e também na descrição enquanto a linha **Descrição** estiver ativada para o portal. O alias de um card não é incluído na pesquisa de um portal.
+
 !!! note
     Portais são somente leitura. Visitantes não podem editar, comentar ou interagir com cards. Comentários e histórico nunca são expostos nos portais. As partes interessadas só são mostradas enquanto a linha **Partes interessadas** estiver ativada, e apenas como um papel e um nome de apresentação — nunca o ID ou o endereço de e-mail de um utilizador.

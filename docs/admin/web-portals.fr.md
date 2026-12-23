@@ -231,5 +231,7 @@ https://votre-domaine-turbo-ea/portal/{slug}
 
 Aucune connexion n'est requise. Les visiteurs peuvent parcourir la liste des fiches, rechercher et consulter les détails des fiches -- mais seules les propriétés que vous avez activées sont affichées.
 
+Sur un portail de type **Liste de fiches**, le champ de recherche porte sur le nom de la fiche, ainsi que sur la description tant que la ligne **Description** est activée pour le portail. L'alias d'une fiche n'est pas pris en compte par la recherche sur un portail.
+
 !!! note
     Les portails sont en lecture seule. Les visiteurs ne peuvent pas modifier, commenter ou interagir avec les fiches. Les commentaires et l'historique ne sont jamais exposés sur les portails. Les parties prenantes ne sont affichées que tant que la ligne **Parties prenantes** est activée, et uniquement sous la forme d'un rôle et d'un nom d'affichage — jamais l'identifiant ni l'adresse e-mail d'un utilisateur.
