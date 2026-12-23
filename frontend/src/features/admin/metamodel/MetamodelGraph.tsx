@@ -8,6 +8,7 @@ import type {
   RelationType as RType,
 } from "@/types";
 import { truncate } from "./helpers";
+import { graphHeight, layerTops } from "./graphLayout";
 import { readableTextColor } from "@/lib/color";
 import { successorRelationKeys } from "@/lib/successorRelation";
 import { groupCardTypesByCategory } from "@/lib/cardTypeOrder";
@@ -17,9 +18,7 @@ import {
   NODE_H,
   NODE_RX,
   NODE_GAP_X,
-  LAYER_GAP_Y,
   PAD_X,
-  PAD_Y,
   LAYER_LABEL_W,
   TRACK_GAP,
   TRACK_MARGIN,
@@ -139,6 +138,38 @@ const MetamodelGraph = memo(function MetamodelGraph({ types, relationTypes, onNo
     [types, i18n.language, categories, t],
   );
 
+  // The layer each drawn card type sits in.
+  const layerIdx = useMemo(() => {
+    const idx: Record<string, number> = {};
+    layers.forEach((layer, li) => {
+      layer.nodes.forEach((n) => { idx[n.key] = li; });
+    });
+    return idx;
+  }, [layers]);
+
+  // The relations drawn as edges. Each card type's ONE lineage relation is drawn by
+  // the node itself, not as an edge — but any other self-pair relation type is a real
+  // edge and must render.
+  const visibleRelations = useMemo(() => {
+    const successorKeys = successorRelationKeys(relationTypes);
+    return relationTypes.filter(
+      (r) =>
+        !successorKeys.has(r.key) &&
+        layerIdx[r.source_type_key] !== undefined &&
+        layerIdx[r.target_type_key] !== undefined,
+    );
+  }, [relationTypes, layerIdx]);
+
+  // Same-layer relations are drawn as arcs above their layer, which needs the room.
+  const arcCounts = useMemo(() => {
+    const counts = layers.map(() => 0);
+    for (const r of visibleRelations) {
+      const li = layerIdx[r.source_type_key];
+      if (li === layerIdx[r.target_type_key]) counts[li] += 1;
+    }
+    return counts;
+  }, [layers, layerIdx, visibleRelations]);
+
   /* ================================================================ */
   /*  Compute node positions                                           */
   /* ================================================================ */
@@ -147,46 +178,31 @@ const MetamodelGraph = memo(function MetamodelGraph({ types, relationTypes, onNo
     const maxNodes = Math.max(...layers.map((l) => l.nodes.length), 1);
     const contentW = maxNodes * NODE_W + (maxNodes - 1) * NODE_GAP_X;
     const svgW = contentW + PAD_X * 2 + LAYER_LABEL_W;
+    const tops = layerTops(arcCounts);
 
     layers.forEach((layer, li) => {
       const n = layer.nodes.length;
       const layerW = n * NODE_W + (n - 1) * NODE_GAP_X;
       const startX = LAYER_LABEL_W + PAD_X + (contentW - layerW) / 2;
-      const y = PAD_Y + li * (NODE_H + LAYER_GAP_Y);
       layer.nodes.forEach((node, ni) => {
         map[node.key] = {
           x: startX + ni * (NODE_W + NODE_GAP_X),
-          y,
+          y: tops[li],
         };
       });
     });
 
-    return { map, svgW, contentW };
-  }, [layers]);
+    return { map, svgW, contentW, tops };
+  }, [layers, arcCounts]);
 
   /* ================================================================ */
   /*  Build edges — track-based routing                                */
   /* ================================================================ */
   const edges = useMemo(() => {
-    // Each card type's ONE lineage relation is drawn by the node itself, not as an
-    // edge — but any other self-pair relation type is a real edge and must render.
-    const successorKeys = successorRelationKeys(relationTypes);
-    const visible = relationTypes.filter(
-      (r) =>
-        !successorKeys.has(r.key) &&
-        layout.map[r.source_type_key] &&
-        layout.map[r.target_type_key],
-    );
-    if (visible.length === 0) return [];
-
-    // -- Build layer-index lookup --
-    const layerIdx: Record<string, number> = {};
-    layers.forEach((layer, li) => {
-      layer.nodes.forEach((n) => { layerIdx[n.key] = li; });
-    });
+    if (visibleRelations.length === 0) return [];
 
     // -- Classify edges --
-    const classified: ClassifiedEdge[] = visible.map((r) => {
+    const classified: ClassifiedEdge[] = visibleRelations.map((r) => {
       const sli = layerIdx[r.source_type_key];
       const tli = layerIdx[r.target_type_key];
       const direction: ClassifiedEdge["direction"] =
@@ -204,8 +220,8 @@ const MetamodelGraph = memo(function MetamodelGraph({ types, relationTypes, onNo
     // -- Compute gap geometry --
     const gaps: GapInfo[] = [];
     for (let i = 0; i < layers.length - 1; i++) {
-      const topY = PAD_Y + i * (NODE_H + LAYER_GAP_Y) + NODE_H + TRACK_MARGIN;
-      const bottomY = PAD_Y + (i + 1) * (NODE_H + LAYER_GAP_Y) - TRACK_MARGIN;
+      const topY = layout.tops[i] + NODE_H + TRACK_MARGIN;
+      const bottomY = layout.tops[i + 1] - TRACK_MARGIN;
       gaps.push({ topY, bottomY });
     }
 
@@ -265,8 +281,8 @@ const MetamodelGraph = memo(function MetamodelGraph({ types, relationTypes, onNo
     const sortPorts = (ports: Record<string, string[]>) => {
       for (const nodeKey of Object.keys(ports)) {
         ports[nodeKey].sort((a, b) => {
-          const ra = visible.find((v) => v.key === a)!;
-          const rb = visible.find((v) => v.key === b)!;
+          const ra = visibleRelations.find((v) => v.key === a)!;
+          const rb = visibleRelations.find((v) => v.key === b)!;
           const otherA = ra.source_type_key === nodeKey ? ra.target_type_key : ra.source_type_key;
           const otherB = rb.source_type_key === nodeKey ? rb.target_type_key : rb.source_type_key;
           return (layout.map[otherA]?.x ?? 0) - (layout.map[otherB]?.x ?? 0);
@@ -496,7 +512,7 @@ const MetamodelGraph = memo(function MetamodelGraph({ types, relationTypes, onNo
     }
 
     return rawEdges;
-  }, [relationTypes, layout, layers]);
+  }, [visibleRelations, layerIdx, layout, layers]);
 
   /* ================================================================ */
   /*  Derived layout values                                            */
@@ -505,40 +521,14 @@ const MetamodelGraph = memo(function MetamodelGraph({ types, relationTypes, onNo
     return layers.map((layer, li) => ({
       key: layer.key,
       label: layer.label,
-      y: PAD_Y + li * (NODE_H + LAYER_GAP_Y),
+      y: layout.tops[li],
     }));
-  }, [layers]);
+  }, [layers, layout]);
 
-  // Compute dynamic SVG height accounting for same-layer arcs above layer 0
-  const svgDimensions = useMemo(() => {
-    // Count same-layer edges per layer to determine arc space needed above layer 0
-    const layerIdx: Record<string, number> = {};
-    layers.forEach((layer, li) => {
-      layer.nodes.forEach((n) => { layerIdx[n.key] = li; });
-    });
-    let maxArcLift = 0;
-    const sameCountPerLayer: Record<number, number> = {};
-    for (const r of relationTypes) {
-      if (!layout.map[r.source_type_key] || !layout.map[r.target_type_key]) continue;
-      const sli = layerIdx[r.source_type_key];
-      const tli = layerIdx[r.target_type_key];
-      if (sli === tli) {
-        sameCountPerLayer[sli] = (sameCountPerLayer[sli] ?? 0) + 1;
-      }
-    }
-    for (const [, count] of Object.entries(sameCountPerLayer)) {
-      const lift = SAME_LAYER_ARC_BASE + (count - 1) * SAME_LAYER_ARC_STEP;
-      if (lift > maxArcLift) maxArcLift = lift;
-    }
-    const effectivePadY = Math.max(PAD_Y, maxArcLift + 24);
-
-    const svgH =
-      layers.length * NODE_H +
-      (layers.length - 1) * LAYER_GAP_Y +
-      effectivePadY + PAD_Y;
-
-    return { svgW: layout.svgW, svgH };
-  }, [layers, layout, relationTypes]);
+  const svgDimensions = useMemo(
+    () => ({ svgW: layout.svgW, svgH: graphHeight(layout.tops) }),
+    [layout],
+  );
 
   /* ================================================================ */
   /*  Render                                                           */

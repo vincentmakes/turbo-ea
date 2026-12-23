@@ -50,6 +50,11 @@ export const TRACK_GAP = 10;
 export const TRACK_MARGIN = 16;
 export const SAME_LAYER_ARC_BASE = 32;
 export const SAME_LAYER_ARC_STEP = 18;
+/**
+ * Room kept above the highest same-layer arc: half its label (10), plus the up to
+ * LABEL_H (20) the label-overlap resolver may move a label up, plus a margin of 10.
+ */
+export const ARC_CLEARANCE = 40;
 export const CORNER_R = 10;
 export const LABEL_W = 84;
 export const LABEL_H = 20;
