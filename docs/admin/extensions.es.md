@@ -26,7 +26,7 @@ Dos comprobaciones independientes protegen su instancia:
     |---|---|---|
     | **Tienda** | las claves del proveedor integradas en Turbo EA | ninguna de las formas siguientes |
     | **Autoconstruida** | una clave de operador listada en el ajuste del backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vacío mientras no lo rellene) | empieza por `local-` y no contiene `--` |
-    | **Tercero** (una extensión completa de la [biblioteca de la comunidad](#community-library)) | la clave de su autor, listada como `<publisher>=<key>` en el mismo ajuste una vez que [confía en ese editor](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Tercero** (una extensión completa de la [biblioteca de la comunidad](#community-library)) | la clave de su autor, una vez que [confía en ese editor](#trusting-a-publisher) en esta página o en el servidor | `local-<publisher>--<name>` |
     | **Comunidad** (un paquete de solo datos de la biblioteca de la comunidad) | la clave de la biblioteca de la comunidad, integrada en las versiones de Turbo EA que ofrecen paquetes de solo datos | `community-<publisher>--<name>` |
 
     La clave de la extensión debe corresponder al firmante, en ambos sentidos: una clave de una forma es rechazada por cualquier otro firmante. La clave de un editor firma únicamente las extensiones de ese editor, sus propias claves de operador nunca firman ninguna de ellas, y la clave de la biblioteca de la comunidad solo firma paquetes de solo datos. Se rechazan los paquetes sin firma o manipulados, los paquetes firmados por cualquier otra clave y los paquetes que incumplen esta regla. Una extensión que se instala es exactamente lo que construyó su firmante.
@@ -59,7 +59,7 @@ Ese es también el riesgo. Léalo antes de activarlo:
 
 Instale solo código que estaría dispuesto a ejecutar como parte del propio Turbo EA.
 
-### Activarlas
+### Activarlas {: #enabling-it }
 
 Registrar una clave es un ajuste del operador, deliberadamente no algo que un administrador pueda activar en la aplicación: quien controla la clave puede ejecutar código en el servidor.
 
@@ -108,7 +108,7 @@ Cada entrada lleva una de dos etiquetas.
 
 Una versión de Turbo EA que no incluya la clave de la biblioteca de la comunidad no ofrece paquetes de datos: la sección Comunidad lista entonces solo extensiones completas, y se rechaza un paquete de datos si lo sube como archivo.
 
-**Extensión completa.** Una extensión completa puede hacer todo lo que puede hacer una extensión de Turbo EA: ejecutar código de backend, añadir páginas y otros elementos de interfaz, usar cada [concesión de acceso a datos](#data-access-grants) y modificar datos a través de ella. Tiene exactamente el alcance de una [extensión autoconstruida](#self-built-extensions) y los mismos riesgos. Su autor la firma con su propia clave; la biblioteca nunca firma ninguna. Su instancia instala una extensión completa solo después de que quien opera su despliegue haya [confiado en su editor](#trusting-a-publisher). Hasta entonces, su mosaico ofrece **Confiar en el editor…** en lugar de **Instalar**.
+**Extensión completa.** Una extensión completa puede hacer todo lo que puede hacer una extensión de Turbo EA: ejecutar código de backend, añadir páginas y otros elementos de interfaz, usar cada [concesión de acceso a datos](#data-access-grants) y modificar datos a través de ella. Tiene exactamente el alcance de una [extensión autoconstruida](#self-built-extensions) y los mismos riesgos. Su autor la firma con su propia clave; la biblioteca nunca firma ninguna. Su instancia instala una extensión completa solo después de que se haya [confiado en su editor](#trusting-a-publisher). Hasta entonces, su mosaico ofrece **Confiar en el editor…** en lugar de **Instalar**.
 
 ### Instalar una extensión de la comunidad
 
@@ -121,29 +121,76 @@ Cualquier persona cuyo rol conceda `admin.manage_extensions` puede instalar desd
 
 Un mosaico muestra **Requiere un Turbo EA más reciente** cuando la extensión exige una versión más reciente que la suya, y **La clave no coincide** en el caso descrito en [La huella de la clave](#the-key-fingerprint).
 
-También puede instalar una extensión de la comunidad con **Instalar desde archivo…**, por ejemplo en una instancia sin acceso a internet. Se aplican la misma comprobación de firma y los mismos límites, y una extensión completa sigue necesitando la entrada de su editor en `EXTENSION_LOCAL_PUBLIC_KEYS`.
+También puede instalar una extensión de la comunidad con **Instalar desde archivo…**, por ejemplo en una instancia sin acceso a internet. Se aplican la misma comprobación de firma y los mismos límites, y antes hay que [confiar en el editor](#trusting-a-publisher) de una extensión completa. Confiar en la página requiere acceso a la biblioteca, así que una instancia sin acceso a internet usa la [variable del servidor](#trusting-a-publisher-on-the-server).
 
 ### Confiar en un editor {: #trusting-a-publisher }
 
-Confiar en un editor es un ajuste del operador, deliberadamente no algo que un administrador pueda hacer en la página: una extensión completa ejecuta código en su servidor, así que la decisión corresponde a quien controla el servidor.
+Una extensión completa ejecuta código en su servidor, así que confiar en su editor es una decisión propia, con su propio permiso: **Confiar en editores de extensiones** (`admin.trust_extension_publishers`). El rol Admin lo tiene. Un rol personalizado que puede gestionar extensiones no lo tiene salvo que usted se lo conceda; quien tiene un rol así ve el diálogo sin el botón y debe pedírselo a un administrador.
 
-1. En el mosaico de la extensión completa o en sus detalles, pulse **Confiar en el editor…**. El diálogo muestra el editor, la **Huella de la clave** y la entrada exacta que hay que añadir, con la forma `<publisher>=<key>`, con un botón **Copiar**.
+1. En el mosaico de la extensión completa o en sus detalles, pulse **Confiar en el editor…**. El diálogo muestra el editor, la **Huella de la clave** y una advertencia sobre lo que significa confiar.
 2. Compruebe la huella (véase [más abajo](#the-key-fingerprint)).
-3. El operador añade la entrada a la variable de entorno del backend `EXTENSION_LOCAL_PUBLIC_KEYS`. Separe varias entradas con comas; las claves que ya figuran allí para sus extensiones autoconstruidas se mantienen como están. Con Docker Compose, edite su `.env`; con Helm, defínala en `backend.extraEnv`.
-4. El operador reinicia el backend.
-5. El mosaico ofrece ahora **Instalar**.
+3. Pulse **Confiar e instalar**. Turbo EA vuelve a leer la biblioteca y confía en el editor solo si la clave listada allí sigue teniendo la huella que se le mostró.
+4. Se abre la vista previa de instalación habitual. Revísela y pulse **Instalar extensión**. No se instala nada antes de eso.
+
+Confiar en un editor no requiere reiniciar. Una extensión que incluye código de backend sigue necesitando un reinicio del backend después de instalarse, como cualquier extensión con código de backend. Cuando la extensión necesita una versión de Turbo EA más reciente que la suya, el botón dice **Confiar en el editor** y no se instala nada.
 
 Usted confía en una clave, no en una sola extensión. **Toda extensión que ese editor firme, y toda versión posterior de ella, podrá instalarse entonces en su instancia**, con el acceso que muestra su vista previa de instalación. Sigue viendo la vista previa de cada versión antes de que se aplique, pero nadie en Turbo EA la ha revisado. La clave está limitada a ese editor: solo firma extensiones llamadas `local-<publisher>--<name>`, y nunca una extensión de la Tienda, una autoconstruida, la extensión de otro editor ni una licencia.
 
-Se ignora una entrada que no sea una clave válida, que repita una clave ya listada o que nombre a un editor por segunda vez, y el registro del backend lo indica una sola vez.
+En la página solo se puede confiar en editores que figuran en la biblioteca de la comunidad, con la clave que la biblioteca lista para ellos. Nadie puede escribir ni pegar allí una clave. Las claves de sus propias [extensiones autoconstruidas](#enabling-it) se siguen definiendo en el servidor. No se puede confiar de nuevas desde la página en un editor o una extensión que la biblioteca ha [retirado](#withdrawn-extensions).
 
-Para dejar de confiar en un editor, elimine la entrada y reinicie el backend. Las extensiones que firmó su clave fallan entonces la comprobación de firma al arrancar: se marcan como fallidas y no se cargan, y sus datos se conservan, igual que cuando [quita una clave](#removing-a-key) propia.
+Cada vez que se confía en un editor o se quita uno en la página, el [Registro de seguridad y administración](audit-log.md) lo anota junto con quién lo hizo. También se anota un intento rechazado porque la clave había cambiado o no se puede confiar en ella.
+
+### Confiar en un editor en el servidor {: #trusting-a-publisher-on-the-server }
+
+Quien opera su despliegue también puede confiar en un editor en la variable de entorno del backend `EXTENSION_LOCAL_PUBLIC_KEYS`, con una entrada de la forma `<publisher>=<key>`. Úselo cuando la instancia no pueda acceder a la biblioteca de la comunidad, o cuando [confiar en la página esté desactivado](#switching-in-app-trust-off): el diálogo **Confiar en el editor…** muestra entonces la entrada exacta, con un botón **Copiar**.
+
+1. Añada la entrada a la variable. Separe varias entradas con comas; las claves que ya figuran allí para sus extensiones autoconstruidas se mantienen como están. Con Docker Compose, edite su `.env`; con Helm, defínala en `backend.extraEnv`.
+2. Reinicie el backend. El mosaico ofrece ahora **Instalar**.
+
+Se ignora una entrada que no sea una clave válida, que repita una clave ya listada o que nombre a un editor por segunda vez, y el registro del backend lo indica una sola vez. Ambas formas funcionan en paralelo.
+
+Si se confía en un editor en ambos lugares, la entrada del servidor es la que cuenta: el siguiente arranque del backend descarta la confianza concedida en la página y lo anota en el [Registro de seguridad y administración](audit-log.md). Por eso, quitar más tarde la entrada del servidor hace que realmente se deje de confiar en ese editor. Mientras una entrada nombre allí a un editor, aunque no sea una clave válida, no se puede confiar en ese editor en la página.
+
+### Quitar un editor de confianza {: #removing-a-trusted-publisher }
+
+La pestaña **Instaladas** lista todos los editores de confianza en **Editores de confianza**, con la huella de la clave y las extensiones instaladas de ese editor. Si se confió en el editor en la página, también muestra quién lo hizo y cuándo. Si se confía en él en la variable del servidor, indica **Definido en el servidor**.
+
+Para dejar de confiar en un editor en el que se confió en la página, pulse **Quitar**. Requiere el mismo permiso que confiar en uno. Un editor definido en el servidor solo se puede quitar allí: elimine la entrada de `EXTENSION_LOCAL_PUBLIC_KEYS` y reinicie el backend.
+
+A partir de entonces no se puede instalar ni actualizar nada nuevo de ese editor. **Las extensiones ya instaladas siguen funcionando hasta el siguiente reinicio del backend.** Después fallan la comprobación de firma: se marcan como fallidas y no se cargan, y sus datos se conservan, igual que cuando [quita una clave](#removing-a-key) propia. Para detener una extensión de inmediato, desinstálela.
+
+La pestaña Instaladas señala cada extensión instalada en cuyo editor ya no se confía. Si cambia de opinión, pulse **Confiar en el editor…** en el mosaico de la extensión en la sección Comunidad: si se vuelve a confiar antes del siguiente reinicio, la extensión se sigue cargando. Tras un reinicio que no la cargó, confíe de nuevo en el editor y reinicie el backend una vez más.
 
 ### La huella de la clave {: #the-key-fingerprint }
 
 La huella es un breve resumen de la clave del editor (su hash SHA-256, mostrado en grupos de cuatro caracteres). Le permite comprobar que la clave en la que está a punto de confiar es la que el editor usa realmente, sin comparar la clave larga en sí. Si conoce al editor, pídale su huella por un canal distinto de la biblioteca y compare ambas.
 
-Un mosaico muestra **La clave no coincide** cuando la biblioteca lista para un editor una clave distinta de la que es de confianza en su instancia: el editor cambió su clave, o la clave listada no es suya. No se puede instalar ni actualizar nada de ese editor hasta que el operador haya consultado con el editor y sustituido la entrada. Al sustituirla, las extensiones instaladas que firmó la clave antigua fallan la comprobación en el siguiente reinicio, hasta que instale sus versiones firmadas con la clave nueva.
+Un mosaico muestra **La clave no coincide** cuando la biblioteca lista para un editor una clave distinta de la que es de confianza en su instancia: el editor cambió su clave, o la clave listada no es suya. No se puede instalar ni actualizar nada de ese editor desde la biblioteca hasta que esto se resuelva. Turbo EA nunca sustituye por sí mismo la clave de confianza. Consulte primero con el editor y después:
+
+- **Si se confió en el editor en la página**, pulse **Quitar** en **Editores de confianza**, en la pestaña Instaladas, y después confíe en la clave nueva desde el mosaico de la extensión.
+- **Si el editor está definido en el servidor**, el operador sustituye la entrada en `EXTENSION_LOCAL_PUBLIC_KEYS` y reinicia el backend.
+
+Las extensiones instaladas que firmó la clave antigua fallan la comprobación en el siguiente reinicio, hasta que instale sus versiones firmadas con la clave nueva.
+
+### Desactivar la confianza en la aplicación {: #switching-in-app-trust-off }
+
+La variable de entorno del backend `EXTENSION_IN_APP_PUBLISHER_TRUST` indica si se puede confiar en editores en la página. Su valor predeterminado es `true`. Desactívela en despliegues alojados o restringidos, donde los administradores no deben poder decidir de quién es el código que se ejecuta en el servidor.
+
+Para desactivarla, póngala en `false` (en su `.env` con Docker Compose, en `backend.extraEnv` con Helm) y reinicie el backend:
+
+- El botón **Confiar e instalar** desaparece y el diálogo muestra en su lugar la [entrada que hay que añadir en el servidor](#trusting-a-publisher-on-the-server).
+- Ya no se confía en los editores en los que se confió en la página. Sus extensiones fallan la comprobación de firma en ese arranque y no se cargan; sus datos se conservan.
+- Los editores definidos en `EXTENSION_LOCAL_PUBLIC_KEYS` no se ven afectados.
+
+Vuelva a ponerla en `true` y reinicie el backend, y se volverá a confiar en los editores en los que se confió en la página.
+
+### Dónde se guarda la lista de editores de confianza {: #where-the-list-of-trusted-publishers-is-kept }
+
+Los editores en los que se confió en la página se guardan en un archivo del volumen de datos del backend, `data/extension_trust/publishers.json`, cifrado con una clave derivada del `SECRET_KEY` de su instancia. No están en la base de datos. Esto significa que:
+
+- **Una importación de espacio de trabajo o una restauración de la base de datos nunca confía en un editor.** En un nuevo servidor, confíe de nuevo en cada editor.
+- **La lista se respalda con el volumen de datos**, como las extensiones instaladas.
+- **Cambiar `SECRET_KEY` vacía la lista.** Confíe de nuevo en los editores; hasta entonces, sus extensiones fallan la comprobación de firma cuando arranca el backend.
 
 ### Actualizaciones
 
@@ -151,7 +198,7 @@ Cuando la biblioteca publica una versión más reciente de una extensión que ha
 
 Solo la cuenta de GitHub que publicó una extensión primero puede publicar una nueva versión de ella. La biblioteca pone a disposición una extensión nueva o una versión nueva 48 horas después de aceptarla. Turbo EA no envía una notificación cuando una extensión de la comunidad tiene una versión más reciente: abra la sección Comunidad para verla.
 
-### Extensiones retiradas
+### Extensiones retiradas {: #withdrawn-extensions }
 
 La biblioteca puede retirar una extensión, algunas de sus versiones o todo lo que un editor ha publicado, e indica un motivo. Una extensión retirada desaparece de la sección Comunidad y ya no puede instalarse ni actualizarse desde ella. Una vez que su instancia ha leído la lista de la biblioteca, un paquete de datos retirado también se rechaza desde un archivo; una extensión completa cargada como archivo no, porque es usted quien decide en qué editores confía.
 
@@ -177,7 +224,7 @@ Una instancia sin acceso a internet que mantiene el valor por defecto muestra *N
 ### Lo que sigue bajo su propia responsabilidad
 
 - **Las comprobaciones automáticas no demuestran que una extensión sea segura.** Las comprobaciones de la biblioteca y los propios límites de Turbo EA detectan problemas conocidos. No pueden decirle qué hará el código de una extensión completa ni si los datos que añade un paquete son correctos.
-- **Confiar en un editor es confiar también en sus versiones futuras**, mientras su entrada permanezca en `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Confiar en un editor es confiar también en sus versiones futuras**, mientras permanezca en **Editores de confianza**.
 - **Una extensión completa conlleva todos los riesgos de una [extensión autoconstruida](#what-it-can-do-and-the-risk-you-take)**, escrita por alguien ajeno a su organización.
 - **Un paquete de datos no puede ejecutar código ni modificar sus datos existentes, pero puede añadir cosas que usted no quiere.** Lea la vista previa antes de pulsar **Instalar extensión**.
 - **Desinstalar un paquete de datos no elimina lo que añadió.**
@@ -188,7 +235,7 @@ Cada instalación genera una única vez un **ID de instancia** (`TEA-XXXX-XXXX-X
 
 ![Extensiones — pestaña Instaladas con el ID de instancia](../assets/img/es/93a_admin_extensiones_instaladas.png)
 
-El ID viaja con una transferencia de espacio de trabajo, por lo que mudarse a un nuevo servidor mantiene la licencia válida. Las extensiones instaladas no viajan: un paquete de espacio de trabajo incluye los campos, valores y cálculos que añadió una extensión, pero no la extensión en sí, así que en el nuevo servidor sus fichas parecen completas mientras la Tienda ofrece **Instalar**. Instale de nuevo cada extensión allí (y pegue otra vez la licencia en una de pago; suba otra vez una autoconstruida y registre su clave en `EXTENSION_LOCAL_PUBLIC_KEYS` en el nuevo servidor) — la importación del espacio de trabajo lista las extensiones que encontró y que el nuevo servidor no tiene instaladas. Tras una **reinstalación completa**, la instancia recibe un ID nuevo — pida a su proveedor que vuelva a emitir su licencia para él (un rápido «re-key» por su parte).
+El ID viaja con una transferencia de espacio de trabajo, por lo que mudarse a un nuevo servidor mantiene la licencia válida. Las extensiones instaladas no viajan: un paquete de espacio de trabajo incluye los campos, valores y cálculos que añadió una extensión, pero no la extensión en sí, así que en el nuevo servidor sus fichas parecen completas mientras la Tienda ofrece **Instalar**. Instale de nuevo cada extensión allí (y pegue otra vez la licencia en una de pago; suba otra vez una autoconstruida y registre su clave en `EXTENSION_LOCAL_PUBLIC_KEYS` en el nuevo servidor; para una de terceros, [confíe de nuevo en su editor](#trusting-a-publisher)) — la importación del espacio de trabajo lista las extensiones que encontró y que el nuevo servidor no tiene instaladas. Tras una **reinstalación completa**, la instancia recibe un ID nuevo — pida a su proveedor que vuelva a emitir su licencia para él (un rápido «re-key» por su parte).
 
 ## La pestaña Tienda
 
@@ -280,7 +327,7 @@ Cancelar nunca apaga nada de inmediato: la extensión sigue funcionando hasta el
 
 ## Permisos
 
-Toda la página y sus rutas de API están protegidas por el permiso dedicado `admin.manage_extensions` (concedido al rol Admin integrado). Las extensiones pueden definir sus propias claves de permiso (`ext.<nombre>.…`), que aparecen en **Admin → Usuarios y roles** una vez cargada la extensión.
+Toda la página y sus rutas de API están protegidas por el permiso dedicado `admin.manage_extensions` (concedido al rol Admin integrado). Confiar en un editor de la comunidad, y quitar uno, requiere un segundo permiso, `admin.trust_extension_publishers`, que de forma predeterminada solo tiene el rol Admin (véase [Confiar en un editor](#trusting-a-publisher)). Las extensiones pueden definir sus propias claves de permiso (`ext.<nombre>.…`), que aparecen en **Admin → Usuarios y roles** una vez cargada la extensión.
 
 ## Funciones de campo avanzadas
 

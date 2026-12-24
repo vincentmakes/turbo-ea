@@ -26,7 +26,7 @@ Zwei unabhängige Prüfungen schützen Ihre Instanz:
     |---|---|---|
     | **Store** | den in Turbo EA eingebauten Anbieter-Schlüsseln | keine der folgenden Formen |
     | **Selbst gebaut** | einem Betreiber-Schlüssel aus der Backend-Einstellung `EXTENSION_LOCAL_PUBLIC_KEYS` (leer, solange Sie sie nicht füllen) | beginnt mit `local-` und enthält kein `--` |
-    | **Drittanbieter** (eine vollständige Erweiterung aus der [Community-Bibliothek](#community-library)) | dem Schlüssel ihres Autors, der als `<publisher>=<key>` in derselben Einstellung steht, sobald Sie [diesem Publisher vertrauen](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Drittanbieter** (eine vollständige Erweiterung aus der [Community-Bibliothek](#community-library)) | dem Schlüssel ihres Autors, sobald Sie auf dieser Seite oder auf dem Server [diesem Publisher vertrauen](#trusting-a-publisher) | `local-<publisher>--<name>` |
     | **Community** (ein reines Datenpaket aus der Community-Bibliothek) | dem Schlüssel der Community-Bibliothek, der in die Turbo-EA-Versionen eingebaut ist, die reine Datenpakete anbieten | `community-<publisher>--<name>` |
 
     Der Schlüssel der Erweiterung muss in beide Richtungen zum Signierer passen: Ein Schlüssel einer Form wird von jedem anderen Signierer abgelehnt. Der Schlüssel eines Publishers signiert nur die Erweiterungen dieses Publishers, Ihre eigenen Betreiber-Schlüssel signieren nie eine davon, und der Schlüssel der Community-Bibliothek signiert ausschließlich reine Datenpakete. Unsignierte oder manipulierte Pakete, Pakete, die mit einem anderen Schlüssel signiert wurden, und Pakete, die diese Regel verletzen, werden abgelehnt. Eine installierte Erweiterung ist genau das, was ihr Signierer gebaut hat.
@@ -59,7 +59,7 @@ Das ist zugleich das Risiko. Lesen Sie dies, bevor Sie es aktivieren:
 
 Installieren Sie nur Code, den Sie auch als Teil von Turbo EA selbst ausführen würden.
 
-### Aktivieren
+### Aktivieren {: #enabling-it }
 
 Das Registrieren eines Schlüssels ist eine Betreibereinstellung und bewusst nichts, was ein Administrator in der App einschalten kann: Wer den Schlüssel kontrolliert, kann Code auf dem Server ausführen.
 
@@ -108,7 +108,7 @@ Jeder Eintrag trägt einen von zwei Chips.
 
 Eine Turbo-EA-Version, die den Schlüssel der Community-Bibliothek nicht enthält, bietet keine Datenpakete an: Der Abschnitt Community listet dann nur vollständige Erweiterungen, und ein Datenpaket wird abgelehnt, wenn Sie es als Datei hochladen.
 
-**Vollständige Erweiterung.** Eine vollständige Erweiterung kann alles, was eine Turbo-EA-Erweiterung kann: Backend-Code ausführen, Seiten und weitere UI hinzufügen, jeden [Datenzugriffs-Grant](#data-access-grants) nutzen und darüber Daten ändern. Sie hat genau die Reichweite einer [selbst gebauten Erweiterung](#self-built-extensions) und dieselben Risiken. Ihr Autor signiert sie mit seinem eigenen Schlüssel; die Bibliothek signiert nie eine solche. Ihre Instanz installiert eine vollständige Erweiterung erst, nachdem die Person, die Ihre Bereitstellung betreibt, [ihrem Publisher vertraut](#trusting-a-publisher) hat. Bis dahin bietet ihre Kachel **Publisher vertrauen…** statt **Installieren** an.
+**Vollständige Erweiterung.** Eine vollständige Erweiterung kann alles, was eine Turbo-EA-Erweiterung kann: Backend-Code ausführen, Seiten und weitere UI hinzufügen, jeden [Datenzugriffs-Grant](#data-access-grants) nutzen und darüber Daten ändern. Sie hat genau die Reichweite einer [selbst gebauten Erweiterung](#self-built-extensions) und dieselben Risiken. Ihr Autor signiert sie mit seinem eigenen Schlüssel; die Bibliothek signiert nie eine solche. Ihre Instanz installiert eine vollständige Erweiterung erst, nachdem [ihrem Publisher vertraut](#trusting-a-publisher) wurde. Bis dahin bietet ihre Kachel **Publisher vertrauen…** statt **Installieren** an.
 
 ### Eine Community-Erweiterung installieren
 
@@ -121,29 +121,76 @@ Jeder, dessen Rolle `admin.manage_extensions` gewährt, kann aus dem Abschnitt C
 
 Eine Kachel zeigt **Erfordert ein neueres Turbo EA**, wenn die Erweiterung eine neuere Version verlangt als Ihre, und **Schlüssel stimmt nicht überein** in dem Fall, der unter [Der Schlüssel-Fingerabdruck](#the-key-fingerprint) beschrieben ist.
 
-Sie können eine Community-Erweiterung auch mit **Aus Datei installieren…** installieren, zum Beispiel auf einer Instanz ohne Internetzugang. Es gelten dieselbe Signaturprüfung und dieselben Grenzen, und eine vollständige Erweiterung braucht weiterhin den Eintrag ihres Publishers in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+Sie können eine Community-Erweiterung auch mit **Aus Datei installieren…** installieren, zum Beispiel auf einer Instanz ohne Internetzugang. Es gelten dieselbe Signaturprüfung und dieselben Grenzen, und dem Publisher einer vollständigen Erweiterung muss zuerst [vertraut werden](#trusting-a-publisher). Um auf der Seite zu vertrauen, ist Zugriff auf die Bibliothek nötig; eine Instanz ohne Internetzugang verwendet daher die [Servervariable](#trusting-a-publisher-on-the-server).
 
 ### Einem Publisher vertrauen {: #trusting-a-publisher }
 
-Einem Publisher zu vertrauen ist eine Betreiber-Einstellung und ausdrücklich nichts, was ein Administrator auf der Seite tun kann: Eine vollständige Erweiterung führt Code auf Ihrem Server aus, daher liegt die Entscheidung bei dem, der den Server kontrolliert.
+Eine vollständige Erweiterung führt Code auf Ihrem Server aus. Ihrem Publisher zu vertrauen ist daher eine eigene Entscheidung mit einer eigenen Berechtigung: **Erweiterungs-Publishern vertrauen** (`admin.trust_extension_publishers`). Die Admin-Rolle hat sie. Eine benutzerdefinierte Rolle, die Erweiterungen verwalten kann, hat sie nur, wenn Sie sie erteilen; wer eine solche Rolle hat, sieht den Dialog ohne die Schaltfläche und muss einen Administrator bitten.
 
-1. Klicken Sie auf der Kachel der vollständigen Erweiterung oder in ihren Details auf **Publisher vertrauen…**. Der Dialog zeigt den Publisher, den **Schlüssel-Fingerabdruck** und den genauen hinzuzufügenden Eintrag in der Form `<publisher>=<key>`, mit einer Schaltfläche **Kopieren**.
+1. Klicken Sie auf der Kachel der vollständigen Erweiterung oder in ihren Details auf **Publisher vertrauen…**. Der Dialog zeigt den Publisher, den **Schlüssel-Fingerabdruck** und eine Warnung, was das Vertrauen bedeutet.
 2. Prüfen Sie den Fingerabdruck (siehe [unten](#the-key-fingerprint)).
-3. Der Betreiber fügt den Eintrag der Backend-Umgebungsvariable `EXTENSION_LOCAL_PUBLIC_KEYS` hinzu. Trennen Sie mehrere Einträge mit Kommas; die dort bereits für Ihre selbst gebauten Erweiterungen aufgeführten Schlüssel bleiben unverändert. Bei Docker Compose bearbeiten Sie Ihre `.env`; bei Helm setzen Sie sie unter `backend.extraEnv`.
-4. Der Betreiber startet das Backend neu.
-5. Die Kachel bietet nun **Installieren** an.
+3. Klicken Sie auf **Vertrauen und installieren**. Turbo EA liest die Bibliothek erneut und vertraut dem Publisher nur, wenn der dort aufgeführte Schlüssel noch den Fingerabdruck hat, der Ihnen angezeigt wurde.
+4. Die übliche Installationsvorschau öffnet sich. Prüfen Sie sie und klicken Sie auf **Erweiterung installieren**. Vorher wird nichts installiert.
+
+Einem Publisher zu vertrauen erfordert keinen Neustart. Eine Erweiterung mit Backend-Code braucht nach der Installation weiterhin einen Neustart des Backends, wie jede Erweiterung mit Backend-Code. Benötigt die Erweiterung ein neueres Turbo EA als Ihres, heißt die Schaltfläche **Publisher vertrauen**, und es wird nichts installiert.
 
 Sie vertrauen einem Schlüssel, nicht einer einzelnen Erweiterung. **Jede Erweiterung, die dieser Publisher signiert, und jede spätere Version davon kann danach auf Ihrer Instanz installiert werden**, mit dem in ihrer Installationsvorschau gezeigten Zugriff. Sie sehen weiterhin die Vorschau jeder Version, bevor sie angewendet wird, doch niemand bei Turbo EA hat sie geprüft. Der Schlüssel ist auf diesen Publisher beschränkt: Er signiert nur Erweiterungen mit dem Namen `local-<publisher>--<name>` und nie eine Store-Erweiterung, eine selbst gebaute, die Erweiterung eines anderen Publishers oder eine Lizenz.
 
-Ein Eintrag, der kein gültiger Schlüssel ist, der einen bereits aufgeführten Schlüssel wiederholt oder der einen Publisher ein zweites Mal nennt, wird ignoriert, und das Backend-Log meldet das einmal.
+Auf der Seite kann nur Publishern vertraut werden, die in der Community-Bibliothek aufgeführt sind, und zwar mit dem Schlüssel, den die Bibliothek für sie aufführt. Niemand kann dort einen Schlüssel eintippen oder einfügen. Schlüssel für Ihre eigenen [selbst gebauten Erweiterungen](#enabling-it) werden weiterhin auf dem Server gesetzt. Einem Publisher oder einer Erweiterung, den bzw. die die Bibliothek [zurückgezogen](#withdrawn-extensions) hat, kann auf der Seite nicht neu vertraut werden.
 
-Um einem Publisher nicht mehr zu vertrauen, entfernen Sie den Eintrag und starten das Backend neu. Die Erweiterungen, die sein Schlüssel signiert hat, scheitern dann beim Start an der Signaturprüfung: Sie werden als fehlgeschlagen markiert und nicht geladen, und ihre Daten bleiben erhalten, wie wenn Sie [einen eigenen Schlüssel entfernen](#removing-a-key).
+Jedes Mal, wenn auf der Seite einem Publisher vertraut oder ein Publisher entfernt wird, hält das [Sicherheits- und Verwaltungsprotokoll](audit-log.md) das fest, samt der Person, die es getan hat. Auch ein Versuch, der abgelehnt wurde, weil sich der Schlüssel geändert hat oder ihm nicht vertraut werden kann, wird festgehalten.
+
+### Einem Publisher auf dem Server vertrauen {: #trusting-a-publisher-on-the-server }
+
+Die Person, die Ihre Bereitstellung betreibt, kann einem Publisher auch in der Backend-Umgebungsvariable `EXTENSION_LOCAL_PUBLIC_KEYS` vertrauen, mit einem Eintrag der Form `<publisher>=<key>`. Nutzen Sie das, wenn die Instanz die Community-Bibliothek nicht erreichen kann oder wenn [das Vertrauen auf der Seite abgeschaltet ist](#switching-in-app-trust-off): Der Dialog **Publisher vertrauen…** zeigt dann den genauen Eintrag mit einer Schaltfläche **Kopieren**.
+
+1. Fügen Sie den Eintrag der Variable hinzu. Trennen Sie mehrere Einträge mit Kommas; die dort bereits für Ihre selbst gebauten Erweiterungen aufgeführten Schlüssel bleiben unverändert. Bei Docker Compose bearbeiten Sie Ihre `.env`; bei Helm setzen Sie sie unter `backend.extraEnv`.
+2. Starten Sie das Backend neu. Die Kachel bietet nun **Installieren** an.
+
+Ein Eintrag, der kein gültiger Schlüssel ist, der einen bereits aufgeführten Schlüssel wiederholt oder der einen Publisher ein zweites Mal nennt, wird ignoriert, und das Backend-Log meldet das einmal. Beide Wege funktionieren nebeneinander.
+
+Wird einem Publisher an beiden Stellen vertraut, zählt der Eintrag auf dem Server; der nächste Backend-Start verwirft das auf der Seite gegebene Vertrauen und hält das im [Sicherheits- und Verwaltungsprotokoll](audit-log.md) fest. Wird der Eintrag auf dem Server später entfernt, endet das Vertrauen in diesen Publisher daher wirklich. Solange dort ein Eintrag einen Publisher nennt, auch einer, der kein gültiger Schlüssel ist, kann diesem Publisher auf der Seite nicht vertraut werden.
+
+### Einen vertrauenswürdigen Publisher entfernen {: #removing-a-trusted-publisher }
+
+Der Tab **Installiert** führt unter **Vertrauenswürdige Publisher** jeden Publisher auf, dem vertraut wird, mit dem Schlüssel-Fingerabdruck und den von ihm installierten Erweiterungen. Bei einem Publisher, dem auf der Seite vertraut wurde, steht auch, wer ihm wann vertraut hat. Bei einem Publisher aus der Servervariable steht **Auf dem Server festgelegt**.
+
+Um einem Publisher nicht mehr zu vertrauen, dem auf der Seite vertraut wurde, klicken Sie auf **Entfernen**. Dafür ist dieselbe Berechtigung nötig wie für das Vertrauen. Ein auf dem Server festgelegter Publisher kann nur dort entfernt werden: Nehmen Sie den Eintrag aus `EXTENSION_LOCAL_PUBLIC_KEYS` und starten Sie das Backend neu.
+
+Ab dann kann von diesem Publisher nichts Neues installiert oder aktualisiert werden. **Bereits installierte Erweiterungen laufen bis zum nächsten Neustart des Backends weiter.** Danach scheitern sie an der Signaturprüfung: Sie werden als fehlgeschlagen markiert und nicht geladen, und ihre Daten bleiben erhalten, wie wenn Sie [einen eigenen Schlüssel entfernen](#removing-a-key). Um eine Erweiterung sofort zu stoppen, deinstallieren Sie sie.
+
+Der Tab Installiert kennzeichnet jede installierte Erweiterung, deren Publisher nicht mehr vertraut wird. Wenn Sie es sich anders überlegen, klicken Sie auf der Kachel der Erweiterung im Abschnitt Community auf **Publisher vertrauen…**: Wird dem Publisher vor dem nächsten Neustart wieder vertraut, wird die Erweiterung weiterhin geladen. Nach einem Neustart, bei dem sie nicht geladen wurde, vertrauen Sie dem Publisher erneut und starten Sie das Backend noch einmal neu.
 
 ### Der Schlüssel-Fingerabdruck {: #the-key-fingerprint }
 
 Der Fingerabdruck ist eine kurze Zusammenfassung des Schlüssels des Publishers (sein SHA-256-Hash, in Vierergruppen dargestellt). Er lässt Sie prüfen, dass der Schlüssel, dem Sie gleich vertrauen, der ist, den der Publisher wirklich verwendet, ohne den langen Schlüssel selbst zu vergleichen. Wenn Sie den Publisher kennen, bitten Sie ihn über einen anderen Kanal als die Bibliothek um seinen Fingerabdruck und vergleichen Sie beide.
 
-Eine Kachel zeigt **Schlüssel stimmt nicht überein**, wenn die Bibliothek für einen Publisher einen anderen Schlüssel aufführt als den, dem Ihre Instanz vertraut: Der Publisher hat seinen Schlüssel gewechselt, oder der aufgeführte Schlüssel ist nicht seiner. Von diesem Publisher kann nichts installiert oder aktualisiert werden, bis der Betreiber sich beim Publisher vergewissert und den Eintrag ersetzt hat. Das Ersetzen führt dazu, dass die vom alten Schlüssel signierten installierten Erweiterungen beim nächsten Neustart an der Prüfung scheitern, bis Sie ihre mit dem neuen Schlüssel signierten Versionen installieren.
+Eine Kachel zeigt **Schlüssel stimmt nicht überein**, wenn die Bibliothek für einen Publisher einen anderen Schlüssel aufführt als den, dem Ihre Instanz vertraut: Der Publisher hat seinen Schlüssel gewechselt, oder der aufgeführte Schlüssel ist nicht seiner. Von diesem Publisher kann nichts aus der Bibliothek installiert oder aktualisiert werden, bis das geklärt ist. Turbo EA ersetzt den vertrauenswürdigen Schlüssel nie von selbst. Vergewissern Sie sich zuerst beim Publisher, dann:
+
+- **Wurde dem Publisher auf der Seite vertraut**, klicken Sie im Tab Installiert unter **Vertrauenswürdige Publisher** auf **Entfernen** und vertrauen Sie dann dem neuen Schlüssel über die Kachel der Erweiterung.
+- **Ist der Publisher auf dem Server festgelegt**, ersetzt der Betreiber den Eintrag in `EXTENSION_LOCAL_PUBLIC_KEYS` und startet das Backend neu.
+
+Installierte Erweiterungen, die der alte Schlüssel signiert hat, scheitern beim nächsten Neustart an der Prüfung, bis Sie ihre mit dem neuen Schlüssel signierten Versionen installieren.
+
+### Das Vertrauen in der App abschalten {: #switching-in-app-trust-off }
+
+Die Backend-Umgebungsvariable `EXTENSION_IN_APP_PUBLISHER_TRUST` legt fest, ob Publishern auf der Seite vertraut werden kann. Standardmäßig ist sie `true`. Schalten Sie das auf gehosteten oder abgeschotteten Bereitstellungen ab, auf denen Administratoren nicht entscheiden dürfen, wessen Code auf dem Server läuft.
+
+Zum Abschalten setzen Sie sie auf `false` (bei Docker Compose in Ihrer `.env`, bei Helm unter `backend.extraEnv`) und starten das Backend neu:
+
+- Die Schaltfläche **Vertrauen und installieren** entfällt, und der Dialog zeigt stattdessen den [auf dem Server hinzuzufügenden Eintrag](#trusting-a-publisher-on-the-server).
+- Publishern, denen auf der Seite vertraut wurde, wird nicht mehr vertraut. Ihre Erweiterungen scheitern bei diesem Start an der Signaturprüfung und werden nicht geladen; ihre Daten bleiben erhalten.
+- In `EXTENSION_LOCAL_PUBLIC_KEYS` festgelegte Publisher sind nicht betroffen.
+
+Setzen Sie sie wieder auf `true` und starten Sie das Backend neu, dann wird den Publishern, denen auf der Seite vertraut wurde, wieder vertraut.
+
+### Wo die Liste der vertrauenswürdigen Publisher liegt {: #where-the-list-of-trusted-publishers-is-kept }
+
+Die Publisher, denen auf der Seite vertraut wurde, stehen in einer Datei auf dem Daten-Volume des Backends, `data/extension_trust/publishers.json`, verschlüsselt mit einem Schlüssel, der aus dem `SECRET_KEY` Ihrer Instanz abgeleitet wird. Sie stehen nicht in der Datenbank. Das bedeutet:
+
+- **Ein Workspace-Import oder eine Datenbank-Wiederherstellung vertraut nie einem Publisher.** Vertrauen Sie auf einem neuen Host jedem Publisher erneut.
+- **Die Liste wird mit dem Daten-Volume gesichert**, wie die installierten Erweiterungen.
+- **Eine Änderung von `SECRET_KEY` leert die Liste.** Vertrauen Sie den Publishern erneut; bis dahin scheitern ihre Erweiterungen beim Start des Backends an der Signaturprüfung.
 
 ### Updates
 
@@ -151,7 +198,7 @@ Veröffentlicht die Bibliothek eine neuere Version einer Erweiterung, die Sie in
 
 Nur das GitHub-Konto, das eine Erweiterung zuerst veröffentlicht hat, kann eine neue Version davon veröffentlichen. Die Bibliothek stellt eine neue Erweiterung oder eine neue Version 48 Stunden nach ihrer Annahme bereit. Turbo EA sendet keine Benachrichtigung, wenn eine Community-Erweiterung eine neuere Version hat: Öffnen Sie den Abschnitt Community, um sie zu sehen.
 
-### Zurückgezogene Erweiterungen
+### Zurückgezogene Erweiterungen {: #withdrawn-extensions }
 
 Die Bibliothek kann eine Erweiterung, einzelne Versionen davon oder alles, was ein Publisher veröffentlicht hat, zurückziehen und nennt dabei einen Grund. Eine zurückgezogene Erweiterung verschwindet aus dem Abschnitt Community und kann darüber nicht mehr installiert oder aktualisiert werden. Sobald Ihre Instanz die Liste der Bibliothek gelesen hat, wird auch ein zurückgezogenes Datenpaket aus einer Datei abgelehnt; eine als Datei hochgeladene vollständige Erweiterung dagegen nicht, weil Sie entscheiden, welchen Publishern Sie vertrauen.
 
@@ -177,7 +224,7 @@ Eine Instanz ohne Internetzugang, die den Standard beibehält, zeigt im Abschnit
 ### Was auf eigenes Risiko bleibt
 
 - **Automatisierte Prüfungen beweisen nicht, dass eine Erweiterung sicher ist.** Die Prüfungen der Bibliothek und die eigenen Grenzen von Turbo EA fangen bekannte Probleme ab. Sie können Ihnen nicht sagen, was der Code einer vollständigen Erweiterung tun wird oder ob die von einem Paket hinzugefügten Daten korrekt sind.
-- **Einem Publisher zu vertrauen heißt auch, seinen künftigen Versionen zu vertrauen**, solange sein Eintrag in `EXTENSION_LOCAL_PUBLIC_KEYS` bleibt.
+- **Einem Publisher zu vertrauen heißt auch, seinen künftigen Versionen zu vertrauen**, solange er unter **Vertrauenswürdige Publisher** aufgeführt bleibt.
 - **Eine vollständige Erweiterung trägt jedes Risiko einer [selbst gebauten Erweiterung](#what-it-can-do-and-the-risk-you-take)**, geschrieben von jemandem außerhalb Ihrer Organisation.
 - **Ein Datenpaket kann keinen Code ausführen und Ihre vorhandenen Daten nicht ändern, aber es kann Dinge hinzufügen, die Sie nicht wollen.** Lesen Sie die Vorschau, bevor Sie auf **Erweiterung installieren** klicken.
 - **Das Deinstallieren eines Datenpakets entfernt nicht, was es hinzugefügt hat.**
@@ -188,7 +235,7 @@ Jede Installation erzeugt einmalig eine eindeutige **Instanz-ID** (`TEA-XXXX-XXX
 
 ![Erweiterungen – Registerkarte Installiert mit der Instanz-ID](../assets/img/de/93a_admin_erweiterungen_installiert.png)
 
-Die ID wandert mit einem Workspace-Transfer mit, sodass ein Umzug auf einen neuen Host die Lizenz gültig lässt. Die installierten Erweiterungen wandern nicht mit: Ein Workspace-Bundle enthält die Felder, Werte und Berechnungen, die eine Erweiterung hinzugefügt hat, aber nicht die Erweiterung selbst; auf dem neuen Host wirken ihre Karten daher vollständig, während der Store **Installieren** anbietet. Installieren Sie dort jede Erweiterung erneut (und fügen Sie bei einer kostenpflichtigen die Lizenz erneut ein; laden Sie eine selbst gebaute erneut hoch und registrieren Sie ihren Schlüssel auf dem neuen Host in `EXTENSION_LOCAL_PUBLIC_KEYS`) — der Workspace-Import listet die gefundenen Erweiterungen auf, die der neue Host nicht installiert hat. Nach einer **Neuinstallation** erhält die Instanz eine neue ID — bitten Sie Ihren Anbieter, die Lizenz dafür neu auszustellen (ein schnelles „Re-Key" auf dessen Seite).
+Die ID wandert mit einem Workspace-Transfer mit, sodass ein Umzug auf einen neuen Host die Lizenz gültig lässt. Die installierten Erweiterungen wandern nicht mit: Ein Workspace-Bundle enthält die Felder, Werte und Berechnungen, die eine Erweiterung hinzugefügt hat, aber nicht die Erweiterung selbst; auf dem neuen Host wirken ihre Karten daher vollständig, während der Store **Installieren** anbietet. Installieren Sie dort jede Erweiterung erneut (und fügen Sie bei einer kostenpflichtigen die Lizenz erneut ein; laden Sie eine selbst gebaute erneut hoch und registrieren Sie ihren Schlüssel auf dem neuen Host in `EXTENSION_LOCAL_PUBLIC_KEYS`; [vertrauen Sie bei einer Drittanbieter-Erweiterung ihrem Publisher](#trusting-a-publisher) erneut) — der Workspace-Import listet die gefundenen Erweiterungen auf, die der neue Host nicht installiert hat. Nach einer **Neuinstallation** erhält die Instanz eine neue ID — bitten Sie Ihren Anbieter, die Lizenz dafür neu auszustellen (ein schnelles „Re-Key" auf dessen Seite).
 
 ## Der Store-Tab
 
@@ -280,7 +327,7 @@ Eine Kündigung schaltet nie sofort etwas ab: Die Erweiterung funktioniert bis z
 
 ## Berechtigungen
 
-Die gesamte Seite und alle zugehörigen API-Routen sind durch die dedizierte Berechtigung `admin.manage_extensions` geschützt (der eingebauten Admin-Rolle zugewiesen). Erweiterungen können eigene Berechtigungsschlüssel definieren (`ext.<name>.…`), die nach dem Laden der Erweiterung unter **Admin → Benutzer & Rollen** erscheinen.
+Die gesamte Seite und alle zugehörigen API-Routen sind durch die dedizierte Berechtigung `admin.manage_extensions` geschützt (der eingebauten Admin-Rolle zugewiesen). Einem Community-Publisher zu vertrauen und einen zu entfernen erfordert eine zweite Berechtigung, `admin.trust_extension_publishers`, die standardmäßig nur die Admin-Rolle hat (siehe [Einem Publisher vertrauen](#trusting-a-publisher)). Erweiterungen können eigene Berechtigungsschlüssel definieren (`ext.<name>.…`), die nach dem Laden der Erweiterung unter **Admin → Benutzer & Rollen** erscheinen.
 
 ## Erweiterte Feldfunktionen
 

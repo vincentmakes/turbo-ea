@@ -26,7 +26,7 @@ To uafhængige kontroller beskytter din installation:
     |---|---|---|
     | **Butik** | de leverandørnøgler, der er indbygget i Turbo EA | ingen af formerne nedenfor |
     | **Selvbygget** | en operatørnøgle, der er angivet i backend-indstillingen `EXTENSION_LOCAL_PUBLIC_KEYS` (tom, medmindre du udfylder den) | begynder med `local-` og indeholder ikke `--` |
-    | **Tredjepart** (en fuld udvidelse fra [fællesskabsbiblioteket](#community-library)) | forfatterens nøgle, angivet som `<publisher>=<key>` i samme indstilling, når du [har tillid til denne udgiver](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Tredjepart** (en fuld udvidelse fra [fællesskabsbiblioteket](#community-library)) | forfatterens nøgle, når du [har tillid til denne udgiver](#trusting-a-publisher) på denne side eller på serveren | `local-<publisher>--<name>` |
     | **Fællesskab** (en ren datapakke fra fællesskabsbiblioteket) | fællesskabsbibliotekets nøgle, indbygget i de Turbo EA-udgivelser, der tilbyder rene datapakker | `community-<publisher>--<name>` |
 
     Udvidelsens nøgle skal passe til signataren, i begge retninger: en nøgle af én form afvises af enhver anden signatar. En udgivers nøgle signerer kun denne udgivers udvidelser, dine egne operatørnøgler signerer aldrig nogen af dem, og fællesskabsbibliotekets nøgle signerer kun rene datapakker. Usignerede eller manipulerede pakker, pakker signeret af en anden nøgle og pakker, der bryder denne regel, afvises. En udvidelse, der installeres, er præcis det, dens signatar har bygget.
@@ -59,7 +59,7 @@ Det er også risikoen. Læs det, før du aktiverer det:
 
 Installer kun kode, du ville være parat til at køre som en del af selve Turbo EA.
 
-### Aktivering
+### Aktivering {: #enabling-it }
 
 At registrere en nøgle er en operatørindstilling og bevidst ikke noget, en administrator kan slå til i appen: den, der kontrollerer nøglen, kan køre kode på serveren.
 
@@ -108,7 +108,7 @@ Hver post bærer en af to chips.
 
 En Turbo EA-udgivelse, der ikke indeholder fællesskabsbibliotekets nøgle, tilbyder ingen datapakker: sektionen Fællesskab viser da kun fulde udvidelser, og en datapakke afvises, hvis du uploader den som fil.
 
-**Fuld udvidelse.** En fuld udvidelse kan gøre alt, hvad en Turbo EA-udvidelse kan: køre backend-kode, tilføje sider og anden UI, bruge enhver [dataadgangs-grant](#data-access-grants) og ændre data gennem den. Den har præcis samme rækkevidde som en [selvbygget udvidelse](#self-built-extensions) og de samme risici. Dens forfatter signerer den med sin egen nøgle; biblioteket signerer aldrig nogen. Din instans installerer en fuld udvidelse først, når den, der driver din udrulning, har [stolet på dens udgiver](#trusting-a-publisher). Indtil da tilbyder dens felt **Stol på udgiver…** i stedet for **Installer**.
+**Fuld udvidelse.** En fuld udvidelse kan gøre alt, hvad en Turbo EA-udvidelse kan: køre backend-kode, tilføje sider og anden UI, bruge enhver [dataadgangs-grant](#data-access-grants) og ændre data gennem den. Den har præcis samme rækkevidde som en [selvbygget udvidelse](#self-built-extensions) og de samme risici. Dens forfatter signerer den med sin egen nøgle; biblioteket signerer aldrig nogen. Din instans installerer en fuld udvidelse først, når der er [givet tillid til dens udgiver](#trusting-a-publisher). Indtil da tilbyder dens felt **Stol på udgiver…** i stedet for **Installer**.
 
 ### Installation af en fællesskabsudvidelse
 
@@ -121,29 +121,76 @@ Enhver, hvis rolle giver `admin.manage_extensions`, kan installere fra sektionen
 
 Et felt viser **Kræver en nyere Turbo EA**, når udvidelsen kræver en nyere version end din, og **Nøglen passer ikke** i det tilfælde, der er beskrevet under [Nøglens fingeraftryk](#the-key-fingerprint).
 
-Du kan også installere en fællesskabsudvidelse med **Installer fra fil…**, for eksempel på en instans uden internetadgang. Samme signaturkontrol og samme begrænsninger gælder, og en fuld udvidelse kræver stadig sin udgivers post i `EXTENSION_LOCAL_PUBLIC_KEYS`.
+Du kan også installere en fællesskabsudvidelse med **Installer fra fil…**, for eksempel på en instans uden internetadgang. Samme signaturkontrol og samme begrænsninger gælder, og der skal først [gives tillid til udgiveren](#trusting-a-publisher) af en fuld udvidelse. At give tillid på siden kræver adgang til biblioteket, så en instans uden internetadgang bruger [servervariablen](#trusting-a-publisher-on-the-server).
 
 ### At stole på en udgiver {: #trusting-a-publisher }
 
-At stole på en udgiver er en operatørindstilling, bevidst ikke noget, en administrator kan gøre på siden: en fuld udvidelse kører kode på din server, så beslutningen tilhører den, der kontrollerer serveren.
+En fuld udvidelse kører kode på din server, så det at stole på dens udgiver er en selvstændig beslutning med sin egen tilladelse: **Stol på udvidelsesudgivere** (`admin.trust_extension_publishers`). Admin-rollen har den. En brugerdefineret rolle, der kan administrere udvidelser, har den ikke, medmindre du tildeler den; en person med en sådan rolle ser dialogen uden knappen og må spørge en administrator.
 
-1. På den fulde udvidelses felt eller i dens detaljer skal du trykke på **Stol på udgiver…**. Dialogen viser udgiveren, **Nøglens fingeraftryk** og den præcise post, der skal tilføjes, i formen `<publisher>=<key>`, med en **Kopiér**-knap.
+1. På den fulde udvidelses felt eller i dens detaljer skal du trykke på **Stol på udgiver…**. Dialogen viser udgiveren, **Nøglens fingeraftryk** og en advarsel om, hvad tilliden betyder.
 2. Kontrollér fingeraftrykket (se [nedenfor](#the-key-fingerprint)).
-3. Operatøren tilføjer posten til backend-miljøvariablen `EXTENSION_LOCAL_PUBLIC_KEYS`. Adskil flere poster med kommaer; nøgler, der allerede er angivet dér til dine selvbyggede udvidelser, forbliver, som de er. Med Docker Compose redigerer du din `.env`; med Helm sætter du den under `backend.extraEnv`.
-4. Operatøren genstarter backend.
-5. Feltet tilbyder nu **Installer**.
+3. Tryk på **Stol på og installer**. Turbo EA læser biblioteket igen og stoler kun på udgiveren, hvis den nøgle, der er angivet dér, stadig har det fingeraftryk, du fik vist.
+4. Den sædvanlige installationsvisning åbnes. Gennemgå den, og tryk på **Installer udvidelse**. Intet installeres før det.
+
+At stole på en udgiver kræver ingen genstart. En udvidelse med backend-kode kræver stadig én genstart af backend, efter at den er installeret, som enhver udvidelse med backend-kode. Når udvidelsen kræver en nyere Turbo EA end din, står der **Stol på udgiver** på knappen, og intet installeres.
 
 Du stoler på en nøgle, ikke på én udvidelse. **Hver udvidelse, som den udgiver signerer, og hver senere version af den, kan derefter installeres på din instans**, med den adgang, der vises i dens installationsvisning. Du ser stadig hver versions forhåndsvisning, før den anvendes, men ingen hos Turbo EA har gennemgået den. Nøglen er begrænset til den udgiver: den signerer kun udvidelser med navnet `local-<publisher>--<name>` og aldrig en Butiksudvidelse, en selvbygget, en anden udgivers udvidelse eller en licens.
 
-En post, der ikke er en gyldig nøgle, der gentager en nøgle, som allerede er angivet, eller som nævner en udgiver en anden gang, ignoreres, og backend-loggen siger det én gang.
+Kun udgivere, der er angivet i fællesskabsbiblioteket, kan der gives tillid til på siden, med den nøgle, biblioteket angiver for dem. Ingen kan skrive eller indsætte en nøgle dér. Nøgler til dine egne [selvbyggede udvidelser](#enabling-it) angives stadig på serveren. En udgiver eller en udvidelse, som biblioteket har [trukket tilbage](#withdrawn-extensions), kan der ikke gives ny tillid til fra siden.
 
-For at holde op med at stole på en udgiver skal du fjerne posten og genstarte backend. De udvidelser, som udgiverens nøgle signerede, fejler da signaturkontrollen ved start: de markeres som fejlede og indlæses ikke, og deres data bevares, som når du [fjerner en nøgle](#removing-a-key) af din egen.
+Hver gang der gives tillid til en udgiver, eller en udgiver fjernes på siden, registrerer [Sikkerheds- og administrationsloggen](audit-log.md) det sammen med, hvem der gjorde det. Et forsøg, der blev afvist, fordi nøglen var ændret eller ikke kan gives tillid, registreres også.
+
+### At stole på en udgiver på serveren {: #trusting-a-publisher-on-the-server }
+
+Den, der driver din udrulning, kan også stole på en udgiver i backend-miljøvariablen `EXTENSION_LOCAL_PUBLIC_KEYS` med en post i formen `<publisher>=<key>`. Brug dette, når instansen ikke kan nå fællesskabsbiblioteket, eller når [tillid på siden er slået fra](#switching-in-app-trust-off): dialogen **Stol på udgiver…** viser da den præcise post med en **Kopiér**-knap.
+
+1. Tilføj posten til variablen. Adskil flere poster med kommaer; nøgler, der allerede er angivet dér til dine selvbyggede udvidelser, forbliver, som de er. Med Docker Compose redigerer du din `.env`; med Helm sætter du den under `backend.extraEnv`.
+2. Genstart backend. Feltet tilbyder nu **Installer**.
+
+En post, der ikke er en gyldig nøgle, der gentager en nøgle, som allerede er angivet, eller som nævner en udgiver en anden gang, ignoreres, og backend-loggen siger det én gang. De to måder fungerer side om side.
+
+For en udgiver, der er tillid til begge steder, er det serverens post, der gælder: ved næste start af backend fjernes den tillid, der blev givet på siden, og det registreres i [Sikkerheds- og administrationsloggen](audit-log.md). Fjernes serverens post senere, ophører tilliden til den udgiver derfor også reelt. Så længe en post nævner en udgiver dér, selv en, der ikke er en gyldig nøgle, kan der ikke gives tillid til den udgiver på siden.
+
+### Fjernelse af en betroet udgiver {: #removing-a-trusted-publisher }
+
+Fanen **Installerede** viser hver betroet udgiver under **Betroede udgivere** med nøglens fingeraftryk og de udvidelser, der er installeret fra den udgiver. For en udgiver, der er givet tillid til på siden, vises også, hvem der gjorde det og hvornår. En udgiver, der er tillid til i servervariablen, er markeret **Angivet på serveren**.
+
+For at holde op med at stole på en udgiver, der er givet tillid til på siden, skal du trykke på **Fjern**. Det kræver samme tilladelse som at give tillid. En udgiver, der er angivet på serveren, kan kun fjernes dér: tag posten ud af `EXTENSION_LOCAL_PUBLIC_KEYS`, og genstart backend.
+
+Fra da af kan intet nyt fra den udgiver installeres eller opdateres. **Allerede installerede udvidelser kører videre indtil næste genstart af backend.** Derefter fejler de signaturkontrollen: de markeres som fejlede og indlæses ikke, og deres data bevares, som når du [fjerner en nøgle](#removing-a-key) af din egen. Afinstaller en udvidelse for at stoppe den med det samme.
+
+Fanen Installerede markerer hver installeret udvidelse, hvis udgiver der ikke længere er tillid til. Hvis du ombestemmer dig, skal du trykke på **Stol på udgiver…** på udvidelsens felt i sektionen Fællesskab: gives tilliden igen før næste genstart, indlæses udvidelsen fortsat. Efter en genstart, hvor den ikke blev indlæst, skal du stole på udgiveren igen og genstarte backend én gang til.
 
 ### Nøglens fingeraftryk {: #the-key-fingerprint }
 
 Fingeraftrykket er en kort sammenfatning af udgiverens nøgle (dens SHA-256-hash, vist i grupper på fire tegn). Det lader dig kontrollere, at den nøgle, du er ved at stole på, er den, udgiveren faktisk bruger, uden at sammenligne selve den lange nøgle. Hvis du kender udgiveren, kan du bede om vedkommendes fingeraftryk via en anden kanal end biblioteket og sammenligne de to.
 
-Et felt viser **Nøglen passer ikke**, når biblioteket angiver en anden nøgle for en udgiver end den, der er tillid til på din instans: udgiveren har skiftet nøgle, eller den angivne nøgle er ikke deres. Intet fra den udgiver kan installeres eller opdateres, før operatøren har tjekket med udgiveren og erstattet posten. Udskiftningen får de installerede udvidelser, som den gamle nøgle signerede, til at fejle kontrollen ved næste genstart, indtil du installerer deres versioner signeret med den nye nøgle.
+Et felt viser **Nøglen passer ikke**, når biblioteket angiver en anden nøgle for en udgiver end den, der er tillid til på din instans: udgiveren har skiftet nøgle, eller den angivne nøgle er ikke deres. Intet fra den udgiver kan installeres eller opdateres fra biblioteket, før dette er afklaret. Turbo EA erstatter aldrig selv den betroede nøgle. Tjek først med udgiveren, og derefter:
+
+- **Hvis der blev givet tillid til udgiveren på siden**, skal du trykke på **Fjern** under **Betroede udgivere** på fanen Installerede og derefter stole på den nye nøgle fra udvidelsens felt.
+- **Hvis udgiveren er angivet på serveren**, erstatter operatøren posten i `EXTENSION_LOCAL_PUBLIC_KEYS` og genstarter backend.
+
+Installerede udvidelser, som den gamle nøgle signerede, fejler kontrollen ved næste genstart, indtil du installerer deres versioner signeret med den nye nøgle.
+
+### Slå tillid i appen fra {: #switching-in-app-trust-off }
+
+Backend-miljøvariablen `EXTENSION_IN_APP_PUBLISHER_TRUST` angiver, om der kan gives tillid til udgivere på siden. Den er `true` som standard. Slå den fra på hostede eller låste udrulninger, hvor administratorer ikke må kunne bestemme, hvis kode der kører på serveren.
+
+For at slå den fra skal du sætte den til `false` (i din `.env` med Docker Compose, under `backend.extraEnv` med Helm) og genstarte backend:
+
+- Knappen **Stol på og installer** forsvinder, og dialogen viser i stedet [posten, der skal tilføjes på serveren](#trusting-a-publisher-on-the-server).
+- Der er ikke længere tillid til udgivere, der blev givet tillid til på siden. Deres udvidelser fejler signaturkontrollen ved den start og indlæses ikke; deres data bevares.
+- Udgivere, der er angivet i `EXTENSION_LOCAL_PUBLIC_KEYS`, påvirkes ikke.
+
+Sæt den tilbage til `true`, og genstart backend, så er der igen tillid til de udgivere, der blev givet tillid til på siden.
+
+### Hvor listen over betroede udgivere opbevares {: #where-the-list-of-trusted-publishers-is-kept }
+
+De udgivere, der er givet tillid til på siden, opbevares i en fil på backendens datavolumen, `data/extension_trust/publishers.json`, krypteret med en nøgle afledt af din instans' `SECRET_KEY`. De er ikke i databasen. Det betyder:
+
+- **En workspace-import eller en databasegendannelse giver aldrig tillid til en udgiver.** På en ny vært skal du give tillid til hver udgiver igen.
+- **Listen sikkerhedskopieres med datavolumenet**, ligesom de installerede udvidelser.
+- **Ændres `SECRET_KEY`, tømmes listen.** Giv tillid til udgiverne igen; indtil da fejler deres udvidelser signaturkontrollen, når backend starter.
 
 ### Opdateringer
 
@@ -151,7 +198,7 @@ Når biblioteket udgiver en nyere version af en udvidelse, du har installeret, v
 
 Kun den GitHub-konto, der udgav en udvidelse først, kan udgive en ny version af den. Biblioteket gør en ny udvidelse eller en ny version tilgængelig 48 timer efter, at den er accepteret. Turbo EA sender ikke en notifikation, når en fællesskabsudvidelse har en nyere version: åbn sektionen Fællesskab for at se den.
 
-### Tilbagetrukne udvidelser
+### Tilbagetrukne udvidelser {: #withdrawn-extensions }
 
 Biblioteket kan trække en udvidelse tilbage, nogle af dens versioner eller alt, hvad en udgiver har udgivet, og angiver en årsag. En tilbagetrukket udvidelse forsvinder fra sektionen Fællesskab og kan ikke længere installeres eller opdateres derfra. Når din instans har læst bibliotekets liste, afvises en tilbagetrukket datapakke også fra en fil; en fuld udvidelse, der uploades som fil, afvises ikke, fordi du selv bestemmer, hvilke udgivere du stoler på.
 
@@ -177,7 +224,7 @@ En instans uden internetadgang, der beholder standarden, viser *Fællesskabsbibl
 ### Hvad der forbliver på eget ansvar
 
 - **Automatiske kontroller beviser ikke, at en udvidelse er sikker.** Bibliotekets kontroller og Turbo EA's egne begrænsninger fanger kendte problemer. De kan ikke fortælle dig, hvad en fuld udvidelses kode vil gøre, eller om de data, en pakke tilføjer, er korrekte.
-- **At stole på en udgiver er også at stole på deres fremtidige versioner**, så længe deres post bliver i `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **At stole på en udgiver er også at stole på deres fremtidige versioner**, så længe de står under **Betroede udgivere**.
 - **En fuld udvidelse bærer alle risici ved en [selvbygget udvidelse](#what-it-can-do-and-the-risk-you-take)**, skrevet af en person uden for din organisation.
 - **En datapakke kan ikke køre kode eller ændre dine eksisterende data, men den kan tilføje ting, du ikke ønsker.** Læs forhåndsvisningen, før du trykker på **Installer udvidelse**.
 - **Afinstallation af en datapakke fjerner ikke det, den tilføjede.**
@@ -188,7 +235,7 @@ Hver installation genererer én gang en unik **instans-ID** (`TEA-XXXX-XXXX-XXXX
 
 ![Udvidelser — fanen Installerede med instans-id'et](../assets/img/da/93a_admin_extensions_installed.png)
 
-ID'et følger med en workspace-overførsel, så flytning til en ny vært holder licensen gyldig. De installerede udvidelser følger ikke med: et workspace-bundt indeholder de felter, værdier og beregninger, en udvidelse har tilføjet, men ikke selve udvidelsen, så på den nye vært ser dens kort komplette ud, mens Butik tilbyder **Installér**. Installér hver udvidelse igen der (og indsæt licensen igen for en betalt; upload en selvbygget igen og registrer dens nøgle i `EXTENSION_LOCAL_PUBLIC_KEYS` på den nye vært) — workspace-importen viser de udvidelser, den fandt, som den nye vært ikke har installeret. Efter en **fuld geninstallation** får instansen et nyt ID — bed din leverandør om at genudstede licensen til det (et hurtigt «re-key» hos leverandøren).
+ID'et følger med en workspace-overførsel, så flytning til en ny vært holder licensen gyldig. De installerede udvidelser følger ikke med: et workspace-bundt indeholder de felter, værdier og beregninger, en udvidelse har tilføjet, men ikke selve udvidelsen, så på den nye vært ser dens kort komplette ud, mens Butik tilbyder **Installér**. Installér hver udvidelse igen der (og indsæt licensen igen for en betalt; upload en selvbygget igen og registrer dens nøgle i `EXTENSION_LOCAL_PUBLIC_KEYS` på den nye vært; for en tredjepartsudvidelse skal du [stole på dens udgiver](#trusting-a-publisher) igen) — workspace-importen viser de udvidelser, den fandt, som den nye vært ikke har installeret. Efter en **fuld geninstallation** får instansen et nyt ID — bed din leverandør om at genudstede licensen til det (et hurtigt «re-key» hos leverandøren).
 
 ## Fanen Butik
 
@@ -280,7 +327,7 @@ En opsigelse slukker aldrig for noget med det samme: Udvidelsen fungerer indtil 
 
 ## Tilladelser
 
-Hele siden og alle dens API-ruter er beskyttet af den dedikerede tilladelse `admin.manage_extensions` (tildelt den indbyggede Admin-rolle). Udvidelser kan definere deres egne tilladelsesnøgler (`ext.<navn>.…`), som vises under **Admin → Brugere & roller**, når udvidelsen er indlæst.
+Hele siden og alle dens API-ruter er beskyttet af den dedikerede tilladelse `admin.manage_extensions` (tildelt den indbyggede Admin-rolle). At stole på en fællesskabsudgiver, og at fjerne en, kræver en anden tilladelse, `admin.trust_extension_publishers`, som kun Admin-rollen har som standard (se [At stole på en udgiver](#trusting-a-publisher)). Udvidelser kan definere deres egne tilladelsesnøgler (`ext.<navn>.…`), som vises under **Admin → Brugere & roller**, når udvidelsen er indlæst.
 
 ## Avancerede feltfunktioner
 

@@ -26,7 +26,7 @@ Duas verificações independentes protegem a sua instância:
     |---|---|---|
     | **Loja** | as chaves do fornecedor integradas no Turbo EA | nenhuma das formas seguintes |
     | **Criada internamente** | uma chave do operador listada na definição do backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vazia enquanto não a preencher) | começa por `local-` e não contém `--` |
-    | **Terceiros** (uma extensão completa da [biblioteca da comunidade](#community-library)) | a chave do seu autor, listada como `<publisher>=<key>` na mesma definição depois de [confiar nesse publicador](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Terceiros** (uma extensão completa da [biblioteca da comunidade](#community-library)) | a chave do seu autor, depois de [confiar nesse publicador](#trusting-a-publisher) nesta página ou no servidor | `local-<publisher>--<name>` |
     | **Comunidade** (um pacote só de dados da biblioteca da comunidade) | a chave da biblioteca da comunidade, integrada nas versões do Turbo EA que oferecem pacotes só de dados | `community-<publisher>--<name>` |
 
     A chave da extensão tem de corresponder ao signatário, nos dois sentidos: uma chave de uma forma é recusada por qualquer outro signatário. A chave de um publicador assina apenas as extensões desse publicador, as suas próprias chaves de operador nunca assinam nenhuma delas, e a chave da biblioteca da comunidade assina apenas pacotes só de dados. Pacotes não assinados ou adulterados, pacotes assinados por qualquer outra chave e pacotes que infrinjam esta regra são rejeitados. Uma extensão que se instala é exatamente o que o seu signatário criou.
@@ -59,7 +59,7 @@ Esse é também o risco. Leia isto antes de a ativar:
 
 Instale apenas código que estaria disposto a executar como parte do próprio Turbo EA.
 
-### Ativá-las
+### Ativá-las {: #enabling-it }
 
 Registar uma chave é uma definição do operador, deliberadamente não algo que um administrador possa ligar na aplicação: quem controla a chave pode executar código no servidor.
 
@@ -108,7 +108,7 @@ Cada entrada traz uma de duas etiquetas.
 
 Uma versão do Turbo EA que não inclua a chave da biblioteca da comunidade não oferece pacotes de dados: a secção Comunidade lista então apenas extensões completas, e um pacote de dados é recusado se o carregar como ficheiro.
 
-**Extensão completa.** Uma extensão completa pode fazer tudo o que uma extensão do Turbo EA pode fazer: executar código de backend, acrescentar páginas e outra interface, usar cada [concessão de acesso a dados](#data-access-grants) e alterar dados através dela. Tem exatamente o alcance de uma [extensão criada internamente](#self-built-extensions) e os mesmos riscos. O seu autor assina-a com a sua própria chave; a biblioteca nunca assina nenhuma. A sua instância só instala uma extensão completa depois de a pessoa que opera a sua implementação ter [confiado no respetivo publicador](#trusting-a-publisher). Até lá, o seu mosaico oferece **Confiar no publicador…** em vez de **Instalar**.
+**Extensão completa.** Uma extensão completa pode fazer tudo o que uma extensão do Turbo EA pode fazer: executar código de backend, acrescentar páginas e outra interface, usar cada [concessão de acesso a dados](#data-access-grants) e alterar dados através dela. Tem exatamente o alcance de uma [extensão criada internamente](#self-built-extensions) e os mesmos riscos. O seu autor assina-a com a sua própria chave; a biblioteca nunca assina nenhuma. A sua instância só instala uma extensão completa depois de se ter [confiado no respetivo publicador](#trusting-a-publisher). Até lá, o seu mosaico oferece **Confiar no publicador…** em vez de **Instalar**.
 
 ### Instalar uma extensão da comunidade
 
@@ -121,29 +121,76 @@ Qualquer pessoa cujo perfil conceda `admin.manage_extensions` pode instalar a pa
 
 Um mosaico mostra **Requer um Turbo EA mais recente** quando a extensão exige uma versão mais recente do que a sua, e **A chave não corresponde** no caso descrito em [A impressão digital da chave](#the-key-fingerprint).
 
-Também pode instalar uma extensão da comunidade com **Instalar a partir de ficheiro…**, por exemplo numa instância sem acesso à internet. Aplicam-se a mesma verificação de assinatura e os mesmos limites, e uma extensão completa continua a precisar da entrada do seu publicador em `EXTENSION_LOCAL_PUBLIC_KEYS`.
+Também pode instalar uma extensão da comunidade com **Instalar a partir de ficheiro…**, por exemplo numa instância sem acesso à internet. Aplicam-se a mesma verificação de assinatura e os mesmos limites, e é preciso primeiro [confiar no publicador](#trusting-a-publisher) de uma extensão completa. Confiar na página requer acesso à biblioteca, pelo que uma instância sem acesso à internet usa a [variável do servidor](#trusting-a-publisher-on-the-server).
 
 ### Confiar num publicador {: #trusting-a-publisher }
 
-Confiar num publicador é uma definição do operador, deliberadamente não algo que um administrador possa fazer na página: uma extensão completa executa código no seu servidor, pelo que a decisão cabe a quem controla o servidor.
+Uma extensão completa executa código no seu servidor, pelo que confiar no seu publicador é uma decisão à parte, com a sua própria permissão: **Confiar em publicadores de extensões** (`admin.trust_extension_publishers`). O papel Admin tem-na. Um papel personalizado que pode gerir extensões não a tem, a menos que a conceda; quem tem um papel desses vê a caixa sem o botão e tem de pedir a um administrador.
 
-1. No mosaico da extensão completa ou nos seus detalhes, prima **Confiar no publicador…**. A caixa mostra o publicador, a **Impressão digital da chave** e a entrada exata a acrescentar, na forma `<publisher>=<key>`, com um botão **Copiar**.
+1. No mosaico da extensão completa ou nos seus detalhes, prima **Confiar no publicador…**. A caixa mostra o publicador, a **Impressão digital da chave** e um aviso sobre o que significa confiar.
 2. Verifique a impressão digital (veja [abaixo](#the-key-fingerprint)).
-3. O operador acrescenta a entrada à variável de ambiente do backend `EXTENSION_LOCAL_PUBLIC_KEYS`. Separe várias entradas com vírgulas; as chaves já aí listadas para as suas extensões criadas internamente mantêm-se como estão. Com Docker Compose, edite o seu `.env`; com Helm, defina-a em `backend.extraEnv`.
-4. O operador reinicia o backend.
-5. O mosaico passa a oferecer **Instalar**.
+3. Prima **Confiar e instalar**. O Turbo EA volta a ler a biblioteca e só confia no publicador se a chave aí listada ainda tiver a impressão digital que lhe foi mostrada.
+4. Abre-se a habitual pré-visualização de instalação. Reveja-a e prima **Instalar extensão**. Nada é instalado antes disso.
+
+Confiar num publicador não requer reinício. Uma extensão com código de backend continua a precisar de um reinício do backend depois de instalada, como qualquer extensão com código de backend. Quando a extensão precisa de um Turbo EA mais recente do que o seu, o botão indica **Confiar no publicador** e nada é instalado.
 
 Você confia numa chave, não numa única extensão. **Toda a extensão que esse publicador assine, e toda a versão posterior da mesma, pode então ser instalada na sua instância**, com o acesso mostrado na sua pré-visualização de instalação. Continua a ver a pré-visualização de cada versão antes de ser aplicada, mas ninguém na Turbo EA a reviu. A chave está limitada a esse publicador: só assina extensões com o nome `local-<publisher>--<name>`, e nunca uma extensão da Loja, uma criada internamente, a extensão de outro publicador nem uma licença.
 
-Uma entrada que não seja uma chave válida, que repita uma chave já listada ou que nomeie um publicador uma segunda vez é ignorada, e o registo do backend di-lo uma só vez.
+Na página só é possível confiar em publicadores listados na biblioteca da comunidade, com a chave que a biblioteca lista para eles. Ninguém pode aí escrever nem colar uma chave. As chaves das suas próprias [extensões criadas internamente](#enabling-it) continuam a ser definidas no servidor. Não é possível passar a confiar, a partir da página, num publicador ou numa extensão que a biblioteca tenha [retirado](#withdrawn-extensions).
 
-Para deixar de confiar num publicador, remova a entrada e reinicie o backend. As extensões que a sua chave assinou falham então a verificação de assinatura no arranque: ficam marcadas como falhadas e não são carregadas, e os seus dados são mantidos, tal como quando [remove uma chave](#removing-a-key) sua.
+Sempre que se confia num publicador ou se remove um na página, o [Registo de segurança e administração](audit-log.md) regista-o com a pessoa que o fez. Uma tentativa recusada porque a chave tinha mudado ou não pode ser de confiança também é registada.
+
+### Confiar num publicador no servidor {: #trusting-a-publisher-on-the-server }
+
+A pessoa que opera a sua implementação também pode confiar num publicador na variável de ambiente do backend `EXTENSION_LOCAL_PUBLIC_KEYS`, com uma entrada na forma `<publisher>=<key>`. Use esta forma quando a instância não consegue aceder à biblioteca da comunidade, ou quando [confiar na página está desligado](#switching-in-app-trust-off): a caixa **Confiar no publicador…** mostra então a entrada exata, com um botão **Copiar**.
+
+1. Acrescente a entrada à variável. Separe várias entradas com vírgulas; as chaves já aí listadas para as suas extensões criadas internamente mantêm-se como estão. Com Docker Compose, edite o seu `.env`; com Helm, defina-a em `backend.extraEnv`.
+2. Reinicie o backend. O mosaico passa a oferecer **Instalar**.
+
+Uma entrada que não seja uma chave válida, que repita uma chave já listada ou que nomeie um publicador uma segunda vez é ignorada, e o registo do backend di-lo uma só vez. As duas formas funcionam lado a lado.
+
+Para um publicador em que se confia nos dois sítios, é a entrada do servidor que conta: o arranque seguinte do backend descarta a confiança concedida na página e regista-o no [Registo de segurança e administração](audit-log.md). Por isso, remover mais tarde a entrada do servidor faz mesmo com que se deixe de confiar nesse publicador. Enquanto uma entrada aí nomear um publicador, mesmo que não seja uma chave válida, não é possível confiar nesse publicador na página.
+
+### Remover um publicador de confiança {: #removing-a-trusted-publisher }
+
+O separador **Instaladas** lista todos os publicadores de confiança em **Publicadores de confiança**, com a impressão digital da chave e as extensões instaladas desse publicador. Para um publicador em que se confiou na página, mostra também quem o fez e quando. Um que é de confiança na variável do servidor indica **Definido no servidor**.
+
+Para deixar de confiar num publicador em que se confiou na página, prima **Remover**. É necessária a mesma permissão que para confiar num. Um publicador definido no servidor só pode ser removido aí: retire a entrada de `EXTENSION_LOCAL_PUBLIC_KEYS` e reinicie o backend.
+
+A partir daí, nada de novo desse publicador pode ser instalado ou atualizado. **As extensões já instaladas continuam a funcionar até ao próximo reinício do backend.** Depois falham a verificação de assinatura: ficam marcadas como falhadas e não são carregadas, e os seus dados são mantidos, tal como quando [remove uma chave](#removing-a-key) sua. Para parar uma extensão de imediato, desinstale-a.
+
+O separador Instaladas assinala cada extensão instalada cujo publicador já não é de confiança. Se mudar de ideias, prima **Confiar no publicador…** no mosaico da extensão na secção Comunidade: se voltar a ser de confiança antes do próximo reinício, a extensão continua a ser carregada. Depois de um reinício que não a carregou, volte a confiar no publicador e reinicie o backend mais uma vez.
 
 ### A impressão digital da chave {: #the-key-fingerprint }
 
 A impressão digital é um resumo curto da chave do publicador (o seu hash SHA-256, mostrado em grupos de quatro carateres). Permite verificar que a chave em que está prestes a confiar é a que o publicador realmente usa, sem comparar a chave longa em si. Se conhecer o publicador, peça-lhe a impressão digital por um canal diferente da biblioteca e compare as duas.
 
-Um mosaico mostra **A chave não corresponde** quando a biblioteca lista para um publicador uma chave diferente da que é de confiança na sua instância: o publicador mudou de chave, ou a chave listada não é a dele. Nada desse publicador pode ser instalado ou atualizado até o operador ter verificado com o publicador e substituído a entrada. A substituição faz com que as extensões instaladas que a chave antiga assinou falhem a verificação no reinício seguinte, até instalar as suas versões assinadas com a chave nova.
+Um mosaico mostra **A chave não corresponde** quando a biblioteca lista para um publicador uma chave diferente da que é de confiança na sua instância: o publicador mudou de chave, ou a chave listada não é a dele. Nada desse publicador pode ser instalado ou atualizado a partir da biblioteca até isto ficar resolvido. O Turbo EA nunca substitui por si só a chave de confiança. Verifique primeiro com o publicador e depois:
+
+- **Se se confiou no publicador na página**, prima **Remover** em **Publicadores de confiança** no separador Instaladas e depois confie na nova chave a partir do mosaico da extensão.
+- **Se o publicador estiver definido no servidor**, o operador substitui a entrada em `EXTENSION_LOCAL_PUBLIC_KEYS` e reinicia o backend.
+
+As extensões instaladas que a chave antiga assinou falham a verificação no reinício seguinte, até instalar as suas versões assinadas com a chave nova.
+
+### Desligar a confiança na aplicação {: #switching-in-app-trust-off }
+
+A variável de ambiente do backend `EXTENSION_IN_APP_PUBLISHER_TRUST` indica se é possível confiar em publicadores na página. Por predefinição é `true`. Desligue-a em implementações alojadas ou restritas, onde os administradores não devem poder decidir de quem é o código que é executado no servidor.
+
+Para a desligar, defina-a como `false` (no seu `.env` com Docker Compose, em `backend.extraEnv` com Helm) e reinicie o backend:
+
+- O botão **Confiar e instalar** desaparece, e a caixa mostra em vez dele a [entrada a acrescentar no servidor](#trusting-a-publisher-on-the-server).
+- Os publicadores em que se confiou na página deixam de ser de confiança. As suas extensões falham a verificação de assinatura nesse arranque e não são carregadas; os seus dados são mantidos.
+- Os publicadores definidos em `EXTENSION_LOCAL_PUBLIC_KEYS` não são afetados.
+
+Volte a defini-la como `true` e reinicie o backend, e os publicadores em que se confiou na página voltam a ser de confiança.
+
+### Onde é guardada a lista de publicadores de confiança {: #where-the-list-of-trusted-publishers-is-kept }
+
+Os publicadores em que se confiou na página são guardados num ficheiro no volume de dados do backend, `data/extension_trust/publishers.json`, encriptado com uma chave derivada do `SECRET_KEY` da sua instância. Não estão na base de dados. Isto significa que:
+
+- **Uma importação de workspace ou um restauro da base de dados nunca confia num publicador.** Num novo servidor, volte a confiar em cada publicador.
+- **A lista é incluída na cópia de segurança do volume de dados**, tal como as extensões instaladas.
+- **Alterar o `SECRET_KEY` esvazia a lista.** Volte a confiar nos publicadores; até lá, as suas extensões falham a verificação de assinatura quando o backend arranca.
 
 ### Atualizações
 
@@ -151,7 +198,7 @@ Quando a biblioteca publica uma versão mais recente de uma extensão que instal
 
 Só a conta do GitHub que publicou uma extensão primeiro pode publicar uma nova versão da mesma. A biblioteca disponibiliza uma extensão nova ou uma versão nova 48 horas depois de aceite. O Turbo EA não envia uma notificação quando uma extensão da comunidade tem uma versão mais recente: abra a secção Comunidade para a ver.
 
-### Extensões retiradas
+### Extensões retiradas {: #withdrawn-extensions }
 
 A biblioteca pode retirar uma extensão, algumas das suas versões ou tudo o que um publicador publicou, e indica um motivo. Uma extensão retirada desaparece da secção Comunidade e já não pode ser instalada nem atualizada a partir dela. Depois de a sua instância ter lido a lista da biblioteca, um pacote de dados retirado também é recusado a partir de um ficheiro; uma extensão completa carregada como ficheiro não, porque é você quem decide em que publicadores confia.
 
@@ -177,7 +224,7 @@ Uma instância sem acesso à internet que mantenha a predefinição mostra *Não
 ### O que continua por sua conta e risco
 
 - **As verificações automáticas não provam que uma extensão seja segura.** As verificações da biblioteca e os próprios limites do Turbo EA apanham problemas conhecidos. Não lhe podem dizer o que o código de uma extensão completa fará, nem se os dados que um pacote acrescenta estão corretos.
-- **Confiar num publicador é confiar também nas suas versões futuras**, enquanto a sua entrada permanecer em `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Confiar num publicador é confiar também nas suas versões futuras**, enquanto permanecer em **Publicadores de confiança**.
 - **Uma extensão completa acarreta todos os riscos de uma [extensão criada internamente](#what-it-can-do-and-the-risk-you-take)**, escrita por alguém fora da sua organização.
 - **Um pacote de dados não pode executar código nem alterar os seus dados existentes, mas pode acrescentar coisas que não quer.** Leia a pré-visualização antes de premir **Instalar extensão**.
 - **Desinstalar um pacote de dados não remove o que acrescentou.**
@@ -188,7 +235,7 @@ Cada instalação gera uma única vez um **ID de instância** (`TEA-XXXX-XXXX-XX
 
 ![Extensões — aba Instaladas com o ID da instância](../assets/img/pt/93a_admin_extensoes_instaladas.png)
 
-O ID viaja com uma transferência de workspace, pelo que mudar para um novo servidor mantém a licença válida. As extensões instaladas não viajam: um bundle de workspace contém os campos, valores e cálculos que uma extensão acrescentou, mas não a própria extensão, pelo que no novo servidor os seus cartões parecem completos enquanto a Loja oferece **Instalar**. Instale novamente cada extensão aí (e cole outra vez a licença numa paga; carregue outra vez uma criada internamente e registe a sua chave em `EXTENSION_LOCAL_PUBLIC_KEYS` no novo servidor) — a importação do workspace lista as extensões encontradas que o novo servidor não instalou. Após uma **reinstalação completa**, a instância recebe um ID novo — peça ao fornecedor que reemita a licença para ele (um rápido «re-key» do lado dele).
+O ID viaja com uma transferência de workspace, pelo que mudar para um novo servidor mantém a licença válida. As extensões instaladas não viajam: um bundle de workspace contém os campos, valores e cálculos que uma extensão acrescentou, mas não a própria extensão, pelo que no novo servidor os seus cartões parecem completos enquanto a Loja oferece **Instalar**. Instale novamente cada extensão aí (e cole outra vez a licença numa paga; carregue outra vez uma criada internamente e registe a sua chave em `EXTENSION_LOCAL_PUBLIC_KEYS` no novo servidor; para uma de terceiros, [volte a confiar no seu publicador](#trusting-a-publisher)) — a importação do workspace lista as extensões encontradas que o novo servidor não instalou. Após uma **reinstalação completa**, a instância recebe um ID novo — peça ao fornecedor que reemita a licença para ele (um rápido «re-key» do lado dele).
 
 ## O separador Loja
 
@@ -280,7 +327,7 @@ Cancelar nunca desliga nada de imediato: a extensão continua a funcionar até a
 
 ## Permissões
 
-Toda a página e as suas rotas de API estão protegidas pela permissão dedicada `admin.manage_extensions` (atribuída ao papel Admin integrado). As extensões podem definir as suas próprias chaves de permissão (`ext.<nome>.…`), que aparecem em **Admin → Utilizadores e papéis** depois de a extensão ser carregada.
+Toda a página e as suas rotas de API estão protegidas pela permissão dedicada `admin.manage_extensions` (atribuída ao papel Admin integrado). Confiar num publicador da comunidade, e remover um, requer uma segunda permissão, `admin.trust_extension_publishers`, que por predefinição só o papel Admin tem (veja [Confiar num publicador](#trusting-a-publisher)). As extensões podem definir as suas próprias chaves de permissão (`ext.<nome>.…`), que aparecem em **Admin → Utilizadores e papéis** depois de a extensão ser carregada.
 
 ## Recursos de campo avançados
 
