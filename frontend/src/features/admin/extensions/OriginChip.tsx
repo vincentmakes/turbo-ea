@@ -2,7 +2,8 @@
  * Marks an installed extension that was not built and signed by the vendor.
  *
  * - `local` — signed by this instance's own operator key: **Self-built**.
- * - `publisher` — signed by a named publisher the operator chose to trust:
+ * - `publisher` — signed by a named publisher, trusted on this page or on the
+ *   server:
  *   **Third-party · {publisher}**.
  * - `community` — signed by the community library: **Community · {publisher}**.
  *
@@ -36,7 +37,7 @@ export default function OriginChip({
       : t("extensions.origin.publisherUnnamed", "Third-party");
     hint = t(
       "extensions.origin.publisherHint",
-      "Signed by a publisher whose key this instance's operator chose to trust. Not built or reviewed by Turbo EA.",
+      "Signed by its publisher, who has to be trusted on this instance (on this page or on the server). Not built or reviewed by Turbo EA.",
     );
   } else if (origin === "community") {
     label = publisher

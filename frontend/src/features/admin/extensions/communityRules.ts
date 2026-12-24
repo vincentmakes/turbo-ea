@@ -11,12 +11,15 @@ import type { CommunityCatalog, CommunityItem } from "./types";
 /**
  * The one action a community entry offers.
  *
- * - `installed` — on this instance at the listed version: nothing to do.
+ * - `installed` — on this instance at the listed version, and a code entry's
+ *   publisher is trusted: nothing to do.
  * - `key_mismatch` — a code entry whose publisher is trusted here with a
  *   different key: never installable from this page.
  * - `trust` — a code entry whose publisher is not trusted here yet: the
  *   key has to be trusted first (how, `trustMode` says). A code entry with no trust verdict at
- *   all is treated the same way, never as trusted.
+ *   all is treated the same way, never as trusted. An installed entry too:
+ *   its extension is not loaded at the next restart unless the publisher is
+ *   trusted again.
  * - `incompatible` — needs a newer Turbo EA.
  * - `update` / `install`.
  */
@@ -29,13 +32,22 @@ export type CommunityAction =
   | "install";
 
 export function communityAction(item: CommunityItem): CommunityAction {
-  if (item.installed_version && !item.update_available) return "installed";
   if (item.tier === "code") {
     if (item.publisher_trust === "key_mismatch") return "key_mismatch";
     if (item.publisher_trust !== "trusted") return "trust";
   }
+  if (item.installed_version && !item.update_available) return "installed";
   if (!item.compatible) return "incompatible";
   return item.installed_version ? "update" : "install";
+}
+
+/**
+ * Whether trusting the entry's publisher goes on to install it: only when it
+ * can run here and there is a version to install. Trusting the publisher of an
+ * extension already installed at the listed version only trusts.
+ */
+export function installsAfterTrust(item: CommunityItem): boolean {
+  return item.compatible && (!item.installed_version || item.update_available);
 }
 
 /** Lets a role trust or remove a community publisher's signing key. */

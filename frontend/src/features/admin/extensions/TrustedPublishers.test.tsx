@@ -209,7 +209,7 @@ describe("TrustedPublishers", () => {
   });
 
   it.each([
-    ["publisher_set_on_server", /^This publisher is set on the server\. Only whoever operates/],
+    ["publisher_set_on_server", /^This publisher is set in EXTENSION_LOCAL_PUBLIC_KEYS on the server, .* only be changed there\.$/],
     ["publisher_not_trusted", /^This publisher is no longer trusted here/],
   ])("shows the refusal %s and reads the list again on closing", async (code, text) => {
     const user = userEvent.setup();

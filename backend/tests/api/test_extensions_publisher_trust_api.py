@@ -6,11 +6,14 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
+from app.api.v1 import extensions as ext_api
 from app.config import settings
 from app.core import extension_trust_store
 from app.core.extension_signing import publisher_trust_sources
 from app.models.extension import Extension
+from app.services import audit_log
 from app.services.extensions import community_catalog as cat
 from app.services.extensions import publisher_trust
 from app.services.extensions.registry import extension_registry
@@ -93,6 +96,15 @@ def refusal(res) -> tuple[int, str]:
     if detail["code"] in publisher_trust.REFUSALS:
         assert detail["message"] == publisher_trust.REFUSALS[detail["code"]][1]
     return res.status_code, detail["code"]
+
+
+async def assert_refusal_logged(db, user_email: str, code: str, fingerprint: str) -> None:
+    (row,) = await _audit_rows(db, "admin.extension.publisher.")
+    assert row.action == "admin.extension.publisher.trusted"
+    assert (row.category, row.outcome) == ("admin", "failure")
+    assert row.actor_email == user_email
+    assert (row.target_type, row.target_id, row.target_label) == ("extension", CODE_KEY, CODE_KEY)
+    assert row.details == {"context": {"refusal": code, "fingerprint": fingerprint}}
 
 
 async def assert_nothing_trusted(db, **expected: str) -> None:
@@ -212,7 +224,6 @@ class TestTrust:
             return entries[key]
 
         monkeypatch.setattr(cat, "fresh_entry", fresh_entry)
-        monkeypatch.setattr(publisher_trust, "_write_lock", asyncio.Lock())
         await asyncio.gather(
             *(
                 publisher_trust.trust(
@@ -287,6 +298,7 @@ class TestTrustRefusals:
         }[what]
         publish_code(server, keys, **index)
         assert refusal(await post(client, admin, keys["print"])) == (409, "revoked")
+        # The library said no; that is no sign of tampering, so no log row.
         await assert_nothing_trusted(db)
 
     async def test_a_data_pack(self, client, db, keys, server):
@@ -300,8 +312,10 @@ class TestTrustRefusals:
     async def test_the_key_changed_since_it_was_shown(self, client, db, keys, server):
         admin = await make_admin(db)
         publish_code(server, keys, listed_key=make_keypair()[1])
+        email = admin.email
         assert refusal(await post(client, admin, keys["print"])) == (409, "fingerprint_mismatch")
-        await assert_nothing_trusted(db)
+        assert publisher_trust_sources() == {}
+        await assert_refusal_logged(db, email, "fingerprint_mismatch", keys["print"])
 
     @pytest.mark.parametrize("source", ["server", "app"])
     async def test_already_trusted_with_another_key(
@@ -315,9 +329,21 @@ class TestTrustRefusals:
         else:
             trust_publisher_in_app("bob", other)
         before = extension_trust_store.load()
+        email = admin.email
         assert refusal(await post(client, admin, keys["print"])) == (409, "publisher_key_mismatch")
         assert extension_trust_store.load() == before
-        await assert_nothing_trusted(db, bob=source)
+        assert publisher_trust_sources() == {"bob": source}
+        await assert_refusal_logged(db, email, "publisher_key_mismatch", keys["print"])
+
+    async def test_the_server_names_it_with_no_usable_key(
+        self, client, db, keys, server, monkeypatch
+    ):
+        admin = await make_admin(db)
+        publish_code(server, keys)
+        trust_publisher_key(monkeypatch, "bob", "oops")
+        assert refusal(await post(client, admin, keys["print"])) == (409, "publisher_set_on_server")
+        assert extension_trust_store.load() == {}
+        await assert_nothing_trusted(db)
 
     @pytest.mark.parametrize("signer", ["unnamed", "publisher"])
     async def test_a_key_another_signer_uses(self, client, db, keys, server, monkeypatch, signer):
@@ -327,9 +353,11 @@ class TestTrustRefusals:
             trust_local_key(monkeypatch, keys["bob_pub"])
         else:
             trust_publisher_key(monkeypatch, "alice", keys["bob_pub"])
+        email = admin.email
         assert refusal(await post(client, admin, keys["print"])) == (400, "publisher_key_unusable")
         assert extension_trust_store.load() == {}
-        await assert_nothing_trusted(db, **({"alice": "server"} if signer == "publisher" else {}))
+        assert publisher_trust_sources() == ({"alice": "server"} if signer == "publisher" else {})
+        await assert_refusal_logged(db, email, "publisher_key_unusable", keys["print"])
 
     async def test_a_posted_key_is_ignored(self, client, db, keys, server):
         """A client cannot steer which key is trusted."""
@@ -409,6 +437,126 @@ class TestUntrust:
         trust_publisher_key(monkeypatch, "bob", keys["bob_pub"])
         assert refusal(await remove(client, admin)) == (409, "publisher_set_on_server")
         await assert_nothing_trusted(db, bob="server")
+
+    @pytest.mark.parametrize(
+        "publisher",
+        ["Bob", "a--b", "-bob", "bob-", "bo_b", "bob%0A", "b" * 40],
+        ids=["upper", "double-hyphen", "leading", "trailing", "underscore", "newline", "long"],
+    )
+    async def test_rejects_what_is_no_publisher_name(self, client, db, keys, publisher):
+        admin = await make_admin(db)
+        assert (await remove(client, admin, publisher)).status_code == 422
+
+    @pytest.mark.parametrize("publisher", ["b", "7-of-9", "b" * 39])
+    async def test_accepts_every_publisher_name(self, client, db, keys, publisher):
+        admin = await make_admin(db)
+        trust_publisher_in_app(publisher, keys["bob_pub"])
+        assert (await remove(client, admin, publisher)).status_code == 204
+        assert extension_trust_store.load() == {}
+
+
+class TestAChangeThatCannotBeLogged:
+    """The trust and its Security-log row are one outcome."""
+
+    @pytest.fixture
+    async def failing_client(self, app):
+        """Answers an unhandled error with the 500 a browser would get."""
+        transport = ASGITransport(app=app, raise_app_exceptions=False)
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+    @pytest.fixture(params=["record", "commit"])
+    def break_log(self, request, db, monkeypatch):
+        """Make recording the row, or committing it, fail once ``armed``."""
+
+        def arm():
+            real_record = audit_log.record
+
+            async def boom(*args, **kwargs):
+                raise RuntimeError("no log")
+
+            async def record(*args, **kwargs):
+                await real_record(*args, **kwargs)
+                monkeypatch.setattr(db, "commit", boom)
+
+            monkeypatch.setattr(audit_log, "record", boom if request.param == "record" else record)
+
+        return arm
+
+    async def test_a_trust_is_undone(self, failing_client, db, keys, server, break_log, caplog):
+        admin = await make_admin(db)
+        publish_code(server, keys)
+        trust_publisher_in_app("alice", make_keypair()[1])
+        break_log()
+        res = await post(failing_client, admin, keys["print"])
+        assert res.status_code == 500
+        assert "Undoing a publisher trust change: it could not be logged" in caplog.messages
+        await assert_nothing_trusted(db, alice="app")
+
+    async def test_a_removal_is_undone(self, failing_client, db, keys, break_log, caplog):
+        admin = await make_admin(db)
+        trust_publisher_in_app("bob", keys["bob_pub"])
+        before = extension_trust_store.load()
+        break_log()
+        res = await remove(failing_client, admin)
+        assert res.status_code == 500
+        assert "Undoing a publisher trust change: it could not be logged" in caplog.messages
+        assert extension_trust_store.load() == before
+        await assert_nothing_trusted(db, bob="app")
+
+
+class TestInstalledExtensions:
+    """``publisher_trusted`` on the list of installed extensions."""
+
+    LIST = "/api/v1/admin/extensions"
+
+    @pytest.fixture
+    async def installed(self, db):
+        for key in ("sample-ext", "local-tool", "community-bob--iso", "local-bob--jira"):
+            db.add(Extension(key=key, name=key, version="1.0.0", status="installed", manifest={}))
+        await db.flush()
+
+    async def trusted_flags(self, client, admin) -> dict[str, bool | None]:
+        res = await client.get(self.LIST, headers=auth_headers(admin))
+        assert res.status_code == 200, res.text
+        return {row["key"]: row["publisher_trusted"] for row in res.json()}
+
+    OTHERS = {"sample-ext": None, "local-tool": None, "community-bob--iso": None}
+
+    async def test_follows_the_trust(self, client, db, keys, installed, monkeypatch):
+        admin = await make_admin(db)
+        assert await self.trusted_flags(client, admin) == {**self.OTHERS, "local-bob--jira": False}
+        trust_publisher_in_app("bob", keys["bob_pub"])
+        assert await self.trusted_flags(client, admin) == {**self.OTHERS, "local-bob--jira": True}
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", False)
+        assert await self.trusted_flags(client, admin) == {**self.OTHERS, "local-bob--jira": False}
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", True)
+        assert (await remove(client, admin)).status_code == 204
+        assert await self.trusted_flags(client, admin) == {**self.OTHERS, "local-bob--jira": False}
+        trust_publisher_key(monkeypatch, "bob", keys["bob_pub"])
+        assert await self.trusted_flags(client, admin) == {**self.OTHERS, "local-bob--jira": True}
+
+    async def test_the_trusted_publishers_are_read_once(
+        self, client, db, keys, installed, monkeypatch
+    ):
+        admin = await make_admin(db)
+        reads = []
+        monkeypatch.setattr(ext_api, "trusted_publishers", lambda: reads.append(1) or {"bob": None})
+        flags = await self.trusted_flags(client, admin)
+        assert flags["local-bob--jira"] is True
+        assert reads == [1]
+
+    async def test_the_answers_to_a_change_carry_it(self, client, db, keys, installed):
+        admin = await make_admin(db)
+        trust_publisher_in_app("bob", keys["bob_pub"])
+        url = f"{self.LIST}/local-bob--jira"
+        res = await client.put(
+            f"{url}/enabled", json={"enabled": False}, headers=auth_headers(admin)
+        )
+        assert (res.status_code, res.json()["publisher_trusted"]) == (200, True)
+        assert (await remove(client, admin)).status_code == 204
+        res = await client.delete(url, headers=auth_headers(admin))
+        assert (res.status_code, res.json()["publisher_trusted"]) == (200, False)
 
 
 class TestList:

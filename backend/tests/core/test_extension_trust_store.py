@@ -3,19 +3,23 @@ and anything it cannot vouch for reads as an empty list."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
 import os
 
 import pytest
+from cryptography.fernet import Fernet
 
 from app.config import settings
 from app.core import extension_trust_store as store
-from app.core.encryption import encrypt_value
+from app.core.encryption import decrypt_value, encrypt_value
 from app.core.extension_trust_store import TrustedPublisher
 from tests.teax_helpers import make_keypair, use_trust_store
 
 KEY = make_keypair()[1]
+NOT_OURS = "ignored, it was not sealed by this instance (was SECRET_KEY changed?)"
 STAMP = "2026-12-24T10:00:00+00:00"
 BOB = TrustedPublisher(KEY, "Ada Admin", STAMP)
 
@@ -34,7 +38,7 @@ def write(path, content: str) -> None:
 
 
 def seal(path, doc) -> None:
-    write(path, encrypt_value(json.dumps(doc)))
+    write(path, store.seal(json.dumps(doc)))
 
 
 def warnings(caplog, path) -> list[str]:
@@ -60,7 +64,12 @@ class TestRoundTrip:
     def test_the_file_is_sealed(self, path):
         store.save({"bob": BOB})
         text = path.read_text()
-        assert text.startswith("enc:")
+        # A Fernet token (version byte 0x80), under a key derived for this file.
+        assert text.startswith("gAAAA")
+        label = b"turbo-ea/extension-trust-store/v1\0"
+        digest = hashlib.sha256(label + settings.SECRET_KEY.encode()).digest()
+        opened = Fernet(base64.urlsafe_b64encode(digest)).decrypt(text.encode())
+        assert set(json.loads(opened)) == {"bob"}
         assert KEY not in text and "bob" not in text
 
     def test_the_result_is_the_callers_own(self, path):
@@ -74,9 +83,22 @@ class TestFailsClosed:
         """A plain file dropped on the volume must not add a key."""
         write(path, json.dumps({"bob": {"key": KEY, "trusted_by": "x", "trusted_at": STAMP}}))
         assert store.load() == {}
-        assert warnings(caplog, path) == [
-            "ignored, it is not sealed with this instance's SECRET_KEY"
-        ]
+        assert warnings(caplog, path) == [NOT_OURS]
+
+    @pytest.mark.parametrize("prefix", ["enc:", ""], ids=["as-stored", "bare-token"])
+    def test_a_secret_encrypted_elsewhere_in_the_app(self, path, caplog, prefix):
+        """Whoever can store a secret can have any text encrypted with
+        ``encrypt_value``: that must not make it a trust file."""
+        doc = json.dumps({"bob": {"key": KEY, "trusted_by": "x", "trusted_at": STAMP}})
+        write(path, prefix + encrypt_value(doc).removeprefix("enc:"))
+        assert store.load() == {}
+        assert store.load() == {}
+        assert warnings(caplog, path) == [NOT_OURS]
+
+    def test_the_seal_opens_only_what_it_sealed(self):
+        assert store.unseal(store.seal("é")) == "é".encode()
+        assert store.unseal("é") is None
+        assert decrypt_value("enc:" + store.seal("x")) == ""
 
     @pytest.mark.parametrize("content", ["", "garbage", "é"])
     def test_garbage(self, path, content):
@@ -88,17 +110,16 @@ class TestFailsClosed:
         text = path.read_text()
         write(path, text[:40] + ("A" if text[40] != "A" else "B") + text[41:])
         assert store.load() == {}
-        assert warnings(caplog, path) == [
-            "ignored, it cannot be decrypted (was SECRET_KEY changed?)"
-        ]
+        assert warnings(caplog, path) == [NOT_OURS]
 
-    def test_another_secret_key(self, path, monkeypatch):
+    def test_another_secret_key(self, path, monkeypatch, caplog):
         store.save({"bob": BOB})
         monkeypatch.setattr(settings, "SECRET_KEY", "another-secret-key-of-the-instance")
         assert store.load() == {}
+        assert warnings(caplog, path) == [NOT_OURS]
 
     def test_sealed_but_not_json(self, path, caplog):
-        write(path, encrypt_value("{nope"))
+        write(path, store.seal("{nope"))
         assert store.load() == {}
         assert warnings(caplog, path) == ["ignored, it is not valid JSON"]
 
@@ -170,6 +191,19 @@ class TestCache:
         assert store.load() == {"eve": BOB}
         path.unlink()
         assert store.load() == {}
+
+    def test_another_threads_older_cache_does_not_change_the_answer(self, path, monkeypatch):
+        """A reader may put an older list in the cache while a writer loads: the
+        writer would save that list, and lose what was stored since."""
+        store.save({})
+
+        class Stamp:
+            def __ne__(self, other):
+                store._cache = (("older", 0, 0, 0), {})
+                return False
+
+        monkeypatch.setattr(store, "_cache", (Stamp(), {"bob": BOB}))
+        assert store.load() == {"bob": BOB}
 
 
 class TestAtomicSave:

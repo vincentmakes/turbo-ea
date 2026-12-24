@@ -8831,6 +8831,17 @@
             ],
             "title": "Publisher"
           },
+          "publisher_trusted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Trusted"
+          },
           "revoked": {
             "anyOf": [
               {
@@ -22421,6 +22432,8 @@
             "name": "publisher",
             "required": true,
             "schema": {
+              "maxLength": 39,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
               "title": "Publisher",
               "type": "string"
             }

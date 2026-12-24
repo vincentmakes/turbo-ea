@@ -34,7 +34,7 @@ describe("OriginChip", () => {
     await userEvent.hover(chip);
     expect(
       await screen.findByRole("tooltip", {
-        name: "Signed by a publisher whose key this instance's operator chose to trust. Not built or reviewed by Turbo EA.",
+        name: "Signed by its publisher, who has to be trusted on this instance (on this page or on the server). Not built or reviewed by Turbo EA.",
       }),
     ).toBeInTheDocument();
   });

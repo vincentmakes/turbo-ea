@@ -13,7 +13,8 @@
  * of it is the risk confirmation, and for a full extension from a publisher
  * not trusted here, the Trust publisher dialog instead. Trusting from that
  * dialog starts the install without the risk confirmation (it was the
- * stronger one), and the install still stops on its preview.
+ * stronger one), and the install still stops on its preview; for an entry with
+ * nothing to install (`installsAfterTrust`) it only trusts.
  */
 import { useMemo, useState } from "react";
 import Alert from "@mui/material/Alert";
@@ -31,7 +32,12 @@ import type { CommunityHandlers } from "./CommunityActions";
 import CommunityDetailDialog from "./CommunityDetailDialog";
 import CommunityInstallConfirm from "./CommunityInstallConfirm";
 import CommunityTile from "./CommunityTile";
-import { communityView, trustMode, TRUST_PUBLISHERS_PERMISSION } from "./communityRules";
+import {
+  communityView,
+  installsAfterTrust,
+  trustMode,
+  TRUST_PUBLISHERS_PERMISSION,
+} from "./communityRules";
 import TrustPublisherDialog from "./TrustPublisherDialog";
 import type { CommunityCatalog, CommunityItem } from "./types";
 
@@ -46,7 +52,7 @@ interface Props {
   isWorking: boolean;
   /** Changes whenever the installed set changes, so installed state refreshes. */
   refreshKey?: string | number;
-  /** A publisher was trusted from here: the Installed tab's list has changed. */
+  /** A publisher was trusted from here: the Installed tab's lists have changed. */
   onPublisherTrusted?: () => void;
 }
 
@@ -203,7 +209,7 @@ export default function CommunitySection({
           setDetailKey(null);
           setTrustRev((n) => n + 1);
           onPublisherTrusted?.();
-          if (item.compatible) onInstall(item.key);
+          if (installsAfterTrust(item)) onInstall(item.key);
         }}
       />
     </Box>

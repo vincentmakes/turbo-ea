@@ -5,17 +5,28 @@ starters patched at their binding site."""
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy import select
 
+from app.config import settings
+from app.core import extension_trust_store
+from app.models.audit_log import AuditLogEntry
 from app.models.extension import Extension
 from app.services.extensions import startup
+from app.services.extensions.community_catalog import fingerprint
 from app.services.extensions.jobs import reset_contexts
 from app.services.extensions.loader import FailedExtension, LoadedExtension, LoadReport
 from app.services.extensions.registry import extension_registry
+from tests.teax_helpers import (
+    make_keypair,
+    trust_publisher_in_app,
+    trust_publisher_key,
+    use_trust_store,
+)
 
 
 class FakeInstance:
@@ -95,6 +106,69 @@ def starters(monkeypatch):
 async def _statuses(db) -> dict[str, tuple[str, str | None]]:
     out = (await db.execute(select(Extension))).scalars().all()
     return {r.key: (r.status, r.last_error) for r in out}
+
+
+class TestPrunePublisherTrust:
+    """``initialize_extensions`` drops the in-app publishers the server overrules."""
+
+    @pytest.fixture
+    def overruled(self, monkeypatch, tmp_path):
+        use_trust_store(monkeypatch, tmp_path)
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", True)
+        keys = {name: make_keypair()[1] for name in ("alice", "bob", "carol")}
+        for name, key in keys.items():
+            trust_publisher_in_app(name, key)
+        trust_publisher_key(monkeypatch, "bob", make_keypair()[1], keys["alice"])
+        return keys
+
+    async def _entries(self, db):
+        await db.rollback()  # what was flushed and never committed does not count
+        return (
+            (await db.execute(select(AuditLogEntry).order_by(AuditLogEntry.target_id)))
+            .scalars()
+            .all()
+        )
+
+    async def test_drops_and_records_them(self, db, patched_async_session, overruled):
+        await startup.initialize_extensions(LoadReport())
+        assert set(extension_trust_store.load()) == {"carol"}
+        entries = await self._entries(db)
+        assert [
+            (e.action, e.category, e.outcome, e.actor_user_id, e.actor_email, e.origin)
+            for e in entries
+        ] == [("admin.extension.publisher.untrusted", "admin", "success", None, None, "system")] * 2
+        assert [(e.target_type, e.target_id, e.target_label) for e in entries] == [
+            ("publisher", "alice", "alice"),
+            ("publisher", "bob", "bob"),
+        ]
+        assert [e.details for e in entries] == [
+            {"context": {"fingerprint": fingerprint(overruled[name]), "cause": cause}}
+            for name, cause in (
+                ("alice", "publisher_key_in_use"),
+                ("bob", "publisher_set_on_server"),
+            )
+        ]
+        # The next start has nothing left to do.
+        await startup.initialize_extensions(LoadReport())
+        assert len(await self._entries(db)) == 2
+
+    async def test_nothing_to_drop_opens_no_session(self, monkeypatch):
+        monkeypatch.setattr(startup, "async_session", MagicMock(side_effect=AssertionError))
+        await startup._prune_publisher_trust()
+        startup.async_session.assert_not_called()
+
+    async def test_a_failed_write_never_blocks_boot(
+        self, db, patched_async_session, overruled, monkeypatch, caplog
+    ):
+        def broken(records):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(extension_trust_store, "save", broken)
+        with caplog.at_level(logging.ERROR, logger=startup.__name__):
+            assert await startup.initialize_extensions(LoadReport()) == []
+        assert caplog.messages == ["Dropping overruled extension publishers failed"]
+        assert set(extension_trust_store.load()) == set(overruled)
+        assert await self._entries(db) == []
 
 
 class TestReconcileRows:

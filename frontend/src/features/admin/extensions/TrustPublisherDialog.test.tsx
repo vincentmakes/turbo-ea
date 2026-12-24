@@ -318,6 +318,17 @@ describe("TrustPublisherDialog, trusting here", () => {
     expect(screen.queryByRole("button", { name: /install/ })).not.toBeInTheDocument();
   });
 
+  it("only trusts for an extension already installed at the listed version", () => {
+    renderTrust({ installed_version: "1.2.0" });
+    expect(screen.getByRole("button", { name: /Trust publisher$/ })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /install/ })).not.toBeInTheDocument();
+  });
+
+  it("trusts and installs when the installed extension has an update", () => {
+    renderTrust({ installed_version: "1.0.0", update_available: true });
+    expect(trustButton()).toBeEnabled();
+  });
+
   it("cannot trust a key without a fingerprint, or while an install runs", () => {
     const { unmount } = renderTrust({ publisher_key_fingerprint: null });
     expect(trustButton()).toBeDisabled();
@@ -331,8 +342,18 @@ describe("TrustPublisherDialog, trusting here", () => {
     ["in_app_trust_disabled", /^Trusting publishers on this page is switched off on this server\.$/],
     ["publisher_key_mismatch", /already trusted here with a different key/],
     ["publisher_key_unusable", /cannot be trusted: it already belongs to someone else/],
+    [
+      "publisher_set_on_server",
+      /^This publisher is set in EXTENSION_LOCAL_PUBLIC_KEYS on the server, .* only be changed there\.$/,
+    ],
     ["revoked", /has withdrawn this extension or its publisher/],
-    ["not_listed", /^The community library no longer lists this extension\.$/],
+    ["not_in_catalogue", /^The community library no longer lists this extension\.$/],
+    ["not_a_full_extension", /^This is a data pack, .* there is no publisher to trust\.$/],
+    ["community_disabled", /^The community library is switched off on this server\. Nothing was trusted\.$/],
+    [
+      "catalogue_unreachable",
+      /^The community library could not be reached\. Nothing was trusted; try again\.$/,
+    ],
   ])("explains the refusal %s in the dialog, which stays open", async (code, text) => {
     const user = userEvent.setup();
     mockPost.mockRejectedValue(

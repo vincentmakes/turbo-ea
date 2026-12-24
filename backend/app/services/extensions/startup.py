@@ -1,10 +1,11 @@
 """Lifespan-time initialization of the Extension Store.
 
 Runs inside ``app.main``'s lifespan after core Alembic migrations and
-seeds: reconciles the ``extensions`` table with what the boot-time
-loader actually loaded, refreshes the in-memory registry, runs
-per-extension schema migrations, fires ``on_startup`` hooks, and spawns
-job loops. Every step is fail-soft per extension.
+seeds: drops trusted-publisher records that no longer count, reconciles
+the ``extensions`` table with what the boot-time loader actually loaded,
+refreshes the in-memory registry, runs per-extension schema migrations,
+fires ``on_startup`` hooks, and spawns job loops. Every step is fail-soft
+per extension.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ import logging
 from sqlalchemy import select
 
 from app.database import async_session
+from app.services import audit_log
+from app.services.extensions import community_catalog, publisher_trust
 from app.services.extensions.agent_tools import start_agent_tools
 from app.services.extensions.events import start_extension_event_dispatchers
 from app.services.extensions.field_contributions import heal_contributions
@@ -30,6 +33,32 @@ from app.services.extensions.notification_types import start_notification_types
 from app.services.extensions.registry import extension_registry
 
 logger = logging.getLogger(__name__)
+
+
+async def _prune_publisher_trust() -> None:
+    """Drop the publishers trusted in the app that ``EXTENSION_LOCAL_PUBLIC_KEYS``
+    or another signer's key now overrules, so none is trusted again when that
+    goes. The setting only changes with a restart, so once per start covers it.
+    Never blocks boot; an entry that cannot be logged stays dropped."""
+    try:
+        dropped = await asyncio.to_thread(publisher_trust.prune)
+        if not dropped:
+            return
+        async with async_session() as db:
+            for record in dropped:
+                await audit_log.record(
+                    db,
+                    action="admin.extension.publisher.untrusted",
+                    category="admin",
+                    target=("publisher", record.publisher, record.publisher),
+                    context={
+                        "fingerprint": community_catalog.fingerprint(record.key),
+                        "cause": record.cause,
+                    },
+                )
+            await db.commit()
+    except Exception:
+        logger.exception("Dropping overruled extension publishers failed")
 
 
 async def _reconcile_rows(report: LoadReport) -> None:
@@ -79,6 +108,7 @@ async def _heal_metamodel_contributions() -> None:
 
 async def initialize_extensions(report: LoadReport) -> list[asyncio.Task]:
     """Full lifespan init. Returns job tasks for the caller to cancel on shutdown."""
+    await _prune_publisher_trust()
     try:
         await _reconcile_rows(report)
         async with async_session() as db:

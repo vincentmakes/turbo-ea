@@ -694,10 +694,10 @@ class TestVersionScopedRevocation:
 
     def test_only_the_revoked_version_is_flagged(self):
         index = cat.Index(revoked=[{**revoke(DATA_KEY, ["1.0.0"]), "versions": ["1.0.0"]}])
-        assert ext_api._extension_out(self._row("1.0.0"), index).revoked.reason == (
+        assert ext_api._extension_out(self._row("1.0.0"), index, ()).revoked.reason == (
             "It deletes cards."
         )
-        assert ext_api._extension_out(self._row("1.1.0"), index).revoked is None
+        assert ext_api._extension_out(self._row("1.1.0"), index, ()).revoked is None
 
 
 class TestWhatIsPreviewed:

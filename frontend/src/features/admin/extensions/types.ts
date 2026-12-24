@@ -34,7 +34,7 @@ export interface ExtensionInfo {
   logo_url?: string | null;
   // Who signed the bundle: the vendor (store extensions), this instance's
   // own unnamed operator key (a self-built `local-*` extension), a named
-  // publisher the operator trusts (`local-<publisher>--*`), or the community
+  // publisher trusted here (`local-<publisher>--*`), or the community
   // library's key (`community-*`). Everything but vendor is always `free`.
   // Optional so an older backend still type-checks; absent = vendor.
   origin?: ExtensionOrigin;
@@ -43,6 +43,10 @@ export interface ExtensionInfo {
   // Set when the community library has withdrawn this extension (read from
   // the cached index). Informational: nothing is disabled by it.
   revoked?: { reason: string } | null;
+  // Third-party extensions only: false while the publisher is not trusted
+  // here, so the extension is not loaded at the next backend start. Null for
+  // every other origin; absent from an older backend.
+  publisher_trusted?: boolean | null;
 }
 
 export type ExtensionOrigin = "vendor" | "local" | "publisher" | "community";

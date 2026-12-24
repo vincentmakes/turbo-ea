@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from app.config import settings
 from app.core import extension_signing
 from app.core.extension_signing import (
+    NAMED_ON_SERVER,
     PUBLISHER_PATTERN,
     BundleSigner,
     community_public_keys,
@@ -30,9 +31,11 @@ from app.core.extension_signing import (
     publisher_key_problem,
     publisher_public_keys,
     publisher_trust_sources,
+    stored_record_problems,
     trusted_public_keys,
     verify_bundle_signature,
 )
+from app.core.extension_trust_store import TrustedPublisher
 from app.services.extensions.bundle import BundleError, check_origin
 from app.services.extensions.license import LicenseError, parse_and_verify
 from tests.teax_helpers import make_keypair, trust_publisher_in_app, use_trust_store
@@ -403,6 +406,46 @@ class TestPublishersTrustedInTheApp:
         assert [r.getMessage() for r in caplog.records] == [
             f"Ignoring the key trusted in the app for publisher 'bob' ({why})"
         ]
+
+    @pytest.mark.parametrize("value", ["not-a-key", None], ids=["no-key", "a-vendor-key"])
+    def test_an_unusable_server_entry_still_wins(self, env, caplog, value):
+        """The server names the publisher: a key trusted in the app must not
+        stand in for one the operator mistyped or replaced."""
+        env.operator(f"bob={value or env.vendor[1]}")
+        trust_publisher_in_app("bob", make_keypair()[1])
+        with caplog.at_level(logging.WARNING, logger=SIGNING_LOG):
+            assert publisher_trust_sources() == {}
+        (record,) = caplog.records
+        assert record.getMessage().startswith("Ignoring an EXTENSION_LOCAL_PUBLIC_KEYS entry (")
+
+    @pytest.mark.parametrize("switched_on", [True, False])
+    def test_stored_record_problems(self, env, monkeypatch, switched_on):
+        """The same rule for the records of a list, with the setting on or off."""
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", switched_on)
+        keys = {name: make_keypair()[1] for name in ("unnamed", "alice", "community", "fine")}
+        env.operator(f"{keys['unnamed']},alice={keys['alice']},zed=nonsense")
+        env.community(keys["community"])
+        records = {
+            "alice": keys["fine"],  # named on the server; its own key claims nothing
+            "zed": keys["fine"],
+            "a1": env.vendor[1],
+            "a2": keys["community"],
+            "a3": keys["unnamed"],
+            "a4": keys["alice"],
+            "a5": keys["fine"],
+            "a6": keys["fine"],
+        }
+        assert stored_record_problems(
+            {name: TrustedPublisher(key, None, None) for name, key in records.items()}
+        ) == {
+            "alice": NAMED_ON_SERVER,
+            "zed": NAMED_ON_SERVER,
+            "a1": "it is a vendor key",
+            "a2": "it is a community key",
+            "a3": "it is also listed as an unnamed key",
+            "a4": "another publisher already uses this key",
+            "a6": "another publisher already uses this key",
+        }
 
     def test_switched_off_the_records_are_ignored_and_kept(self, monkeypatch):
         priv, pub = make_keypair()

@@ -274,6 +274,48 @@ describe("CommunitySection", () => {
       expect(onInstall).not.toHaveBeenCalled();
     });
 
+    it("trusts again without installing an extension already at the listed version", async () => {
+      const user = userEvent.setup();
+      serve(communityCatalog({ items: [codeItem({ installed_version: "1.2.0" })] }));
+      const { onInstall, onPublisherTrusted } = renderAs({ [TRUST]: true });
+      mockPost.mockResolvedValue({});
+      const dialog = await openTrust(user);
+      serve(
+        communityCatalog({
+          items: [codeItem({ installed_version: "1.2.0", publisher_trust: "trusted" })],
+        }),
+      );
+      await user.click(within(dialog).getByRole("button", { name: /Trust publisher$/ }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(mockPost).toHaveBeenCalledTimes(1);
+      expect(mockPost).toHaveBeenCalledWith("/admin/extensions/community/publishers", {
+        key: "local-bob--sync",
+        fingerprint: "ab12 cd34 ef56 7890",
+      });
+      expect(onPublisherTrusted).toHaveBeenCalledTimes(1);
+      expect(onInstall).not.toHaveBeenCalled();
+      // Trusted and up to date: the tile has nothing left to offer.
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: /Trust publisher…$/ })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByText("Installed 1.2.0")).toBeInTheDocument();
+    });
+
+    it("trusts, then installs the update of an installed extension", async () => {
+      const user = userEvent.setup();
+      serve(
+        communityCatalog({
+          items: [codeItem({ installed_version: "1.0.0", update_available: true })],
+        }),
+      );
+      const { onInstall } = renderAs({ [TRUST]: true });
+      mockPost.mockResolvedValue({});
+      const dialog = await openTrust(user);
+      await user.click(within(dialog).getByRole("button", { name: /Trust and install$/ }));
+      await waitFor(() => expect(onInstall).toHaveBeenCalledWith("local-bob--sync"));
+      expect(mockPost).toHaveBeenCalledTimes(1);
+    });
+
     it("installs nothing after a refusal, and shows what the library lists on closing", async () => {
       const user = userEvent.setup();
       serve(communityCatalog({ items: [codeItem()] }));

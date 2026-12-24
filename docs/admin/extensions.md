@@ -138,7 +138,7 @@ You trust a key, not one extension. **Every extension that publisher signs, and 
 
 Only publishers listed in the community library can be trusted on the page, with the key the library lists for them. Nobody can type or paste a key there. Keys for your own [self-built extensions](#enabling-it) are still set on the server. A publisher or an extension that the library has [withdrawn](#withdrawn-extensions) cannot be newly trusted from the page.
 
-Each time a publisher is trusted or removed on the page, the [Security & admin log](audit-log.md) records it with who did it.
+Each time a publisher is trusted or removed on the page, the [Security & admin log](audit-log.md) records it with who did it. An attempt that was refused because the key had changed or cannot be trusted is recorded too.
 
 ### Trusting a publisher on the server
 
@@ -147,7 +147,9 @@ The person who operates your deployment can also trust a publisher in the backen
 1. Add the entry to the variable. Separate several entries with commas; keys already listed there for your self-built extensions stay as they are. With Docker Compose, edit your `.env`; with Helm, set it under `backend.extraEnv`.
 2. Restart the backend. The tile now offers **Install**.
 
-An entry that is not a valid key, that repeats a key already listed, or that names a publisher a second time is ignored, and the backend log says so once. Both ways work side by side. For a publisher trusted in both places, the server's entry is the one used.
+An entry that is not a valid key, that repeats a key already listed, or that names a publisher a second time is ignored, and the backend log says so once. Both ways work side by side.
+
+For a publisher trusted in both places, the server's entry is the one that counts, and the next backend start drops the trust given on the page and records that in the [Security & admin log](audit-log.md). Removing the server's entry later therefore really stops trusting that publisher. As long as an entry names a publisher there, even one that is not a valid key, that publisher cannot be trusted on the page.
 
 ### Removing a trusted publisher
 
@@ -156,6 +158,8 @@ The **Installed** tab lists every trusted publisher under **Trusted publishers**
 To stop trusting a publisher that was trusted on the page, press **Remove**. This needs the same permission as trusting one. A publisher set on the server can only be removed there: take the entry out of `EXTENSION_LOCAL_PUBLIC_KEYS` and restart the backend.
 
 From then on, nothing new from that publisher can be installed or updated. **Extensions already installed keep running until the next backend restart.** They then fail their signature check: they are marked as failed and not loaded, and their data is kept, as when you [remove a key](#removing-a-key) of your own. To stop an extension right away, uninstall it.
+
+The Installed tab marks each installed extension whose publisher is no longer trusted. If you change your mind, press **Trust publisher…** on the extension's tile in the Community section: trusted again before the next restart, the extension keeps loading. After a restart that did not load it, trust the publisher again and restart the backend once more.
 
 ### The key fingerprint
 
@@ -182,7 +186,7 @@ Set it back to `true` and restart the backend, and the publishers trusted on the
 
 ### Where the list of trusted publishers is kept
 
-The publishers trusted on the page are kept in a file on the backend's data volume, `data/extension_trust/publishers.json`, encrypted with your instance's `SECRET_KEY`. They are not in the database. This means:
+The publishers trusted on the page are kept in a file on the backend's data volume, `data/extension_trust/publishers.json`, encrypted with a key derived from your instance's `SECRET_KEY`. They are not in the database. This means:
 
 - **A workspace import or a database restore never trusts a publisher.** On a new host, trust each publisher again.
 - **The list is backed up with the data volume**, like the installed extensions.

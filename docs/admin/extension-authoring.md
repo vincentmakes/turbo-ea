@@ -534,7 +534,7 @@ For a `local-<login>--<name>` key, lint behaves as for any self-built extension.
 
 | What you see | Cause |
 |---|---|
-| *Bundle signature verification failed — this extension was not signed by a trusted vendor key, nor by an operator key listed in EXTENSION_LOCAL_PUBLIC_KEYS (a self-built bundle needs its public key there, and a key starting with 'local-')* | The public key matching your private key is not in `EXTENSION_LOCAL_PUBLIC_KEYS`, the backend was not restarted after you set it, or the bundle was changed after signing. An entry that is not a valid key is ignored; the backend log says so. |
+| *Bundle signature verification failed — this extension was not signed by a trusted vendor key, nor by an operator key listed in EXTENSION_LOCAL_PUBLIC_KEYS (a self-built bundle needs its public key there, and a key starting with 'local-'), nor by a community publisher trusted here (a publisher can be trusted from the Community section of the Store tab)* | The public key matching your private key is not in `EXTENSION_LOCAL_PUBLIC_KEYS`, the backend was not restarted after you set it, or the bundle was changed after signing. An entry that is not a valid key is ignored; the backend log says so. |
 | *Bundle 'my-ext' is signed with a key from EXTENSION_LOCAL_PUBLIC_KEYS, so its extension key must start with 'local-'* | Rename the extension to `local-…` in `extension.json` and in the code's `key`. |
 | *Extensions whose key starts with 'local-' are self-built and never come from the store — upload the bundle on the Installed tab instead* | A `local-` key was requested from the Store. Upload the file instead. |
 | *Extension requires Turbo EA >= x (this instance runs y)* | `core.min` is newer than the instance. |

@@ -28,7 +28,7 @@ import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
 import { api } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import type { TrustMode } from "./communityRules";
+import { installsAfterTrust, type TrustMode } from "./communityRules";
 import type { CommunityItem, TrustedPublisher } from "./types";
 import { useTrustRefusal } from "./useTrustRefusal";
 
@@ -42,7 +42,10 @@ interface Props {
   disabled?: boolean;
   /** `refused`: the server turned the trust down, so the listing may be out of date. */
   onClose: (refused: boolean) => void;
-  /** The key is trusted now; the caller refreshes the page and starts the install. */
+  /**
+   * The key is trusted now; the caller refreshes the page and starts the
+   * install when `installsAfterTrust` says there is one.
+   */
   onTrusted?: (item: CommunityItem) => void;
 }
 
@@ -267,7 +270,7 @@ export default function TrustPublisherDialog({
               )
             }
           >
-            {item.compatible
+            {installsAfterTrust(item)
               ? t("extensions.community.trustAndInstall")
               : t("extensions.community.trustOnly")}
           </Button>

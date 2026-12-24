@@ -43,8 +43,9 @@ of a **community catalogue entry** from the Extensions page
 (``services/extensions/publisher_trust.py``), which stores the key the
 catalogue lists in the sealed file ``extension_trust_store`` keeps on the data
 volume. Those records are read only while ``EXTENSION_IN_APP_PUBLISHER_TRUST``
-is on, a named server entry wins for a publisher in both, and they are held to
-the same rules as a named entry — nothing but ``local-<publisher>--<name>``
+is on, a named server entry (usable or not) wins for a publisher in both, a
+record that cannot count is dropped at startup (:func:`stored_record_problems`),
+and they are held to the same rules as a named entry — nothing but ``local-<publisher>--<name>``
 bundles, never a licence. Unnamed keys come from the server setting alone.
 
 A fourth tier is baked in like the vendor keys, in a map of its own:
@@ -72,7 +73,7 @@ from __future__ import annotations
 import base64
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -81,7 +82,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from app.config import settings
 from app.core import extension_trust_store
-from app.core.extension_trust_store import PUBLISHER_PATTERN
+from app.core.extension_trust_store import PUBLISHER_PATTERN, TrustedPublisher
 from app.core.extension_trust_store import raw_public_key as _raw_public_key
 
 logger = logging.getLogger(__name__)
@@ -265,11 +266,27 @@ class PublisherKey:
     source: TrustSource
 
 
-def _merge_publisher_keys() -> tuple[dict[str, PublisherKey], dict[bytes, str]]:
-    """The one pass over both sources of publisher keys.
+#: Why a stored record does not count when the server names its publisher.
+NAMED_ON_SERVER = "EXTENSION_LOCAL_PUBLIC_KEYS has an entry for this publisher"
 
-    Returns the accepted keys by publisher, and every raw key that already
-    names a signer with the reason no (other) publisher may use it.
+
+def _claim(claimed: dict[bytes, str], key: str) -> str | None:
+    """Claim ``key`` for one publisher, or say why it cannot be used."""
+    raw = _raw_public_key(key)
+    if raw is None:
+        return "not base64 of a 32-byte Ed25519 public key"
+    if raw in claimed:
+        return claimed[raw]
+    claimed[raw] = "another publisher already uses this key"
+    return None
+
+
+def _server_publisher_keys() -> tuple[dict[str, PublisherKey], set[str], dict[bytes, str]]:
+    """What the server settles about publisher keys, whatever is trusted in the app.
+
+    The accepted named entries, every publisher an entry names (usable or
+    not), and every raw key that already names a signer with the reason no
+    (other) publisher may use it.
     """
     claimed: dict[bytes, str] = {
         **dict.fromkeys(_raw_keys(DEFAULT_VENDOR_PUBLIC_KEYS.values()), "it is a vendor key"),
@@ -278,34 +295,63 @@ def _merge_publisher_keys() -> tuple[dict[str, PublisherKey], dict[bytes, str]]:
             _raw_keys(local_public_keys().values()), "it is also listed as an unnamed key"
         ),
     }
-    out: dict[str, PublisherKey] = {}
-
-    def accept(publisher: str, key: str, source: TrustSource) -> str | None:
-        """Take the key, or say why it cannot be used."""
-        raw = _raw_public_key(key)
-        if raw is None:
-            return "not base64 of a 32-byte Ed25519 public key"
-        if publisher in out:
-            return f"publisher {publisher!r} is listed twice"
-        if raw in claimed:
-            return claimed[raw]
-        claimed[raw] = "another publisher already uses this key"
-        out[publisher] = PublisherKey(key, source)
-        return None
-
+    accepted: dict[str, PublisherKey] = {}
+    named: set[str] = set()
     for entry in _operator_entries():
-        named = _split_named_entry(entry)
-        if named is None:
+        split = _split_named_entry(entry)
+        if split is None:
             continue
-        problem = accept(*named, "server")
+        publisher, key = split
+        named.add(publisher)
+        if publisher in accepted:
+            problem: str | None = f"publisher {publisher!r} is listed twice"
+        else:
+            problem = _claim(claimed, key)
         if problem:
             _report_local_key_problem(entry, problem)
+        else:
+            accepted[publisher] = PublisherKey(key, "server")
+    return accepted, named, claimed
+
+
+def _record_problems(
+    records: Mapping[str, TrustedPublisher], named: set[str], claimed: dict[bytes, str]
+) -> dict[str, str]:
+    """Publisher → why its stored record cannot count; claims the other keys."""
+    problems: dict[str, str] = {}
+    for publisher, record in records.items():
+        problem = NAMED_ON_SERVER if publisher in named else _claim(claimed, record.key)
+        if problem:
+            problems[publisher] = problem
+    return problems
+
+
+def stored_record_problems(records: Mapping[str, TrustedPublisher]) -> dict[str, str]:
+    """Publisher → why its record in ``records`` cannot count, for those that cannot.
+
+    The rule :func:`trusted_publishers` applies, but independent of
+    ``EXTENSION_IN_APP_PUBLISHER_TRUST``: a record that is merely switched off
+    has no problem. ``publisher_trust`` drops the ones listed here.
+    """
+    _, named, claimed = _server_publisher_keys()
+    return _record_problems(records, named, claimed)
+
+
+def _merge_publisher_keys() -> tuple[dict[str, PublisherKey], dict[bytes, str]]:
+    """The one pass over both sources of publisher keys.
+
+    Returns the accepted keys by publisher, and every raw key that already
+    names a signer with the reason no (other) publisher may use it.
+    """
+    out, named, claimed = _server_publisher_keys()
     if settings.EXTENSION_IN_APP_PUBLISHER_TRUST:
-        for publisher, record in extension_trust_store.load().items():
-            if publisher in out:
-                continue  # The server entry wins; nothing to report.
-            problem = accept(publisher, record.key, "app")
-            if problem:
+        records = extension_trust_store.load()
+        problems = _record_problems(records, named, claimed)
+        for publisher, record in records.items():
+            problem = problems.get(publisher)
+            if problem is None:
+                out[publisher] = PublisherKey(record.key, "app")
+            elif problem != NAMED_ON_SERVER:  # The server entry wins; nothing to report.
                 _report_app_key_problem(publisher, record.key, problem)
     return out, claimed
 

@@ -45,7 +45,8 @@ import re
 import uuid
 import zipfile
 import zlib
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
@@ -62,12 +63,14 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from fastapi import Path as PathParam
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.config import settings
+from app.core.extension_signing import trusted_publishers
 from app.core.rate_limit import limiter
 from app.database import async_session, get_db
 from app.models.extension import Extension, ExtensionInstall, ExtensionLicense
@@ -180,6 +183,10 @@ class ExtensionOut(BaseModel):
     origin: Literal["vendor", "local", "publisher", "community"] = "vendor"
     # The publisher of a "publisher" or "community" extension.
     publisher: str | None = None
+    # Whether that publisher's key counts now; None unless origin is
+    # "publisher". False means the extension, still running after its
+    # publisher's trust was removed, will not load at the next start.
+    publisher_trusted: bool | None = None
     # Set when the community catalogue revoked this extension (read from its
     # cached index — the list never touches the network). Nothing is disabled
     # automatically; the administrator decides.
@@ -247,7 +254,10 @@ class ExtensionStatusOut(BaseModel):
     grants: list[str] = []
 
 
-def _extension_out(row: Extension, revoked: community_catalog.Index | None = None) -> ExtensionOut:
+def _extension_out(
+    row: Extension, revoked: community_catalog.Index | None, trusted: Collection[str]
+) -> ExtensionOut:
+    """``trusted``: the names of ``trusted_publishers()``, read once per request."""
     ent = extension_registry.entitlement(row.key)
     origin, publisher = key_origin(row.key)
     reason = community_catalog.revocation_for(revoked, row.key, row.version)
@@ -266,6 +276,7 @@ def _extension_out(row: Extension, revoked: community_catalog.Index | None = Non
         logo_url=(f"/api/v1/ext-assets/{row.key}/{row.version}/{logo_rel}" if logo_rel else None),
         origin=origin,
         publisher=publisher,
+        publisher_trusted=publisher in trusted if origin == "publisher" else None,
         revoked=RevokedOut(reason=reason) if reason is not None else None,
         entitlement=EntitlementOut(
             state=ent.state,
@@ -317,7 +328,8 @@ async def list_extensions(
         .all()
     )
     revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
-    return [_extension_out(row, revoked) for row in rows]
+    trusted = trusted_publishers()
+    return [_extension_out(row, revoked, trusted) for row in rows]
 
 
 @router.get("/instance", response_model=InstanceOut)
@@ -1433,6 +1445,30 @@ _COMMUNITY_TAMPER_CODES = frozenset(
 )
 
 
+# Refusals to trust a publisher that look like tampering or a changed key. Not
+# ``REVOKED``: a withdrawn entry is the library saying no.
+_TRUST_TAMPER_CODES = frozenset(
+    {
+        publisher_trust.FINGERPRINT_MISMATCH,
+        publisher_trust.KEY_MISMATCH,
+        publisher_trust.KEY_UNUSABLE,
+    }
+)
+
+
+@contextmanager
+def _undone_unless_logged(undo: Callable[[], None]) -> Iterator[None]:
+    """Record a trust change inside this: when that fails, or the request is
+    cancelled, the change is undone — on the spot, since a cancelled request
+    may not get to await anything — and the request fails."""
+    try:
+        yield
+    except BaseException:
+        logger.exception("Undoing a publisher trust change: it could not be logged")
+        undo()
+        raise
+
+
 @router.get("/community/catalog", response_model=CommunityCatalogOut)
 @limiter.limit("30/minute")
 async def community_catalog_list(
@@ -1565,22 +1601,35 @@ async def trust_community_publisher(
             trusted_by=user.display_name,
         )
     except community_catalog.CommunityError as exc:
+        if exc.code in _TRUST_TAMPER_CODES:
+            await audit_log.record(
+                db,
+                action="admin.extension.publisher.trusted",
+                category="admin",
+                outcome="failure",
+                actor=user,
+                # The entry asked for: a refusal does not always know the publisher.
+                target=("extension", payload.key, payload.key),
+                context={"refusal": exc.code, "fingerprint": payload.fingerprint},
+            )
+            await db.commit()
         raise _community_refused(exc) from exc
     publisher = result.trust.publisher
     if result.created:
-        await audit_log.record(
-            db,
-            action="admin.extension.publisher.trusted",
-            category="admin",
-            actor=user,
-            target=("publisher", publisher, publisher),
-            context={
-                "fingerprint": payload.fingerprint,
-                "extension": result.entry["name"],
-                "reference": result.entry["key"],
-            },
-        )
-        await db.commit()
+        with _undone_unless_logged(lambda: publisher_trust.undo_trust(result)):
+            await audit_log.record(
+                db,
+                action="admin.extension.publisher.trusted",
+                category="admin",
+                actor=user,
+                target=("publisher", publisher, publisher),
+                context={
+                    "fingerprint": payload.fingerprint,
+                    "extension": result.entry["name"],
+                    "reference": result.entry["key"],
+                },
+            )
+            await db.commit()
     else:
         response.status_code = 200
     installed = await publisher_trust.installed_by_publisher(db)
@@ -1589,7 +1638,9 @@ async def trust_community_publisher(
 
 @router.delete("/community/publishers/{publisher}", status_code=204)
 async def untrust_community_publisher(
-    publisher: str,
+    # ``extension_trust_store.PUBLISHER_PATTERN`` without its look-ahead, which
+    # the validator's regex engine does not have.
+    publisher: str = PathParam(max_length=39, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> None:
@@ -1605,15 +1656,16 @@ async def untrust_community_publisher(
         removed = await publisher_trust.untrust(publisher)
     except community_catalog.CommunityError as exc:
         raise _community_refused(exc) from exc
-    await audit_log.record(
-        db,
-        action="admin.extension.publisher.untrusted",
-        category="admin",
-        actor=user,
-        target=("publisher", publisher, publisher),
-        context={"fingerprint": community_catalog.fingerprint(removed.key)},
-    )
-    await db.commit()
+    with _undone_unless_logged(lambda: publisher_trust.undo_untrust(removed)):
+        await audit_log.record(
+            db,
+            action="admin.extension.publisher.untrusted",
+            category="admin",
+            actor=user,
+            target=("publisher", publisher, publisher),
+            context={"fingerprint": community_catalog.fingerprint(removed.key)},
+        )
+        await db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -1669,7 +1721,7 @@ async def set_extension_enabled(
     await db.refresh(row)
     await extension_registry.refresh_from_db(db)
     revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
-    return _extension_out(row, revoked)
+    return _extension_out(row, revoked, trusted_publishers())
 
 
 @router.delete("/{key}", response_model=ExtensionOut)
@@ -1694,7 +1746,7 @@ async def uninstall_extension(
     await db.refresh(row)
     await extension_registry.refresh_from_db(db)
     revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
-    return _extension_out(row, revoked)
+    return _extension_out(row, revoked, trusted_publishers())
 
 
 # ---------------------------------------------------------------------------
