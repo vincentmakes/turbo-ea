@@ -37,7 +37,8 @@ vi.mock("@/hooks/useMetamodel", () => ({
 }));
 
 import { api, ApiError } from "@/api/client";
-import { communityCatalog, communityItem } from "@/test/fixtures/community";
+import { AuthProvider } from "@/hooks/AuthContext";
+import { codeItem, communityCatalog, communityItem } from "@/test/fixtures/community";
 
 const mockGet = api.get as ReturnType<typeof vi.fn>;
 const mockPost = api.post as ReturnType<typeof vi.fn>;
@@ -68,6 +69,7 @@ function primeGets({
   extensions = [] as unknown[],
   community = communityCatalog() as unknown,
   install = null as unknown,
+  publishers = () => [] as unknown[],
 } = {}) {
   mockGet.mockImplementation(async (path: string) => {
     if (path === "/admin/extensions") return extensions;
@@ -82,6 +84,8 @@ function primeGets({
       if (community === "hang") return new Promise(() => {});
       return community;
     }
+    if (path === "/admin/extensions/community/publishers")
+      return { in_app_trust: true, items: publishers() };
     if (path.startsWith("/admin/extensions/install/") && install) return install;
     throw new Error(`unexpected GET ${path}`);
   });
@@ -92,6 +96,24 @@ function renderPage(initialPath = "/admin/extensions") {
     <MemoryRouter initialEntries={[initialPath]}>
       <ExtensionsAdmin />
     </MemoryRouter>,
+  );
+}
+
+function renderPageAsAdmin(initialPath?: string) {
+  const admin = {
+    id: "u1",
+    email: "ada@example.test",
+    display_name: "Ada",
+    role: "admin",
+    is_active: true,
+    permissions: { "*": true },
+  };
+  return render(
+    <AuthProvider user={admin} refreshUser={async () => {}}>
+      <MemoryRouter initialEntries={[initialPath ?? "/admin/extensions"]}>
+        <ExtensionsAdmin />
+      </MemoryRouter>
+    </AuthProvider>,
   );
 }
 
@@ -175,6 +197,69 @@ describe("ExtensionsAdmin — community library", () => {
       "/admin/extensions/store/install",
       expect.anything(),
     );
+  });
+
+  it("trusts a publisher and installs in one go, still stopping on the preview", async () => {
+    primeGets({
+      community: communityCatalog({ items: [codeItem()] }),
+      install: {
+        id: "b1",
+        filename: "local-bob--sync-1.2.0.teax",
+        status: "previewed",
+        diff: { totals: { created: 1, updated: 0, skipped: 0, conflict: 0, failed: 0 } },
+      },
+    });
+    mockPost.mockImplementation(async (path: string) => {
+      if (path === "/admin/extensions/community/publishers") return {};
+      if (path === "/admin/extensions/community/install")
+        return { id: "b1", filename: "x.teax", status: "verifying" };
+      throw new Error(`unexpected POST ${path}`);
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin();
+    await user.click(await screen.findByRole("button", { name: /Trust publisher…$/ }));
+    const trust = await screen.findByRole("dialog", { name: "Trust bob?" });
+    await user.click(within(trust).getByRole("button", { name: /Trust and install$/ }));
+
+    // No risk confirmation in between: straight to the preview, not past it.
+    expect(
+      await screen.findByRole("button", { name: /Install extension$/ }, { timeout: 5000 }),
+    ).toBeEnabled();
+    expect(mockPost.mock.calls).toEqual([
+      [
+        "/admin/extensions/community/publishers",
+        { key: "local-bob--sync", fingerprint: "ab12 cd34 ef56 7890" },
+      ],
+      ["/admin/extensions/community/install", { key: "local-bob--sync" }],
+    ]);
+  });
+
+  it("lists the trusted publishers on the Installed tab, and drops a removed one", async () => {
+    let items: unknown[] = [
+      {
+        publisher: "bob",
+        fingerprint: "ab12 cd34 ef56 7890",
+        source: "app",
+        trusted_by: "Ada",
+        trusted_at: "2026-12-24T10:00:00+00:00",
+        extensions: [],
+      },
+    ];
+    primeGets({ publishers: () => items });
+    (api.delete as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      items = [];
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin("/admin/extensions?tab=installed");
+    await user.click(await screen.findByRole("button", { name: "Remove bob" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stop trusting bob?" });
+    await user.click(within(dialog).getByRole("button", { name: /Remove$/ }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Trusted publishers" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(api.delete).toHaveBeenCalledWith("/admin/extensions/community/publishers/bob");
   });
 
   it("never posts an install before the risk is ticked", async () => {

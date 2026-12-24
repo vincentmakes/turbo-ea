@@ -5,6 +5,14 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.249.0] - 2026-12-24
+
+### Added
+- **Trust publisher…** in the Community section of **Admin → Extensions** now trusts the publisher and installs the extension from the page: check the key fingerprint, press **Trust and install**, and review the preview. Editing the server settings and restarting the backend is no longer needed to trust a publisher.
+- **Trusted publishers** on the Installed tab lists the publishers your instance trusts, with the extensions installed from each, and removes the ones trusted on the page.
+- The new permission **Trust extension publishers** decides who can trust or remove a publisher. The Admin role has it; a custom role that can manage extensions needs it granted.
+- The `EXTENSION_IN_APP_PUBLISHER_TRUST` setting, on by default, switches trusting on the page off, for deployments where administrators must not be able to add code publishers. `EXTENSION_LOCAL_PUBLIC_KEYS` keeps working either way.
+
 ## [2.248.2] - 2026-12-23
 
 ### Changed

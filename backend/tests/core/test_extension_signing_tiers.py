@@ -11,6 +11,10 @@ import base64
 import inspect
 import json
 import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -23,13 +27,15 @@ from app.core.extension_signing import (
     community_public_keys,
     identify_bundle_signer,
     local_public_keys,
+    publisher_key_problem,
     publisher_public_keys,
+    publisher_trust_sources,
     trusted_public_keys,
     verify_bundle_signature,
 )
 from app.services.extensions.bundle import BundleError, check_origin
 from app.services.extensions.license import LicenseError, parse_and_verify
-from tests.teax_helpers import make_keypair
+from tests.teax_helpers import make_keypair, trust_publisher_in_app, use_trust_store
 
 
 def sign(private, payload: bytes) -> str:
@@ -297,3 +303,138 @@ class TestNeitherTierCanSignALicence:
 
     def test_control_the_vendor_key_does(self, env):
         assert parse_and_verify(_licence(env.vendor[0], "vendor-1")).licensee == "ACME"
+
+
+BACKEND = Path(__file__).resolve().parents[2]
+SIGNING_LOG = "app.core.extension_signing"
+
+
+class TestPublishersTrustedInTheApp:
+    """The sealed in-app list is a second source of publisher keys, held to the
+    same rules as a named server entry."""
+
+    PAYLOAD = b'{"key": "x"}'
+
+    @pytest.fixture(autouse=True)
+    def _store(self, env, monkeypatch, tmp_path):
+        use_trust_store(monkeypatch, tmp_path)
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", True)
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [(None, True), ("true", True), ("YES", True), ("1", True), ("false", False), ("", False)],
+        ids=["unset", "true", "upper-case-yes", "one", "false", "empty"],
+    )
+    def test_the_setting_is_on_unless_switched_off(self, value, expected):
+        """Read in a fresh interpreter: ``Settings`` reads the environment on import."""
+        name = "EXTENSION_IN_APP_PUBLISHER_TRUST"
+        environ = {k: v for k, v in os.environ.items() if k != name}
+        if value is not None:
+            environ[name] = value
+        code = f"from app.config import settings; print(settings.{name})"
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            env=environ,
+            cwd=BACKEND,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert out.stdout.strip() == str(expected)
+
+    def test_both_sources_are_merged(self, env):
+        _, alice = make_keypair()
+        _, bob = make_keypair()
+        env.operator(f"alice={alice}")
+        trust_publisher_in_app("bob", bob)
+        assert publisher_public_keys() == {"alice": alice, "bob": bob}
+        assert publisher_trust_sources() == {"alice": "server", "bob": "app"}
+
+    def test_it_verifies_its_own_publishers_bundles_only(self):
+        priv, pub = make_keypair()
+        trust_publisher_in_app("bob", pub)
+        signer = identify_bundle_signer(self.PAYLOAD, sign(priv, self.PAYLOAD))
+        assert signer == BundleSigner("publisher", "bob")
+        check_origin({"key": "local-bob--jira"}, signer.tier, signer.publisher)
+        for key in ("local-alice--jira", "local-tool", "community-bob--jira", "store-ext"):
+            with pytest.raises(BundleError):
+                check_origin({"key": key}, signer.tier, signer.publisher)
+
+    def test_the_server_entry_wins_without_a_warning(self, env, caplog):
+        _, server = make_keypair()
+        app_priv, app = make_keypair()
+        env.operator(f"bob={server}")
+        trust_publisher_in_app("bob", app)
+        with caplog.at_level(logging.WARNING, logger=SIGNING_LOG):
+            assert publisher_public_keys() == {"bob": server}
+            assert publisher_trust_sources() == {"bob": "server"}
+        assert caplog.records == []
+        assert identify_bundle_signer(self.PAYLOAD, sign(app_priv, self.PAYLOAD)) is None
+
+    @pytest.mark.parametrize("clash", ["vendor", "community", "unnamed", "server", "app"])
+    def test_a_key_held_by_another_signer_is_dropped(self, env, clash, caplog):
+        _, key = make_keypair()
+        why = {
+            "vendor": "it is a vendor key",
+            "community": "it is a community key",
+            "unnamed": "it is also listed as an unnamed key",
+            "server": "another publisher already uses this key",
+            "app": "another publisher already uses this key",
+        }[clash]
+        expected = {}
+        if clash == "vendor":
+            key = env.vendor[1]
+        elif clash == "community":
+            env.community(key)
+        elif clash == "unnamed":
+            env.operator(key)
+        elif clash == "server":
+            env.operator(f"alice={key}")
+            expected = {"alice": "server"}
+        else:
+            trust_publisher_in_app("alice", key)
+            expected = {"alice": "app"}
+        trust_publisher_in_app("bob", key)
+        # A dropped record does not stop the ones after it.
+        trust_publisher_in_app("carol", make_keypair()[1])
+        with caplog.at_level(logging.WARNING, logger=SIGNING_LOG):
+            assert publisher_trust_sources() == {**expected, "carol": "app"}
+            publisher_trust_sources()
+        assert [r.getMessage() for r in caplog.records] == [
+            f"Ignoring the key trusted in the app for publisher 'bob' ({why})"
+        ]
+
+    def test_switched_off_the_records_are_ignored_and_kept(self, monkeypatch):
+        priv, pub = make_keypair()
+        trust_publisher_in_app("bob", pub)
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", False)
+        assert publisher_public_keys() == {}
+        assert publisher_trust_sources() == {}
+        assert identify_bundle_signer(self.PAYLOAD, sign(priv, self.PAYLOAD)) is None
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", True)
+        assert publisher_public_keys() == {"bob": pub}
+
+    def test_never_an_unnamed_or_licence_key(self):
+        priv, pub = make_keypair()
+        trust_publisher_in_app("bob", pub)
+        assert pub not in trusted_public_keys().values()
+        assert local_public_keys() == {}
+        for key_id in (None, "bob", "vendor-1"):
+            with pytest.raises(LicenseError, match="signature verification failed"):
+                parse_and_verify(_licence(priv, key_id))
+
+    def test_publisher_key_problem(self, env):
+        _, unnamed = make_keypair()
+        _, alice = make_keypair()
+        _, bob = make_keypair()
+        _, community = make_keypair()
+        env.operator(f"{unnamed},alice={alice}")
+        env.community(community)
+        trust_publisher_in_app("bob", bob)
+        assert publisher_key_problem(env.vendor[1]) == "it is a vendor key"
+        assert publisher_key_problem(community) == "it is a community key"
+        assert publisher_key_problem(unnamed) == "it is also listed as an unnamed key"
+        assert publisher_key_problem(alice) == "another publisher already uses this key"
+        assert publisher_key_problem(bob) == "another publisher already uses this key"
+        assert publisher_key_problem("short") == "not base64 of a 32-byte Ed25519 public key"
+        assert publisher_key_problem(make_keypair()[1]) is None

@@ -130,6 +130,14 @@ describe("CommunityDetailDialog", () => {
     expect(within(dialog).getByText("Full extension")).toBeInTheDocument();
   });
 
+  it("says where to replace a mismatched key that was trusted on this page", async () => {
+    open(codeItem({ publisher_trust: "key_mismatch", publisher_trust_source: "app" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "remove them under Trusted publishers on the Installed tab",
+    );
+  });
+
   it("lists what a full extension contains", async () => {
     open(codeItem({ capabilities: ["backend", "frontend", "content"] }));
     const dialog = await screen.findByRole("dialog");

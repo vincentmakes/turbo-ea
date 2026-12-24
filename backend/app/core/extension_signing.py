@@ -38,6 +38,15 @@ extensions, ``local-<publisher>--<name>``, and for nothing else — an unnamed
 operator key never verifies such a bundle, and a publisher's key never
 verifies another publisher's or an ordinary ``local-*`` one.
 
+Publisher keys have a second source: an administrator may trust the publisher
+of a **community catalogue entry** from the Extensions page
+(``services/extensions/publisher_trust.py``), which stores the key the
+catalogue lists in the sealed file ``extension_trust_store`` keeps on the data
+volume. Those records are read only while ``EXTENSION_IN_APP_PUBLISHER_TRUST``
+is on, a named server entry wins for a publisher in both, and they are held to
+the same rules as a named entry — nothing but ``local-<publisher>--<name>``
+bundles, never a licence. Unnamed keys come from the server setting alone.
+
 A fourth tier is baked in like the vendor keys, in a map of its own:
 :data:`DEFAULT_COMMUNITY_PUBLIC_KEYS`, the key the community extension
 repository signs data-only packs with (``community-<publisher>--<name>``). It
@@ -46,8 +55,8 @@ empties it installs no community pack. Like the operator keys it never
 verifies a licence and never a bundle of another tier.
 
 Every key belongs to exactly one tier (and one publisher): an operator entry
-that repeats a vendor key, a community key or another entry's key is dropped,
-so the signer of a manifest is unambiguous and :func:`identify_bundle_signer`
+or in-app record that repeats a vendor key, a community key or another entry's
+key is dropped, so the signer of a manifest is unambiguous and :func:`identify_bundle_signer`
 can name it before anything in the manifest is parsed. What that signer may
 sign is ``bundle.check_origin``'s rule, applied at install and at every boot.
 
@@ -61,7 +70,6 @@ for licenses); there is deliberately no JSON canonicalization step.
 from __future__ import annotations
 
 import base64
-import binascii
 import logging
 import re
 from collections.abc import Iterable
@@ -72,6 +80,9 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from app.config import settings
+from app.core import extension_trust_store
+from app.core.extension_trust_store import PUBLISHER_PATTERN
+from app.core.extension_trust_store import raw_public_key as _raw_public_key
 
 logger = logging.getLogger(__name__)
 
@@ -160,18 +171,12 @@ def _report_local_key_problem(entry: str, why: str) -> None:
     logger.warning("Ignoring an EXTENSION_LOCAL_PUBLIC_KEYS entry (%s): %.12s…", why, entry)
 
 
-def _raw_public_key(value: str) -> bytes | None:
-    """The 32 raw key bytes ``value`` encodes in strict base64, else ``None``."""
-    try:
-        raw = base64.b64decode(value, validate=True)
-    except (binascii.Error, ValueError):
-        return None
-    return raw if len(raw) == 32 else None
-
-
-#: A publisher name: a lower-cased GitHub login. Never two hyphens in a row, so
-#: ``--`` separates the publisher from the extension name unambiguously.
-PUBLISHER_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}\Z")
+def _report_app_key_problem(publisher: str, key: str, why: str) -> None:
+    marker = f"app:{publisher}={key}"
+    if marker in _reported_local_key_problems:
+        return
+    _reported_local_key_problems.add(marker)
+    logger.warning("Ignoring the key trusted in the app for publisher %r (%s)", publisher, why)
 
 
 def _split_named_entry(entry: str) -> tuple[str, str] | None:
@@ -220,7 +225,7 @@ def local_public_keys() -> dict[str, str]:
     vendor or community key (which would let one key sign under two tiers), is
     dropped and logged once; a repeated entry is kept once. Ids are positional
     over the accepted entries. Named ``<publisher>=<key>`` entries are not
-    here — see :func:`publisher_public_keys`.
+    here — see :func:`trusted_publishers`.
 
     These keys verify bundles only — see :func:`verify_bundle_signature`.
     """
@@ -248,48 +253,94 @@ def local_public_keys() -> dict[str, str]:
     return {f"{LOCAL_KEY_ID_PREFIX}{i}": key for i, key in enumerate(accepted, start=1)}
 
 
-def publisher_public_keys() -> dict[str, str]:
-    """Named operator entries: ``{publisher: key}``, parsed per call.
+#: Where a publisher's key was trusted: ``EXTENSION_LOCAL_PUBLIC_KEYS`` or the app.
+TrustSource = Literal["server", "app"]
 
-    An entry ``<publisher>=<key>`` trusts ``key`` for that publisher's
-    extensions (``local-<publisher>--<name>``) only. The key gets the same
-    check as an unnamed one; an entry whose key equals a vendor key, a
-    community key, an unnamed entry or an earlier named entry is dropped and
-    logged once, and a publisher listed twice keeps its first entry — so every
-    key names one signer.
+
+@dataclass(frozen=True)
+class PublisherKey:
+    """A trusted publisher's key and where the trust comes from."""
+
+    key: str
+    source: TrustSource
+
+
+def _merge_publisher_keys() -> tuple[dict[str, PublisherKey], dict[bytes, str]]:
+    """The one pass over both sources of publisher keys.
+
+    Returns the accepted keys by publisher, and every raw key that already
+    names a signer with the reason no (other) publisher may use it.
     """
-    vendor_raw = _raw_keys(DEFAULT_VENDOR_PUBLIC_KEYS.values())
-    community_raw = _raw_keys(community_public_keys().values())
-    unnamed_raw = _raw_keys(local_public_keys().values())
-    out: dict[str, str] = {}
-    used: set[bytes] = set()
+    claimed: dict[bytes, str] = {
+        **dict.fromkeys(_raw_keys(DEFAULT_VENDOR_PUBLIC_KEYS.values()), "it is a vendor key"),
+        **dict.fromkeys(_raw_keys(community_public_keys().values()), "it is a community key"),
+        **dict.fromkeys(
+            _raw_keys(local_public_keys().values()), "it is also listed as an unnamed key"
+        ),
+    }
+    out: dict[str, PublisherKey] = {}
+
+    def accept(publisher: str, key: str, source: TrustSource) -> str | None:
+        """Take the key, or say why it cannot be used."""
+        raw = _raw_public_key(key)
+        if raw is None:
+            return "not base64 of a 32-byte Ed25519 public key"
+        if publisher in out:
+            return f"publisher {publisher!r} is listed twice"
+        if raw in claimed:
+            return claimed[raw]
+        claimed[raw] = "another publisher already uses this key"
+        out[publisher] = PublisherKey(key, source)
+        return None
+
     for entry in _operator_entries():
         named = _split_named_entry(entry)
         if named is None:
             continue
-        publisher, key = named
-        raw = _raw_public_key(key)
-        if raw is None:
-            _report_local_key_problem(entry, "not base64 of a 32-byte Ed25519 public key")
-            continue
-        if publisher in out:
-            _report_local_key_problem(entry, f"publisher {publisher!r} is listed twice")
-            continue
-        if raw in vendor_raw:
-            _report_local_key_problem(entry, "it is a vendor key")
-            continue
-        if raw in community_raw:
-            _report_local_key_problem(entry, "it is a community key")
-            continue
-        if raw in unnamed_raw:
-            _report_local_key_problem(entry, "it is also listed as an unnamed key")
-            continue
-        if raw in used:
-            _report_local_key_problem(entry, "another publisher already uses this key")
-            continue
-        used.add(raw)
-        out[publisher] = key
-    return out
+        problem = accept(*named, "server")
+        if problem:
+            _report_local_key_problem(entry, problem)
+    if settings.EXTENSION_IN_APP_PUBLISHER_TRUST:
+        for publisher, record in extension_trust_store.load().items():
+            if publisher in out:
+                continue  # The server entry wins; nothing to report.
+            problem = accept(publisher, record.key, "app")
+            if problem:
+                _report_app_key_problem(publisher, record.key, problem)
+    return out, claimed
+
+
+def trusted_publishers() -> dict[str, PublisherKey]:
+    """Every trusted publisher with its key and source, parsed per call.
+
+    A named entry ``<publisher>=<key>`` of ``EXTENSION_LOCAL_PUBLIC_KEYS``, or
+    (while ``EXTENSION_IN_APP_PUBLISHER_TRUST`` is on) a publisher trusted on
+    the Extensions page, trusts ``key`` for that publisher's extensions
+    (``local-<publisher>--<name>``) only. The key gets the same check as an
+    unnamed one; one that equals a vendor key, a community key, an unnamed
+    entry or an earlier publisher's key is dropped and logged once, and a
+    publisher listed twice keeps its first entry, server entries first — so
+    every key names one signer.
+    """
+    return _merge_publisher_keys()[0]
+
+
+def publisher_public_keys() -> dict[str, str]:
+    """``{publisher: key}`` of :func:`trusted_publishers`."""
+    return {name: entry.key for name, entry in trusted_publishers().items()}
+
+
+def publisher_trust_sources() -> dict[str, TrustSource]:
+    """``{publisher: "server" | "app"}`` of :func:`trusted_publishers`."""
+    return {name: entry.source for name, entry in trusted_publishers().items()}
+
+
+def publisher_key_problem(key: str) -> str | None:
+    """Why ``key`` cannot be trusted for one more publisher, else ``None``."""
+    raw = _raw_public_key(key)
+    if raw is None:
+        return "not base64 of a 32-byte Ed25519 public key"
+    return _merge_publisher_keys()[1].get(raw)
 
 
 BundleOrigin = Literal["vendor", "local", "publisher", "community"]
@@ -307,8 +358,9 @@ def identify_bundle_signer(payload: bytes, signature_b64: str) -> BundleSigner |
     """Which key signed a bundle manifest, or ``None`` when no trusted key did.
 
     Tries the bundle-permitted vendor keys, the community keys, the unnamed
-    operator keys and the named publisher keys. Each key belongs to one tier
-    (the parsers drop a key listed under two), so at most one signer matches.
+    operator keys and the publisher keys (named on the server or trusted in
+    the app). Each key belongs to one tier (the parsers drop a key listed under
+    two), so at most one signer matches.
     Fail closed: any error is ``None``. The caller must still hold the
     manifest to its signer (``bundle.check_origin``) — the signature alone says
     who signed, not what they may sign.

@@ -128,6 +128,8 @@ backend:
   # EXTENSION_*, … — the same names as docker-compose.yml. For example
   # EXTENSION_LOCAL_PUBLIC_KEYS: public keys allowed to sign self-built
   # `local-*` extensions (see docs/admin/extension-authoring.md).
+  # EXTENSION_IN_APP_PUBLISHER_TRUST: "false" stops administrators from
+  # trusting community extension publishers on the page (default true).
   # EXTENSION_COMMUNITY_URL: the community extension catalogue's index.json
   # (unset uses the built-in default; an empty value switches it off).
   extraEnv: []

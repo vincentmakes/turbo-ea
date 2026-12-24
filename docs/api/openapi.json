@@ -5225,6 +5225,11 @@
             ],
             "title": "Fetched At"
           },
+          "in_app_trust": {
+            "default": false,
+            "title": "In App Trust",
+            "type": "boolean"
+          },
           "items": {
             "default": [],
             "items": {
@@ -5369,6 +5374,21 @@
               }
             ],
             "title": "Publisher Trust"
+          },
+          "publisher_trust_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "server",
+                  "app"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Trust Source"
           },
           "report_url": {
             "anyOf": [
@@ -14889,6 +14909,29 @@
         "title": "ProcessFlowVersionWithdraw",
         "type": "object"
       },
+      "PublisherExtensionOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "version"
+        ],
+        "title": "PublisherExtensionOut",
+        "type": "object"
+      },
       "RecalcCalculationReport": {
         "properties": {
           "calculation_id": {
@@ -19819,6 +19862,107 @@
         "title": "TranslateRequest",
         "type": "object"
       },
+      "TrustPublisherIn": {
+        "properties": {
+          "fingerprint": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "fingerprint"
+        ],
+        "title": "TrustPublisherIn",
+        "type": "object"
+      },
+      "TrustedPublisherOut": {
+        "properties": {
+          "extensions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PublisherExtensionOut"
+            },
+            "title": "Extensions",
+            "type": "array"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "publisher": {
+            "title": "Publisher",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "server",
+              "app"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "trusted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trusted At"
+          },
+          "trusted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trusted By"
+          }
+        },
+        "required": [
+          "publisher",
+          "fingerprint",
+          "source"
+        ],
+        "title": "TrustedPublisherOut",
+        "type": "object"
+      },
+      "TrustedPublishersOut": {
+        "properties": {
+          "in_app_trust": {
+            "title": "In App Trust",
+            "type": "boolean"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrustedPublisherOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "in_app_trust"
+        ],
+        "title": "TrustedPublishersOut",
+        "type": "object"
+      },
       "TurboLensAnalysisRunOut": {
         "properties": {
           "analysis_type": {
@@ -22190,6 +22334,114 @@
           }
         },
         "summary": "Install From Community",
+        "tags": [
+          "Extensions"
+        ]
+      }
+    },
+    "/api/v1/admin/extensions/community/publishers": {
+      "get": {
+        "description": "The publishers whose extensions this instance accepts, and what each installed.\n\nWhile trusting on this page is switched off, only server entries are\ntrusted and only they are listed.",
+        "operationId": "list_trusted_publishers_api_v1_admin_extensions_community_publishers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedPublishersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Trusted Publishers",
+        "tags": [
+          "Extensions"
+        ]
+      },
+      "post": {
+        "description": "Trust the publisher of a community catalogue entry.\n\nThe key trusted is the one the catalogue lists, read afresh; the posted\nfingerprint must be that key's. Trusting a publisher again with the same\nkey changes nothing and answers 200.",
+        "operationId": "trust_community_publisher_api_v1_admin_extensions_community_publishers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustPublisherIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedPublisherOut"
+                }
+              }
+            },
+            "description": "Already trusted"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedPublisherOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trust Community Publisher",
+        "tags": [
+          "Extensions"
+        ]
+      }
+    },
+    "/api/v1/admin/extensions/community/publishers/{publisher}": {
+      "delete": {
+        "description": "Remove a publisher trusted on this page.\n\nIts installed extensions keep their files and data but do not load at the\nnext start. A publisher listed in ``EXTENSION_LOCAL_PUBLIC_KEYS`` can only\nbe removed there.",
+        "operationId": "untrust_community_publisher_api_v1_admin_extensions_community_publishers__publisher__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher",
+            "required": true,
+            "schema": {
+              "title": "Publisher",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Untrust Community Publisher",
         "tags": [
           "Extensions"
         ]

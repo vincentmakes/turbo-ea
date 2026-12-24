@@ -13,7 +13,14 @@ vi.mock("@/api/client", () => ({
 }));
 
 import { ApiError } from "@/api/client";
-import { communityAction, communityView, refusalMessage } from "./communityRules";
+import {
+  communityAction,
+  communityView,
+  refusalCode,
+  refusalMessage,
+  TRUST_PUBLISHERS_PERMISSION,
+  trustMode,
+} from "./communityRules";
 import { codeItem, communityItem } from "@/test/fixtures/community";
 import type { CommunityCatalog, CommunityItem } from "./types";
 
@@ -128,5 +135,40 @@ describe("refusalMessage", () => {
     expect(refusalMessage(new Error("network down"), withCode)).toBe("network down");
     expect(refusalMessage("boom", withCode)).toBe("boom");
     expect(refusalMessage(new ApiError("Gateway", 502, null), withCode)).toBe("Gateway");
+  });
+});
+
+describe("trustMode", () => {
+  it("lets a holder of the permission trust here while the setting is on", () => {
+    expect(TRUST_PUBLISHERS_PERMISSION).toBe("admin.trust_extension_publishers");
+    expect(trustMode({ in_app_trust: true }, true)).toBe("trust");
+  });
+
+  it("points everyone else to an administrator", () => {
+    expect(trustMode({ in_app_trust: true }, false)).toBe("ask_admin");
+  });
+
+  it("falls back to the server setting when trusting here is off, whoever asks", () => {
+    expect(trustMode({ in_app_trust: false }, true)).toBe("server");
+    expect(trustMode({ in_app_trust: false }, false)).toBe("server");
+  });
+
+  it("falls back to the server setting for a backend that does not send the flag", () => {
+    expect(trustMode({}, true)).toBe("server");
+    expect(trustMode(undefined, true)).toBe("server");
+    expect(trustMode(null, true)).toBe("server");
+  });
+});
+
+describe("refusalCode", () => {
+  it("reads the code of a structured refusal", () => {
+    expect(refusalCode(new ApiError("x", 409, { code: "revoked", message: "x" }))).toBe("revoked");
+  });
+
+  it("is null for anything else", () => {
+    expect(refusalCode(new ApiError("x", 500, null))).toBeNull();
+    expect(refusalCode(new ApiError("x", 400, "plain"))).toBeNull();
+    expect(refusalCode(new ApiError("x", 400, { code: 7 }))).toBeNull();
+    expect(refusalCode(Object.assign(new Error("x"), { detail: { code: "revoked" } }))).toBeNull();
   });
 });

@@ -15,7 +15,7 @@ import type { CommunityCatalog, CommunityItem } from "./types";
  * - `key_mismatch` — a code entry whose publisher is trusted here with a
  *   different key: never installable from this page.
  * - `trust` — a code entry whose publisher is not trusted here yet: the
- *   operator has to add the key first. A code entry with no trust verdict at
+ *   key has to be trusted first (how, `trustMode` says). A code entry with no trust verdict at
  *   all is treated the same way, never as trusted.
  * - `incompatible` — needs a newer Turbo EA.
  * - `update` / `install`.
@@ -38,6 +38,28 @@ export function communityAction(item: CommunityItem): CommunityAction {
   return item.installed_version ? "update" : "install";
 }
 
+/** Lets a role trust or remove a community publisher's signing key. */
+export const TRUST_PUBLISHERS_PERMISSION = "admin.trust_extension_publishers";
+
+/**
+ * How an untrusted publisher can be trusted from here.
+ *
+ * - `trust` — by this user, with the button.
+ * - `ask_admin` — on this page, but by someone holding
+ *   `TRUST_PUBLISHERS_PERMISSION`.
+ * - `server` — only through the server setting: trusting on the page is
+ *   switched off, or the backend is too old to know about it.
+ */
+export type TrustMode = "trust" | "ask_admin" | "server";
+
+export function trustMode(
+  catalog: Pick<CommunityCatalog, "in_app_trust"> | null | undefined,
+  canTrust: boolean,
+): TrustMode {
+  if (!catalog?.in_app_trust) return "server";
+  return canTrust ? "trust" : "ask_admin";
+}
+
 /**
  * What the section says above (or instead of) its tiles.
  *
@@ -53,6 +75,13 @@ export function communityView(catalog: CommunityCatalog | null | undefined): Com
   if (!catalog || !catalog.enabled) return "hidden";
   if (catalog.items.length > 0) return "items";
   return catalog.status === "ok" ? "empty" : "unavailable";
+}
+
+/** The `code` of a structured `{code, message}` refusal, or null for any other error. */
+export function refusalCode(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const detail = err.detail as { code?: unknown } | null;
+  return typeof detail?.code === "string" ? detail.code : null;
 }
 
 /**
