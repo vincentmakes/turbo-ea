@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 
 import pytest
 from cryptography.fernet import Fernet
@@ -77,7 +78,10 @@ class TestRoundTrip:
         digest = hashlib.sha256(label + settings.SECRET_KEY.encode()).digest()
         opened = Fernet(base64.urlsafe_b64encode(digest)).decrypt(text.encode())
         assert set(json.loads(opened)) == {"bob"}
-        assert KEY not in text and "bob" not in text
+        # Only token characters, so no readable record: JSON needs ``{``, ``"`` and
+        # ``:``. A name as short as "bob" can occur in a random token by chance.
+        assert re.fullmatch(r"[A-Za-z0-9_=-]+", text)
+        assert KEY not in text and "trusted_by" not in text
 
     def test_the_result_is_the_callers_own(self, path):
         store.save({"bob": BOB})
