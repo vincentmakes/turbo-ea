@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The new permission **Trust extension publishers** decides who can trust or remove a publisher. The Admin role has it; a custom role that can manage extensions needs it granted.
 - The `EXTENSION_IN_APP_PUBLISHER_TRUST` setting, on by default, switches trusting on the page off, for deployments where administrators must not be able to add code publishers. `EXTENSION_LOCAL_PUBLIC_KEYS` keeps working either way.
 
+### Fixed
+- In a right-to-left language such as Arabic, the server-settings entry to copy from the **Trust publisher…** dialog (`<publisher>=<key>`, for `EXTENSION_LOCAL_PUBLIC_KEYS`) was laid out right to left; it now always reads left to right.
+
 ## [2.248.2] - 2026-12-23
 
 ### Changed

@@ -407,6 +407,26 @@ class TestPublishersTrustedInTheApp:
             f"Ignoring the key trusted in the app for publisher 'bob' ({why})"
         ]
 
+    def test_each_unusable_record_is_logged_once(self, env, caplog):
+        """One warning per publisher and key: a second bad record, or another
+        bad key for the same publisher, is a problem of its own."""
+        _, unnamed = make_keypair()
+        env.operator(unnamed)
+        bob = "Ignoring the key trusted in the app for publisher 'bob' "
+        dan = "Ignoring the key trusted in the app for publisher 'dan' "
+        trust_publisher_in_app("bob", env.vendor[1])
+        trust_publisher_in_app("dan", env.vendor[1])
+        with caplog.at_level(logging.WARNING, logger=SIGNING_LOG):
+            for _ in range(2):
+                assert publisher_trust_sources() == {}
+            assert caplog.messages == [bob + "(it is a vendor key)", dan + "(it is a vendor key)"]
+
+            caplog.clear()
+            trust_publisher_in_app("bob", unnamed)
+            for _ in range(2):
+                assert publisher_trust_sources() == {}
+        assert caplog.messages == [bob + "(it is also listed as an unnamed key)"]
+
     @pytest.mark.parametrize("value", ["not-a-key", None], ids=["no-key", "a-vendor-key"])
     def test_an_unusable_server_entry_still_wins(self, env, caplog, value):
         """The server names the publisher: a key trusted in the app must not

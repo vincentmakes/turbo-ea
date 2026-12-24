@@ -1,7 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import i18n from "@/i18n";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), delete: vi.fn() },
@@ -99,6 +101,14 @@ beforeEach(() => {
     if (served instanceof Error) throw served;
     return { in_app_trust: true, items: served };
   });
+});
+
+afterEach(async () => {
+  if (i18n.language !== "en") {
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+  }
 });
 
 describe("TrustedPublishers", () => {
@@ -236,5 +246,42 @@ describe("TrustedPublishers", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(onChanged).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(listReads()).toBe(2));
+  });
+
+  it("ignores a click outside the dialog while the removal runs", async () => {
+    const user = userEvent.setup();
+    list([BOB]);
+    const { onChanged } = renderList();
+    let answer!: (reason: Error) => void;
+    mockDelete.mockReturnValueOnce(new Promise((_, reject) => (answer = reject)));
+    await user.click(await screen.findByRole("button", { name: "Remove bob" }));
+    const dialog = await screen.findByRole("dialog");
+    const outside = dialog.closest(".MuiDialog-container") as HTMLElement;
+    await user.click(within(dialog).getByRole("button", { name: /Remove$/ }));
+    expect(await within(dialog).findByRole("progressbar")).toBeInTheDocument();
+    await user.click(outside);
+
+    // Still there to show the answer; the same click closes it after that.
+    await act(async () => answer(new Error("network down")));
+    expect(await screen.findByText("network down")).toBeInTheDocument();
+    expect(onChanged).not.toHaveBeenCalled();
+    await user.click(outside);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the dialog's Cancel from the viewer's language", async () => {
+    const user = userEvent.setup();
+    const es = i18n.getFixedT("es", "admin");
+    const key = "extensions.uninstall.cancel";
+    expect(es(key)).not.toBe(i18n.getFixedT("en", "admin")(key));
+    await act(async () => {
+      await i18n.changeLanguage("es");
+    });
+    list([BOB]);
+    renderList();
+    await user.click(await screen.findByRole("button", { name: /bob$/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: es(key) })).toBeEnabled();
   });
 });

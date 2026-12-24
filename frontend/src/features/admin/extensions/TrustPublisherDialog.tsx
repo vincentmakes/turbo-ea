@@ -215,12 +215,11 @@ export default function TrustPublisherDialog({
                         fontFamily: "monospace",
                         fontSize: "0.8125rem",
                         overflowWrap: "anywhere",
-                        // The entry is pasted, so keep it in its own direction.
-                        direction: "ltr",
-                        unicodeBidi: "isolate",
                       }}
                     >
-                      {item.trust_line ?? ""}
+                      {/* Pasted as is, so never reordered right to left. An attribute,
+                          not `sx`: the RTL style cache flips a `direction` declaration. */}
+                      <bdi dir="ltr">{item.trust_line ?? ""}</bdi>
                     </Box>
                     <Button
                       size="small"

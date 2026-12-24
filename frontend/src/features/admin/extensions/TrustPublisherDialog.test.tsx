@@ -1,3 +1,4 @@
+import { CacheProvider } from "@emotion/react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +20,7 @@ vi.mock("@/api/client", () => ({
 
 import { api, ApiError } from "@/api/client";
 import { codeItem } from "@/test/fixtures/community";
+import { rtlCache } from "@/theme/emotionCache";
 
 import TrustPublisherDialog, { PUBLISHERS_PATH, TRUST_SETTING } from "./TrustPublisherDialog";
 
@@ -94,6 +96,22 @@ describe("TrustPublisherDialog, trusting through the server setting", () => {
     expect(within(dialog).getByTestId("trust-fingerprint").textContent).toBe("—");
     expect(within(dialog).getByTestId("trust-line").textContent).toBe("");
     expect(copyButton(dialog)).toBeDisabled();
+  });
+
+  it("keeps the entry and the fingerprint left to right in a right-to-left locale", () => {
+    render(
+      <CacheProvider value={rtlCache}>
+        <TrustPublisherDialog mode="server" item={codeItem()} onClose={vi.fn()} />
+      </CacheProvider>,
+    );
+    expect(within(screen.getByTestId("trust-line")).getByText(BOB_LINE)).toBeInTheDocument();
+    // The RTL cache turns a `direction: ltr` style into `rtl`, which would win
+    // over the attribute.
+    for (const text of [BOB_LINE, "ab12 cd34 ef56 7890"]) {
+      const el = screen.getByText(text);
+      expect(el).toHaveAttribute("dir", "ltr");
+      expect(getComputedStyle(el).direction).not.toBe("rtl");
+    }
   });
 
   it("copies the entry and swaps the copy icon for a tick", async () => {
@@ -409,6 +427,62 @@ describe("TrustPublisherDialog, trusting here", () => {
     );
     expect(await screen.findByRole("dialog", { name: "Trust carol?" })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("still down")).not.toBeInTheDocument());
+  });
+
+  it("ignores a click outside while the request runs, and says on closing that it was refused", async () => {
+    const user = userEvent.setup();
+    const request = deferred();
+    mockPost.mockReturnValue(request.promise);
+    const { dialog, onClose } = renderTrust();
+    const outside = dialog.closest(".MuiDialog-container") as HTMLElement;
+    await user.click(trustButton());
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    await user.click(outside);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // The same click closes once the server has answered.
+    await act(async () => request.reject(new Error("refused")));
+    expect(await within(dialog).findByText("refused")).toBeInTheDocument();
+    await user.click(outside);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith(true);
+  });
+
+  it("trusts without a caller to tell", async () => {
+    const user = userEvent.setup();
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      mockPost.mockResolvedValue({});
+      renderTrust({}, { onTrusted: undefined });
+      await user.click(trustButton());
+      await waitFor(() => expect(trustButton()).toBeEnabled());
+      expect(mockPost).toHaveBeenCalledTimes(1);
+      // Node reports a rejection nobody handled once the microtasks have run.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
+  it("reads the source link and Cancel from the viewer's language", async () => {
+    const es = i18n.getFixedT("es", "admin");
+    const en = i18n.getFixedT("en", "admin");
+    const keys = ["extensions.community.source", "extensions.uninstall.cancel"];
+    for (const key of keys) expect(es(key)).not.toBe(en(key));
+    await act(async () => {
+      await i18n.changeLanguage("es");
+    });
+    const { dialog } = renderTrust({ source_url: "https://example.test/bob" });
+    expect(within(dialog).getByRole("link").textContent).toBe(
+      `code${es("extensions.community.source")}`,
+    );
+    expect(
+      within(dialog).getByRole("button", { name: es("extensions.uninstall.cancel") }),
+    ).toBeEnabled();
   });
 
   it("starts nothing when the page is gone before the server answers", async () => {

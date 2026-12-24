@@ -337,6 +337,67 @@ describe("CommunitySection", () => {
       expect(await within(again).findByText("9999 0000")).toBeInTheDocument();
     });
 
+    it("reads the list again after every refusal, not only the first", async () => {
+      const user = userEvent.setup();
+      serve(communityCatalog({ items: [codeItem()] }));
+      renderAs({ [TRUST]: true });
+      mockPost.mockRejectedValue(new Error("refused"));
+      for (const listedNext of ["1111 0000", "2222 0000"]) {
+        const dialog = await openTrust(user);
+        await user.click(within(dialog).getByRole("button", { name: /Trust and install$/ }));
+        expect(await within(dialog).findByText("refused")).toBeInTheDocument();
+        serve(
+          communityCatalog({ items: [codeItem({ publisher_key_fingerprint: listedNext })] }),
+        );
+        await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        const again = await openTrust(user);
+        expect(await within(again).findByText(listedNext)).toBeInTheDocument();
+        await user.click(within(again).getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      }
+    });
+
+    it("reads the list again after every publisher trusted, not only the first", async () => {
+      const user = userEvent.setup();
+      const trusted = new Set<string>();
+      const entry = (publisher: string) =>
+        codeItem({
+          key: `local-${publisher}--sync`,
+          publisher,
+          name: `${publisher} sync`,
+          compatible: false,
+          publisher_trust: trusted.has(publisher) ? "trusted" : "untrusted",
+        });
+      const serveBoth = () =>
+        serve(communityCatalog({ items: [entry("bob"), entry("carol")] }));
+      serveBoth();
+      renderAs({ [TRUST]: true });
+      mockPost.mockResolvedValue({});
+      const offers = () => screen.queryAllByRole("button", { name: /Trust publisher…$/ });
+      await waitFor(() => expect(offers()).toHaveLength(2));
+
+      for (const [publisher, left] of [["bob", 1], ["carol", 0]] as const) {
+        await user.click(offers()[0]);
+        const dialog = await screen.findByRole("dialog", { name: `Trust ${publisher}?` });
+        trusted.add(publisher);
+        serveBoth();
+        await user.click(within(dialog).getByRole("button", { name: /Trust publisher$/ }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        await waitFor(() => expect(offers()).toHaveLength(left));
+      }
+    });
+
+    it("installs after trusting on a page that does not ask to be told", async () => {
+      const user = userEvent.setup();
+      serve(communityCatalog({ items: [codeItem()] }));
+      const { onInstall } = renderAs({ [TRUST]: true }, { onPublisherTrusted: undefined });
+      mockPost.mockResolvedValue({});
+      const dialog = await openTrust(user);
+      await user.click(within(dialog).getByRole("button", { name: /Trust and install$/ }));
+      await waitFor(() => expect(onInstall).toHaveBeenCalledWith("local-bob--sync"));
+    });
+
     it("does not read the list again when the dialog is only cancelled", async () => {
       const user = userEvent.setup();
       serve(communityCatalog({ items: [codeItem()] }));

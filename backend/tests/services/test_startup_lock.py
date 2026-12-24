@@ -49,6 +49,15 @@ async def test_lock_is_released_when_the_block_raises(test_engine):
     assert await _try_lock(test_engine, key) is True
 
 
+async def _wait_for_warning(caplog, fragment: str, timeout: float = 10) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not any(fragment in r.message for r in caplog.records):
+        if loop.time() >= deadline:
+            pytest.fail(f"no log record containing {fragment!r} within {timeout} s")
+        await asyncio.sleep(0.02)
+
+
 async def test_second_instance_waits_for_the_holder(test_engine, caplog):
     key = _key()
     holder = await test_engine.connect()
@@ -63,9 +72,11 @@ async def test_second_instance_waits_for_the_holder(test_engine, caplog):
 
     with caplog.at_level(logging.WARNING, logger="app.services.startup_lock"):
         task = asyncio.create_task(second_instance())
+        # Wait for the record, not a fixed time: connecting can be slow on a loaded runner.
+        await _wait_for_warning(caplog, "holds the startup lock")
+        # The warning precedes the blocking call, so give a lock that fails to block time to enter.
         await asyncio.sleep(0.3)
         assert not entered.is_set(), "the second instance must block while the lock is held"
-        assert any("holds the startup lock" in r.message for r in caplog.records)
 
         await holder.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": key})
         await holder.commit()

@@ -357,6 +357,91 @@ describe("ExtensionsAdmin — community library", () => {
     expect(screen.getByText("Third-party · bob")).toBeInTheDocument();
   });
 
+  describe("removing one publisher after another", () => {
+    const EXTENSIONS_PATH = "/admin/extensions";
+    const NOTICE = /^Its publisher, (bob|carol), is no longer trusted/;
+    let trusted: Set<string>;
+
+    const installedList = (names: Set<string>) =>
+      ["bob", "carol"].map((publisher) =>
+        bobsSync({
+          key: `local-${publisher}--sync`,
+          name: `${publisher} sync`,
+          publisher,
+          publisher_trusted: names.has(publisher),
+        }),
+      );
+
+    /** `read` answers the installed list; by default with what is trusted now. */
+    function primeTwoPublishers(read: () => unknown = () => installedList(trusted)) {
+      trusted = new Set(["bob", "carol"]);
+      primeGets({
+        extensions: read as () => unknown[],
+        publishers: () => [...trusted].map((publisher) => ({ ...bobTrusted(), publisher })),
+      });
+      (api.delete as ReturnType<typeof vi.fn>).mockImplementation(async (path: string) => {
+        trusted.delete(path.split("/").pop()!);
+      });
+    }
+
+    async function remove(user: ReturnType<typeof userEvent.setup>, publisher: string) {
+      await user.click(await screen.findByRole("button", { name: `Remove ${publisher}` }));
+      const dialog = await screen.findByRole("dialog", { name: `Stop trusting ${publisher}?` });
+      await user.click(within(dialog).getByRole("button", { name: /Remove$/ }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+
+    it("reads both lists again every time, not only the first", async () => {
+      primeTwoPublishers();
+      const user = userEvent.setup();
+      renderPageAsAdmin("/admin/extensions?tab=installed");
+      await remove(user, "bob");
+      await waitFor(() => expect(screen.getAllByText(NOTICE)).toHaveLength(1));
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Remove bob" })).not.toBeInTheDocument(),
+      );
+      await remove(user, "carol");
+      await waitFor(() => expect(screen.getAllByText(NOTICE)).toHaveLength(2));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("heading", { name: "Trusted publishers" }),
+        ).not.toBeInTheDocument(),
+      );
+    });
+
+    it.each(["list", "failure"])(
+      "drops an older %s that arrives after the newer one",
+      async (kind) => {
+        let settleOlder: (() => void) | undefined;
+        primeTwoPublishers(() => {
+          // The read after the first removal waits; the others answer at once.
+          if (trusted.size !== 1) return installedList(trusted);
+          const older = installedList(trusted);
+          return new Promise((resolve, reject) => {
+            settleOlder = () =>
+              kind === "list" ? resolve(older) : reject(new Error("older read failed"));
+          });
+        });
+        const user = userEvent.setup();
+        renderPageAsAdmin("/admin/extensions?tab=installed");
+        await remove(user, "bob");
+        await waitFor(() => expect(settleOlder).toBeDefined());
+        const olderCall = mockGet.mock.calls.filter(([p]) => p === EXTENSIONS_PATH).at(-1)!;
+        expect(olderCall[1].signal.aborted).toBe(false);
+
+        await remove(user, "carol");
+        await waitFor(() => expect(screen.getAllByText(NOTICE)).toHaveLength(2));
+        // The browser is told to give up on the older read...
+        expect(olderCall[1].signal.aborted).toBe(true);
+
+        // ...and an answer that comes all the same changes nothing.
+        await act(async () => settleOlder!());
+        expect(screen.getAllByText(NOTICE)).toHaveLength(2);
+        expect(screen.queryByText("older read failed")).not.toBeInTheDocument();
+      },
+    );
+  });
+
   it("says an extension that failed its check is not loaded, not that it keeps running", async () => {
     primeGets({
       extensions: [bobsSync({ status: "failed", publisher_trusted: false })],

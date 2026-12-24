@@ -61,6 +61,13 @@ class TestRoundTrip:
         assert store.load() == {}
         assert caplog.records == []
 
+    def test_the_first_save_creates_every_missing_folder(self, monkeypatch, path, tmp_path):
+        """A new instance may have no ``data`` folder yet."""
+        nested = tmp_path / "data" / "extension_trust" / "publishers.json"
+        monkeypatch.setattr(store, "TRUST_STORE_PATH", nested)
+        store.save({"bob": BOB})
+        assert store.load() == {"bob": BOB}
+
     def test_the_file_is_sealed(self, path):
         store.save({"bob": BOB})
         text = path.read_text()
@@ -218,6 +225,19 @@ class TestAtomicSave:
             store.save({})
         assert store.load() == {"bob": BOB}
         assert [p.name for p in path.parent.iterdir()] == ["publishers.json"]
+
+    def test_a_failed_save_says_why_even_when_its_temporary_file_is_gone(self, path, monkeypatch):
+        """Cleaning up must not hide the error an administrator has to act on."""
+        store.save({"bob": BOB})
+
+        def broken(src, dst):
+            os.unlink(src)
+            raise OSError("volume went away")
+
+        monkeypatch.setattr(os, "replace", broken)
+        with pytest.raises(OSError, match="volume went away"):
+            store.save({})
+        assert store.load() == {"bob": BOB}
 
     def test_the_new_file_is_complete_before_it_replaces_the_old(self, path, monkeypatch):
         real, seen = os.replace, []
