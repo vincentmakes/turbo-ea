@@ -137,9 +137,9 @@ class TestCallAiTakesNoSession:
         ),
         pytest.param(
             "app/services/extensions/community_catalog.py",
-            "download",
+            "fresh_entry",
             "fetch_index(",
-            id="community-download-fetch-index",
+            id="community-fresh-entry-fetch-index",
         ),
         pytest.param(
             "app/services/extensions/community_catalog.py",
@@ -216,11 +216,12 @@ def test_manual_store_check_releases_the_request_session_first():
     [
         ("community_catalog_list", "community_catalog.catalogue("),
         ("install_from_community", "community_catalog.download("),
+        ("trust_community_publisher", "publisher_trust.trust("),
     ],
-    ids=["community-catalogue-list", "install-from-community"],
+    ids=["community-catalogue-list", "install-from-community", "trust-publisher"],
 )
 def test_community_routes_release_the_request_session_first(func: str, slow_call: str):
-    """Both community routes download (the index, a bundle) through the service,
+    """The community routes download (the index, a bundle) through the service,
     which opens its own short sessions; the request's connection is handed back
     first, after the permission check."""
     body = _function_source("app/api/v1/extensions.py", func)

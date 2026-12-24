@@ -310,6 +310,16 @@ class Settings:
     # purpose: a backend extension runs code inside this process.
     EXTENSION_LOCAL_PUBLIC_KEYS: str = os.getenv("EXTENSION_LOCAL_PUBLIC_KEYS", "")
 
+    # Whether an administrator holding ``admin.trust_extension_publishers`` may
+    # trust the publisher of a community catalogue entry on the Extensions
+    # page. On by default. Off: publishers are trusted only through named
+    # entries in EXTENSION_LOCAL_PUBLIC_KEYS, and keys already trusted in the
+    # app are ignored (the extensions they signed do not load at the next
+    # start) but kept, so switching it back on restores them.
+    EXTENSION_IN_APP_PUBLISHER_TRUST: bool = os.getenv(
+        "EXTENSION_IN_APP_PUBLISHER_TRUST", "true"
+    ).lower() in ("1", "true", "yes")
+
     # Extension write-bridge guardrails (SDK 1.5). Mirrors the MCP_* write
     # guardrails: a kill switch that pauses all extension writes without a
     # restart (reads keep working), a per-batch write cap, and an in-process

@@ -212,6 +212,40 @@ class TestAnnotate:
         assert item["publisher_key_fingerprint"] is None
         assert item["trust_line"] is None
 
+    @pytest.mark.parametrize("source", ["server", "app"])
+    def test_a_code_entry_says_where_its_publisher_was_trusted(self, source):
+        item = cat.annotate(
+            cat.parse_entry(code_entry(PUBLIC)),
+            installed={},
+            publishers={"bob": PUBLIC},
+            repo_url=None,
+            sources={"bob": source},
+        )
+        assert item["publisher_trust"] == "trusted"
+        assert item["publisher_trust_source"] == source
+
+    def test_a_mismatched_key_still_names_its_source(self):
+        item = cat.annotate(
+            cat.parse_entry(code_entry(PUBLIC)),
+            installed={},
+            publishers={"bob": make_keypair()[1]},
+            repo_url=None,
+            sources={"bob": "app"},
+        )
+        assert item["publisher_trust"] == "key_mismatch"
+        assert item["publisher_trust_source"] == "app"
+
+    def test_no_source_without_trust_or_on_a_data_entry(self):
+        assert annotated(cat.parse_entry(code_entry(PUBLIC)))["publisher_trust_source"] is None
+        data = cat.annotate(
+            parsed_data_entry(),
+            installed={},
+            publishers={"alice": PUBLIC},
+            repo_url=None,
+            sources={"alice": "server"},
+        )
+        assert data["publisher_trust_source"] is None
+
 
 class TestListing:
     def items(self, monkeypatch, **index_kw: Any) -> list[str]:
@@ -255,6 +289,7 @@ def test_the_disabled_listing_is_exactly_empty():
         "fetched_at": None,
         "repo_url": None,
         "data_tier_available": False,
+        "in_app_trust": False,
         "items": [],
     }
 

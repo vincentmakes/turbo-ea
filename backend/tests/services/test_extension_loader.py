@@ -18,6 +18,8 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
+from app.config import settings
+from app.core import extension_trust_store
 from app.core import permissions as perm_registry
 from app.services.extensions.license import Entitlement, LicenseDocument
 from app.services.extensions.loader import (
@@ -34,7 +36,9 @@ from tests.teax_helpers import (
     build_wheel,
     make_keypair,
     trust_local_key,
+    trust_publisher_in_app,
     trust_test_key,
+    use_trust_store,
 )
 
 
@@ -309,6 +313,61 @@ class TestLocalExtensionsAtBoot:
         report = load_extensions(tmp_path)
         assert [f.error for f in report.failed] == []
         assert sorted(e.key for e in report.loaded) == ["local-boot", "sample-ext"]
+
+
+class TestPublisherTrustedInTheAppAtBoot:
+    """The loader reads the sealed in-app list, with no database."""
+
+    @pytest.fixture
+    def bob(self, monkeypatch, tmp_path):
+        trust_test_key(monkeypatch, make_keypair()[1])
+        trust_local_key(monkeypatch)
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", True)
+        use_trust_store(monkeypatch, tmp_path)
+        private, public_b64 = make_keypair()
+        trust_publisher_in_app("bob", public_b64)
+        extension_registry.clear()
+        yield private
+        extension_registry.clear()
+
+    def assert_quarantined(self, root):
+        report = load_extensions(root)
+        assert report.loaded == []
+        (failure,) = report.failed
+        assert failure.key == "local-bob--jira"
+        assert "signature re-verification" in failure.error
+        assert "Community section of the Store tab" in failure.error
+        assert (root / "local-bob--jira" / "manifest.json").is_file()
+
+    def test_loads_while_trusted_and_not_after_removal(self, tmp_path, bob):
+        root = tmp_path / "extensions"
+        install_ext_dir(root, bob, key="local-bob--jira")
+        report = load_extensions(root)
+        assert [f.error for f in report.failed] == []
+        assert [e.key for e in report.loaded] == ["local-bob--jira"]
+        assert report.loaded[0].instance is not None
+
+        extension_trust_store.save({})
+        self.assert_quarantined(root)
+
+    def test_quarantined_while_switched_off(self, tmp_path, bob, monkeypatch):
+        root = tmp_path / "extensions"
+        install_ext_dir(root, bob, key="local-bob--jira")
+        monkeypatch.setattr(settings, "EXTENSION_IN_APP_PUBLISHER_TRUST", False)
+        self.assert_quarantined(root)
+
+    def test_an_unreadable_list_quarantines_and_does_not_raise(self, tmp_path, bob):
+        root = tmp_path / "extensions"
+        install_ext_dir(root, bob, key="local-bob--jira")
+        extension_trust_store.TRUST_STORE_PATH.write_text("garbage")
+        self.assert_quarantined(root)
+
+    def test_another_publishers_extension_is_quarantined(self, tmp_path, bob):
+        root = tmp_path / "extensions"
+        install_ext_dir(root, bob, key="local-alice--jira")
+        report = load_extensions(root)
+        assert report.loaded == []
+        assert "signed with the key of publisher 'bob'" in report.failed[0].error
 
 
 class TestMergePermissions:

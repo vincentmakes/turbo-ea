@@ -31,6 +31,7 @@ import {
 import { communityAction } from "./communityRules";
 import ExtensionLogo from "./ExtensionLogo";
 import type { CommunityItem } from "./types";
+import { useKeyMismatchText } from "./useKeyMismatchText";
 
 interface Props {
   item: CommunityItem | null;
@@ -54,6 +55,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 export default function CommunityDetailDialog({ item, handlers, onClose }: Props) {
   const { t } = useTranslation("admin");
   const { formatDate } = useDateFormat();
+  const keyMismatchText = useKeyMismatchText();
   const action = item ? communityAction(item) : null;
 
   return (
@@ -95,12 +97,7 @@ export default function CommunityDetailDialog({ item, handlers, onClose }: Props
                 <CommunityStateChip item={item} />
               </Stack>
               {action === "key_mismatch" && (
-                <Alert severity="warning">
-                  {t(
-                    "extensions.community.keyMismatch",
-                    "This publisher's key is not the one trusted on this instance, so it cannot be installed here. Ask whoever operates this deployment to check the publisher's key.",
-                  )}
-                </Alert>
+                <Alert severity="warning">{keyMismatchText(item)}</Alert>
               )}
               {action === "incompatible" && (
                 <Alert severity="info">

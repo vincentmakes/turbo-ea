@@ -26,7 +26,7 @@ Deux vérifications indépendantes protègent votre instance :
     |---|---|---|
     | **Boutique** | les clés de l'éditeur intégrées à Turbo EA | aucune des formes ci-dessous |
     | **Auto-construite** | une clé d'opérateur listée dans le paramètre backend `EXTENSION_LOCAL_PUBLIC_KEYS` (vide tant que vous ne la remplissez pas) | commence par `local-` et ne contient pas `--` |
-    | **Tiers** (une extension complète de la [bibliothèque communautaire](#community-library)) | la clé de son auteur, listée sous la forme `<publisher>=<key>` dans le même paramètre dès que vous [faites confiance à ce publicateur](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Tiers** (une extension complète de la [bibliothèque communautaire](#community-library)) | la clé de son auteur, dès que vous [faites confiance à ce publicateur](#trusting-a-publisher) sur cette page ou sur le serveur | `local-<publisher>--<name>` |
     | **Communauté** (un pack de données seules de la bibliothèque communautaire) | la clé de la bibliothèque communautaire, intégrée aux versions de Turbo EA qui proposent des packs de données seules | `community-<publisher>--<name>` |
 
     La clé de l'extension doit correspondre au signataire, dans les deux sens : une clé d'une forme est refusée de tout autre signataire. La clé d'un publicateur ne signe que les extensions de ce publicateur, vos propres clés d'opérateur n'en signent jamais aucune, et la clé de la bibliothèque communautaire ne signe que des packs de données seules. Les paquets non signés ou altérés, les paquets signés par toute autre clé et les paquets qui enfreignent cette règle sont refusés. Une extension qui s'installe est exactement ce que son signataire a construit.
@@ -59,7 +59,7 @@ C'est aussi le risque. Lisez ceci avant de l'activer :
 
 N'installez que du code que vous seriez prêt à exécuter comme partie de Turbo EA lui-même.
 
-### L'activer
+### L'activer {: #enabling-it }
 
 L'enregistrement d'une clé est un paramètre d'opérateur, volontairement pas quelque chose qu'un administrateur peut activer dans l'application : celui qui contrôle la clé peut exécuter du code sur le serveur.
 
@@ -108,7 +108,7 @@ Chaque entrée porte l'une de deux pastilles.
 
 Une version de Turbo EA qui ne contient pas la clé de la bibliothèque communautaire ne propose aucun pack de données : la section Communauté ne liste alors que des extensions complètes, et un pack de données est refusé si vous le téléversez comme fichier.
 
-**Extension complète.** Une extension complète peut faire tout ce que peut faire une extension Turbo EA : exécuter du code backend, ajouter des pages et d'autres éléments d'interface, utiliser chaque [autorisation d'accès aux données](#data-access-grants) et modifier des données par ce biais. Elle a exactement la portée d'une [extension auto-construite](#self-built-extensions), et les mêmes risques. Son auteur la signe avec sa propre clé ; la bibliothèque n'en signe jamais. Votre instance n'installe une extension complète qu'après que la personne qui exploite votre déploiement a [fait confiance à son publicateur](#trusting-a-publisher). Jusque-là, sa vignette propose **Faire confiance au publicateur…** au lieu de **Installer**.
+**Extension complète.** Une extension complète peut faire tout ce que peut faire une extension Turbo EA : exécuter du code backend, ajouter des pages et d'autres éléments d'interface, utiliser chaque [autorisation d'accès aux données](#data-access-grants) et modifier des données par ce biais. Elle a exactement la portée d'une [extension auto-construite](#self-built-extensions), et les mêmes risques. Son auteur la signe avec sa propre clé ; la bibliothèque n'en signe jamais. Votre instance n'installe une extension complète qu'une fois que son publicateur est [de confiance](#trusting-a-publisher). Jusque-là, sa vignette propose **Faire confiance au publicateur…** au lieu de **Installer**.
 
 ### Installer une extension communautaire
 
@@ -121,29 +121,76 @@ Toute personne dont le rôle accorde `admin.manage_extensions` peut installer de
 
 Une vignette affiche **Nécessite un Turbo EA plus récent** lorsque l'extension exige une version plus récente que la vôtre, et **La clé ne correspond pas** dans le cas décrit sous [L'empreinte de la clé](#the-key-fingerprint).
 
-Vous pouvez aussi installer une extension communautaire avec **Installer depuis un fichier…**, par exemple sur une instance sans accès à Internet. La même vérification de signature et les mêmes limites s'appliquent, et une extension complète exige toujours l'entrée de son publicateur dans `EXTENSION_LOCAL_PUBLIC_KEYS`.
+Vous pouvez aussi installer une extension communautaire avec **Installer depuis un fichier…**, par exemple sur une instance sans accès à Internet. La même vérification de signature et les mêmes limites s'appliquent, et le publicateur d'une extension complète doit d'abord être [de confiance](#trusting-a-publisher). Accorder sa confiance sur la page nécessite un accès à la bibliothèque ; une instance sans accès à Internet utilise donc la [variable du serveur](#trusting-a-publisher-on-the-server).
 
 ### Faire confiance à un publicateur {: #trusting-a-publisher }
 
-Faire confiance à un publicateur est un réglage d'opérateur, volontairement pas quelque chose qu'un administrateur peut faire sur la page : une extension complète exécute du code sur votre serveur, la décision revient donc à celui qui contrôle le serveur.
+Une extension complète exécute du code sur votre serveur : faire confiance à son publicateur est donc une décision à part entière, avec sa propre permission : **Faire confiance aux publicateurs d'extensions** (`admin.trust_extension_publishers`). Le rôle Admin la possède. Un rôle personnalisé qui peut gérer les extensions ne l'a que si vous la lui accordez ; une personne ayant un tel rôle voit la boîte de dialogue sans le bouton et doit s'adresser à un administrateur.
 
-1. Sur la vignette de l'extension complète ou dans ses détails, appuyez sur **Faire confiance au publicateur…**. La boîte de dialogue affiche le publicateur, l'**Empreinte de la clé** et l'entrée exacte à ajouter, sous la forme `<publisher>=<key>`, avec un bouton **Copier**.
+1. Sur la vignette de l'extension complète ou dans ses détails, appuyez sur **Faire confiance au publicateur…**. La boîte de dialogue affiche le publicateur, l'**Empreinte de la clé** et un avertissement sur ce que signifie cette confiance.
 2. Vérifiez l'empreinte (voir [ci-dessous](#the-key-fingerprint)).
-3. L'opérateur ajoute l'entrée à la variable d'environnement du backend `EXTENSION_LOCAL_PUBLIC_KEYS`. Séparez plusieurs entrées par des virgules ; les clés déjà listées pour vos extensions auto-construites restent inchangées. Avec Docker Compose, modifiez votre `.env` ; avec Helm, définissez-la sous `backend.extraEnv`.
-4. L'opérateur redémarre le backend.
-5. La vignette propose maintenant **Installer**.
+3. Appuyez sur **Faire confiance et installer**. Turbo EA relit la bibliothèque et ne fait confiance au publicateur que si la clé qui y est listée a toujours l'empreinte qui vous a été montrée.
+4. L'aperçu d'installation habituel s'ouvre. Examinez-le et appuyez sur **Installer l'extension**. Rien n'est installé avant cela.
+
+Faire confiance à un publicateur ne nécessite aucun redémarrage. Une extension qui contient du code backend nécessite toujours un redémarrage du backend après son installation, comme toute extension avec du code backend. Lorsque l'extension exige une version de Turbo EA plus récente que la vôtre, le bouton affiche **Faire confiance au publicateur** et rien n'est installé.
 
 Vous faites confiance à une clé, pas à une seule extension. **Toute extension que ce publicateur signe, et toute version ultérieure de celle-ci, peut ensuite être installée sur votre instance**, avec l'accès indiqué dans son aperçu d'installation. Vous voyez toujours l'aperçu de chaque version avant qu'elle soit appliquée, mais personne chez Turbo EA ne l'a vérifiée. La clé est limitée à ce publicateur : elle ne signe que des extensions nommées `local-<publisher>--<name>`, et jamais une extension de la Boutique, une extension auto-construite, l'extension d'un autre publicateur ni une licence.
 
-Une entrée qui n'est pas une clé valide, qui répète une clé déjà listée ou qui nomme un publicateur une seconde fois est ignorée, et le journal du backend l'indique une seule fois.
+Sur la page, seuls les publicateurs listés dans la bibliothèque communautaire peuvent obtenir votre confiance, avec la clé que la bibliothèque liste pour eux. Personne ne peut y saisir ni y coller une clé. Les clés de vos propres [extensions auto-construites](#enabling-it) se définissent toujours sur le serveur. Il n'est pas possible, depuis la page, d'accorder une nouvelle confiance à un publicateur ou à une extension que la bibliothèque a [retirés](#withdrawn-extensions).
 
-Pour cesser de faire confiance à un publicateur, supprimez l'entrée et redémarrez le backend. Les extensions que sa clé a signées échouent alors à la vérification de signature au démarrage : elles sont marquées comme en échec et non chargées, et leurs données sont conservées, comme lorsque vous [retirez une clé](#removing-a-key) qui vous appartient.
+Chaque fois qu'un publicateur reçoit la confiance ou est retiré sur la page, le [Journal de sécurité et d'administration](audit-log.md) l'enregistre avec l'auteur de l'action. Une tentative refusée parce que la clé avait changé ou ne peut pas être de confiance est également enregistrée.
+
+### Faire confiance à un publicateur sur le serveur {: #trusting-a-publisher-on-the-server }
+
+La personne qui exploite votre déploiement peut aussi faire confiance à un publicateur dans la variable d'environnement du backend `EXTENSION_LOCAL_PUBLIC_KEYS`, avec une entrée de la forme `<publisher>=<key>`. Utilisez cette méthode lorsque l'instance ne peut pas joindre la bibliothèque communautaire, ou lorsque [la confiance sur la page est désactivée](#switching-in-app-trust-off) : la boîte de dialogue **Faire confiance au publicateur…** affiche alors l'entrée exacte, avec un bouton **Copier**.
+
+1. Ajoutez l'entrée à la variable. Séparez plusieurs entrées par des virgules ; les clés déjà listées pour vos extensions auto-construites restent inchangées. Avec Docker Compose, modifiez votre `.env` ; avec Helm, définissez-la sous `backend.extraEnv`.
+2. Redémarrez le backend. La vignette propose maintenant **Installer**.
+
+Une entrée qui n'est pas une clé valide, qui répète une clé déjà listée ou qui nomme un publicateur une seconde fois est ignorée, et le journal du backend l'indique une seule fois. Les deux méthodes fonctionnent côte à côte.
+
+Pour un publicateur de confiance aux deux endroits, c'est l'entrée du serveur qui compte : le prochain démarrage du backend abandonne la confiance accordée sur la page et l'enregistre dans le [Journal de sécurité et d'administration](audit-log.md). Supprimer plus tard l'entrée du serveur met donc réellement fin à la confiance accordée à ce publicateur. Tant qu'une entrée y nomme un publicateur, même si ce n'est pas une clé valide, il n'est pas possible de lui faire confiance sur la page.
+
+### Retirer un publicateur de confiance {: #removing-a-trusted-publisher }
+
+L'onglet **Installées** liste chaque publicateur de confiance sous **Publicateurs de confiance**, avec l'empreinte de la clé et les extensions installées de ce publicateur. Pour un publicateur auquel la confiance a été accordée sur la page, il indique aussi par qui et quand. Un publicateur de confiance dans la variable du serveur porte la mention **Défini sur le serveur**.
+
+Pour cesser de faire confiance à un publicateur auquel la confiance a été accordée sur la page, appuyez sur **Retirer**. Cela nécessite la même permission que pour accorder la confiance. Un publicateur défini sur le serveur ne peut être retiré que là : supprimez l'entrée de `EXTENSION_LOCAL_PUBLIC_KEYS` et redémarrez le backend.
+
+Dès lors, rien de nouveau de ce publicateur ne peut être installé ni mis à jour. **Les extensions déjà installées continuent de fonctionner jusqu'au prochain redémarrage du backend.** Elles échouent ensuite à la vérification de signature : elles sont marquées comme en échec et non chargées, et leurs données sont conservées, comme lorsque vous [retirez une clé](#removing-a-key) qui vous appartient. Pour arrêter une extension immédiatement, désinstallez-la.
+
+L'onglet Installées signale chaque extension installée dont le publicateur n'est plus de confiance. Si vous changez d'avis, appuyez sur **Faire confiance au publicateur…** sur la vignette de l'extension dans la section Communauté : si la confiance est rétablie avant le prochain redémarrage, l'extension continue de se charger. Après un redémarrage qui ne l'a pas chargée, faites de nouveau confiance au publicateur et redémarrez le backend une fois de plus.
 
 ### L'empreinte de la clé {: #the-key-fingerprint }
 
 L'empreinte est un court résumé de la clé du publicateur (son hachage SHA-256, affiché en groupes de quatre caractères). Elle vous permet de vérifier que la clé à laquelle vous allez faire confiance est bien celle que le publicateur utilise vraiment, sans comparer la longue clé elle-même. Si vous connaissez le publicateur, demandez-lui son empreinte par un autre canal que la bibliothèque et comparez les deux.
 
-Une vignette affiche **La clé ne correspond pas** lorsque la bibliothèque liste pour un publicateur une clé différente de celle à laquelle votre instance fait confiance : le publicateur a changé de clé, ou la clé listée n'est pas la sienne. Rien de ce publicateur ne peut être installé ni mis à jour tant que l'opérateur n'a pas vérifié auprès du publicateur et remplacé l'entrée. Le remplacement fait échouer à la vérification, au prochain redémarrage, les extensions installées que l'ancienne clé avait signées, jusqu'à ce que vous installiez leurs versions signées avec la nouvelle clé.
+Une vignette affiche **La clé ne correspond pas** lorsque la bibliothèque liste pour un publicateur une clé différente de celle à laquelle votre instance fait confiance : le publicateur a changé de clé, ou la clé listée n'est pas la sienne. Rien de ce publicateur ne peut être installé ni mis à jour depuis la bibliothèque tant que ce point n'est pas réglé. Turbo EA ne remplace jamais de lui-même la clé de confiance. Vérifiez d'abord auprès du publicateur, puis :
+
+- **Si la confiance a été accordée au publicateur sur la page**, appuyez sur **Retirer** sous **Publicateurs de confiance** dans l'onglet Installées, puis faites confiance à la nouvelle clé depuis la vignette de l'extension.
+- **Si le publicateur est défini sur le serveur**, l'opérateur remplace l'entrée dans `EXTENSION_LOCAL_PUBLIC_KEYS` et redémarre le backend.
+
+Les extensions installées que l'ancienne clé avait signées échouent à la vérification au prochain redémarrage, jusqu'à ce que vous installiez leurs versions signées avec la nouvelle clé.
+
+### Désactiver la confiance dans l'application {: #switching-in-app-trust-off }
+
+La variable d'environnement du backend `EXTENSION_IN_APP_PUBLISHER_TRUST` indique s'il est possible de faire confiance à des publicateurs sur la page. Elle vaut `true` par défaut. Désactivez-la sur les déploiements hébergés ou verrouillés, où les administrateurs ne doivent pas pouvoir décider de qui le code s'exécute sur le serveur.
+
+Pour la désactiver, définissez-la sur `false` (dans votre `.env` avec Docker Compose, sous `backend.extraEnv` avec Helm) et redémarrez le backend :
+
+- Le bouton **Faire confiance et installer** disparaît, et la boîte de dialogue affiche à la place l'[entrée à ajouter sur le serveur](#trusting-a-publisher-on-the-server).
+- Les publicateurs auxquels la confiance a été accordée sur la page ne sont plus de confiance. Leurs extensions échouent à la vérification de signature lors de ce démarrage et ne sont pas chargées ; leurs données sont conservées.
+- Les publicateurs définis dans `EXTENSION_LOCAL_PUBLIC_KEYS` ne sont pas concernés.
+
+Remettez-la sur `true` et redémarrez le backend : les publicateurs auxquels la confiance a été accordée sur la page sont de nouveau de confiance.
+
+### Où est conservée la liste des publicateurs de confiance {: #where-the-list-of-trusted-publishers-is-kept }
+
+Les publicateurs auxquels la confiance a été accordée sur la page sont conservés dans un fichier sur le volume de données du backend, `data/extension_trust/publishers.json`, chiffré avec une clé dérivée du `SECRET_KEY` de votre instance. Ils ne sont pas dans la base de données. Cela signifie que :
+
+- **Un import d'espace de travail ou une restauration de base de données ne fait jamais confiance à un publicateur.** Sur un nouvel hôte, faites de nouveau confiance à chaque publicateur.
+- **La liste est sauvegardée avec le volume de données**, comme les extensions installées.
+- **Changer `SECRET_KEY` vide la liste.** Faites de nouveau confiance aux publicateurs ; d'ici là, leurs extensions échouent à la vérification de signature au démarrage du backend.
 
 ### Mises à jour
 
@@ -151,7 +198,7 @@ Lorsque la bibliothèque publie une version plus récente d'une extension que vo
 
 Seul le compte GitHub qui a publié une extension en premier peut en publier une nouvelle version. La bibliothèque rend une nouvelle extension ou une nouvelle version disponible 48 heures après son acceptation. Turbo EA n'envoie pas de notification lorsqu'une extension communautaire a une version plus récente : ouvrez la section Communauté pour la voir.
 
-### Extensions retirées
+### Extensions retirées {: #withdrawn-extensions }
 
 La bibliothèque peut retirer une extension, certaines de ses versions, ou tout ce qu'un publicateur a publié, et indique un motif. Une extension retirée disparaît de la section Communauté et ne peut plus être installée ni mise à jour depuis celle-ci. Une fois que votre instance a lu la liste de la bibliothèque, un paquet de données retiré est aussi refusé depuis un fichier ; une extension complète téléversée comme fichier ne l'est pas, car c'est vous qui décidez à quels publicateurs vous faites confiance.
 
@@ -177,7 +224,7 @@ Une instance sans accès à Internet qui conserve la valeur par défaut affiche 
 ### Ce qui reste à vos propres risques
 
 - **Les contrôles automatisés ne prouvent pas qu'une extension est sûre.** Les contrôles de la bibliothèque et les limites propres à Turbo EA détectent les problèmes connus. Ils ne peuvent pas vous dire ce que fera le code d'une extension complète, ni si les données ajoutées par un pack sont correctes.
-- **Faire confiance à un publicateur, c'est aussi faire confiance à ses versions futures**, tant que son entrée reste dans `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Faire confiance à un publicateur, c'est aussi faire confiance à ses versions futures**, tant qu'il figure sous **Publicateurs de confiance**.
 - **Une extension complète comporte tous les risques d'une [extension auto-construite](#what-it-can-do-and-the-risk-you-take)**, écrite par quelqu'un en dehors de votre organisation.
 - **Un pack de données ne peut ni exécuter de code ni modifier vos données existantes, mais il peut ajouter des éléments dont vous ne voulez pas.** Lisez l'aperçu avant d'appuyer sur **Installer l'extension**.
 - **Désinstaller un pack de données ne supprime pas ce qu'il a ajouté.**
@@ -188,7 +235,7 @@ Chaque installation génère une seule fois un **ID d'instance** unique (`TEA-XX
 
 ![Extensions — onglet Installées avec l'identifiant d'instance](../assets/img/fr/93a_admin_extensions_installees.png)
 
-L'ID voyage avec un transfert d'espace de travail : une migration vers un nouvel hôte conserve donc une licence valide. Les extensions installées, elles, ne voyagent pas : un bundle d'espace de travail contient les champs, les valeurs et les calculs ajoutés par une extension, mais pas l'extension elle-même ; sur le nouvel hôte, ses fiches semblent donc complètes alors que la Boutique propose **Installer**. Réinstallez-y chaque extension (et collez de nouveau la licence pour une extension payante ; téléversez de nouveau une extension auto-construite et enregistrez sa clé dans `EXTENSION_LOCAL_PUBLIC_KEYS` sur le nouvel hôte) — l'import de l'espace de travail liste les extensions détectées que le nouvel hôte n'a pas installées. Après une **réinstallation complète**, l'instance reçoit un nouvel ID — demandez à votre fournisseur de réémettre votre licence pour celui-ci (un simple « re-key » de son côté).
+L'ID voyage avec un transfert d'espace de travail : une migration vers un nouvel hôte conserve donc une licence valide. Les extensions installées, elles, ne voyagent pas : un bundle d'espace de travail contient les champs, les valeurs et les calculs ajoutés par une extension, mais pas l'extension elle-même ; sur le nouvel hôte, ses fiches semblent donc complètes alors que la Boutique propose **Installer**. Réinstallez-y chaque extension (et collez de nouveau la licence pour une extension payante ; téléversez de nouveau une extension auto-construite et enregistrez sa clé dans `EXTENSION_LOCAL_PUBLIC_KEYS` sur le nouvel hôte ; pour une extension tierce, [faites de nouveau confiance à son publicateur](#trusting-a-publisher)) — l'import de l'espace de travail liste les extensions détectées que le nouvel hôte n'a pas installées. Après une **réinstallation complète**, l'instance reçoit un nouvel ID — demandez à votre fournisseur de réémettre votre licence pour celui-ci (un simple « re-key » de son côté).
 
 ## L'onglet Boutique
 
@@ -280,7 +327,7 @@ Résilier ne coupe jamais rien immédiatement : l'extension continue de fonction
 
 ## Permissions
 
-La page entière et toutes ses routes d'API sont protégées par la permission dédiée `admin.manage_extensions` (accordée au rôle Admin intégré). Les extensions peuvent définir leurs propres clés de permission (`ext.<nom>.…`), qui apparaissent dans **Admin → Utilisateurs & Rôles** une fois l'extension chargée.
+La page entière et toutes ses routes d'API sont protégées par la permission dédiée `admin.manage_extensions` (accordée au rôle Admin intégré). Faire confiance à un publicateur de la communauté, ou en retirer un, nécessite une seconde permission, `admin.trust_extension_publishers`, que seul le rôle Admin possède par défaut (voir [Faire confiance à un publicateur](#trusting-a-publisher)). Les extensions peuvent définir leurs propres clés de permission (`ext.<nom>.…`), qui apparaissent dans **Admin → Utilisateurs & Rôles** une fois l'extension chargée.
 
 ## Fonctionnalités de champ avancées
 

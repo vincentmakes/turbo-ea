@@ -61,6 +61,7 @@ export function communityCatalog(over: Partial<CommunityCatalog> = {}): Communit
     fetched_at: "2026-12-14T10:00:00Z",
     repo_url: "https://github.com/vincentmakes/turbo-ea-community-extensions",
     data_tier_available: true,
+    in_app_trust: true,
     items: [communityItem()],
     ...over,
   };

@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { communityAction } from "./communityRules";
 import type { CommunityItem } from "./types";
+import { useKeyMismatchText } from "./useKeyMismatchText";
 
 export interface CommunityHandlers {
   /** Opens the risk confirmation; the install starts only once it is ticked. */
@@ -108,6 +109,7 @@ export function CommunityActionButton({
   fullWidth?: boolean;
 }) {
   const { t } = useTranslation("admin");
+  const keyMismatchText = useKeyMismatchText();
   const action = communityAction(item);
   if (action === "installed") return null;
   if (action === "trust") {
@@ -125,12 +127,7 @@ export function CommunityActionButton({
   }
   if (action === "key_mismatch") {
     return (
-      <Tooltip
-        title={t(
-          "extensions.community.keyMismatch",
-          "This publisher's key is not the one trusted on this instance, so it cannot be installed here. Ask whoever operates this deployment to check the publisher's key.",
-        )}
-      >
+      <Tooltip title={keyMismatchText(item)}>
         {/* A disabled button fires no events; the span carries the tooltip. */}
         <Box component="span" sx={{ display: fullWidth ? "block" : "inline-block" }}>
           <Button

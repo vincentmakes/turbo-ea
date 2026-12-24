@@ -163,6 +163,51 @@ describe("SecurityLogEntryDrawer", () => {
     expect(screen.getByText("viewer")).toBeInTheDocument();
   });
 
+  it.each([
+    "fingerprint_mismatch",
+    "publisher_key_mismatch",
+    "publisher_key_unusable",
+  ])("says why trusting a publisher was refused: %s", (refusal) => {
+    const label = t(`securityLog.values.${refusal}`);
+    expect(label).not.toBe(`securityLog.values.${refusal}`);
+    renderDrawer(entry({ details: { context: { refusal, fingerprint: "ab12 cd34" } } }));
+    const ctx = screen.getByTestId("security-details-context");
+    expect(within(ctx).getByText(field("refusal"))).toBeInTheDocument();
+    expect(within(ctx).getByText(label)).toBeInTheDocument();
+    expect(within(ctx).queryByText(refusal)).not.toBeInTheDocument();
+    expect(within(ctx).getByText("ab12 cd34")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["publisher_set_on_server", "the server setting now lists this publisher"],
+    ["publisher_key_in_use", "another signer on this instance uses this key"],
+  ])("says why a publisher's trust was dropped at startup: %s", (cause, label) => {
+    renderDrawer(
+      entry({
+        category: "admin",
+        action: "admin.extension.publisher.untrusted",
+        outcome: "success",
+        subject_email: null,
+        target_type: "publisher",
+        target_id: "bob",
+        target_label: "bob",
+        ip: null,
+        user_agent: null,
+        origin: "system",
+        details: { context: { fingerprint: "ab12 cd34", cause } },
+      }),
+    );
+    expect(
+      screen.getByText(t("securityLog.actionLabels.admin_extension_publisher_untrusted")),
+    ).toBeInTheDocument();
+    expect(screen.getByText("system")).toBeInTheDocument();
+    const ctx = screen.getByTestId("security-details-context");
+    expect(within(ctx).getByText("Reason")).toBeInTheDocument();
+    expect(within(ctx).getByText(label)).toBeInTheDocument();
+    expect(within(ctx).queryByText(cause)).not.toBeInTheDocument();
+    expect(within(ctx).getByText("ab12 cd34")).toBeInTheDocument();
+  });
+
   it("shows placeholders for missing metadata and no reason without one", () => {
     renderDrawer(
       entry({ subject_email: null, ip: null, user_agent: null, origin: null, details: null }),

@@ -34,7 +34,7 @@ export interface ExtensionInfo {
   logo_url?: string | null;
   // Who signed the bundle: the vendor (store extensions), this instance's
   // own unnamed operator key (a self-built `local-*` extension), a named
-  // publisher the operator trusts (`local-<publisher>--*`), or the community
+  // publisher trusted here (`local-<publisher>--*`), or the community
   // library's key (`community-*`). Everything but vendor is always `free`.
   // Optional so an older backend still type-checks; absent = vendor.
   origin?: ExtensionOrigin;
@@ -43,6 +43,10 @@ export interface ExtensionInfo {
   // Set when the community library has withdrawn this extension (read from
   // the cached index). Informational: nothing is disabled by it.
   revoked?: { reason: string } | null;
+  // Third-party extensions only: false while the publisher is not trusted
+  // here, so the extension is not loaded at the next backend start. Null for
+  // every other origin; absent from an older backend.
+  publisher_trusted?: boolean | null;
 }
 
 export type ExtensionOrigin = "vendor" | "local" | "publisher" | "community";
@@ -183,11 +187,17 @@ export interface StoreCatalog {
  * `data` entries are content and metamodel only (`community-<publisher>--*`,
  * signed by the community key); `code` entries are FULL extensions signed by
  * their author (`local-<publisher>--*`) — everything the SDK allows, possibly
- * no code at all — and install only once the operator trusts that author's
+ * no code at all — and install only once this instance trusts that author's
  * key. Never priced and never licensed.
  */
 export type CommunityTier = "data" | "code";
 export type PublisherTrust = "trusted" | "untrusted" | "key_mismatch";
+/**
+ * Where a trusted publisher's key comes from: a named entry in the server's
+ * `EXTENSION_LOCAL_PUBLIC_KEYS`, or an administrator who trusted it on the
+ * Extensions page.
+ */
+export type PublisherTrustSource = "server" | "app";
 
 export interface CommunityItem {
   key: string;
@@ -206,6 +216,8 @@ export interface CommunityItem {
   compatible: boolean;
   // Code entries only; null on data entries.
   publisher_trust: PublisherTrust | null;
+  // Null while the publisher is not trusted; absent from an older backend.
+  publisher_trust_source?: PublisherTrustSource | null;
   publisher_key: string | null;
   publisher_key_fingerprint: string | null;
   // `<publisher>=<publisher_key>`, the entry to add to EXTENSION_LOCAL_PUBLIC_KEYS.
@@ -221,7 +233,27 @@ export interface CommunityCatalog {
   fetched_at: string | null;
   repo_url: string | null;
   data_tier_available: boolean;
+  // Whether publishers can be trusted on this page
+  // (`EXTENSION_IN_APP_PUBLISHER_TRUST`); absent from an older backend.
+  in_app_trust?: boolean;
   items: CommunityItem[];
+}
+
+/** One row of `GET /admin/extensions/community/publishers`. */
+export interface TrustedPublisher {
+  publisher: string;
+  fingerprint: string;
+  source: PublisherTrustSource;
+  // The name of who trusted it, as it was then; null for a server entry.
+  trusted_by: string | null;
+  trusted_at: string | null;
+  // Installed extensions signed with this publisher's key.
+  extensions: { key: string; name: string; version: string }[];
+}
+
+export interface TrustedPublisherList {
+  in_app_trust: boolean;
+  items: TrustedPublisher[];
 }
 
 export interface ClaimResult {

@@ -2515,6 +2515,18 @@ class TestLicenseTextAtRest:
             .all()
         )
 
+    async def _active_and_superseded(self, db) -> tuple[ExtensionLicense, ExtensionLicense]:
+        """The one active and the one superseded row, told apart by ``is_active``.
+
+        Never by position: ``created_at`` is ``now()``, which is constant within
+        the test's single outer transaction, so the two rows tie.
+        """
+        rows = await self._stored_rows(db)
+        assert len(rows) == 2
+        (active,) = [r for r in rows if r.is_active]
+        (superseded,) = [r for r in rows if not r.is_active]
+        return active, superseded
+
     async def test_pasted_license_is_stored_encrypted(self, client, db, vendor):
         admin = await make_admin(db)
         text = make_license_text(vendor, renewal_key=self.RENEWAL_KEY)
@@ -2541,22 +2553,22 @@ class TestLicenseTextAtRest:
 
     async def test_superseded_rows_stay_encrypted(self, client, db, vendor):
         admin = await make_admin(db)
-        for key in ("sample-ext", "other-ext"):
+        first, second = (
+            make_license_text(vendor, extension_key=key, renewal_key=self.RENEWAL_KEY)
+            for key in ("sample-ext", "other-ext")
+        )
+        for text in (first, second):
             res = await client.put(
                 "/api/v1/admin/extensions/license",
-                json={
-                    "text": make_license_text(
-                        vendor, extension_key=key, renewal_key=self.RENEWAL_KEY
-                    ),
-                    "confirm": True,
-                },
+                json={"text": text, "confirm": True},
                 headers=auth_headers(admin),
             )
             assert res.status_code == 200, res.text
-        rows = await self._stored_rows(db)
-        assert [r.is_active for r in rows] == [False, True]
-        assert all(is_encrypted(r.raw_text) for r in rows)
-        assert all(self.RENEWAL_KEY not in r.raw_text for r in rows)
+        active, superseded = await self._active_and_superseded(db)
+        assert decrypt_value(active.raw_text) == second
+        assert decrypt_value(superseded.raw_text) == first
+        assert all(is_encrypted(r.raw_text) for r in (active, superseded))
+        assert all(self.RENEWAL_KEY not in r.raw_text for r in (active, superseded))
 
     async def test_legacy_plaintext_row_still_verifies(self, client, db, vendor):
         admin = await make_admin(db)
@@ -2628,9 +2640,9 @@ class TestLicenseTextAtRest:
         assert res.status_code == 200, res.text
         assert extension_registry.license_problem is None
         assert extension_registry.entitlement("sample-ext").usable
-        rows = await self._stored_rows(db)
-        assert [r.is_active for r in rows] == [False, True]
-        assert decrypt_value(rows[-1].raw_text) == text
+        active, superseded = await self._active_and_superseded(db)
+        assert decrypt_value(active.raw_text) == text
+        assert superseded.raw_text == sealed  # kept as it was, not rewritten
 
     async def test_member_cannot_read_the_license(self, client, db, vendor):
         member = await make_member(db)

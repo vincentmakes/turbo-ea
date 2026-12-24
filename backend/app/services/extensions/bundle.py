@@ -291,7 +291,8 @@ MAX_BUNDLE_BYTES = 200 * 1024 * 1024
 UNTRUSTED_SIGNATURE_HINT = (
     "this extension was not signed by a trusted vendor key, nor by an operator key "
     "listed in EXTENSION_LOCAL_PUBLIC_KEYS (a self-built bundle needs its public key "
-    "there, and a key starting with 'local-')"
+    "there, and a key starting with 'local-'), nor by a community publisher trusted here "
+    "(a publisher can be trusted from the Community section of the Store tab)"
 )
 
 

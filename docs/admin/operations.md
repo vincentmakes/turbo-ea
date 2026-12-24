@@ -240,7 +240,7 @@ Governance-wise:
 
 1. **Running unpinned `latest`** — a routine `docker compose pull` becomes an unplanned upgrade with unplanned migrations, on the release schedule rather than yours.
 2. **Upgrading without a backup** — migrations are forward-only; the backup *is* your rollback.
-3. **Losing or changing `SECRET_KEY`** — it signs JWTs *and* derives the encryption key for stored secrets (SMTP, SSO, ServiceNow credentials). Changing it makes stored secrets undecryptable. Treat it like a database credential: vaulted, stable, backed up.
+3. **Losing or changing `SECRET_KEY`** — it signs JWTs *and* derives the encryption key for stored secrets (SMTP, SSO, ServiceNow credentials). Changing it makes stored secrets undecryptable, and extension publishers trusted on the Extensions page must be trusted again (see [Where the list of trusted publishers is kept](extensions.md#where-the-list-of-trusted-publishers-is-kept)). Treat it like a database credential: vaulted, stable, backed up.
 4. **`RESET_DB=true` left in an env file** — it does exactly what it says, on every startup.
 5. **Editing the database directly** — schema state is owned by Alembic, and manual DDL will collide with future migrations. The same goes for data: use the API or UI so permissions, audit events, and data-quality recalculation stay correct. The one sanctioned exception is [recovering administrator access](#recovering-administrator-access), for the case where nobody can sign in to use the API or UI at all.
 6. **Not persisting the volumes** — `postgres_data` and `backend_data` must survive container recreation; check that your snapshot and backup tooling covers both.

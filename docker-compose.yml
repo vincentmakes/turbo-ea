@@ -69,6 +69,9 @@ services:
       # Operator public keys (from `teax keygen`) trusted to sign self-built
       # `local-*` extension bundles; empty means vendor-signed bundles only.
       EXTENSION_LOCAL_PUBLIC_KEYS: ${EXTENSION_LOCAL_PUBLIC_KEYS:-}
+      # Trusting community publishers from Admin > Extensions; false leaves
+      # EXTENSION_LOCAL_PUBLIC_KEYS as the only way.
+      EXTENSION_IN_APP_PUBLISHER_TRUST: ${EXTENSION_IN_APP_PUBLISHER_TRUST:-true}
       # Community extension catalogue; empty switches it off.
       EXTENSION_COMMUNITY_URL: ${EXTENSION_COMMUNITY_URL-https://raw.githubusercontent.com/vincentmakes/turbo-ea-community-extensions/dist/index.json}
       # Read the client address from the X-Real-IP header the edge nginx sets

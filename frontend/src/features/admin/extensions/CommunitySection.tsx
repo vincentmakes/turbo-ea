@@ -11,7 +11,10 @@
  * `/admin/extensions/community/install` and lands in the same verify →
  * preview → apply dialog as a store install. What this section adds in front
  * of it is the risk confirmation, and for a full extension from a publisher
- * not trusted here, the Trust publisher dialog instead.
+ * not trusted here, the Trust publisher dialog instead. Trusting from that
+ * dialog starts the install without the risk confirmation (it was the
+ * stronger one), and the install still stops on its preview; for an entry with
+ * nothing to install (`installsAfterTrust`) it only trusts.
  */
 import { useMemo, useState } from "react";
 import Alert from "@mui/material/Alert";
@@ -21,13 +24,20 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { useOptionalAuthUser } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { useDateFormat } from "@/hooks/useDateFormat";
+import { usePermissions } from "@/hooks/usePermissions";
 import type { CommunityHandlers } from "./CommunityActions";
 import CommunityDetailDialog from "./CommunityDetailDialog";
 import CommunityInstallConfirm from "./CommunityInstallConfirm";
 import CommunityTile from "./CommunityTile";
-import { communityView } from "./communityRules";
+import {
+  communityView,
+  installsAfterTrust,
+  trustMode,
+  TRUST_PUBLISHERS_PERMISSION,
+} from "./communityRules";
 import TrustPublisherDialog from "./TrustPublisherDialog";
 import type { CommunityCatalog, CommunityItem } from "./types";
 
@@ -42,13 +52,24 @@ interface Props {
   isWorking: boolean;
   /** Changes whenever the installed set changes, so installed state refreshes. */
   refreshKey?: string | number;
+  /** A publisher was trusted from here: the Installed tab's lists have changed. */
+  onPublisherTrusted?: () => void;
 }
 
-export default function CommunitySection({ onInstall, busyKey, isWorking, refreshKey }: Props) {
+export default function CommunitySection({
+  onInstall,
+  busyKey,
+  isWorking,
+  refreshKey,
+  onPublisherTrusted,
+}: Props) {
   const { t } = useTranslation("admin");
   const { formatDateTime } = useDateFormat();
+  const { can } = usePermissions(useOptionalAuthUser());
+  // Bumped when the listing changed, or may have, without an install landing.
+  const [trustRev, setTrustRev] = useState(0);
   const { data: catalog } = useApiQuery<CommunityCatalog>(COMMUNITY_CATALOG_PATH, {
-    refetchKey: refreshKey,
+    refetchKey: `${refreshKey}:${trustRev}`,
   });
   // Keys, not items: a refetch after an install must show in an open dialog.
   const [detailKey, setDetailKey] = useState<string | null>(null);
@@ -174,7 +195,23 @@ export default function CommunitySection({ onInstall, busyKey, isWorking, refres
           onInstall(item.key);
         }}
       />
-      <TrustPublisherDialog item={find(trustKey)} onClose={() => setTrustKey(null)} />
+      <TrustPublisherDialog
+        item={find(trustKey)}
+        mode={trustMode(catalog, can(TRUST_PUBLISHERS_PERMISSION))}
+        disabled={isWorking || busyKey !== null}
+        onClose={(refused) => {
+          setTrustKey(null);
+          // The refusal may mean the library changed: show what it lists now.
+          if (refused) setTrustRev((n) => n + 1);
+        }}
+        onTrusted={(item) => {
+          setTrustKey(null);
+          setDetailKey(null);
+          setTrustRev((n) => n + 1);
+          onPublisherTrusted?.();
+          if (installsAfterTrust(item)) onInstall(item.key);
+        }}
+      />
     </Box>
   );
 }

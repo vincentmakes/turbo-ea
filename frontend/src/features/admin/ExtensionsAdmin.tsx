@@ -62,6 +62,8 @@ import { droppedEntitlements } from "./extensions/licenseErrors";
 import CommunitySection from "./extensions/CommunitySection";
 import { refusalMessage } from "./extensions/communityRules";
 import RevokedNotice from "./extensions/RevokedNotice";
+import TrustedPublishers from "./extensions/TrustedPublishers";
+import UntrustedPublisherNotice from "./extensions/UntrustedPublisherNotice";
 import {
   canBuy,
   installsWithoutLicence,
@@ -326,8 +328,9 @@ export default function ExtensionsAdmin() {
 
   // Bundle install pipeline (shared by store install + manual upload).
   const [install, setInstall] = useState<ExtensionInstall | null>(null);
-  // Bumped when an install or uninstall lands, so the Community section
-  // re-reads its installed / update-available state (it loads on its own).
+  // Bumped when an install or uninstall lands, or a publisher is trusted or
+  // removed, so the Community section and the trusted publishers, which load
+  // on their own, re-read what is installed and trusted.
   const [communityRev, setCommunityRev] = useState(0);
   const [installBusy, setInstallBusy] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
@@ -410,6 +413,22 @@ export default function ExtensionsAdmin() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  // A publisher was trusted or removed: whether an installed extension's
+  // publisher is trusted has changed with it. Only the installed list is read
+  // again, so the notice does not wait for the store catalogue.
+  const trustRequest = useLatestRequest();
+  const refreshAfterTrustChange = useCallback(() => {
+    setCommunityRev((n) => n + 1);
+    void trustRequest.run(async ({ signal, isCurrent }) => {
+      try {
+        const exts = await api.get<ExtensionInfo[]>("/admin/extensions", { signal });
+        if (isCurrent()) setExtensions(exts);
+      } catch (e) {
+        if (isCurrent()) setError(e instanceof Error ? e.message : String(e));
+      }
+    });
+  }, [trustRequest]);
 
   // What the page and the app re-read once an install, or a batch of updates,
   // has landed.
@@ -1482,6 +1501,7 @@ export default function ExtensionsAdmin() {
             busyKey={busyKey}
             isWorking={pipelineBusy}
             refreshKey={communityRev}
+            onPublisherTrusted={refreshAfterTrustChange}
           />
         </>
       )}
@@ -1652,6 +1672,12 @@ export default function ExtensionsAdmin() {
                             {ext.revoked && (
                               <RevokedNotice reason={ext.revoked.reason} />
                             )}
+                            {ext.publisher_trusted === false && (
+                              <UntrustedPublisherNotice
+                                publisher={ext.publisher ?? ""}
+                                loaded={ext.status !== "failed"}
+                              />
+                            )}
                           </TableCell>
                           <TableCell>
                             {ext.version}
@@ -1782,6 +1808,8 @@ export default function ExtensionsAdmin() {
               )}
             </CardContent>
           </Card>
+
+          <TrustedPublishers refreshKey={communityRev} onChanged={refreshAfterTrustChange} />
 
           {/* Extension-contributed admin panels (third UI extension point) */}
           {adminPanels.map(({ extKey, panel }) => (

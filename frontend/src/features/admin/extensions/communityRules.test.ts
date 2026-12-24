@@ -13,7 +13,15 @@ vi.mock("@/api/client", () => ({
 }));
 
 import { ApiError } from "@/api/client";
-import { communityAction, communityView, refusalMessage } from "./communityRules";
+import {
+  communityAction,
+  communityView,
+  installsAfterTrust,
+  refusalCode,
+  refusalMessage,
+  TRUST_PUBLISHERS_PERMISSION,
+  trustMode,
+} from "./communityRules";
 import { codeItem, communityItem } from "@/test/fixtures/community";
 import type { CommunityCatalog, CommunityItem } from "./types";
 
@@ -59,6 +67,47 @@ describe("communityAction", () => {
 
   it("ignores publisher trust on a data entry", () => {
     expect(communityAction(communityItem({ publisher_trust: "key_mismatch" }))).toBe("install");
+  });
+
+  it("asks for trust again on an installed code entry whose publisher is not trusted", () => {
+    const installed = (over: Partial<CommunityItem>) =>
+      communityAction(code({ installed_version: "1.2.0", ...over }));
+    expect(installed({ publisher_trust: "untrusted" })).toBe("trust");
+    expect(installed({ publisher_trust: null })).toBe("trust");
+    expect(installed({ publisher_trust: "key_mismatch" })).toBe("key_mismatch");
+    expect(installed({ publisher_trust: "trusted" })).toBe("installed");
+    expect(installed({ publisher_trust: "untrusted", update_available: true })).toBe("trust");
+    expect(installed({ publisher_trust: "trusted", update_available: true })).toBe("update");
+  });
+
+  it("has nothing to offer on an installed entry, whatever Turbo EA it needs", () => {
+    expect(
+      communityAction(
+        code({ installed_version: "1.2.0", publisher_trust: "trusted", compatible: false }),
+      ),
+    ).toBe("installed");
+  });
+});
+
+describe("installsAfterTrust", () => {
+  it("installs a new entry and an update that can run here", () => {
+    expect(installsAfterTrust(code())).toBe(true);
+    expect(
+      installsAfterTrust(code({ installed_version: "1.0.0", update_available: true })),
+    ).toBe(true);
+  });
+
+  it("only trusts when the listed version is installed already", () => {
+    expect(installsAfterTrust(code({ installed_version: "1.2.0" }))).toBe(false);
+  });
+
+  it("only trusts for an entry that cannot run here", () => {
+    expect(installsAfterTrust(code({ compatible: false }))).toBe(false);
+    expect(
+      installsAfterTrust(
+        code({ compatible: false, installed_version: "1.0.0", update_available: true }),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -128,5 +177,40 @@ describe("refusalMessage", () => {
     expect(refusalMessage(new Error("network down"), withCode)).toBe("network down");
     expect(refusalMessage("boom", withCode)).toBe("boom");
     expect(refusalMessage(new ApiError("Gateway", 502, null), withCode)).toBe("Gateway");
+  });
+});
+
+describe("trustMode", () => {
+  it("lets a holder of the permission trust here while the setting is on", () => {
+    expect(TRUST_PUBLISHERS_PERMISSION).toBe("admin.trust_extension_publishers");
+    expect(trustMode({ in_app_trust: true }, true)).toBe("trust");
+  });
+
+  it("points everyone else to an administrator", () => {
+    expect(trustMode({ in_app_trust: true }, false)).toBe("ask_admin");
+  });
+
+  it("falls back to the server setting when trusting here is off, whoever asks", () => {
+    expect(trustMode({ in_app_trust: false }, true)).toBe("server");
+    expect(trustMode({ in_app_trust: false }, false)).toBe("server");
+  });
+
+  it("falls back to the server setting for a backend that does not send the flag", () => {
+    expect(trustMode({}, true)).toBe("server");
+    expect(trustMode(undefined, true)).toBe("server");
+    expect(trustMode(null, true)).toBe("server");
+  });
+});
+
+describe("refusalCode", () => {
+  it("reads the code of a structured refusal", () => {
+    expect(refusalCode(new ApiError("x", 409, { code: "revoked", message: "x" }))).toBe("revoked");
+  });
+
+  it("is null for anything else", () => {
+    expect(refusalCode(new ApiError("x", 500, null))).toBeNull();
+    expect(refusalCode(new ApiError("x", 400, "plain"))).toBeNull();
+    expect(refusalCode(new ApiError("x", 400, { code: 7 }))).toBeNull();
+    expect(refusalCode(Object.assign(new Error("x"), { detail: { code: "revoked" } }))).toBeNull();
   });
 });

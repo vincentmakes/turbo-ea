@@ -163,6 +163,32 @@ describe("CommunityActionButton", () => {
     ).toBeInTheDocument();
   });
 
+  it("points a mismatch with a key trusted here to Trusted publishers", async () => {
+    const user = userEvent.setup();
+    const mismatch = (source: "app" | "server") => (
+      <CommunityActionButton
+        item={codeItem({ publisher_trust: "key_mismatch", publisher_trust_source: source })}
+        handlers={handlers()}
+      />
+    );
+    const { rerender } = render(mismatch("app"));
+    const target = () =>
+      screen.getByRole("button", { name: /Key does not match$/ }).parentElement as HTMLElement;
+    await user.hover(target());
+    expect(
+      await screen.findByRole("tooltip", {
+        name: /Check the new key with the publisher, then remove them under Trusted publishers on the Installed tab and trust the new key\.$/,
+      }),
+    ).toBeInTheDocument();
+    await user.unhover(target());
+
+    rerender(mismatch("server"));
+    await user.hover(target());
+    expect(
+      await screen.findByRole("tooltip", { name: /Ask whoever operates this deployment/ }),
+    ).toBeInTheDocument();
+  });
+
   it("reads every label and hint from the viewer's language", async () => {
     const labels = {
       trust: translated("extensions.community.trustPublisher"),

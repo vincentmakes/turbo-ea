@@ -12,13 +12,14 @@ import hashlib
 import io
 import json
 import zipfile
+from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.config import settings
-from app.core import extension_signing
+from app.core import extension_signing, extension_trust_store
 
 
 def trust_local_key(monkeypatch, *public_b64: str) -> None:
@@ -37,6 +38,26 @@ def trust_publisher_key(monkeypatch, publisher: str, public_b64: str, *unnamed: 
     ``local-<publisher>--<name>``."""
     entries = [*unnamed, f"{publisher}={public_b64}"]
     monkeypatch.setattr(settings, "EXTENSION_LOCAL_PUBLIC_KEYS", ",".join(entries))
+
+
+def use_trust_store(monkeypatch, tmp_path: Path) -> Path:
+    """Give this test its own (empty) file of publishers trusted in the app."""
+    path = tmp_path / "extension_trust" / "publishers.json"
+    monkeypatch.setattr(extension_trust_store, "TRUST_STORE_PATH", path)
+    return path
+
+
+def trust_publisher_in_app(
+    publisher: str,
+    public_b64: str,
+    *,
+    trusted_by: str | None = "Ada Admin",
+    trusted_at: str | None = "2026-12-24T10:00:00+00:00",
+) -> None:
+    """Store ``publisher``'s key as trusted on the Extensions page. Call
+    :func:`use_trust_store` first."""
+    record = extension_trust_store.TrustedPublisher(public_b64, trusted_by, trusted_at)
+    extension_trust_store.save({**extension_trust_store.load(), publisher: record})
 
 
 def trust_community_key(monkeypatch, public_b64: str, *, key_id: str = "community-1") -> None:
