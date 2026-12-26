@@ -41,6 +41,12 @@ services:
       DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in .env}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      # A browser session renews itself while it is used, for at most this many
+      # days after the sign-in.
+      SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-30}
+      # Link SSO accounts again by email address. Only for the days of a change
+      # of identity provider.
+      TURBO_EA_SSO_ALLOW_RELINK: ${TURBO_EA_SSO_ALLOW_RELINK:-false}
       # An AI tool's MCP connection renews itself while it is used at least once
       # every MCP_SESSION_IDLE_DAYS, and ends MCP_SESSION_MAX_DAYS after its
       # sign-in whatever the use (0 = no such end).

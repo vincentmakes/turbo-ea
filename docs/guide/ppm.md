@@ -71,7 +71,7 @@ The portfolio offers the same title-bar actions as the reports:
 
 - **Print / Save as PDF** — the printer icon prints the portfolio the way it looks on screen. The tab strip, the filter toolbar and hover popovers are dropped, the active grouping / subtype / search and the filters of the Filters section are printed as a compact parameter line, and the timeline grid is unclipped so every column fits the page instead of being cut off at the scroll edge. When the hierarchy or the sub-grouping is switched on, the parameter line names it too, with the display depth.
 - **Export to PowerPoint (.pptx)** — from the **⋮** menu. The first slide carries the title, the generation timestamp and the active filters together with the portfolio at presentation quality; long portfolios continue onto further slides, split only between initiatives — never through a row, a group header or a totals line.
-- **Export to Excel (.xlsx)** — also from the **⋮** menu. One row per initiative with its group, subtype, project manager, start and end dates, the three health ratings, CapEx / OpEx planned vs. actual, and the date of the latest status report. The rows follow the order on screen; while the hierarchy is shown, a **Parent** column names each initiative's parent. Three columns, **Budget from**, **Costs from** and **Dates from**, say whether a row's budget, actuals and dates are its own or the total of the initiatives beneath it. When the board is grouped by an Initiative subtype, the grouping initiative is the **first row of its group**, with the figures its bottom line shows.
+- **Export to Excel (.xlsx)** — also from the **⋮** menu. One row per initiative with its group, subtype, project manager, start and end dates, the three health ratings, CapEx / OpEx planned vs. actual, and the date of the latest status report. The rows follow the order on screen; while the hierarchy is shown, a **Parent** column names each initiative's parent. Three columns, **Budget from**, **Costs from** and **Dates from**, say whether a row's budget, actuals and dates are its own or the total of the initiatives beneath it. A figure you may not see is an empty cell. When the board is grouped by an Initiative subtype, the grouping initiative is the **first row of its group**, with the figures its bottom line shows.
 
 ## Initiative Detail View
 
@@ -108,6 +108,8 @@ Monthly status reports track project health over time. Each report includes:
 ### Budget & Costs Tab
 
 ![PPM Budget and Costs](../assets/img/en/43_ppm_budget_costs.png)
+
+This tab is shown to people who may see the costs of the initiative's card (see [Permissions](#permissions)).
 
 Track financial data with two types of line items:
 
@@ -329,5 +331,14 @@ Conversely, the **Card Details** tab within the PPM Initiative Detail View shows
 | Permission | Description |
 |-----------|-------------|
 | `ppm.view` | View the PPM dashboard, Gantt chart, and initiative reports, and read Initiative cards. Granted to all roles by default |
-| `ppm.manage` | Create and manage status reports, tasks, costs, risks, and WBS items. Granted to Admin, BPM Admin, and Member roles |
+| `ppm.manage` | Create and manage status reports, tasks, risks, and WBS items, and, where you may see the costs of the initiative, its budget and cost lines. Granted to Admin, BPM Admin, and Member roles |
 | `reports.ppm_dashboard` | View the PPM portfolio dashboard. Granted to all roles by default |
+
+**Budget and costs** follow the rule of the card's own cost fields: you see and edit them when your role holds `costs.view`, or when you hold a [stakeholder role](../admin/metamodel.md) on the initiative that shows its costs. The default Viewer role does not hold `costs.view`. Without it:
+
+- the **Budget & Costs** tab is hidden, and a link to it opens the Overview;
+- the financial figures of the Overview and the cost section of the Initiative Report are left out;
+- the portfolio shows **—** in place of CapEx and OpEx, and its totals count only the initiatives whose costs you may see;
+- a figure rolled up to a parent is shown only when you may see the costs of every initiative beneath it.
+
+Timeline, health, tasks and risks are not affected.

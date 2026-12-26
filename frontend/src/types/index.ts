@@ -3014,10 +3014,11 @@ export interface PpmGanttItem {
   end_date: string | null;
   cost_budget: number | null;
   cost_actual: number | null;
-  capex_planned: number;
-  capex_actual: number;
-  opex_planned: number;
-  opex_actual: number;
+  /** Null when withheld: the reader may not see this initiative's costs. */
+  capex_planned: number | null;
+  capex_actual: number | null;
+  opex_planned: number | null;
+  opex_actual: number | null;
   /**
    * Every group the row belongs to, in board order: one per card of the
    * grouping type it is related to now (#1452). `group_id` / `group_name`
@@ -3064,16 +3065,17 @@ export interface PpmRollupYear {
 /**
  * `GET /ppm/initiatives/{id}/rollup`: always over the descendants alone.
  * `has_budget_lines` / `has_cost_lines` describe the initiative itself;
- * `by_year` is ascending with the undated entry last.
+ * `by_year` is ascending with the undated entry last. The amounts are null, and
+ * `by_year` empty, when the reader may not see every cost they add up.
  */
 export interface PpmRollupOut {
   descendant_count: number;
-  capex_planned: number;
-  capex_actual: number;
-  opex_planned: number;
-  opex_actual: number;
-  total_planned: number;
-  total_actual: number;
+  capex_planned: number | null;
+  capex_actual: number | null;
+  opex_planned: number | null;
+  opex_actual: number | null;
+  total_planned: number | null;
+  total_actual: number | null;
   start_date: string | null;
   end_date: string | null;
   has_budget_lines: boolean;
@@ -3260,8 +3262,9 @@ export interface PpmDashboardData {
   total_initiatives: number;
   by_subtype: Record<string, number>;
   by_status: Record<string, number>;
-  total_budget: number;
-  total_actual: number;
+  /** Over the initiatives whose costs the reader may see; null when that is none. */
+  total_budget: number | null;
+  total_actual: number | null;
   health_schedule: PpmHealthCounts;
   health_cost: PpmHealthCounts;
   health_scope: PpmHealthCounts;

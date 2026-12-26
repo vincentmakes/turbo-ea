@@ -701,6 +701,7 @@ Converts between ServiceNow string booleans (`"true"`, `"1"`, `"yes"`) and nativ
 | **Least privilege** | Create a dedicated SNOW service account with read-only access to specific tables. Only grant write access if using push sync. |
 | **OAuth 2.0 preferred** | Basic Auth sends credentials on every API call. OAuth uses short-lived tokens with scope restrictions. |
 | **Credential rotation** | Rotate passwords or client secrets every 90 days. |
+| **Moving a connection** | Changing the **Instance URL** to another host asks for the password or client secret again. Stored credentials are only ever sent to the instance they were saved for. |
 
 ### Network Security
 

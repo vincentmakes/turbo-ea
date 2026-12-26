@@ -588,6 +588,8 @@ npm run build         # TypeScript check + production build
 | `POSTGRES_PASSWORD` | *(required)* | Database password |
 | `SECRET_KEY` | *(required)* | HMAC key for JWT signing |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | JWT token lifetime (24h default) |
+| `SESSION_MAX_AGE_DAYS` | `30` | A browser session renews itself while it is used, for at most this many days after the sign-in (at least 1) |
+| `TURBO_EA_SSO_ALLOW_RELINK` | `false` | Link SSO accounts again by email address at their next sign-in. Only for the days of a change of identity provider |
 | `HOST_PORT` | `8920` | Public HTTP port exposed on the host by the bundled edge nginx. Set `80` for direct HTTPS deployments with redirect support. |
 | `TLS_HOST_PORT` | `9443` | Public HTTPS port exposed on the host when direct TLS is enabled. Set `443` for standard HTTPS deployments. |
 | `ALLOWED_ORIGINS` | `http://localhost:8920` | CORS allowed origins (comma-separated) |
@@ -714,7 +716,7 @@ turbo-ea/
 │
 ├── frontend/
 │   ├── src/
-│   │   ├── api/             # Fetch wrapper with JWT
+│   │   ├── api/             # Fetch wrapper (httpOnly cookie auth)
 │   │   ├── hooks/           # Auth, metamodel, SSE, currency, timeline hooks
 │   │   ├── components/      # Shared UI components
 │   │   ├── features/
