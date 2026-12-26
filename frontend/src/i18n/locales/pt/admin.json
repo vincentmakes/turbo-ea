@@ -827,7 +827,7 @@
   "settings.smtp.fromAddress": "Endereço de remetente",
   "settings.smtp.useTls": "Usar TLS",
   "settings.smtp.appBaseUrl": "URL base da aplicação",
-  "settings.smtp.appBaseUrlHelper": "Usado nos links de notificação por e-mail. Deixe vazio para localhost.",
+  "settings.smtp.appBaseUrlHelper": "O endereço usado nos links de todos os e-mails, incluindo os links de senha. Deixe vazio para usar o endereço com que esta instância foi implantada (TURBO_EA_PUBLIC_URL).",
   "settings.smtp.sendTest": "Enviar e-mail de teste",
   "settings.smtp.sending": "Enviando...",
   "settings.smtp.testSent": "E-mail de teste enviado para {{email}}",

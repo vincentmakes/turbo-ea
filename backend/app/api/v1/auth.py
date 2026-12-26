@@ -32,6 +32,7 @@ from app.services import (
     proxy_auth_service,
     sso_service,
 )
+from app.services.public_url import public_base_url
 from app.services.session_activity import touch_last_login
 
 # SSO / OIDC machinery lives in ``app.services.sso_service`` so more than one
@@ -1458,20 +1459,6 @@ def _build_setup_email_body(display_name: str, app_title: str, setup_url: str) -
     return body_html, body_text
 
 
-def _resolve_app_base_url(request: Request) -> str:
-    """Resolve the public base URL for emailed links.
-
-    Priority:
-    1. Admin-configured `app_base_url` (general / email settings push it onto
-       `app_config._app_base_url`).
-    2. The current request's base URL (works for direct deployments).
-    """
-    explicit = settings._app_base_url
-    if explicit:
-        return explicit.rstrip("/")
-    return str(request.base_url).rstrip("/")
-
-
 @router.post("/forgot-password")
 @limiter.limit("5/minute")
 async def forgot_password(
@@ -1503,7 +1490,9 @@ async def forgot_password(
     email_sent = False
     if user is not None and user.is_active and email_service._is_configured():
         message: tuple[str, str, str] | None = None
-        base_url = _resolve_app_base_url(request)
+        # Never from the request: its Host header is the sender's choice, and
+        # this link carries the token that sets the account's password.
+        base_url = public_base_url()
         app_title = email_service._get_app_title()
 
         if user.password_hash is not None:

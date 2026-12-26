@@ -110,7 +110,7 @@ Turbo EA sends invitation emails, survey notifications, password resets, and oth
 | Field | Description |
 |-------|-------------|
 | **From Address** | The sender address for outgoing messages |
-| **App Base URL** | The public URL of your instance (used in email links) |
+| **App Base URL** | The public URL of your instance, used in the links of every email: notifications, invitations and password links. Leave it empty to use the address the instance was deployed with (`TURBO_EA_PUBLIC_URL`). A link is never built from the address a request was sent to. |
 
 ### SMTP (username & password)
 

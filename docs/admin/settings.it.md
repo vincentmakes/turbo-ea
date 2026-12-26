@@ -110,7 +110,7 @@ Turbo EA invia e-mail di invito, notifiche dei sondaggi, reimpostazioni della pa
 | Campo | Descrizione |
 |-------|-------------|
 | **Indirizzo mittente** | L'indirizzo del mittente per i messaggi in uscita |
-| **URL di base dell'app** | L'URL pubblico della tua istanza (usato nei collegamenti delle e-mail) |
+| **URL di base dell'app** | L'URL pubblico della tua istanza, usato nei collegamenti di tutte le e-mail: notifiche, inviti e collegamenti per la password. Lascia vuoto il campo per usare l'indirizzo con cui è stata distribuita l'istanza (`TURBO_EA_PUBLIC_URL`). Un collegamento non viene mai costruito a partire dall'indirizzo a cui è stata inviata una richiesta. |
 
 ### SMTP (nome utente e password)
 

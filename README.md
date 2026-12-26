@@ -614,7 +614,7 @@ npm run build         # TypeScript check + production build
 | `LANGUAGE_CATALOGUE_URL` | community library | `index.json` of the community language library listed in Custom Languages; empty switches it off |
 | `OLLAMA_MEMORY_LIMIT` | `4G` | Memory limit for bundled Ollama container |
 | `MCP_PUBLIC_URL` | `http://localhost:8920/mcp` (docker compose; code default `http://localhost:8001`) | (MCP server) Public URL for OAuth metadata |
-| `TURBO_EA_PUBLIC_URL` | `http://localhost:8920` | Public-facing Turbo EA URL (also drives bundled nginx hostname/proto, and is the base of links MCP tools return; unset, the MCP server uses the origin of `MCP_PUBLIC_URL`) |
+| `TURBO_EA_PUBLIC_URL` | `http://localhost:8920` | Public-facing Turbo EA URL (also drives bundled nginx hostname/proto, is the base of the links in emails when **App Base URL** in Settings is empty, and is the base of links MCP tools return; unset, the MCP server uses the origin of `MCP_PUBLIC_URL`) |
 | `NGINX_BACKEND_UPSTREAM` | `http://backend:8000` | Edge nginx: address of the backend. Override with a fully-qualified Service name on Kubernetes, where nginx's resolver ignores DNS search domains (the Helm chart sets all three) |
 | `NGINX_FRONTEND_UPSTREAM` | `http://frontend:8080` | Edge nginx: address of the frontend |
 | `NGINX_MCP_UPSTREAM` | `http://mcp-server:8001` | Edge nginx: address of the MCP server |

@@ -110,7 +110,7 @@ Turbo EA versendet Einladungs-E-Mails, Umfrage-Benachrichtigungen, Passwort-Zur�
 | Feld | Beschreibung |
 |------|--------------|
 | **Absenderadresse** | Die Absenderadresse für ausgehende Nachrichten |
-| **App-Basis-URL** | Die öffentliche URL Ihrer Instanz (für Links in E-Mails) |
+| **App-Basis-URL** | Die öffentliche URL Ihrer Instanz, verwendet in den Links aller E-Mails: Benachrichtigungen, Einladungen und Passwort-Links. Lassen Sie das Feld leer, um die Adresse zu verwenden, mit der die Instanz bereitgestellt wurde (`TURBO_EA_PUBLIC_URL`). Ein Link wird niemals aus der Adresse gebildet, an die eine Anfrage gesendet wurde. |
 
 ### SMTP (Benutzername & Passwort)
 

@@ -86,6 +86,9 @@ var backendContainer = {
     { name: 'SECRET_KEY', secretRef: 'secret-key' }
     { name: 'ENVIRONMENT', value: 'production' }
     { name: 'ALLOWED_ORIGINS', value: empty(allowedOrigins) ? publicUrl : allowedOrigins }
+    // The address in the links of the mails Turbo EA sends, when App Base URL
+    // (Settings > Email) is empty.
+    { name: 'TURBO_EA_PUBLIC_URL', value: publicUrl }
     { name: 'DB_POOL_SIZE', value: '10' }
     { name: 'DB_MAX_OVERFLOW', value: '5' }
     { name: 'SEED_DEMO', value: 'false' }

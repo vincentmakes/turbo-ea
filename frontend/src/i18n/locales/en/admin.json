@@ -827,7 +827,7 @@
   "settings.smtp.fromAddress": "From Address",
   "settings.smtp.useTls": "Use TLS",
   "settings.smtp.appBaseUrl": "Application Base URL",
-  "settings.smtp.appBaseUrlHelper": "Used in email notification links. Leave empty for localhost.",
+  "settings.smtp.appBaseUrlHelper": "The address used in the links of every email, password links included. Leave empty to use the address this instance was deployed with (TURBO_EA_PUBLIC_URL).",
   "settings.smtp.sendTest": "Send Test Email",
   "settings.smtp.sending": "Sending...",
   "settings.smtp.testSent": "Test email sent to {{email}}",

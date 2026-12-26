@@ -110,7 +110,7 @@ Turbo EA sender invitations-e-mails, undersøgelsesnotifikationer, nulstillinger
 | Felt | Beskrivelse |
 |------|-------------|
 | **Afsenderadresse** | Afsenderadressen for udgående meddelelser |
-| **App-basis-URL** | Den offentlige URL for din instans (bruges i links i e-mails) |
+| **App-basis-URL** | Den offentlige URL for din instans, som bruges i links i alle e-mails: notifikationer, invitationer og links til adgangskoder. Lad feltet stå tomt for at bruge den adresse, som instansen blev udrullet med (`TURBO_EA_PUBLIC_URL`). Et link dannes aldrig ud fra den adresse, en anmodning blev sendt til. |
 
 ### SMTP (brugernavn og adgangskode)
 

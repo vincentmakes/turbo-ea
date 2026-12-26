@@ -887,7 +887,7 @@
   "settings.smtp.fromAddress": "Адрес отправителя",
   "settings.smtp.useTls": "Использовать TLS",
   "settings.smtp.appBaseUrl": "Базовый URL приложения",
-  "settings.smtp.appBaseUrlHelper": "Используется в ссылках в уведомлениях по email. Оставьте пустым для localhost.",
+  "settings.smtp.appBaseUrlHelper": "Адрес, используемый в ссылках во всех письмах, включая ссылки для пароля. Оставьте пустым, чтобы использовать адрес, с которым был развёрнут этот экземпляр (TURBO_EA_PUBLIC_URL).",
   "settings.smtp.sendTest": "Отправить тестовое письмо",
   "settings.smtp.sending": "Отправка...",
   "settings.smtp.testSent": "Тестовое письмо отправлено на {{email}}",

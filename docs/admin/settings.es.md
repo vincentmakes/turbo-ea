@@ -110,7 +110,7 @@ Turbo EA envía correos de invitación, notificaciones de encuestas, restablecim
 | Campo | Descripción |
 |-------|-------------|
 | **Dirección de remitente** | La dirección del remitente de los mensajes salientes |
-| **URL base de la aplicación** | La URL pública de su instancia (usada en los enlaces de los correos) |
+| **URL base de la aplicación** | La URL pública de su instancia, usada en los enlaces de todos los correos: notificaciones, invitaciones y enlaces de contraseña. Déjela vacía para usar la dirección con la que se desplegó la instancia (`TURBO_EA_PUBLIC_URL`). Un enlace nunca se construye a partir de la dirección a la que se envió una petición. |
 
 ### SMTP (usuario y contraseña)
 

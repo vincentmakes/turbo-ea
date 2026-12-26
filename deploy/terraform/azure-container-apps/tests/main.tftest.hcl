@@ -92,6 +92,13 @@ run "defaults" {
   }
 
   assert {
+    condition = {
+      for e in [for c in azurerm_container_app.this.template[0].container : c.env if c.name == "backend"][0] : e.name => e.value if e.value != null
+    }["TURBO_EA_PUBLIC_URL"] == "https://ea.example.com"
+    error_message = "the backend knows the public address, for the links in the mails it sends"
+  }
+
+  assert {
     condition     = sort([for s in azurerm_container_app.this.secret : s.name]) == tolist(["postgres-password", "secret-key"])
     error_message = "both secrets exist on the app"
   }

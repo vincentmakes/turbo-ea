@@ -947,7 +947,7 @@
   "settings.smtp.fromAddress": "عنوان المُرسِل",
   "settings.smtp.useTls": "استخدام TLS",
   "settings.smtp.appBaseUrl": "عنوان URL الأساسي للتطبيق",
-  "settings.smtp.appBaseUrlHelper": "يُستخدم في روابط إشعارات البريد الإلكتروني. اتركه فارغًا لـ localhost.",
+  "settings.smtp.appBaseUrlHelper": "العنوان المستخدم في روابط جميع رسائل البريد الإلكتروني، بما في ذلك روابط كلمة المرور. اتركه فارغًا لاستخدام العنوان الذي نُشر به هذا المثيل (TURBO_EA_PUBLIC_URL).",
   "settings.smtp.sendTest": "إرسال بريد اختبار",
   "settings.smtp.sending": "جارٍ الإرسال...",
   "settings.smtp.testSent": "تم إرسال بريد اختبار إلى {{email}}",

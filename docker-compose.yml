@@ -48,6 +48,9 @@ services:
       MCP_SESSION_MAX_DAYS: ${MCP_SESSION_MAX_DAYS:-180}
       ENVIRONMENT: ${ENVIRONMENT:-production}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8920}
+      # The address in the links of the mails Turbo EA sends, when App Base
+      # URL (Settings > Email) is empty. Never taken from a request.
+      TURBO_EA_PUBLIC_URL: ${TURBO_EA_PUBLIC_URL:-}
       RESET_DB: ${RESET_DB:-false}
       SEED_DEMO: ${SEED_DEMO:-false}
       SEED_BPM: ${SEED_BPM:-false}

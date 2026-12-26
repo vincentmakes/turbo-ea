@@ -110,7 +110,7 @@ Turbo EA envoie des e-mails d'invitation, des notifications d'enquête, des réi
 | Champ | Description |
 |-------|-------------|
 | **Adresse d'expéditeur** | L'adresse d'expéditeur des messages sortants |
-| **URL de base de l'application** | L'URL publique de votre instance (utilisée dans les liens des e-mails) |
+| **URL de base de l'application** | L'URL publique de votre instance, utilisée dans les liens de tous les e-mails : notifications, invitations et liens de mot de passe. Laissez ce champ vide pour utiliser l'adresse avec laquelle l'instance a été déployée (`TURBO_EA_PUBLIC_URL`). Un lien n'est jamais construit à partir de l'adresse à laquelle une requête a été envoyée. |
 
 ### SMTP (nom d'utilisateur et mot de passe)
 

@@ -827,7 +827,7 @@
   "settings.smtp.fromAddress": "发件人地址",
   "settings.smtp.useTls": "使用 TLS",
   "settings.smtp.appBaseUrl": "应用基础 URL",
-  "settings.smtp.appBaseUrlHelper": "用于邮件通知中的链接。留空表示使用 localhost。",
+  "settings.smtp.appBaseUrlHelper": "所有邮件中的链接（包括密码链接）使用的地址。留空则使用部署本实例时设置的地址（TURBO_EA_PUBLIC_URL）。",
   "settings.smtp.sendTest": "发送测试邮件",
   "settings.smtp.sending": "正在发送...",
   "settings.smtp.testSent": "测试邮件已发送至 {{email}}",

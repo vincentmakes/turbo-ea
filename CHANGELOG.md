@@ -5,6 +5,18 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.249.1] - 2026-12-26
+
+### Security
+- **The link in a password email no longer follows the address a request was sent to.** Only instances that send email, have **App Base URL** (Settings > Email) empty, and can be reached under a host name of the sender's choosing are concerned; the bundled nginx accepts any host name. Before this, someone without an account could ask for a reset or set-password email for a known address of a local account and have its link point at a site of their own, so that a click on it gave them the token. The link now comes from **App Base URL**, or else from the address the instance was deployed with (`TURBO_EA_PUBLIC_URL`, which the backend now receives in Docker Compose, the Helm chart and the managed-container templates; without it, the single `ALLOWED_ORIGINS` address). Reported by wei-303bc1.
+- After upgrading, check that **App Base URL** or `TURBO_EA_PUBLIC_URL` holds the address people open: an install with neither gets `http://localhost:8920` links in its emails.
+
+### Changed
+- Notification emails use the same address as password emails: with **App Base URL** empty they link to the deployment address instead of `http://localhost:8920`.
+
+### Fixed
+- Clearing **App Base URL** takes effect when the settings are saved, no longer only after a restart.
+
 ## [2.249.0] - 2026-12-24
 
 ### Added

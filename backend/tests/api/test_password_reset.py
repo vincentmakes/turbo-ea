@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
 
+from app.config import settings
 from app.core.security import verify_password
 from app.models.user import User
 from tests.conftest import create_user
@@ -32,6 +33,102 @@ def _patch_smtp_on():
 
 def _patch_smtp_off():
     return patch("app.api.v1.auth.email_service._is_configured", return_value=False)
+
+
+FORGED_HOST = "attacker.example"
+
+
+async def _mail_for(client, email: str) -> tuple[str, str]:
+    """Ask for a password mail with a forged ``Host`` header; return its bodies."""
+    with _patch_smtp_on():
+        with patch(
+            "app.api.v1.auth.email_service.send_email",
+            new=AsyncMock(return_value=True),
+        ) as mock_send:
+            resp = await client.post(
+                "/api/v1/auth/forgot-password",
+                json={"email": email},
+                headers={"Host": FORGED_HOST},
+            )
+    assert resp.status_code == 200
+    mock_send.assert_awaited_once()
+    _to, _subject, body_html, body_text = mock_send.await_args.args
+    return body_html, body_text
+
+
+class TestTheLinkNeverFollowsTheRequestHost:
+    """Whoever asks for the mail chooses the ``Host`` header. Until 2.249.1 an
+    empty App Base URL made the link follow it, so a stranger could have a
+    genuine mail sent whose link, token included, pointed at their own site."""
+
+    async def test_reset_link_uses_the_deployment_address(self, client, db, monkeypatch):
+        monkeypatch.setattr(settings, "_app_base_url", "", raising=False)
+        monkeypatch.setattr(settings, "PUBLIC_URL", "https://ea.example.org", raising=False)
+        user = await create_user(db, email="victim@test.com", role="admin")
+        await db.commit()
+
+        body_html, body_text = await _mail_for(client, "victim@test.com")
+
+        await db.refresh(user)
+        link = f"https://ea.example.org/auth/reset-password?token={user.password_reset_token}"
+        assert link in body_html
+        assert link in body_text
+        assert FORGED_HOST not in body_html
+        assert FORGED_HOST not in body_text
+
+    async def test_set_password_link_uses_the_deployment_address(self, client, db, monkeypatch):
+        monkeypatch.setattr(settings, "_app_base_url", "", raising=False)
+        monkeypatch.setattr(settings, "PUBLIC_URL", "https://ea.example.org", raising=False)
+        user = User(
+            email="invited@test.com",
+            display_name="Invited",
+            password_hash=None,
+            role="member",
+            is_active=True,
+            auth_provider="local",
+            password_setup_token="setup-token-abc",
+        )
+        db.add(user)
+        await db.commit()
+
+        body_html, body_text = await _mail_for(client, "invited@test.com")
+
+        link = "https://ea.example.org/auth/set-password?token=setup-token-abc"
+        assert link in body_html
+        assert link in body_text
+        assert FORGED_HOST not in body_html
+        assert FORGED_HOST not in body_text
+
+    async def test_app_base_url_wins_over_the_deployment_address(self, client, db, monkeypatch):
+        monkeypatch.setattr(settings, "_app_base_url", "https://ea.corp.example/", raising=False)
+        monkeypatch.setattr(settings, "PUBLIC_URL", "https://ea.example.org", raising=False)
+        user = await create_user(db, email="victim2@test.com", role="member")
+        await db.commit()
+
+        body_html, body_text = await _mail_for(client, "victim2@test.com")
+
+        await db.refresh(user)
+        link = f"https://ea.corp.example/auth/reset-password?token={user.password_reset_token}"
+        assert link in body_html
+        assert link in body_text
+        assert FORGED_HOST not in body_html + body_text
+
+    async def test_with_nothing_configured_the_link_is_local(self, client, db, monkeypatch):
+        """An install with no address at all gets a link that leads nowhere
+        for a stranger, never one that follows the request."""
+        monkeypatch.setattr(settings, "_app_base_url", "", raising=False)
+        monkeypatch.setattr(settings, "PUBLIC_URL", "", raising=False)
+        monkeypatch.setattr(settings, "ALLOWED_ORIGINS", ["*"], raising=False)
+        user = await create_user(db, email="victim3@test.com", role="member")
+        await db.commit()
+
+        body_html, body_text = await _mail_for(client, "victim3@test.com")
+
+        await db.refresh(user)
+        link = f"http://localhost:8920/auth/reset-password?token={user.password_reset_token}"
+        assert link in body_html
+        assert link in body_text
+        assert FORGED_HOST not in body_html + body_text
 
 
 class TestForgotPassword:

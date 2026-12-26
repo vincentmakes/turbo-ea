@@ -827,7 +827,7 @@
   "settings.smtp.fromAddress": "Afsenderadresse",
   "settings.smtp.useTls": "Brug TLS",
   "settings.smtp.appBaseUrl": "Applikationens base-URL",
-  "settings.smtp.appBaseUrlHelper": "Bruges i e-mail-notifikationslinks. Lad være tom for localhost.",
+  "settings.smtp.appBaseUrlHelper": "Den adresse, der bruges i links i alle e-mails, herunder links til adgangskoder. Lad feltet stå tomt for at bruge den adresse, som denne instans blev udrullet med (TURBO_EA_PUBLIC_URL).",
   "settings.smtp.sendTest": "Send test-e-mail",
   "settings.smtp.sending": "Sender...",
   "settings.smtp.testSent": "Test-e-mail sendt til {{email}}",

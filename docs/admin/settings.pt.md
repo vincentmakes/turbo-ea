@@ -110,7 +110,7 @@ O Turbo EA envia e-mails de convite, notificações de pesquisas, redefinições
 | Campo | Descrição |
 |-------|-----------|
 | **Endereço do remetente** | O endereço do remetente das mensagens enviadas |
-| **URL base do aplicativo** | A URL pública da sua instância (usada nos links dos e-mails) |
+| **URL base do aplicativo** | A URL pública da sua instância, usada nos links de todos os e-mails: notificações, convites e links de senha. Deixe o campo vazio para usar o endereço com que a instância foi implantada (`TURBO_EA_PUBLIC_URL`). Um link nunca é construído a partir do endereço para o qual uma requisição foi enviada. |
 
 ### SMTP (usuário e senha)
 

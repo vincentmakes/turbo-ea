@@ -284,8 +284,14 @@ class Settings:
     APP_TITLE: str = "Turbo EA"
 
     # Public base URL used in email links — seeded from the stored email
-    # settings (app_base_url) at startup / on save; empty means localhost.
+    # settings (app_base_url) at startup / on save; empty means the address
+    # below (``services/public_url.py`` holds the order).
     _app_base_url: str = ""
+
+    # The address people open the instance at, the same variable the edge
+    # nginx and the MCP server read. Mail links fall back to it when App Base
+    # URL is empty — never to the request's Host header.
+    PUBLIC_URL: str = os.getenv("TURBO_EA_PUBLIC_URL", "")
 
     # Control-plane ops API (optional — the /api/v1/ops router only accepts
     # requests when this Ed25519 public key (base64 raw 32 bytes) is set.
