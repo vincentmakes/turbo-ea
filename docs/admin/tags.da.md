@@ -17,7 +17,7 @@ Klik på **+ Ny tag-gruppe** og konfigurer:
 | **Navn** | Visningsnavn vist på kortdetalje, lagerfiltre og rapporter. |
 | **Beskrivelse** | Valgfri fri tekst-forklaring, synlig når administratorer administrerer gruppen. |
 | **Tilstand** | **Single select** — ét tag pr. kort. **Multi select** — flere tags pr. kort. |
-| **Obligatorisk** | Når markeret, deltager gruppen i godkendelsesporten og datakvalitetsscoren for hver korttype, den gælder for. Se [Obligatoriske tag-grupper](#obligatoriske-tag-grupper) nedenfor. |
+| **Obligatorisk** | Når markeret, deltager gruppen i godkendelsesporten og datakvalitetsscoren for hver korttype, den gælder for. Se [Obligatoriske tag-grupper](#mandatory-tag-groups) nedenfor. |
 | **Begræns til typer** | Valgfri tilladelsesliste over korttyper. Tom betyder, at gruppen er tilgængelig på alle typer; ellers ser kun de listede typer den i kortdetalje, filtre og portaler. |
 
 ### Administration af tags
@@ -42,7 +42,7 @@ Indstilling af **Begræns til typer** på en tag-gruppe afgrænser den overalt p
 
 Admin-UI'et viser de afgrænsede typer som små chips på hver tag-gruppe, så du kan se omfanget ved et blik.
 
-## Obligatoriske tag-grupper
+## Obligatoriske tag-grupper { #mandatory-tag-groups }
 
 Markering af en tag-gruppe som **Obligatorisk** gør den til et governance-krav: hvert kort, gruppen gælder for, skal bære mindst ét tag fra gruppen.
 

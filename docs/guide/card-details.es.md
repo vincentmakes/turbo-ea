@@ -4,7 +4,7 @@ Al hacer clic en cualquier ficha del inventario, se abre la **vista de detalle**
 
 ![Vista de Detalle de una Ficha](../assets/img/es/04_detalle_ficha.png)
 
-## Encabezado de la Ficha
+## Encabezado de la Ficha { #card-header }
 
 La parte superior de la ficha muestra:
 
@@ -19,7 +19,7 @@ La parte superior de la ficha muestra:
 
 ![Panel con el desglose de la calidad de datos](../assets/img/es/63_ficha_calidad_datos_desglose.png)
 
-Cuando un administrador activa el [modo TurboRPG](../admin/settings.md#turborpg-calidad-de-datos-gamificada) (calidad de datos gamificada), cada guardado que aumenta la puntuación se celebra como si se ganara vida en un videojuego: un **+X%** brillante sale de la sección que acaba de guardar, vuela hasta la puntuación y la golpea: el anillo destella y resplandece, su relleno crece hasta la nueva puntuación y la cifra va contando hacia arriba. Una vez que se desplaza más allá de la cabecera, una fina barra de puntuación anclada bajo la barra superior mantiene la puntuación a la vista y la mejora aterriza en ella. Haga clic en la puntuación de la barra —el chip con el chevrón— para abrir el mismo desglose que el anillo. Alcanzar la franja verde (80%) y el 100% son hitos con una breve lluvia de confeti. Borrar o eliminar datos reproduce el inverso atenuado: un **−X%** rojo sale de la puntuación de vuelta a la sección, y la barra se vacía y cuenta hacia atrás, sin destello ni confeti. Con la reducción de movimiento activada en su sistema operativo no vuela nada; en su lugar ve un **+X%** o **−X%** estático.
+Cuando un administrador activa el [modo TurboRPG](../admin/settings.md#turborpg-gamified-data-quality) (calidad de datos gamificada), cada guardado que aumenta la puntuación se celebra como si se ganara vida en un videojuego: un **+X%** brillante sale de la sección que acaba de guardar, vuela hasta la puntuación y la golpea: el anillo destella y resplandece, su relleno crece hasta la nueva puntuación y la cifra va contando hacia arriba. Una vez que se desplaza más allá de la cabecera, una fina barra de puntuación anclada bajo la barra superior mantiene la puntuación a la vista y la mejora aterriza en ella. Haga clic en la puntuación de la barra —el chip con el chevrón— para abrir el mismo desglose que el anillo. Alcanzar la franja verde (80%) y el 100% son hitos con una breve lluvia de confeti. Borrar o eliminar datos reproduce el inverso atenuado: un **−X%** rojo sale de la puntuación de vuelta a la sección, y la barra se vacía y cuenta hacia atrás, sin destello ni confeti. Con la reducción de movimiento activada en su sistema operativo no vuela nada; en su lugar ve un **+X%** o **−X%** estático.
 - **Menú de acciones** — Archivar, eliminar y acciones de aprobación. También incluye una acción de un clic **Observar esta ficha** (cuando el tipo de ficha define un rol Observador), para que cualquier usuario con permiso de lectura pueda seguir la ficha sin pasar por la pestaña de Partes interesadas.
 
 ### Logotipo personalizado
@@ -61,7 +61,7 @@ clic —, de modo que se pueden poner marcas en un paisaje recién importado sin
 abrir cada ficha. Es ficha a ficha a propósito: el logotipo no se ofrece ni en
 el rellenado hacia abajo ni en la edición masiva.
 
-### Flujo de Aprobación
+### Flujo de Aprobación { #approval-workflow }
 
 Las fichas pueden pasar por un ciclo de aprobación:
 
@@ -83,13 +83,13 @@ Una ficha solo puede aprobarse cuando está lo bastante completa para su tipo de
 
 Cuando falta algo, la acción **Aprobar** del menú de estado de aprobación está desactivada y el menú enumera lo que falta: una relación, un grupo de etiquetas, un campo obligatorio o atributo integrado, un rol de parte interesada obligatorio, o cuánto le falta a la puntuación para llegar al mínimo. Cada entrada le lleva a donde se completa: el campo en modo de edición, la sección Descripción o Ciclo de vida, la pestaña **Partes Interesadas**, el diálogo **Agregar relación**, el editor de etiquetas o el desglose de la calidad de datos. Un subtipo que falta se elige en el chip de subtipo de la cabecera de la ficha. Cuando todo está en orden, **Aprobar** vuelve a estar disponible. **Rechazar** y **Restablecer a borrador** nunca se bloquean.
 
-Cuando el tipo de ficha tiene una puntuación mínima y la ficha está por debajo, el [desglose de la calidad de datos](#encabezado-de-la-ficha) muestra una línea adicional que indica qué requiere la aprobación y cuántos puntos faltan todavía (por ejemplo *La aprobación requiere 70% (faltan 12 puntos)*).
+Cuando el tipo de ficha tiene una puntuación mínima y la ficha está por debajo, el [desglose de la calidad de datos](#card-header) muestra una línea adicional que indica qué requiere la aprobación y cuántos puntos faltan todavía (por ejemplo *La aprobación requiere 70% (faltan 12 puntos)*).
 
 Estos requisitos solo se comprueban en el momento de aprobar. Una ficha aprobada sigue aprobada si su puntuación baja después o si su administrador endurece los requisitos. Editar una ficha aprobada sigue cambiándola a **Roto**, como se describe arriba, y entonces debe cumplir los requisitos para volver a aprobarse.
 
 ## Pestaña Detalle (Principal)
 
-La pestaña de detalle está organizada en **secciones** que pueden ser reordenadas y configuradas por un administrador para cada tipo de ficha (consulte [Editor de Disposición de Fichas](../admin/metamodel.es.md#editor-de-disposicion-de-fichas)).
+La pestaña de detalle está organizada en **secciones** que pueden ser reordenadas y configuradas por un administrador para cada tipo de ficha (consulte [Editor de Disposición de Fichas](../admin/metamodel.es.md#card-layout-editor)).
 
 Una ficha abierta se mantiene actualizada por sí sola: cuando otro usuario, una integración o una automatización la modifica, la página muestra los nuevos valores en un momento, sin recargar. Esto abarca los campos propios de la ficha (incluidas las fechas derivadas de sus relaciones) y sus secciones **Relaciones**, **Jerarquía** y **Linaje**. Una sección que está editando no se toca hasta que guarde o cancele, y entonces se pone al día. Las pestañas —Historial, Partes interesadas, Comentarios y las demás— muestran lo que había cuando las abrió; vuelva a la pestaña o recargue la página para ver los cambios posteriores. Cuando un cambio así altera lo que está viendo, un breve mensaje en la parte inferior de la página indica qué cambió y, cuando puede saberlo, quién lo cambió —por ejemplo, *Jane Doe actualizó Ciclo de vida y Costes y propiedad*, *Se actualizó Ciclo de vida* o *Se actualizaron las relaciones de esta ficha*— y su botón **Mostrar** abre la sección modificada y se desplaza hasta ella. Cuando la página se ha puesto al día con varios cambios a la vez (después de terminar de editar una sección, de volver a la pestaña del navegador o de reconectarse), no nombra a nadie. Sus propios cambios nunca lo activan.
 
@@ -191,7 +191,7 @@ El icono **abrir en una pestaña nueva** de la barra de herramientas abre el [in
 
 Aplique etiquetas de los [grupos de etiquetas](../admin/tags.es.md) configurados. Dependiendo del modo del grupo, puede seleccionar una etiqueta (selección única) o múltiples etiquetas (selección múltiple).
 
-### Pestaña de Recursos
+### Pestaña de Recursos { #resources-tab }
 
 La pestaña de **Recursos** consolida todos los materiales de apoyo de una ficha:
 

@@ -16,6 +16,7 @@ locals {
     POSTGRES_USER           = var.db_user
     ENVIRONMENT             = "production"
     ALLOWED_ORIGINS         = join(",", coalescelist(var.allowed_origins, [var.public_url]))
+    TURBO_EA_PUBLIC_URL     = var.public_url
     DB_POOL_SIZE            = tostring(var.db_pool_size)
     DB_MAX_OVERFLOW         = tostring(var.db_max_overflow)
     SEED_DEMO               = "false"

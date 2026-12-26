@@ -701,6 +701,7 @@ Convertit entre les booleens en chaînes ServiceNow (`"true"`, `"1"`, `"yes"`) e
 | **Moindre privilege** | Créez un compte de service SNOW dédié avec un accès en lecture seule aux tables spécifiques. N'accordez l'accès en écriture que si vous utilisez le push sync. |
 | **OAuth 2.0 préféré** | Basic Auth envoie les identifiants à chaque appel API. OAuth utilise des jetons de courte durée avec des restrictions de portée. |
 | **Rotation des identifiants** | Changez les mots de passe ou les secrets client tous les 90 jours. |
+| **Déplacement d'une connexion** | Remplacer l'**URL de l'instance** par un autre hôte exige de saisir de nouveau le mot de passe ou le secret client. Les identifiants enregistrés ne sont jamais envoyés qu'à l'instance pour laquelle ils ont été enregistrés. |
 
 ### Sécurité réseau
 

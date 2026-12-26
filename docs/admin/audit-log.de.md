@@ -11,7 +11,7 @@ Die beiden sind bewusst getrennt. **Änderungen** ist ein Arbeitswerkzeug — es
 
 ## Wer es sehen darf
 
-Beide Unterregisterkarten erfordern die Berechtigung **`admin.events`** („Audit-Trail und Ereignisstrom anzeigen“), die standardmäßig nur die Rolle **Admin** besitzt. Um einer Sicherheits- oder Compliance-Verantwortlichen Lesezugriff zu geben, ohne sie zur Administratorin zu machen, legen Sie unter [Benutzer und Rollen](users.md#rollen) eine Rolle mit `admin.events` an und weisen Sie sie ihr zu.
+Beide Unterregisterkarten erfordern die Berechtigung **`admin.events`** („Audit-Trail und Ereignisstrom anzeigen“), die standardmäßig nur die Rolle **Admin** besitzt. Um einer Sicherheits- oder Compliance-Verantwortlichen Lesezugriff zu geben, ohne sie zur Administratorin zu machen, legen Sie unter [Benutzer und Rollen](users.md#roles) eine Rolle mit `admin.events` an und weisen Sie sie ihr zu.
 
 ## Änderungen
 
@@ -96,7 +96,8 @@ Die Leiste bietet keine Aktionen. Einträge können weder bearbeitet noch gelös
 | `auth.login.locked` | der fünfte Fehlversuch in Folge das Konto für 15 Minuten sperrt. Die Details enthalten den Zeitpunkt, zu dem die Sperre endet |
 | `auth.logout` | sich ein angemeldeter Benutzer abmeldet. Eine Abmeldung ohne gültige Sitzung zeichnet nichts auf |
 | `auth.sso.succeeded` | sich ein Benutzer über einen SSO-Anbieter anmeldet. Die Details enthalten den Anbieter, das Subject des Identitätsanbieters und ob das Konto durch diese Anmeldung angelegt wurde |
-| `auth.sso.failed` | eine SSO-Anmeldung abgewiesen wird — eine nicht zugelassene Domain, eine fehlende E-Mail-Adresse, ein lokales Konto mit derselben E-Mail, ein inaktives Konto. Die Details enthalten den Anbieter und den Grund |
+| `auth.sso.failed` | eine SSO-Anmeldung abgewiesen wird — eine nicht zugelassene Domain, eine fehlende E-Mail-Adresse, ein lokales Konto mit derselben E-Mail, ein mit einer anderen Identität verknüpftes Konto, eine vom Anbieter als unbestätigt gemeldete E-Mail-Adresse, ein inaktives Konto. Die Details enthalten den Anbieter und den Grund |
+| `auth.sso.relinked` | ein Konto mit einer neuen Identität beim Identitätsanbieter verknüpft wird, während `TURBO_EA_SSO_ALLOW_RELINK` eingeschaltet ist (siehe [Konten sind mit einer Identität verknüpft](sso.md#sso-account-link)). Die Details enthalten das frühere und das neue Subjekt |
 | `auth.proxy_session.succeeded` | sich ein Benutzer über einen vertrauenswürdigen [Reverse Proxy](sso.md#reverse-proxy-authentifizierung) anmeldet |
 | `auth.proxy_session.failed` | eine Anmeldung über den Reverse Proxy abgewiesen wird |
 | `auth.register` | ein Benutzer per Selbstregistrierung ein Konto anlegt |
@@ -130,11 +131,12 @@ Die Leiste bietet keine Aktionen. Einträge können weder bearbeitet noch gelös
 | `no_email` | Der Identitätsanbieter hat keine E-Mail-Adresse zurückgegeben |
 | `no_subject` | Der Identitätsanbieter hat keine Subjektkennung zurückgegeben |
 | `local_account` | Ein lokales Passwortkonto verwendet diese E-Mail-Adresse bereits |
+| `subject_mismatch` | Das Konto ist beim Identitätsanbieter mit einer anderen Identität verknüpft |
 | `no_account` | Es gibt kein Konto, und Konten werden nicht automatisch angelegt |
 | `exchange_failed` | Der Identitätsanbieter hat die Anmeldung nicht abgeschlossen |
 | `unauthenticated` | Der Reverse-Proxy hat die Anfrage nicht authentifiziert |
-| `identity_rejected` | Die weitergereichte Identität wurde abgelehnt (Domäne oder unbestätigte E-Mail) |
-| `invalid_token` | Der Einladungs- oder Zurücksetzungslink war ungültig oder ist abgelaufen |
+| `identity_rejected` | Die Identität wurde abgelehnt (Domäne oder unbestätigte E-Mail) |
+| `invalid_token` | Der Einladungs- oder Zurücksetzungslink war ungültig oder ist abgelaufen. Der Eintrag nennt das Konto, wenn der Link zu einem Konto gehörte |
 
 Eine Häufung von `unknown_user`-Fehlschlägen von einer IP-Adresse ist das Muster von Password Spraying; eine Reihe von `bad_password` gegen ein Konto, gefolgt von `auth.login.locked`, ist ein Rateversuch gegen dieses Konto.
 

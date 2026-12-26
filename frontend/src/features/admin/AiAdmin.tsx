@@ -16,6 +16,7 @@ import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
+import { errorText } from "@/lib/errorText";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { AI_PROVIDER_TYPES, azureUsesV1, providerUi } from "./aiProviderUi";
 import McpConnections from "./McpConnections";
@@ -97,7 +98,7 @@ export default function AiAdmin() {
         setMcpSsoConfigured(mcpData.sso_configured);
         setMcpAccess(mcpData.access);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : t("common:errors.generic")))
+      .catch((e) => setError(errorText(e)))
       .finally(() => setLoading(false));
   }, []);
 
@@ -117,6 +118,10 @@ export default function AiAdmin() {
         enabled_types: aiEnabledTypes,
         portfolio_insights_enabled: portfolioInsightsEnabled,
       });
+      // The server decides whether the key outlives a change of provider, so the
+      // field shows what is stored now. The save stands if this read fails.
+      const saved = await api.get<AiSettings>("/settings/ai").catch(() => null);
+      if (saved) setAiApiKey(saved.api_key || "");
       setSnack(t("settings.ai.savedSuccess"));
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));

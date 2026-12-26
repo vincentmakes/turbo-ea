@@ -1876,21 +1876,21 @@ class TestPermissions:
         )
         assert resp.status_code == 403
 
-    async def test_viewer_can_list_costs(self, client, ppm_env):
+    async def test_viewer_cannot_list_costs(self, client, ppm_env):
         init_id = str(ppm_env["initiative"].id)
         resp = await client.get(
             f"{BASE}/initiatives/{init_id}/costs",
             headers=auth_headers(ppm_env["viewer"]),
         )
-        assert resp.status_code == 200
+        assert resp.status_code == 403
 
-    async def test_viewer_can_list_budgets(self, client, ppm_env):
+    async def test_viewer_cannot_list_budgets(self, client, ppm_env):
         init_id = str(ppm_env["initiative"].id)
         resp = await client.get(
             f"{BASE}/initiatives/{init_id}/budgets",
             headers=auth_headers(ppm_env["viewer"]),
         )
-        assert resp.status_code == 200
+        assert resp.status_code == 403
 
     async def test_viewer_can_list_risks(self, client, ppm_env):
         init_id = str(ppm_env["initiative"].id)

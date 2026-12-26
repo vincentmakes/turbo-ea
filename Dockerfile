@@ -684,17 +684,22 @@ ${nginx_real_ip_lines}
     # add_header in a location replaces the inherited set, so this block
     # re-declares the response-level security headers; without them every
     # DrawIO script, stylesheet and image left the edge with none (ZAP 10021
-    # and 10063 in the 2026-09-30 DAST run). X-Frame-Options and the CSP are
-    # page-level and live on /drawio/index.html above.
+    # and 10063 in the 2026-09-30 DAST run). It carries X-Frame-Options and the
+    # CSP too, because this prefix serves pages as well as assets: /drawio/ is
+    # the same index page as /drawio/index.html, and teams.html, open.html and
+    # the others sit beside it. Without them any site could frame the editor.
+    # Keep the policy equal to the one on /drawio/index.html above.
     location ^~ /drawio/ {
         proxy_pass \$frontend_upstream\$request_uri;
         proxy_set_header Host \$host;
         add_header X-Robots-Tag \"noindex, nofollow\" always;
         add_header Cache-Control \"no-cache, no-transform\" always;
+        add_header X-Frame-Options \"SAMEORIGIN\" always;
         add_header X-Content-Type-Options \"nosniff\" always;
         add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;
         add_header Permissions-Policy \"camera=(), microphone=(), geolocation=()\" always;
         add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;
+        add_header Content-Security-Policy \"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'\" always;
     }
 
     location / {
@@ -939,16 +944,21 @@ ${nginx_real_ip_lines}
     # add_header in a location replaces the inherited set, so this block
     # re-declares the response-level security headers; without them every
     # DrawIO script, stylesheet and image left the edge with none (ZAP 10021
-    # and 10063 in the 2026-09-30 DAST run). X-Frame-Options and the CSP are
-    # page-level and live on /drawio/index.html above.
+    # and 10063 in the 2026-09-30 DAST run). It carries X-Frame-Options and the
+    # CSP too, because this prefix serves pages as well as assets: /drawio/ is
+    # the same index page as /drawio/index.html, and teams.html, open.html and
+    # the others sit beside it. Without them any site could frame the editor.
+    # Keep the policy equal to the one on /drawio/index.html above.
     location ^~ /drawio/ {
         proxy_pass \$frontend_upstream\$request_uri;
         proxy_set_header Host \$host;
         add_header X-Robots-Tag \"noindex, nofollow\" always;
         add_header Cache-Control \"no-cache, no-transform\" always;
+        add_header X-Frame-Options \"SAMEORIGIN\" always;
         add_header X-Content-Type-Options \"nosniff\" always;
         add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;
         add_header Permissions-Policy \"camera=(), microphone=(), geolocation=()\" always;
+        add_header Content-Security-Policy \"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'\" always;
     }
 
     location / {

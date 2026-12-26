@@ -94,7 +94,7 @@ kubectl get ingress -n turbo-ea           # дождитесь адреса и �
 | `nginx.trustedProxies` | Адреса ingress-контроллера или балансировщика нагрузки перед nginx (IP или диапазоны CIDR через запятую, обычно CIDR подов). Тогда nginx берёт адрес клиента из `X-Forwarded-For` на их соединениях, и [журнал «Безопасность и администрирование»](audit-log.md#client-ip-address) и ограничение частоты входа видят каждого пользователя. Пустое значение записывает ingress для всех. |
 | `backend.trustProxyHeaders` | По умолчанию `true`: бэкенд читает адрес клиента из заголовка `X-Real-IP`, который выставляет nginx. До Service бэкенда доходит только nginx, поэтому оставьте его включённым. |
 | `backend.persistence.*` | Том `/app/data`: `size`, `storageClass` или `existingClaim` для своего тома. Сохраняется при `helm uninstall`. |
-| `backend.extraEnv` / `extraEnvFrom` | Любая переменная бэкенда из настройки Compose — `SMTP_*`, `TURBO_EA_PROXY_AUTH_*`, `NVD_API_KEY`, `EXTENSION_*`. |
+| `backend.extraEnv` / `extraEnvFrom` | Любая переменная бэкенда из настройки Compose — `SMTP_*`, `TURBO_EA_PROXY_AUTH_*`, `SESSION_MAX_AGE_DAYS`, `TURBO_EA_SSO_ALLOW_RELINK`, `NVD_API_KEY`, `EXTENSION_*`. |
 | `ai.providerUrl` / `ai.model` | Внешняя конечная точка LLM для ИИ-подсказок. |
 | `customLanguages.catalogueUrl` | Библиотека языков сообщества, описанная в разделе [Пользовательские языки](custom-languages.md#installing-a-language-from-the-community-library). `""` отключает её, например в кластере без доступа к интернету. |
 | `mcp.enabled` | Развернуть сервер MCP по адресу `<publicUrl>/mcp`. |

@@ -23,7 +23,7 @@ The rest of this page covers the **General** tab.
 
 ### Logo
 
-Upload a custom logo that appears in the top navigation bar. Supported formats: PNG, JPEG, SVG, WebP, GIF. Click **Reset** to revert to the default Turbo EA logo.
+Upload a custom logo that appears in the top navigation bar. Supported formats: PNG, JPEG, WebP, GIF, up to 2 MB. SVG is not accepted, and the content of the file decides, not its name. Click **Reset** to revert to the default Turbo EA logo.
 
 ### Navigation bar style
 
@@ -37,7 +37,7 @@ The browser tab shows the page you are on in front of it — `Inventory | Turbo 
 
 ### Favicon
 
-Upload a custom browser icon (favicon). The change takes effect on the next page load. Click **Reset** to revert to the default icon.
+Upload a custom browser icon (favicon), in the same formats as the logo. The change takes effect on the next page load. Click **Reset** to revert to the default icon.
 
 ### Currency
 
@@ -110,7 +110,7 @@ Turbo EA sends invitation emails, survey notifications, password resets, and oth
 | Field | Description |
 |-------|-------------|
 | **From Address** | The sender address for outgoing messages |
-| **App Base URL** | The public URL of your instance (used in email links) |
+| **App Base URL** | The public URL of your instance, used in the links of every email: notifications, invitations and password links. Leave it empty to use the address the instance was deployed with (`TURBO_EA_PUBLIC_URL`). A link is never built from the address a request was sent to. |
 
 ### SMTP (username & password)
 
@@ -141,6 +141,12 @@ The **From Address** is optional with Graph: leave it at the default to send as 
 The **Scope** and **Token endpoint** fields are optional overrides — leave them empty unless your tenant requires custom values.
 
 After configuring any method, click **Send Test Email** to verify it works.
+
+### Who can change these settings
+
+Mail delivery decides where password and invitation links go, so changing anything here except the **From Address** needs the permission to manage users (`admin.users`) in addition to the permission to manage settings.
+
+A stored password or secret is only ever sent to the address it was saved for. Enter it again when you change that address: the **SMTP Password** with another SMTP host, the **Client secret** with another tenant or token endpoint, and, with SMTP over OAuth 2.0, the client secret (Google: the service-account key) with another SMTP host or provider, or when you switch to that method.
 
 !!! note
     Email is optional. If no method is configured, features that send emails gracefully skip delivery.

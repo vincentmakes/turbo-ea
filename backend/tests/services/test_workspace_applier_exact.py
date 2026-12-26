@@ -9,6 +9,7 @@ no test compared.
 
 from __future__ import annotations
 
+import copy
 import json
 import uuid
 from types import SimpleNamespace
@@ -23,19 +24,29 @@ from app.models.diagram import Diagram, diagram_cards
 from app.models.diagram_group import DiagramGroup, diagram_group_members
 from app.models.relation_type import RelationType
 from app.models.role import Role
+from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import Tag, TagGroup
 from app.models.user import User
 from app.services.card_resolver import CardResolver
-from app.services.workspace_io import applier, schema
+from app.services.workspace_io import applier, rights, schema
+from app.services.workspace_io import remap as rm
 from app.services.workspace_io.bundle import WorkspaceBundle
+from app.services.workspace_io.entities import settle_image
+from app.services.workspace_io.rights import StakeholderRight, TypeRight
 from app.services.workspace_io.secrets import EMAIL_SECRET_PATHS, GENERAL_SECRET_PATHS
 from app.services.workspace_io.sections import (
     SHEET_BOOKMARK_SHARES,
     SHEET_DIAGRAM_CARDS,
     SHEET_DIAGRAM_GROUP_MEMBERS,
 )
-from tests.conftest import create_card, create_card_type, create_role, create_user
+from tests.conftest import (
+    create_card,
+    create_card_type,
+    create_role,
+    create_stakeholder_role_def,
+    create_user,
+)
 
 
 def bundle(sheet: str, rows: list[dict], assets: dict | None = None) -> WorkspaceBundle:
@@ -582,26 +593,59 @@ SOURCE_MAIL = {
 }
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+GIF = b"GIF89a" + b"\x00" * 8
+
+
 async def test_settings_create_the_row_and_leave_the_mail_settings_alone(db, runtime):
     before = runtime()
     rows = [
         {"key": "general_settings", "value": '{"theme": "dark"}'},
         {"key": "email_settings", "value": json.dumps(SOURCE_MAIL)},
         {"key": "custom_logo_mime", "value": '"image/png"'},
-        {"key": "custom_favicon_mime", "value": '"image/x-icon"'},
+        {"key": "custom_favicon_mime", "value": '"text/html"'},
         {"value": '{"ignored": true}'},
     ]
-    assets = {"branding/logo.png": b"LOGO", "branding/favicon.ico": b"FAV"}
+    assets = {"branding/logo.png": PNG, "branding/favicon.html": GIF}
     sr = section()
     await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows, assets), sr, False)
     row = await settings_row(db)
     assert row.general_settings == {"theme": "dark"}
     assert row.email_settings == {}
-    assert (row.custom_logo_mime, row.custom_favicon_mime) == ("image/png", "image/x-icon")
+    # The favicon's type is what its bytes say, not what the sheet calls it.
+    assert (row.custom_logo_mime, row.custom_favicon_mime) == ("image/png", "image/gif")
     binaries = (await db.execute(select(AppSettings.custom_logo, AppSettings.custom_favicon))).one()
-    assert tuple(binaries) == (b"LOGO", b"FAV")
+    assert tuple(binaries) == (PNG, GIF)
     assert runtime() == before
     assert counts(sr) == (0, 1, 0, 0, 0)
+
+
+async def test_a_branding_file_that_is_no_image_is_left_out_and_reported(db, runtime):
+    db.add(AppSettings(id="default", custom_logo=GIF, custom_logo_mime="image/gif"))
+    await db.flush()
+    rows = [
+        {"key": "custom_logo_mime", "value": '"image/png"'},
+        {"key": "custom_favicon_mime", "value": '"image/png"'},
+    ]
+    assets = {"branding/logo.png": b"<html>", "branding/favicon.svg": b"<svg/>"}
+    sr = section()
+    await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows, assets), sr, False)
+    stored = (
+        await db.execute(
+            select(
+                AppSettings.custom_logo,
+                AppSettings.custom_logo_mime,
+                AppSettings.custom_favicon,
+                AppSettings.custom_favicon_mime,
+            )
+        )
+    ).one()
+    assert tuple(stored) == (GIF, "image/gif", None, None)
+    assert counts(sr) == (0, 0, 0, 2, 0)
+    assert sr.errors == [
+        "Settings: logo is not a PNG, JPEG, GIF or WebP image — skipped",
+        "Settings: favicon is not a PNG, JPEG, GIF or WebP image — skipped",
+    ]
 
 
 async def test_unchanged_settings_are_skipped_and_the_runtime_is_left_alone(db, runtime):
@@ -1400,3 +1444,565 @@ async def test_a_new_type_takes_the_same_stamp_rule(db, import_env):
     assert ct.subtypes == [SUB, unstamped(FORGED_SUB)]
     again = await import_types(db, import_env, [row], dry_run=False)
     assert counts(again) == (0, 0, 1, 0, 0)
+
+
+# ── what a bundle may not decide: roles, full access, picture types ─────────
+
+
+@pytest.mark.parametrize(
+    ("incoming", "current", "kept", "problem"),
+    [
+        ({"a": True}, None, {"a": True}, None),
+        ({"a": True}, {"b": True}, {"a": True}, None),
+        ({"*": True}, {"*": True}, {"*": True}, None),
+        ({"*": False}, None, {"*": False}, None),
+        ({"*": True, "a": True}, None, {"a": True}, "grants"),
+        ({"*": True, "a": True}, {"a": False}, {"a": True}, "grants"),
+        ({"a": True}, {"*": True}, {"a": True, "*": True}, "removes"),
+        ({"*": False}, {"*": True}, {"*": True}, "removes"),
+        (["*"], {"*": True}, {"*": True}, "unreadable"),
+        ("*", None, {}, "unreadable"),
+    ],
+)
+def test_keep_wildcard(incoming, current, kept, problem):
+    reasons = {
+        None: None,
+        "grants": "an import never grants full access (*), it was left out",
+        "removes": "an import never removes full access (*), it was kept",
+        "unreadable": "its permissions are not a permission map, they were left out",
+    }
+    assert applier._keep_wildcard(incoming, current) == (kept, reasons[problem])
+
+
+ROLE_ROWS = [
+    {"key": "admin", "label": "Admin", "permissions": "{}"},
+    {"key": "helper", "label": "Helper", "permissions": '{"*": true, "inventory.view": true}'},
+    {"key": "fresh", "label": "Fresh", "permissions": '{"*": true, "inventory.edit": true}'},
+]
+
+
+async def _role_permissions(db) -> dict:
+    rows = await db.execute(select(Role.key, Role.permissions))
+    return {key: permissions for key, permissions in rows.all()}
+
+
+async def test_an_import_neither_grants_nor_removes_full_access(db):
+    await create_role(db, key="admin", label="Admin", permissions={"*": True})
+    await create_role(db, key="helper", label="Helper", permissions={"admin.roles": True})
+    sr = section()
+    await applier._apply_roles(
+        db, bundle(schema.SHEET_ROLES, ROLE_ROWS), sr, False, may_set_permissions=True
+    )
+    assert await _role_permissions(db) == {
+        "admin": {"*": True},
+        "helper": {"inventory.view": True},
+        "fresh": {"inventory.edit": True},
+    }
+    assert counts(sr) == (1, 1, 1, 0, 0)
+    assert sr.errors == [
+        "Roles: role 'admin': an import never removes full access (*), it was kept",
+        "Roles: role 'helper': an import never grants full access (*), it was left out",
+        "Roles: role 'fresh': an import never grants full access (*), it was left out",
+    ]
+
+
+async def test_roles_are_left_out_without_the_right_to_manage_them(db):
+    held = {"admin.import_workspace": True}
+    await create_role(db, key="helper", label="Helper", permissions=held)
+    sr = section()
+    await applier._apply_roles(
+        db, bundle(schema.SHEET_ROLES, ROLE_ROWS), sr, False, may_set_permissions=False
+    )
+    assert await _role_permissions(db) == {"helper": held}
+    assert counts(sr) == (0, 0, 0, 3, 0)
+    assert sr.errors == [
+        "Roles: importing roles needs the permission to manage roles (admin.roles) "
+        "— 3 row(s) skipped"
+    ]
+
+
+async def test_a_bundle_without_roles_reports_nothing_about_them(db):
+    sr = section()
+    await applier._apply_roles(
+        db, bundle(schema.SHEET_ROLES, []), sr, False, may_set_permissions=False
+    )
+    assert (counts(sr), sr.errors) == ((0, 0, 0, 0, 0), [])
+
+
+def test_settle_image_reads_the_type_from_the_bytes():
+    pictures = SimpleNamespace(image_columns=("data", "mime_type"))
+    row = {"data": GIF, "mime_type": "text/html"}
+    assert settle_image(pictures, row) is None
+    assert row == {"data": GIF, "mime_type": "image/gif"}
+    for data in (b"<html>", None):
+        row = {"data": data, "mime_type": "image/png"}
+        assert settle_image(pictures, row) == "the file is not a PNG, JPEG, GIF or WebP image"
+        assert row["mime_type"] == "image/png"
+    assert settle_image(SimpleNamespace(image_columns=None), {"data": b"<html>"}) is None
+
+
+NOWHERE = StakeholderRight(everywhere=False)
+EVERYWHERE = StakeholderRight(everywhere=True)
+NO_TYPE = TypeRight(everywhere=False)
+EVERY_TYPE = TypeRight(everywhere=True)
+
+
+@pytest.mark.parametrize(
+    ("held", "sheets", "expected"),
+    [
+        ({"admin.import_workspace": True}, None, (False, False, False, NOWHERE, False, NO_TYPE)),
+        ({"admin.roles": True}, None, (True, False, False, NOWHERE, False, NO_TYPE)),
+        ({"admin.metamodel": True}, None, (False, True, False, NOWHERE, False, NO_TYPE)),
+        ({"admin.users": True}, None, (False, False, True, NOWHERE, False, NO_TYPE)),
+        ({"stakeholders.manage": True}, None, (False, False, False, EVERYWHERE, False, NO_TYPE)),
+        ({"web_portals.manage": True}, None, (False, False, False, NOWHERE, True, NO_TYPE)),
+        ({"stakeholders.view": True}, None, (False, False, False, NOWHERE, False, EVERY_TYPE)),
+        ({"*": True}, None, (True, True, True, EVERYWHERE, True, EVERY_TYPE)),
+        # A content pack (chosen sheets) answers to the right to install it.
+        ({}, {schema.SHEET_STAKEHOLDER_ROLES}, (True, True, True, EVERYWHERE, True, EVERY_TYPE)),
+    ],
+)
+async def test_import_rights(db, held, sheets, expected):
+    await create_role(db, key="helper", label="Helper", permissions=held)
+    user = await create_user(db, email="helper@test.com", role="helper")
+    assert await rights.import_rights(db, user, sheets) == expected
+
+
+async def _stakeholder_env(db, held: dict) -> SimpleNamespace:
+    """An importer who is Steward (may manage stakeholders) of ``mine`` and a
+    plain Observer of ``watched``; the role is denied the ``Closed`` type."""
+    await create_role(db, key="helper", label="Helper", permissions=held)
+    user = await create_user(db, email="helper@test.com", role="helper")
+    await create_card_type(db, key="Application", label="Application")
+    await create_card_type(
+        db, key="Closed", label="Closed", role_permissions={"helper": {"inventory.view": False}}
+    )
+    for key, manage, archived in (
+        ("steward", True, False),
+        ("observer", False, False),
+        ("gone", True, True),
+    ):
+        srd = await create_stakeholder_role_def(
+            db,
+            card_type_key="Application",
+            key=key,
+            label=key,
+            permissions={"card.manage_stakeholders": manage},
+        )
+        srd.is_archived = archived
+    env = SimpleNamespace(user=user)
+    for name in ("mine", "watched", "other"):
+        setattr(env, name, await create_card(db, card_type="Application", name=name))
+    env.closed = await create_card(db, card_type="Closed", name="closed")
+    db.add(Stakeholder(card_id=env.mine.id, user_id=user.id, role="steward"))
+    db.add(Stakeholder(card_id=env.watched.id, user_id=user.id, role="observer"))
+    await db.flush()
+    return env
+
+
+async def test_the_stakeholder_right_is_the_one_the_card_page_asks(db):
+    env = await _stakeholder_env(db, {})
+    right = (await rights.import_rights(db, env.user, None)).stakeholders
+    assert right == StakeholderRight(False, frozenset(), frozenset({env.mine.id}))
+    cards = (env.mine, env.watched, env.other, env.closed)
+    assert [right.covers(c.id, c.type) for c in cards] == [True, False, False, False]
+
+
+async def test_a_type_closed_to_the_role_is_closed_to_the_import(db):
+    env = await _stakeholder_env(db, {"stakeholders.manage": True})
+    right = (await rights.import_rights(db, env.user, None)).stakeholders
+    assert right == StakeholderRight(True, frozenset({"Closed"}), frozenset({env.mine.id}))
+    cards = (env.mine, env.watched, env.other, env.closed)
+    assert [right.covers(c.id, c.type) for c in cards] == [True, True, True, False]
+
+
+NEEDS_STAKEHOLDERS = (
+    "Stakeholders: assigning stakeholders needs the permission to manage stakeholders "
+    "(stakeholders.manage) — {} row(s) skipped"
+)
+
+
+async def test_the_stakeholder_gate_lets_through_what_the_card_page_would(db):
+    env = await _stakeholder_env(db, {})
+    other = uuid.uuid4()
+    held = await rights.import_rights(db, env.user, None)
+    gate = await rights.section_gate(db, "Stakeholders", held)
+    sr = section()
+
+    def admit(card, user_id, role, current=None):
+        return gate.admit({"card_id": card.id, "user_id": user_id, "role": role}, current, sr)
+
+    assert admit(env.mine, other, "observer") is True
+    assert admit(env.other, env.user.id, "steward") is False
+    assert admit(env.watched, env.user.id, "steward") is False
+    # Already held, by its id or by what it says: no change, nothing to refuse.
+    assert admit(env.watched, env.user.id, "observer") is False
+    assert admit(env.watched, env.user.id, "steward", current=object()) is True
+    # Not in the picker of the card's page: archived, or no role of the type.
+    assert admit(env.mine, other, "gone") is False
+    assert admit(env.mine, other, "made-up") is False
+    gate.report(sr)
+    assert counts(sr) == (0, 0, 1, 4, 0)
+    assert sr.skip_reasons == {"already_present": 1}
+    assert sr.errors == [
+        "Stakeholders: 'gone' is not an active stakeholder role of 'Application' — row skipped",
+        "Stakeholders: 'made-up' is not an active stakeholder role of 'Application' — row skipped",
+        NEEDS_STAKEHOLDERS.format(2),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("held", "sheet", "gate"),
+    [
+        ({"*": True}, "Stakeholders", None),
+        ({"*": True}, "WebPortals", None),
+        ({}, "Comments", None),
+        ({"web_portals.manage": True}, "WebPortals", rights.PortalGate),
+        # The right to see stakeholders is taken away on the ``Closed`` type.
+        ({"web_portals.manage": True, "stakeholders.view": True}, "WebPortals", rights.PortalGate),
+        ({}, "WebPortals", rights.PortalGate),
+        # Every role may be handed out by whoever may define roles.
+        ({"admin.metamodel": True}, "Stakeholders", rights.StakeholderGate),
+        ({"stakeholders.manage": True}, "Stakeholders", rights.StakeholderGate),
+    ],
+)
+async def test_which_sheets_get_a_gate(db, held, sheet, gate):
+    env = await _stakeholder_env(db, held)
+    found = await rights.section_gate(db, sheet, await rights.import_rights(db, env.user, None))
+    assert (found is None) if gate is None else type(found) is gate
+    if gate is rights.StakeholderGate:
+        assert (found.roles is None) == ("admin.metamodel" in held)
+
+
+@pytest.mark.parametrize(
+    ("row", "closed", "changed"),
+    [
+        (
+            {"is_published": True, "access_mode": "public", "allowed_email_domains": ["a.test"]},
+            {"is_published": False, "access_mode": "sso", "allowed_email_domains": None},
+            True,
+        ),
+        (
+            {"is_published": True, "access_mode": "sso", "allowed_email_domains": ["a.test"]},
+            {"is_published": False, "access_mode": "sso", "allowed_email_domains": ["a.test"]},
+            True,
+        ),
+        (
+            {"is_published": False, "access_mode": "sso", "card_config": {"ppm": {"x": 1}}},
+            {"is_published": False, "access_mode": "sso", "card_config": {"ppm": {"x": 1}}},
+            False,
+        ),
+        (
+            {
+                "is_published": False,
+                "access_mode": "sso",
+                "card_config": {
+                    "ppm": {"show_costs": True, "show_people": True, "x": 1},
+                    "bpm": {"show_element_links": True},
+                    "toggles": {"name": True},
+                },
+            },
+            {
+                "is_published": False,
+                "access_mode": "sso",
+                "card_config": {
+                    "ppm": {"show_costs": False, "show_people": False, "x": 1},
+                    "bpm": {"show_element_links": False},
+                    "toggles": {"name": True},
+                },
+            },
+            True,
+        ),
+        (
+            {
+                "is_published": False,
+                "access_mode": "sso",
+                "card_config": {"visitor_filters": ["tags", "subscribers", "subtype"]},
+            },
+            {
+                "is_published": False,
+                "access_mode": "sso",
+                "card_config": {"visitor_filters": ["tags", "subtype"]},
+            },
+            True,
+        ),
+    ],
+)
+def test_close_portal(row, closed, changed):
+    # ``close_portal`` edits the row it is handed: work on a copy, the parameter
+    # is shared by every run of this test in one process.
+    row = copy.deepcopy(row)
+    assert rights.close_portal(row) is changed
+    assert row == closed
+
+
+async def test_no_portal_gate_for_who_may_see_stakeholders_everywhere(db):
+    held = {"web_portals.manage": True, "stakeholders.view": True}
+    await create_role(db, key="helper", label="Helper", permissions=held)
+    user = await create_user(db, email="helper@test.com", role="helper")
+    await create_card_type(db, key="Application", label="Application")
+    found = await rights.section_gate(db, "WebPortals", await rights.import_rights(db, user, None))
+    assert found is None
+
+
+PRESET = {"stakeholderFilters": {"steward": ["a"]}, "search": "x"}
+
+
+@pytest.mark.parametrize(
+    ("row", "left", "dropped"),
+    [
+        (
+            {"is_published": True, "filters": {"card_filters": PRESET, "y": 1}},
+            {"is_published": False, "filters": {"card_filters": {"search": "x"}, "y": 1}},
+            True,
+        ),
+        # Malformed, a preset shows no card at all: dropping it widens the page too.
+        (
+            {"is_published": True, "filters": {"card_filters": {"stakeholderFilters": None}}},
+            {"is_published": False, "filters": {"card_filters": {}}},
+            True,
+        ),
+        # An empty one limits nothing.
+        (
+            {"is_published": True, "filters": {"card_filters": {"stakeholderFilters": {}}}},
+            {"is_published": True, "filters": {"card_filters": {"stakeholderFilters": {}}}},
+            False,
+        ),
+        (
+            {"is_published": True, "card_config": {"visitor_filters": ["subscribers", "tags"]}},
+            {"is_published": True, "card_config": {"visitor_filters": ["tags"]}},
+            True,
+        ),
+        (
+            {"is_published": True, "filters": None, "card_config": None},
+            {"is_published": True, "filters": None, "card_config": None},
+            False,
+        ),
+    ],
+)
+def test_drop_stakeholder_filters(row, left, dropped):
+    row = copy.deepcopy(row)  # edited in place, see test_close_portal
+    assert rights.drop_stakeholder_filters(row) is dropped
+    assert row == left
+
+
+async def test_the_portal_gate_asks_the_right_on_the_portals_own_type(db):
+    env = await _stakeholder_env(db, {"web_portals.manage": True, "stakeholders.view": True})
+    gate = await rights.section_gate(
+        db, "WebPortals", await rights.import_rights(db, env.user, None)
+    )
+    sr = section()
+    rows = [
+        {"card_type": key, "is_published": True, "filters": {"card_filters": dict(PRESET)}}
+        for key in ("Application", "Closed", "Closed")
+    ]
+    assert gate.admit(rows[0], None, sr) is True
+    assert gate.admit(rows[1], None, sr) is True
+    assert gate.admit(rows[2], object(), sr) is True  # stored already: left alone
+    assert [r["is_published"] for r in rows] == [True, False, True]
+    assert [r["filters"]["card_filters"] for r in rows] == [PRESET, {"search": "x"}, PRESET]
+    gate.report(sr)
+    assert sr.conflict == 1
+    assert sr.errors == [
+        "WebPortals: a portal's stakeholder filters need the permission to view stakeholders of "
+        "its card type (stakeholders.view) — 1 portal(s) imported without them, unpublished "
+        "where the filter limited the cards shown"
+    ]
+
+
+GRANTS = "an import never grants full access (*), it was left out"
+UNREADABLE = "its permissions are not a permission map, they were left out"
+
+
+@pytest.mark.parametrize(
+    ("incoming", "kept", "problem"),
+    [
+        ({}, {}, None),
+        ({"r": {"inventory.edit": False}}, {"r": {"inventory.edit": False}}, None),
+        ({"r": {"*": True, "inventory.edit": True}}, {"r": {"inventory.edit": True}}, GRANTS),
+        ({"*": {"inventory.edit": True}, "r": {}}, {"r": {}}, GRANTS),
+        ({"r": None}, {"r": None}, None),
+        (["*"], {"stored": {}}, UNREADABLE),
+    ],
+)
+def test_type_cells(incoming, kept, problem):
+    assert applier._type_cells(incoming, {"stored": {}}) == (kept, problem)
+
+
+CELLS = {"viewer": {"inventory.edit": True}}
+STORED_CELLS = {"viewer": {"inventory.view": False}}
+
+
+async def test_type_permissions_are_left_as_they_are_without_the_right(db):
+    await create_card_type(db, key="Old", label="Old", role_permissions=STORED_CELLS)
+    await create_card_type(db, key="Same", label="Same", role_permissions=CELLS)
+    rows = [
+        {"key": key, "label": f"{key} 2", "role_permissions": json.dumps(CELLS)}
+        for key in ("Old", "New", "Same")
+    ]
+    rows.append({"key": "None", "label": "None", "role_permissions": ""})
+    sr = section()
+    await applier._apply_card_types(
+        db, bundle(schema.SHEET_CARD_TYPES, rows), sr, False, may_set_permissions=False
+    )
+    types = {ct.key: ct for ct in (await db.execute(select(CardType))).scalars().all()}
+    assert {k: (t.label, t.role_permissions) for k, t in types.items()} == {
+        "Old": ("Old 2", STORED_CELLS),
+        "New": ("New 2", {}),
+        "Same": ("Same 2", CELLS),
+        "None": ("None", {}),
+    }
+    # Only the two whose cells would have changed are reported.
+    assert counts(sr) == (2, 2, 0, 2, 0)
+    assert sr.errors == [
+        "CardTypes: importing permissions needs the permission to manage the metamodel "
+        "(admin.metamodel) — the permissions of 2 row(s) skipped"
+    ]
+
+
+async def test_type_permissions_never_carry_full_access(db):
+    rows = [
+        {
+            "key": "New",
+            "label": "New",
+            "role_permissions": json.dumps({"viewer": {"*": True, "inventory.edit": True}}),
+        }
+    ]
+    sr = section()
+    await applier._apply_card_types(db, bundle(schema.SHEET_CARD_TYPES, rows), sr, False)
+    assert (await card_type(db, "New")).role_permissions == CELLS
+    assert sr.errors == [f"CardTypes: type 'New': {GRANTS}"]
+    assert counts(sr) == (1, 0, 0, 0, 0)
+
+
+STEWARD = {"card.view": True, "card.edit": True}
+
+
+def _stakeholder_role_rows(permissions: dict) -> list[dict]:
+    return [
+        {
+            "card_type_key": "Application",
+            "key": key,
+            "label": f"{key} 2",
+            "permissions": json.dumps(permissions),
+        }
+        for key in ("old", "new", "same")
+    ]
+
+
+async def _stakeholder_roles(db) -> dict:
+    rows = (await db.execute(select(StakeholderRoleDefinition))).scalars().all()
+    return {d.key: (d.label, d.permissions) for d in rows}
+
+
+async def _stored_stakeholder_roles(db) -> None:
+    await create_card_type(db, key="Application", label="Application")
+    for key, permissions in (("old", {"card.view": True}), ("same", STEWARD)):
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key=key, label=key, permissions=permissions
+        )
+
+
+async def test_stakeholder_permissions_are_left_as_they_are_without_the_right(db):
+    await _stored_stakeholder_roles(db)
+    sheet = schema.SHEET_STAKEHOLDER_ROLES
+    [sec] = [s for s in schema.CONFIG_SECTIONS if s.sheet == sheet]
+    sr = section()
+    await applier._make_config_applier(sec, may_set_permissions=False)(
+        db, bundle(sheet, _stakeholder_role_rows(STEWARD)), sr, False
+    )
+    assert await _stakeholder_roles(db) == {
+        "old": ("old 2", {"card.view": True}),
+        "new": ("new 2", {}),
+        "same": ("same 2", STEWARD),
+    }
+    assert counts(sr) == (1, 2, 0, 2, 0)
+    assert sr.errors == [
+        f"{sheet}: importing permissions needs the permission to manage the metamodel "
+        "(admin.metamodel) — the permissions of 2 row(s) skipped"
+    ]
+
+
+@pytest.mark.parametrize("carries_permissions", [True, False])
+async def test_an_archived_stakeholder_role_is_not_restored_without_the_right(
+    db, carries_permissions
+):
+    """Restoring it would give everyone who holds it its permissions back."""
+    await _stored_stakeholder_roles(db)
+    stored = (await db.execute(select(StakeholderRoleDefinition))).scalars().all()
+    for srd in stored:
+        srd.is_archived = srd.key == "same"
+    await db.flush()
+    rows = [
+        {"card_type_key": "Application", "key": "same", "label": "Back", "is_archived": False},
+        # Archiving takes rights away, so it is content like the label.
+        {"card_type_key": "Application", "key": "old", "label": "Gone", "is_archived": True},
+    ]
+    if carries_permissions:
+        rows[0]["permissions"] = json.dumps(STEWARD)
+    sheet = schema.SHEET_STAKEHOLDER_ROLES
+    [sec] = [s for s in schema.CONFIG_SECTIONS if s.sheet == sheet]
+    sr = section()
+    await applier._make_config_applier(sec, may_set_permissions=False)(
+        db, bundle(sheet, rows), sr, False
+    )
+    after = (await db.execute(select(StakeholderRoleDefinition))).scalars().all()
+    assert {d.key: (d.label, d.is_archived) for d in after} == {
+        "same": ("Back", True),
+        "old": ("Gone", True),
+    }
+    assert counts(sr) == (0, 2, 0, 1, 0)
+    assert len(sr.errors) == 1
+
+    sr = section()
+    await config(sheet)(db, bundle(sheet, rows[:1]), sr, False)
+    assert (
+        await db.scalar(
+            select(StakeholderRoleDefinition.is_archived).where(
+                StakeholderRoleDefinition.key == "same"
+            )
+        )
+        is False
+    )
+    assert sr.errors == []
+
+
+async def test_stakeholder_permissions_never_carry_full_access(db):
+    await _stored_stakeholder_roles(db)
+    sheet = schema.SHEET_STAKEHOLDER_ROLES
+    sr = section()
+    await config(sheet)(
+        db, bundle(sheet, _stakeholder_role_rows({**STEWARD, "*": True})), sr, False
+    )
+    assert await _stakeholder_roles(db) == {
+        "old": ("old 2", STEWARD),
+        "new": ("new 2", STEWARD),
+        "same": ("same 2", STEWARD),
+    }
+    assert sr.errors == [f"{sheet}: role {key!r}: {GRANTS}" for key in ("old", "new", "same")]
+    assert counts(sr) == (1, 2, 0, 0, 0)
+
+
+async def test_users_are_matched_but_not_created_without_the_right(db):
+    known = await create_user(db, email="known@test.com", role="viewer")
+    ids = rm.IdMap()
+    source = [str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())]
+    rows = [
+        {"email": "Known@test.com", "role": "admin", "source_id": source[0]},
+        {"email": "new@test.com", "role": "admin", "source_id": source[1]},
+        {"email": "other@test.com", "role": "viewer", "source_id": source[2]},
+        {"email": ""},
+    ]
+    sr = section()
+    await applier._apply_users(
+        db, bundle(schema.SHEET_USERS, rows), sr, False, id_map=ids, may_create=False
+    )
+    users = (await db.execute(select(User.email, User.role))).all()
+    assert [tuple(u) for u in users] == [("known@test.com", "viewer")]
+    assert counts(sr) == (0, 0, 1, 2, 1)
+    assert sr.skip_reasons == {"user_exists": 1}
+    assert sr.errors == [
+        "Users: creating users needs the permission to manage users (admin.users) "
+        "— 2 row(s) skipped"
+    ]
+    assert [ids.lookup(rm.USERS, s) for s in source] == [str(known.id), None, None]

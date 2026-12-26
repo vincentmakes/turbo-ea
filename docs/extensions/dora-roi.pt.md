@@ -153,7 +153,7 @@ está também disponível como relatório guardável em **Relatórios → DORA R
 Seis mosaicos — **Register completeness**, **Blocking findings**, **Warnings**,
 **Critical functions**, **Providers**, **Arrangements** — sobre um botão **Validate
 now** e uma linha que indica quantas das regras ativas da EBA foram executadas,
-com uma ligação **Rules not run** (ver [Validação](#validacao)). Por baixo, uma
+com uma ligação **Rules not run** (ver [Validação](#validation)). Por baixo, uma
 barra de contagens liga diretamente ao inventário para cada objeto do registo, e a
 tabela **Template completeness** mostra linhas e achados por modelo.
 
@@ -167,7 +167,7 @@ e regra. A regra é uma de **Missing**, **Missing key value**, **Invalid value**
 **EBA rule**. Clicar num achado, ou na sua ação **Open card**, abre num painel
 lateral o cartão a corrigir; um achado sobre as definições de submissão oferece
 **Open settings**. O botão **Rules not run** abre a lista descrita em
-[Validação](#validacao).
+[Validação](#validation).
 
 ### Register
 
@@ -256,7 +256,7 @@ etiqueta **Demo Dora**; **Remove demo data** remove-os.
 | B_07.01 | Avaliação dos serviços TIC |
 | B_99.01 | Definições |
 
-## Validação
+## Validação { #validation }
 
 A validação decorre em quatro camadas: **estrutura** (tipos de dados, somas de
 controlo dos LEI, datas, números e os campos obrigatórios e chave tratados como

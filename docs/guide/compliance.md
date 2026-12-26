@@ -106,6 +106,8 @@ Promotion to Risk remains a single-row action — bulk-promote is intentionally 
 
 The Compliance tab also shows a top-of-page **overall compliance KPI** and a compact **per-regulation heatmap**. Click any cell of the heatmap to drill into the grid scoped to that regulation × status bucket.
 
+When a card type is [hidden from your role](../admin/metamodel.md#hiding-a-card-type-from-a-role), findings on its cards are neither listed nor counted in these figures, and a scan shows only its status and times.
+
 ## Compliance on a single card
 
 ![Card detail — Compliance tab](../assets/img/en/56_card_compliance_tab.png)

@@ -43,6 +43,8 @@ Resultatet vises til brugeren med:
 
 Kommercielle udbydere kræver en API-nøgle, som gemmes krypteret i databasen ved hjælp af Fernet symmetrisk kryptering. Amazon Bedrock er undtagelsen: den godkendes som standard med containerens IAM-rolle, så der er ingen nøgle at gemme eller rotere.
 
+En gemt nøgle sendes kun til den adresse, den blev gemt til. Når du ændrer **udbyderens URL** til en anden vært eller vælger en anden kommerciel udbyder, skal du indtaste nøglen igen. Skifter du til en udbyder, der ikke kræver nogen nøgle, fx Ollama, glemmes den gemte.
+
 ### Endpoints til Azure Hosted OpenAI
 
 Azure viser to forskellige endpoints afhængigt af den side, du kopierer fra, og **Udbyder-URL** accepterer begge:

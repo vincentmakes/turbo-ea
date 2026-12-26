@@ -94,7 +94,7 @@ Den fulde, kommenterede liste findes i chartets [`values.yaml`](https://github.c
 | `nginx.trustedProxies` | Adresserne på ingress-controlleren eller load balanceren foran nginx (kommaseparerede IP'er eller CIDR-intervaller, som regel pod-CIDR'et). nginx tager så klientadressen fra `X-Forwarded-For` på deres forbindelser, så [Sikkerhed og administration-loggen](audit-log.md#client-ip-address) og hastighedsbegrænsningen for login ser hver bruger. Tom registrerer ingress'en for alle. |
 | `backend.trustProxyHeaders` | `true` som standard: backend læser klientadressen fra den `X-Real-IP`-header, nginx sætter. Kun nginx når backend-servicen, så lad den være slået til. |
 | `backend.persistence.*` | Volumenet `/app/data`: `size`, `storageClass` eller `existingClaim` for at medbringe dit eget. Bevares ved `helm uninstall`. |
-| `backend.extraEnv` / `extraEnvFrom` | Enhver backend-variabel fra Compose-opsætningen — `SMTP_*`, `TURBO_EA_PROXY_AUTH_*`, `NVD_API_KEY`, `EXTENSION_*`. |
+| `backend.extraEnv` / `extraEnvFrom` | Enhver backend-variabel fra Compose-opsætningen — `SMTP_*`, `TURBO_EA_PROXY_AUTH_*`, `SESSION_MAX_AGE_DAYS`, `TURBO_EA_SSO_ALLOW_RELINK`, `NVD_API_KEY`, `EXTENSION_*`. |
 | `ai.providerUrl` / `ai.model` | Eksternt LLM-endpoint til AI-forslag. |
 | `customLanguages.catalogueUrl` | Fællesskabets sprogbibliotek, som er beskrevet under [Brugerdefinerede sprog](custom-languages.md#installing-a-language-from-the-community-library). `""` slår det fra, som i en klynge uden internetadgang. |
 | `mcp.enabled` | Udrul MCP-serveren på `<publicUrl>/mcp`. |

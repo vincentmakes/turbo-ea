@@ -183,3 +183,5 @@ Three specialized reports are available from the BPM Dashboard:
 - **Risk Report** — Risk assessment overview, highlighting processes that need attention
 - **Automation Report** — Analysis of automation levels across the process landscape
 - **Process × Organization Matrix** — Which organizations execute steps in which processes, with per-organization filtering and a per-process step drill-down (built from the informative organization links on steps and on the pools and lanes the steps inherit from; card relations are not included)
+
+The costs of applications and processes appear in the process map and the matrices only for people who may see them (see [Costs in reports](reports.md#costs-in-reports)).

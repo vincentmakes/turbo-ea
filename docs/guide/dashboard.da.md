@@ -62,7 +62,7 @@ Under felterne viser dashboardet Oversigt:
 - **Datakvalitet efter korttype**: Et radardiagram over den gennemsnitlige datakvalitet for hver korttype, så de svageste typer træder frem
 - **Applikationer efter TIME-model**: Et donut-diagram over applikationerne efter deres TIME-klassificering (Tolerate, Invest, Migrate, Eliminate) — klik på et udsnit for at åbne disse applikationer i Inventar
 
-De sidste to kom i version 2.232.0. En eksisterende installation beholder den oversigt, den har: tilføj dem fra **Tilføj widget**, eller brug **Nulstil til standard** (se [Administrer dashboards](#administration-af-dashboards)). Applikationer efter TIME-model udelades, hvor korttypen Applikation eller dens felt TIME-model ikke længere findes.
+De sidste to kom i version 2.232.0. En eksisterende installation beholder den oversigt, den har: tilføj dem fra **Tilføj widget**, eller brug **Nulstil til standard** (se [Administrer dashboards](#managing-dashboards)). Applikationer efter TIME-model udelades, hvor korttypen Applikation eller dens felt TIME-model ikke længere findes.
 
 **Seneste aktivitet** viser også, hvad der sker med beslutninger og Statements of Architecture Work — en beslutning oprettet eller tilknyttet et kort, underskrifter anmodet, underskrevet, tilbagekaldt eller afvist, en kommentar sendt — for læsere, der må åbne dem: beslutningshændelser kræver `adr.view` og SoAW-hændelser `soaw.view`. Gennemgangshændelser gemmes fra version 2.200.0; tidligere blev de aldrig gemt.
 
@@ -162,11 +162,11 @@ Et diagram grupperer kort efter én **dimension** og måler hver gruppe med en *
 
 Dimensionsmenuen er grupperet: **Kort**, **Datoer**, **Felter**, **Relaterede kort** og **Sundhed**.
 
-#### Mål
+#### Mål { #measures }
 
 Målingen er **Antal kort**, **Sum** eller **Gennemsnit** af et tal-, omkostnings- eller procentfelt eller af et af disse mål: **relationer af en type** på hvert kort (hvor mange IT-komponenter en applikation bruger) eller dets **datakvalitets**score. **Andel** viser det indsnævrede antal som procent af det ufiltrerede pr. gruppe. Kun de korttyper, du kan læse, tilbydes, og omkostningsfelter kun til brugere, der må se omkostninger; en omkostning tæller kun de kort, der er aktive i det nuværende regnskabsår, og diagrammet nævner det år. Et initiativs budget eller realiserede omkostning tæller kun dets PPM-linjer for det år, når det har sådanne linjer.
 
-#### Filtre
+#### Filtre { #filters }
 
 Ud over en godkendelsesstatus og en livscyklusfase kan et diagram eller en KPI indsnævres til kort, der er **forladte** (ingen relation overhovedet), **forældede** (ikke opdateret i 90 dage), **uden interessenter**, med et **manglende** end-of-life, eller som **har** eller **mangler** en relation af en given type — med de samme definitioner som Inventar-filtrene og datakvalitetsrapporten bruger.
 
@@ -223,7 +223,7 @@ Færdige diagrammer findes i familien **Diagrammer** i kataloget, hvert tilbudt,
 
 Slå klik-igennem til, så læsere kan åbne [Inventar](inventory.md) eller rapporten bag en søjle eller et udsnit (søjle-, stablede søjle-, stablede vandrette søjle-, linje-, areal-, cirkel-, donut- og treemap-diagrammer samt kortknuderne i et Sankey-diagram boblerne i et boblediagram og enkeltkortpunkterne i et verdenskort). **Vis værdier på diagrammet** skriver tallet på hver søjle, flise eller celle (søjle-, stablede søjle-, stablede vandrette søjle-, treemap- og heatmap-diagrammer). En forhåndsvisning i dialogen viser diagrammet, som det vil se ud.
 
-### Administration af dashboards
+### Administration af dashboards { #managing-dashboards }
 
 Menuen **⋮** ved siden af fanerne virker på det aktuelle dashboard:
 

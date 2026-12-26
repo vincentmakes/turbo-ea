@@ -1166,6 +1166,17 @@ async def _mark_interrupted_translation_jobs() -> None:
             await db.commit()
 
 
+def _warn_if_sso_relink_allowed() -> None:
+    """Say in the log that accounts are linked again by email (``SSO_ALLOW_RELINK``),
+    a setting meant for the days of an identity-provider change."""
+    if settings.SSO_ALLOW_RELINK:
+        logger.warning(
+            "TURBO_EA_SSO_ALLOW_RELINK is on: an SSO sign-in may take over an account "
+            "linked to another identity when the email address matches. Switch it off "
+            "once everyone has signed in through the new identity provider."
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # ── C2: Refuse startup with default secret key in non-development envs ──
@@ -1181,6 +1192,8 @@ async def lifespan(app: FastAPI):
                 "Using default SECRET_KEY — acceptable for development only. "
                 "Set a strong SECRET_KEY before deploying to production."
             )
+
+    _warn_if_sso_relink_allowed()
 
     async with startup_lock(engine):
         extension_job_tasks = await _migrate_and_seed(extension_load_report)

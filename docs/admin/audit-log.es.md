@@ -96,7 +96,8 @@ El panel no ofrece acciones. Las entradas no se pueden editar ni eliminar.
 | `auth.login.locked` | el quinto intento fallido seguido bloquea la cuenta durante 15 minutos. Los detalles indican la hora en que termina el bloqueo |
 | `auth.logout` | un usuario con sesión iniciada cierra sesión. Un cierre de sesión sin una sesión válida no registra nada |
 | `auth.sso.succeeded` | un usuario inicia sesión a través de un proveedor SSO. Los detalles indican el proveedor, el sujeto del proveedor de identidad y si la cuenta se creó con este inicio de sesión |
-| `auth.sso.failed` | se rechaza un inicio de sesión SSO — un dominio no permitido, una dirección de correo ausente, una cuenta local con el mismo correo, una cuenta inactiva. Los detalles indican el proveedor y el motivo |
+| `auth.sso.failed` | se rechaza un inicio de sesión SSO — un dominio no permitido, una dirección de correo ausente, una cuenta local con el mismo correo, una cuenta vinculada a otra identidad, una dirección de correo que el proveedor indica como no verificada, una cuenta inactiva. Los detalles indican el proveedor y el motivo |
+| `auth.sso.relinked` | se vincula una cuenta a una nueva identidad en el proveedor de identidad, mientras `TURBO_EA_SSO_ALLOW_RELINK` está activado (véase [Las cuentas se vinculan a una sola identidad](sso.md#sso-account-link)). Los detalles indican el sujeto anterior y el nuevo |
 | `auth.proxy_session.succeeded` | un usuario inicia sesión a través de un [proxy inverso](sso.md#autenticacion-mediante-proxy-inverso) de confianza |
 | `auth.proxy_session.failed` | se rechaza un inicio de sesión a través del proxy inverso |
 | `auth.register` | un usuario crea una cuenta mediante el autorregistro |
@@ -130,11 +131,12 @@ El panel no ofrece acciones. Las entradas no se pueden editar ni eliminar.
 | `no_email` | El proveedor de identidad no devolvió ninguna dirección de correo |
 | `no_subject` | El proveedor de identidad no devolvió ningún identificador de sujeto |
 | `local_account` | Una cuenta local con contraseña ya usa ese correo |
+| `subject_mismatch` | La cuenta está vinculada a otra identidad en el proveedor de identidad |
 | `no_account` | No existe ninguna cuenta y las cuentas no se crean automáticamente |
 | `exchange_failed` | El proveedor de identidad no completó el inicio de sesión |
 | `unauthenticated` | El proxy inverso no autenticó la solicitud |
-| `identity_rejected` | La identidad transmitida fue rechazada (dominio o correo no verificado) |
-| `invalid_token` | El enlace de invitación o de restablecimiento no era válido o ha caducado |
+| `identity_rejected` | La identidad fue rechazada (dominio o correo no verificado) |
+| `invalid_token` | El enlace de invitación o de restablecimiento no era válido o ha caducado. La entrada nombra la cuenta cuando el enlace pertenecía a una |
 
 Una ráfaga de fallos `unknown_user` desde una misma dirección IP es el aspecto de un ataque de *password spraying*; una serie de `bad_password` contra una cuenta seguida de `auth.login.locked` es un intento de adivinar la contraseña de esa cuenta.
 

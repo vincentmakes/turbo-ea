@@ -94,7 +94,7 @@ L'elenco completo e commentato è nel [`values.yaml`](https://github.com/vincent
 | `nginx.trustedProxies` | Indirizzi dell'ingress controller o del bilanciatore di carico davanti a nginx (IP o intervalli CIDR separati da virgole, di solito il CIDR dei pod). nginx prende allora l'indirizzo del client da `X-Forwarded-For` sulle loro connessioni, così il [registro Sicurezza e amministrazione](audit-log.md#client-ip-address) e il limite di frequenza degli accessi vedono ogni utente. Vuoto registra l'ingress per tutti. |
 | `backend.trustProxyHeaders` | `true` per impostazione predefinita: il backend legge l'indirizzo del client dall'intestazione `X-Real-IP` impostata da nginx. Solo nginx raggiunge il Service del backend, quindi lasciatelo attivo. |
 | `backend.persistence.*` | Il volume `/app/data`: `size`, `storageClass` oppure `existingClaim` per portarne uno vostro. Conservato con `helm uninstall`. |
-| `backend.extraEnv` / `extraEnvFrom` | Qualsiasi variabile backend della configurazione Compose: `SMTP_*`, `TURBO_EA_PROXY_AUTH_*`, `NVD_API_KEY`, `EXTENSION_*`. |
+| `backend.extraEnv` / `extraEnvFrom` | Qualsiasi variabile backend della configurazione Compose: `SMTP_*`, `TURBO_EA_PROXY_AUTH_*`, `SESSION_MAX_AGE_DAYS`, `TURBO_EA_SSO_ALLOW_RELINK`, `NVD_API_KEY`, `EXTENSION_*`. |
 | `ai.providerUrl` / `ai.model` | Endpoint LLM esterno per i suggerimenti IA. |
 | `customLanguages.catalogueUrl` | La libreria di lingue della community elencata in [Lingue personalizzate](custom-languages.md#installing-a-language-from-the-community-library). `""` la disattiva, come in un cluster isolato da internet. |
 | `mcp.enabled` | Distribuire il server MCP su `<publicUrl>/mcp`. |

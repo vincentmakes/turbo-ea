@@ -20,6 +20,7 @@ from app.models.user import (
 from app.services.event_bus import event_bus
 from app.services.extensions import notification_channels, notification_types
 from app.services.extensions.sdk import NotificationDelivery
+from app.services.public_url import public_base_url
 
 logger = logging.getLogger(__name__)
 
@@ -78,19 +79,16 @@ def _user_wants_notification(user: User, notif_type: str, channel: str) -> bool:
 def _absolute_link(link: str | None) -> str | None:
     """Resolve an app-relative notification link against the instance URL.
 
-    Same expression ``email_service`` uses to build the link in a
-    notification email, kept private so extensions read the resolved ``url``
-    off the payload rather than reaching for ``settings._app_base_url``,
-    which is not SDK surface.
+    Same base ``email_service`` uses to build the link in a notification
+    email (``public_url.public_base_url``), kept private so extensions read
+    the resolved ``url`` off the payload rather than reaching for
+    ``settings._app_base_url``, which is not SDK surface.
     """
     if not link:
         return None
     if link.startswith(("http://", "https://")):
         return link
-    from app.config import settings
-
-    base = getattr(settings, "_app_base_url", "") or "http://localhost:8920"
-    return f"{base}{link}"
+    return f"{public_base_url()}{link}"
 
 
 async def create_notification(

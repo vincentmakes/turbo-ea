@@ -96,7 +96,8 @@ AI 工具通过 MCP 服务器发出的每一次调用在这里都是一个批次
 | `auth.login.locked` | 连续第五次失败将账户锁定 15 分钟。详情中包含锁定结束的时间 |
 | `auth.logout` | 已登录用户退出。没有有效会话的退出不会记录任何内容 |
 | `auth.sso.succeeded` | 用户通过 SSO 提供方登录。详情中包含提供方、身份提供方的主体标识，以及该账户是否由此次登录创建 |
-| `auth.sso.failed` | SSO 登录被拒绝——域名不被允许、缺少电子邮件地址、存在使用相同电子邮件的本地账户、账户未激活。详情中包含提供方和原因 |
+| `auth.sso.failed` | SSO 登录被拒绝——域名不被允许、缺少电子邮件地址、存在使用相同电子邮件的本地账户、账户已关联到另一个身份、提供方报告该邮箱地址未经验证、账户未激活。详情中包含提供方和原因 |
+| `auth.sso.relinked` | 在 `TURBO_EA_SSO_ALLOW_RELINK` 开启时，账户被关联到身份提供商处的新身份（参见[账户与单一身份关联](sso.md#sso-account-link)）。详情中包含原主体和新主体 |
 | `auth.proxy_session.succeeded` | 用户通过受信任的[反向代理](sso.md)登录 |
 | `auth.proxy_session.failed` | 通过反向代理的登录被拒绝 |
 | `auth.register` | 用户通过自助注册创建账户 |
@@ -130,11 +131,12 @@ AI 工具通过 MCP 服务器发出的每一次调用在这里都是一个批次
 | `no_email` | 身份提供商未返回邮箱地址 |
 | `no_subject` | 身份提供商未返回主体标识符 |
 | `local_account` | 已有一个本地密码账户使用该邮箱 |
+| `subject_mismatch` | 该账户已关联到身份提供商处的另一个身份 |
 | `no_account` | 账户不存在，且不会自动创建账户 |
 | `exchange_failed` | 身份提供商未完成登录 |
 | `unauthenticated` | 反向代理未对请求进行身份验证 |
-| `identity_rejected` | 转发的身份被拒绝（域名或邮箱未验证） |
-| `invalid_token` | 邀请或重置链接无效或已过期 |
+| `identity_rejected` | 身份被拒绝（域名或邮箱未验证） |
+| `invalid_token` | 邀请或重置链接无效或已过期。如果链接属于某个账户，该条目会指明该账户 |
 
 来自同一 IP 地址的一连串 `unknown_user` 失败就是「密码喷洒」（password spraying）的样子；针对同一账户的一系列 `bad_password`，随后出现 `auth.login.locked`，则是针对该账户的猜测尝试。
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import or_, select
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user
+from app.api.v1.cards import _ALLOWED_SORT_COLUMNS
 from app.database import get_db
 from app.models.bookmark import Bookmark, bookmark_shares
 from app.models.card import Card
@@ -450,6 +452,14 @@ async def delete_bookmark(
     await db.commit()
 
 
+def _feed_sort_column(field: object) -> Any:
+    """The column a saved view's feed is ordered by: the columns ``GET /cards``
+    sorts by, name for anything else. The saved field is the client's own
+    word, and ordering by the attribute bag would rank the cards by values the
+    feed withholds (costs among them)."""
+    return Card.name if str(field) not in _ALLOWED_SORT_COLUMNS else getattr(Card, str(field))
+
+
 @router.get("/{bm_id}/odata")
 async def bookmark_odata_feed(
     bm_id: str,
@@ -550,9 +560,8 @@ async def bookmark_odata_feed(
 
     # Sorting from bookmark
     sort_config = bm.sort or {}
-    sort_field = sort_config.get("field", "name")
     sort_dir = sort_config.get("direction", "asc")
-    sort_col = getattr(Card, sort_field, Card.name)
+    sort_col = _feed_sort_column(sort_config.get("field"))
     q = q.order_by(sort_col.desc() if sort_dir == "desc" else sort_col.asc())
 
     # Pagination

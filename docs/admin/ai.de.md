@@ -43,6 +43,8 @@ Das Ergebnis wird dem Benutzer präsentiert mit:
 
 Kommerzielle Anbieter erfordern einen API-Schlüssel, der mit Fernet symmetrischer Verschlüsselung in der Datenbank verschlüsselt gespeichert wird. Amazon Bedrock ist die Ausnahme: Die Authentifizierung erfolgt standardmäßig über die IAM-Rolle des Containers, es muss also kein Schlüssel gespeichert oder rotiert werden.
 
+Ein gespeicherter Schlüssel wird immer nur an die Adresse gesendet, für die er gespeichert wurde. Wenn Sie die **Provider-URL** auf einen anderen Host ändern oder einen anderen kommerziellen Anbieter wählen, geben Sie den Schlüssel erneut ein. Beim Wechsel zu einem Anbieter, der keinen Schlüssel benötigt, etwa Ollama, wird der gespeicherte Schlüssel verworfen.
+
 ### Endpunkte für Azure Hosted OpenAI
 
 Azure zeigt je nach Seite, von der Sie kopieren, zwei verschiedene Endpunkte an, und die **Anbieter-URL** akzeptiert beide:

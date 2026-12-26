@@ -56,7 +56,7 @@ Cada tipo de ficha —incluidos los integrados— tiene un color personalizable 
 - El texto mostrado sobre los colores de tipo (chips, formas de diagrama) cambia automáticamente entre negro y blanco para mantener la legibilidad, tanto en modo claro como oscuro.
 - El selector muestra una **vista previa en vivo** junto a la paleta: el nombre del tipo, el chip, el icono de la tarjeta, el subtipo, la píldora de ID de tarjeta y un nodo de la vista de dependencias, renderizados una vez en modo claro y otra en modo oscuro, actualizándose mientras elige.
 
-#### Campos
+#### Campos { #fields }
 
 Los campos definen los atributos personalizados disponibles en fichas de este tipo. Cada campo tiene:
 
@@ -100,7 +100,7 @@ El **número siempre se genera automáticamente**; solo controla el **prefijo**.
 
 Los ID son **únicos globalmente, de solo lectura y nunca se reutilizan ni cambian**. La secuencia numérica se lleva **por prefijo en todo el espacio de trabajo**, de modo que dos tipos que comparten prefijo forman una única serie continua y sin colisiones. Una vez que una tarjeta de este tipo tiene un ID, todo el formato — prefijo, inicio y dígitos mín. — se bloquea (los campos quedan de solo lectura); aún puede desactivar la generación. Guardar nunca asigna ID a las tarjetas existentes; use el botón dedicado **Generar ID** para completar el backlog bajo demanda (con barra de progreso y confirmación).
 
-#### Puntuación de calidad de datos
+#### Puntuación de calidad de datos { #data-quality-scoring }
 
 La puntuación de **calidad de datos** de una tarjeta mide de forma ponderada cuán completa está. Cada factor que contribuye —cada campo y cinco factores integrados— se gestiona en un solo lugar: la pestaña **Calidad de datos** del editor del tipo de tarjeta. (El editor se organiza en pestañas: General, Relaciones, Roles de partes interesadas y Calidad de datos; las traducciones están disponibles desde el icono del encabezado.)
 
@@ -119,7 +119,7 @@ El panel enumera los cinco **factores integrados** —**Descripción**, **Ciclo 
 
 Una barra de **composición de la puntuación**, debajo de los [requisitos de aprobación](#approval-requirements), muestra la proporción de cada factor en la puntuación máxima posible, para ver de un vistazo qué factores dominan. En el diseño de la tarjeta de la pestaña **Main**, cada campo —y las secciones integradas Descripción, Ciclo de vida y Relaciones— muestra una pequeña insignia con su nivel actual, para ver la ponderación sin salir de esa pestaña.
 
-Los usuarios ven el resultado factor por factor en la propia ficha: al pasar el cursor por el aro de calidad de datos se listan los elementos que más aumentarían la puntuación, y al hacer clic se abre el desglose completo (véase [Detalle de la Ficha](../guide/card-details.md#encabezado-de-la-ficha)).
+Los usuarios ven el resultado factor por factor en la propia ficha: al pasar el cursor por el aro de calidad de datos se listan los elementos que más aumentarían la puntuación, y al hacer clic se abre el desglose completo (véase [Detalle de la Ficha](../guide/card-details.md#card-header)).
 
 Cambiar cualquier importancia vuelve a puntuar inmediatamente todas las tarjetas existentes de ese tipo. Los campos nuevos son *Normal* de forma predeterminada, por lo que cuentan para la puntuación en cuanto los agrega.
 
@@ -127,16 +127,16 @@ Cambiar cualquier importancia vuelve a puntuar inmediatamente todas las tarjetas
 
 Una ficha solo puede aprobarse cuando sus **relaciones obligatorias** y sus **grupos de etiquetas obligatorios** están completos. Se pueden activar dos reglas más por tipo de ficha, en el bloque **Requisitos de aprobación** en la parte superior de la pestaña **Calidad de datos** del editor del tipo de ficha. Ambas están **desactivadas por defecto**. Cada cambio se guarda en cuanto se hace —un interruptor al activarlo o desactivarlo, la puntuación mínima al salir del campo o pulsar Intro—, así que no hay ningún botón **Guardar** que pulsar.
 
-- **Los campos obligatorios deben estar completos**: una ficha no puede aprobarse mientras alguno de sus campos obligatorios esté vacío. Obligatorio se refiere al ajuste **Obligatorio** del campo (consulte [Campos](#campos)); los campos ocultos para el subtipo de la ficha, los campos de sí/no y los campos de solo lectura nunca cuentan. Los [atributos integrados obligatorios](#required-built-in-attributes) y los [roles de partes interesadas obligatorios](#required-stakeholder-roles) también cuentan. Un campo obligatorio o un atributo integrado vacío, o un rol obligatorio que nadie ostenta, ya fija la puntuación de calidad de datos de la ficha en **0**, por lo que tampoco alcanza ninguna puntuación mínima de las descritas a continuación.
+- **Los campos obligatorios deben estar completos**: una ficha no puede aprobarse mientras alguno de sus campos obligatorios esté vacío. Obligatorio se refiere al ajuste **Obligatorio** del campo (consulte [Campos](#fields)); los campos ocultos para el subtipo de la ficha, los campos de sí/no y los campos de solo lectura nunca cuentan. Los [atributos integrados obligatorios](#required-built-in-attributes) y los [roles de partes interesadas obligatorios](#required-stakeholder-roles) también cuentan. Un campo obligatorio o un atributo integrado vacío, o un rol obligatorio que nadie ostenta, ya fija la puntuación de calidad de datos de la ficha en **0**, por lo que tampoco alcanza ninguna puntuación mínima de las descritas a continuación.
 - **Calidad de datos mínima**: una ficha no puede aprobarse mientras su puntuación esté por debajo del porcentaje que defina en **Puntuación mínima** (1–100), el campo que aparece al activar el interruptor. La comparación usa la puntuación tal como la ven los usuarios en la ficha, redondeada a un porcentaje entero: con un mínimo de 70, una ficha que muestra 70 % pasa y una que muestra 69 % no.
 
 Las reglas se aplican **solo en el momento en que se aprueba una ficha**:
 
 - Las fichas ya aprobadas siguen aprobadas. Activar una regla, subir el mínimo o una puntuación que baje después no revoca ninguna aprobación. Editar una ficha aprobada sigue cambiándola a **Roto**, como antes, y entonces debe cumplir las reglas para volver a aprobarse.
 - **Rechazar** y **Restablecer a borrador** nunca se bloquean.
-- La misma comprobación se aplica en todos los lugares donde se puede aprobar una ficha: la acción **Aprobar** en la ficha, la aprobación de varias fichas con la [Edición masiva](../guide/inventory.md#mass-edit), la creación masiva de fichas mediante la API y el [servidor MCP](mcp.md). Cuando falta algo, los usuarios ven la acción **Aprobar** desactivada con una lista de lo que falta, y cada entrada les lleva a donde se completa (consulte [Flujo de aprobación](../guide/card-details.md#flujo-de-aprobacion)).
+- La misma comprobación se aplica en todos los lugares donde se puede aprobar una ficha: la acción **Aprobar** en la ficha, la aprobación de varias fichas con la [Edición masiva](../guide/inventory.md#mass-edit), la creación masiva de fichas mediante la API y el [servidor MCP](mcp.md). Cuando falta algo, los usuarios ven la acción **Aprobar** desactivada con una lista de lo que falta, y cada entrada les lleva a donde se completa (consulte [Flujo de aprobación](../guide/card-details.md#approval-workflow)).
 
-**Cómo elegir entre las dos reglas.** Use los **campos obligatorios**, los [atributos integrados obligatorios](#required-built-in-attributes) y los [roles de partes interesadas obligatorios](#required-stakeholder-roles) para las pocas cosas que deben conocerse antes de que alguien dé el visto bueno: un responsable, una descripción, una criticidad de negocio, un tipo de alojamiento. Use una **puntuación mínima** cuando lo importante sea que la ficha esté completa en conjunto, sin insistir en ningún campo concreto. Pueden combinarse. Un mínimo solo tiene sentido si todas las fichas del tipo pueden alcanzarlo: un elemento que no se aplica a algunas fichas no debería contar en su contra. Asígnele la importancia *Ignorar* (consulte [Puntuación de calidad de datos](#puntuacion-de-calidad-de-datos)), oculte el campo para los subtipos a los que no corresponde o marque una relación obligatoria como no requerida para un subtipo (consulte [Subtipos](#subtipos-sub-plantillas)).
+**Cómo elegir entre las dos reglas.** Use los **campos obligatorios**, los [atributos integrados obligatorios](#required-built-in-attributes) y los [roles de partes interesadas obligatorios](#required-stakeholder-roles) para las pocas cosas que deben conocerse antes de que alguien dé el visto bueno: un responsable, una descripción, una criticidad de negocio, un tipo de alojamiento. Use una **puntuación mínima** cuando lo importante sea que la ficha esté completa en conjunto, sin insistir en ningún campo concreto. Pueden combinarse. Un mínimo solo tiene sentido si todas las fichas del tipo pueden alcanzarlo: un elemento que no se aplica a algunas fichas no debería contar en su contra. Asígnele la importancia *Ignorar* (consulte [Puntuación de calidad de datos](#data-quality-scoring)), oculte el campo para los subtipos a los que no corresponde o marque una relación obligatoria como no requerida para un subtipo (consulte [Subtipos](#subtypes-sub-templates)).
 
 !!! warning "No haga obligatorio un campo que nadie pueda completar a mano"
     Un campo que no es de solo lectura pero que solo establece una extensión instalada o el módulo PPM no puede completarse desde la ficha. Si un campo así está marcado como **Obligatorio** mientras **Los campos obligatorios deben estar completos** está activado, las fichas cuyo campo siga vacío no podrán aprobarse hasta que la extensión o PPM lo complete. Deje esos campos como opcionales.
@@ -151,7 +151,7 @@ Descripción, Ciclo de vida y Subtipo están integrados en cada ficha en lugar d
 | **Ciclo de vida** | Pestaña **Main**, diseño de la ficha, en la sección **Ciclo de vida** |
 | **Subtipo** | Pestaña **Main**, bajo el encabezado **Subtipos**, encima de la lista de subtipos |
 
-La fila de un atributo obligatorio lleva el mismo punto que un campo obligatorio. Pase el puntero sobre la fila, o lleve a ella el foco del teclado, y haga clic en su botón **Editar** para abrir **Editar atributo integrado**. Al igual que el [diálogo del editor de campos](#campos), muestra la **Clave**, la **Etiqueta** y el **Tipo** del atributo, pero son de solo lectura: solo puede cambiarse **Obligatorio**. Haga clic en **Guardar** para aplicar el cambio, o en **Cancelar** para dejar el atributo como estaba. Los tres están desactivados por defecto.
+La fila de un atributo obligatorio lleva el mismo punto que un campo obligatorio. Pase el puntero sobre la fila, o lleve a ella el foco del teclado, y haga clic en su botón **Editar** para abrir **Editar atributo integrado**. Al igual que el [diálogo del editor de campos](#fields), muestra la **Clave**, la **Etiqueta** y el **Tipo** del atributo, pero son de solo lectura: solo puede cambiarse **Obligatorio**. Haga clic en **Guardar** para aplicar el cambio, o en **Cancelar** para dejar el atributo como estaba. Los tres están desactivados por defecto.
 
 Un atributo integrado obligatorio se comporta como un campo obligatorio:
 
@@ -174,7 +174,7 @@ A diferencia de un campo obligatorio, un atributo integrado obligatorio que ya e
 
 Guardar un cambio vuelve a puntuar de inmediato las fichas existentes del tipo. Las fichas ya aprobadas siguen aprobadas.
 
-#### Subtipos (Sub-plantillas)
+#### Subtipos (Sub-plantillas) { #subtypes-sub-templates }
 
 Los subtipos actúan como **sub-plantillas** dentro de un tipo de ficha. Cada subtipo puede controlar qué campos son visibles para fichas de ese subtipo, mientras que todos los campos permanecen definidos a nivel del tipo de ficha.
 
@@ -209,7 +209,7 @@ Asigne una **descripción** a un rol para explicar qué significa en su organiza
 
 Cada rol lleva además un interruptor **Cuenta para la calidad de datos**. La puntuación de calidad tiene una única casilla de partes interesadas, que se cumple en cuanto se asigna a alguien a la tarjeta en un rol con este interruptor activo. Desactívelo para roles puramente pasivos: el **Observador** integrado se entrega desactivado, de modo que observar una tarjeta nunca equivalga a ser responsable de ella. Un tipo cuyos roles estén todos desactivados no aporta casilla alguna. Cambiar el interruptor vuelve a puntuar de inmediato todas las tarjetas del tipo.
 
-Los permisos de un rol también determinan si sus titulares ven los **campos de costo** de una tarjeta. Los usuarios cuyo rol de aplicación tiene `costs.view` ven los costos en todas las tarjetas. Para todos los demás, marque **card.view_costs** en un rol de parte interesada: sus titulares verán entonces los costos de las tarjetas en las que ostentan ese rol y podrán modificarlos si el rol también puede editar. Los roles integrados se entregan con él activado, excepto **Observador**: cualquiera que pueda ver una tarjeta puede convertirse en su Observador con **Observar esta ficha**, por lo que todo lo que permite el rol Observador queda abierto a todos ellos, y el editor de roles lo indica en ese rol. Un rol que usted cree empieza con él desactivado. Tenga presente quién puede asignar un rol: un usuario que pueda gestionar las partes interesadas (el permiso `stakeholders.manage`, o un rol de parte interesada con **card.manage_stakeholders**) puede asignar a cualquiera, incluido él mismo, un rol que muestre los costes. Cuando los costes deban permanecer cerrados para esos usuarios, retíreles ese permiso o desmarque **card.view_costs** en los roles que puedan asignar.
+Los permisos de un rol también determinan si sus titulares ven los **campos de costo** de una tarjeta. Los usuarios cuyo rol de aplicación tiene `costs.view` ven los costos en todas las tarjetas. Para todos los demás, marque **card.view_costs** en un rol de parte interesada: sus titulares verán entonces los costos de las tarjetas en las que ostentan ese rol y podrán modificarlos si el rol también puede editar. Los roles integrados se entregan con él activado, excepto **Observador**: cualquiera que pueda ver una tarjeta puede convertirse en su Observador con **Observar esta ficha**, por lo que todo lo que permite el rol Observador queda abierto a todos ellos, y el editor de roles lo indica en ese rol. Un rol que usted cree empieza con él desactivado. Tenga presente quién puede asignar un rol: un usuario que pueda gestionar las partes interesadas (el permiso `stakeholders.manage`, o un rol de parte interesada con **card.manage_stakeholders**) puede asignar a cualquiera, incluido él mismo, un rol que muestre los costes. Cuando los costes deban permanecer cerrados para esos usuarios, retíreles ese permiso o desmarque **card.view_costs** en los roles que puedan asignar. La misma regla decide qué costes aparecen en los [informes](../guide/reports.md#costs-in-reports), en [PPM](../guide/ppm.md#permissions) y en las cifras de TurboLens.
 
 Los roles pueden retirarse de dos formas:
 
@@ -472,7 +472,7 @@ Por ejemplo, un principio «Comprar SaaS» haría que la IA señale aplicaciones
 
 La pestaña **Grafo del Metamodelo** muestra un diagrama SVG visual de todos los tipos de fichas y sus tipos de relación. Esta es una visualización de solo lectura que ayuda a comprender las conexiones en su metamodelo de un vistazo.
 
-## Regulaciones de Cumplimiento
+## Regulaciones de Cumplimiento { #compliance-regulations }
 
 La pestaña **Regulaciones de Cumplimiento** gestiona los marcos regulatorios contra los que el [escáner de Cumplimiento de GRC](../guide/grc.md#compliance) ejecuta el análisis. Seis marcos vienen habilitados por defecto:
 
@@ -502,7 +502,7 @@ La pestaña muestra un campo de texto por fase y una fila de pestañas de idioma
 
 Los usuarios ven la ayuda de una fase como un icono de información junto a la fase en la línea de tiempo del ciclo de vida de cada ficha, que sigue visible mientras se edita el ciclo de vida. Los textos se aplican a todos los tipos de ficha. Al guardar se deja constancia en el **Registro de seguridad y administración**.
 
-## Editor de Disposición de Fichas
+## Editor de Disposición de Fichas { #card-layout-editor }
 
 Para cada tipo de ficha, la sección **Diseño** en el panel del tipo controla cómo se estructura la página de detalle:
 

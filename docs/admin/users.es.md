@@ -45,7 +45,9 @@ El estado del filtro, las columnas visibles, el ancho de las columnas, el ancho 
 **Lo que sucede internamente:**
 - Se crea una cuenta de usuario en el sistema
 - También se crea un registro de invitación SSO, de modo que si el usuario inicia sesión a través de SSO, recibirá automáticamente el rol preasignado
-- Si no se establece una contraseña (una cuenta «Configuración pendiente»), se genera un token de un solo uso para configurar la contraseña. Si marca «Enviar correo de invitación», se entrega como un enlace para configurar la contraseña; de lo contrario, el usuario establece su contraseña en el primer inicio de sesión mediante la opción «Olvidé mi contraseña» de la página de inicio de sesión, que funciona aunque nunca haya tenido una contraseña
+- Si no se establece contraseña (una cuenta con «Configuración pendiente»), se genera un enlace de un solo uso para establecerla. Es válido durante **7 días**. Cuando marca **Enviar correo de invitación**, se entrega como enlace para establecer la contraseña; de lo contrario, el usuario establece su contraseña en el primer acceso mediante la opción **¿Olvidó su contraseña?** de la página de inicio de sesión, que funciona aunque nunca haya tenido una
+
+**Cuánto funciona un enlace de invitación:** siete días. Deja de funcionar antes si se cambia la dirección de correo de la cuenta, o si la cuenta pasa a SSO, se desactiva o supera su fecha de fin de acceso. Volver a enviar la invitación desde la fila del usuario, o usar **¿Olvidó su contraseña?** en la página de inicio de sesión, crea un enlace nuevo y anula el anterior. **¿Olvidó su contraseña?** no envía nada a una cuenta SSO, que no tiene contraseña que restablecer.
 
 #### Editar un Usuario
 
@@ -53,7 +55,7 @@ Haga clic en el **icono de edición** en cualquier fila de usuario para abrir el
 
 - **Nombre** y **Correo electrónico**
 - **Método de autenticación** (visible solo cuando SSO está habilitado): Cambiar entre «Local» y «SSO». Esto permite a los administradores convertir una cuenta local existente a SSO, o viceversa. Al cambiar a SSO, la cuenta se vinculará automáticamente cuando el usuario inicie sesión a través de su proveedor SSO
-- **Contraseña** (solo para usuarios locales): Establecer una nueva contraseña. Dejar en blanco para mantener la contraseña actual
+- **Contraseña** (solo para usuarios locales): Establecer una nueva contraseña. Dejar en blanco para mantener la contraseña actual. Una contraseña nueva cierra la sesión del usuario en todas partes, igual que un cambio del método de autenticación (véase [Cuánto dura una sesión](operations.md#how-long-a-session-lasts))
 - **Rol**: Cambiar el rol del usuario a nivel de aplicación
 
 !!! note "No puede degradarse ni desactivarse a sí mismo"
@@ -68,6 +70,8 @@ Si un usuario ya tiene una cuenta local y su organización habilita SSO, el usua
 3. Cambie el **Método de autenticación** de «Local» a «SSO»
 4. Haga clic en **Guardar cambios**
 5. El usuario ahora puede iniciar sesión a través de SSO. Su cuenta se vinculará automáticamente en el primer inicio de sesión con SSO
+
+También se rechaza una cuenta que ya esté vinculada a otra identidad en el proveedor. Consulte [Las cuentas se vinculan a una sola identidad](sso.md#sso-account-link) para saber cómo restablecer el vínculo.
 
 #### Operaciones masivas
 
@@ -128,6 +132,16 @@ Un rol puede marcarse como rol **predeterminado**. Toda cuenta nueva empieza con
 
 **Comentar decisiones de arquitectura** (`adr.comment`) y **Comentar documentos SoAW** (`soaw.comment`) permiten a un rol publicar, responder, resolver y reabrir hilos en la discusión de una decisión o de una Declaración de Trabajo de Arquitectura. Ambos están activados para los roles Administrador, BPM Admin y Miembro, y desactivados para Visor; en una instalación actualizada, todos los roles existentes que ya podían editar o firmar esos documentos los recibieron. Los firmantes de un documento siempre pueden comentarlo, sea cual sea su rol. Véase [Discusión](../guide/grc.md#decision-discussion).
 
+Algunos permisos funcionan juntos, porque el cambio que permiten decide quién puede iniciar sesión, qué puede hacer un rol o qué dice una ficha:
+
+- **Ajustes** (`admin.settings`): el envío de correo (todo salvo la dirección del remitente), el proveedor de identidad y el autorregistro requieren además **Gestionar usuarios** (`admin.users`).
+- **Importación de espacio de trabajo** (`admin.import_workspace`): los roles solo se importan con `admin.roles`, los permisos sobre tipos de ficha y los roles de partes interesadas solo con `admin.metamodel`, y los usuarios nuevos solo con `admin.users`; las asignaciones de partes interesadas y los portales web necesitan también sus propios permisos. Véase [Transferencia de espacio de trabajo](workspace-transfer.md#permissions).
+- **Encuestas** (`surveys.manage`): aplicar una respuesta requiere además el derecho a hacer ese cambio en la ficha.
+- **PPM** (`ppm.view`, `ppm.manage`): el presupuesto y los costes de un proyecto requieren además el derecho a ver los costes de su ficha (`costs.view`, o un rol de parte interesada que los muestre).
+- **Tareas de otros usuarios** (`admin.todos`): necesario para listar las tareas de todos, en la aplicación y mediante la API.
+
+**Ver como rol…** en el menú de usuario (`admin.impersonate`) muestra la aplicación tal como la ve otro rol. Un usuario con acceso administrativo completo puede elegir cualquier rol excepto Admin; los demás solo un rol que no tenga ningún permiso que le falte a su propio rol. Termina en cuanto el rol del propio usuario cambia o pierde el permiso.
+
 El permiso **Gestionar los paneles de la página de inicio** (`admin.dashboards`, concedido por defecto al rol Admin) permite a un rol personalizar la página de inicio: editar los widgets y el diseño de cada panel; crear, duplicar, ocultar, reordenar, restablecer y eliminar paneles, y elegir qué roles ven cada uno. Ver un panel no requiere ningún permiso especial: cada widget que contiene sigue exigiendo el suyo (por ejemplo, `reports.ea_dashboard` para los gráficos de Resumen). Véase [Personalizar paneles](../guide/dashboard.md#customizing-dashboards).
 
 Los permisos se aplican tanto a la barra de direcciones como al menú. Una página que un rol no puede abrir muestra el aviso **Acceso denegado** con un enlace de vuelta al panel, tanto si se llega desde la navegación como desde un marcador o un enlace compartido: ocultar una entrada de menú y bloquear la página son siempre la misma decisión.
@@ -138,7 +152,7 @@ Los permisos de un rol se aplican de forma predeterminada a todos los tipos de f
 
 Haga clic en el **icono de alternancia** en la columna de Acciones para activar o desactivar un usuario. Los usuarios desactivados:
 
-- No pueden iniciar sesión
+- No pueden iniciar sesión y se les cierra la sesión de inmediato, incluidas las herramientas de IA
 - Conservan sus datos (fichas, comentarios, historial) para fines de auditoría
 - Pueden ser reactivados en cualquier momento
 

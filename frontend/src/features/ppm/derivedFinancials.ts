@@ -111,3 +111,17 @@ export function financialTotals(
     ),
   };
 }
+
+/**
+ * What the initiatives beneath add up to, for the line under an initiative's
+ * own figures; null when there is nothing to add: both sides already are the
+ * figures beneath, or the amounts are withheld from the reader.
+ */
+export function beneathFigures(
+  rollup: PpmRollupOut,
+  totals: FinancialTotals,
+): { budget: number; actual: number } | null {
+  if (totals.budget.derived && totals.actual.derived) return null;
+  const { total_planned: budget, total_actual: actual } = rollup;
+  return budget === null || actual === null ? null : { budget, actual };
+}

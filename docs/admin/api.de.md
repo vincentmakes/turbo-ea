@@ -77,10 +77,12 @@ Die Antwort enthält ein `access_token`:
 }
 ```
 
-Tokens sind standardmäßig 24 Stunden gültig (`ACCESS_TOKEN_EXPIRE_MINUTES`). Mit `POST /api/v1/auth/refresh` lässt sich eine Sitzung verlängern, ohne erneut Anmeldedaten einzugeben.
+Tokens sind standardmäßig 24 Stunden gültig (`ACCESS_TOKEN_EXPIRE_MINUTES`). Mit `POST /api/v1/auth/refresh` lässt sich eine Sitzung verlängern, ohne erneut Anmeldedaten einzugeben. Das funktioniert bis zu 30 Tage nach der Anmeldung (`SESSION_MAX_AGE_DAYS`); danach, oder sobald sich das Passwort des Kontos geändert hat, melden Sie sich erneut an.
 
 !!! tip "SSO-Benutzer"
-    Wenn Ihre Organisation Single Sign-On verwendet, können Sie sich nicht mit E-Mail/Passwort anmelden. Bitten Sie entweder einen Administrator, ein Dienstkonto mit lokalem Passwort für die Automatisierung anzulegen, oder lesen Sie das JWT nach einer normalen SSO-Anmeldung aus dem Session-Storage des Browsers aus (nur zur Entwicklung).
+    Ein Konto, das sich über Single Sign-On anmeldet, hat hier kein Passwort, deshalb antwortet `POST /api/v1/auth/login` dafür mit `403`. Bitten Sie für die Automatisierung eine Administratorin oder einen Administrator, ein separates **lokales** Konto mit eigenem Passwort und nur der Rolle anzulegen, die das Skript braucht; lokale Konten können diesen Endpunkt auch bei aktiviertem SSO nutzen.
+
+    Die Web-App gibt ihr Token niemals an Skripte weiter: Der Browser bewahrt es in einem `httpOnly`-Cookie auf. Für einen kurzen Test während der Entwicklung können Sie nach der Anmeldung den Wert des Cookies `access_token` aus den Entwicklerwerkzeugen Ihres Browsers (Ansicht des Cookie-Speichers) kopieren und als `Bearer`-Token senden. Behandeln Sie ihn wie ein Passwort, denn er gewährt bis zu seinem Ablauf vollen Zugriff auf Ihr Konto.
 
 ### Token verwenden
 
@@ -96,6 +98,12 @@ curl https://ihre-domain.example.com/api/v1/cards \
 Die API erzwingt **dieselben RBAC-Regeln wie die Web-Oberfläche**. Jeder schreibende Endpunkt prüft sowohl die App-Rolle des Aufrufers als auch alle Stakeholder-Rollen, die diese Person an der betroffenen Karte hält. Es gibt keine separaten „API-Berechtigungen" oder Service-Account-Umgehungen – Automatisierungsskripte laufen mit den Berechtigungen des Benutzers, dessen Token sie verwenden.
 
 Schlägt eine Anfrage mit `403 Forbidden` fehl, ist das Token gültig, dem Benutzer fehlt aber die erforderliche Berechtigung. Siehe Seite [Benutzer und Rollen](users.md) für das Berechtigungsverzeichnis.
+
+---
+
+## Karten archivieren und wiederherstellen { #archiving-and-restoring-cards }
+
+Der `status` einer Karte ändert sich nur über die beiden dafür vorgesehenen Routen: `POST /api/v1/cards/{id}/archive` und `POST /api/v1/cards/{id}/restore` oder `POST /api/v1/cards/bulk-archive` für mehrere Karten. Sie erfordern die Berechtigung, die Karte zu archivieren. `PATCH /api/v1/cards/{id}` und die Massenaktualisierung antworten mit `422`, wenn ihnen ein abweichender `status` gesendet wird; das Zurücksenden des aktuellen Werts wird akzeptiert. Ein Skript, das Karten mit `PATCH` archiviert hat, muss die Archivierungsroute verwenden.
 
 ---
 
@@ -151,7 +159,7 @@ Der optionale Abfrageparameter `scope` legt fest, was die Verbindung transportie
 | `all` (Standard) | Mit der Berechtigung `admin.events` jedes Ereignis der Instanz. Ohne sie nur die an Sie adressierten Ereignisse (zum Beispiel Ihre eigenen neuen Benachrichtigungen). |
 | `self` | Nur die an Sie adressierten Ereignisse, unabhängig von Ihren Berechtigungen. |
 
-Die Web-App verbindet sich mit `scope=self`: Sie benötigt nur Ihre eigenen Benachrichtigungen, um die Glocke und die Badges zu aktualisieren. Ein Client, der zu weit zurückfällt (mehr als 256 ungelesene Ereignisse), wird getrennt, ebenso einer, der 60 Sekunden lang nicht mehr liest (der Server gibt ihn auf); verbinden Sie sich erneut und lesen Sie alles neu ein, was Sie synchron halten, denn während der Trennung veröffentlichte Ereignisse werden nicht erneut zugestellt. Standard-SSE-Clients wie der `EventSource` des Browsers verbinden sich automatisch neu.
+Die Web-App verbindet sich mit `scope=self`: Sie benötigt nur Ihre eigenen Benachrichtigungen, um die Glocke und die Badges zu aktualisieren. Ein Client, der zu weit zurückfällt (mehr als 256 ungelesene Ereignisse), wird getrennt, ebenso einer, der 60 Sekunden lang nicht mehr liest (der Server gibt ihn auf); verbinden Sie sich erneut und lesen Sie alles neu ein, was Sie synchron halten, denn während der Trennung veröffentlichte Ereignisse werden nicht erneut zugestellt. Standard-SSE-Clients wie der `EventSource` des Browsers verbinden sich automatisch neu. Eine offene Verbindung wird außerdem alle drei Minuten gegen das Konto geprüft und geschlossen, wenn die Sitzung beendet ist oder die Rechte, mit denen sie geöffnet wurde, nicht mehr bestehen.
 
 ---
 

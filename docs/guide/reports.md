@@ -4,6 +4,10 @@ Turbo EA includes a powerful **visual reporting** module that allows analyzing t
 
 ![Available Reports Menu](../assets/img/en/09_reports_menu.png)
 
+## Costs in Reports { #costs-in-reports }
+
+A report shows a card's costs only to people who may see them on the card itself: users whose role holds `costs.view`, and the holders of a [stakeholder role](../admin/metamodel.md) that shows costs. For everyone else the cost fields of cards and relations are left out of the Dependencies and Matrix reports, the capability heatmap, the Process Map and the BPM matrices; a total counts only the costs you may see, and filtering by a cost has no effect.
+
 ## Portfolio Report
 
 ![Portfolio Report](../assets/img/en/10_report_portfolio.png)
@@ -220,6 +224,8 @@ The **Cost Report** provides financial analysis of your technology landscape:
 - **Treemap view** — Nested rectangles sized by cost, with optional grouping (e.g., by organization or capability)
 - **Bar chart view** — Cost comparison across components
 - **Card Type** — Pick which card type the report is built around (Application, IT Component, Provider, …).
+
+Only cards whose costs you may see are listed and counted. This matters where your role is denied **View** on a card type and a stakeholder role opens single cards of it: a card whose costs that role does not show is left out of the list, the groups and the totals.
 
 ### Fiscal year
 

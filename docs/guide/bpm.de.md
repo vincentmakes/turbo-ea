@@ -183,3 +183,5 @@ Drei spezialisierte Berichte sind über das BPM-Dashboard verfügbar:
 - **Risikobericht** — Risikobewertungsübersicht, Hervorhebung von Prozessen, die Aufmerksamkeit erfordern
 - **Automatisierungsbericht** — Analyse der Automatisierungsgrade in der Prozesslandschaft
 - **Prozess-×-Organisation-Matrix** — Welche Organisationen Schritte in welchen Prozessen ausführen, mit Filterung pro Organisation und Schritt-Drill-down pro Prozess (auf Basis der informativen Organisationsverknüpfungen an Schritten sowie an den Pools und Bahnen, von denen die Schritte erben; Kartenbeziehungen sind nicht enthalten)
+
+Die Kosten von Anwendungen und Prozessen erscheinen in der Prozesslandkarte und den Matrizen nur für Personen, die sie sehen dürfen (siehe [Kosten in Berichten](reports.md#costs-in-reports)).

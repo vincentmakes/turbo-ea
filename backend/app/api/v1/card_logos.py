@@ -91,12 +91,14 @@ async def get_card_logo(card_id: str, db: AsyncSession = Depends(get_db)):
         )
     ).one_or_none()
 
-    if not row or not row.data:
+    # Nothing but an image type an upload accepts is served, whatever put the
+    # row there: this route answers on the app's own origin.
+    if not row or not row.data or row.mime_type not in ALLOWED_CARD_LOGO_MIMES:
         raise HTTPException(404, "Not found")
 
     return Response(
         content=row.data,
-        media_type=row.mime_type or "image/png",
+        media_type=row.mime_type,
         headers={
             "Cache-Control": "public, max-age=300",
             "X-Content-Type-Options": "nosniff",

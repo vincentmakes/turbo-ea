@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import functools
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import timezone
 from typing import Any
@@ -60,8 +60,10 @@ from app.services import (
     card_type_categories,
     decision_links_legacy,
 )
+from app.services.attachment_validation import sniff_raster_image
 from app.services.card_resolver import CardResolver
 from app.services.lifecycle import normalize_relation_lifecycle
+from app.services.permission_service import PermissionService
 from app.services.principle_service import ensure_principle_references
 from app.services.relation_orientation import oriented
 from app.services.workspace_io import append_only as ao
@@ -69,7 +71,8 @@ from app.services.workspace_io import exporter as exp
 from app.services.workspace_io import remap as rm
 from app.services.workspace_io import schema
 from app.services.workspace_io.bundle import WorkspaceBundle, from_cell
-from app.services.workspace_io.entities import _nullable, apply_entity_section
+from app.services.workspace_io.entities import NOT_AN_IMAGE, _nullable, apply_entity_section
+from app.services.workspace_io.rights import import_rights, section_gate
 from app.services.workspace_io.secrets import (
     GENERAL_SECRET_PATHS,
     portable_general_settings,
@@ -373,6 +376,10 @@ async def _run_sections(
             return False
         return True
 
+    # What the importer may decide beside content. Asked before any section runs,
+    # so a role the bundle itself changes cannot answer for it.
+    rights = await import_rights(db, user, sheets)
+
     # Source-instance id → target id for every card, relation and tag the core
     # passes create or match, so the entity sections can translate the ids
     # their blobs hold (#1246).
@@ -383,20 +390,31 @@ async def _run_sections(
     # a card that a refused apply then rolls back.
     pending_events: list[PendingCardEvent] = []
 
-    sections = [
+    sections: list[tuple[str, Callable[..., Awaitable[None]]]] = [
         # Categories first: the card types name them, and a built-in one on the
         # target must win over whatever the bundle carries.
         (schema.SHEET_CARD_TYPE_CATEGORIES, _apply_card_type_categories),
-        (schema.SHEET_CARD_TYPES, _apply_card_types),
+        (
+            schema.SHEET_CARD_TYPES,
+            functools.partial(_apply_card_types, may_set_permissions=rights.metamodel),
+        ),
         (schema.SHEET_RELATION_TYPES, _apply_relation_types),
         *(
-            (sec.sheet, _make_config_applier(sec))
+            (
+                sec.sheet,
+                functools.partial(_apply_roles, may_set_permissions=rights.roles)
+                if sec.sheet == schema.SHEET_ROLES
+                else _make_config_applier(sec, may_set_permissions=rights.metamodel),
+            )
             for sec in schema.CONFIG_SECTIONS
             if sec.sheet != schema.SHEET_CARD_TYPE_CATEGORIES
         ),
         (schema.SHEET_TAG_GROUPS, _apply_tag_groups),
         (schema.SHEET_TAGS, functools.partial(_apply_tags, id_map=id_map)),
-        (schema.SHEET_USERS, functools.partial(_apply_users, id_map=id_map)),
+        (
+            schema.SHEET_USERS,
+            functools.partial(_apply_users, id_map=id_map, may_create=rights.users),
+        ),
         (schema.SHEET_SETTINGS, _apply_settings),
         (schema.SHEET_CARDS, _make_cards_applier(user, id_map, pending_events)),
         (schema.SHEET_CARD_TAGS, functools.partial(_apply_card_tags, id_map=id_map)),
@@ -438,8 +456,9 @@ async def _run_sections(
         for ent in wanted_entity_sections:
             sr = SectionResult(sheet=ent.sheet)
             result.sections.append(sr)
+            gate = await section_gate(db, ent.sheet, rights) if bundle.rows(ent.sheet) else None
             await apply_entity_section(
-                db, ent, bundle, sr, ent_resolver, email_to_id, remap_ctx, matched
+                db, ent, bundle, sr, ent_resolver, email_to_id, remap_ctx, matched, gate
             )
         if adr_ids_before is not None:
             await _apply_legacy_decisions(db, bundle, result, adr_ids_before)
@@ -488,8 +507,6 @@ async def _run_sections(
             await root.rollback()
 
     if not dry_run:
-        from app.services.permission_service import PermissionService
-
         await db.commit()
         # An import can rewrite roles and card types, both of which the
         # permission checks read through a per-process cache. Drop them so the
@@ -837,7 +854,18 @@ async def _apply_bookmark_shares(
 # ---------------------------------------------------------------------------
 
 
-async def _apply_card_types(db, bundle: WorkspaceBundle, sr: SectionResult, dry_run: bool) -> None:
+async def _apply_card_types(
+    db,
+    bundle: WorkspaceBundle,
+    sr: SectionResult,
+    dry_run: bool,
+    *,
+    may_set_permissions: bool = True,
+) -> None:
+    """The CardTypes sheet. ``may_set_permissions`` says whether the importer may
+    decide what a role may do on a type; without it a type keeps the overrides it
+    has, and a new one has none (every role's landscape-wide rights apply)."""
+    withheld = 0
     existing = {ct.key: ct for ct in (await db.execute(select(CardType))).scalars().all()}
     # A row replaces fields_schema / subtypes / section_config whole. What an
     # active extension contributed to a type on THIS instance is kept, by the
@@ -862,6 +890,16 @@ async def _apply_card_types(db, bundle: WorkspaceBundle, sr: SectionResult, dry_
             sr.failed += 1
             continue
         current = existing.get(key)
+        if "role_permissions" in data:
+            stored_cells = (current.role_permissions if current is not None else None) or {}
+            if may_set_permissions:
+                data["role_permissions"], problem = _type_cells(
+                    data["role_permissions"], stored_cells
+                )
+                if problem:
+                    sr.errors.append(f"{schema.SHEET_CARD_TYPES}: type {key!r}: {problem}")
+            else:
+                withheld += data.pop("role_permissions") != stored_cells
         # A bundle without the ``archimate_element`` column predates the
         # ArchiMate mapping: it has nothing to say about a subtype's element
         # either, so keep what the stored subtypes carry (matched by key)
@@ -922,6 +960,7 @@ async def _apply_card_types(db, bundle: WorkspaceBundle, sr: SectionResult, dry_
             # (The row was matched by key, so the key itself never differs.)
             cols = [c for c in exp.CARD_TYPE_COLUMNS if c != "built_in"]
             _update_if_changed(current, data, cols, sr)
+    _report_withheld(sr, schema.SHEET_CARD_TYPES, withheld)
     await db.flush()
     # A bundle older than the category registry (or a content pack that ships
     # no CardTypeCategories sheet) still names its layers: adopt any the
@@ -1061,8 +1100,105 @@ def _predates_view_costs(bundle: WorkspaceBundle) -> bool:
     return version is not None and version < VIEW_COSTS_SINCE
 
 
-def _make_config_applier(sec: schema.ConfigSection):
+_WILDCARD = "*"
+_NEVER_GRANTS = "an import never grants full access (*), it was left out"
+_NEVER_REMOVES = "an import never removes full access (*), it was kept"
+_UNREADABLE = "its permissions are not a permission map, they were left out"
+
+
+def _keep_wildcard(
+    incoming: Any, current: dict[str, Any] | None
+) -> tuple[dict[str, Any], str | None]:
+    """``incoming`` role permissions with full access (``"*"``) as this instance
+    has it, and what to report when the bundle would have changed that.
+
+    Full access is only ever given or taken on the Roles page: a bundle that
+    adds it would make its author an administrator, and one that drops it would
+    lock every administrator out. ``current`` is ``None`` for a new role. A cell
+    that holds no permission map at all changes nothing.
+    """
+    if not isinstance(incoming, dict):
+        return current or {}, _UNREADABLE
+    wanted, held = bool(incoming.get(_WILDCARD)), bool((current or {}).get(_WILDCARD))
+    if wanted == held:
+        return incoming, None
+    if wanted:
+        kept = {k: v for k, v in incoming.items() if k != _WILDCARD}
+        return kept, _NEVER_GRANTS
+    return {**incoming, _WILDCARD: True}, _NEVER_REMOVES
+
+
+def _type_cells(incoming: Any, stored: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """A card type's per-role permission cells without full access, and what to
+    report. ``*`` means nothing there today; it is not kept to mean something later."""
+    if not isinstance(incoming, dict):
+        return stored, _UNREADABLE
+    kept = {
+        role: {k: v for k, v in cells.items() if k != _WILDCARD}
+        if isinstance(cells, dict)
+        else cells
+        for role, cells in incoming.items()
+        if role != _WILDCARD
+    }
+    return kept, None if kept == incoming else _NEVER_GRANTS
+
+
+def _report_withheld(sr: SectionResult, sheet: str, rows: int) -> None:
+    """Say that ``rows`` landed without the permissions the bundle carried."""
+    if rows:
+        sr.conflict += rows
+        sr.errors.append(
+            f"{sheet}: importing permissions needs the permission to manage the metamodel "
+            f"(admin.metamodel) — the permissions of {rows} row(s) skipped"
+        )
+
+
+async def _apply_roles(
+    db,
+    bundle: WorkspaceBundle,
+    sr: SectionResult,
+    dry_run: bool,
+    *,
+    may_set_permissions: bool,
+) -> None:
+    """The Roles sheet, for an importer who may edit roles on this instance.
+
+    ``admin.import_workspace`` alone must not decide what a role may do: without
+    ``admin.roles`` every row is left out and reported, and the import goes on.
+    """
+    rows = bundle.rows(schema.SHEET_ROLES)
+    if not rows:
+        return
+    if not may_set_permissions:
+        sr.conflict += len(rows)
+        sr.errors.append(
+            f"{schema.SHEET_ROLES}: importing roles needs the permission to manage roles "
+            f"(admin.roles) — {len(rows)} row(s) skipped"
+        )
+        return
+    [sec] = [s for s in schema.CONFIG_SECTIONS if s.sheet == schema.SHEET_ROLES]
+    await _make_config_applier(sec)(db, bundle, sr, dry_run)
+
+
+def _withhold_permissions(data: dict[str, Any], current: StakeholderRoleDefinition | None) -> bool:
+    """Take out of a stakeholder-role row what decides who may do what; returns
+    whether it would have changed anything."""
+    stored = (current.permissions if current is not None else None) or {}
+    changed = "permissions" in data and data.pop("permissions") != stored
+    if current is not None and current.is_archived and not data.get("is_archived", True):
+        del data["is_archived"]
+        changed = True
+    return changed
+
+
+def _make_config_applier(sec: schema.ConfigSection, *, may_set_permissions: bool = True):
+    """``may_set_permissions`` concerns the stakeholder roles: without it a role
+    keeps its permission map, and a new one takes the model's default, which
+    grants nothing. An archived one stays archived too: restoring it would give
+    everyone who holds it its permissions back."""
+
     async def _apply(db, bundle: WorkspaceBundle, sr: SectionResult, dry_run: bool) -> None:
+        withheld = 0
         existing_rows = (await db.execute(select(sec.model))).scalars().all()
         index: dict[tuple, Any] = {
             tuple(getattr(r, k) for k in sec.natural_key): r for r in existing_rows
@@ -1107,6 +1243,14 @@ def _make_config_applier(sec: schema.ConfigSection):
                 sr.failed += 1
                 continue
             current = index.get(nk)
+            if sec.model is StakeholderRoleDefinition and not may_set_permissions:
+                withheld += _withhold_permissions(data, current)
+            elif "permissions" in data:
+                data["permissions"], problem = _keep_wildcard(
+                    data["permissions"], current.permissions if current is not None else None
+                )
+                if problem:
+                    sr.errors.append(f"{sec.sheet}: role {data['key']!r}: {problem}")
             ao.clamp(sec.sheet, data, created=current is None)
             if current is None:
                 if ledger is not None and not all(
@@ -1126,6 +1270,7 @@ def _make_config_applier(sec: schema.ConfigSection):
             else:
                 cols = [c for c in sec.columns if c not in sec.natural_key]
                 _update_if_changed(current, data, cols, sr)
+        _report_withheld(sr, sec.sheet, withheld)
         await db.flush()
 
     return _apply
@@ -1240,11 +1385,15 @@ async def _apply_users(
     dry_run: bool,
     *,
     id_map: rm.IdMap | None = None,
+    may_create: bool = True,
 ) -> None:
     """Create the users the target lacks (matched by e-mail) and record where
     every bundle user's id landed — created or matched, in a dry run too — so
     the user ids inside rich text and signatory lists can follow (2.200.0).
-    A bundle without ``source_id`` records nothing."""
+    A bundle without ``source_id`` records nothing. ``may_create`` is whether the
+    importer may manage users: without it a missing user is left out and reported,
+    and one that exists is still matched."""
+    refused = 0
     ids = id_map if id_map is not None else rm.IdMap()
     valid_roles = {r for (r,) in (await db.execute(select(Role.key))).all()}
     existing = {u.email.lower(): u.id for u in (await db.execute(select(User))).scalars().all()}
@@ -1256,6 +1405,9 @@ async def _apply_users(
         if email.lower() in existing:
             ids.record(rm.USERS, row.get(schema.SOURCE_ID_COLUMN), existing[email.lower()])
             sr.skip("user_exists")
+            continue
+        if not may_create:
+            refused += 1
             continue
         role = row.get("role")
         if role not in valid_roles:
@@ -1276,6 +1428,12 @@ async def _apply_users(
         # No password travels, so a created user cannot sign in until an admin
         # activates them: the preview and the result say how many (#1435).
         sr.note("users_deactivated")
+    if refused:
+        sr.conflict += refused
+        sr.errors.append(
+            f"{schema.SHEET_USERS}: creating users needs the permission to manage users "
+            f"(admin.users) — {refused} row(s) skipped"
+        )
     await db.flush()
 
 
@@ -1320,18 +1478,32 @@ async def _apply_settings(db, bundle: WorkspaceBundle, sr: SectionResult, dry_ru
             sr.updated += 1
         else:
             sr.skip("identical")
-    if incoming.get("custom_logo_mime"):
-        row_obj.custom_logo_mime = incoming["custom_logo_mime"]
-    if incoming.get("custom_favicon_mime"):
-        row_obj.custom_favicon_mime = incoming["custom_favicon_mime"]
-    # Branding binaries live in assets/branding/logo.<ext> / favicon.<ext>.
-    logo = _find_asset(bundle, "branding/logo")
+    # Branding binaries live in assets/branding/logo.<ext> / favicon.<ext>. Their
+    # type is read from the bytes: the ``custom_*_mime`` rows are what the source
+    # called them, and both images are served to visitors with no account.
+    logo = _branding_image(bundle, "logo", sr)
     if logo is not None:
-        row_obj.custom_logo = logo
-    favicon = _find_asset(bundle, "branding/favicon")
+        row_obj.custom_logo, row_obj.custom_logo_mime = logo
+    favicon = _branding_image(bundle, "favicon", sr)
     if favicon is not None:
-        row_obj.custom_favicon = favicon
+        row_obj.custom_favicon, row_obj.custom_favicon_mime = favicon
     await db.flush()
+
+
+def _branding_image(
+    bundle: WorkspaceBundle, name: str, sr: SectionResult
+) -> tuple[bytes, str] | None:
+    """The bundle's logo or favicon with its sniffed type, or ``None`` when it
+    carries none or one no upload would accept (reported)."""
+    data = _find_asset(bundle, f"branding/{name}")
+    if data is None:
+        return None
+    mime = sniff_raster_image(data)
+    if mime is None:
+        sr.conflict += 1
+        sr.errors.append(f"{schema.SHEET_SETTINGS}: {name} {NOT_AN_IMAGE} — skipped")
+        return None
+    return data, mime
 
 
 def _find_asset(bundle: WorkspaceBundle, prefix: str) -> bytes | None:

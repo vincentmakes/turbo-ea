@@ -333,7 +333,7 @@ const GDPR_FINDINGS: TurboLensComplianceFinding[] = [
 ];
 
 const BUNDLES: TurboLensComplianceBundle[] = [
-  { regulation: "eu_ai_act", label: "EU AI Act", is_enabled: true, is_known: true, score: 90, findings: [makeFinding({ id: "a1", regulation: "eu_ai_act", requirement: 'He said "hi", twice' })] },
+  { regulation: "eu_ai_act", label: "EU AI Act", is_enabled: true, is_known: true, score: 90, findings: [makeFinding({ id: "a1", regulation: "eu_ai_act", requirement: 'He said "hi", twice', evidence: "=1+1" })] },
   { regulation: "gdpr", label: null, is_enabled: true, is_known: true, score: 55, findings: GDPR_FINDINGS },
   { regulation: "soc2", label: "SOC 2", is_enabled: false, is_known: true, score: 70, findings: [] },
   { regulation: "old_reg", label: null, is_enabled: false, is_known: false, score: 100, findings: [] },
@@ -890,7 +890,8 @@ describe("ComplianceScanner — finding actions", () => {
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain(`ERP,${ta("compliance_severity_high")},${ta("compliance_status_non_compliant")},Art. 5,"He said ""hi"", twice"`);
     const no = i18n.t("common:labels.no");
-    expect(lines[1]).toContain(`,${no},${no},eu_ai_act,`);
+    // Free text that a spreadsheet would run as a formula goes out as text.
+    expect(lines[1]).toContain(`,${no},${no},eu_ai_act,No records.,'=1+1,`);
     expect(objectUrl.revoked).toHaveLength(1);
 
     click.mockRestore();

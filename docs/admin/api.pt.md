@@ -77,10 +77,12 @@ A resposta contém um `access_token`:
 }
 ```
 
-Os tokens são válidos por 24 horas por padrão (`ACCESS_TOKEN_EXPIRE_MINUTES`). Use `POST /api/v1/auth/refresh` para estender uma sessão sem reinserir credenciais.
+Os tokens são válidos por 24 horas por padrão (`ACCESS_TOKEN_EXPIRE_MINUTES`). Use `POST /api/v1/auth/refresh` para estender uma sessão sem reinserir credenciais. Isto funciona até 30 dias após o início de sessão (`SESSION_MAX_AGE_DAYS`); depois disso, ou assim que a palavra-passe da conta tiver mudado, inicie sessão novamente.
 
 !!! tip "Usuários SSO"
-    Se a sua organização usa Single Sign-On, não é possível entrar com e-mail/senha. Peça a um administrador para criar uma conta de serviço com senha local para automação, ou capture o JWT do session storage do navegador após um login SSO normal (apenas para desenvolvimento).
+    Uma conta que inicia sessão através de Single Sign-On não tem palavra-passe aqui, pelo que `POST /api/v1/auth/login` lhe responde `403`. Para automatização, peça a um administrador que crie uma conta **Local** separada, com palavra-passe própria e apenas a função de que o script precisa; as contas locais continuam a poder usar este endpoint com o SSO ativo.
+
+    A aplicação web nunca expõe o seu token a scripts: o navegador guarda-o num cookie `httpOnly`. Para um teste rápido durante o desenvolvimento, pode copiar, depois de iniciar sessão, o valor do cookie `access_token` a partir das ferramentas de programador do navegador (a vista de armazenamento de cookies) e enviá-lo como token `Bearer`. Trate-o como uma palavra-passe, porque dá acesso total à sua conta até expirar.
 
 ### Usar o token
 
@@ -96,6 +98,12 @@ curl https://seu-dominio.example.com/api/v1/cards \
 A API aplica **as mesmas regras de RBAC da interface web**. Todo endpoint que altera dados verifica tanto o papel de aplicação do chamador quanto quaisquer papéis de stakeholder que ele possua sobre a card afetada. Não existem «permissões de API» separadas nem atalhos para contas de serviço — scripts de automação rodam com as permissões do usuário cujo token usam.
 
 Se uma requisição falhar com `403 Forbidden`, o token é válido mas o usuário não possui a permissão exigida. Veja a página [Usuários e papéis](users.md) para o registro de permissões.
+
+---
+
+## Arquivar e restaurar cartões { #archiving-and-restoring-cards }
+
+O `status` de um cartão só muda através das suas duas rotas próprias: `POST /api/v1/cards/{id}/archive` e `POST /api/v1/cards/{id}/restore`, ou `POST /api/v1/cards/bulk-archive` para vários cartões. Exigem a permissão para arquivar o cartão. `PATCH /api/v1/cards/{id}` e a atualização em massa respondem `422` quando recebem um `status` diferente; reenviar o valor atual é aceite. Um script que arquivava cartões com `PATCH` tem de usar a rota de arquivo.
 
 ---
 
@@ -151,7 +159,7 @@ O parâmetro de consulta opcional `scope` escolhe o que a conexão transporta:
 | `all` (padrão) | Com a permissão `admin.events`, todos os eventos da instância. Sem ela, apenas os eventos endereçados a você (por exemplo, as suas próprias notificações novas). |
 | `self` | Apenas os eventos endereçados a você, quaisquer que sejam as suas permissões. |
 
-A aplicação web conecta-se com `scope=self`: precisa apenas das suas próprias notificações para atualizar o sino e os badges. Um cliente que fica muito atrasado (mais de 256 eventos não lidos) é desconectado, tal como aquele que deixa de ler durante 60 segundos (o servidor desiste dele); reconecte e releia tudo o que mantém sincronizado, porque os eventos publicados durante a desconexão não são reenviados. Os clientes SSE padrão, como o `EventSource` do navegador, reconectam-se automaticamente.
+A aplicação web conecta-se com `scope=self`: precisa apenas das suas próprias notificações para atualizar o sino e os badges. Um cliente que fica muito atrasado (mais de 256 eventos não lidos) é desconectado, tal como aquele que deixa de ler durante 60 segundos (o servidor desiste dele); reconecte e releia tudo o que mantém sincronizado, porque os eventos publicados durante a desconexão não são reenviados. Os clientes SSE padrão, como o `EventSource` do navegador, reconectam-se automaticamente. Uma ligação aberta é também verificada em relação à conta a cada três minutos, e fechada quando a sessão terminou ou os direitos com que foi aberta deixaram de existir.
 
 ---
 

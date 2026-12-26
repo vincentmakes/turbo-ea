@@ -179,7 +179,8 @@ export default function WebPortalsAdmin() {
   const [visitorCanAdd, setVisitorCanAdd] = useState(true);
   const [accessMode, setAccessMode] = useState<"public" | "sso">("public");
   const [view, setView] = useState<PortalView>("cards");
-  const [ppmShowCosts, setPpmShowCosts] = useState(true);
+  // Money and names are published only once the admin switches them on.
+  const [ppmShowCosts, setPpmShowCosts] = useState(false);
   const [ppmShowPeople, setPpmShowPeople] = useState(false);
   const [ppmShowNarrative, setPpmShowNarrative] = useState(true);
   // What the published board opens on. Visitors can change both; nothing is
@@ -247,7 +248,7 @@ export default function WebPortalsAdmin() {
     setBpmShowElementLinks(false);
     setBpmLevel(2);
     setBpmOverlay("processType");
-    setPpmShowCosts(true);
+    setPpmShowCosts(false);
     setPpmShowPeople(false);
     setPpmShowNarrative(true);
     setPpmGroupBy("Organization");
@@ -304,7 +305,7 @@ export default function WebPortalsAdmin() {
     setBpmOverlay((bpmCfg.default_overlay as string) || "processType");
     const ppmCfg =
       ((portal.card_config as Record<string, unknown>)?.ppm as Record<string, unknown>) || {};
-    setPpmShowCosts(ppmCfg.show_costs !== false);
+    setPpmShowCosts(ppmCfg.show_costs === true);
     setPpmShowPeople(ppmCfg.show_people === true);
     setPpmShowNarrative(ppmCfg.show_report_narrative !== false);
     setPpmGroupBy((ppmCfg.default_group_by as string) || "Organization");

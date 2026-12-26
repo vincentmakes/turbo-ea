@@ -77,10 +77,12 @@ La risposta contiene un `access_token`:
 }
 ```
 
-I token sono validi 24 ore per impostazione predefinita (`ACCESS_TOKEN_EXPIRE_MINUTES`). Usa `POST /api/v1/auth/refresh` per estendere una sessione senza reinserire le credenziali.
+I token sono validi 24 ore per impostazione predefinita (`ACCESS_TOKEN_EXPIRE_MINUTES`). Usa `POST /api/v1/auth/refresh` per estendere una sessione senza reinserire le credenziali. Ciò funziona fino a 30 giorni dopo l'accesso (`SESSION_MAX_AGE_DAYS`); trascorso tale termine, o dopo che la password dell'account è cambiata, effettui di nuovo l'accesso.
 
 !!! tip "Utenti SSO"
-    Se la tua organizzazione usa il Single Sign-On, non potrai accedere con e-mail/password. Chiedi a un amministratore di creare un account di servizio con password locale per l'automazione, oppure cattura il JWT dal session storage del browser dopo un login SSO normale (solo per sviluppo).
+    Un account che accede tramite Single Sign-On qui non ha una password, quindi `POST /api/v1/auth/login` gli risponde `403`. Per l'automazione, chieda a un amministratore di creare un account **Locale** separato, con una propria password e solo il ruolo necessario allo script; gli account locali possono continuare a usare questo endpoint anche con SSO attivo.
+
+    L'app web non espone mai il proprio token agli script: il browser lo conserva in un cookie `httpOnly`. Per una prova rapida durante lo sviluppo, dopo l'accesso può copiare il valore del cookie `access_token` dagli strumenti per sviluppatori del browser (la vista di archiviazione dei cookie) e inviarlo come token `Bearer`. Lo tratti come una password, perché dà accesso completo al suo account fino alla scadenza.
 
 ### Usare il token
 
@@ -96,6 +98,12 @@ curl https://tuo-dominio.example.com/api/v1/cards \
 L'API applica **le stesse regole RBAC dell'interfaccia web**. Ogni endpoint che modifica dati controlla sia il ruolo a livello applicativo del chiamante sia tutti i ruoli di stakeholder che detiene sulla card interessata. Non esistono «permessi API» separati né scorciatoie per account di servizio: gli script di automazione girano con i permessi dell'utente il cui token usano.
 
 Se una richiesta fallisce con `403 Forbidden`, il token è valido ma all'utente manca il permesso richiesto. Vedi la pagina [Utenti e ruoli](users.md) per il registro dei permessi.
+
+---
+
+## Archiviare e ripristinare le card { #archiving-and-restoring-cards }
+
+Lo `status` di una card cambia solo tramite le sue due route dedicate: `POST /api/v1/cards/{id}/archive` e `POST /api/v1/cards/{id}/restore`, oppure `POST /api/v1/cards/bulk-archive` per più card. Richiedono l'autorizzazione ad archiviare la card. `PATCH /api/v1/cards/{id}` e l'aggiornamento in blocco rispondono `422` quando ricevono uno `status` diverso; rinviare il valore attuale è accettato. Uno script che archiviava le card con `PATCH` deve usare la route di archiviazione.
 
 ---
 
@@ -151,7 +159,7 @@ Il parametro di query facoltativo `scope` sceglie cosa trasporta la connessione:
 | `all` (predefinito) | Con il permesso `admin.events`, ogni evento dell'istanza. Senza, solo gli eventi indirizzati a te (ad esempio le tue nuove notifiche). |
 | `self` | Solo gli eventi indirizzati a te, qualunque siano i tuoi permessi. |
 
-L'app web si connette con `scope=self`: le servono solo le tue notifiche per aggiornare la campanella e i badge. Un client che resta troppo indietro (più di 256 eventi non letti) viene disconnesso, così come quello che smette di leggere per 60 secondi (il server lo abbandona); riconnettiti e rileggi ciò che mantieni sincronizzato, perché gli eventi pubblicati durante la disconnessione non vengono riproposti. I client SSE standard, come `EventSource` del browser, si riconnettono automaticamente.
+L'app web si connette con `scope=self`: le servono solo le tue notifiche per aggiornare la campanella e i badge. Un client che resta troppo indietro (più di 256 eventi non letti) viene disconnesso, così come quello che smette di leggere per 60 secondi (il server lo abbandona); riconnettiti e rileggi ciò che mantieni sincronizzato, perché gli eventi pubblicati durante la disconnessione non vengono riproposti. I client SSE standard, come `EventSource` del browser, si riconnettono automaticamente. Una connessione aperta viene inoltre verificata rispetto all'account ogni tre minuti, e chiusa quando la sessione è terminata o i diritti con cui è stata aperta non ci sono più.
 
 ---
 

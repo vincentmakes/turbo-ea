@@ -71,7 +71,7 @@ La cartera ofrece las mismas acciones en la barra de título que los informes:
 
 - **Imprimir / Guardar como PDF** — el icono de impresora imprime la cartera tal como se ve en pantalla. La barra de pestañas, la barra de filtros y las ventanas emergentes al pasar el ratón se ocultan, la agrupación, el subtipo y la búsqueda activos, así como los filtros de la sección Filtros, se imprimen como una línea compacta de parámetros, y la cuadrícula de cronología deja de recortarse para que todas las columnas quepan en la página. Cuando la jerarquía o la subagrupación están activadas, la línea de parámetros también lo indica, con la profundidad de visualización.
 - **Exportar a PowerPoint (.pptx)** — desde el menú **⋮**. La primera diapositiva incluye el título, la marca de tiempo de generación y los filtros activos junto con la cartera con calidad de presentación; las carteras largas continúan en más diapositivas, cortadas solo entre iniciativas, nunca a través de una fila, un encabezado de grupo o una línea de totales.
-- **Exportar a Excel (.xlsx)** — también desde el menú **⋮**. Una fila por iniciativa con su grupo, subtipo, jefe de proyecto, fechas de inicio y fin, los tres indicadores de salud, CapEx/OpEx planificado frente a real y la fecha del último informe de estado. Las filas siguen el orden de la pantalla; mientras se muestra la jerarquía, una columna **Padre** indica la iniciativa padre de cada iniciativa. Tres columnas, **Origen del presupuesto**, **Origen de los costes** y **Origen de las fechas**, indican si el presupuesto, el gasto real y las fechas de una fila son los suyos propios o el total de las iniciativas que tiene por debajo. Cuando el tablero está agrupado por un subtipo de iniciativa, la iniciativa que agrupa es la **primera fila de su grupo**, con las cifras que muestra su línea final.
+- **Exportar a Excel (.xlsx)** — también desde el menú **⋮**. Una fila por iniciativa con su grupo, subtipo, jefe de proyecto, fechas de inicio y fin, los tres indicadores de salud, CapEx/OpEx planificado frente a real y la fecha del último informe de estado. Las filas siguen el orden de la pantalla; mientras se muestra la jerarquía, una columna **Padre** indica la iniciativa padre de cada iniciativa. Tres columnas, **Origen del presupuesto**, **Origen de los costes** y **Origen de las fechas**, indican si el presupuesto, el gasto real y las fechas de una fila son los suyos propios o el total de las iniciativas que tiene por debajo. Una cifra que no puede ver es una celda vacía. Cuando el tablero está agrupado por un subtipo de iniciativa, la iniciativa que agrupa es la **primera fila de su grupo**, con las cifras que muestra su línea final.
 
 ## Vista de detalle de iniciativa
 
@@ -109,9 +109,11 @@ Los informes de estado mensuales rastrean la salud del proyecto a lo largo del t
 
 ![Pestaña de presupuesto y costos](../assets/img/es/43_ppm_presupuesto_costes.png)
 
+Esta pestaña se muestra a las personas que pueden ver los costes de la ficha de la iniciativa (véase [Permisos](#permissions)).
+
 Seguimiento de datos financieros con dos tipos de partidas:
 
-- **Líneas de presupuesto** — Presupuesto planificado por año fiscal y categoría (CapEx / OpEx), con una descripción opcional. Un mismo año fiscal y categoría pueden tener tantas líneas como necesite —una por licencia, socio de implantación o lote de hardware— y la descripción las distingue; los totales las suman todas. Las líneas de presupuesto se agrupan según el **mes de inicio del año fiscal** configurado en [Configuración](../admin/settings.md#inicio-del-año-fiscal). Por ejemplo, si el año fiscal comienza en abril, una línea de presupuesto de junio de 2026 pertenece al AF 2026–2027
+- **Líneas de presupuesto** — Presupuesto planificado por año fiscal y categoría (CapEx / OpEx), con una descripción opcional. Un mismo año fiscal y categoría pueden tener tantas líneas como necesite —una por licencia, socio de implantación o lote de hardware— y la descripción las distingue; los totales las suman todas. Las líneas de presupuesto se agrupan según el **mes de inicio del año fiscal** configurado en [Configuración](../admin/settings.md#fiscal-year-start). Por ejemplo, si el año fiscal comienza en abril, una línea de presupuesto de junio de 2026 pertenece al AF 2026–2027
 - **Líneas de costo** — Gastos reales con fecha, descripción y categoría
 
 Ambas tablas se agrupan por año fiscal. Cada año tiene una fila de encabezado con sus subtotales de CapEx, OpEx y total, y el número de líneas que contiene; la flecha del encabezado muestra u oculta las líneas de ese año. Al abrir la pestaña, solo el año fiscal en curso aparece desplegado (o el último año con líneas, si el actual no tiene ninguna). Los importes figuran en columnas **CapEx** y **OpEx** separadas, y una fila **Total, todos los años fiscales** bajo cada tabla suma todos los años. El botón **+** del encabezado de un año de presupuesto añade una línea de presupuesto con ese año fiscal ya rellenado. Las líneas de costo se agrupan por el año fiscal de su fecha y se ordenan por fecha dentro de él; las que no tienen fecha se reúnen al final en el grupo **Sin fecha** y cuentan en los totales de costos como cualquier otra línea.
@@ -320,10 +322,19 @@ Cuando PPM está activado, las fichas de **Iniciativa** muestran una pestaña **
 
 A la inversa, la pestaña **Detalles de la ficha** dentro de la vista detallada PPM de la iniciativa muestra las secciones estándar de la ficha sin la pestaña PPM, evitando la navegación circular.
 
-## Permisos
+## Permisos { #permissions }
 
 | Permiso | Descripción |
 |---------|-------------|
 | `ppm.view` | Ver el panel de PPM, diagrama de Gantt e informes de iniciativas, y leer las tarjetas de iniciativa. Concedido a todos los roles por defecto |
-| `ppm.manage` | Crear y gestionar informes de estado, tareas, costos, riesgos y elementos WBS. Concedido a los roles Admin, BPM Admin y Miembro |
+| `ppm.manage` | Crear y gestionar informes de estado, tareas, riesgos y elementos WBS y, cuando pueda ver los costes de la iniciativa, sus líneas de presupuesto y costes. Concedido a los roles Admin, BPM Admin y Miembro |
 | `reports.ppm_dashboard` | Ver el panel del portafolio PPM. Concedido a todos los roles por defecto |
+
+**El presupuesto y los costes** siguen la regla de los campos de coste propios de la ficha: los ve y los edita cuando su rol tiene `costs.view`, o cuando tiene en la iniciativa un [rol de parte interesada](../admin/metamodel.md) que muestra sus costes. El rol Viewer predeterminado no tiene `costs.view`. Sin él:
+
+- la pestaña **Presupuesto y costes** está oculta, y un enlace a ella abre la vista general;
+- se omiten las cifras financieras de la vista general y la sección de costes del informe de iniciativa;
+- la cartera muestra **—** en lugar de CapEx y OpEx, y sus totales solo cuentan las iniciativas cuyos costes puede ver;
+- una cifra acumulada en un nivel superior solo se muestra cuando puede ver los costes de todas las iniciativas que tiene por debajo.
+
+El cronograma, el estado, las tareas y los riesgos no se ven afectados.

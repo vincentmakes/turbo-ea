@@ -45,8 +45,10 @@ def apply_email_settings_to_runtime(email: dict) -> None:
         app_config.SMTP_FROM = email["smtp_from"]
     if "smtp_tls" in email:
         app_config.SMTP_TLS = bool(email["smtp_tls"])
-    if email.get("app_base_url"):
-        app_config._app_base_url = email["app_base_url"]
+    # On key presence: an admin who clears App Base URL gets the deployment
+    # address at once, not the old value until the next restart.
+    if "app_base_url" in email:
+        app_config._app_base_url = email["app_base_url"] or ""
 
     for key, attr in _PRESENCE_FIELDS.items():
         if key in email:

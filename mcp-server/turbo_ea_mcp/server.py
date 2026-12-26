@@ -310,6 +310,54 @@ def _app_url(path: str) -> str:
     return f"{TURBO_EA_PUBLIC_URL.rstrip('/')}{path}"
 
 
+def _as_uuid(value: object) -> str | None:
+    """``value`` as a canonical UUID string, or None when it is not one."""
+    try:
+        return str(uuid.UUID(value))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+#: Where an agent finds each kind of id, said when one is refused.
+_FIND_CARD_ID = "search_cards finds a card's id."
+_FIND_RISK_ID = "list_risks gives a risk's id."
+_FIND_ADR_ID = "list_adrs gives the id of a decision's revisions."
+_FIND_BATCH_ID = "get_change_history lists the batches."
+_FIND_DIAGRAM_ID = "list_diagrams gives a diagram's id."
+_FIND_VIEW_ID = "list_inventory_views gives a view's id."
+_FIND_STAKEHOLDER_ID = "get_card_stakeholders lists the assignments of a card."
+
+
+def _path_id(
+    parameter: str, value: object, hint: str, **context: object
+) -> tuple[str, dict | None]:
+    """``(canonical id, None)``, or ``("", refusal)`` when ``value`` is no UUID.
+
+    Every id a tool puts in a backend path goes through a UUID check before
+    the first request, previews included. Unchecked, it is a piece of URL:
+    ``<uuid>#`` cuts the rest of the route off, so clearing a logo deletes the
+    card, and ``../`` aims the call at another route, past every limit the
+    tool states. ``context`` names the row in a tool that takes several."""
+    canonical = _as_uuid(value)
+    if canonical is None:
+        return "", {
+            "error": "invalid_id",
+            "parameter": parameter,
+            **context,
+            "message": f"{parameter} must be a UUID; {hint}",
+        }
+    return canonical, None
+
+
+def _invalid_logo_card(card_id: object) -> dict:
+    """The row a logo tool answers for a ``card_id`` that is no UUID."""
+    return {
+        "card_id": card_id,
+        "status": "invalid_card_id",
+        "message": f"card_id must be a UUID; {_FIND_CARD_ID}",
+    }
+
+
 # ── Tools ───────────────────────────────────────────────────────────────────
 
 
@@ -326,7 +374,9 @@ async def search_cards(
     Args:
         query: Free-text search across card name, description and alias.
         type: Filter by card type key (e.g. 'Application', 'ITComponent').
-        status: Filter by status ('ACTIVE', 'PHASING_IN', 'PHASING_OUT', 'END_OF_LIFE', 'ARCHIVED').
+        status: Filter by status: 'ACTIVE' (what an empty value lists) or
+            'ARCHIVED'; 'ACTIVE,ARCHIVED' lists both. Lifecycle phases are not
+            statuses: filter on them with ``query_cards``.
         page: Page number (default 1; below 1 reads as 1).
         page_size: Results per page (default 20, clamped to 1..100).
     """
@@ -371,6 +421,14 @@ def _compact_json(query: dict) -> str:
     """The ``query=`` parameter as the backend takes it: compact JSON, so a
     deep chain stays well under the backend's length cap and the URL limit."""
     return json.dumps(query, separators=(",", ":"))
+
+
+def _status_of(exc: Exception) -> int | None:
+    """The HTTP status the backend answered with, ``None`` for any other error.
+
+    Never look for the digits in ``str(exc)``: the text holds the request URL,
+    and an id in it may contain "403" or "404"."""
+    return exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
 
 
 def _detail(exc: httpx.HTTPStatusError) -> object:
@@ -772,6 +830,9 @@ async def get_card(card_id: str) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/cards/{card_id}")
     return _fmt(data)
@@ -808,6 +869,9 @@ async def get_card_hierarchy(card_id: str) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/cards/{card_id}/hierarchy")
     return _fmt(data)
@@ -979,12 +1043,15 @@ async def get_risk(risk_id: str) -> str:
     """Get full detail of a single risk including linked cards and audit data.
 
     Args:
-        risk_id: The risk's UUID (or its reference number like 'R-000123' —
-            the backend resolves both).
+        risk_id: The risk's UUID. A reference such as 'R-000123' is not an id:
+            find the risk with ``list_risks``.
     """
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    risk_id, problem = _path_id("risk_id", risk_id, _FIND_RISK_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/risks/{risk_id}")
     return _fmt(data)
@@ -1012,6 +1079,9 @@ async def get_card_risks(card_id: str) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/cards/{card_id}/risks")
     return _fmt(data)
@@ -1293,6 +1363,9 @@ async def get_adr(adr_id: str) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    adr_id, problem = _path_id("adr_id", adr_id, _FIND_ADR_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/adr/{adr_id}")
     return _fmt(_without_diagram_thumbnails(data))
@@ -1993,6 +2066,9 @@ async def get_card_stakeholders(card_id: str) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/cards/{card_id}/stakeholders")
     return _fmt(data)
@@ -2008,6 +2084,9 @@ async def get_card_comments(card_id: str) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/cards/{card_id}/comments")
     return _fmt(data)
@@ -2024,6 +2103,9 @@ async def get_card_documents(card_id: str) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/cards/{card_id}/documents")
     return _fmt(data)
@@ -2073,6 +2155,9 @@ async def get_change_history(
         return "Error: Not authenticated. Please reconnect."
     client = TurboEAClient(token)
     if batch_id:
+        batch_id, problem = _path_id("batch_id", batch_id, _FIND_BATCH_ID)
+        if problem is not None:
+            return _fmt(problem)
         data = await client.get(f"/mutation-batches/{batch_id}/events")
         return _fmt(data)
     params = _compact(
@@ -2132,12 +2217,124 @@ async def rollback_batch(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
+    batch_id, problem = _path_id("batch_id", batch_id, _FIND_BATCH_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.post(
         f"/mutation-batches/{batch_id}/rollback",
         json={"dry_run": dry_run, "force": force},
     )
     return _fmt(data)
+
+
+_APPROVAL_TARGETS = frozenset({"approve", "reject", "reset"})
+_CARD_STATUSES = frozenset({"ACTIVE", "ARCHIVED"})
+#: Values this tool once took as a status. The backend knows no such status:
+#: each is a lifecycle phase, which has its own target.
+_PHASE_FOR_STATUS = {
+    "PHASING_IN": "phaseIn",
+    "PHASING_OUT": "phaseOut",
+    "END_OF_LIFE": "endOfLife",
+}
+
+
+def _transition_family(target: str) -> tuple[str, dict | None]:
+    """``(family, None)`` for a ``transition_card_lifecycle`` target, or
+    ``("", refusal)`` for a value that is none."""
+    if target in _APPROVAL_TARGETS:
+        return "approval", None
+    if target in _PHASE_ORDER:
+        return "lifecycle_phase", None
+    if target in _CARD_STATUSES:
+        return "status", None
+    if (phase := _PHASE_FOR_STATUS.get(target)) is not None:
+        return "", {
+            "error": "invalid_target",
+            "message": (
+                f"'{target}' is a lifecycle phase, not a card status. "
+                f"Call again with target='{phase}' to set that phase's date."
+            ),
+            "use_target": phase,
+        }
+    return "", {
+        "error": "invalid_target",
+        "message": (
+            f"target='{target}' is not recognised. "
+            f"Approval: {sorted(_APPROVAL_TARGETS)}. "
+            f"Phase: {sorted(_PHASE_ORDER)}. "
+            f"Status: {sorted(_CARD_STATUSES)}."
+        ),
+    }
+
+
+def _already_in_status(status: str) -> dict:
+    return {
+        "error": "already_in_status",
+        "status": status,
+        "message": f"This card's status is already {status}; nothing was changed.",
+    }
+
+
+def _children_present() -> dict:
+    return {
+        "error": "children_present",
+        "message": (
+            "This card has child cards, so archiving it needs a decision about them. "
+            "Call archive_cards with this card's id and a child_strategy: "
+            '"cascade" (archive them too), "disconnect" or "reparent".'
+        ),
+    }
+
+
+async def _status_preview(
+    client: TurboEAClient, card_id: str, target: str
+) -> tuple[dict, dict | None]:
+    """``(preview fields, refusal)`` of archiving or restoring one card: the
+    impact the web app's dialog shows, or why the commit would be refused."""
+    card = await client.get(f"/cards/{card_id}")
+    current = card.get("status") if isinstance(card, dict) else None
+    if current == target:
+        return {}, _already_in_status(target)
+    if target == "ARCHIVED":
+        impact = (await _archive_impacts(client, [card_id]))[0]["impact"]
+        if isinstance(impact, dict) and impact.get("child_count"):
+            return {}, _children_present()
+    else:
+        impact = await client.get(f"/cards/{card_id}/restore-impact")
+    return {"status_before": current, "status_after": target, "impact": impact}, None
+
+
+async def _change_card_status(client: TurboEAClient, card_id: str, target: str) -> dict | list:
+    """Archive or restore one card. A status is never patched onto a card: the
+    archive and restore routes hold the rules (children, dates, events)."""
+    if target == "ARCHIVED":
+        return await client.post("/cards/bulk-archive", json=_archive_payload([card_id]))
+    return await client.post(f"/cards/{card_id}/restore", json={})
+
+
+def _archive_skip_refusal(data: object) -> dict | None:
+    """Why the bulk archive route left the one card it was sent alone, or None
+    when it archived it: the route answers 200 either way."""
+    skipped = data.get("skipped") if isinstance(data, dict) else None
+    if not skipped:
+        return None
+    if skipped[0].get("reason") == "already_archived":
+        return _already_in_status("ARCHIVED")
+    return {"error": "not_found", "message": "There is no such card; nothing was changed."}
+
+
+def _status_refusal(exc: Exception, target: str) -> dict | None:
+    """The refusal behind a failed archive or restore, or None when the error
+    is not one of theirs."""
+    if not isinstance(exc, httpx.HTTPStatusError):
+        return None
+    status, detail = exc.response.status_code, _detail(exc)
+    if status == 409 and isinstance(detail, dict) and detail.get("error") == "children_present":
+        return _children_present()
+    if target == "ACTIVE" and status == 400 and detail == "Card is not archived":
+        return _already_in_status(target)
+    return None
 
 
 @mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
@@ -2147,7 +2344,7 @@ async def transition_card_lifecycle(
     effective_date: str = "",
     dry_run: bool = True,
 ) -> str:
-    """Transition a card through approval or lifecycle phase.
+    """Move a card through approval or a lifecycle phase, or archive / restore it.
 
     Three target families:
     - Approval actions: ``approve``, ``reject``, ``reset``. Posts to
@@ -2156,8 +2353,15 @@ async def transition_card_lifecycle(
       ``endOfLife``. The card's ``lifecycle`` JSONB is a phase→date
       record (``{"active": "2026-06-01", ...}``); the transition sets
       the target phase's date and preserves every other phase date.
-    - Status values: ``ACTIVE``, ``PHASING_IN``, ``PHASING_OUT``,
-      ``END_OF_LIFE``, ``ARCHIVED``. Patches ``status`` directly.
+    - Status: ``ARCHIVED`` archives the card, as ``archive_cards`` does
+      (recoverable for 30 days), and ``ACTIVE`` restores an archived one.
+      These are the only two statuses; phasing in, phasing out and end of
+      life are lifecycle phases, set with the targets above. A card with
+      child cards is refused ``children_present``: archive it with
+      ``archive_cards`` and a ``child_strategy``. Cards archived together
+      with a restored one stay archived; the preview lists them under
+      ``impact.passengers``. A card already in the status asked for is
+      refused ``already_in_status``.
 
     When the caller lacks the necessary permission, the tool returns a
     ``pending`` response with a deep-link to the card detail page
@@ -2195,15 +2399,17 @@ async def transition_card_lifecycle(
     Args:
         card_id: Card UUID.
         target: One of the values above. Approvals require
-            ``inventory.approval_status``; lifecycle/status need
-            ``inventory.edit``.
+            ``inventory.approval_status``, lifecycle phases
+            ``inventory.edit``, and archiving or restoring
+            ``inventory.archive``.
         effective_date: ISO date the target phase starts (e.g.
             ``"2026-06-01"``). Defaults to today for lifecycle
             transitions.
         dry_run: When True (default), validate the target and return a
             preview of the transition without applying it. Lifecycle
             previews fetch the card and show the merged before/after
-            record. The approval and status endpoints have no dry run,
+            record; status previews show the archive or restore impact.
+            The approval and status endpoints have no dry run,
             so the preview is built here; it is still recorded as a
             dry-run batch. Re-run with ``dry_run=False`` to commit.
     """
@@ -2212,30 +2418,14 @@ async def transition_card_lifecycle(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
-    approval_targets = {"approve", "reject", "reset"}
-    phase_targets = {"plan", "phaseIn", "active", "phaseOut", "endOfLife"}
-    status_targets = {"ACTIVE", "PHASING_IN", "PHASING_OUT", "END_OF_LIFE", "ARCHIVED"}
-
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     # Validate the target up-front so an unrecognised value is reported
     # even during a preview, before any backend call is attempted.
-    if target in approval_targets:
-        family = "approval"
-    elif target in phase_targets:
-        family = "lifecycle_phase"
-    elif target in status_targets:
-        family = "status"
-    else:
-        return _fmt(
-            {
-                "error": "invalid_target",
-                "message": (
-                    f"target='{target}' is not recognised. "
-                    f"Approval: {sorted(approval_targets)}. "
-                    f"Phase: {sorted(phase_targets)}. "
-                    f"Status: {sorted(status_targets)}."
-                ),
-            }
-        )
+    family, bad_target = _transition_family(target)
+    if bad_target is not None:
+        return _fmt(bad_target)
 
     async def _merged_lifecycle(
         client: TurboEAClient,
@@ -2285,6 +2475,11 @@ async def transition_card_lifecycle(
             payload[target] = wanted
         return before, after, payload, refusal, note
 
+    def _refused(batch: BatchContext, refusal: dict) -> str:
+        """A refused archive or restore: recorded on the batch and answered."""
+        batch.summary = {"card_id": card_id, "target": target, "status": "refused"}
+        return _fmt({**refusal, "card_id": card_id, "target": target, "batch_id": batch.batch_id})
+
     async with mutation_batch(
         token,
         tool_name="transition_card_lifecycle",
@@ -2313,6 +2508,11 @@ async def transition_card_lifecycle(
                     preview["lifecycle_after"] = after
                     if note:
                         preview["lifecycle_note"] = note
+                elif family == "status":
+                    fields, refusal = await _status_preview(client, card_id, target)
+                    if refusal is not None:
+                        return _refused(batch, refusal)
+                    preview.update(fields)
                 elif target == "approve":
                     readiness = await _approval_readiness(client, card_id)
                     if readiness is not None and not readiness["can_approve"]:
@@ -2352,7 +2552,9 @@ async def transition_card_lifecycle(
                     return _fmt({**refusal, "card_id": card_id, "batch_id": batch.batch_id})
                 data = await client.patch(f"/cards/{card_id}", json={"lifecycle": payload})
             else:  # status
-                data = await client.patch(f"/cards/{card_id}", json={"status": target})
+                data = await _change_card_status(client, card_id, target)
+                if (skipped := _archive_skip_refusal(data)) is not None:
+                    return _refused(batch, skipped)
             batch.summary = {"card_id": card_id, "target": target}
             if isinstance(data, dict):
                 data["batch_id"] = batch.batch_id
@@ -2388,8 +2590,10 @@ async def transition_card_lifecycle(
                         "batch_id": batch.batch_id,
                     }
                 )
-            msg = str(exc)
-            if "403" in msg or "Forbidden" in msg or "Not enough permissions" in msg:
+            unchanged = _status_refusal(exc, target) if family == "status" else None
+            if unchanged is not None:
+                return _refused(batch, unchanged)
+            if _status_of(exc) == 403:
                 batch.summary = {"card_id": card_id, "target": target, "status": "pending"}
                 return _fmt(
                     {
@@ -2619,7 +2823,7 @@ async def update_risks(
 ) -> str:
     """Update risks in the EA Risk Register.
 
-    Each row dict must include ``risk_id`` plus the fields to patch
+    Each row dict must include ``risk_id`` (the risk's UUID) plus the fields to patch
     (``RiskUpdate`` schema: title, description, category,
     initial/residual probability and impact — 4-point string scales —
     owner_id, target_resolution_date, status, acceptance_rationale).
@@ -2650,12 +2854,15 @@ async def update_risks(
                     "message": "Each update row needs a risk_id.",
                 }
             )
+        risk_id, problem = _path_id("risk_id", u["risk_id"], _FIND_RISK_ID, index=idx)
+        if problem is not None:
+            return _fmt(problem)
         rest = {k: v for k, v in u.items() if k not in ("risk_id", "linked_card_ids")}
         payload, err = _translate_risk_row(rest, idx, allowed=_RISK_UPDATE_FIELDS)
         if err is not None:
             return _fmt(err)
         links = u.get("linked_card_ids")
-        rows.append((u["risk_id"], payload, list(links) if links is not None else None))
+        rows.append((risk_id, payload, list(links) if links is not None else None))
     if not dry_run:
         gate = _confirmation_required_message("update_risks", len(rows))
         if gate is not None and not confirm_token:
@@ -2720,6 +2927,9 @@ async def add_card_comment(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     # The backend CommentCreate schema names the field `content`; the tool
     # keeps its public `body` parameter and translates here (#802 audit).
     payload: dict = {"content": body}
@@ -3050,6 +3260,7 @@ def _validate_stakeholder_ops(operations: list[dict]) -> tuple[list[dict], dict 
                     "missing": missing,
                     "message": "assign ops need card_id, user_id, and role.",
                 }
+            path_key, hint = "card_id", _FIND_CARD_ID
         elif action == "remove":
             if not op.get("stakeholder_id"):
                 return [], {
@@ -3059,6 +3270,7 @@ def _validate_stakeholder_ops(operations: list[dict]) -> tuple[list[dict], dict 
                     "missing": ["stakeholder_id"],
                     "message": "remove ops need stakeholder_id.",
                 }
+            path_key, hint = "stakeholder_id", _FIND_STAKEHOLDER_ID
         else:
             return [], {
                 "error": "unknown_action",
@@ -3066,7 +3278,10 @@ def _validate_stakeholder_ops(operations: list[dict]) -> tuple[list[dict], dict 
                 "action": action,
                 "message": 'Supported actions are "assign" and "remove".',
             }
-        validated.append({**op, "action": action})
+        canonical, problem = _path_id(path_key, op[path_key], hint, index=idx)
+        if problem is not None:
+            return [], problem
+        validated.append({**op, "action": action, path_key: canonical})
     return validated, None
 
 
@@ -3723,6 +3938,9 @@ async def get_diagram(diagram_id: str) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    diagram_id, problem = _path_id("diagram_id", diagram_id, _FIND_DIAGRAM_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
     data = await client.get(f"/diagrams/{diagram_id}")
     return _fmt(data)
@@ -3777,6 +3995,9 @@ async def update_diagram(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
+    diagram_id, problem = _path_id("diagram_id", diagram_id, _FIND_DIAGRAM_ID)
+    if problem is not None:
+        return _fmt(problem)
     payload: dict = {}
     kept_data_keys: list[str] = []
     if drawio_xml:
@@ -3942,6 +4163,24 @@ def _confirmation_required_message(tool: str, row_count: int) -> str | None:
     )
 
 
+def _status_update_problem(updates: list[dict]) -> dict | None:
+    """The refusal of the first row that names ``status``, else None. A card's
+    status changes through the archive and restore routes alone."""
+    for index, row in enumerate(updates):
+        if "status" in row:
+            return {
+                "error": "status_not_updatable",
+                "index": index,
+                "card_id": row.get("card_id"),
+                "message": (
+                    "A card's status is not a field to update. Archive cards with "
+                    "archive_cards, and restore one with transition_card_lifecycle "
+                    "target='ACTIVE'. Nothing was changed."
+                ),
+            }
+    return None
+
+
 @mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
 async def update_cards_bulk(
     updates: list[dict],
@@ -3960,7 +4199,7 @@ async def update_cards_bulk(
         updates: List of update dicts. Each dict carries:
             - ``card_id`` (UUID string, required).
             - One or more of ``name``, ``subtype``, ``description``,
-              ``parent_id``, ``lifecycle``, ``attributes``, ``status``,
+              ``parent_id``, ``lifecycle``, ``attributes``,
               ``external_id``, ``alias``.
             ``attributes`` is a *full replace* — supply the complete
             map of fields you want on the card after the update.
@@ -3968,6 +4207,9 @@ async def update_cards_bulk(
             A ``lifecycle`` change to a phase an installed extension
             maintains is refused (``error: "lifecycle_maintained"``,
             with the phases and the cards), on the preview too.
+            ``status`` is not updatable here (``status_not_updatable``):
+            archive with ``archive_cards``, restore with
+            ``transition_card_lifecycle``.
         strict_attributes: When True, reject ``attributes`` keys that
             are not declared in the card type's ``fields_schema``. The
             422 lists the unknown keys and the valid key set so an LLM
@@ -4000,6 +4242,8 @@ async def update_cards_bulk(
                 "received": len(updates),
             }
         )
+    if (status_problem := _status_update_problem(updates)) is not None:
+        return _fmt(status_problem)
     if not dry_run:
         gate = _confirmation_required_message("update_cards_bulk", len(updates))
         if gate is not None and not confirm_token:
@@ -4409,9 +4653,9 @@ def _classify_logo_upload_error(exc: Exception) -> tuple[str, str | None]:
     remedy is only set where the next step is not obvious from the status
     alone.
     """
-    msg = str(exc)
-    if "403" in msg or "Not enough permissions" in msg:
+    if _status_of(exc) == 403:
         return "forbidden", None
+    msg = str(exc)
     if "not enabled for card type" in msg:
         return "logos_disabled_for_type", None
     if "Unknown brand icon" in msg:
@@ -4543,6 +4787,10 @@ async def set_card_logos(
         if not card_id:
             problems.append({"row_index": index, "status": "missing_card_id"})
             continue
+        if (canonical := _as_uuid(card_id)) is None:
+            problems.append({"row_index": index, **_invalid_logo_card(card_id)})
+            continue
+        card_id = canonical
 
         # Exactly one source. Enforced here rather than on the model so the
         # row is reported, not raised.
@@ -4822,6 +5070,9 @@ async def get_card_logo(card_id: str, include_image: bool = False) -> str:
     token = await _get_current_token()
     if not token:
         return "Error: Not authenticated. Please reconnect."
+    card_id, problem = _path_id("card_id", card_id, _FIND_CARD_ID)
+    if problem is not None:
+        return _fmt(problem)
     client = TurboEAClient(token)
 
     # Read the card first, through the authenticated route. The raw image
@@ -4836,7 +5087,7 @@ async def get_card_logo(card_id: str, include_image: bool = False) -> str:
     try:
         raw, mime = await client.get_bytes(f"/cards/{card_id}/logo")
     except Exception as exc:  # noqa: BLE001 — a logo deleted between the two reads
-        if "404" in str(exc):
+        if _status_of(exc) == 404:
             return _fmt({"card_id": card_id, "status": "no_logo"})
         raise
 
@@ -5296,6 +5547,12 @@ async def list_available_icons(search: str = "", limit: int = 50) -> str:
     return _fmt(data)
 
 
+def _split_card_ids(card_ids: list) -> tuple[list[str], list]:
+    """``(canonical ids, what is no UUID)``, each in the order given."""
+    canonical = [(_as_uuid(cid), cid) for cid in card_ids]
+    return [c for c, _ in canonical if c is not None], [raw for c, raw in canonical if c is None]
+
+
 async def _clear_logos_preview(token: str, card_ids: list[str]) -> dict:
     """Dry-run body of ``clear_card_logos``: how many images would actually
     disappear, rather than an echo of the ids that were asked for. A failed
@@ -5343,8 +5600,9 @@ async def clear_card_logos(
     records that a logo changed, not the bytes.
 
     Args:
-        card_ids: Cards to clear. Cards that have no logo are reported and
-            skipped, not treated as failures.
+        card_ids: UUIDs of the cards to clear. Cards that have no logo are
+            reported and skipped, not treated as failures; so is a value that
+            is no UUID (``invalid_card_id``).
         dry_run: When True (default), report which cards actually carry a
             logo without deleting anything.
         confirm_token: Echoed back on commits above the per-call
@@ -5375,6 +5633,12 @@ async def clear_card_logos(
         if gate is not None and not confirm_token:
             return gate
 
+    cards, invalid = _split_card_ids(card_ids)
+    refused = [_invalid_logo_card(cid) for cid in invalid]
+    if refused and not cards:
+        count = "would_clear" if dry_run else "cleared"
+        return _fmt({"dry_run": dry_run, count: 0, "results": refused})
+
     if dry_run:
         async with mutation_batch(
             token,
@@ -5382,7 +5646,8 @@ async def clear_card_logos(
             row_count=len(card_ids),
             dry_run=True,
         ) as batch:
-            preview = await _clear_logos_preview(token, card_ids)
+            preview = await _clear_logos_preview(token, cards)
+            preview["results"] = refused + preview["results"]
             batch.summary = {"rows": len(card_ids), "would_clear": preview["would_clear"]}
             return _fmt({**preview, **_preview_fields(batch)})
 
@@ -5394,9 +5659,9 @@ async def clear_card_logos(
         confirm_token=confirm_token or None,
     ) as batch:
         client = batch.client()
-        results: list[dict] = []
+        results: list[dict] = list(refused)
         cleared = 0
-        for cid in card_ids:
+        for cid in cards:
             # Per-row isolation, as everywhere else: one card the caller may
             # not edit must not abandon the rest.
             try:
@@ -5404,11 +5669,11 @@ async def clear_card_logos(
                 cleared += 1
                 results.append({"card_id": cid, "status": "cleared"})
             except Exception as exc:  # noqa: BLE001 — reported, never raised
-                msg = str(exc)
                 # A 404 here means "this card had no logo", which is the
                 # desired end state, not a failure to explain.
-                fields = {"status": "no_logo"} if "404" in msg else _logo_failure_fields(exc)
-                results.append({"card_id": cid, **fields, "error": msg})
+                missing = _status_of(exc) == 404
+                fields = {"status": "no_logo"} if missing else _logo_failure_fields(exc)
+                results.append({"card_id": cid, **fields, "error": str(exc)})
         batch.summary = {"rows": len(card_ids), "cleared": cleared}
         return _fmt(
             {
@@ -5418,6 +5683,40 @@ async def clear_card_logos(
                 "results": results,
             }
         )
+
+
+def _archive_payload(
+    card_ids: list[str],
+    *,
+    cascade_all_related: bool = False,
+    child_strategy: str = "",
+    reason: str = "",
+) -> dict:
+    """The ``POST /cards/bulk-archive`` body, for every tool that archives."""
+    payload: dict = {"card_ids": card_ids, "cascade_all_related": cascade_all_related}
+    if child_strategy:
+        payload["child_strategy"] = child_strategy
+    if reason:
+        payload["reason"] = reason
+    return payload
+
+
+async def _archive_impacts(client: TurboEAClient, card_ids: list[str]) -> list[dict]:
+    """What archiving each card would touch. The bulk-archive route has no
+    ``dry_run`` flag, so a preview asks the per-card impact route instead."""
+    return [
+        {"card_id": cid, "impact": await client.get(f"/cards/{cid}/archive-impact")}
+        for cid in card_ids
+    ]
+
+
+def _invalid_archive_ids(invalid: list) -> dict:
+    return {
+        "error": "invalid_id",
+        "parameter": "card_ids",
+        "invalid": invalid,
+        "message": f"card_ids must be UUIDs; {_FIND_CARD_ID} Nothing was archived.",
+    }
 
 
 @mcp.tool(annotations=_WRITE_DESTRUCTIVE_ANNOT)
@@ -5466,6 +5765,9 @@ async def archive_cards(
                 "received": len(card_ids),
             }
         )
+    card_ids, invalid = _split_card_ids(card_ids)
+    if invalid:
+        return _fmt(_invalid_archive_ids(invalid))
     # Validate the enum up-front so a typo surfaces in the dry-run preview
     # instead of as a 422 on the commit (the preview path calls a different
     # endpoint and would otherwise never exercise this field).
@@ -5482,11 +5784,12 @@ async def archive_cards(
         if gate is not None and not confirm_token:
             return gate
 
-    payload: dict = {"card_ids": card_ids, "cascade_all_related": cascade_all_related}
-    if child_strategy:
-        payload["child_strategy"] = child_strategy
-    if reason:
-        payload["reason"] = reason
+    payload = _archive_payload(
+        card_ids,
+        cascade_all_related=cascade_all_related,
+        child_strategy=child_strategy,
+        reason=reason,
+    )
 
     async with mutation_batch(
         token,
@@ -5497,16 +5800,9 @@ async def archive_cards(
     ) as batch:
         client = batch.client()
         if dry_run:
-            # The bulk-archive endpoint doesn't support a dry_run flag
-            # yet — instead we call the per-card archive-impact preview
-            # endpoint and aggregate the responses.
-            previews: list[dict] = []
-            for cid in card_ids:
-                imp = await client.get(f"/cards/{cid}/archive-impact")
-                previews.append({"card_id": cid, "impact": imp})
             data = {
                 "dry_run": True,
-                "results": previews,
+                "results": await _archive_impacts(client, card_ids),
                 "would_archive": len(card_ids),
                 "would_send": payload,
                 "batch_id": batch.batch_id,
@@ -6126,6 +6422,9 @@ async def update_adr(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
+    adr_id, problem = _path_id("adr_id", adr_id, _FIND_ADR_ID)
+    if problem is not None:
+        return _fmt(problem)
     if (status_err := _adr_status_error(status, create=False)) is not None:
         return _fmt(status_err)
     payload: dict = {}
@@ -6222,6 +6521,9 @@ async def sign_adr(adr_id: str, comment: str = "", dry_run: bool = True) -> str:
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
+    adr_id, problem = _path_id("adr_id", adr_id, _FIND_ADR_ID)
+    if problem is not None:
+        return _fmt(problem)
     async with mutation_batch(
         token,
         tool_name="sign_adr",
@@ -6256,10 +6558,9 @@ async def sign_adr(adr_id: str, comment: str = "", dry_run: bool = True) -> str:
                         "error": refusal["error"],
                     }
                     return _fmt({**refusal, "adr_id": adr_id, "batch_id": batch.batch_id})
-            # 403 / 401 → graceful degradation: return the deep-link the
+            # 403 → graceful degradation: return the deep-link the
             # human can use to complete the action through the UI.
-            msg = str(exc)
-            if "403" in msg or "Forbidden" in msg or "Not enough permissions" in msg:
+            if _status_of(exc) == 403:
                 batch.summary = {"adr_id": adr_id, "status": "pending"}
                 return _fmt(
                     {
@@ -6510,9 +6811,7 @@ async def revise_adr(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
-    try:
-        uuid.UUID(adr_id)
-    except ValueError:
+    if (canonical := _as_uuid(adr_id)) is None:
         return _fmt(
             {
                 "error": "invalid_adr_id",
@@ -6523,6 +6822,7 @@ async def revise_adr(
                 ),
             }
         )
+    adr_id = canonical
     if len(change_summary) > _ADR_SUMMARY_MAX:
         return _fmt(
             {
@@ -7054,6 +7354,10 @@ async def save_inventory_view(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
+    if view_id:
+        view_id, problem = _path_id("view_id", view_id, _FIND_VIEW_ID)
+        if problem is not None:
+            return _fmt(problem)
     if visibility and visibility not in _VIEW_VISIBILITIES:
         return _fmt(
             {
@@ -7772,14 +8076,6 @@ def _element_segment(element_id: str) -> str:
     as it is by default and has already turned every ``%`` into ``%25``, so
     the two replacements cannot double-encode anything."""
     return quote(element_id).replace("/", "%2F").replace(".", "%2E")
-
-
-def _as_uuid(value: object) -> str | None:
-    """``value`` as a canonical UUID string, or None when it is not one."""
-    try:
-        return str(uuid.UUID(value))
-    except (ValueError, TypeError, AttributeError):
-        return None
 
 
 def _step_link_entry(entry: object) -> tuple[dict, list[str]]:

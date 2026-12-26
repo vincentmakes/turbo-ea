@@ -59,7 +59,7 @@ import type {
 } from "@/types";
 import { groupBudgetLines, groupCostLines } from "./costTableGroups";
 import DerivedValue from "./DerivedValue";
-import { derivedYearGroups, financialTotals } from "./derivedFinancials";
+import { beneathFigures, derivedYearGroups, financialTotals } from "./derivedFinancials";
 import { BudgetTable, CostTable } from "./PpmCostTables";
 import PpmRiskMatrix from "./PpmRiskMatrix";
 import PpmScheduleTimeline from "./PpmScheduleTimeline";
@@ -79,6 +79,7 @@ import {
 import { RiskScoreChip, RiskStatusChip } from "./ppmRiskChips";
 import { bandColor, riskSummary, sortRisksForPrint } from "./ppmRiskModel";
 import { BudgetBar, HealthDot } from "./ppmVisuals";
+import { orWithheld } from "./withheldCosts";
 
 // Lazy, as on the Budget & Costs tab: ECharts stays out of the route chunk
 // until a section that draws a chart is on screen.
@@ -101,8 +102,9 @@ interface Completion {
 interface ReportData {
   card: Card;
   reports: PpmStatusReport[];
-  costLines: PpmCostLine[];
-  budgetLines: PpmBudgetLine[];
+  /** `null` when this reader may not see the initiative's costs. */
+  costLines: PpmCostLine[] | null;
+  budgetLines: PpmBudgetLine[] | null;
   risks: PpmRisk[];
   /** Secondary reads: `null` when they could not be read. */
   rollup: PpmRollupOut | null;
@@ -110,6 +112,15 @@ interface ReportData {
   wbs: PpmWbs[] | null;
   tasks: PpmTask[] | null;
 }
+
+/** The report of an initiative whose costs the reader may see. */
+type CostedReportData = ReportData & {
+  costLines: PpmCostLine[];
+  budgetLines: PpmBudgetLine[];
+};
+
+const hasCosts = (data: ReportData): data is CostedReportData =>
+  data.costLines !== null && data.budgetLines !== null;
 
 /** A secondary read: its failure degrades its part of the page, never the page. */
 const orNull = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
@@ -193,8 +204,8 @@ export default function PpmProjectReport() {
           await Promise.all([
             api.get<Card>(`/cards/${id}`, { signal }),
             api.get<PpmStatusReport[]>(`${base}/reports`, { signal }),
-            api.get<PpmCostLine[]>(`${base}/costs`, { signal }),
-            api.get<PpmBudgetLine[]>(`${base}/budgets`, { signal }),
+            orWithheld(api.get<PpmCostLine[]>(`${base}/costs`, { signal })),
+            orWithheld(api.get<PpmBudgetLine[]>(`${base}/budgets`, { signal })),
             api.get<PpmRisk[]>(`${base}/risks`, { signal }),
             orNull(api.get<PpmRollupOut>(`${base}/rollup`, { signal })),
             orNull(api.get<Completion>(`${base}/completion`, { signal })),
@@ -277,10 +288,11 @@ export default function PpmProjectReport() {
 
   const deckSections = exportableSections(sections, {
     reports: data.reports.length,
-    costLines:
-      data.budgetLines.length +
-      data.costLines.length +
-      (data.rollup?.has_budget_lines || data.rollup?.has_cost_lines ? 1 : 0),
+    costLines: hasCosts(data)
+      ? data.budgetLines.length +
+        data.costLines.length +
+        (data.rollup?.has_budget_lines || data.rollup?.has_cost_lines ? 1 : 0)
+      : 0,
     risks: data.risks.length,
     scheduleItems: data.wbs && data.tasks ? data.wbs.length + data.tasks.length : null,
   });
@@ -315,6 +327,11 @@ export default function PpmProjectReport() {
     saveReportSections(next);
   };
 
+  // A reader who may not see the costs has no such section. Their remembered
+  // choice keeps it, for the initiatives whose costs they may see.
+  const offered = REPORT_SECTIONS.filter((s) => s !== "costs" || hasCosts(data));
+  const shown = offered.filter((s) => sections.includes(s));
+
   const toolbar = (
     <Box
       role="group"
@@ -324,8 +341,8 @@ export default function PpmProjectReport() {
       <Typography variant="body2" color="text.secondary">
         {t("pdfSections")}
       </Typography>
-      {REPORT_SECTIONS.map((s) => {
-        const on = sections.includes(s);
+      {offered.map((s) => {
+        const on = shown.includes(s);
         return (
           <Chip
             key={s}
@@ -362,7 +379,7 @@ export default function PpmProjectReport() {
       printParams={printParams}
     >
       <Box className="ppm-project-report">
-        {sections.length === 0 && (
+        {shown.length === 0 && (
           <Typography
             variant="body2"
             color="text.secondary"
@@ -375,7 +392,7 @@ export default function PpmProjectReport() {
         )}
         {sections.includes("overview") && <OverviewSection data={data} />}
         {sections.includes("reports") && <ReportsSection reports={data.reports} />}
-        {sections.includes("costs") && <CostsSection data={data} />}
+        {sections.includes("costs") && hasCosts(data) && <CostsSection data={data} />}
         {sections.includes("risks") && <RisksSection risks={data.risks} />}
         {sections.includes("schedule") && <ScheduleSection wbs={data.wbs} tasks={data.tasks} />}
       </Box>
@@ -460,7 +477,7 @@ function TableHeading({ children }: { children: ReactNode }) {
  * tile reads in one rule (`compactAmount`, the tabs' KPI rule), and each
  * derived side carries its tooltip text, which the page also prints.
  */
-function useMoney(data: ReportData) {
+function useMoney(data: CostedReportData) {
   const { t } = useTranslation("ppm");
   const { fmt, currency } = useCurrency();
   const totals = financialTotals(data.budgetLines, data.costLines, data.rollup);
@@ -508,52 +525,14 @@ function useVarianceColor(variance: number): string {
   return variance < 0 ? theme.palette.error.main : theme.palette.success.main;
 }
 
-// ─── Overview ───────────────────────────────────────────────────────────────
-
-function OverviewSection({ data }: { data: ReportData }) {
-  // Stryker disable next-line StringLiteral: equivalent: its one common key is written "common:labels.description" and all namespaces are bundled at init (the "ppm" entry is pinned by the overview tests)
-  const { t } = useTranslation(["ppm", "common"]);
-  const theme = useTheme();
-  const { formatDate } = useDateFormat();
-  const subtypeLabel = useCardSubtypeLabel();
-  const ratingLabel = useHealthRatingLabel();
-  const statusLabel = useInitiativeStatusLabel();
+/** The budget, actual and variance tiles heading the overview and the costs. */
+function MoneyTiles({ data }: { data: CostedReportData }) {
+  const { t } = useTranslation("ppm");
   const money = useMoney(data);
   const varianceColor = useVarianceColor(money.variance);
-  const { card, rollup, completion } = data;
-  const attrs = card.attributes || {};
-  const latest = data.reports[0] ?? null;
   const { totals } = money;
-
-  const completionValue =
-    completion && completion.wbs_count > 0 ? `${Math.round(completion.completion)}%` : "—";
-  const completionNote = !completion
-    ? undefined
-    : completion.wbs_count > 0
-      ? t("completionDesc")
-      : t("noWbsItems");
-
-  const status = statusLabel(card) || "—";
-  const dateText = (v: unknown) => (typeof v === "string" && v ? formatDate(v) : "—");
-
-  const bar = (label: string, budget: number, actual: number) => (
-    <BudgetBar
-      label={label}
-      budget={budget}
-      actual={actual}
-      currency={money.currency}
-      barColor={theme.palette.primary.main}
-      overColor={theme.palette.error.dark}
-      derivedBudget={totals.budget.derived}
-      derivedActual={totals.actual.derived}
-    />
-  );
-  const showBeneath = !!rollup && rollup.descendant_count > 0;
-  const spanDate = (d: string | null) => (d ? formatDate(d) : "—");
-
   return (
-    <Section section="overview">
-      <Box className="ppm-report-tiles" data-export-row sx={STRIP_SX}>
+    <>
         <MetricCard
           label={t("totalBudget")}
           icon="savings"
@@ -571,6 +550,90 @@ function OverviewSection({ data }: { data: ReportData }) {
           iconColor={varianceColor}
           value={<DerivedValue tip={money.varianceNote}>{money.amount(money.variance)}</DerivedValue>}
         />
+    </>
+  );
+}
+
+/** Where the tiles' derived figures come from, printed under them. */
+function MoneyNotes({ data }: { data: CostedReportData }) {
+  const money = useMoney(data);
+  return <DerivedNotes notes={[money.budgetNote, money.actualNote]} />;
+}
+
+/** Actual against budget: in all, then CapEx and OpEx apart. */
+function MoneyBars({ data }: { data: CostedReportData }) {
+  const { t } = useTranslation("ppm");
+  const theme = useTheme();
+  const { totals, currency } = useMoney(data);
+  const bar = (label: string, budget: number, actual: number) => (
+    <BudgetBar
+      label={label}
+      budget={budget}
+      actual={actual}
+      currency={currency}
+      barColor={theme.palette.primary.main}
+      overColor={theme.palette.error.dark}
+      derivedBudget={totals.budget.derived}
+      derivedActual={totals.actual.derived}
+    />
+  );
+  return (
+    <>
+      {bar(t("budgetBarTotal"), totals.budget.total, totals.actual.total)}
+      {bar(t("capex"), totals.budget.capex, totals.actual.capex)}
+      {bar(t("opex"), totals.budget.opex, totals.actual.opex)}
+    </>
+  );
+}
+
+/** What the initiatives beneath add up to, unless the bars above already say it. */
+function BeneathFigures({ data, rollup }: { data: CostedReportData; rollup: PpmRollupOut }) {
+  const { t } = useTranslation("ppm");
+  const { totals, fmt } = useMoney(data);
+  const beneath = beneathFigures(rollup, totals);
+  if (!beneath) return null;
+  return (
+    <Typography variant="body2" color="text.secondary">
+      {t("beneathFigures", {
+        budget: fmt.format(beneath.budget),
+        actual: fmt.format(beneath.actual),
+      })}
+    </Typography>
+  );
+}
+
+// ─── Overview ───────────────────────────────────────────────────────────────
+
+function OverviewSection({ data }: { data: ReportData }) {
+  // Stryker disable next-line StringLiteral: equivalent: its one common key is written "common:labels.description" and all namespaces are bundled at init (the "ppm" entry is pinned by the overview tests)
+  const { t } = useTranslation(["ppm", "common"]);
+  const { formatDate } = useDateFormat();
+  const subtypeLabel = useCardSubtypeLabel();
+  const ratingLabel = useHealthRatingLabel();
+  const statusLabel = useInitiativeStatusLabel();
+  const { card, rollup, completion } = data;
+  const attrs = card.attributes || {};
+  const latest = data.reports[0] ?? null;
+
+  const completionValue =
+    completion && completion.wbs_count > 0 ? `${Math.round(completion.completion)}%` : "—";
+  const completionNote = !completion
+    ? undefined
+    : completion.wbs_count > 0
+      ? t("completionDesc")
+      : t("noWbsItems");
+
+  const status = statusLabel(card) || "—";
+  const dateText = (v: unknown) => (typeof v === "string" && v ? formatDate(v) : "—");
+
+  const costed = hasCosts(data) ? data : null;
+  const showBeneath = !!rollup && rollup.descendant_count > 0;
+  const spanDate = (d: string | null) => (d ? formatDate(d) : "—");
+
+  return (
+    <Section section="overview">
+      <Box className="ppm-report-tiles" data-export-row sx={STRIP_SX}>
+        {costed && <MoneyTiles data={costed} />}
         <MetricCard
           label={t("completion")}
           icon="donut_large"
@@ -578,7 +641,7 @@ function OverviewSection({ data }: { data: ReportData }) {
           subtitle={completionNote}
         />
       </Box>
-      <DerivedNotes notes={[money.budgetNote, money.actualNote]} />
+      {costed && <MoneyNotes data={costed} />}
 
       <Box className="ppm-report-cards" sx={OVERVIEW_GRID_SX}>
         <SectionPaper data-export-row icon="monitor_heart" title={t("healthSummary")}>
@@ -610,34 +673,37 @@ function OverviewSection({ data }: { data: ReportData }) {
           )}
         </SectionPaper>
 
-        <SectionPaper data-export-row icon="account_balance_wallet" title={t("financials")}>
-          {bar(t("budgetBarTotal"), totals.budget.total, totals.actual.total)}
-          {bar(t("capex"), totals.budget.capex, totals.actual.capex)}
-          {bar(t("opex"), totals.budget.opex, totals.actual.opex)}
-          {showBeneath && (
-            <Box data-testid="report-beneath" sx={BENEATH_SX}>
-              <Typography variant="body2" fontWeight={600}>
-                {t("beneathThisInitiative", { count: rollup.descendant_count })}
-              </Typography>
-              {!(totals.budget.derived && totals.actual.derived) && (
-                <Typography variant="body2" color="text.secondary">
-                  {t("beneathFigures", {
-                    budget: money.fmt.format(rollup.total_planned),
-                    actual: money.fmt.format(rollup.total_actual),
-                  })}
-                </Typography>
-              )}
-              {(rollup.start_date || rollup.end_date) && (
-                <Typography variant="body2" color="text.secondary">
-                  {t("beneathSpan", {
-                    from: spanDate(rollup.start_date),
-                    to: spanDate(rollup.end_date),
-                  })}
-                </Typography>
-              )}
-            </Box>
-          )}
-        </SectionPaper>
+        {(costed || showBeneath) && (
+          <SectionPaper
+            data-export-row
+            icon={costed ? "account_balance_wallet" : "account_tree"}
+            title={
+              costed
+                ? t("financials")
+                : t("beneathThisInitiative", { count: rollup?.descendant_count })
+            }
+          >
+            {costed && <MoneyBars data={costed} />}
+            {showBeneath && (
+              <Box data-testid="report-beneath" sx={costed ? BENEATH_SX : undefined}>
+                {costed && (
+                  <Typography variant="body2" fontWeight={600}>
+                    {t("beneathThisInitiative", { count: rollup.descendant_count })}
+                  </Typography>
+                )}
+                {costed && <BeneathFigures data={costed} rollup={rollup} />}
+                {(rollup.start_date || rollup.end_date) && (
+                  <Typography variant="body2" color="text.secondary">
+                    {t("beneathSpan", {
+                      from: spanDate(rollup.start_date),
+                      to: spanDate(rollup.end_date),
+                    })}
+                  </Typography>
+                )}
+              </Box>
+            )}
+          </SectionPaper>
+        )}
 
         <SectionPaper data-export-row icon="event" title={t("timeline")}>
           <Box display="flex" gap={3} mb={2} flexWrap="wrap">
@@ -741,11 +807,10 @@ function ReportsSection({ reports }: { reports: PpmStatusReport[] }) {
 
 // ─── Budget & costs ─────────────────────────────────────────────────────────
 
-function CostsSection({ data }: { data: ReportData }) {
+function CostsSection({ data }: { data: CostedReportData }) {
   const { t } = useTranslation("ppm");
   const { month: fyStart } = useFiscalYearStart();
   const money = useMoney(data);
-  const varianceColor = useVarianceColor(money.variance);
   const { totals } = money;
   const { budgetLines, costLines, rollup } = data;
   const pair = (actual: number, budget: number) => ({
@@ -758,23 +823,7 @@ function CostsSection({ data }: { data: ReportData }) {
   return (
     <Section section="costs">
       <Box className="ppm-report-tiles" data-export-row sx={STRIP_SX}>
-        <MetricCard
-          label={t("totalBudget")}
-          icon="savings"
-          value={<DerivedValue tip={money.budgetNote}>{money.amount(totals.budget.total)}</DerivedValue>}
-        />
-        <MetricCard
-          label={t("totalActual")}
-          icon="payments"
-          value={<DerivedValue tip={money.actualNote}>{money.amount(totals.actual.total)}</DerivedValue>}
-        />
-        <MetricCard
-          label={t("variance")}
-          icon="balance"
-          color={varianceColor}
-          iconColor={varianceColor}
-          value={<DerivedValue tip={money.varianceNote}>{money.amount(money.variance)}</DerivedValue>}
-        />
+        <MoneyTiles data={data} />
         <MetricCard
           label={t("capex")}
           icon="account_balance"
@@ -788,7 +837,7 @@ function CostsSection({ data }: { data: ReportData }) {
           subtitle={opex.subtitle}
         />
       </Box>
-      <DerivedNotes notes={[money.budgetNote, money.actualNote]} />
+      <MoneyNotes data={data} />
 
       <Suspense fallback={null}>
         <PpmCostCharts readOnly costLines={costLines} budgetLines={budgetLines} />

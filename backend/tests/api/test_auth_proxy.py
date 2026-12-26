@@ -20,6 +20,8 @@ import pytest
 from sqlalchemy import func, select
 
 from app.config import _parse_role_map, settings
+from app.core.security import decode_access_token
+from app.models.audit_log import AuditLogEntry
 from app.models.user import User
 from app.services import proxy_auth_service, sso_service
 from tests.conftest import create_role, create_user
@@ -734,3 +736,95 @@ async def test_sso_config_omits_logout_url_when_unset(client, monkeypatch, proxy
     monkeypatch.setattr(settings, "PROXY_AUTH_LOGOUT_URL", "")
     response = await client.get("/api/v1/auth/sso/config")
     assert "proxy_logout_url" not in response.json()
+
+
+# ---------------------------------------------------------------------------
+# A subject header neither opens nor claims an account
+# ---------------------------------------------------------------------------
+
+
+async def test_a_foreign_subject_header_signs_in_the_asserted_email(client, db, proxy_enabled):
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_role(db, key="member")
+    admin = await create_federated_user(
+        db, email="admin@example.com", role="admin", subject_id="proxy:admin@example.com"
+    )
+    mallory = await create_federated_user(db, email="mallory@example.com")
+    await db.commit()
+
+    response = await client.post(
+        ENDPOINT,
+        headers=hdrs("mallory@example.com", **{"X-Forwarded-Subject": "proxy:admin@example.com"}),
+    )
+
+    assert response.status_code == 200
+    claims = decode_access_token(response.json()["access_token"])
+    assert (claims["sub"], claims["role"]) == (str(mallory.id), "member")
+    await db.refresh(admin)
+    await db.refresh(mallory)
+    assert admin.sso_subject_id == "proxy:admin@example.com"
+    assert mallory.sso_subject_id == "proxy:mallory@example.com"
+
+
+async def test_a_foreign_subject_header_without_an_account_is_403(client, db, proxy_enabled):
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_federated_user(
+        db, email="admin@example.com", role="admin", subject_id="proxy:admin@example.com"
+    )
+    await db.commit()
+    response = await client.post(
+        ENDPOINT,
+        headers=hdrs("mallory@example.com", **{"X-Forwarded-Subject": "proxy:admin@example.com"}),
+    )
+    assert response.status_code == 403
+    assert "set-cookie" not in response.headers
+
+
+async def test_an_unverified_azure_principal_id_selects_nobody(
+    client, db, proxy_enabled, monkeypatch
+):
+    monkeypatch.setattr(settings, "PROXY_AUTH_MODE", "azure_easyauth")
+    principal = azure_principal(email="mallory@example.com", oid="victim-oid")
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_role(db, key="member")
+    await create_federated_user(
+        db, email="victim@example.com", role="admin", subject_id="victim-oid"
+    )
+    mallory = await create_federated_user(db, email="mallory@example.com")
+    await db.commit()
+    response = await client.post(
+        ENDPOINT, headers={SECRET_HEADER: SECRET, "X-MS-CLIENT-PRINCIPAL": principal}
+    )
+    assert response.status_code == 200
+    claims = decode_access_token(response.json()["access_token"])
+    assert claims["sub"] == str(mallory.id)
+
+
+async def test_a_verified_token_of_another_identity_is_409(client, db, proxy_enabled, monkeypatch):
+    monkeypatch.setattr(settings, "PROXY_AUTH_MODE", "azure_easyauth")
+    monkeypatch.setattr(settings, "PROXY_AUTH_VERIFY_ID_TOKEN", True)
+    monkeypatch.setattr(settings, "PROXY_AUTH_ISSUER", "https://issuer.example")
+    monkeypatch.setattr(settings, "PROXY_AUTH_AUDIENCE", "client-id")
+    monkeypatch.setattr(settings, "PROXY_AUTH_JWKS_URI", "https://issuer.example/keys")
+    monkeypatch.setattr(settings, "SSO_ALLOW_RELINK", False)
+    monkeypatch.setattr(
+        sso_service,
+        "verify_id_token",
+        lambda *a, **k: {"email": "alice@example.com", "oid": "new-oid"},
+    )
+    await create_role(db, key="member")
+    alice = await create_federated_user(db, email="alice@example.com", subject_id="old-oid")
+    await db.commit()
+    alice_id = alice.id
+
+    response = await client.post(ENDPOINT, headers={**hdrs(), "X-MS-TOKEN-AAD-ID-TOKEN": "a.b.c"})
+
+    assert response.status_code == 409
+    await db.rollback()
+    (row,) = (await db.execute(select(AuditLogEntry))).scalars().all()
+    assert (row.action, row.details) == (
+        "auth.proxy_session.failed",
+        {"reason": "subject_mismatch"},
+    )
+    stored = await db.scalar(select(User.sso_subject_id).where(User.id == alice_id))
+    assert stored == "old-oid"

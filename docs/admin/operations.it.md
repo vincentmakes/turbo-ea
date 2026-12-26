@@ -14,7 +14,7 @@ TURBO_EA_TAG=2.23.1
 
 Vedere [Bloccare una versione](../getting-started/setup.md) per le basi e [Rilasci](../reference/releases.md) per l'albero completo dei tag e la politica dei canali di prerelease.
 
-## PostgreSQL gestito
+## PostgreSQL gestito { #managed-postgresql }
 
 Negli ambienti aziendali con accesso a un servizio PostgreSQL gestito — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL o simili — eseguire Turbo EA su quel servizio è la configurazione consigliata. Il container `db` incluso è un valore predefinito senza dipendenze, non un requisito: puntate il backend alla vostra istanza con le variabili `POSTGRES_*` e omettete il servizio incluso (vedere [Usare un PostgreSQL esistente](../getting-started/setup.md)).
 
@@ -28,7 +28,7 @@ Cosa vi toglie di mano il servizio gestito:
 
 Tre cose che **non** cambiano: il backend esegue comunque da sé le migrazioni Alembic all'avvio (il modello di aggiornamento di questa pagina resta identico), il volume `backend_data` ha comunque bisogno di un proprio backup (allegati ed estensioni non risiedono in PostgreSQL), e la custodia del `SECRET_KEY` resta vostra. L'immagine inclusa porta PostgreSQL 18 — va bene qualsiasi versione maggiore recente offerta dal vostro provider.
 
-### Verificare il limite di connessioni
+### Verificare il limite di connessioni { #check-the-connection-limit }
 
 L'unica impostazione da confermare prima di passare è il limite di connessioni. Il backend viene eseguito come processo singolo e apre **fino a `DB_POOL_SIZE + DB_MAX_OVERFLOW` connessioni — 30 per impostazione predefinita**. Il container `db` incluso ne consente 100, quindi il problema non si presenta mai nell'installazione predefinita; i piani gestiti di fascia base limitano spesso il database più in basso, e PostgreSQL risponde allora `too many connections for database "turboea"`.
 
@@ -52,7 +52,7 @@ Per vedere che cosa è effettivamente connesso in un dato momento:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Come funzionano gli aggiornamenti: le migrazioni Alembic
+## Come funzionano gli aggiornamenti: le migrazioni Alembic { #how-upgrades-work-alembic-migrations }
 
 La compatibilità dello schema del database è gestita automaticamente tramite [Alembic](https://alembic.sqlalchemy.org/). All'avvio il backend esegue `alembic upgrade head`, quindi ogni migrazione in sospeso tra lo schema attuale e la nuova versione viene applicata — in ordine — prima che l'applicazione serva traffico.
 
@@ -71,7 +71,7 @@ All'interno di una stessa linea di versione maggiore le migrazioni restano addit
 !!! warning "Mai eseguire un backend più vecchio su uno schema più recente"
     Alembic migra solo in avanti all'avvio. Codice vecchio su uno schema più recente è comportamento indefinito — questo è il vincolo chiave del rollback (vedere sotto).
 
-## La procedura di aggiornamento
+## La procedura di aggiornamento { #the-upgrade-procedure }
 
 1. **Leggete il changelog.** Esaminate le voci di `CHANGELOG.md` tra la versione attuale e quella di destinazione. Le modifiche incompatibili incrementano la versione maggiore.
 2. **Eseguite il backup** del database e del volume dati (vedere sotto).
@@ -103,7 +103,7 @@ Eseguite un backup **prima di ogni aggiornamento**, e automatizzatene comunque u
 docker compose exec db pg_dump -U turboea turboea > backup-$(date +%F).sql
 ```
 
-Adattate utente e nome del database se avete modificato `POSTGRES_USER` / `POSTGRES_DB`. Uno snapshot del volume `postgres_data` è un'alternativa equivalente. Su un [servizio PostgreSQL gestito](#postgresql-gestito), preferite i backup automatizzati e il ripristino a un punto nel tempo del provider ai dump artigianali — un `pg_dump` occasionale resta comunque utile come copia portabile e indipendente dal provider.
+Adattate utente e nome del database se avete modificato `POSTGRES_USER` / `POSTGRES_DB`. Uno snapshot del volume `postgres_data` è un'alternativa equivalente. Su un [servizio PostgreSQL gestito](#managed-postgresql), preferite i backup automatizzati e il ripristino a un punto nel tempo del provider ai dump artigianali — un `pg_dump` occasionale resta comunque utile come copia portabile e indipendente dal provider.
 
 Eseguite il backup anche del volume **`backend_data`** — contiene gli allegati, le estensioni installate e i bundle di trasferimento dello spazio di lavoro che non risiedono in PostgreSQL.
 
@@ -112,7 +112,7 @@ Due punti ulteriori sulla postura di ripristino:
 - **Testate periodicamente i ripristini.** Un backup mai ripristinato è una speranza, non un piano.
 - **Le card archiviate sono eliminate in modo reversibile** con una finestra di 30 giorni prima della cancellazione definitiva — è la vostra rete di sicurezza per gli errori sui dati, distinta dal ripristino dell'infrastruttura.
 
-## Rollback e ripristino
+## Rollback e ripristino { #rollback-and-recovery }
 
 Le migrazioni di schema sono di fatto **solo in avanti in produzione**: sebbene Alembic supporti tecnicamente i downgrade, le migrazioni che trasportano dati non sempre possono essere invertite senza perdite, e l'applicazione non esegue mai downgrade automaticamente. La strategia di rollback affidabile è:
 
@@ -149,7 +149,8 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U turboea -d turboea -c \
       SET password_hash = '<hash incollato qui>',
           auth_provider = 'local',
           is_active = true,
-          password_setup_token = NULL
+          password_setup_token = NULL,
+          sessions_valid_after = now()
     WHERE lower(email) = lower('admin@example.com');"
 ```
 
@@ -161,6 +162,7 @@ Ogni clausola ha la sua ragione, perché l'accesso le verifica tutte:
 | `auth_provider = 'local'` | Una password non autentica mai un account contrassegnato come SSO. |
 | `is_active = true` | Un account inattivo viene rifiutato *dopo* il controllo della password, il che assomiglia esattamente a una password sbagliata. |
 | `password_setup_token = NULL` | Annulla un eventuale link di invito ancora in circolazione, così non potrà sovrascrivere in seguito la password appena impostata. |
+| `sessions_valid_after = now()` | Disconnette l'account ovunque: una sessione iniziata prima di questo momento viene rifiutata. |
 
 Se l'account è stato anche declassato, ripristina il ruolo nella stessa istruzione aggiungendo `role = 'admin'`.
 
@@ -174,10 +176,22 @@ docker compose exec -T db psql -U turboea -d turboea -c \
 Altre due cose da sapere:
 
 - **Adatta la connessione.** Usa i tuoi `POSTGRES_USER` / `POSTGRES_DB` se li hai modificati. Su un servizio PostgreSQL gestito non esiste il container `db`: collegati direttamente con `psql`.
-- **Le altre sessioni restano attive.** Le sessioni sono JWT senza revoca lato server, quindi i token emessi prima della reimpostazione restano validi fino alla scadenza (`ACCESS_TOKEN_EXPIRE_MINUTES`, 24 ore per impostazione predefinita). Cambiare una password non disconnette nessuno.
+- **Gli strumenti di IA restano connessi.** L'istruzione qui sopra termina le sessioni del browser dell'account, non le connessioni dei suoi strumenti di IA, che si rinnovano da sole. Se l'account potrebbe essere stato usato in modo improprio, le revochi in [Connessioni attive](mcp.md#active-connections). Una password cambiata nell'applicazione termina entrambe da sé (vedi [Quanto dura una sessione](#how-long-a-session-lasts)).
 
 !!! note "L'eccezione ammessa a «non modificare il database»"
     Modificare direttamente il database è per il resto un'insidia, e a ragione. Questa procedura è sicura perché aggiorna poche colonne di una singola riga `users`: non cambia alcuno schema, quindi non può entrare in conflitto con una migrazione futura, ed è l'unico stato che l'interfaccia e l'API non possono riparare per definizione — serve accesso per ripristinare l'accesso.
+
+## Quanto dura una sessione { #how-long-a-session-lasts }
+
+Un token di sessione è valido per 24 ore (`ACCESS_TOKEN_EXPIRE_MINUTES`). L'app web lo rinnova mentre è in uso, per al massimo **30 giorni** dall'accesso (`SESSION_MAX_AGE_DAYS`, almeno 1); poi la persona accede di nuovo. La connessione di uno strumento di IA ha [limiti propri](mcp.md#connection-lifetime).
+
+Una sessione termina prima quando:
+
+- la **password** dell'account viene cambiata o reimpostata, dal titolare o da un amministratore;
+- il **metodo di accesso** dell'account viene cambiato tra Locale e SSO;
+- l'account viene **disattivato**, o il suo accesso a tempo limitato termina.
+
+La persona viene allora disconnessa da tutti i browser, e i primi tre casi disconnettono anche i suoi strumenti di IA. Il browser in cui qualcuno cambia la propria password resta connesso.
 
 ## Log e flusso di audit { #logging-and-the-audit-stream }
 
@@ -244,5 +258,5 @@ Sul fronte della governance:
 4. **`RESET_DB=true` dimenticato in un file di ambiente** — fa esattamente ciò che dice, a ogni avvio.
 5. **Modificare il database direttamente** — lo stato dello schema appartiene ad Alembic, e il DDL manuale entrerà in conflitto con le migrazioni future. Lo stesso vale per i dati: usate l'API o l'interfaccia così che permessi, eventi di audit e ricalcolo della qualità dei dati restino corretti. L'unica eccezione ammessa è il [ripristino dell'accesso di amministratore](#recovering-administrator-access), per il caso in cui nessuno riesca più ad accedere per usare l'API o l'interfaccia.
 6. **Non rendere persistenti i volumi** — `postgres_data` e `backend_data` devono sopravvivere alla ricreazione dei container; verificate che i vostri strumenti di snapshot e backup li coprano entrambi.
-7. **Fare rollback dell'immagine senza ripristinare il database** — vedere [Rollback e ripristino](#rollback-e-ripristino).
+7. **Fare rollback dell'immagine senza ripristinare il database** — vedere [Rollback e ripristino](#rollback-and-recovery).
 8. **Puntare a un PostgreSQL gestito senza verificarne il limite di connessioni** — il backend ha bisogno di un massimo di 30 connessioni per impostazione predefinita. Un tetto più basso si manifesta come `too many connections for database "turboea"` durante l'uso normale; vedere la sezione «Verificare il limite di connessioni» qui sopra.

@@ -147,7 +147,7 @@ også som en rapport, der kan gemmes, under **Rapporter → DORA-register - Over
 Seks felter — **Register completeness**, **Blocking findings**, **Warnings**,
 **Critical functions**, **Providers**, **Arrangements** — over knappen **Validate
 now** og en linje, der oplyser, hvor mange af EBA's aktive regler der blev udført,
-med et link **Rules not run** (se [Validering](#validering)). Nedenunder fører en
+med et link **Rules not run** (se [Validering](#validation)). Nedenunder fører en
 række tællere direkte ind i inventaret for hvert registerobjekt, og tabellen
 **Template completeness** viser rækker og bemærkninger pr. skema.
 
@@ -161,7 +161,7 @@ value**, **Invalid LEI**, **Duplicate row**, **Broken reference**, **Unknown
 column** eller **EBA rule**. Et klik på en bemærkning eller på dens handling
 **Open card** åbner det kort, der skal rettes, i et sidepanel; en bemærkning om
 indberetningsindstillingerne tilbyder i stedet **Open settings**. Knappen **Rules
-not run** åbner den liste, der er beskrevet under [Validering](#validering).
+not run** åbner den liste, der er beskrevet under [Validering](#validation).
 
 ### Register
 
@@ -250,7 +250,7 @@ fjerner dem igen.
 | B_07.01 | Vurdering af IKT-ydelserne |
 | B_99.01 | Definitioner |
 
-## Validering
+## Validering { #validation }
 
 Valideringen foregår i fire lag: **struktur** (datatyper, LEI-kontrolcifre, datoer,
 tal samt obligatoriske felter og nøglefelter som blokerende, når de er tomme),

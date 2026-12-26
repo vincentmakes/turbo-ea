@@ -26,17 +26,22 @@ from sqlalchemy import select
 from app.api.v1.surveys import UNEXPECTED_APPLY_ERROR
 from app.models.audit_log import AuditLogEntry
 from app.models.card import Card
+from app.models.card_type import CardType
 from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.models.notification import Notification
+from app.models.relation import Relation
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.services import notification_service, survey_apply
+from app.services.permission_service import PermissionService
 from app.services.rollback_service import execute_rollback
 from tests.api.test_surveys_extended import _create_draft_survey, survey_env  # noqa: F401
 from tests.conftest import (
     auth_headers,
     create_card,
+    create_card_type,
+    create_relation_type,
     create_role,
     create_stakeholder_role_def,
     create_user,
@@ -989,3 +994,149 @@ class TestDelete:
         ):
             resp = await getattr(client, method)(path, headers=auth_headers(env["admin"]))
             assert resp.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Applying needs the right the same change needs on the card
+# ---------------------------------------------------------------------------
+
+
+RISK_FIELD = {"key": "riskLevel", "label": "Risk", "type": "single_select", "action": "maintain"}
+RELATION_FIELD = {
+    "key": "rel:relAppToProvider",
+    "label": "Provider",
+    "type": "relation",
+    "kind": "relation",
+    "relation_type_key": "relAppToProvider",
+    "direction": "outgoing",
+    "related_type_key": "Provider",
+    "action": "maintain",
+}
+NEEDS_EDIT = "Applying this answer requires inventory.edit on the card"
+NEEDS_RELATIONS = "Applying a relation answer requires relations.manage on the card"
+
+
+class TestApplyNeedsTheCardsOwnRight:
+    @pytest.fixture
+    async def provider(self, db, env):
+        await create_card_type(db, key="Provider", label="Provider")
+        await create_relation_type(
+            db,
+            key="relAppToProvider",
+            label="is provided by",
+            source_type_key="Application",
+            target_type_key="Provider",
+        )
+        return await create_card(db, card_type="Provider", name="ACME")
+
+    async def _applier(self, db, *extra):
+        permissions = {"surveys.manage": True, "inventory.view": True}
+        await create_role(
+            db,
+            key="surveyor",
+            label="Surveyor",
+            permissions={**permissions, **dict.fromkeys(extra, True)},
+        )
+        return await create_user(db, email="surveyor@test.com", role="surveyor")
+
+    async def _case(self, client, env, provider, kind):
+        """``(survey id, response id)`` of one answer of ``kind``."""
+        field, value = {
+            "attribute": (RISK_FIELD, "high"),
+            "lifecycle": (LIFECYCLE_FIELDS[0], "2030-01-01"),
+            "relation": (RELATION_FIELD, [{"id": str(provider.id)}]),
+        }[kind]
+        sid = await _send(client, env["admin"], [field])
+        answer = {field["key"]: {"new_value": value}}
+        return sid, await _answer(client, env["member"], sid, env["card"].id, answer)
+
+    async def _state(self, db, card):
+        await db.refresh(card)
+        peers = await db.execute(select(Relation.target_id).where(Relation.source_id == card.id))
+        return (
+            card.attributes.get("riskLevel"),
+            (card.lifecycle or {}).get("endOfLife"),
+            list(peers.scalars().all()),
+        )
+
+    def _after(self, before, kind, provider):
+        return {
+            "attribute": ("high", before[1], before[2]),
+            "lifecycle": (before[0], "2030-01-01", before[2]),
+            "relation": (before[0], before[1], [provider.id]),
+        }[kind]
+
+    # What else the role holds never stands in for the missing right.
+    @pytest.mark.parametrize(
+        ("kind", "held", "error"),
+        [
+            ("attribute", "relations.manage", NEEDS_EDIT),
+            ("lifecycle", "relations.manage", NEEDS_EDIT),
+            ("relation", "inventory.edit", NEEDS_RELATIONS),
+        ],
+    )
+    async def test_without_the_right_the_answer_is_an_error_row(
+        self, client, db, env, provider, kind, held, error
+    ):
+        applier = await self._applier(db, held, "stakeholders.manage")
+        sid, rid = await self._case(client, env, provider, kind)
+        before = await self._state(db, env["card"])
+        assert await _apply(client, applier, sid, [rid]) == {
+            "applied": 0,
+            "errors": [{"response_id": rid, "error": error}],
+            "skipped": [],
+        }
+        assert await self._state(db, env["card"]) == before
+
+        # Refused, not used up: an admin applies the same answer.
+        result = await _apply(client, env["admin"], sid, [rid])
+        assert result == {"applied": 1, "errors": [], "skipped": []}
+        assert await self._state(db, env["card"]) == self._after(before, kind, provider)
+
+    @pytest.mark.parametrize(
+        ("kind", "right"),
+        [
+            ("attribute", "inventory.edit"),
+            ("lifecycle", "inventory.edit"),
+            ("relation", "relations.manage"),
+        ],
+    )
+    async def test_with_the_right_it_is_applied(self, client, db, env, provider, kind, right):
+        applier = await self._applier(db, right)
+        sid, rid = await self._case(client, env, provider, kind)
+        before = await self._state(db, env["card"])
+        result = await _apply(client, applier, sid, [rid])
+        assert result == {"applied": 1, "errors": [], "skipped": []}
+        assert await self._state(db, env["card"]) == self._after(before, kind, provider)
+
+    @pytest.mark.parametrize(
+        ("kind", "right"),
+        [("attribute", "card.edit"), ("relation", "card.manage_relations")],
+    )
+    async def test_a_stakeholder_role_on_the_card_is_enough(
+        self, client, db, env, provider, kind, right
+    ):
+        applier = await self._applier(db)
+        await create_stakeholder_role_def(
+            db,
+            card_type_key="Application",
+            key="steward",
+            label="Steward",
+            permissions={right: True},
+        )
+        db.add(Stakeholder(card_id=env["card"].id, user_id=applier.id, role="steward"))
+        await db.flush()
+        sid, rid = await self._case(client, env, provider, kind)
+        assert (await _apply(client, applier, sid, [rid]))["applied"] == 1
+
+    async def test_a_type_that_denies_editing_to_the_role_is_respected(
+        self, client, db, env, provider
+    ):
+        applier = await self._applier(db, "inventory.edit")
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.role_permissions = {"surveyor": {"inventory.edit": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        sid, rid = await self._case(client, env, provider, "attribute")
+        result = await _apply(client, applier, sid, [rid])
+        assert [e["error"] for e in result["errors"]] == [NEEDS_EDIT]

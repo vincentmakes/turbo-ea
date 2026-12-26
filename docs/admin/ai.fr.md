@@ -43,6 +43,8 @@ Le résultat est affiché à l'utilisateur avec :
 
 Les fournisseurs commerciaux nécessitent une clé API, qui est stockée chiffrée dans la base de données en utilisant le chiffrement symétrique Fernet. Amazon Bedrock fait exception : l'authentification utilise par défaut le rôle IAM du conteneur, il n'y a donc aucune clé à stocker ni à renouveler.
 
+Une clé enregistrée n'est jamais envoyée qu'à l'adresse pour laquelle elle a été enregistrée. Lorsque vous changez l'**URL du fournisseur** pour un autre hôte, ou choisissez un autre fournisseur commercial, saisissez de nouveau la clé. Passer à un fournisseur qui n'exige aucune clé, comme Ollama, fait oublier la clé enregistrée.
+
 ### Points de terminaison Azure Hosted OpenAI
 
 Azure affiche deux points de terminaison différents selon la page d'où vous copiez, et l'**URL du fournisseur** accepte les deux :

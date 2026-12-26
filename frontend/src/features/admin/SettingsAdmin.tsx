@@ -21,6 +21,7 @@ import Checkbox from "@mui/material/Checkbox";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { usePageSection } from "@/hooks/usePageTitle";
 import { api } from "@/api/client";
+import { errorText } from "@/lib/errorText";
 import { useCurrency } from "@/hooks/useCurrency";
 import { currencySymbolOverride } from "@/lib/currency";
 import {
@@ -131,6 +132,9 @@ function currencyOptionLabel(code: string, locale: string): string {
   }
   return `${name} (${symbol})`;
 }
+
+/** What the logo and favicon pickers offer: the types the backend stores. */
+const BRANDING_IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
 
 type EmailMethod = "smtp_basic" | "smtp_oauth" | "graph_api";
 
@@ -417,7 +421,7 @@ function GeneralTab() {
         setLoginHelpText(general.login_help_text || "");
         setLoginHelpLink(general.login_help_link || "");
       })
-      .catch((e) => setError(e instanceof Error ? e.message : t("common:errors.generic")))
+      .catch((e) => setError(errorText(e)))
       .finally(() => setLoading(false));
   }, []);
 
@@ -997,7 +1001,7 @@ function GeneralTab() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
+              accept={BRANDING_IMAGE_ACCEPT}
               style={{ display: "none" }}
               onChange={handleLogoUpload}
             />
@@ -1087,7 +1091,7 @@ function GeneralTab() {
             <input
               ref={faviconFileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
+              accept={BRANDING_IMAGE_ACCEPT}
               style={{ display: "none" }}
               onChange={handleFaviconUpload}
             />

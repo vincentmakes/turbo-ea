@@ -43,6 +43,8 @@ Il risultato viene mostrato all'utente con:
 
 I provider commerciali richiedono una chiave API, che viene memorizzata crittografata nel database utilizzando la crittografia simmetrica Fernet. Amazon Bedrock fa eccezione: si autentica per impostazione predefinita con il ruolo IAM del container, quindi non c'è alcuna chiave da memorizzare o ruotare.
 
+Una chiave salvata viene inviata soltanto all'indirizzo per cui è stata salvata. Quando cambia l'**URL del provider** verso un altro host, o sceglie un altro provider commerciale, reinserisca la chiave. Passando a un provider che non richiede alcuna chiave, come Ollama, la chiave salvata viene dimenticata.
+
 ### Endpoint di Azure Hosted OpenAI
 
 Azure mostra due endpoint diversi a seconda della pagina da cui copiate, e l'**URL del provider** accetta entrambi:

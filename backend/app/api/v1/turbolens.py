@@ -11,9 +11,10 @@ import enum
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Iterable, Sequence
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import Float as SAFloat
 from sqlalchemy import cast, func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,6 +61,11 @@ from app.schemas.turbolens import (
 )
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.card_search import card_search_filter, card_search_rank
+from app.services.cost_redaction import (
+    card_cost_redaction_map,
+    redacted_attributes,
+    types_showing_costs,
+)
 from app.services.permission_service import PermissionService
 from app.services.turbolens_ai import get_ai_config, is_ai_configured
 
@@ -80,6 +86,18 @@ class AnalysisType(str, enum.Enum):
 
 
 COMPLIANCE_SCAN_TYPES = (AnalysisType.COMPLIANCE,)
+
+#: The runs whose stored ``results`` are counts, a card type key or scan
+#: progress, never a card. The Architecture AI's are the model's own mapping
+#: of the landscape and the Initiative it created. A new kind of run is
+#: withheld from restricted readers until it is listed here.
+CARDLESS_RUN_TYPES = (
+    AnalysisType.VENDOR_ANALYSIS,
+    AnalysisType.VENDOR_RESOLUTION,
+    AnalysisType.DUPLICATE_DETECTION,
+    AnalysisType.MODERNIZATION,
+    AnalysisType.COMPLIANCE,
+)
 
 
 class AnalysisStatus(str, enum.Enum):
@@ -192,6 +210,61 @@ async def turbolens_status(
     )
 
 
+#: The card types the vendor analyses read beside the Provider: they add up
+#: their ``costTotalAnnual`` and describe them to the model
+#: (``turbolens_vendors._load_cards_with_vendors``).
+_VENDOR_SOURCE_TYPES = frozenset({"Application", "ITComponent"})
+
+
+async def _total_annual_cost(
+    db: AsyncSession, user: User, cards_by_type: dict[str, int], active: tuple[Any, ...]
+) -> float:
+    """The annual cost of the ``active`` cards, over the card types whose
+    costs the reader's role shows (``types_showing_costs``): 0 without
+    ``costs.view``, which the dashboard shows as no figure at all."""
+    shown = await types_showing_costs(db, user, cards_by_type)
+    if not shown:
+        return 0
+    result = await db.execute(
+        select(func.sum(cast(Card.attributes["costTotalAnnual"].as_string(), SAFloat))).where(
+            *active, Card.type.in_(shown), Card.attributes["costTotalAnnual"].isnot(None)
+        )
+    )
+    return result.scalar() or 0
+
+
+async def _hide_vendor_costs(
+    db: AsyncSession, user: User, vendors: Iterable[VendorAnalysisOut | VendorHierarchyOut]
+) -> None:
+    """Set each vendor's ``total_cost`` to 0 for a reader whose role does not
+    show the costs it adds up. The stored figure is one sum over applications
+    and IT components, so it cannot be split by type: both must be shown."""
+    if await types_showing_costs(db, user, _VENDOR_SOURCE_TYPES) == _VENDOR_SOURCE_TYPES:
+        return
+    for vendor in vendors:
+        vendor.total_cost = 0
+
+
+async def _analysis_counts(db: AsyncSession, user: User) -> tuple[int, int, int]:
+    """How many vendors, duplicate clusters and modernization assessments the
+    reader's own lists hold."""
+    if await _reads_whole_landscape(db, user):
+        vendors, clusters, modernizations = [
+            (await db.execute(select(func.count()).select_from(model))).scalar_one()
+            for model in (
+                TurboLensVendorAnalysis,
+                TurboLensDuplicateCluster,
+                TurboLensModernization,
+            )
+        ]
+        return vendors, clusters, modernizations
+    return (
+        len(await _vendors_for_reader(db, user)),
+        len(await _clusters_for_reader(db, user)),
+        len(await _modernizations_for_reader(db, user)),
+    )
+
+
 @router.get("/overview")
 async def turbolens_overview(
     db: AsyncSession = Depends(get_db),
@@ -230,24 +303,9 @@ async def turbolens_overview(
     quality_gold = gold_result.scalar() or 0
 
     # Total annual IT cost
-    cost_result = await db.execute(
-        select(func.sum(cast(Card.attributes["costTotalAnnual"].as_string(), SAFloat))).where(
-            *active, Card.attributes["costTotalAnnual"].isnot(None)
-        )
-    )
-    total_cost = cost_result.scalar() or 0
+    total_cost = await _total_annual_cost(db, user, cards_by_type, active)
 
-    # Vendor count
-    vendor_count = await db.execute(select(func.count(TurboLensVendorAnalysis.id)))
-    v_count = vendor_count.scalar() or 0
-
-    # Duplicate cluster count
-    dup_count_result = await db.execute(select(func.count(TurboLensDuplicateCluster.id)))
-    dup_count = dup_count_result.scalar() or 0
-
-    # Modernization count
-    mod_count_result = await db.execute(select(func.count(TurboLensModernization.id)))
-    mod_count = mod_count_result.scalar() or 0
+    v_count, dup_count, mod_count = await _analysis_counts(db, user)
 
     # Top issues: low quality cards
     low_quality = await db.execute(
@@ -304,20 +362,15 @@ async def trigger_vendor_analysis(
     return {"run_id": str(run.id), "status": "running"}
 
 
-@router.get("/vendors")
-async def get_vendors(
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-) -> list[VendorAnalysisOut]:
-    """Get categorised vendors."""
-    await PermissionService.require_permission(db, user, "turbolens.view")
-
+async def _vendors_for_reader(db: AsyncSession, user: User) -> list[VendorAnalysisOut]:
+    """The categorised vendors as the reader may see them."""
     result = await db.execute(
         select(TurboLensVendorAnalysis).order_by(TurboLensVendorAnalysis.app_count.desc())
     )
     vendors = [
         VendorAnalysisOut.model_validate(v, from_attributes=True) for v in result.scalars().all()
     ]
+    await _hide_vendor_costs(db, user, vendors)
     read_scope = await CardReadScope.load(db, user)
     if read_scope.is_unrestricted(mode="module"):
         return vendors
@@ -334,8 +387,30 @@ async def get_vendors(
             continue  # the vendor exists only through cards the reader may not see
         v.app_list = apps
         v.app_count = len(apps)
+        _withhold_text(read_scope, v, _VENDOR_SOURCE_TYPES, "reasoning")
         out.append(v)
     return out
+
+
+@router.get("/vendors")
+async def get_vendors(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[VendorAnalysisOut]:
+    """Get categorised vendors."""
+    await PermissionService.require_permission(db, user, "turbolens.view")
+    return await _vendors_for_reader(db, user)
+
+
+def _withhold_text(
+    read_scope: CardReadScope, row: BaseModel, source_types: Iterable[str], *fields: str
+) -> None:
+    """Empty ``fields`` of ``row``, the text the model wrote from cards of
+    ``source_types``, when one of those types is hidden from the reader's
+    role: the text can name any of the cards it was written from."""
+    if not all(read_scope.type_readable(key, mode="module") for key in source_types):
+        for field in fields:
+            setattr(row, field, "")
 
 
 async def _hidden_vendor_card_names(db: AsyncSession, read_scope: CardReadScope) -> set[str]:
@@ -393,9 +468,11 @@ async def get_vendor_hierarchy(
     result = await db.execute(
         select(TurboLensVendorHierarchy).order_by(TurboLensVendorHierarchy.app_count.desc())
     )
-    return [
+    nodes = [
         VendorHierarchyOut.model_validate(v, from_attributes=True) for v in result.scalars().all()
     ]
+    await _hide_vendor_costs(db, user, nodes)
+    return nodes
 
 
 # ── Duplicate Detection ───────────────────────────────────────────────────
@@ -421,25 +498,20 @@ async def trigger_duplicate_detection(
     return {"run_id": str(run.id), "status": "running"}
 
 
-@router.get("/duplicates")
-async def get_duplicates(
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-) -> list[DuplicateClusterOut]:
-    """Get duplicate clusters."""
-    await PermissionService.require_permission(db, user, "turbolens.view")
+#: What the model writes about a cluster.
+_CLUSTER_TEXT = ("cluster_name", "functional_domain", "evidence", "recommendation")
 
-    result = await db.execute(
-        select(TurboLensDuplicateCluster).order_by(TurboLensDuplicateCluster.analysed_at.desc())
-    )
-    clusters = [
-        DuplicateClusterOut.model_validate(c, from_attributes=True) for c in result.scalars().all()
-    ]
+
+async def _readable_clusters(
+    db: AsyncSession, user: User, clusters: list[DuplicateClusterOut]
+) -> list[DuplicateClusterOut]:
+    """The ``clusters`` as the reader may see them."""
     read_scope = await CardReadScope.load(db, user)
     if read_scope.is_unrestricted(mode="module"):
         return clusters
-    # A cluster is about cards of one type: drop it when the reader may not see
-    # that type, and drop members hidden from them from the rest.
+    # A cluster is about cards of one type: when the reader may not see that
+    # type only the cards they hold a role on are left of it; from the rest,
+    # members hidden from them are dropped.
     member_ids: set[uuid.UUID] = set()
     for c in clusters:
         for cid in c.card_ids or []:
@@ -447,19 +519,64 @@ async def get_duplicates(
                 member_ids.add(uuid.UUID(cid))
             except ValueError:
                 continue
-    hidden = {str(i) for i in await read_scope.hidden_card_ids(db, member_ids, mode="module")}
+    rows = await db.execute(select(Card.id, Card.type, Card.name).where(Card.id.in_(member_ids)))
+    names: dict[str, str] = {}
+    hidden: set[str] = set()
+    for card_id, type_key, name in rows.all():
+        if read_scope.readable(card_id, type_key, mode="module"):
+            names[str(card_id)] = name
+        else:
+            hidden.add(str(card_id))
     out: list[DuplicateClusterOut] = []
     for c in clusters:
         ids = c.card_ids or []
-        names = c.card_names or []
-        keep = [i for i, cid in enumerate(ids) if cid not in hidden]
-        if len(keep) < 2 and ids:
+        type_readable = read_scope.type_readable(c.card_type, mode="module")
+        if type_readable:
+            keep = [cid for cid in ids if cid not in hidden]
+        else:
+            keep = [cid for cid in ids if cid in names]
+        if len(keep) < 2 and (ids or not type_readable):
             continue  # not a duplicate cluster as far as this reader can tell
-        c.card_ids = [ids[i] for i in keep]
-        if len(names) == len(ids):
-            c.card_names = [names[i] for i in keep]
+        if len(keep) < len(ids):
+            # The stored names are in no order that says whose they are, and
+            # the model wrote its text from every member.
+            c.card_ids = keep
+            c.card_names = [names[cid] for cid in keep if cid in names]
+            for field in _CLUSTER_TEXT:
+                setattr(c, field, "")
+        # The model is told each member's vendors too.
+        _withhold_text(read_scope, c, ("Provider",), *_CLUSTER_TEXT)
         out.append(c)
     return out
+
+
+async def _cluster_for_reader(
+    db: AsyncSession, user: User, cluster: TurboLensDuplicateCluster
+) -> DuplicateClusterOut | None:
+    """One cluster as the reader may see it, ``None`` when they may not."""
+    out = DuplicateClusterOut.model_validate(cluster, from_attributes=True)
+    return next(iter(await _readable_clusters(db, user, [out])), None)
+
+
+async def _clusters_for_reader(db: AsyncSession, user: User) -> list[DuplicateClusterOut]:
+    """The stored duplicate clusters as the reader may see them."""
+    result = await db.execute(
+        select(TurboLensDuplicateCluster).order_by(TurboLensDuplicateCluster.analysed_at.desc())
+    )
+    clusters = [
+        DuplicateClusterOut.model_validate(c, from_attributes=True) for c in result.scalars().all()
+    ]
+    return await _readable_clusters(db, user, clusters)
+
+
+@router.get("/duplicates")
+async def get_duplicates(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[DuplicateClusterOut]:
+    """Get duplicate clusters."""
+    await PermissionService.require_permission(db, user, "turbolens.view")
+    return await _clusters_for_reader(db, user)
 
 
 @router.patch("/duplicates/{cluster_id}/status")
@@ -473,7 +590,7 @@ async def update_duplicate_status(
     await PermissionService.require_permission(db, user, "turbolens.manage")
 
     cluster = await db.get(TurboLensDuplicateCluster, uuid.UUID(cluster_id))
-    if not cluster:
+    if not cluster or not await _cluster_for_reader(db, user, cluster):
         raise HTTPException(404, "Cluster not found")
 
     valid_statuses = {"pending", "confirmed", "investigating", "dismissed"}
@@ -483,7 +600,7 @@ async def update_duplicate_status(
     cluster.status = body.status
     await db.commit()
     await db.refresh(cluster)
-    return DuplicateClusterOut.model_validate(cluster, from_attributes=True)
+    return await _cluster_for_reader(db, user, cluster)
 
 
 # ── Modernization ─────────────────────────────────────────────────────────
@@ -513,14 +630,8 @@ async def trigger_modernization(
     return {"run_id": str(run.id), "status": "running"}
 
 
-@router.get("/duplicates/modernizations")
-async def get_modernizations(
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-) -> list[ModernizationOut]:
-    """Get modernization assessments."""
-    await PermissionService.require_permission(db, user, "turbolens.view")
-
+async def _modernizations_for_reader(db: AsyncSession, user: User) -> list[ModernizationOut]:
+    """The modernization assessments as the reader may see them."""
     result = await db.execute(
         select(TurboLensModernization).order_by(TurboLensModernization.analysed_at.desc())
     )
@@ -532,11 +643,25 @@ async def get_modernizations(
         return items
     ids = {uuid.UUID(m.card_id) for m in items if m.card_id}
     hidden = {str(i) for i in await read_scope.hidden_card_ids(db, ids, mode="module")}
-    return [
+    items = [
         m
         for m in items
         if m.card_id not in hidden and read_scope.type_readable(m.target_type, mode="module")
     ]
+    for m in items:
+        # The advice is written with each card's vendors in view.
+        _withhold_text(read_scope, m, ("Provider",), "current_tech", "recommendation")
+    return items
+
+
+@router.get("/duplicates/modernizations")
+async def get_modernizations(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[ModernizationOut]:
+    """Get modernization assessments."""
+    await PermissionService.require_permission(db, user, "turbolens.view")
+    return await _modernizations_for_reader(db, user)
 
 
 # ── Architecture AI ───────────────────────────────────────────────────────
@@ -689,6 +814,7 @@ async def architect_objective_dependencies(
             cur = parent
         return path
 
+    redact = await card_cost_redaction_map(db, user, [card_map[nid] for nid in visited])
     nodes = []
     for nid in visited:
         card = card_map.get(nid)
@@ -700,7 +826,7 @@ async def architect_objective_dependencies(
                 "name": card.name,
                 "type": card.type,
                 "lifecycle": card.lifecycle,
-                "attributes": card.attributes,
+                "attributes": redacted_attributes(card, redact),
                 "parent_id": str(card.parent_id) if card.parent_id else None,
                 "path": _ancestor_path(nid),
             }
@@ -731,6 +857,49 @@ async def architect_objective_dependencies(
     return {"nodes": nodes, "edges": edges}
 
 
+def _run_for_restricted_reader(run: TurboLensAnalysisRun) -> TurboLensAnalysisRunOut:
+    """A run as a reader with a hidden card type gets it: that it ran, when
+    and how it ended. ``results`` count cards of every type, and an
+    ``error_message`` is the raw exception, which can quote a stored row."""
+    out = TurboLensAnalysisRunOut.model_validate(run, from_attributes=True)
+    out.results = None
+    out.error_message = None
+    return out
+
+
+async def _run_for_reader(
+    db: AsyncSession, user: User, run: TurboLensAnalysisRun
+) -> TurboLensAnalysisRunOut:
+    """``run`` in full, or its status alone (``_run_for_restricted_reader``)."""
+    if await _reads_whole_landscape(db, user):
+        return TurboLensAnalysisRunOut.model_validate(run, from_attributes=True)
+    return _run_for_restricted_reader(run)
+
+
+async def _reads_whole_landscape(db: AsyncSession, user: User) -> bool:
+    """Whether no card type is hidden from the reader's role."""
+    return (await CardReadScope.load(db, user)).is_unrestricted(mode="module")
+
+
+async def _assessment_or_404(
+    db: AsyncSession, user: User, assessment_id: str
+) -> TurboLensAssessment:
+    """A saved assessment; 404 when missing, or when a card type is hidden
+    from the reader.
+
+    An assessment is the Architecture AI's own output over the whole landscape
+    (``_require_whole_landscape``): its session names cards by id, by name and
+    in the model's prose, so there is no version of it a restricted reader
+    could be given.
+    """
+    assessment = None
+    if await _reads_whole_landscape(db, user):
+        assessment = await db.get(TurboLensAssessment, uuid.UUID(assessment_id))
+    if not assessment:
+        raise HTTPException(404, "Assessment not found")
+    return assessment
+
+
 async def _require_whole_landscape(db: AsyncSession, user: User) -> None:
     """The Architecture AI reasons over the whole landscape.
 
@@ -739,8 +908,7 @@ async def _require_whole_landscape(db: AsyncSession, user: User) -> None:
     honour a card-type View deny without leaking or silently diverging. A user
     whose role is denied View on any card type may not run it.
     """
-    read_scope = await CardReadScope.load(db, user)
-    if not read_scope.is_unrestricted(mode="module"):
+    if not await _reads_whole_landscape(db, user):
         raise HTTPException(403, "The Architecture AI needs read access to every card type")
 
 
@@ -1026,6 +1194,18 @@ async def _load_card_meta(
     return out
 
 
+async def _readable_findings(
+    db: AsyncSession, user: User, rows: Sequence[TurboLensComplianceFinding]
+) -> list[TurboLensComplianceFinding]:
+    """``rows`` without the findings about a card hidden from the reader;
+    findings that name no card (landscape-wide) are kept."""
+    read_scope = await CardReadScope.load(db, user)
+    hidden = await read_scope.hidden_card_ids(
+        db, {r.card_id for r in rows if r.card_id}, mode="module"
+    )
+    return [r for r in rows if r.card_id not in hidden]
+
+
 @compliance_router.post("/compliance-scan")
 async def trigger_compliance_scan(
     body: SecurityScanRequest | None,
@@ -1077,7 +1257,7 @@ async def security_active_runs(
     )
     run = result.scalar_one_or_none()
     if run:
-        out["compliance"] = TurboLensAnalysisRunOut.model_validate(run, from_attributes=True)
+        out["compliance"] = await _run_for_reader(db, user, run)
     return out
 
 
@@ -1092,6 +1272,8 @@ async def security_overview(
     from app.schemas.turbolens import SecurityScanRunOut
     from app.services.compliance_scanner import compliance_score
 
+    whole_landscape = await _reads_whole_landscape(db, user)
+
     async def _latest(scan_type: AnalysisType) -> SecurityScanRunOut:
         result = await db.execute(
             select(TurboLensAnalysisRun)
@@ -1102,6 +1284,14 @@ async def security_overview(
         row = result.scalar_one_or_none()
         if row is None:
             return SecurityScanRunOut()
+        if not whole_landscape:
+            # The figures of a scan cover every card (`_run_for_restricted_reader`).
+            return SecurityScanRunOut(
+                run_id=str(row.id),
+                status=row.status,
+                started_at=row.started_at,
+                completed_at=row.completed_at,
+            )
         # While the scan is running, results holds the progress dict.
         # Once complete, it holds the final summary. Split them apart.
         progress = None
@@ -1124,7 +1314,7 @@ async def security_overview(
     compliance_run = await _latest(AnalysisType.COMPLIANCE)
 
     compliance_res = await db.execute(select(TurboLensComplianceFinding))
-    compliance_rows = list(compliance_res.scalars().all())
+    compliance_rows = await _readable_findings(db, user, compliance_res.scalars().all())
 
     by_regulation: dict[str, list[TurboLensComplianceFinding]] = {}
     for comp_row in compliance_rows:
@@ -1180,14 +1370,7 @@ async def list_compliance(
         stmt = stmt.where(TurboLensComplianceFinding.auto_resolved.is_(False))
 
     rows_res = await db.execute(stmt)
-    rows = list(rows_res.scalars().all())
-    # A finding about a card hidden from the reader is left out; findings that
-    # name no card (landscape-wide) are kept.
-    read_scope = await CardReadScope.load(db, user)
-    hidden = await read_scope.hidden_card_ids(
-        db, {r.card_id for r in rows if r.card_id}, mode="module"
-    )
-    rows = [r for r in rows if r.card_id not in hidden]
+    rows = await _readable_findings(db, user, rows_res.scalars().all())
 
     card_ids = {r.card_id for r in rows if r.card_id}
     meta_map = await _load_card_meta(db, card_ids)
@@ -1902,6 +2085,36 @@ async def list_card_compliance_findings(
 # ── Analysis History ──────────────────────────────────────────────────────
 
 
+async def _visible_runs(db: AsyncSession, user: User) -> list[TurboLensAnalysisRunOut]:
+    """The 100 newest runs the reader may see (``_visible_run``)."""
+    newest = select(TurboLensAnalysisRun).order_by(TurboLensAnalysisRun.started_at.desc())
+    if await _reads_whole_landscape(db, user):
+        rows = await db.execute(newest.limit(100))
+        return [
+            TurboLensAnalysisRunOut.model_validate(r, from_attributes=True)
+            for r in rows.scalars().all()
+        ]
+    rows = await db.execute(
+        newest.where(TurboLensAnalysisRun.analysis_type.in_(CARDLESS_RUN_TYPES)).limit(100)
+    )
+    return [_run_for_restricted_reader(r) for r in rows.scalars().all()]
+
+
+async def _visible_run(
+    db: AsyncSession, user: User, run_id: uuid.UUID
+) -> TurboLensAnalysisRunOut | None:
+    """A run in full for a reader of the whole landscape. For one with a
+    hidden card type: ``None`` where it can name a card, as for an assessment
+    (``_assessment_or_404``), else its status alone — which is what the page
+    that started it polls."""
+    run = await db.get(TurboLensAnalysisRun, run_id)
+    if run is None:
+        return None
+    if run.analysis_type not in CARDLESS_RUN_TYPES and not await _reads_whole_landscape(db, user):
+        return None
+    return await _run_for_reader(db, user, run)
+
+
 @router.get("/analysis-runs")
 async def get_analysis_runs(
     db: AsyncSession = Depends(get_db),
@@ -1909,14 +2122,7 @@ async def get_analysis_runs(
 ) -> list[TurboLensAnalysisRunOut]:
     """List analysis runs."""
     await PermissionService.require_permission(db, user, "turbolens.view")
-
-    result = await db.execute(
-        select(TurboLensAnalysisRun).order_by(TurboLensAnalysisRun.started_at.desc()).limit(100)
-    )
-    return [
-        TurboLensAnalysisRunOut.model_validate(r, from_attributes=True)
-        for r in result.scalars().all()
-    ]
+    return await _visible_runs(db, user)
 
 
 @router.get("/analysis-runs/{run_id}")
@@ -1928,11 +2134,10 @@ async def get_analysis_run(
     """Get a specific analysis run with results."""
     await PermissionService.require_permission(db, user, "turbolens.view")
 
-    run = await db.get(TurboLensAnalysisRun, uuid.UUID(run_id))
+    run = await _visible_run(db, user, uuid.UUID(run_id))
     if not run:
         raise HTTPException(404, "Analysis run not found")
-
-    return TurboLensAnalysisRunOut.model_validate(run, from_attributes=True)
+    return run
 
 
 # ── Assessments ──────────────────────────────────────────────────────────
@@ -2003,6 +2208,8 @@ async def list_assessments(
 ):
     """List all architecture assessments."""
     await PermissionService.require_permission(db, user, "turbolens.view")
+    if not await _reads_whole_landscape(db, user):
+        return []  # see `_assessment_or_404`
 
     result = await db.execute(
         select(TurboLensAssessment).order_by(TurboLensAssessment.created_at.desc()).limit(100)
@@ -2020,9 +2227,7 @@ async def get_assessment(
     """Get a full assessment with session data."""
     await PermissionService.require_permission(db, user, "turbolens.view")
 
-    assessment = await db.get(TurboLensAssessment, uuid.UUID(assessment_id))
-    if not assessment:
-        raise HTTPException(404, "Assessment not found")
+    assessment = await _assessment_or_404(db, user, assessment_id)
     return await _assessment_to_dict(db, assessment, full=True)
 
 
@@ -2036,9 +2241,7 @@ async def update_assessment(
     """Update a saved (non-committed) assessment."""
     await PermissionService.require_permission(db, user, "turbolens.manage")
 
-    assessment = await db.get(TurboLensAssessment, uuid.UUID(assessment_id))
-    if not assessment:
-        raise HTTPException(404, "Assessment not found")
+    assessment = await _assessment_or_404(db, user, assessment_id)
     if assessment.status == "committed":
         raise HTTPException(409, "Cannot update a committed assessment")
 

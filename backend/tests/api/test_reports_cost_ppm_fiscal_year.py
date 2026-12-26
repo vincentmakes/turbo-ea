@@ -326,7 +326,10 @@ class TestAccess:
         await create_role(db, key="analyst", label="Analyst", permissions={"costs.view": True})
         analyst = await create_user(db, email="analyst@test.com", role="analyst")
         await create_stakeholder_role_def(
-            db, card_type_key="Initiative", key="owner", permissions={"card.view": True}
+            db,
+            card_type_key="Initiative",
+            key="owner",
+            permissions={"card.view": True, "card.view_costs": True},
         )
         seen = await _two_year_init(db, "Seen")
         hidden = await _two_year_init(db, "Hidden")

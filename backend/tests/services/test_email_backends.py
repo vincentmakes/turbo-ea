@@ -539,3 +539,22 @@ class TestApplyToRuntime:
         apply_email_settings_to_runtime({"oauth_scope": "", "service_account_json": ""})
         assert real_settings.EMAIL_OAUTH_SCOPE == ""
         assert real_settings.EMAIL_SERVICE_ACCOUNT_JSON == ""
+
+    @pytest.mark.parametrize("cleared", ["", None])
+    def test_clearing_app_base_url_clears_runtime(self, monkeypatch, cleared):
+        """An admin who empties App Base URL gets the deployment address at
+        once. Until 2.249.1 the old address stayed in memory until a restart."""
+        from app.services.email_backends.runtime import apply_email_settings_to_runtime
+
+        monkeypatch.setattr(real_settings, "_app_base_url", "https://old.example", raising=False)
+        apply_email_settings_to_runtime({"app_base_url": cleared})
+        assert real_settings._app_base_url == ""
+
+    def test_app_base_url_is_applied_and_left_alone_when_absent(self, monkeypatch):
+        from app.services.email_backends.runtime import apply_email_settings_to_runtime
+
+        monkeypatch.setattr(real_settings, "_app_base_url", "https://old.example", raising=False)
+        apply_email_settings_to_runtime({"smtp_host": "mail.example"})
+        assert real_settings._app_base_url == "https://old.example"
+        apply_email_settings_to_runtime({"app_base_url": "https://new.example"})
+        assert real_settings._app_base_url == "https://new.example"

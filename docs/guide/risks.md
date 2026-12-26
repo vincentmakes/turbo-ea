@@ -95,7 +95,7 @@ This survives years of owner rotation cleanly — the audit answer to "who signe
 
 ### Promoting from a TurboLens compliance finding
 
-When you click **Create risk** on a non-compliant finding (see [TurboLens](turbolens.md#promote-a-finding-to-the-risk-register)) the new risk also gets a **one-shot mitigation task** seeded from the finding's remediation text — so the gap analysis turns into actionable, owned work on the spot.
+When you click **Create risk** on a non-compliant finding (see [Compliance](compliance.md#promote-a-finding-to-the-risk-register)) the new risk also gets a **one-shot mitigation task** seeded from the finding's remediation text — so the gap analysis turns into actionable, owned work on the spot.
 
 ### Export
 
@@ -132,7 +132,7 @@ Like every other filter in the sidebar, these narrow the whole page at once — 
 
 ## Risk ↔ Finding propagation
 
-If a Risk was [promoted from a TurboLens finding](turbolens.md#promote-a-finding-to-the-risk-register), state changes flow **both ways**:
+If a Risk was [promoted from a TurboLens finding](compliance.md#promote-a-finding-to-the-risk-register), state changes flow **both ways**:
 
 - The finding carries an **Open risk R-000123** back-link from the moment it is promoted (the action is idempotent — clicking it again navigates to the existing risk instead of creating a duplicate).
 - When the Risk reaches `mitigated` / `monitoring` / `closed` / `accepted` (or is deleted), the back-propagation engine automatically transitions every linked compliance finding to match (`mitigated` / `verified` / `accepted` / `in_review`). The acceptance rationale you capture on the Risk is mirrored into the finding's review note so the audit trail stays consistent.

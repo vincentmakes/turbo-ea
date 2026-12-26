@@ -20,6 +20,7 @@ import FormHelperText from "@mui/material/FormHelperText";
 import IconButton from "@mui/material/IconButton";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
+import { errorText } from "@/lib/errorText";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { hasPermission } from "@/components/RequirePermission";
@@ -157,7 +158,7 @@ export default function AuthAdmin() {
         setSsoExtraScopes(ssoData.extra_scopes ?? "");
         setRegistrationEnabled(regData.enabled);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : t("common:errors.generic")))
+      .catch((e) => setError(errorText(e)))
       .finally(() => setLoading(false));
   }, []);
 

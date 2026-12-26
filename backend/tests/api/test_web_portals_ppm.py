@@ -9,16 +9,20 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from datetime import date
 
 import pytest
 from sqlalchemy import select
 
 from app.models.app_settings import AppSettings
+from app.models.web_portal import WebPortal
+from app.services.ppm_portfolio_service import PpmPortalConfig
 from tests.conftest import (
     auth_headers,
     create_card,
     create_card_type,
+    create_relation,
     create_relation_type,
     create_role,
     create_user,
@@ -407,6 +411,111 @@ class TestPublicPortfolioPayload:
         assert str(finance.id) not in dumped and str(sales.id) not in dumped
 
 
+class TestPublicPortfolioGroupVisibility:
+    """A group heading names a card, so it follows what a portal may name: an
+    ACTIVE card of a card type that is not hidden, and nothing else."""
+
+    @staticmethod
+    async def _relate(db, type_key, group_card, initiative):
+        rt_key = f"rel{type_key}ToInitiative"
+        await create_relation_type(
+            db, key=rt_key, source_type_key=type_key, target_type_key="Initiative"
+        )
+        await create_relation(db, type_key=rt_key, source_id=group_card.id, target_id=initiative.id)
+
+    async def test_an_archived_group_card_is_not_named(self, client, db, ppm_portal_env):
+        initiative = ppm_portal_env["initiative"]
+        await create_card_type(db, key="Organization", label="Organization")
+        finance = await create_card(db, card_type="Organization", name="Finance")
+        sales = await create_card(db, card_type="Organization", name="Sales")
+        await self._relate(db, "Organization", finance, initiative)
+        for target in (
+            initiative,
+            await create_card(db, card_type="Initiative", name="Closing", subtype="Project"),
+        ):
+            await create_relation(
+                db,
+                type_key="relOrganizationToInitiative",
+                source_id=sales.id,
+                target_id=target.id,
+            )
+        before = (await client.get(PUBLIC, params={"group_by": "Organization"})).json()
+        groups = {i["name"]: [g["name"] for g in i["groups"]] for i in before["items"]}
+        assert groups == {"ERP Replacement": ["Finance", "Sales"], "Closing": ["Sales"]}
+
+        sales.status = "ARCHIVED"
+        await db.flush()
+
+        resp = await client.get(PUBLIC, params={"group_by": "Organization"})
+        assert resp.status_code == 200
+        assert "Sales" not in resp.text
+        body = resp.json()
+        assert body["group_by"] == "Organization"
+        items = {i["name"]: i for i in body["items"]}
+        # Both rows stay on the board; the one with no other group is ungrouped.
+        assert set(items) == {"ERP Replacement", "Closing"}
+        assert items["ERP Replacement"]["groups"] == [{"id": "g0", "name": "Finance"}]
+        assert items["ERP Replacement"]["group_name"] == "Finance"
+        assert items["Closing"]["groups"] == []
+        assert items["Closing"]["group_id"] is None
+        assert items["Closing"]["group_name"] is None
+
+    async def test_a_hidden_card_type_is_no_grouping(self, client, db, ppm_portal_env):
+        await create_card_type(db, key="Platform", label="Secret Platforms", is_hidden=True)
+        platform = await create_card(db, card_type="Platform", name="Skunkworks")
+        await self._relate(db, "Platform", platform, ppm_portal_env["initiative"])
+
+        resp = await client.get(PUBLIC, params={"group_by": "Platform"})
+        assert resp.status_code == 200
+        assert "Skunkworks" not in resp.text
+        assert "Secret Platforms" not in resp.text
+        body = resp.json()
+        assert body["group_by"] is None
+        assert body["group_options"] == []
+        assert [(i["name"], i["groups"], i["group_id"]) for i in body["items"]] == [
+            ("ERP Replacement", [], None)
+        ]
+
+    async def test_an_unknown_card_type_is_no_grouping(self, client, db, ppm_portal_env):
+        resp = await client.get(PUBLIC, params={"group_by": "NoSuchType"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["group_by"] is None
+        assert [(i["name"], i["groups"]) for i in body["items"]] == [("ERP Replacement", [])]
+
+    async def test_an_initiative_outside_the_portal_is_not_named_as_a_group(
+        self, client, db, ppm_portal_env
+    ):
+        """``Initiative`` is no related card type and never offered: through a
+        relation between initiatives it named ones the portal filters out."""
+        program = await create_card(db, card_type="Initiative", name="Hush Hush", subtype="Program")
+        await create_relation_type(
+            db,
+            key="relInitiativeToInitiative",
+            source_type_key="Initiative",
+            target_type_key="Initiative",
+        )
+        await create_relation(
+            db,
+            type_key="relInitiativeToInitiative",
+            source_id=ppm_portal_env["initiative"].id,
+            target_id=program.id,
+        )
+        patched = await client.patch(
+            f"/api/v1/web-portals/{ppm_portal_env['portal_id']}",
+            json={"filters": {"subtypes": ["Project"]}},
+            headers=auth_headers(ppm_portal_env["admin"]),
+        )
+        assert patched.status_code == 200
+
+        resp = await client.get(PUBLIC, params={"group_by": "Initiative"})
+        assert resp.status_code == 200
+        assert "Hush Hush" not in resp.text
+        body = resp.json()
+        assert body["group_by"] is None
+        assert [(i["name"], i["groups"]) for i in body["items"]] == [("ERP Replacement", [])]
+
+
 class TestPublicPortfolioSubtypeGroup:
     """``group_by=subtype:<key>`` on the public board: one anchor per opaque token."""
 
@@ -435,6 +544,7 @@ class TestPublicPortfolioSubtypeGroup:
         program, other = await self._programs(db, ppm_portal_env["initiative"])
         resp = await client.get(PUBLIC, params={"group_by": "subtype:Program"})
         assert resp.status_code == 200
+        assert resp.json()["group_by"] == "subtype:Program"
         items = {i["name"]: i for i in resp.json()["items"]}
 
         anchors = {i["group_id"]: n for n, i in items.items() if i["group_anchor"]}
@@ -485,23 +595,69 @@ class TestPublicPortfolioSubtypeGroup:
 
 
 class TestPublicPortfolioCosts:
-    async def test_costs_shown_by_default(self, client, db, ppm_portal_env):
+    async def test_costs_published_when_an_admin_switched_them_on(self, client, db, ppm_portal_env):
+        await _set_toggles(
+            client, ppm_portal_env["admin"], ppm_portal_env["portal_id"], show_costs=True
+        )
         body = (await client.get(PUBLIC)).json()
         assert body["items"][0]["capex_planned"] == 1000.0
         assert body["items"][0]["capex_actual"] == 250.0
+        assert body["items"][0]["opex_planned"] == 0
+        assert body["items"][0]["opex_actual"] == 0
         assert body["dashboard"]["total_budget"] == 1000.0
 
-    async def test_costs_withheld_when_disabled(self, client, db, ppm_portal_env):
-        await _set_toggles(
-            client, ppm_portal_env["admin"], ppm_portal_env["portal_id"], show_costs=False
+    async def test_a_new_portal_starts_with_costs_off(self, client, db, ppm_portal_env):
+        """Created without a word about costs, the portal stores none, and what
+        is not stored is off."""
+        resp = await client.get(
+            f"/api/v1/web-portals/{ppm_portal_env['portal_id']}",
+            headers=auth_headers(ppm_portal_env["admin"]),
         )
+        assert resp.status_code == 200
+        assert resp.json()["card_config"] is None
+        assert PpmPortalConfig().show_costs is False
+
+    @pytest.mark.parametrize(
+        "card_config",
+        [
+            None,
+            {},
+            {"ppm": None},
+            {"ppm": {}},
+            {"ppm": {"show_people": True}},
+            {"ppm": {"show_costs": False}},
+            {"ppm": {"show_costs": None}},
+            {"ppm": {"show_costs": "true"}},
+            {"ppm": {"show_costs": 1}},
+        ],
+    )
+    async def test_no_money_unless_the_config_says_true(
+        self, client, db, ppm_portal_env, card_config
+    ):
+        portal = await db.get(WebPortal, uuid.UUID(ppm_portal_env["portal_id"]))
+        portal.card_config = card_config
+        await db.flush()
+        phase = await create_card(
+            db,
+            card_type="Initiative",
+            name="Phase",
+            subtype="Project",
+            parent_id=(
+                await create_card(db, card_type="Initiative", name="Program", subtype="Program")
+            ).id,
+        )
+        await _add_budget_and_cost(db, phase)
+
         body = (await client.get(PUBLIC)).json()
-        item = body["items"][0]
-        assert item["capex_planned"] is None
-        assert item["capex_actual"] is None
-        assert item["opex_planned"] is None
-        assert item["opex_actual"] is None
         assert body["dashboard"]["total_budget"] is None
+        items = {i["name"]: i for i in body["items"]}
+        assert set(items) == {"ERP Replacement", "Program", "Phase"}
+        money = ("capex_planned", "capex_actual", "opex_planned", "opex_actual")
+        for row in (*items.values(), items["Program"]["rollup"]):
+            assert [row[key] for key in money] == [None] * 4
+        # The rest of the board is unchanged.
+        assert body["dashboard"]["total_initiatives"] == 3
+        assert items["Program"]["rollup"]["descendant_count"] == 1
 
     async def test_cost_typed_card_attributes_never_published(self, client, db, ppm_portal_env):
         """`costBudget` / `costActual` are `type: "cost"` metamodel fields, which
@@ -633,6 +789,9 @@ class TestPublicPortfolioRollup:
 
     async def test_costs_and_dates_published_with_costs_on(self, client, db, ppm_portal_env):
         await self._program(db)
+        await _set_toggles(
+            client, ppm_portal_env["admin"], ppm_portal_env["portal_id"], show_costs=True
+        )
         items = {i["name"]: i for i in (await client.get(PUBLIC)).json()["items"]}
         assert items["Transformation"]["rollup"] == {
             "descendant_count": 2,
@@ -664,6 +823,9 @@ class TestPublicPortfolioRollup:
 
     async def test_child_outside_the_portal_filter_adds_nothing(self, client, db, ppm_portal_env):
         await self._program(db)
+        await _set_toggles(
+            client, ppm_portal_env["admin"], ppm_portal_env["portal_id"], show_costs=True
+        )
         resp = await client.patch(
             f"/api/v1/web-portals/{ppm_portal_env['portal_id']}",
             json={"filters": {"subtypes": ["Program", "Project"]}},
@@ -781,6 +943,18 @@ class TestGroupOptions:
         assert org["label"] == "Business Unit"
         assert org["translations"] == {"de": {"label": "Geschäftsbereich"}}
         assert org["icon"] == "corporate_fare"
+
+    async def test_a_hidden_card_type_is_not_offered(self, client, db, ppm_portal_env):
+        for key, hidden in (("Organization", False), ("Platform", True)):
+            await create_card_type(db, key=key, label=key, is_hidden=hidden)
+            await create_relation_type(
+                db,
+                key=f"rel{key}ToInitiative",
+                source_type_key=key,
+                target_type_key="Initiative",
+            )
+        opts = (await client.get(PUBLIC)).json()["group_options"]
+        assert [o["type_key"] for o in opts] == ["Organization"]
 
 
 class TestQueryCount:

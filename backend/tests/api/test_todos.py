@@ -614,3 +614,55 @@ class TestExternalFieldsReadOnly:
         )
         assert resp.status_code == 200
         assert resp.json()["external_url"] is None
+
+
+# ---------------------------------------------------------------
+# GET /todos?mine=false  (no scope at all)
+# ---------------------------------------------------------------
+
+
+class TestListWithoutAScope:
+    @pytest.fixture
+    async def rows(self, client, todos_env):
+        """One card-less todo each: the admin's own and the viewer's own."""
+        for who in ("admin", "viewer"):
+            resp = await client.post(
+                "/api/v1/todos",
+                json={
+                    "description": f"{who} only",
+                    "assigned_to": str(todos_env[who].id),
+                },
+                headers=auth_headers(todos_env[who]),
+            )
+            assert resp.status_code == 201
+        return todos_env
+
+    async def test_viewer_is_refused(self, client, rows):
+        resp = await client.get("/api/v1/todos?mine=false", headers=auth_headers(rows["viewer"]))
+        assert resp.status_code == 403
+        assert resp.json()["detail"] == "Cannot view other users' todos"
+
+    async def test_viewer_is_refused_with_a_status_filter(self, client, rows):
+        resp = await client.get(
+            "/api/v1/todos?mine=false&status=open", headers=auth_headers(rows["viewer"])
+        )
+        assert resp.status_code == 403
+
+    async def test_admin_sees_every_row(self, client, rows):
+        resp = await client.get("/api/v1/todos?mine=false", headers=auth_headers(rows["admin"]))
+        assert resp.status_code == 200
+        assert {t["description"] for t in resp.json()} == {"admin only", "viewer only"}
+
+    async def test_default_call_returns_only_the_callers_own(self, client, rows):
+        for who in ("admin", "viewer"):
+            resp = await client.get("/api/v1/todos", headers=auth_headers(rows[who]))
+            assert resp.status_code == 200
+            assert [t["description"] for t in resp.json()] == [f"{who} only"]
+
+    async def test_a_strict_scope_beside_mine_false_needs_no_permission(self, client, rows):
+        for scope in ("assigned_only", "created_only"):
+            resp = await client.get(
+                f"/api/v1/todos?mine=false&{scope}=true", headers=auth_headers(rows["viewer"])
+            )
+            assert resp.status_code == 200
+            assert [t["description"] for t in resp.json()] == ["viewer only"]

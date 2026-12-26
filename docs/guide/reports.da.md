@@ -4,6 +4,10 @@ Turbo EA indeholder et kraftfuldt **visuelt rapporteringsmodul**, der gør det m
 
 ![Menu over tilgængelige rapporter](../assets/img/da/09_reports_menu.png)
 
+## Omkostninger i rapporter { #costs-in-reports }
+
+En rapport viser kun et korts omkostninger for personer, der må se dem på selve kortet: brugere, hvis rolle har `costs.view`, og indehavere af en [interessentrolle](../admin/metamodel.md), der viser omkostninger. For alle andre udelades omkostningsfelterne på kort og relationer fra rapporterne Afhængigheder og Matrix, kapabilitetsvarmekortet, proceskortet og BPM-matricerne; en total tæller kun de omkostninger, du må se, og filtrering på en omkostning har ingen virkning.
+
 ## Porteføljerapport
 
 ![Porteføljerapport](../assets/img/da/10_report_portfolio.png)
@@ -61,9 +65,9 @@ Omkostningsfelter tilbydes kun til dem, der må se omkostninger. En gemt rapport
 
 Rapporterne Portefølje, Fleksibel portefølje, Kapabilitetskort og Livscyklus, [PPM-tavlen](ppm.md) og webportalernes filterdialog tilbyder alle **Tilføj filter**.
 
-### Tidsrejse
+### Tidsrejse { #time-travel }
 
-Tidslinje-skyderen bærer de samme transformationsinstrumenter som [Afhængighedsrapporten](#afhngighedsrapport): markeringer ved hver dato, hvor en applikation går i drift (blå) eller udfases (rød), piller, der navngiver de applikationer, der ændrer sig, mens skyderen står på en markering, pileknapper, der springer fra ændring til ændring, og chips, der opsummerer transformationen, når du kigger fremad («+4 kommer til · −7 udfases» — de indgår også i print- og eksportoverskrifter). Et klik på en markering eller en pille fremhæver de applikationer, der ændrer sig dér — resten af visningen nedtones, mens de pulserer, og en applikation, der allerede er væk på den valgte dato, vises kun under pulseringen og skjules derefter igen.
+Tidslinje-skyderen bærer de samme transformationsinstrumenter som [Afhængighedsrapporten](#dependencies-report): markeringer ved hver dato, hvor en applikation går i drift (blå) eller udfases (rød), piller, der navngiver de applikationer, der ændrer sig, mens skyderen står på en markering, pileknapper, der springer fra ændring til ændring, og chips, der opsummerer transformationen, når du kigger fremad («+4 kommer til · −7 udfases» — de indgår også i print- og eksportoverskrifter). Et klik på en markering eller en pille fremhæver de applikationer, der ændrer sig dér — resten af visningen nedtones, mens de pulserer, og en applikation, der allerede er væk på den valgte dato, vises kun under pulseringen og skjules derefter igen.
 
 En relations egne [livscyklusdatoer](card-details.md#when-a-relation-applies) tæller også. Overalt hvor en applikation placeres eller filtreres efter et relateret kort — gruppering efter organisation eller kapabilitet, relationsfiltre, farvning efter en relationsværdi, tabellens gruppekolonne — læses kun de relationer, der gælder på den valgte dato. En applikation, en organisation begynder at bruge i 2027, står under den organisation fra 2027 og frem, og før da bliver den i rapporten under sine andre grupper. Mens rapporten er grupperet efter et relateret kort, er tidslinjen også markeret, hvor disse relationer starter (blå) eller slutter (rød), talt som relationer og ikke som applikationer.
 
@@ -108,7 +112,7 @@ Et klik på en kapabilitet åbner et sidepanel med alle applikationer i dens und
 
 **Afgrænsning til bestemte kapabiliteter** — Som standard tegner kortet alle kapabiliteter. Brug kapabilitetschippen i værktøjslinjen til at åbne en vælger og markere en eller flere kapabiliteter; kortet viser derefter kun disse og alt under dem. Underkapabiliteter medtages automatisk, så hvis du vælger en kapabilitet på øverste niveau, får du hele dens gren. **Visningsdybde** tælles fra de valgte kapabiliteter, så *Niveau 2* altid betyder to niveauer under det, du kigger på. Omfanget gemmes sammen med rapporten, så en gemt rapport åbnes igen på den samme gren.
 
-**Tidsrejse** — Tidslinje-skyderen bærer de samme transformationsinstrumenter som [Afhængighedsrapporten](#afhngighedsrapport): markeringer ved hver dato, hvor en applikation går i drift (blå) eller udfases (rød), piller, der navngiver de applikationer, der ændrer sig, mens skyderen står på en markering, pileknapper, der springer fra ændring til ændring, og chips, der opsummerer transformationen, når du kigger fremad (de indgår også i print- og eksportoverskrifter). Et klik på en markering eller en pille sætter spot på ændringen: med **Vis applikationer** slået til pulserer de ændrede applikationers chips, mens resten nedtones, og en applikation, der allerede er væk på den valgte dato, vises kun under pulseringen; med den slået fra falder fremhævningen på de kompetenceblokke, der indeholder de applikationer, der ændrer sig — blå hvor de kun kommer til, røde hvor de kun udfases, lilla hvor begge dele sker. En applikation står kun under en kapabilitet, så længe relationen mellem dem gælder på den valgte dato, efter relationens egne [livscyklusdatoer](card-details.md#when-a-relation-applies): en applikation, der begynder at understøtte en kapabilitet i 2027, vises under den fra 2027, og en, hvis forbindelse er afsluttet, forlader den, selv om selve applikationen stadig er i drift. Tællinger og omkostninger følger med — **Fordel ligeligt** deler en applikations omkostning kun mellem de kapabiliteter, den understøtter på den dato — og en forbindelse, der starter eller slutter, markeres på tidslinjen som en relation, ikke som en applikation.
+**Tidsrejse** — Tidslinje-skyderen bærer de samme transformationsinstrumenter som [Afhængighedsrapporten](#dependencies-report): markeringer ved hver dato, hvor en applikation går i drift (blå) eller udfases (rød), piller, der navngiver de applikationer, der ændrer sig, mens skyderen står på en markering, pileknapper, der springer fra ændring til ændring, og chips, der opsummerer transformationen, når du kigger fremad (de indgår også i print- og eksportoverskrifter). Et klik på en markering eller en pille sætter spot på ændringen: med **Vis applikationer** slået til pulserer de ændrede applikationers chips, mens resten nedtones, og en applikation, der allerede er væk på den valgte dato, vises kun under pulseringen; med den slået fra falder fremhævningen på de kompetenceblokke, der indeholder de applikationer, der ændrer sig — blå hvor de kun kommer til, røde hvor de kun udfases, lilla hvor begge dele sker. En applikation står kun under en kapabilitet, så længe relationen mellem dem gælder på den valgte dato, efter relationens egne [livscyklusdatoer](card-details.md#when-a-relation-applies): en applikation, der begynder at understøtte en kapabilitet i 2027, vises under den fra 2027, og en, hvis forbindelse er afsluttet, forlader den, selv om selve applikationen stadig er i drift. Tællinger og omkostninger følger med — **Fordel ligeligt** deler en applikations omkostning kun mellem de kapabiliteter, den understøtter på den dato — og en forbindelse, der starter eller slutter, markeres på tidslinjen som en relation, ikke som en applikation.
 
 **Fordeling af samlede omkostninger** — Med metrikken **Samlede omkostninger** tæller en applikation, der understøtter flere kapabiliteter, fuldt ud på hver af dem (**Fuld**) eller fordeles ligeligt mellem dem (**Fordel ligeligt**). Underkapabiliteter rulles op i deres overordnede kapabiliteter uden at tælle en applikation to gange. Vælgeren **Fordeling** vises ved siden af Heatmap-metrik kun for Samlede omkostninger og gemmes sammen med rapporten.
 
@@ -136,14 +140,14 @@ Komponenter vises som vandrette bjælker, der spænder over deres livscyklus-fas
 
 **Sortering** — Menuen **Sortér efter** ordner tidslinjen og tabellen ens: efter navn, type, undertype, aktuel fase, en fasedato (Planlagt, Indfasning, Aktiv, Udfasning, Udløb) eller et af korttypens enkeltvalgsfelter, som forretningskritikalitet, der følger rækkefølgen af feltets muligheder i stedet for alfabetet. I datointervalvisningen tilbydes i stedet startdato, slutdato og farvefeltet. Pilen ved siden af skifter mellem stigende og faldende; kort uden værdi kommer altid sidst, uanset retningen. Et klik på en kolonneoverskrift i tabellen sorterer på samme måde. Sorteringen gemmes med rapporten, og enhver sortering ud over efter navn står i eksportoverskriften.
 
-## Afhængighedsrapport
+## Afhængighedsrapport { #dependencies-report }
 
 ![Afhængighedsrapport](../assets/img/da/13_dependencies.png)
 
 **Afhængighedsrapporten** visualiserer **forbindelser mellem komponenter** som en netværksgraf. Noder repræsenterer kort, og kanter repræsenterer relationer. Funktioner:
 
 - **Dybde-kontrol** — Begræns hvor mange hop fra centerknuden der skal vises (BFS-dybde­begrænsning)
-- **Type-filtrering** — Vis kun specifikke korttyper, og skjul i [Layered Dependency View](#lagdelt-afhngighedsvisning) hele korttyper eller relations­typer
+- **Type-filtrering** — Vis kun specifikke korttyper, og skjul i [Layered Dependency View](#layered-dependency-view) hele korttyper eller relations­typer
 - **Interaktiv udforskning** — Klik på en node for at centrere grafen om det kort
 - **Impact-analyse** — Forstå sprængradius af ændringer på en specifik komponent
 - **Tidsrejse** — Når du har centreret på et kort (eller skiftet til tabelvisning), kan du trække i tidslinje-skyderen for at se landskabet, som det ser ud på en vilkårlig dato. Kort, der endnu ikke er gået i drift, skjules — et kort træder ind i landskabet på sin **Aktiv**-dato, så et kort, hvis Aktiv-dato stadig ligger forude, eller som slet ikke har en, bliver uden for standardvisningen. Kort, der **kommer til** mellem i dag og en fremtidig dato, er ganske enkelt en del af landskabet på den dato: de har en lilla ramme og intet mærke, for tidsrejsen viser tilstanden, som den bliver. **Udfasede** kort bliver på diagrammet — nedtonede og mærket *UDFASET* — på enhver dato efter deres udfasning, så en transformation viser både, hvad den fjerner, og hvad den efterlader. Kontakten **Behold udfasede kort** i værktøjslinjen skjuler dem, så kun de kort, der er aktive på den valgte dato, vises. Dens modstykke, **Forhåndsvis planlagte kort**, viser kort, der endnu ikke er startet — nedtonede og mærket *PÅ VEJ* — på enhver dato før deres start, så selv en nutids- eller fortidsvisning viser, hvad der kommer. Tidslinjen er markeret ved hver dato, hvor kort på det viste diagram går i drift (blå) eller udfases (rød); klik på en markering for at flytte skyderen direkte til den ændring, eller spring fra ændring til ændring med pilene ved siden af skyderen. Så længe skyderen står på en markering, vises de kort, den tæller, som piller under markeringerne, grupperet bag et **+** for dem, der går i drift, og et **−** for dem, der udfases — hver pille bærer farven fra sin korttype, og et klik fremhæver kun det kort. En markering er blå, hvor kort kun går i drift, rød hvor de kun udfases, og lilla hvor begge dele sker. Når ændringer ligger tæt, samler tidslinjen dem i én markering, der tegnes bredere og mærkes med det interval, den dækker; et kort, der både går i drift og udfases inden for intervallet, nævnes på begge sider. Pilene behandler en samlet markering som ét stop: ét tryk fører hele vejen forbi det, den dækker, i stedet for at gå datoerne bag den igennem én ad gangen. Når skyderen står på en samlet markering, vises landskabet, som det ser ud ved **slutningen** af dens interval — alt, den dækker, er sket — og datoen ved siden af skyderen nævner det interval frem for én enkelt dag. Et klik — og et spring med pilene — fremhæver også de berørte kort: lærredet nedtones et øjeblik, mens de pulserer i markeringens farve, og et udfaset kort, der er skjult af **Behold udfasede kort**, vises kun under pulseringen. Når du kigger fremad, opsummerer chips over skyderen transformationen (+4 kommer til · −7 udfases). Relationer til udfasede kort vises med røde streger — de afhængigheder, transformationen kapper — og så længe skyderen står på en markering, bliver de kort, der udfases der, på diagrammet — nedtonede og mærket *UDFASET* — selv med **Behold udfasede kort** slået fra. De kort, der bliver, markeres dér, hvor deres forbindelser ændrer sig: et rødt ikon for en brudt forbindelse, hvor en nabo udfases, et blåt, hvor en nabo går i drift, og begge, når begge dele sker. Markeringen bærer dem: forlader du den, forsvinder de, så én udfasning ikke længere mærker sine naboer på enhver senere dato. Skyderen gælder alle visninger, og datoen gemmes sammen med rapporten.
@@ -152,7 +156,7 @@ Komponenter vises som vandrette bjælker, der spænder over deres livscyklus-fas
 
 Det kort, du sætter i centrum, afgør, hvor meget du ser, så vælgeren viser for hver type de bedst forbundne kort først. En kapabilitet er som regel det mest oplysende valg, fordi det er den eneste korttype, der i ét spring når både målene over den og applikationerne under den. Vælgeren viser **alle kort i beholdningen** — bortset fra arkiverede — uanset hvilken dato tidslinjen står på: det er her, du vælger, hvad du vil se, og skyderen er skjult på dette trin, så et kort, der allerede er udfaset, eller som endnu ikke er gået i drift, kan stadig sættes i centrum. Kort, der har nået slutningen af deres levetid **pr. i dag** (ikke pr. tidslinjens dato), bærer mærket *UDFASET* med deres slutdato; kontakten **Skjul kort ved slutningen af deres levetid** ved siden af typechipsene filtrerer dem fra. Når du først har sat et kort i centrum, kan du skifte til et andet via værktøjslinjens **Centrér på**-liste: den liste er **alfabetisk**, for på det tidspunkt ved du, hvilket kort du er ude efter — de to ordner sig forskelligt med vilje.
 
-### Lagdelt afhængighedsvisning
+### Lagdelt afhængighedsvisning { #layered-dependency-view }
 
 ![Lagdelt afhængighedsvisning](../assets/img/da/13b_dependencies_c4.png)
 
@@ -211,7 +215,7 @@ Når **Notation** er sat til **ArchiMate-notation** i menuen **Visningsindstilli
 
 En administrator knytter korttyper, undertyper og relationstyper til i metamodellens [ArchiMate®-tilknytning](../admin/metamodel.md#archimate-mapping). **Opret diagram** tilbyder stadig begge notationer, uanset hvilken der vises på skærmen.
 
-## Omkostningsrapport
+## Omkostningsrapport { #cost-report }
 
 ![Omkostningsrapport](../assets/img/da/34_report_cost.png)
 
@@ -220,6 +224,8 @@ En administrator knytter korttyper, undertyper og relationstyper til i metamodel
 - **Treemap-visning** — Indlejrede rektangler størrelses-justeret efter omkostning, med valgfri gruppering (f.eks. efter organisation eller kompetence)
 - **Bar chart-visning** — Omkostnings­sammenligning på tværs af komponenter
 - **Card Type** — Vælg hvilken korttype rapporten er bygget omkring (Application, IT Component, Provider, …).
+
+Kun kort, hvis omkostninger du må se, vises og tælles. Det har betydning, når din rolle er nægtet **Vis** på en korttype, og en interessentrolle åbner enkelte kort af den: et kort, hvis omkostninger den rolle ikke viser, udelades af listen, grupperne og totalerne.
 
 ### Regnskabsår
 
@@ -330,7 +336,7 @@ Excel-eksport giver to ark: gitteret, som det ser ud på skærmen, og én række
 
 **Afgrænsning af hver akse** — Hver akse har sin egen chip ved siden af typevælgeren, så du kan spørge om *disse kapabiliteter × disse applikationer*. Nøgletallene over gitteret følger afgrænsningen, så tallene altid beskriver det, du kigger på. Ændring af en akses korttype rydder den akses afgrænsning; ved transponering bytter de to afgrænsninger plads sammen med akserne.
 
-## Datakvalitetsrapport
+## Datakvalitetsrapport { #data-quality-report }
 
 ![Datakvalitetsrapport](../assets/img/da/33_report_data_quality.png)
 
@@ -374,7 +380,7 @@ Gem en hvilken som helst rapportkonfiguration til hurtig adgang senere. Gemte ra
 
 ## Eksport af rapporter
 
-Hver rapport understøtter **Export to Excel (.xlsx)** og **Export to PowerPoint (.pptx)** fra **⋮**-menuen i titellinjen (sammen med Print og Copy link); [Initiativrapport](ppm.md#initiativrapport) tilbyder kun PowerPoint.
+Hver rapport understøtter **Export to Excel (.xlsx)** og **Export to PowerPoint (.pptx)** fra **⋮**-menuen i titellinjen (sammen med Print og Copy link); [Initiativrapport](ppm.md#initiative-report) tilbyder kun PowerPoint.
 
 - **Excel** — Producerer ét ark pr. datatabel, der aktuelt er gengivet, med auto-justerede kolonner og valuta- / talformatering bevaret. Skift til **Table view** før eksport for at fange de underliggende rækker.
 - **PowerPoint** — Genererer et deck, hvis første slide kombinerer rapporttitlen, generationstidsstempel, aktivt filter-resumé og det levende diagram i præsentationskvalitet. I rapporter med lange diagrammer (som Porteføljerapport, Kompetencekort, Livscyklusrapport og Datakvalitetsrapport) fortsætter et diagram, der ikke kan være der, på flere slides, delt mellem rækker; selve datatabellerne hører til Excel-eksporten.

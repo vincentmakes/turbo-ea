@@ -52,9 +52,11 @@
         while (cell && !readCardId(cell)) cell = cell.parent;
         var cardId = readCardId(cell);
         if (cardId) {
+          // This file ships only in the app's own DrawIO build, so the page
+          // around the frame shares its origin; no other page gets the id.
           window.parent.postMessage(
             JSON.stringify({ event: "cardClicked", cardId: cardId }),
-            "*",
+            window.location.origin,
           );
           // Don't follow chromeless's default click — it would try to
           // open a hyperlink on the cell.

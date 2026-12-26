@@ -11,7 +11,7 @@ Puedes apuntar directamente a cualquier pestaña con `/grc?tab=governance`, `/gr
 
 ![GRC — pestaña Gobernanza](../assets/img/es/52_grc_gobernanza.png)
 
-## Gobernanza
+## Gobernanza { #governance }
 
 La pestaña Gobernanza se divide en dos **sub-pestañas**, con enlace profundo vía `/grc?tab=governance&sub=principles` (por defecto) y `/grc?tab=governance&sub=decisions`:
 
@@ -259,7 +259,7 @@ Una decisión modificada por otra sigue vigente, y su página lista las decision
 
 #### Archivos {: #decision-files }
 
-La sección **Archivos** adjunta documentos a una decisión — un acta firmada, un análisis de apoyo. Los archivos admiten los mismos formatos que los [adjuntos de las fichas](card-details.md#pestana-de-recursos), hasta 20 MB cada uno, y solo se pueden subir mientras la subida de archivos esté activada (eliminarlos siempre es posible). Solo se pueden añadir y eliminar en un borrador guardado: una vez que la decisión se envía a revisión, quedan bloqueados con ella. Una revisión conserva los archivos de su decisión. Haga clic en el nombre de un archivo o en su icono de ojo para ver una [vista previa](card-details.md#file-preview) de una imagen, un PDF, un archivo de texto o una hoja de cálculo sin descargarlo; también funciona en la vista previa de la decisión y en una decisión firmada.
+La sección **Archivos** adjunta documentos a una decisión — un acta firmada, un análisis de apoyo. Los archivos admiten los mismos formatos que los [adjuntos de las fichas](card-details.md#resources-tab), hasta 20 MB cada uno, y solo se pueden subir mientras la subida de archivos esté activada (eliminarlos siempre es posible). Solo se pueden añadir y eliminar en un borrador guardado: una vez que la decisión se envía a revisión, quedan bloqueados con ella. Una revisión conserva los archivos de su decisión. Haga clic en el nombre de un archivo o en su icono de ojo para ver una [vista previa](card-details.md#file-preview) de una imagen, un PDF, un archivo de texto o una hoja de cálculo sin descargarlo; también funciona en la vista previa de la decisión y en una decisión firmada.
 
 #### Diagramas {: #decision-diagrams }
 
@@ -324,7 +324,7 @@ Cada decisión tiene su propia **Discusión**, de modo que una decisión puede r
 - **Resolver y reabrir.** Haga clic en **Resolver** cuando un hilo esté zanjado y en **Reabrir** si no lo está. Los hilos resueltos quedan plegados tras **Mostrar N hilos resueltos**.
 - **Formato.** Un comentario admite negrita, cursiva, tachado, **Código en línea**, listas con viñetas y numeradas, citas y [enlaces](#decision-text-links) (el botón **Enlace** o Ctrl/Cmd+K). Los encabezados, los bloques de código, las imágenes y las tablas van en las secciones, no en los comentarios.
 - **Quién puede publicar.** La lectura de la discusión sigue a quién puede abrir la decisión (`adr.view`). Publicar, responder, resolver y reabrir requieren el permiso `adr.comment`, que los miembros y administradores tienen por defecto y los visores no; un administrador puede cambiarlo por rol. Los firmantes de la decisión siempre pueden comentarla, incluidas las personas a las que se pidió firmarla en una ronda de revisión anterior que se retiró o se rechazó.
-- **Durante la revisión y tras la firma.** El [bloqueo de revisión](#flujo-de-firma) afecta al contenido, no a la conversación: la discusión sigue abierta mientras la decisión está en revisión y después de firmarse.
+- **Durante la revisión y tras la firma.** El [bloqueo de revisión](#sign-off-workflow) afecta al contenido, no a la conversación: la discusión sigue abierta mientras la decisión está en revisión y después de firmarse.
 - **Notas de revisión.** Cuando un firmante rechaza una decisión, el motivo abre un hilo marcado como **Motivo del rechazo** (*No se indicó ningún motivo* si el firmante lo dejó vacío), que se responde y se resuelve como cualquier otro; una solicitud de cambios abre uno marcado como **Cambios solicitados**. El motivo de una retirada se conserva en la decisión y en el Historial, no en la discusión. Un firmante puede añadir una nota opcional al firmar; aparece en la discusión como **Nota de firma**. Ninguno de los dos se pierde ya cuando se retiran las firmas, y ambos se muestran también en el [Historial](#decision-history).
 - **Hilos abiertos antes de la revisión.** **Solicitar firmas**, **Firmar**, **Solicitar cambios**, **Rechazar** y **Retirar** advierten cuando la decisión aún tiene hilos abiertos (*2 hilos de discusión abiertos en este documento.*). Es solo una advertencia: no se bloquea nada.
 - **Notificaciones.** Un comentario nuevo notifica al autor de la decisión, a sus firmantes, a sus responsables de la decisión y participantes que sean usuarios de Turbo EA, y a las personas que comentaron antes; nunca a quien lo publicó. Escriba **@** en un comentario para mencionar a un colega: recibirá una notificación de mención en su lugar. Una persona mencionada que no puede abrir la decisión no recibe notificación, y el panel se lo indica (*… no fue notificado: no puede abrir este documento.*). Las notificaciones no incluyen el texto del comentario, y al hacer clic en una se abre la vista previa de la decisión con el panel en ese hilo. Consulte [Notificaciones](notifications.md#tipos-de-notificaciones).
@@ -367,7 +367,7 @@ El Historial no es la tabla **Historial de Versiones del Documento**, mantenida 
 
 Incrusta el **Registro de riesgos** TOGAF Fase G. El ciclo de vida completo, el flujo de estados, los conmutadores de matriz y el comportamiento de propietarios están documentados en la [guía del Registro de riesgos](risks.md). Lo más relevante:
 
-## Cumplimiento
+## Cumplimiento { #compliance }
 
 ![GRC — Registro de cumplimiento](../assets/img/es/54_grc_cumplimiento.png)
 

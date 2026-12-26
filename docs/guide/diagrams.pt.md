@@ -204,7 +204,7 @@ O histórico de versões exige a permissão para editar diagramas (`diagrams.man
 
 ### Vincular diagramas a cartões
 
-Os diagramas podem ser vinculados a **qualquer cartão** a partir do separador **Recursos** do cartão (ver [Detalhes do cartão](card-details.pt.md#separador-recursos)). Quando um diagrama está vinculado a um cartão **Iniciativa**, aparece também no módulo [EA Delivery](delivery.md) ao lado dos documentos SoAW.
+Os diagramas podem ser vinculados a **qualquer cartão** a partir do separador **Recursos** do cartão (ver [Detalhes do cartão](card-details.md#resources-tab)). Quando um diagrama está vinculado a um cartão **Iniciativa**, aparece também no módulo [EA Delivery](delivery.md) ao lado dos documentos SoAW.
 
 ### Ligar diagramas a decisões {: #linking-diagrams-to-decisions }
 

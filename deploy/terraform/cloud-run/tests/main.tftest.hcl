@@ -93,6 +93,13 @@ run "defaults" {
 
   assert {
     condition = {
+      for e in [for c in google_cloud_run_v2_service.this.template[0].containers : c.env if c.name == "backend"][0] : e.name => e.value if length(e.value_source) == 0
+    }["TURBO_EA_PUBLIC_URL"] == "https://ea.example.com"
+    error_message = "the backend knows the public address, for the links in the mails it sends"
+  }
+
+  assert {
+    condition = {
       for e in [for c in google_cloud_run_v2_service.this.template[0].containers : c.env if c.name == "backend"][0] : e.name => e.value_source[0].secret_key_ref[0].secret if length(e.value_source) > 0
     } == { POSTGRES_PASSWORD = google_secret_manager_secret.db_password.secret_id, SECRET_KEY = google_secret_manager_secret.secret_key.secret_id }
     error_message = "the backend reads both secrets from Secret Manager"

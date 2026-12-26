@@ -10,7 +10,7 @@ A página de **Configurações** em **Admin → Configurações** (`/admin/setti
 | **EOL** | `/admin/settings?tab=eol` | Vinculação em massa de produtos a entradas de endoflife.date | [Fim de vida (EOL)](eol.md) |
 | **Portais web** | `/admin/settings?tab=web-portals` | Slugs de portais públicos somente leitura, filtros de visibilidade | [Portais web](web-portals.md) |
 | **Integrações** | `/admin/settings?tab=integrations` | Sincronização ServiceNow e integrações adicionadas por extensões | [Integração com ServiceNow](servicenow.md) |
-| **TurboLens** | `/admin/settings?tab=turbolens` | Alternâncias específicas de TurboLens, regulamentações habilitadas, polling de análises | Veja a seção [Configurações do TurboLens](#configuracoes-do-turbolens) abaixo |
+| **TurboLens** | `/admin/settings?tab=turbolens` | Alternâncias específicas de TurboLens, regulamentações habilitadas, polling de análises | Veja a seção [Configurações do TurboLens](#turbolens-settings) abaixo |
 | **Migração** | `/admin/settings?tab=migration` | Importações de outras plataformas EA e transferência completa do espaço de trabalho entre instâncias do Turbo EA | [Migração de plataforma](migration.md) |
 | **Registro de auditoria** | `/admin/settings?tab=audit-log` | **Alterações**: o registro de lotes de mutação — quem mudou o quê e se veio da interface web, da API, de uma ferramenta de IA ou de uma extensão. **Segurança e administração**: entradas, tentativas com falha, bloqueios e outros eventos de segurança | [Registro de auditoria](audit-log.md) |
 | **Recursos** | `/admin/settings?tab=resources` | Todos os arquivos e links anexados a um cartão, com estatísticas de armazenamento e limpeza em massa | [Recursos](resources.md) |
@@ -23,7 +23,7 @@ O restante desta página cobre a aba **Geral**.
 
 ### Logo
 
-Faça upload de um logotipo personalizado que aparece na barra de navegação superior. Formatos suportados: PNG, JPEG, SVG, WebP, GIF. Clique em **Redefinir** para reverter ao logotipo padrão do Turbo EA.
+Faça upload de um logotipo personalizado que aparece na barra de navegação superior. Formatos suportados: PNG, JPEG, WebP, GIF, até 2 MB. O SVG não é aceite, e quem decide é o conteúdo do ficheiro, não o nome. Clique em **Redefinir** para reverter ao logotipo padrão do Turbo EA.
 
 ### Estilo da barra de navegação
 
@@ -37,7 +37,7 @@ A aba do navegador mostra à frente a página em que você está — `Inventári
 
 ### Favicon
 
-Faça upload de um ícone de navegador personalizado (favicon). A alteração entra em vigor no próximo carregamento de página. Clique em **Redefinir** para reverter ao ícone padrão.
+Faça upload de um ícone de navegador personalizado (favicon), nos mesmos formatos do logotipo. A alteração entra em vigor no próximo carregamento de página. Clique em **Redefinir** para reverter ao ícone padrão.
 
 ### Moeda
 
@@ -65,7 +65,7 @@ Pelo menos um idioma deve permanecer habilitado o tempo todo.
 
 Um idioma que não esteja nesta lista pode ser adicionado como [idioma personalizado](custom-languages.md): você o cria em **Idiomas personalizados**, logo abaixo, e preenche as traduções a partir de um arquivo, com o seu provedor de IA ou por meio de um assistente de IA.
 
-### Início do Ano Fiscal
+### Início do Ano Fiscal { #fiscal-year-start }
 
 Selecione o mês em que o ano fiscal da sua organização começa (janeiro a dezembro). Esta configuração afeta como as **linhas de orçamento** no módulo PPM são agrupadas por ano fiscal. Por exemplo, se o ano fiscal começa em abril, uma linha de orçamento de junho de 2026 pertence ao AF 2026–2027. Também determina qual ano fiscal o [Relatório de Custos](../guide/reports.md) apresenta.
 
@@ -110,7 +110,7 @@ O Turbo EA envia e-mails de convite, notificações de pesquisas, redefinições
 | Campo | Descrição |
 |-------|-----------|
 | **Endereço do remetente** | O endereço do remetente das mensagens enviadas |
-| **URL base do aplicativo** | A URL pública da sua instância (usada nos links dos e-mails) |
+| **URL base do aplicativo** | A URL pública da sua instância, usada nos links de todos os e-mails: notificações, convites e links de senha. Deixe o campo vazio para usar o endereço com que a instância foi implantada (`TURBO_EA_PUBLIC_URL`). Um link nunca é construído a partir do endereço para o qual uma requisição foi enviada. |
 
 ### SMTP (usuário e senha)
 
@@ -141,6 +141,12 @@ O **endereço do remetente** é opcional com o Graph: deixe-o no valor padrão p
 Os campos **Escopo** e **Endpoint do token** são substituições opcionais — deixe-os vazios, a menos que o seu locatário exija valores personalizados.
 
 Depois de configurar qualquer método, clique em **Enviar e-mail de teste** para verificar se funciona.
+
+### Quem pode alterar estas definições { #who-can-change-these-settings }
+
+O envio de correio decide para onde vão as ligações de palavra-passe e de convite, pelo que alterar qualquer coisa aqui, exceto o **endereço do remetente**, exige a permissão para gerir utilizadores (`admin.users`), além da permissão para gerir definições.
+
+Uma palavra-passe ou segredo guardado só é enviado para o endereço para o qual foi guardado. Introduza-o novamente quando alterar esse endereço: a **palavra-passe SMTP** com outro anfitrião SMTP, o **segredo de cliente** com outro inquilino ou endpoint de token e, com SMTP sobre OAuth 2.0, o segredo de cliente (Google: a chave da conta de serviço) com outro anfitrião SMTP ou fornecedor, ou quando mudar para esse método.
 
 !!! note
     O e-mail é opcional. Se nenhum método for configurado, os recursos que enviam e-mails ignoram a entrega normalmente.
@@ -182,7 +188,7 @@ Alterne o módulo de **Governança, Risco e Conformidade** (GRC) ligado ou desli
 
 Consulte o [guia do GRC](../guide/grc.md) para a referência completa de funcionalidades.
 
-## Notificações de atualização
+## Notificações de atualização { #update-notifications }
 
 O Turbo EA verifica uma vez por dia se foi publicada uma versão mais recente e, quando existe, coloca uma notificação no sino de cada utilizador cujo perfil conceda `admin.settings`. Ao clicar, as notas de lançamento — o changelog dessa versão — abrem numa caixa de diálogo dentro do Turbo EA. Cada notificação continua a mostrar a versão que anunciou, por mais tempo que já esteja no sino: as notas são lidas do changelog incluído na imagem, pelo que não implicam qualquer pedido de saída e funcionam de igual modo numa instalação isolada. Apenas uma versão que ainda não tenha instalado vem da cache da verificação diária, porque um changelog escrito no momento da construção não a consegue descrever; para essas, um botão **Ver no GitHub** abre a página da versão num novo separador.
 
@@ -216,7 +222,7 @@ Mostre ou oculte o botão **Apoiar** no menu de utilizador (avatar). Quando est�
 
 Se a sua empresa apoia o Turbo EA e gostaria que o seu logótipo fosse divulgado em turbo-ea.org, contacte [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (qualidade dos dados gamificada)
+## TurboRPG (qualidade dos dados gamificada) { #turborpg-gamified-data-quality }
 
 ![Botão do modo TurboRPG](../assets/img/pt/95c_admin_config_gamificacao.png)
 
@@ -236,7 +242,7 @@ Uma gravação que **limpa ou remove dados** e baixa a pontuação reproduz o in
 
 Os utilizadores que ativaram a **redução de movimento** no sistema operativo não veem qualquer movimento: nada voa, a pontuação é atualizada de imediato e surge uma etiqueta **+X%** (ou **−X%** vermelho) estática durante dois segundos. Os leitores de ecrã anunciam cada alteração uma só vez (por exemplo, *+6,7% de qualidade dos dados* ou *−6,7% de qualidade dos dados*).
 
-## Configurações do TurboLens
+## Configurações do TurboLens { #turbolens-settings }
 
 A aba **TurboLens** reúne as alternâncias que regem a superfície de análise IA. Ao contrário dos interruptores por módulo acima, o TurboLens **não** é um on/off binário — está «pronto» quando tanto um provedor IA está configurado (na aba **IA**) quanto os dados de análise sincronizaram pelo menos uma vez. A página também expõe:
 

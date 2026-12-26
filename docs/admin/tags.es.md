@@ -17,7 +17,7 @@ Haga clic en **+ Nuevo Grupo de Etiquetas** y configure:
 | **Nombre** | Nombre visible en el detalle de ficha, los filtros del inventario y los informes. |
 | **Descripción** | Texto libre opcional, visible sólo para administradores. |
 | **Modo** | **Selección única** — una etiqueta por ficha. **Selección múltiple** — varias etiquetas por ficha. |
-| **Obligatorio** | Cuando está activado, el grupo participa en la puerta de aprobación y en el puntaje de calidad de cada tipo de ficha al que aplica. Véase [Grupos de etiquetas obligatorios](#grupos-de-etiquetas-obligatorios) más abajo. |
+| **Obligatorio** | Cuando está activado, el grupo participa en la puerta de aprobación y en el puntaje de calidad de cada tipo de ficha al que aplica. Véase [Grupos de etiquetas obligatorios](#mandatory-tag-groups) más abajo. |
 | **Restringir a tipos** | Lista opcional de tipos de ficha permitidos. Si está vacía, el grupo está disponible en todos los tipos; en caso contrario, sólo los tipos listados ven el grupo en el detalle, filtros y portales. |
 
 ### Gestionar etiquetas
@@ -42,7 +42,7 @@ Configurar **Restringir a tipos** en un grupo de etiquetas lo limita en todas pa
 
 La interfaz de administración muestra los tipos asignados como pequeños chips en cada grupo, para ver el alcance de un vistazo.
 
-## Grupos de etiquetas obligatorios
+## Grupos de etiquetas obligatorios { #mandatory-tag-groups }
 
 Marcar un grupo de etiquetas como **Obligatorio** lo convierte en un requisito de gobernanza: cada ficha a la que aplica el grupo debe llevar al menos una etiqueta del grupo.
 

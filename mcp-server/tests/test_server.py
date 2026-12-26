@@ -12,6 +12,10 @@ from starlette.testclient import TestClient
 from turbo_ea_mcp import server
 from turbo_ea_mcp.server import create_app
 
+ADR_ID = "00000000-0000-4000-8000-0000000000a1"
+CARD_ID = "00000000-0000-4000-8000-0000000000c1"
+RISK_ID = "00000000-0000-4000-8000-000000000051"
+
 
 @pytest.fixture
 def app_client():
@@ -229,10 +233,10 @@ class TestGrcTools:
 
     @pytest.mark.asyncio
     async def test_get_risk(self, fake_token):
-        patcher, mock = _patched_get({"id": "r-1", "reference": "R-000001"})
+        patcher, mock = _patched_get({"id": RISK_ID, "reference": "R-000001"})
         with patcher:
-            out = await server.get_risk("r-1")
-        _assert_called_with(mock, "/risks/r-1")
+            out = await server.get_risk(RISK_ID)
+        _assert_called_with(mock, f"/risks/{RISK_ID}")
         assert _parse(out)["reference"] == "R-000001"
 
     @pytest.mark.asyncio
@@ -247,8 +251,8 @@ class TestGrcTools:
     async def test_get_card_risks(self, fake_token):
         patcher, mock = _patched_get([])
         with patcher:
-            await server.get_card_risks("c-1")
-        _assert_called_with(mock, "/cards/c-1/risks")
+            await server.get_card_risks(CARD_ID)
+        _assert_called_with(mock, f"/cards/{CARD_ID}/risks")
 
     @pytest.mark.asyncio
     async def test_list_compliance_findings(self, fake_token):
@@ -290,10 +294,10 @@ class TestGovernanceTools:
 
     @pytest.mark.asyncio
     async def test_get_adr(self, fake_token):
-        patcher, mock = _patched_get({"id": "a-1", "title": "Use PostgreSQL"})
+        patcher, mock = _patched_get({"id": ADR_ID, "title": "Use PostgreSQL"})
         with patcher:
-            out = await server.get_adr("a-1")
-        _assert_called_with(mock, "/adr/a-1")
+            out = await server.get_adr(ADR_ID)
+        _assert_called_with(mock, f"/adr/{ADR_ID}")
         assert _parse(out)["title"] == "Use PostgreSQL"
 
     @pytest.mark.asyncio
@@ -400,22 +404,22 @@ class TestCardContextTools:
     async def test_get_card_stakeholders(self, fake_token):
         patcher, mock = _patched_get([])
         with patcher:
-            await server.get_card_stakeholders("c-1")
-        _assert_called_with(mock, "/cards/c-1/stakeholders")
+            await server.get_card_stakeholders(CARD_ID)
+        _assert_called_with(mock, f"/cards/{CARD_ID}/stakeholders")
 
     @pytest.mark.asyncio
     async def test_get_card_comments(self, fake_token):
         patcher, mock = _patched_get([])
         with patcher:
-            await server.get_card_comments("c-1")
-        _assert_called_with(mock, "/cards/c-1/comments")
+            await server.get_card_comments(CARD_ID)
+        _assert_called_with(mock, f"/cards/{CARD_ID}/comments")
 
     @pytest.mark.asyncio
     async def test_get_card_documents(self, fake_token):
         patcher, mock = _patched_get([])
         with patcher:
-            await server.get_card_documents("c-1")
-        _assert_called_with(mock, "/cards/c-1/documents")
+            await server.get_card_documents(CARD_ID)
+        _assert_called_with(mock, f"/cards/{CARD_ID}/documents")
 
 
 def _status_error(code: int, body: dict) -> httpx.HTTPStatusError:

@@ -62,7 +62,7 @@ Abaixo dos blocos, o painel Visão geral mostra:
 - **Qualidade dos dados por tipo de ficha**: um radar da qualidade média dos dados de cada tipo de ficha, para que os tipos mais fracos se destaquem
 - **Aplicações por modelo TIME**: uma rosca das aplicações pela sua classificação TIME (Tolerate, Invest, Migrate, Eliminate) — clique numa fatia para abrir essas aplicações no Inventário
 
-Os dois últimos chegaram com a versão 2.232.0. Uma instalação existente mantém a Visão geral que tem: adicione-os em **Adicionar widget** ou use **Repor o padrão** (ver [Gerir painéis](#gerir-painéis)). Aplicações por modelo TIME fica de fora quando o tipo de ficha Aplicação ou o seu campo Modelo TIME já não existe.
+Os dois últimos chegaram com a versão 2.232.0. Uma instalação existente mantém a Visão geral que tem: adicione-os em **Adicionar widget** ou use **Repor o padrão** (ver [Gerir painéis](#managing-dashboards)). Aplicações por modelo TIME fica de fora quando o tipo de ficha Aplicação ou o seu campo Modelo TIME já não existe.
 
 **Atividade recente** também lista o que acontece às decisões e aos Statements of Architecture Work — uma decisão criada ou vinculada a um card, assinaturas solicitadas, assinadas, recolhidas ou rejeitadas, um comentário publicado — aos leitores que os podem abrir: os eventos de decisões exigem `adr.view` e os de SoAW `soaw.view`. Os eventos de revisão são guardados a partir da versão 2.200.0; os anteriores nunca foram armazenados.
 
@@ -162,11 +162,11 @@ Um gráfico agrupa os cards por uma **dimensão** e mede cada grupo com uma **me
 
 O menu de dimensões está agrupado: **Ficha**, **Datas**, **Campos**, **Fichas relacionadas** e **Saúde**.
 
-#### Indicadores
+#### Indicadores { #measures }
 
 A medida é o **Número de cards**, a **Soma** ou a **Média** de um campo numérico, de custo ou de percentagem, ou de um destes indicadores: as **relações de um tipo** em cada card (quantos componentes de TI uma aplicação utiliza) ou a sua pontuação de **qualidade dos dados**. **Quota** mostra, por grupo, a contagem restringida como percentagem da contagem sem filtros. Só são oferecidos os tipos de card que pode ler, e os campos de custo apenas aos utilizadores que podem ver os custos; um custo conta apenas os cards ativos no ano fiscal em curso, e o gráfico indica esse ano. O orçamento ou o custo real de uma iniciativa conta apenas as suas linhas PPM desse ano quando as tem.
 
-#### Filtros
+#### Filtros { #filters }
 
 Além de um status de aprovação e de uma fase do ciclo de vida, um gráfico ou KPI pode ser restringido aos cards **órfãos** (sem qualquer relação), **desatualizados** (sem atualização há 90 dias), **sem partes interessadas**, com um fim de vida **em falta**, ou que **têm** ou **não têm** uma relação de um determinado tipo — com as mesmas definições que os filtros do Inventário e o relatório de qualidade dos dados utilizam.
 
@@ -223,7 +223,7 @@ Os gráficos prontos a usar estão na família **Gráficos** do catálogo, cada 
 
 Ative o clique para permitir que os leitores abram o [Inventário](inventory.md) ou o relatório por trás de uma barra ou fatia (gráficos de barras, colunas, colunas empilhadas, barras empilhadas, linhas, área, pizza, rosca e treemap, os nós de ficha de um Sankey e as bolhas de um gráfico de bolhas e os pontos de uma só ficha de um mapa). **Mostrar os valores no gráfico** imprime o valor em cada barra, coluna, bloco ou célula (gráficos de barras, colunas, colunas empilhadas, barras empilhadas, treemap e mapa de calor). Uma pré-visualização na caixa de diálogo mostra o gráfico tal como vai aparecer.
 
-### Gerir painéis
+### Gerir painéis { #managing-dashboards }
 
 O menu **⋮** junto às abas atua sobre o painel atual:
 
