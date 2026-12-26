@@ -7,7 +7,9 @@ the service token only this instance's MCP server can sign
 anywhere else. A **person** lists and ends their own connections; a holder of
 ``admin.mcp`` lists and ends everyone's.
 
-The state and its rules are ``app/services/mcp_session_service.py``.
+The state and its rules are ``app/services/mcp_session_service.py``. While an
+administrator has MCP switched off, opening and renewing answer 503
+(``app/services/mcp_switch.py``); listing and ending go on working.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from app.core.security import create_access_token, verify_mcp_service_token
 from app.database import get_db
 from app.models.mcp_session import McpSession
 from app.models.user import User
-from app.services import audit_log
+from app.services import audit_log, mcp_switch
 from app.services import mcp_session_service as sessions
 from app.services.permission_service import PermissionService
 
@@ -81,8 +83,11 @@ async def create_mcp_session(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Open a connection for the signed-in person. MCP server only."""
+    """Open a connection for the signed-in person. MCP server only.
+
+    503 ``mcp_paused`` while MCP is switched off."""
     _require_mcp_server(request)
+    await mcp_switch.require_on(db)
     client_name = body.client_name.strip() or DEFAULT_CLIENT_NAME
     session, refresh_token = await sessions.create(
         db, user.id, client_name=client_name, scope=body.scope
@@ -110,8 +115,11 @@ async def refresh_mcp_session(
     400 ``invalid_grant`` for a token that is unknown, ended or expired, and for
     a replaced token that comes back, which also ends the connection and is
     recorded. 403 when the account may no longer hold a session, which also
-    ends the connection and is recorded."""
+    ends the connection and is recorded. 503 ``mcp_paused`` while MCP is
+    switched off: the connection and its token stay exactly as they are."""
     _require_mcp_server(request)
+    # Before ``rotate`` and the account check: both may end the connection.
+    await mcp_switch.require_on(db)
     result = await sessions.rotate(db, body.refresh_token)
     session = result.session
     if result.status == sessions.REPLAYED and session is not None:

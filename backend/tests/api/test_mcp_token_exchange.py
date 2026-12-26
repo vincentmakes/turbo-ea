@@ -8,9 +8,11 @@ import pytest
 from app.api.v1.auth import MCP_TOKEN_NOT_EXCHANGEABLE
 from app.core.security import create_access_token
 from app.services import mcp_session_service as sessions
+from tests.mcp_switch_helpers import switch_mcp
 
 
 async def _connection_token(db, user) -> str:
+    await switch_mcp(db, True)
     session, _ = await sessions.create(db, user.id, client_name="Claude", scope="mcp:read")
     await db.flush()
     return create_access_token(user.id, user.role, mcp_session_id=session.id)

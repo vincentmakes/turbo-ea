@@ -14,12 +14,13 @@ from app.models.user import User
 
 
 async def user_for_claims(db: AsyncSession, claims: dict[str, Any]) -> User:
-    """The user behind a decoded session token, or 401 when it no longer counts.
+    """The user behind a decoded session token, or 401 when it no longer counts
+    (503 for an MCP connection's token while MCP is switched off).
 
     Everything about the account that can end a session before its token expires,
     asked on every request and, for a stream that stays open, every few minutes
     (``api/v1/events``)."""
-    from app.services import mcp_session_service, session_validity
+    from app.services import mcp_session_service, mcp_switch, session_validity
     from app.services.permission_service import PermissionService
 
     result = await db.execute(select(User).where(User.id == uuid.UUID(claims.get("sub"))))
@@ -33,8 +34,12 @@ async def user_for_claims(db: AsyncSession, claims: dict[str, Any]) -> User:
     # A token minted for an MCP connection (``msid``) is good only while that
     # connection is: revoking it, or a replayed refresh token, ends the token
     # at once rather than at its expiry. Any other token skips the lookup.
-    if "msid" in claims and not await mcp_session_service.token_session_is_live(db, claims):
-        raise HTTPException(status_code=401, detail="MCP connection ended")
+    if "msid" in claims:
+        if not await mcp_session_service.token_session_is_live(db, claims):
+            raise HTTPException(status_code=401, detail="MCP connection ended")
+        # After the check above: a connection that really ended says so, also
+        # while MCP is switched off. One that is only paused gets 503.
+        await mcp_switch.require_on(db)
     # "View as role" lasts only while its holder may still do it: a demotion
     # ends it at once, not when the token expires.
     if claims.get("impersonated_role"):

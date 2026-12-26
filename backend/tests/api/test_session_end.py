@@ -23,6 +23,7 @@ from app.core.security import create_access_token, decode_access_token
 from app.models.mcp_session import McpSession
 from app.services import mcp_session_service
 from tests.conftest import auth_headers, create_role, create_user
+from tests.mcp_switch_helpers import switch_mcp
 
 ME = "/api/v1/auth/me"
 REFRESH = "/api/v1/auth/refresh"
@@ -165,6 +166,7 @@ class TestWhatEndsASession:
 
     async def test_an_ai_tools_token_from_before_is_refused(self, db, people):
         _admin, member = people
+        await switch_mcp(db, True)
         connection, _token = await mcp_session_service.create(
             db, member.id, client_name="Tool", scope="mcp:read"
         )

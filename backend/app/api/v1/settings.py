@@ -31,6 +31,7 @@ from app.services import (
     custom_locale_store,
     directory_roles,
     lifecycle_phase_help,
+    mcp_switch,
 )
 from app.services.ai_service import DEFAULT_AZURE_API_VERSION, KEYED_PROVIDERS
 from app.services.app_identity import DEFAULT_APP_TITLE
@@ -2491,10 +2492,9 @@ async def get_mcp_settings(
     row = await _get_or_create_row(db)
     await db.commit()
     general = row.general_settings or {}
-    mcp = general.get("mcp", {})
     sso = general.get("sso", {})
     return {
-        "enabled": mcp.get("enabled", False),
+        "enabled": mcp_switch.enabled_in(general),
         "sso_configured": bool(sso.get("enabled")),
     }
 
@@ -2505,7 +2505,10 @@ async def update_mcp_settings(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Admin endpoint — enable or disable MCP integration."""
+    """Admin endpoint — enable or disable MCP integration.
+
+    Off pauses every AI tool connection at once and ends none; it is accepted
+    whether or not single sign-on is configured."""
     await PermissionService.require_permission(db, user, "admin.mcp")
 
     row = await _get_or_create_row(db)
@@ -2562,9 +2565,8 @@ async def get_mcp_status(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(AppSettings).where(AppSettings.id == "default"))
     row = result.scalar_one_or_none()
     general = (row.general_settings if row else None) or {}
-    mcp = general.get("mcp", {})
     sso = general.get("sso", {})
     return {
-        "enabled": mcp.get("enabled", False),
+        "enabled": mcp_switch.enabled_in(general),
         "sso_configured": bool(sso.get("enabled")),
     }
