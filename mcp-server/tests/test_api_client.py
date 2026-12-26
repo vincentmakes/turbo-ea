@@ -40,20 +40,21 @@ class TestRaiseForStatusWithDetail:
         with pytest.raises(httpx.HTTPStatusError) as exc_info:
             _raise_for_status_with_detail(resp)
         msg = str(exc_info.value)
-        # Original status text preserved (call sites string-match on it) …
+        # Original status text preserved …
         assert "422" in msg
         # … and the FastAPI detail is appended so the failing field is named.
         assert "Backend detail:" in msg
         assert "name" in msg
         assert "Field required" in msg
 
-    def test_403_status_text_preserved_for_sniffers(self):
-        # transition_card_lifecycle / sign_adr pattern-match "403" in
-        # str(exc) for the graceful-degradation deep-link path.
+    def test_403_status_and_its_text_are_both_kept(self):
+        # transition_card_lifecycle / sign_adr read the status for their
+        # deep-link path; the text is what an agent sees.
         resp = _response(403, json_body={"detail": "Not enough permissions"})
         with pytest.raises(httpx.HTTPStatusError) as exc_info:
             _raise_for_status_with_detail(resp)
         msg = str(exc_info.value)
+        assert exc_info.value.response.status_code == 403
         assert "403" in msg
         assert "Not enough permissions" in msg
 

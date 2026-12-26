@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json as _json
 import logging
+import re
 import time
 from collections.abc import Iterable, Sequence
 from typing import TypeVar
@@ -48,7 +49,8 @@ def _raise_for_status_with_detail(resp: httpx.Response) -> None:
     field (e.g. 422 validation errors). The bare ``HTTPStatusError`` message
     is only the status line + URL, which made payload bugs like #802
     undiagnosable from the MCP side. The original status text is preserved
-    at the start of the message — callers string-match on it (e.g. "403").
+    at the start of the message. A caller that needs the status reads it from
+    ``exc.response.status_code``, never from this text, which holds the URL.
     """
     if resp.is_success:
         return
@@ -81,6 +83,40 @@ class ResponseTooLargeError(Exception):
         self.max_bytes = max_bytes
 
 
+class UnsafePathError(ValueError):
+    """A request path that would reach another route than the one written."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"Refused to call an unsafe backend path: {path!r}")
+
+
+# ``#`` cuts the rest of the path off, a backslash is a slash to some servers,
+# and a tab or line break is dropped by some URL parsers.
+_UNSAFE_PATH_CHARS = re.compile(r"[#\\\x00-\x1f\x7f]")
+_DOT_SEGMENTS = frozenset({".", ".."})
+
+
+def _check_path(path: str) -> str:
+    """``path`` as given, or ``UnsafePathError``: the backstop behind the id
+    checks of the tools, for a route built with a value nobody checked.
+
+    A ``/`` or ``?`` in the query is refused too. No caller writes one there
+    (``urlencode`` escapes both), while an id ending in ``?`` leaves the rest
+    of its route behind it, as in ``/cards/<id>?/logo``. Escaped dots
+    (``%2E%2E``) pass: that is how a value made of dots is sent as one plain
+    segment, and httpx does not resolve them."""
+    route, _, query = path.partition("?")
+    if (
+        not route.startswith("/")
+        or _UNSAFE_PATH_CHARS.search(path)
+        or not _DOT_SEGMENTS.isdisjoint(route.split("/"))
+        or "/" in query
+        or "?" in query
+    ):
+        raise UnsafePathError(path)
+    return path
+
+
 class TurboEAClient:
     """Thin wrapper around httpx for authenticated Turbo EA API calls."""
 
@@ -88,6 +124,10 @@ class TurboEAClient:
         self._token = token
         self._batch_id = batch_id
         self._base = TURBO_EA_URL.rstrip("/") + "/api/v1"
+
+    def _url(self, path: str) -> str:
+        """The address of ``path``; every request method builds it here."""
+        return f"{self._base}{_check_path(path)}"
 
     def _headers(self) -> dict[str, str]:
         # `X-Turbo-EA-Origin` lets the backend tag emitted events with
@@ -112,7 +152,7 @@ class TurboEAClient:
     async def get(self, path: str, params: dict | None = None) -> dict | list:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.get(
-                f"{self._base}{path}",
+                self._url(path),
                 headers=self._headers(),
                 params=params,
             )
@@ -144,7 +184,7 @@ class TurboEAClient:
     async def post(self, path: str, json: dict | None = None) -> dict | list:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
-                f"{self._base}{path}",
+                self._url(path),
                 headers=self._headers(),
                 json=json,
             )
@@ -171,7 +211,7 @@ class TurboEAClient:
         """
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
-                f"{self._base}{path}",
+                self._url(path),
                 headers=self._headers(),
                 files={field: file} if file else None,
                 data=data or None,
@@ -209,7 +249,7 @@ class TurboEAClient:
         async with httpx.AsyncClient(timeout=30.0) as client:
             async with client.stream(
                 method,
-                f"{self._base}{path}",
+                self._url(path),
                 headers=self._headers(),
                 params=params,
             ) as resp:
@@ -228,7 +268,7 @@ class TurboEAClient:
     async def put(self, path: str, json: dict | None = None) -> dict | list:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.put(
-                f"{self._base}{path}",
+                self._url(path),
                 headers=self._headers(),
                 json=json,
             )
@@ -240,7 +280,7 @@ class TurboEAClient:
     async def patch(self, path: str, json: dict | None = None) -> dict | list:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.patch(
-                f"{self._base}{path}",
+                self._url(path),
                 headers=self._headers(),
                 json=json,
             )
@@ -252,7 +292,7 @@ class TurboEAClient:
     async def delete(self, path: str) -> dict | list:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.delete(
-                f"{self._base}{path}",
+                self._url(path),
                 headers=self._headers(),
             )
             _raise_for_status_with_detail(resp)

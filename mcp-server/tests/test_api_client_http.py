@@ -18,6 +18,7 @@ from turbo_ea_mcp.api_client import (
     RefreshUnavailableError,
     ResponseTooLargeError,
     TurboEAClient,
+    UnsafePathError,
     _raise_for_status_with_detail,
     chunked,
     exchange_sso_code,
@@ -482,3 +483,86 @@ class TestModuleCalls:
         }[call]
         with pytest.raises(httpx.HTTPStatusError):
             await fn()
+
+
+class TestUnsafePathsAreNeverSent:
+    """The backstop behind the tools' own id checks: a path that would reach
+    another route than the one written is refused before a request exists."""
+
+    UUID = "3f2a6c1e-0d4b-4a77-9b1e-5c8d2e7f9a01"
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/cards/x#/logo",
+            "/cards/x?a=1#",
+            "/cards/..\\users/y",
+            "/cards/x\t/logo",
+            "/cards/x\n",
+            "/cards/x\x00",
+            "/cards/x\x1f",
+            "/cards/x\x7f",
+            "/cards/../users/y",
+            "/cards/..",
+            "/../cards",
+            "/cards/./x",
+            "/cards/x/.",
+            "/cards/x?/logo",
+            "/cards/x?a=1/logo",
+            "/cards/x?a=1?action=approve",
+            "/cards/x?/../users",
+            "cards/x",
+            "",
+            "@other.example/x",
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_the_path_is_refused(self, wire, path):
+        with pytest.raises(UnsafePathError) as exc:
+            await TurboEAClient("tok").get(path)
+        assert str(exc.value) == f"Refused to call an unsafe backend path: {path!r}"
+        assert wire.requests == []
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            f"/cards/{UUID}",
+            "/mutation-batches?row_count=3",
+            f"/cards/{UUID}/approval-status?action=approve",
+            "/custom-locales/nl/strings?dry_run=true",
+            "/ext/demo/items?ref=a%2Fb&q=x%3Fy&dots=..",
+            "/ext/demo/%2E%2E/items",
+            "/ext/demo/a..b/.hidden/x.",
+            "/cards/x~y z",
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_a_legitimate_path_is_sent_as_written(self, wire, path):
+        await TurboEAClient("tok").get(path)
+        sent = wire.last.url.raw_path.decode()
+        assert sent == "/api/v1" + path.replace(" ", "%20")
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda c, p: c.get(p),
+            lambda c, p: c.post(p),
+            lambda c, p: c.post_multipart(p, data={"a": "b"}),
+            lambda c, p: c.post_file(p, "f", b"x", "image/png"),
+            lambda c, p: c.get_bytes(p),
+            lambda c, p: c.put(p),
+            lambda c, p: c.patch(p),
+            lambda c, p: c.delete(p),
+        ],
+        ids=["get", "post", "post_multipart", "post_file", "get_bytes", "put", "patch", "delete"],
+    )
+    @pytest.mark.asyncio
+    async def test_every_verb_goes_through_the_check(self, wire, call):
+        with pytest.raises(UnsafePathError):
+            await call(TurboEAClient("tok"), "/cards/x#/logo")
+        assert wire.requests == []
+        await call(TurboEAClient("tok"), "/cards/x/logo")
+        assert str(wire.last.url) == f"{BASE}/api/v1/cards/x/logo"
+
+    def test_the_refusal_is_a_value_error(self):
+        assert issubclass(UnsafePathError, ValueError)

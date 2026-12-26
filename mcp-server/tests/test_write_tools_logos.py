@@ -16,9 +16,25 @@ import hashlib
 import json
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from turbo_ea_mcp import api_client, server
+
+
+def _status_error(status: int, detail: str) -> httpx.HTTPStatusError:
+    """An error as ``api_client`` raises it: the status on the response."""
+    request = httpx.Request("POST", "http://backend/api/v1/x")
+    response = httpx.Response(status, json={"detail": detail}, request=request)
+    return httpx.HTTPStatusError(f"{status}: {detail}", request=request, response=response)
+
+
+CARD_1 = "00000000-0000-4000-8000-0000000000c1"
+CARD_2 = "00000000-0000-4000-8000-0000000000c2"
+CARD_3 = "00000000-0000-4000-8000-0000000000c3"
+CARD_4 = "00000000-0000-4000-8000-0000000000c4"
+CARD_5 = "00000000-0000-4000-8000-0000000000c5"
+CARD_GONE = "00000000-0000-4000-8000-0000000000cf"
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
@@ -87,14 +103,14 @@ class TestGuardrails:
     @pytest.mark.asyncio
     async def test_kill_switch_blocks_the_tool(self, fake_token, monkeypatch):
         monkeypatch.setattr(server, "MCP_WRITES_ENABLED", False)
-        out = await server.set_card_logos(items=[_row("c1")], dry_run=False)
+        out = await server.set_card_logos(items=[_row(CARD_1)], dry_run=False)
         assert "disabled" in out.lower()
 
     @pytest.mark.asyncio
     async def test_rejects_a_batch_over_the_cap(self, fake_token, monkeypatch):
         monkeypatch.setattr(server, "MCP_MAX_LOGOS_PER_CALL", 2)
         out = await server.set_card_logos(
-            items=[_row("c1"), _row("c2"), _row("c3")],
+            items=[_row(CARD_1), _row(CARD_2), _row(CARD_3)],
         )
         data = _parse(out)
         assert data["error"] == "batch_too_large"
@@ -105,7 +121,7 @@ class TestGuardrails:
     async def test_requires_authentication(self, monkeypatch):
         monkeypatch.setattr(server, "_stdio_token", None)
         with patch.object(server, "_get_current_token", AsyncMock(return_value=None)):
-            out = await server.set_card_logos(items=[_row("c1")])
+            out = await server.set_card_logos(items=[_row(CARD_1)])
         assert "Not authenticated" in out
 
 
@@ -117,7 +133,7 @@ class TestDryRunValidation:
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
             patch.object(server.TurboEAClient, "post_file", AsyncMock(side_effect=post_file)),
         ):
-            out = await server.set_card_logos(items=[_row("c1"), _row("c2")])
+            out = await server.set_card_logos(items=[_row(CARD_1), _row(CARD_2)])
 
         data = _parse(out)
         assert data["dry_run"] is True
@@ -133,18 +149,18 @@ class TestDryRunValidation:
         determined at all — `missing_mime` names that, where the old
         `content_mime_mismatch` pointed at the label instead."""
         out = await server.set_card_logos(
-            items=[_row("c1"), _row("c2", SVG, "image/png")],
+            items=[_row(CARD_1), _row(CARD_2, SVG, "image/png")],
         )
         data = _parse(out)
         assert data["would_set"] == 1
-        bad = next(r for r in data["results"] if r["card_id"] == "c2")
+        bad = next(r for r in data["results"] if r["card_id"] == CARD_2)
         assert bad["status"] == "missing_mime"
         assert bad["declared"] == "image/png"
 
     @pytest.mark.asyncio
     async def test_refuses_svg_outright(self, fake_token):
         out = await server.set_card_logos(
-            items=[_row("c1", SVG, "image/svg+xml")],
+            items=[_row(CARD_1, SVG, "image/svg+xml")],
         )
         data = _parse(out)
         assert data["would_set"] == 0
@@ -153,14 +169,14 @@ class TestDryRunValidation:
     @pytest.mark.asyncio
     async def test_reports_invalid_base64(self, fake_token):
         out = await server.set_card_logos(
-            items=[{"card_id": "c1", "image_base64": "not base64!!", "mime": "image/png"}],
+            items=[{"card_id": CARD_1, "image_base64": "not base64!!", "mime": "image/png"}],
         )
         assert _parse(out)["results"][0]["status"] == "invalid_base64"
 
     @pytest.mark.asyncio
     async def test_reports_an_oversize_image(self, fake_token):
         big = PNG + b"\x00" * (1 * 1024 * 1024)
-        out = await server.set_card_logos(items=[_row("c1", big)])
+        out = await server.set_card_logos(items=[_row(CARD_1, big)])
         row = _parse(out)["results"][0]
         assert row["status"] == "too_large"
         assert row["bytes"] > row["cap_bytes"]
@@ -178,7 +194,7 @@ class TestDryRunValidation:
     )
     @pytest.mark.asyncio
     async def test_accepts_every_supported_format(self, fake_token, content, mime):
-        out = await server.set_card_logos(items=[_row("c1", content, mime)])
+        out = await server.set_card_logos(items=[_row(CARD_1, content, mime)])
         assert _parse(out)["would_set"] == 1
 
 
@@ -191,14 +207,14 @@ class TestCommit:
             patch.object(server.TurboEAClient, "post_file", AsyncMock(side_effect=post_file)),
         ):
             out = await server.set_card_logos(
-                items=[_row("c1"), _row("c2", JPEG, "image/jpeg")],
+                items=[_row(CARD_1), _row(CARD_2, JPEG, "image/jpeg")],
                 dry_run=False,
             )
 
         data = _parse(out)
         assert data["set"] == 2
         assert data["batch_id"] == "B-001"
-        assert [u[0] for u in uploads] == ["/cards/c1/logo", "/cards/c2/logo"]
+        assert [u[0] for u in uploads] == [f"/cards/{CARD_1}/logo", f"/cards/{CARD_2}/logo"]
         assert uploads[1][3] == "image/jpeg"
 
     @pytest.mark.asyncio
@@ -215,7 +231,7 @@ class TestCommit:
 
         async def post_file_router(path, filename, content, mime, field="file"):
             calls.append(path)
-            if path == "/cards/c2/logo":
+            if path == f"/cards/{CARD_2}/logo":
                 raise RuntimeError("400: Custom logos are not enabled for card type")
             return {"ok": True, "logo_updated_at": "2026-08-28T12:00:00Z"}
 
@@ -226,13 +242,13 @@ class TestCommit:
             ),
         ):
             out = await server.set_card_logos(
-                items=[_row("c1"), _row("c2"), _row("c3")], dry_run=False
+                items=[_row(CARD_1), _row(CARD_2), _row(CARD_3)], dry_run=False
             )
 
         data = _parse(out)
         assert data["set"] == 2
         assert len(calls) == 3, "a rejected row must not stop the loop"
-        failed = next(r for r in data["results"] if r["card_id"] == "c2")
+        failed = next(r for r in data["results"] if r["card_id"] == CARD_2)
         # Classified rather than lumped into "failed" — the status names the
         # condition the caller has to change. The raw error is kept either way.
         assert failed["status"] == "logos_disabled_for_type"
@@ -246,7 +262,7 @@ class TestCommit:
             patch.object(server.TurboEAClient, "post_file", AsyncMock(side_effect=post_file)),
         ):
             out = await server.set_card_logos(
-                items=[_row("c1", SVG, "image/svg+xml")], dry_run=False
+                items=[_row(CARD_1, SVG, "image/svg+xml")], dry_run=False
             )
 
         data = _parse(out)
@@ -298,7 +314,7 @@ class TestOptionalMime:
     async def test_omitting_mime_succeeds_and_reports_the_sniffed_value(self, fake_token):
         """The most common caller error becomes a non-event."""
         out = await server.set_card_logos(
-            items=[{"card_id": "c1", "image_base64": base64.b64encode(PNG).decode()}],
+            items=[{"card_id": CARD_1, "image_base64": base64.b64encode(PNG).decode()}],
         )
         data = _parse(out)
         assert data["would_set"] == 1
@@ -306,7 +322,7 @@ class TestOptionalMime:
 
     @pytest.mark.asyncio
     async def test_a_declared_mime_that_disagrees_names_both(self, fake_token):
-        out = await server.set_card_logos(items=[_row("c1", JPEG, "image/png")])
+        out = await server.set_card_logos(items=[_row(CARD_1, JPEG, "image/png")])
         row = _parse(out)["results"][0]
         assert row["status"] == "mime_mismatch"
         assert row["declared"] == "image/png"
@@ -315,7 +331,7 @@ class TestOptionalMime:
     @pytest.mark.asyncio
     async def test_unrecognisable_bytes_name_the_field(self, fake_token):
         out = await server.set_card_logos(
-            items=[{"card_id": "c1", "image_base64": base64.b64encode(b"not an image").decode()}],
+            items=[{"card_id": CARD_1, "image_base64": base64.b64encode(b"not an image").decode()}],
         )
         row = _parse(out)["results"][0]
         assert row["status"] == "missing_mime"
@@ -325,7 +341,7 @@ class TestOptionalMime:
 class TestDigest:
     @pytest.mark.asyncio
     async def test_dry_run_echoes_a_sha256_of_the_decoded_bytes(self, fake_token):
-        out = await server.set_card_logos(items=[_row("c1")])
+        out = await server.set_card_logos(items=[_row(CARD_1)])
         row = _parse(out)["results"][0]
         assert row["sha256_received"] == hashlib.sha256(PNG).hexdigest()
         assert row["bytes_received"] == len(PNG)
@@ -334,19 +350,19 @@ class TestDigest:
 class TestImageSource:
     @pytest.mark.asyncio
     async def test_neither_source_is_named_as_such(self, fake_token):
-        out = await server.set_card_logos(items=[{"card_id": "c1"}])
+        out = await server.set_card_logos(items=[{"card_id": CARD_1}])
         assert _parse(out)["results"][0]["status"] == "missing_image_source"
 
     @pytest.mark.asyncio
     async def test_both_sources_is_named_as_such(self, fake_token):
         out = await server.set_card_logos(
-            items=[{**_row("c1"), "icon_slug": "sap"}],
+            items=[{**_row(CARD_1), "icon_slug": "sap"}],
         )
         assert _parse(out)["results"][0]["status"] == "conflicting_image_source"
 
     @pytest.mark.asyncio
     async def test_an_extra_key_does_not_fail_the_row(self, fake_token):
-        out = await server.set_card_logos(items=[{**_row("c1"), "note": "hi"}])
+        out = await server.set_card_logos(items=[{**_row(CARD_1), "note": "hi"}])
         assert _parse(out)["would_set"] == 1
 
     @pytest.mark.asyncio
@@ -354,13 +370,13 @@ class TestImageSource:
         """The coercion shim: FastMCP passes models, in-process callers dicts."""
         from turbo_ea_mcp.models import CardLogoItem
 
-        as_dict = await server.set_card_logos(items=[_row("c1")])
-        as_model = await server.set_card_logos(items=[CardLogoItem(**_row("c1"))])
+        as_dict = await server.set_card_logos(items=[_row(CARD_1)])
+        as_model = await server.set_card_logos(items=[CardLogoItem(**_row(CARD_1))])
         assert _parse(as_dict) == _parse(as_model)
 
     @pytest.mark.asyncio
     async def test_an_icon_slug_row_needs_no_bytes(self, fake_token):
-        out = await server.set_card_logos(items=[{"card_id": "c1", "icon_slug": "sap"}])
+        out = await server.set_card_logos(items=[{"card_id": CARD_1, "icon_slug": "sap"}])
         data = _parse(out)
         assert data["would_set"] == 1
         row = data["results"][0]
@@ -372,7 +388,7 @@ class TestDryRunTypeCheck:
     def _routers(self, *, allow: bool):
         async def get_router(path, params=None):
             if path == "/cards":
-                return {"items": [{"id": "c1", "type": "Application"}]}
+                return {"items": [{"id": CARD_1, "type": "Application"}]}
             if path == "/metamodel/types":
                 return [{"key": "Application", "allow_card_logo": allow}]
             return {}
@@ -389,7 +405,7 @@ class TestDryRunTypeCheck:
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
             patch.object(server.TurboEAClient, "post_file", AsyncMock(side_effect=post_file)),
         ):
-            out = await server.set_card_logos(items=[_row("c1")])
+            out = await server.set_card_logos(items=[_row(CARD_1)])
 
         data = _parse(out)
         assert data["would_set"] == 0
@@ -403,7 +419,7 @@ class TestDryRunTypeCheck:
         with patch.object(
             server.TurboEAClient, "get", AsyncMock(side_effect=self._routers(allow=True))
         ):
-            out = await server.set_card_logos(items=[_row("c1")])
+            out = await server.set_card_logos(items=[_row(CARD_1)])
         data = _parse(out)
         assert data["would_set"] == 1
         assert data["type_check"]["status"] == "ok"
@@ -417,7 +433,7 @@ class TestDryRunTypeCheck:
             raise RuntimeError("403 Forbidden")
 
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=boom)):
-            out = await server.set_card_logos(items=[_row("c1")])
+            out = await server.set_card_logos(items=[_row(CARD_1)])
         data = _parse(out)
         assert data["would_set"] == 1
         assert data["type_check"]["status"] == "unavailable"
@@ -433,7 +449,7 @@ class TestClearCardLogos:
     @pytest.mark.asyncio
     async def test_kill_switch_applies(self, fake_token, monkeypatch):
         monkeypatch.setattr(server, "MCP_WRITES_ENABLED", False)
-        out = await server.clear_card_logos(card_ids=["c1"], dry_run=False)
+        out = await server.clear_card_logos(card_ids=[CARD_1], dry_run=False)
         assert "disabled" in out.lower()
 
     @pytest.mark.asyncio
@@ -441,8 +457,8 @@ class TestClearCardLogos:
         async def get_router(path, params=None):
             return {
                 "items": [
-                    {"id": "c1", "logo_updated_at": "2026-08-28T10:00:00Z"},
-                    {"id": "c2", "logo_updated_at": None},
+                    {"id": CARD_1, "logo_updated_at": "2026-08-28T10:00:00Z"},
+                    {"id": CARD_2, "logo_updated_at": None},
                 ]
             }
 
@@ -456,15 +472,15 @@ class TestClearCardLogos:
             patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get_router)),
             patch.object(server.TurboEAClient, "delete", AsyncMock(side_effect=delete_router)),
         ):
-            out = await server.clear_card_logos(card_ids=["c1", "c2", "c-gone"])
+            out = await server.clear_card_logos(card_ids=[CARD_1, CARD_2, CARD_GONE])
 
         data = _parse(out)
         assert data["would_clear"] == 1
         assert deletes == []
         assert {r["card_id"]: r["status"] for r in data["results"]} == {
-            "c1": "would_clear",
-            "c2": "no_logo",
-            "c-gone": "unknown_card_id",
+            CARD_1: "would_clear",
+            CARD_2: "no_logo",
+            CARD_GONE: "unknown_card_id",
         }
         # The preview opened its own dry-run batch, so it carries its handle.
         assert data["batch_id"] == "B-PREVIEW"
@@ -482,8 +498,8 @@ class TestClearCardLogos:
 
         async def delete_router(path):
             seen.append(path)
-            if "c2" in path:
-                raise RuntimeError("403 Not enough permissions")
+            if CARD_2 in path:
+                raise _status_error(403, "Not enough permissions")
             return {}
 
         with (
@@ -491,13 +507,13 @@ class TestClearCardLogos:
             patch.object(server.TurboEAClient, "delete", AsyncMock(side_effect=delete_router)),
         ):
             out = await server.clear_card_logos(
-                card_ids=["c1", "c2", "c3"], dry_run=False, confirm_token="t"
+                card_ids=[CARD_1, CARD_2, CARD_3], dry_run=False, confirm_token="t"
             )
 
         data = _parse(out)
         assert data["cleared"] == 2
         assert len(seen) == 3
-        failed = next(r for r in data["results"] if r["card_id"] == "c2")
+        failed = next(r for r in data["results"] if r["card_id"] == CARD_2)
         assert failed["status"] == "forbidden"
 
 
@@ -515,7 +531,7 @@ class TestGetCardLogo:
 
         async def get_router(path, params=None):
             seen.append(path)
-            return {"id": "c1", "logo_updated_at": "2026-08-28T10:00:00Z"}
+            return {"id": CARD_1, "logo_updated_at": "2026-08-28T10:00:00Z"}
 
         async def bytes_router(path, params=None):
             seen.append(path)
@@ -525,9 +541,9 @@ class TestGetCardLogo:
             patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get_router)),
             patch.object(server.TurboEAClient, "get_bytes", AsyncMock(side_effect=bytes_router)),
         ):
-            out = await server.get_card_logo(card_id="c1")
+            out = await server.get_card_logo(card_id=CARD_1)
 
-        assert seen[0] == "/cards/c1"
+        assert seen[0] == f"/cards/{CARD_1}"
         data = _parse(out)
         assert data["sha256"] == hashlib.sha256(PNG).hexdigest()
         assert "image_base64" not in data
@@ -544,7 +560,7 @@ class TestGetCardLogo:
                 server.TurboEAClient, "get_bytes", AsyncMock(return_value=(PNG, "image/png"))
             ),
         ):
-            out = await server.get_card_logo(card_id="c1", include_image=True)
+            out = await server.get_card_logo(card_id=CARD_1, include_image=True)
         assert base64.b64decode(_parse(out)["image_base64"]) == PNG
 
     @pytest.mark.asyncio
@@ -552,7 +568,7 @@ class TestGetCardLogo:
         with patch.object(
             server.TurboEAClient, "get", AsyncMock(return_value={"logo_updated_at": None})
         ):
-            out = await server.get_card_logo(card_id="c1")
+            out = await server.get_card_logo(card_id=CARD_1)
         assert _parse(out)["status"] == "no_logo"
 
 
@@ -587,7 +603,7 @@ class TestUnknownIconSlugIsActionable:
             patch.object(server.TurboEAClient, "post_multipart", AsyncMock(side_effect=multipart)),
         ):
             out = await server.set_card_logos(
-                items=[{"card_id": "c1", "icon_slug": "acme-corp"}],
+                items=[{"card_id": CARD_1, "icon_slug": "acme-corp"}],
                 dry_run=False,
             )
         return _parse(out)["results"][0]
@@ -606,7 +622,7 @@ class TestUnknownIconSlugIsActionable:
     async def test_other_failures_carry_no_remedy(self, fake_token):
         # A remedy is only set where the next step is not obvious from the
         # status — otherwise it is noise on every row.
-        row = await self._run_icon_row(RuntimeError("403: Not enough permissions"))
+        row = await self._run_icon_row(_status_error(403, "Not enough permissions"))
         assert row["status"] == "forbidden"
         assert "remedy" not in row
 
@@ -616,7 +632,9 @@ class TestUnknownIconSlugIsActionable:
             raise RuntimeError("connection refused")
 
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=unreachable)):
-            out = _parse(await server.set_card_logos(items=[{"card_id": "c1", "icon_slug": "sap"}]))
+            out = _parse(
+                await server.set_card_logos(items=[{"card_id": CARD_1, "icon_slug": "sap"}])
+            )
         assert "image_base64" in out["note"]
 
     @pytest.mark.asyncio
@@ -627,7 +645,7 @@ class TestUnknownIconSlugIsActionable:
             raise RuntimeError("connection refused")
 
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=unreachable)):
-            out = _parse(await server.set_card_logos(items=[_row("c1")]))
+            out = _parse(await server.set_card_logos(items=[_row(CARD_1)]))
         assert "image_base64" not in out["note"]
         assert "icon_slug" not in out["note"]
 
@@ -646,8 +664,8 @@ class TestDryRunIconSlugCheck:
             if path == "/cards":
                 return {
                     "items": [
-                        {"id": "c1", "type": "Application"},
-                        {"id": "c2", "type": "Application"},
+                        {"id": CARD_1, "type": "Application"},
+                        {"id": CARD_2, "type": "Application"},
                     ]
                 }
             if path == "/metamodel/types":
@@ -676,8 +694,8 @@ class TestDryRunIconSlugCheck:
             out = _parse(
                 await server.set_card_logos(
                     items=[
-                        {"card_id": "c1", "icon_slug": "sap"},
-                        {"card_id": "c2", "icon_slug": "acme-corp"},
+                        {"card_id": CARD_1, "icon_slug": "sap"},
+                        {"card_id": CARD_2, "icon_slug": "acme-corp"},
                     ]
                 )
             )
@@ -685,7 +703,7 @@ class TestDryRunIconSlugCheck:
         assert out["would_set"] == 1
         assert out["unknown_icon_slugs"] == ["acme-corp"]
         miss = next(r for r in out["results"] if r.get("status") == "unknown_icon_slug")
-        assert miss["card_id"] == "c2"
+        assert miss["card_id"] == CARD_2
         # The remedy is the same one the commit path gives, so the agent reads
         # the same instruction whichever side it hits.
         assert "image_base64" in miss["remedy"]
@@ -697,7 +715,7 @@ class TestDryRunIconSlugCheck:
     async def test_the_note_tells_the_agent_to_go_and_fetch_them(self, fake_token):
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=self._get(known={}))):
             out = _parse(
-                await server.set_card_logos(items=[{"card_id": "c1", "icon_slug": "acme"}])
+                await server.set_card_logos(items=[{"card_id": CARD_1, "icon_slug": "acme"}])
             )
         assert "fetch" in out["note"].lower()
         assert "image_base64" in out["note"]
@@ -709,7 +727,9 @@ class TestDryRunIconSlugCheck:
             "get",
             AsyncMock(side_effect=self._get(known={"sap": "logos:sap"})),
         ):
-            out = _parse(await server.set_card_logos(items=[{"card_id": "c1", "icon_slug": "sap"}]))
+            out = _parse(
+                await server.set_card_logos(items=[{"card_id": CARD_1, "icon_slug": "sap"}])
+            )
         assert out["would_set"] == 1
         assert out["unknown_icon_slugs"] == []
         assert out["icon_check"]["resolved"] == {"sap": "logos:sap"}
@@ -722,13 +742,13 @@ class TestDryRunIconSlugCheck:
         async def get_router(path, params=None):
             seen.append(path)
             if path == "/cards":
-                return {"items": [{"id": "c1", "type": "Application"}]}
+                return {"items": [{"id": CARD_1, "type": "Application"}]}
             if path == "/metamodel/types":
                 return [{"key": "Application", "allow_card_logo": True}]
             return {}
 
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get_router)):
-            out = _parse(await server.set_card_logos(items=[_row("c1")]))
+            out = _parse(await server.set_card_logos(items=[_row(CARD_1)]))
         assert "/card-logos/brand-icons/resolve" not in seen
         assert out["icon_check"]["status"] == "skipped"
 
@@ -738,13 +758,15 @@ class TestDryRunIconSlugCheck:
 
         async def get_router(path, params=None):
             if path == "/cards":
-                return {"items": [{"id": "c1", "type": "Application"}]}
+                return {"items": [{"id": CARD_1, "type": "Application"}]}
             if path == "/metamodel/types":
                 return [{"key": "Application", "allow_card_logo": True}]
             raise RuntimeError("404: Not Found")
 
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get_router)):
-            out = _parse(await server.set_card_logos(items=[{"card_id": "c1", "icon_slug": "sap"}]))
+            out = _parse(
+                await server.set_card_logos(items=[{"card_id": CARD_1, "icon_slug": "sap"}])
+            )
         assert out["would_set"] == 1
         assert out["icon_check"]["status"] == "unavailable"
         assert "image_base64" in out["note"]
@@ -760,14 +782,14 @@ class TestDryRunIconSlugCheck:
 
         async def get_router(path, params=None):
             if path == "/cards":
-                return {"items": [{"id": "c1", "type": "Application"}]}
+                return {"items": [{"id": CARD_1, "type": "Application"}]}
             if path == "/metamodel/types":
                 return [{"key": "Application", "allow_card_logo": True}]
             return {"known": {}, "unknown": ["sap", "oracle"]}
 
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=get_router)):
             out = _parse(
-                await server.set_card_logos(items=[{"card_id": "c1", "icon_slug": "sap,oracle"}])
+                await server.set_card_logos(items=[{"card_id": CARD_1, "icon_slug": "sap,oracle"}])
             )
         assert out["would_set"] == 0
         assert out["results"][0]["status"] == "unknown_icon_slug"
@@ -846,29 +868,41 @@ class TestChunkedCardLookups:
     @pytest.mark.asyncio
     async def test_clear_preview_batches_the_lookup(self, fake_token):
         calls, router = self._recording_get()
-        ids = ["c1", "c2", "c3", "c4", "c5"]
+        ids = [CARD_1, CARD_2, CARD_3, CARD_4, CARD_5]
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=router)):
             out = _parse(await server.clear_card_logos(card_ids=ids))
         card_calls = [p for path, p in calls if path == "/cards"]
-        assert [self._ids_of(p) for p in card_calls] == [["c1", "c2"], ["c3", "c4"], ["c5"]]
+        assert [self._ids_of(p) for p in card_calls] == [
+            [CARD_1, CARD_2],
+            [CARD_3, CARD_4],
+            [CARD_5],
+        ]
         assert out["would_clear"] == 5
         assert [r["status"] for r in out["results"]] == ["would_clear"] * 5
 
     @pytest.mark.asyncio
     async def test_set_preview_batches_the_type_check(self, fake_token):
         calls, router = self._recording_get()
-        rows = [_row(f"c{i}") for i in range(1, 6)]
+        rows = [_row(card_id) for card_id in (CARD_1, CARD_2, CARD_3, CARD_4, CARD_5)]
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=router)):
             out = _parse(await server.set_card_logos(items=rows))
         card_calls = [p for path, p in calls if path == "/cards"]
-        assert [self._ids_of(p) for p in card_calls] == [["c1", "c2"], ["c3", "c4"], ["c5"]]
+        assert [self._ids_of(p) for p in card_calls] == [
+            [CARD_1, CARD_2],
+            [CARD_3, CARD_4],
+            [CARD_5],
+        ]
         assert out["type_check"]["status"] == "ok"
         assert out["would_set"] == 5
 
     @pytest.mark.asyncio
     async def test_set_preview_batches_the_slug_check_and_merges_the_answers(self, fake_token):
         calls, router = self._recording_get()
-        rows = [{"card_id": f"c{i}", "icon_slug": f"s{i}"} for i in range(1, 4)]
+        rows = [
+            {"card_id": CARD_1, "icon_slug": "s1"},
+            {"card_id": CARD_2, "icon_slug": "s2"},
+            {"card_id": CARD_3, "icon_slug": "s3"},
+        ]
         with patch.object(server.TurboEAClient, "get", AsyncMock(side_effect=router)):
             out = _parse(await server.set_card_logos(items=rows))
         asked = [
@@ -907,21 +941,21 @@ class TestClearLogosPreviewHelper:
     async def test_reports_each_card_by_what_the_lookup_found(self):
         fake, seen = self._client(
             items=[
-                {"id": "c1", "logo_updated_at": "2026-08-28T10:00:00Z"},
-                {"id": "c2", "logo_updated_at": None},
+                {"id": CARD_1, "logo_updated_at": "2026-08-28T10:00:00Z"},
+                {"id": CARD_2, "logo_updated_at": None},
             ]
         )
         with patch.object(server, "TurboEAClient", fake):
-            out = await server._clear_logos_preview("tok-1", ["c1", "c2", "c-gone"])
+            out = await server._clear_logos_preview("tok-1", [CARD_1, CARD_2, CARD_GONE])
         # The lookup runs under the caller's token, never an anonymous client.
         assert seen == ["tok-1"]
         assert out == {
             "dry_run": True,
             "would_clear": 1,
             "results": [
-                {"card_id": "c1", "status": "would_clear"},
-                {"card_id": "c2", "status": "no_logo"},
-                {"card_id": "c-gone", "status": "unknown_card_id"},
+                {"card_id": CARD_1, "status": "would_clear"},
+                {"card_id": CARD_2, "status": "no_logo"},
+                {"card_id": CARD_GONE, "status": "unknown_card_id"},
             ],
         }
 

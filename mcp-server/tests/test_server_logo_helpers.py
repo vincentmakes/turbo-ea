@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
@@ -461,21 +462,24 @@ class TestUploadErrors:
         assert server._icon_miss_remedy() == REMEDY
 
     @pytest.mark.parametrize(
-        "message, status, remedy",
+        "code, message, status, remedy",
         [
-            ("HTTP 403", "forbidden", None),
-            ("Not enough permissions", "forbidden", None),
+            (403, "Permission denied", "forbidden", None),
+            (403, "Not enough permissions", "forbidden", None),
             (
+                400,
                 "Custom logos are not enabled for card type 'Provider'",
                 "logos_disabled_for_type",
                 None,
             ),
-            ("Unknown brand icon 'nope'", "unknown_icon_slug", REMEDY),
-            ("HTTP 500", "failed", None),
+            (400, "Unknown brand icon 'nope'", "unknown_icon_slug", REMEDY),
+            (500, "HTTP 403", "failed", None),
         ],
     )
-    def test_a_commit_failure_is_named_by_its_condition(self, message, status, remedy):
-        exc = RuntimeError(message)
+    def test_a_commit_failure_is_named_by_its_condition(self, code, message, status, remedy):
+        request = httpx.Request("POST", "http://backend/api/v1/x")
+        response = httpx.Response(code, request=request)
+        exc = httpx.HTTPStatusError(message, request=request, response=response)
         assert server._classify_logo_upload_error(exc) == (status, remedy)
         expected = {"status": status, **({"remedy": remedy} if remedy else {})}
         assert server._logo_failure_fields(exc) == expected

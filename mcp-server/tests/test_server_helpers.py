@@ -15,6 +15,9 @@ import pytest
 
 from turbo_ea_mcp import server
 
+CARD_ID = "00000000-0000-4000-8000-0000000000c1"
+STAKEHOLDER_ID = "00000000-0000-4000-8000-0000000000e1"
+
 CREATE = server._RISK_CREATE_FIELDS
 UPDATE = server._RISK_UPDATE_FIELDS
 
@@ -360,19 +363,19 @@ class TestAdrStatusError:
 class TestValidateStakeholderOps:
     def test_valid_ops_default_to_assign_and_keep_their_keys(self):
         ops = [
-            {"card_id": "c", "user_id": "u", "role": "owner", "note": "kept"},
-            {"action": "remove", "stakeholder_id": "s"},
+            {"card_id": CARD_ID, "user_id": "u", "role": "owner", "note": "kept"},
+            {"action": "remove", "stakeholder_id": STAKEHOLDER_ID},
         ]
         assert server._validate_stakeholder_ops(ops) == (
             [
                 {
-                    "card_id": "c",
+                    "card_id": CARD_ID,
                     "user_id": "u",
                     "role": "owner",
                     "note": "kept",
                     "action": "assign",
                 },
-                {"action": "remove", "stakeholder_id": "s"},
+                {"action": "remove", "stakeholder_id": STAKEHOLDER_ID},
             ],
             None,
         )
@@ -389,7 +392,7 @@ class TestValidateStakeholderOps:
                 },
             ),
             (
-                {"action": "assign", "card_id": "c", "role": ""},
+                {"action": "assign", "card_id": CARD_ID, "role": ""},
                 {
                     "error": "missing_fields",
                     "index": 1,
@@ -409,7 +412,7 @@ class TestValidateStakeholderOps:
                 },
             ),
             (
-                {"action": "remove", "card_id": "c"},
+                {"action": "remove", "card_id": CARD_ID},
                 {
                     "error": "missing_fields",
                     "index": 1,
@@ -430,7 +433,7 @@ class TestValidateStakeholderOps:
         ],
     )
     def test_a_bad_op_names_itself_and_nothing_is_kept(self, op, error):
-        ops = [{"card_id": "c", "user_id": "u", "role": "owner"}, op]
+        ops = [{"card_id": CARD_ID, "user_id": "u", "role": "owner"}, op]
         assert server._validate_stakeholder_ops(ops) == ([], error)
 
 
