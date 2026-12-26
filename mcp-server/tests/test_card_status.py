@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from contextlib import ExitStack
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
@@ -17,6 +18,7 @@ import pytest
 from turbo_ea_mcp import server
 
 CARD = "3f2a6c1e-0d4b-4a77-9b1e-5c8d2e7f9a01"
+OTHER = "7b9d4e20-1c3f-4d58-8a6b-0e1f2a3b4c02"
 OPEN = "/mutation-batches?row_count=1"
 CLOSE = "/mutation-batches/B-1/commit"
 
@@ -352,3 +354,208 @@ class TestDocstrings:
         description = server.mcp._tool_manager.get_tool(tool).description
         for value in ("PHASING_IN", "PHASING_OUT", "END_OF_LIFE"):
             assert value not in description
+
+
+def _client(**answers) -> SimpleNamespace:
+    """A client whose ``get`` answers by path; an unlisted path is a KeyError."""
+    paths = {k.removeprefix("get "): v for k, v in answers.items()}
+
+    async def get(path):
+        return paths[path]
+
+    return SimpleNamespace(get=get)
+
+
+class TestTransitionFamily:
+    """The helper's whole answer, so that neither half of the pair can drift."""
+
+    @pytest.mark.parametrize(
+        ("target", "family"),
+        [
+            ("approve", "approval"),
+            ("reject", "approval"),
+            ("reset", "approval"),
+            ("plan", "lifecycle_phase"),
+            ("phaseIn", "lifecycle_phase"),
+            ("active", "lifecycle_phase"),
+            ("phaseOut", "lifecycle_phase"),
+            ("endOfLife", "lifecycle_phase"),
+            ("ACTIVE", "status"),
+            ("ARCHIVED", "status"),
+        ],
+    )
+    def test_a_known_target_has_a_family_and_no_refusal(self, target, family):
+        assert server._transition_family(target) == (family, None)
+
+    def test_a_phase_written_as_a_status_has_no_family(self):
+        assert server._transition_family("PHASING_OUT") == (
+            "",
+            {
+                "error": "invalid_target",
+                "message": (
+                    "'PHASING_OUT' is a lifecycle phase, not a card status. "
+                    "Call again with target='phaseOut' to set that phase's date."
+                ),
+                "use_target": "phaseOut",
+            },
+        )
+
+    def test_an_unknown_target_has_no_family(self):
+        assert server._transition_family("bogus") == (
+            "",
+            {
+                "error": "invalid_target",
+                "message": (
+                    "target='bogus' is not recognised. "
+                    "Approval: ['approve', 'reject', 'reset']. "
+                    "Phase: ['active', 'endOfLife', 'phaseIn', 'phaseOut', 'plan']. "
+                    "Status: ['ACTIVE', 'ARCHIVED']."
+                ),
+            },
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_preview_of_a_phase_names_its_family(self):
+        backend = Backend(**{f"get /cards/{CARD}": {"id": CARD, "lifecycle": {}}})
+        data = await _run(backend, "phaseOut", effective_date="2027-01-01")
+        assert data["would_transition"]["family"] == "lifecycle_phase"
+
+
+class TestStatusPreviewHelper:
+    IMPACT = {"child_count": 0, "related_cards": []}
+
+    async def _preview(self, card, target, impact=None):
+        client = _client(
+            **{
+                f"get /cards/{CARD}": card,
+                f"get /cards/{CARD}/archive-impact": impact,
+                f"get /cards/{CARD}/restore-impact": impact,
+            }
+        )
+        return await server._status_preview(client, CARD, target)
+
+    @pytest.mark.parametrize("card", [None, [], "text", {}])
+    @pytest.mark.parametrize("target", ["ARCHIVED", "ACTIVE"])
+    @pytest.mark.asyncio
+    async def test_an_answer_without_a_status_leaves_it_unknown(self, card, target):
+        assert await self._preview(card, target, self.IMPACT) == (
+            {"status_before": None, "status_after": target, "impact": self.IMPACT},
+            None,
+        )
+
+    @pytest.mark.parametrize("impact", [None, [], ["child_count"], {}])
+    @pytest.mark.asyncio
+    async def test_an_impact_without_a_child_count_is_shown_as_it_came(self, impact):
+        assert await self._preview({"status": "ACTIVE"}, "ARCHIVED", impact) == (
+            {"status_before": "ACTIVE", "status_after": "ARCHIVED", "impact": impact},
+            None,
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_parent_gives_no_preview_fields(self):
+        assert await self._preview({"status": "ACTIVE"}, "ARCHIVED", {"child_count": 1}) == (
+            {},
+            CHILDREN,
+        )
+
+    @pytest.mark.parametrize("status", ["ACTIVE", "ARCHIVED"])
+    @pytest.mark.asyncio
+    async def test_a_card_already_there_gives_no_preview_fields(self, status):
+        assert await self._preview({"status": status}, status) == ({}, _already(status))
+
+
+class TestArchiveSkipRefusal:
+    @pytest.mark.parametrize(
+        "data", [None, [], "text", {}, {"skipped": []}, {"archived_card_ids": [CARD]}]
+    )
+    def test_an_answer_that_skipped_nothing_is_no_refusal(self, data):
+        assert server._archive_skip_refusal(data) is None
+
+    @pytest.mark.asyncio
+    async def test_an_answer_that_is_no_object_is_handed_on(self):
+        backend = Backend(**{"post /cards/bulk-archive": ["ok"]})
+        assert await _run(backend, "ARCHIVED", dry_run=False) == ["ok"]
+        assert backend.summary == {"card_id": CARD, "target": "ARCHIVED"}
+
+
+class TestStatusRefusal:
+    def test_an_error_without_a_response_is_no_refusal(self):
+        assert server._status_refusal(RuntimeError("x"), "ACTIVE") is None
+
+    def test_children_present(self):
+        error = _http_error(409, {"error": "children_present"})
+        assert server._status_refusal(error, "ARCHIVED") == CHILDREN
+
+    def test_not_archived(self):
+        error = _http_error(400, "Card is not archived")
+        assert server._status_refusal(error, "ACTIVE") == _already("ACTIVE")
+
+
+class TestArchiveBody:
+    """The body of ``POST /cards/bulk-archive``, for both tools that send it."""
+
+    CASES = [
+        ({}, {"cascade_all_related": False}),
+        ({"reason": "old"}, {"cascade_all_related": False, "reason": "old"}),
+        (
+            {"child_strategy": "disconnect"},
+            {"cascade_all_related": False, "child_strategy": "disconnect"},
+        ),
+        (
+            {"child_strategy": "cascade", "reason": "old", "cascade_all_related": True},
+            {"cascade_all_related": True, "child_strategy": "cascade", "reason": "old"},
+        ),
+    ]
+
+    @pytest.mark.parametrize(("arguments", "body"), CASES)
+    def test_the_helper_names_only_what_was_given(self, arguments, body):
+        assert server._archive_payload([CARD], **arguments) == {"card_ids": [CARD], **body}
+
+    @pytest.mark.parametrize(("arguments", "body"), CASES)
+    @pytest.mark.asyncio
+    async def test_archive_cards_sends_it(self, arguments, body):
+        backend = Backend(**{"post /cards/bulk-archive": {"archived_card_ids": [CARD]}})
+        with backend.patched():
+            await server.archive_cards([CARD], dry_run=False, **arguments)
+        assert backend.inner == [("post", "/cards/bulk-archive", {"card_ids": [CARD], **body})]
+
+    @pytest.mark.asyncio
+    async def test_the_preview_shows_each_card_with_its_impact(self):
+        impacts = {CARD: {"child_count": 2}, OTHER: {"child_count": 0}}
+        backend = Backend(
+            **{f"get /cards/{cid}/archive-impact": impact for cid, impact in impacts.items()}
+        )
+        backend.answers[("post", "/mutation-batches?row_count=2")] = {"id": "B-1"}
+        with backend.patched():
+            data = json.loads(await server.archive_cards([CARD, OTHER], reason="old"))
+        assert data == {
+            "dry_run": True,
+            "results": [
+                {"card_id": CARD, "impact": {"child_count": 2}},
+                {"card_id": OTHER, "impact": {"child_count": 0}},
+            ],
+            "would_archive": 2,
+            "would_send": {
+                "card_ids": [CARD, OTHER],
+                "cascade_all_related": False,
+                "reason": "old",
+            },
+            "batch_id": "B-1",
+        }
+
+    @pytest.mark.asyncio
+    async def test_the_impacts_helper_pairs_each_card_with_its_answer(self):
+        client = _client(**{f"get /cards/{CARD}/archive-impact": {"child_count": 2}})
+        assert await server._archive_impacts(client, [CARD]) == [
+            {"card_id": CARD, "impact": {"child_count": 2}}
+        ]
+
+
+class TestStatusUpdateProblem:
+    def test_rows_without_a_status_pass(self):
+        assert server._status_update_problem([{"card_id": CARD, "name": "n"}]) is None
+
+    def test_the_first_row_with_one_is_named(self):
+        rows = [{"card_id": OTHER}, {"status": "ACTIVE"}, {"card_id": CARD, "status": "ACTIVE"}]
+        problem = server._status_update_problem(rows)
+        assert (problem["index"], problem["card_id"]) == (1, None)

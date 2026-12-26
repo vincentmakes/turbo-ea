@@ -341,6 +341,46 @@ class TestRowsOfIds:
         ]
 
 
+class TestHelpers:
+    """The helpers' whole answers: a caller unpacks both halves."""
+
+    def test_an_id_is_answered_canonical_with_no_refusal(self):
+        assert server._path_id("card_id", CARD.upper(), _CARD_HINT) == (CARD, None)
+
+    def test_a_refused_id_is_answered_empty(self):
+        assert server._path_id("card_id", "x", _CARD_HINT) == ("", _refusal("card_id", _CARD_HINT))
+
+    def test_a_refused_id_names_its_row(self):
+        assert server._path_id("risk_id", None, _RISK_HINT, index=3) == (
+            "",
+            _refusal("risk_id", _RISK_HINT, index=3),
+        )
+
+    def test_card_ids_are_split_in_the_order_given(self):
+        assert server._split_card_ids(["b", CARD.upper(), None, OTHER, "a"]) == (
+            [CARD, OTHER],
+            ["b", None, "a"],
+        )
+
+    def test_no_card_ids_are_two_empty_lists(self):
+        assert server._split_card_ids([]) == ([], [])
+
+    def test_a_refused_logo_row(self):
+        assert server._invalid_logo_card("x") == _logo_refusal("x")
+
+    def test_a_refused_archive_call(self):
+        assert server._invalid_archive_ids(["x", None]) == {
+            "error": "invalid_id",
+            "parameter": "card_ids",
+            "invalid": ["x", None],
+            "message": f"card_ids must be UUIDs; {_CARD_HINT} Nothing was archived.",
+        }
+
+    @pytest.mark.parametrize("path", ["/cards", f"/cards/{CARD}?a=1"])
+    def test_a_safe_path_is_answered_as_given(self, path):
+        assert api_client._check_path(path) == path
+
+
 def _logo_refusal(card_id: str) -> dict:
     return {
         "card_id": card_id,
