@@ -194,7 +194,7 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 
 ### Migrations
 
-Located in `backend/alembic/versions/` (171 migration files, sequentially numbered `001_` through `171_`). The app auto-runs Alembic on startup:
+Located in `backend/alembic/versions/` (192 migration files, sequentially numbered `001_` through `192_`). The app auto-runs Alembic on startup:
 - Fresh DB: `create_all` + stamp head
 - Existing DB without Alembic: stamp head
 - Normal: `upgrade head` (run pending migrations)

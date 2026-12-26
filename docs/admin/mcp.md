@@ -93,13 +93,40 @@ This is required for the OAuth flow that authenticates users when they connect f
 
 1. Go to **Settings** in the admin area and select the **AI** tab.
 2. Scroll to the **MCP Integration (AI Tool Access)** section.
-3. Toggle the switch to **enable** MCP.
+3. Toggle the switch to **enable** MCP and click **Save**.
 4. The UI will show the MCP Server URL and setup instructions to share with your team.
 
 ![MCP Integration section on the AI settings tab](../assets/img/en/95b_admin_settings_mcp.png)
 
 !!! warning
-    The toggle is disabled if SSO is not configured. Set up SSO first.
+    MCP cannot be switched on while SSO is not configured. Set up SSO first. It can always be switched off.
+
+### Switching MCP off { #switching-mcp-off }
+
+Turn the switch off and click **Save** to stop all AI tools at once. This **pauses** the connections and does not end them: when MCP is switched on again, the same connections resume and nobody has to sign in again.
+
+While MCP is off:
+
+- **A person who connects an AI tool** sees a page titled *MCP is switched off by an administrator* instead of the approval page.
+- **An AI tool that is already connected** gets one sentence in answer to its requests: MCP is switched off by an administrator, and the connection is paused, not ended. Each tool shows this in its own way; some show only a temporary error.
+- **The limits of a connection keep running.** A connection still ends after its time without use (`MCP_SESSION_IDLE_DAYS`, 30 days by default) or at its maximum age (`MCP_SESSION_MAX_DAYS`, 180 days by default). A connection cannot renew itself during a pause, so a pause longer than the time without use ends it, and the person signs in again from the AI tool.
+- **Active connections** still lists the connections, with a note that they are paused, and you can still revoke them.
+
+People who use Turbo EA in the browser are not affected. Neither is an MCP server that someone runs on their own computer in [stdio mode](#local-testing-stdio-mode): it signs in with that person's email and password and has no connection to pause.
+
+#### Upgrading to 2.250.0 { #mcp-switch-upgrade }
+
+Before 2.250.0 the switch was stored and shown but had no effect, so AI tools worked even with MCP off. The upgrade switches MCP on where the switch was never set and at least one AI tool connection is active at that moment. In all other cases it leaves the switch as it is.
+
+After upgrading, open **Settings > AI** and check that the switch is where you want it. This matters most in these cases:
+
+- **The switch was never set, and MCP should be off.** If a connection was active, the upgrade switched MCP on. Switch it off.
+- **The switch was saved as off while AI tools were in use.** It stays off, and those tools are now paused. Switch it on if they should work.
+- **The MCP server runs without the backend's `SECRET_KEY`.** Its connections are not recorded in the database, so the upgrade cannot see them. If the switch was never set, MCP stays off until you switch it on.
+- **You upgrade from a version before 2.219.0.** Connections were not stored in the database then, so the same applies.
+- **Every connection had expired or been revoked before the upgrade.** The same applies.
+
+If the MCP server is upgraded before the backend, AI tools may be told that MCP is switched off until the backend is upgraded too. No connection ends because of this.
 
 ### Active connections { #active-connections }
 
@@ -638,6 +665,8 @@ A connection keeps working, without signing in again, while it is used at least 
 - when a refresh token that was already replaced is presented again;
 - when the instance's `SECRET_KEY` changes.
 
+Switching MCP off does not end a connection, but the 30 and 180 days go on while it is paused. See [Switching MCP off](#switching-mcp-off).
+
 ---
 
 ## Troubleshooting
@@ -645,6 +674,7 @@ A connection keeps working, without signing in again, while it is used at least 
 | Issue | Solution |
 |-------|----------|
 | MCP toggle is disabled in settings | SSO must be configured first. Go to Settings > Authentication tab and set up an SSO provider. |
+| An AI tool, or the page it opens in the browser, says that MCP is switched off or that the connection is paused | An administrator has switched MCP off, or the switch was never turned on. Go to **Settings > AI**, switch it on and click **Save**; existing connections resume without a new sign-in. After an upgrade to 2.250.0 or later, see [Upgrading to 2.250.0](#mcp-switch-upgrade). |
 | "host not found" in Nginx logs | The MCP service is not running. Start it with `docker compose --profile mcp up -d`. The Nginx config handles this gracefully (502 response, no crash). |
 | OAuth callback fails | Verify you added `https://your-domain.example.com/mcp/oauth/callback` as a redirect URI in your SSO app registration. |
 | The browser shows *This sign-in cannot continue* (started in another browser, not approved, or expired) | The browser blocks cookies for the Turbo EA address, the sign-in was finished in a different browser or profile from the one that showed the approval page, or it took more than 10 minutes. Start the connection again from the AI tool and finish it in the same browser. If you did not start it yourself, close the page. |

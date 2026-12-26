@@ -25671,7 +25671,7 @@
         ]
       },
       "post": {
-        "description": "Open a connection for the signed-in person. MCP server only.",
+        "description": "Open a connection for the signed-in person. MCP server only.\n\n503 ``mcp_paused`` while MCP is switched off.",
         "operationId": "create_mcp_session_api_v1_auth_mcp_sessions_post",
         "requestBody": {
           "content": {
@@ -25713,7 +25713,7 @@
     },
     "/api/v1/auth/mcp/sessions/refresh": {
       "post": {
-        "description": "Renew a connection: a new access token and the next refresh token. MCP server only.\n\n400 ``invalid_grant`` for a token that is unknown, ended or expired, and for\na replaced token that comes back, which also ends the connection and is\nrecorded. 403 when the account may no longer hold a session, which also\nends the connection and is recorded.",
+        "description": "Renew a connection: a new access token and the next refresh token. MCP server only.\n\n400 ``invalid_grant`` for a token that is unknown, ended or expired, and for\na replaced token that comes back, which also ends the connection and is\nrecorded. 403 when the account may no longer hold a session, which also\nends the connection and is recorded. 503 ``mcp_paused`` while MCP is\nswitched off: the connection and its token stay exactly as they are.",
         "operationId": "refresh_mcp_session_api_v1_auth_mcp_sessions_refresh_post",
         "requestBody": {
           "content": {
@@ -47921,7 +47921,7 @@
         ]
       },
       "patch": {
-        "description": "Admin endpoint \u2014 enable or disable MCP integration.",
+        "description": "Admin endpoint \u2014 enable or disable MCP integration.\n\nOff pauses every AI tool connection at once and ends none; it is accepted\nwhether or not single sign-on is configured.",
         "operationId": "update_mcp_settings_api_v1_settings_mcp_patch",
         "requestBody": {
           "content": {
