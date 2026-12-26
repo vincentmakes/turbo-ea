@@ -54,7 +54,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from turbo_ea_mcp import api_client, consent_page, consent_text
-from turbo_ea_mcp.api_client import RefreshUnavailableError
+from turbo_ea_mcp.api_client import McpPausedError, RefreshUnavailableError
 from turbo_ea_mcp.config import (
     MCP_OAUTH_ALLOWED_REDIRECT_URIS,
     MCP_OAUTH_CLIENT_KEY,
@@ -361,6 +361,52 @@ async def _get_sso_config() -> dict:
     return _sso_config_cache
 
 
+# ── The administrator's switch ──────────────────────────────────────────────
+#
+# "Enable MCP" in Turbo EA. The backend enforces it on every request of a
+# connection; it is asked here as well so that a sign-in does not start, and a
+# client's handshake does not succeed, only to fail at the first tool call.
+
+# Seconds an answer is used for: short, so that switching MCP on is felt at
+# once, and long enough that a busy client does not cost a request per call.
+MCP_STATUS_TTL = 5
+# When the backend was last asked (monotonic), and whether MCP was off.
+_mcp_status_cache: tuple[float, bool] | None = None
+
+
+async def mcp_is_paused() -> bool:
+    """Whether an administrator has MCP switched off.
+
+    ``False`` when the backend cannot be asked, which is remembered as long as
+    an answer: nobody is held up by a guess, and the backend decides anyway."""
+    global _mcp_status_cache
+    if _mcp_status_cache is None or time.monotonic() - _mcp_status_cache[0] >= MCP_STATUS_TTL:
+        try:
+            status = await api_client.get_mcp_status()
+            paused = status.get("enabled") is False
+        except Exception as exc:  # noqa: BLE001 — unreachable, or an answer nobody can read
+            logger.warning("Could not read whether MCP is switched on: %s", exc)
+            paused = False
+        _mcp_status_cache = (time.monotonic(), paused)
+    return _mcp_status_cache[1]
+
+
+def paused_response() -> Response:
+    """What an AI tool gets while MCP is switched off: try later. Never a 401
+    or ``invalid_grant``, on which it would drop its tokens and make the person
+    sign in again."""
+    return JSONResponse(
+        {"error": "temporarily_unavailable", "error_description": api_client.PAUSED_MESSAGE},
+        status_code=503,
+        headers={RETRY_AFTER: "60"},
+    )
+
+
+def _paused_page(request: Request) -> HTMLResponse:
+    """The same, for the person whose browser was about to sign in."""
+    return consent_page.message_page(_locale(request), "paused", 503)
+
+
 # ── Metadata endpoints (RFC 9728 + RFC 8414) ───────────────────────────────
 
 
@@ -600,6 +646,9 @@ async def authorize(request: Request) -> Response:
             status_code=400,
         )
 
+    if await mcp_is_paused():
+        return _paused_page(request)
+
     # Get SSO config from Turbo EA
     sso_config = await _get_sso_config()
     if not sso_config.get("enabled"):
@@ -701,6 +750,10 @@ async def authorize_decision(request: Request) -> Response:
         return RedirectResponse(f"{pending.redirect_uri}?{error_params}", status_code=303)
     if decision != "allow":
         return _sign_in_refused(request)
+
+    # The request stays, so Allow works if MCP is switched on again in time.
+    if await mcp_is_paused():
+        return _paused_page(request)
 
     sso_config = await _get_sso_config()
     if not sso_config.get("enabled"):
@@ -945,6 +998,13 @@ async def _handle_code_exchange(body: dict) -> Response:
         session = await api_client.create_mcp_session(
             auth_code.turbo_jwt, auth_code.client_name, auth_code.scope
         )
+        # Without a session the backend had no say, and could not end the
+        # connection later either.
+        if session is None and await mcp_is_paused():
+            raise McpPausedError
+    except McpPausedError:
+        auth_code.used = False
+        return paused_response()
     except RefreshUnavailableError:
         logger.warning("Turbo EA backend unavailable while opening an MCP session", exc_info=True)
         auth_code.used = False
@@ -1016,6 +1076,8 @@ async def _handle_refresh(body: dict) -> Response:
 
     try:
         session = await api_client.refresh_mcp_session(refresh_token)
+    except McpPausedError:
+        return paused_response()
     except RefreshUnavailableError:
         # The backend could not answer; the session is fine and the refresh
         # token still good, so the client's retry can succeed once it is back.

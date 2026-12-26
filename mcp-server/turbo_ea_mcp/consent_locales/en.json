@@ -16,5 +16,7 @@
   "cancelled_title": "Cancelled",
   "cancelled_text": "Nothing was connected. You can close this page.",
   "refused_title": "This sign-in cannot continue",
-  "refused_text": "It was started in another browser, was not approved, or has expired. Go back to your AI tool and start the connection again."
+  "refused_text": "It was started in another browser, was not approved, or has expired. Go back to your AI tool and start the connection again.",
+  "paused_title": "MCP is switched off by an administrator",
+  "paused_text": "AI tools cannot connect to Turbo EA at the moment. Connections made earlier are paused, not ended, and work again once MCP is switched on. Ask your Turbo EA administrator, then start the connection again from your AI tool."
 }
