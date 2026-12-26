@@ -641,6 +641,21 @@ describe("TurboLensDuplicates — modernization", () => {
     expect(unnamed.querySelectorAll(".MuiTypography-caption")).toHaveLength(0);
   });
 
+  it("leaves out the advice line when the text was withheld", async () => {
+    mockApi.on("get", CLUSTERS_URL, []);
+    mockApi.on("get", MODS_URL, [
+      modernization({ id: "a", card_name: "With advice", recommendation: "Move to SaaS" }),
+      modernization({ id: "b", card_name: "Without advice" }),
+    ]);
+    const { user } = renderTab();
+    await openModernization(user, 2);
+    await screen.findByText("Without advice");
+    const adviceLines = (name: string) =>
+      Array.from(clusterCard(name).querySelectorAll(".MuiTypography-body2")).map((p) => p.textContent);
+    expect(adviceLines("With advice")).toEqual(["Move to SaaS"]);
+    expect(adviceLines("Without advice")).toEqual([]);
+  });
+
   it("disables the button while the request is in flight and clears earlier notices", async () => {
     mockApi.on("get", CLUSTERS_URL, []);
     mockApi.on("get", MODS_URL, []);
@@ -728,6 +743,31 @@ describe("TurboLensDuplicates — more cluster cases", () => {
     expect(action(card, "Investigate")).toBeDisabled();
     expect(action(card, "Confirm duplicate")).toBeEnabled();
     expect(action(card, "Dismiss")).toBeEnabled();
+  });
+
+  it("labels the evidence and the recommendation only where there is text", async () => {
+    mockApi.on("get", CLUSTERS_URL, [
+      cluster({ id: "e", cluster_name: "Evidence only", evidence: "Same job" }),
+      cluster({ id: "r", cluster_name: "Advice only", recommendation: "Keep one" }),
+    ]);
+    renderTab();
+    await screen.findByText("Evidence only");
+    const evidence = "Evidence";
+    const advice = "Recommendation";
+    const first = clusterCard("Evidence only");
+    expect(leadIn(first, evidence)).toBe(`${evidence}: Same job`);
+    expect(within(first).queryByText(`${advice}:`)).toBeNull();
+    const second = clusterCard("Advice only");
+    expect(leadIn(second, advice)).toBe(`${advice}: Keep one`);
+    expect(within(second).queryByText(`${evidence}:`)).toBeNull();
+  });
+
+  it("titles a cluster whose name was withheld by its card type", async () => {
+    mockApi.on("get", CLUSTERS_URL, [cluster({ id: "w", cluster_name: "", functional_domain: "" })]);
+    renderTab();
+    // The title and the type chip.
+    await waitFor(() => expect(screen.getAllByText("Application")).toHaveLength(2));
+    expect(clusterNames()).toEqual(["Application"]);
   });
 
   it("surfaces a failed detection run", async () => {

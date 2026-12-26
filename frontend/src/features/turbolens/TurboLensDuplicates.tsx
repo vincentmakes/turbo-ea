@@ -365,7 +365,8 @@ export default function TurboLensDuplicates() {
                         sx={{ mb: 1 }}
                       >
                         <Typography variant="subtitle1" fontWeight="bold">
-                          {cluster.cluster_name}
+                          {/* Withheld from a reader who may not see every card behind it. */}
+                          {cluster.cluster_name || typeLabel(cluster.card_type)}
                         </Typography>
                         <Chip
                           label={valueLabel("turbolens_status_", cluster.status)}
@@ -415,16 +416,20 @@ export default function TurboLensDuplicates() {
                       )}
 
                       {/* Evidence */}
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                        <strong>{t("turbolens_cluster_evidence")}:</strong>{" "}
-                        {cluster.evidence}
-                      </Typography>
+                      {cluster.evidence && (
+                        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                          <strong>{t("turbolens_cluster_evidence")}:</strong>{" "}
+                          {cluster.evidence}
+                        </Typography>
+                      )}
 
                       {/* Recommendation */}
-                      <Typography variant="body2" sx={{ mb: 1.5 }}>
-                        <strong>{t("turbolens_cluster_recommendation")}:</strong>{" "}
-                        {cluster.recommendation}
-                      </Typography>
+                      {cluster.recommendation && (
+                        <Typography variant="body2" sx={{ mb: 1.5 }}>
+                          <strong>{t("turbolens_cluster_recommendation")}:</strong>{" "}
+                          {cluster.recommendation}
+                        </Typography>
+                      )}
 
                       {/* Actions */}
                       <Stack direction="row" spacing={1}>
@@ -597,9 +602,11 @@ export default function TurboLensDuplicates() {
                                   {m.current_tech}
                                 </Typography>
                               )}
-                              <Typography variant="body2" color="text.secondary">
-                                {m.recommendation}
-                              </Typography>
+                              {m.recommendation && (
+                                <Typography variant="body2" color="text.secondary">
+                                  {m.recommendation}
+                                </Typography>
+                              )}
                             </CardContent>
                           </Card>
                         </Grid>

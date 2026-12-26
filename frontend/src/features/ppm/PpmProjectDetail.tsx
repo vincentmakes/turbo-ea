@@ -24,6 +24,7 @@ import PpmCostTab from "./PpmCostTab";
 import PpmRiskTab from "./PpmRiskTab";
 import PpmTaskBoard from "./PpmTaskBoard";
 import PpmGanttTab from "./PpmGanttTab";
+import { orWithheld } from "./withheldCosts";
 import CardDetailContent from "@/features/cards/CardDetailContent";
 import { PPM_ACTUAL_FIELD, PPM_BUDGET_FIELD } from "@/lib/ppmCostFields";
 import type {
@@ -47,6 +48,8 @@ const PPM_TAB_LABEL_KEYS = [
   "gantt",
   "cardDetails",
 ];
+const OVERVIEW_TAB = TAB_KEYS.indexOf("overview");
+const COST_TAB = TAB_KEYS.indexOf("cost");
 
 // Until the initiative's own permissions have arrived.
 const DEFAULT_PERMS: CardEffectivePermissions["effective"] = {
@@ -95,10 +98,14 @@ export default function PpmProjectDetail() {
   // «Apollo Migration · Budget & Costs | Turbo EA» — an initiative page is the
   // one place both slots are live at once.
   usePageSubject(card?.name);
-  usePageSection(t(PPM_TAB_LABEL_KEYS[tab]));
   const [reports, setReports] = useState<PpmStatusReport[]>([]);
-  const [costLines, setCostLines] = useState<PpmCostLine[]>([]);
-  const [budgetLines, setBudgetLines] = useState<PpmBudgetLine[]>([]);
+  // `null`: this reader may not see the initiative's costs.
+  const [costLines, setCostLines] = useState<PpmCostLine[] | null>([]);
+  const [budgetLines, setBudgetLines] = useState<PpmBudgetLine[] | null>([]);
+  const costsWithheld = costLines === null || budgetLines === null;
+  // A link to the tab that is not there lands on the overview.
+  const shownTab = costsWithheld && tab === COST_TAB ? OVERVIEW_TAB : tab;
+  usePageSection(t(PPM_TAB_LABEL_KEYS[shownTab]));
   const [risks, setRisks] = useState<PpmRisk[]>([]);
   // What the initiatives beneath this one add up to: shown on a side this
   // initiative has no lines of its own for. `null` when it could not be read.
@@ -148,8 +155,8 @@ export default function PpmProjectDetail() {
         const [c, r, cl, bl, ri, ru] = await Promise.all([
           api.get<Card>(`/cards/${id}`, { signal }),
           api.get<PpmStatusReport[]>(`/ppm/initiatives/${id}/reports`, { signal }),
-          api.get<PpmCostLine[]>(`/ppm/initiatives/${id}/costs`, { signal }),
-          api.get<PpmBudgetLine[]>(`/ppm/initiatives/${id}/budgets`, { signal }),
+          orWithheld(api.get<PpmCostLine[]>(`/ppm/initiatives/${id}/costs`, { signal })),
+          orWithheld(api.get<PpmBudgetLine[]>(`/ppm/initiatives/${id}/budgets`, { signal })),
           api.get<PpmRisk[]>(`/ppm/initiatives/${id}/risks`, { signal }),
           // A secondary figure: a failure (a subtree too large to walk) leaves
           // the page on the initiative's own figures, never an error.
@@ -196,10 +203,10 @@ export default function PpmProjectDetail() {
   // When PPM has budget/cost lines, mark card cost fields as auto-computed
   const ppmAutoFieldKeys = useMemo(() => {
     const keys: string[] = [];
-    if (budgetLines.length > 0) keys.push(PPM_BUDGET_FIELD);
-    if (costLines.length > 0) keys.push(PPM_ACTUAL_FIELD);
+    if (budgetLines?.length) keys.push(PPM_BUDGET_FIELD);
+    if (costLines?.length) keys.push(PPM_ACTUAL_FIELD);
     return keys;
-  }, [budgetLines.length, costLines.length]);
+  }, [budgetLines?.length, costLines?.length]);
 
   if (loading) {
     return (
@@ -278,24 +285,22 @@ export default function PpmProjectDetail() {
 
       {/* Tabs */}
       <Tabs
-        value={tab}
+        value={shownTab}
         onChange={handleTabChange}
         variant="scrollable"
         scrollButtons="auto"
         allowScrollButtonsMobile
         sx={{ mb: 3 }}
       >
-        <Tab label={t("overview")} />
-        <Tab label={t("statusReports")} />
-        <Tab label={t("budgetAndCosts")} />
-        <Tab label={t("riskManagement")} />
-        <Tab label={t("tasks")} />
-        <Tab label={t("gantt")} />
-        <Tab label={t("cardDetails")} />
+        {PPM_TAB_LABEL_KEYS.map((key, value) =>
+          costsWithheld && value === COST_TAB ? null : (
+            <Tab key={key} value={value} label={t(key)} />
+          ),
+        )}
       </Tabs>
 
       {/* Tab Content */}
-      {tab === 0 && (
+      {shownTab === 0 && (
         <PpmOverviewTab
           card={card}
           latestReport={latestReport}
@@ -304,23 +309,23 @@ export default function PpmProjectDetail() {
           rollup={rollup}
         />
       )}
-      {tab === 1 && (
+      {shownTab === 1 && (
         <PpmReportsTab
           initiativeId={id!}
           reports={reports}
           onRefresh={loadData}
         />
       )}
-      {tab === 2 && (
+      {shownTab === 2 && (
         <PpmCostTab
           key={id}
           initiativeId={id!}
-          costLines={costLines}
+          costLines={costLines!}
           rollup={rollup}
           onRefresh={loadData}
         />
       )}
-      {tab === 3 && (
+      {shownTab === 3 && (
         <PpmRiskTab
           initiativeId={id!}
           risks={risks}
@@ -329,9 +334,9 @@ export default function PpmProjectDetail() {
           initiativeName={card?.name}
         />
       )}
-      {tab === 4 && <PpmTaskBoard initiativeId={id!} />}
-      {tab === 5 && <PpmGanttTab initiativeId={id!} card={card ?? undefined} />}
-      {tab === 6 && (
+      {shownTab === 4 && <PpmTaskBoard initiativeId={id!} />}
+      {shownTab === 5 && <PpmGanttTab initiativeId={id!} card={card ?? undefined} />}
+      {shownTab === 6 && (
         <CardDetailContent
           key={card.id}
           card={card}

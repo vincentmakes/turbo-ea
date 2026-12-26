@@ -15,7 +15,7 @@ import { useApiQuery } from "@/hooks/useApiQuery";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { KPI_VALUE_SX } from "./ppmStyles";
 import DerivedValue from "./DerivedValue";
-import { financialTotals } from "./derivedFinancials";
+import { beneathFigures, financialTotals, type FinancialTotals } from "./derivedFinancials";
 import { compactAmount } from "./ppmPortfolioFormat";
 import { BudgetBar, CompletionRing, HealthDot } from "./ppmVisuals";
 import type {
@@ -29,14 +29,117 @@ import type {
 interface Props {
   card: Card;
   latestReport: PpmStatusReport | null;
-  costLines: PpmCostLine[];
-  budgetLines: PpmBudgetLine[];
+  /** `null` when this reader may not see the initiative's costs. */
+  costLines: PpmCostLine[] | null;
+  budgetLines: PpmBudgetLine[] | null;
   /** The initiatives beneath this one (`null` while unknown or unreadable). */
   rollup: PpmRollupOut | null;
 }
 
 /** The "beneath this initiative" block under the Financials bars. */
 const BENEATH_SX = { mt: 2, pt: 1.5, borderTop: 1, borderColor: "divider" };
+
+/** The initiative's budget, actuals and variance, then their bars. */
+function Financials({
+  totals,
+  count,
+  amount: kpiAmount,
+}: {
+  totals: FinancialTotals;
+  /** How many initiatives sit beneath, for a derived figure's tooltip. */
+  count: number | undefined;
+  amount: (n: number) => string;
+}) {
+  const { t } = useTranslation("ppm");
+  const theme = useTheme();
+  const { currency } = useCurrency();
+  const budgetBarColor = theme.palette.primary.main;
+  const overBudgetColor = theme.palette.error.dark;
+  const budgetTip = totals.budget.derived ? t("derivedBudgetTooltip", { count }) : undefined;
+  const actualTip = totals.actual.derived ? t("derivedActualTooltip", { count }) : undefined;
+  const varianceTip = [budgetTip, actualTip].filter(Boolean).join(" \u00b7 ") || undefined;
+  const variance = totals.budget.total - totals.actual.total;
+
+  return (
+    <>
+      <Typography variant="subtitle1" fontWeight={600} mb={2}>
+        {t("financials")}
+      </Typography>
+      {/* auto-fit rather than a breakpoint: this Paper is half-width at md,
+          so its width is not monotonic with the viewport and an { xs, md }
+          rule would be wrong in the 900-1100px band. */}
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(112px, 1fr))",
+          columnGap: 3,
+          rowGap: 1.5,
+          mb: 2.5,
+        }}
+      >
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            {t("totalBudget")}
+          </Typography>
+          <Typography variant="h6" fontWeight={600} sx={KPI_VALUE_SX}>
+            <DerivedValue tip={budgetTip}>{kpiAmount(totals.budget.total)}</DerivedValue>
+          </Typography>
+        </Box>
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            {t("totalActual")}
+          </Typography>
+          <Typography variant="h6" fontWeight={600} sx={KPI_VALUE_SX}>
+            <DerivedValue tip={actualTip}>{kpiAmount(totals.actual.total)}</DerivedValue>
+          </Typography>
+        </Box>
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            {t("variance")}
+          </Typography>
+          <Typography
+            variant="h6"
+            fontWeight={600}
+            color={variance < 0 ? "error" : "success.main"}
+            sx={KPI_VALUE_SX}
+          >
+            <DerivedValue tip={varianceTip}>{kpiAmount(variance)}</DerivedValue>
+          </Typography>
+        </Box>
+      </Box>
+      <BudgetBar
+        label={t("budgetBarTotal")}
+        budget={totals.budget.total}
+        actual={totals.actual.total}
+        currency={currency}
+        barColor={budgetBarColor}
+        overColor={overBudgetColor}
+        derivedBudget={totals.budget.derived}
+        derivedActual={totals.actual.derived}
+      />
+      <BudgetBar
+        label={t("capex")}
+        budget={totals.budget.capex}
+        actual={totals.actual.capex}
+        currency={currency}
+        barColor={budgetBarColor}
+        overColor={overBudgetColor}
+        derivedBudget={totals.budget.derived}
+        derivedActual={totals.actual.derived}
+      />
+      <BudgetBar
+        label={t("opex")}
+        budget={totals.budget.opex}
+        actual={totals.actual.opex}
+        currency={currency}
+        barColor={budgetBarColor}
+        overColor={overBudgetColor}
+        derivedBudget={totals.budget.derived}
+        derivedActual={totals.actual.derived}
+      />
+    </>
+  );
+}
 
 export default function PpmOverviewTab({
   card,
@@ -46,7 +149,6 @@ export default function PpmOverviewTab({
   rollup,
 }: Props) {
   const { t } = useTranslation("ppm");
-  const theme = useTheme();
   const { fmt, currency } = useCurrency();
   // The KPI figures read in k / M so the derived glyph beside them cannot wrap them.
   const kpiAmount = (n: number) => compactAmount(n, currency, fmt.format);
@@ -55,8 +157,6 @@ export default function PpmOverviewTab({
   const subtypeLabel = useCardSubtypeLabel();
   const { formatDate } = useDateFormat();
   const attrs = card.attributes || {};
-  const budgetBarColor = theme.palette.primary.main;
-  const overBudgetColor = theme.palette.error.dark;
 
   // Initiative completion. Ordered per initiative, and never the previous
   // initiative's figure while the next one loads.
@@ -77,12 +177,9 @@ export default function PpmOverviewTab({
 
   // Each side is this initiative's own lines, or the initiatives' beneath it
   // when it has none of that kind (see derivedFinancials).
-  const totals = financialTotals(budgetLines, costLines, rollup);
-  const count = rollup?.descendant_count;
-  const budgetTip = totals.budget.derived ? t("derivedBudgetTooltip", { count }) : undefined;
-  const actualTip = totals.actual.derived ? t("derivedActualTooltip", { count }) : undefined;
-  const varianceTip = [budgetTip, actualTip].filter(Boolean).join(" \u00b7 ") || undefined;
-  const variance = totals.budget.total - totals.actual.total;
+  const totals =
+    budgetLines && costLines ? financialTotals(budgetLines, costLines, rollup) : null;
+  const beneath = totals && rollup ? beneathFigures(rollup, totals) : null;
 
   const typeConfig = getType(card.type);
 
@@ -167,107 +264,37 @@ export default function PpmOverviewTab({
       </Paper>
 
       {/* Financials — KPIs + Budget Bars combined */}
-      <Paper sx={{ p: 2.5 }}>
-        <Typography variant="subtitle1" fontWeight={600} mb={2}>
-          {t("financials")}
-        </Typography>
-        {/* auto-fit rather than a breakpoint: this Paper is half-width at md,
-            so its width is not monotonic with the viewport and an { xs, md }
-            rule would be wrong in the 900-1100px band. */}
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(112px, 1fr))",
-            columnGap: 3,
-            rowGap: 1.5,
-            mb: 2.5,
-          }}
-        >
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              {t("totalBudget")}
-            </Typography>
-            <Typography variant="h6" fontWeight={600} sx={KPI_VALUE_SX}>
-              <DerivedValue tip={budgetTip}>{kpiAmount(totals.budget.total)}</DerivedValue>
-            </Typography>
-          </Box>
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              {t("totalActual")}
-            </Typography>
-            <Typography variant="h6" fontWeight={600} sx={KPI_VALUE_SX}>
-              <DerivedValue tip={actualTip}>{kpiAmount(totals.actual.total)}</DerivedValue>
-            </Typography>
-          </Box>
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              {t("variance")}
-            </Typography>
-            <Typography
-              variant="h6"
-              fontWeight={600}
-              color={variance < 0 ? "error" : "success.main"}
-              sx={KPI_VALUE_SX}
-            >
-              <DerivedValue tip={varianceTip}>{kpiAmount(variance)}</DerivedValue>
-            </Typography>
-          </Box>
-        </Box>
-        <BudgetBar
-          label={t("budgetBarTotal")}
-          budget={totals.budget.total}
-          actual={totals.actual.total}
-          currency={currency}
-          barColor={budgetBarColor}
-          overColor={overBudgetColor}
-          derivedBudget={totals.budget.derived}
-          derivedActual={totals.actual.derived}
-        />
-        <BudgetBar
-          label={t("capex")}
-          budget={totals.budget.capex}
-          actual={totals.actual.capex}
-          currency={currency}
-          barColor={budgetBarColor}
-          overColor={overBudgetColor}
-          derivedBudget={totals.budget.derived}
-          derivedActual={totals.actual.derived}
-        />
-        <BudgetBar
-          label={t("opex")}
-          budget={totals.budget.opex}
-          actual={totals.actual.opex}
-          currency={currency}
-          barColor={budgetBarColor}
-          overColor={overBudgetColor}
-          derivedBudget={totals.budget.derived}
-          derivedActual={totals.actual.derived}
-        />
-        {showBeneath && (
-          <Box data-testid="ppm-beneath" sx={BENEATH_SX}>
-            <Typography variant="body2" fontWeight={600}>
-              {t("beneathThisInitiative", { count: rollup.descendant_count })}
-            </Typography>
-            {/* When both sides are already the figures beneath, the KPIs say it. */}
-            {!(totals.budget.derived && totals.actual.derived) && (
-              <Typography variant="body2" color="text.secondary">
-                {t("beneathFigures", {
-                  budget: fmt.format(rollup.total_planned),
-                  actual: fmt.format(rollup.total_actual),
-                })}
+      {(totals || showBeneath) && (
+        <Paper sx={{ p: 2.5 }}>
+          {totals && (
+            <Financials totals={totals} count={rollup?.descendant_count} amount={kpiAmount} />
+          )}
+          {showBeneath && (
+            <Box data-testid="ppm-beneath" sx={totals ? BENEATH_SX : undefined}>
+              <Typography variant="body2" fontWeight={600}>
+                {t("beneathThisInitiative", { count: rollup.descendant_count })}
               </Typography>
-            )}
-            {(rollup.start_date || rollup.end_date) && (
-              <Typography variant="body2" color="text.secondary">
-                {t("beneathSpan", {
-                  from: fmtSpanDate(rollup.start_date),
-                  to: fmtSpanDate(rollup.end_date),
-                })}
-              </Typography>
-            )}
-          </Box>
-        )}
-      </Paper>
+              {/* When both sides are already the figures beneath, the KPIs say it. */}
+              {beneath && (
+                <Typography variant="body2" color="text.secondary">
+                  {t("beneathFigures", {
+                    budget: fmt.format(beneath.budget),
+                    actual: fmt.format(beneath.actual),
+                  })}
+                </Typography>
+              )}
+              {(rollup.start_date || rollup.end_date) && (
+                <Typography variant="body2" color="text.secondary">
+                  {t("beneathSpan", {
+                    from: fmtSpanDate(rollup.start_date),
+                    to: fmtSpanDate(rollup.end_date),
+                  })}
+                </Typography>
+              )}
+            </Box>
+          )}
+        </Paper>
+      )}
 
       {/* Timeline + Status */}
       <Paper sx={{ p: 2.5 }}>

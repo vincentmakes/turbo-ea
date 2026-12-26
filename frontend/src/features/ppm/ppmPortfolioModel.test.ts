@@ -792,8 +792,8 @@ describe("buildPortfolioExport", () => {
       opexPlanned: "",
       opexActual: "",
       lastReport: "",
-      budgetFrom: "fromOwn",
-      costsFrom: "fromOwn",
+      budgetFrom: "",
+      costsFrom: "",
       datesFrom: "fromOwn",
     });
   });
@@ -824,6 +824,7 @@ describe("buildPortfolioExport", () => {
       start_date: "2026-05-01",
       end_date: "2026-06-30",
       capex_planned: 7,
+      capex_actual: 0,
       rollup: {
         descendant_count: 2,
         capex_planned: null,

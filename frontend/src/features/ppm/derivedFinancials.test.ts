@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PpmBudgetLine, PpmCostLine, PpmRollupOut, PpmRollupYear } from "@/types";
-import { derivedYearGroups, financialTotals, ownTotals, sumRows } from "./derivedFinancials";
+import { beneathFigures, derivedYearGroups, financialTotals, ownTotals, sumRows } from "./derivedFinancials";
 
 const year = (y: number | null, cb: number, ob: number, ca: number, oa: number): PpmRollupYear => ({
   year: y,
@@ -136,5 +136,32 @@ describe("financialTotals", () => {
     };
     expect(financialTotals([], [], rollup([year(2026, 0, 0, 0, 0)]))).toEqual(empty);
     expect(financialTotals([], [], null)).toEqual(empty);
+  });
+});
+
+describe("beneathFigures", () => {
+  const beneath = { ...BENEATH, total_planned: 110, total_actual: 51 };
+  const own = financialTotals([budgetLine(1, "capex")], [costLine(1, "capex")], beneath);
+
+  it("is what the initiatives beneath add up to, beside own figures on either side", () => {
+    expect(beneathFigures(beneath, own)).toEqual({ budget: 110, actual: 51 });
+    const oneSide = financialTotals([budgetLine(1, "capex")], [], beneath);
+    expect(oneSide.actual.derived).toBe(true);
+    expect(beneathFigures(beneath, oneSide)).toEqual({ budget: 110, actual: 51 });
+    const otherSide = financialTotals([], [costLine(1, "capex")], beneath);
+    expect(beneathFigures(beneath, otherSide)).toEqual({ budget: 110, actual: 51 });
+  });
+
+  it("is nothing when both sides already are those figures", () => {
+    expect(beneathFigures(beneath, financialTotals([], [], beneath))).toBeNull();
+  });
+
+  it("is nothing when the amounts are withheld, and a real zero otherwise", () => {
+    expect(beneathFigures({ ...beneath, total_planned: null }, own)).toBeNull();
+    expect(beneathFigures({ ...beneath, total_actual: null }, own)).toBeNull();
+    expect(beneathFigures({ ...beneath, total_planned: 0, total_actual: 0 }, own)).toEqual({
+      budget: 0,
+      actual: 0,
+    });
   });
 });

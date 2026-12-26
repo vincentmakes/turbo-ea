@@ -98,6 +98,15 @@ function renderEditor() {
   );
 }
 
+/** What DrawIO posts: from its own frame, on its own origin — anything else is ignored. */
+function fromDrawio(msg: Record<string, unknown>): MessageEvent {
+  return new MessageEvent("message", {
+    data: JSON.stringify(msg),
+    source: document.querySelector("iframe")!.contentWindow,
+    origin: window.location.origin,
+  });
+}
+
 /** Boots the editor on page one, with the page's clock faked for the 750 ms scan. */
 async function boot(): Promise<CellLifecycleHandlers> {
   show(PAGE_ONE);
@@ -109,7 +118,7 @@ async function boot(): Promise<CellLifecycleHandlers> {
   });
   vi.useFakeTimers();
   act(() => {
-    window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ event: "init" }) }));
+    window.dispatchEvent(fromDrawio({ event: "init" }));
   });
   await act(async () => {
     vi.advanceTimersByTime(300);

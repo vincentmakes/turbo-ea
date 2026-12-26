@@ -24,6 +24,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import ColorPicker from "@/components/ColorPicker";
 import KeyInput, { coerceKey, isValidKey } from "@/components/KeyInput";
 import { api } from "@/api/client";
+import { errorText } from "@/lib/errorText";
 import { LOCALE_LABELS } from "@/i18n";
 import { useEnabledLocales } from "@/hooks/useEnabledLocales";
 import type { StakeholderRoleDefinitionFull, MetamodelTranslations } from "@/types";
@@ -190,7 +191,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
       );
       setRoles(data);
     } catch (e: unknown) {
-      onErrorRef.current(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToFetchRoles"));
+      onErrorRef.current(errorText(e, "admin:metamodel.stakeholderPanel.failedToFetchRoles"));
     }
   }, [typeKey]);
 
@@ -209,7 +210,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
       const data = await api.get<Record<string, string>>("/stakeholder-roles/permissions-schema");
       setPermissionsSchema(data);
     } catch (e: unknown) {
-      onErrorRef.current(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToFetchSchema"));
+      onErrorRef.current(errorText(e, "admin:metamodel.stakeholderPanel.failedToFetchSchema"));
     }
   }, []);
 

@@ -39,6 +39,7 @@ import Stack from "@mui/material/Stack";
 import Autocomplete from "@mui/material/Autocomplete";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
+import { errorText } from "@/lib/errorText";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel, useFieldLabel } from "@/hooks/useResolveLabel";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -176,7 +177,7 @@ function ConnectionsTab() {
       setConnections(res);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("common:errors.generic"));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }
@@ -489,7 +490,7 @@ function MappingsTab() {
       setMappings(maps);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("common:errors.generic"));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }
@@ -1115,7 +1116,7 @@ function SyncDashboardTab() {
       setRuns(syncRuns);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("common:errors.generic"));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }

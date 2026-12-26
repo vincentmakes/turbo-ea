@@ -1285,3 +1285,90 @@ describe("PpmProjectReport — rows", () => {
     expect(within(section("schedule")!).queryByText("Nothing recorded.")).not.toBeInTheDocument();
   });
 });
+
+describe("PpmProjectReport — costs the reader may not see", () => {
+  const MONEY = ["Total Budget", "Total Actual", "Variance", "Financials", "CapEx"];
+  const BENEATH = "Beneath this initiative: 2 initiatives";
+  const refuse = (...kinds: string[]) =>
+    kinds.forEach((kind) => mockApi.fail("get", `${BASE}/${kind}`, 403));
+  const chips = () =>
+    within(screen.getByRole("group", { name: "Sections" }))
+      .getAllByRole("button")
+      .map((chip) => chip.textContent);
+
+  it.each([[["costs"]], [["budgets"]], [["costs", "budgets"]]])(
+    "shows the report without any money when %s are refused",
+    async (kinds) => {
+      refuse(...kinds);
+      renderPage();
+      await loaded();
+      expect(section("costs")).toBeNull();
+      expect(chips()).toHaveLength(4);
+      expect(chips().join()).not.toContain("Budget & Costs");
+      for (const text of MONEY) expect(screen.queryByText(text)).not.toBeInTheDocument();
+      expect(screen.queryByTestId("report-beneath")).not.toBeInTheDocument();
+      expect(within(section("overview")!).getByText("42%")).toBeInTheDocument();
+      expect(section("risks")).not.toBeNull();
+    },
+  );
+
+  it("still says what is beneath, without the figures", async () => {
+    refuse("costs", "budgets");
+    mockApi.on("get", `${BASE}/rollup`, {
+      ...ROLLUP_BENEATH,
+      total_planned: null,
+      total_actual: null,
+      by_year: [],
+    });
+    renderPage();
+    await loaded();
+    expect(screen.getAllByText(BENEATH)).toHaveLength(1);
+    const block = screen.getByTestId("report-beneath");
+    expect(block).toHaveTextContent(/^From 2024-01-01 to 2027-12-31$/);
+  });
+
+  it("names what is beneath under its own figures when only the sums are withheld", async () => {
+    mockApi.on("get", `${BASE}/rollup`, {
+      ...ROLLUP_BENEATH,
+      total_planned: null,
+      total_actual: null,
+      by_year: [],
+    });
+    renderPage();
+    await loaded();
+    expect(screen.getByText("Financials")).toBeInTheDocument();
+    const block = screen.getByTestId("report-beneath");
+    expect(block.children).toHaveLength(2);
+    expect(block.children[0]).toHaveTextContent(BENEATH);
+    expect(block.children[1]).toHaveTextContent("From 2024-01-01 to 2027-12-31");
+  });
+
+  it("says no section is shown when costs were the only one chosen, and keeps the choice", async () => {
+    localStorage.setItem(REPORT_PREFS_KEY, JSON.stringify(["costs"]));
+    refuse("costs", "budgets");
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByTestId("report-no-sections")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Risk Management/ }));
+    expect(section("risks")).not.toBeNull();
+    expect(screen.queryByTestId("report-no-sections")).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(REPORT_PREFS_KEY)!)).toEqual(["costs", "risks"]);
+  });
+
+  it("leaves the costs out of the deck", async () => {
+    refuse("costs", "budgets");
+    const user = userEvent.setup();
+    renderPage();
+    await loaded();
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByText("Export to PowerPoint (.pptx)"));
+    await waitFor(() => expect(exportPptx).toHaveBeenCalledTimes(1));
+    const data = exportPptx.mock.calls[0][0] as ReportExportData;
+    expect(data.sections!.map((s) => s.title)).toEqual([
+      "Overview",
+      "Status Reports",
+      "Risk Management",
+      "Tasks & Schedule",
+    ]);
+  });
+});

@@ -261,7 +261,7 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
     }
 
     return items;
-  }, []);
+  }, [t]);
 
   // PPM budget/cost measures (used after "ppm.")
   const ppmFieldSuggestions = useMemo<Suggestion[]>(() => {
@@ -322,7 +322,7 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
       }
     }
     return items;
-  }, [cardType]);
+  }, [cardType, fieldLabel]);
 
   // Relation type keys (used after "relations." and "relation_count.")
   const relationKeySuggestions = useMemo(() => {
@@ -335,7 +335,7 @@ function FormulaEditor({ value, onChange, cardType, relationTypes }: FormulaEdit
         detail: `${relLabel(rt)} (${rt.source_type_key} → ${rt.target_type_key})`,
         category: "Relation Types",
       }));
-  }, [cardType, relationTypes]);
+  }, [cardType, relationTypes, relLabel]);
 
   // Extract the token being typed at cursor position
   const getTokenAtCursor = useCallback((text: string, pos: number) => {

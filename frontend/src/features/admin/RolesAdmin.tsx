@@ -28,6 +28,7 @@ import AccordionSummary from "@mui/material/AccordionSummary";
 import AccordionDetails from "@mui/material/AccordionDetails";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
+import { errorText } from "@/lib/errorText";
 import type { AppRole } from "@/types";
 import { ROLE_COLOR_PRESETS } from "@/theme/tokens";
 import { useTheme } from "@mui/material/styles";
@@ -154,7 +155,7 @@ export default function RolesAdmin({ onRolesChanged }: RolesAdminProps) {
       setRoles(data);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("roles.loadError"));
+      setError(errorText(err, "admin:roles.loadError"));
     } finally {
       setLoading(false);
     }
@@ -182,9 +183,7 @@ export default function RolesAdmin({ onRolesChanged }: RolesAdminProps) {
       setEditPermissions(retainKnownPermissions(role.permissions, schemaRef.current));
       setDetailError(null);
     } catch (err) {
-      setDetailError(
-        err instanceof Error ? err.message : t("roles.loadError")
-      );
+      setDetailError(errorText(err, "admin:roles.loadError"));
     }
   }, []);
 

@@ -322,8 +322,8 @@ describe("PpmOverviewTab — beneath this initiative", () => {
   const beneath = () => screen.queryByTestId("ppm-beneath");
   const show = (
     rollup: PpmRollupOut | null,
-    budgetLines: PpmBudgetLine[] = OWN_BUDGET,
-    costLines: PpmCostLine[] = OWN_COSTS,
+    budgetLines: PpmBudgetLine[] | null = OWN_BUDGET,
+    costLines: PpmCostLine[] | null = OWN_COSTS,
   ) =>
     render(
       <PpmOverviewTab
@@ -363,6 +363,56 @@ describe("PpmOverviewTab — beneath this initiative", () => {
     expect(block.children[0]).toHaveTextContent("Beneath this initiative: 1 initiative");
     expect(block.children[0]).not.toHaveTextContent("initiatives");
     expect(block.children[2]).toHaveTextContent("From — to 2027-03-31");
+  });
+
+  /** What a reader who may not see every cost beneath gets. */
+  const WITHHELD: PpmRollupOut = {
+    ...ROLLUP,
+    capex_planned: null,
+    capex_actual: null,
+    opex_planned: null,
+    opex_actual: null,
+    total_planned: null,
+    total_actual: null,
+    by_year: [],
+  };
+
+  it("keeps the count and the span beside its own figures when the sums are withheld", async () => {
+    show(WITHHELD);
+    const block = await screen.findByTestId("ppm-beneath");
+    expect(block.children).toHaveLength(2);
+    expect(block.children[0]).toHaveTextContent("Beneath this initiative: 3 initiatives");
+    expect(block.children[1]).toHaveTextContent("From 2026-02-01 to 2027-03-31");
+    expect(kpi("Total Budget")).toHaveTextContent("70");
+  });
+
+  it("shows no money when either kind of line is withheld", async () => {
+    for (const [budgets, costs] of [
+      [null, null],
+      [OWN_BUDGET, null],
+      [null, OWN_COSTS],
+    ] as const) {
+      const view = show(WITHHELD, budgets as PpmBudgetLine[] | null, costs);
+      await screen.findByText("40%");
+      for (const text of ["Financials", "Total Budget", "Total Actual", "Variance", "CapEx"]) {
+        expect(screen.queryByText(text)).not.toBeInTheDocument();
+      }
+      expect(beneath()!.children).toHaveLength(2);
+      expect(beneath()).toHaveTextContent("Beneath this initiative: 3 initiatives");
+      // The rest of the overview stands.
+      expect(screen.getByText("Timeline")).toBeInTheDocument();
+      expect(screen.getByText("Health Summary")).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
+  it("leaves the whole panel out when there is nothing beneath either", async () => {
+    show(ROLLUP_NONE, null, null);
+    await screen.findByText("40%");
+    expect(screen.queryByText("Financials")).not.toBeInTheDocument();
+    expect(beneath()).toBeNull();
+    // Health, completion, timeline and description.
+    expect(document.querySelectorAll(".MuiPaper-root")).toHaveLength(4);
   });
 
   it("leaves the span out when the initiatives beneath have no dates", async () => {

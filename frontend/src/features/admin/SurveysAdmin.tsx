@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
@@ -22,6 +22,7 @@ import Tooltip from "@mui/material/Tooltip";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import DeleteSurveyDialog from "@/features/admin/DeleteSurveyDialog";
 import { api } from "@/api/client";
+import { errorText } from "@/lib/errorText";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useExtensionSurveyTemplates } from "@/lib/extensionHost";
 import type { Survey } from "@/types";
@@ -66,21 +67,21 @@ export default function SurveysAdmin() {
     }
   };
 
-  const fetchSurveys = async () => {
+  const fetchSurveys = useCallback(async () => {
     setLoading(true);
     try {
       const data = await api.get<Survey[]>("/surveys");
       setSurveys(data);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("common:errors.generic"));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchSurveys();
-  }, []);
+  }, [fetchSurveys]);
 
   const filtered = tab === 0
     ? surveys

@@ -38,7 +38,8 @@ export type Translate = (key: string, options?: Record<string, unknown>) => stri
 
 /**
  * Cost figures are optional: a web portal can be configured to withhold them,
- * in which case they arrive as null. A withheld figure and an unrecorded one
+ * and the board withholds them from a reader who may not see an initiative's
+ * costs, in which case they arrive as null. A withheld figure and an unrecorded one
  * then render alike, which is the honest rendering for both.
  */
 export const money = (n: number | null | undefined): number => n ?? 0;
@@ -859,8 +860,9 @@ export function buildPortfolioExport(
         opexPlanned: f.opexPlanned ?? "",
         opexActual: f.opexActual ?? "",
         lastReport: rep ? rep.report_date : "",
-        budgetFrom: from(f.derivedBudget),
-        costsFrom: from(f.derivedActual),
+        // A withheld side has no figure, so it comes from nowhere.
+        budgetFrom: f.capexPlanned == null ? "" : from(f.derivedBudget),
+        costsFrom: f.capexActual == null ? "" : from(f.derivedActual),
         datesFrom: from(f.derivedDates),
       });
     }

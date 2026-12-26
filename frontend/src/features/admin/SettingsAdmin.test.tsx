@@ -304,6 +304,25 @@ describe("SettingsAdmin — initial load", () => {
     // Defaults stand in for the values that never arrived.
     expect(section(t("settings.bpm.title")).getByText(t("settings.bpm.enabled"))).toBeInTheDocument();
   });
+
+  it("keeps unsaved edits, and reads nothing again, when the language changes", async () => {
+    const { user } = await renderGeneral();
+    const title = screen.getByDisplayValue("Acme EA");
+    await user.clear(title);
+    await user.type(title, "Unsaved name");
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      await screen.findByRole("heading", { name: t("settings.currency.title") });
+      expect(screen.getByDisplayValue("Unsaved name")).toBeInTheDocument();
+      expect(mockApi.callsOf("get", "/settings/bootstrap")).toHaveLength(1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
 });
 
 describe("SettingsAdmin — appearance", () => {
@@ -319,6 +338,18 @@ describe("SettingsAdmin — appearance", () => {
     await screen.findByText(t("settings.appTitle.updated"));
     expect(mockApi.callsOf("patch", "/settings/app-title")[0].body).toEqual({ app_title: "Globex" });
     expect(h.invalidateAppTitle).toHaveBeenCalledWith("Globex");
+  });
+
+  it("offers only the image types the backend stores for the logo and the favicon", async () => {
+    await renderGeneral();
+    const inputs = [...document.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+    expect(inputs.map((input) => input.accept.split(","))).toEqual([
+      ["image/png", "image/jpeg", "image/webp", "image/gif"],
+      ["image/png", "image/jpeg", "image/webp", "image/gif"],
+    ]);
+    const card = section(t("settings.logo.title"));
+    expect(card.getByText(/Supported formats: PNG, JPEG, WebP, GIF\./)).toBeInTheDocument();
+    expect(card.queryByText(/SVG/)).toBeNull();
   });
 
   it("uploads a logo through the hidden file input and offers the reset afterwards", async () => {

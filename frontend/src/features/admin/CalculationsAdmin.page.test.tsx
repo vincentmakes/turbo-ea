@@ -8,7 +8,7 @@
  * api mock; this file drives everything else through the shared kit.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, within, waitFor, fireEvent } from "@testing-library/react";
+import { act, screen, within, waitFor, fireEvent } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -18,6 +18,8 @@ vi.mock("@/hooks/useCalculatedFields", () =>
   import("@/test/hooks").then((m) => m.useCalculatedFieldsModule()),
 );
 
+import i18n from "@/i18n";
+import adminDe from "@/i18n/locales/de/admin.json";
 import { mockApi } from "@/test/apiMock";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { renderWithProviders } from "@/test/render";
@@ -849,6 +851,25 @@ describe("FormulaEditor suggestions", () => {
     await user.keyboard("{Tab}");
     expect(textarea).toHaveValue("data.costTotalAnnual");
     expect(textarea).toHaveFocus();
+  });
+
+  it("describes the functions in the new language after a language change", async () => {
+    const { user } = await renderPage();
+    await openEditorFor(user);
+    const textarea = editorTextarea();
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      await user.type(textarea, "TODA");
+      expect(
+        await screen.findByText(`TODAY() — ${adminDe["calculations.fnToday"]}`),
+      ).toBeInTheDocument();
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
   });
 
   // Regression (2.157.0): `applySuggestion` used to set a flag meant to swallow

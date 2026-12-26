@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import type { RefObject } from "react";
 import { useParams, useNavigate, Navigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
@@ -31,6 +32,7 @@ import DiagramViewLegend from "./DiagramViewLegend";
 import DiagramVersionsDialog from "./DiagramVersionsDialog";
 import { buildLegend, normaliseViewSource, type ViewResolvers } from "./viewSource";
 import type { Card } from "@/types";
+import { isFromDrawioFrame } from "./drawioMessages";
 import { buildViewerSrc, EMPTY_DIAGRAM } from "./viewerSrc";
 
 interface DiagramData {
@@ -42,15 +44,20 @@ interface DiagramData {
 }
 
 /**
- * Click handling lives in /drawio/js/PostConfig.js, which runs INSIDE the
+ * Click handling lives in /drawio/js/PreConfig.js, which runs INSIDE the
  * iframe BEFORE App.main constructs the graph. That's the only timing where
  * we can wrap each Graph instance's click method (chromeless mode replaces
  * it on the instance, shadowing any prototype patch applied later from the
- * parent). PostConfig.js posts {event: "cardClicked", cardId} back; this
- * function just installs the listener.
+ * parent). PreConfig.js posts {event: "cardClicked", cardId} back; this
+ * function just installs the listener. That code belongs to the frame, so a
+ * message from any other window is not a click on this diagram.
  */
-function listenForCardClicks(onCardClick: (cardId: string) => void) {
+function listenForCardClicks(
+  iframeRef: RefObject<HTMLIFrameElement | null>,
+  onCardClick: (cardId: string) => void,
+) {
   const handler = (e: MessageEvent) => {
+    if (!isFromDrawioFrame(e, iframeRef.current)) return;
     if (typeof e.data !== "string") return;
     try {
       const msg = JSON.parse(e.data);
@@ -164,7 +171,7 @@ export default function DiagramViewer() {
   }, [user?.permissions]);
 
   /* ---------- Listen for card clicks from the lightbox ---------- */
-  useEffect(() => listenForCardClicks(setSelectedCardId), []);
+  useEffect(() => listenForCardClicks(iframeRef, setSelectedCardId), []);
 
   /* ---------- Load diagram, then draw each card's logo into its XML ----------
      The viewer hands DrawIO its XML in the URL fragment and never builds a

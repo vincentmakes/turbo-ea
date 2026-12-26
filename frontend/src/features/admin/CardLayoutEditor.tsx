@@ -1240,7 +1240,10 @@ export default function CardLayoutEditor({
   cardType, onRefresh, openAddField, openEditField, promptDeleteField, promptDeleteSection, openEditBuiltin, calculatedFieldKeys,
 }: CardLayoutEditorProps) {
   const { t } = useTranslation(["admin", "common"]);
-  const secCfg = (cardType.section_config || {}) as Record<string, SectionConfig> & { __order?: string[]; __dataQuality?: Record<string, number> };
+  const secCfg = useMemo(
+    () => (cardType.section_config || {}) as Record<string, SectionConfig> & { __order?: string[]; __dataQuality?: Record<string, number> },
+    [cardType.section_config],
+  );
   const dqConfig = secCfg.__dataQuality || {};
   const customSections = customSectionsOf(cardType.fields_schema);
   // The same order card detail renders (buildSectionOrder), so the editor
