@@ -473,6 +473,8 @@ async def apply_response(
     card: Card,
     actor: User,
     *,
+    can_edit: bool = True,
+    can_manage_relations: bool = True,
     can_manage_stakeholders: bool = True,
     deferred_notifications: list[dict] | None = None,
     skipped_phases: list[str] | None = None,
@@ -489,13 +491,14 @@ async def apply_response(
     the caller runs each response in its own savepoint. Returns True when the
     card changed.
 
-    ``can_manage_stakeholders`` is the applier's answer to ``stakeholders.manage``
-    (or the card-level ``card.manage_stakeholders``) on this card: a stakeholder
-    answer is a role assignment, and ``surveys.manage`` alone must not hand out
-    what the Stakeholders tab would refuse, so without it such a response is
-    refused as a whole. ``deferred_notifications`` is handed to ``update_card``
-    so the subscriber nudges are collected for delivery after the commit
-    instead of emailed inline on the request's session.
+    The three ``can_*`` flags are the applier's own rights on this card: may they
+    edit it (attribute and lifecycle answers), manage its relations (relation
+    answers) and its stakeholders (stakeholder answers). ``surveys.manage`` alone
+    must not write what the card page would refuse, so a response with an answer
+    the applier could not enter there is refused as a whole.
+    ``deferred_notifications`` is handed to ``update_card`` so the subscriber
+    nudges are collected for delivery after the commit instead of emailed inline
+    on the request's session.
 
     A lifecycle answer on a phase an installed, licensed extension maintains
     (``lifecycle_gate``) is skipped — the stored date stays, the rest of the
@@ -524,6 +527,10 @@ async def apply_response(
 
         field_def = field_defs.get(field_key) or {}
         if is_relation_field(field_def):
+            if not can_manage_relations:
+                raise SurveyFieldError(
+                    "Applying a relation answer requires relations.manage on the card"
+                )
             changed |= await apply_relation_change(db, card, field_def, new_value, actor.id, extra)
         elif is_stakeholder_field(field_def):
             if not can_manage_stakeholders:
@@ -539,6 +546,8 @@ async def apply_response(
                 extra,
                 snapshot=field_data.get("current_value"),
             )
+        elif not can_edit:
+            raise SurveyFieldError("Applying this answer requires inventory.edit on the card")
         elif is_lifecycle_field(field_def):
             answer = normalise_lifecycle_answer(new_value)
             if answer is not None:

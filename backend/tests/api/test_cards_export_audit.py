@@ -12,21 +12,28 @@ Every read goes through ``_committed``, which rolls the session back first: the
 would still be visible and prove nothing. ORM instances are expired by the
 rollback, so ids and auth headers are captured *before* the request.
 
+``TestCsvFormulaCells`` covers what the CSV's cells may hold.
+
 DB-backed: skipped locally without PostgreSQL, run in CI.
 """
 
 from __future__ import annotations
+
+import csv
+import io
 
 import pytest
 from sqlalchemy import select
 
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.audit_log import AuditLogEntry
+from app.models.stakeholder import Stakeholder
 from tests.conftest import (
     auth_headers,
     create_card,
     create_card_type,
     create_role,
+    create_stakeholder_role_def,
     create_user,
 )
 
@@ -220,3 +227,43 @@ class TestJson:
         resp = await client.get("/api/v1/cards/export/json?types=,", headers=env["admin_h"])
         assert resp.status_code == 400
         assert await _committed(db) == []
+
+
+FORMULA = '=HYPERLINK("http://x.test")'
+
+
+class TestCsvFormulaCells:
+    """A cell a spreadsheet would run is written as text, as in the audit log's
+    own export."""
+
+    async def _row(self, client, env, card_id):
+        resp = await client.get("/api/v1/cards/export/csv", headers=env["admin_h"])
+        assert resp.status_code == 200
+        [row] = [r for r in csv.DictReader(io.StringIO(resp.text)) if r["id"] == str(card_id)]
+        return row
+
+    async def test_free_text_that_looks_like_a_formula_is_neutralised(self, client, db, env):
+        card = await create_card(db, card_type="Application", name=FORMULA)
+        card.description = "@SUM(1)"
+        person = await create_user(db, email="formula@test.com", display_name="+1")
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="responsible", label="-Responsible"
+        )
+        db.add(Stakeholder(card_id=card.id, user_id=person.id, role="responsible"))
+        await db.flush()
+        row = await self._row(client, env, card.id)
+        assert row["name"] == "'" + FORMULA
+        assert row["description"] == "'@SUM(1)"
+        assert row["stakeholders"] == "'-Responsible: formula@test.com"
+
+    async def test_ordinary_text_is_written_as_it_is(self, client, db, env):
+        card = await create_card(
+            db, card_type="Application", name="CRM = Sales", attributes={"a": "=1"}
+        )
+        row = await self._row(client, env, card.id)
+        assert row["type"] == "Application"
+        assert row["name"] == "CRM = Sales"
+        assert row["description"] == ""
+        assert row["status"] == "ACTIVE"
+        assert row["attributes"] == "{'a': '=1'}"
+        assert row["stakeholders"] == ""

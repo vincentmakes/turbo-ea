@@ -378,6 +378,44 @@ class TestPpmGanttEveryGroup:
         admin_items = await self._by_name(client, ppm_env["admin"])
         assert [g["name"] for g in admin_items["Init"]["groups"]] == ["CRM", "Secret"]
 
+    async def test_an_archived_group_card_is_no_group(self, client, db, ppm_env):
+        """The board stops naming a card once it is archived; the initiative stays,
+        under its other groups or ungrouped."""
+        await self._rel_types(db)
+        crm = await create_card(db, card_type="Application", name="CRM")
+        retired = await create_card(db, card_type="Application", name="Retired", status="ARCHIVED")
+        init = await create_card(db, card_type="Initiative", name="Init")
+        only = await create_card(db, card_type="Initiative", name="OnlyRetired")
+        for source, target in ((init, crm), (init, retired), (only, retired)):
+            await create_relation(
+                db, type_key="relInitToApp", source_id=source.id, target_id=target.id
+            )
+
+        items = await self._by_name(client, ppm_env["admin"])
+        assert set(items) == {"Init", "OnlyRetired"}
+        assert items["Init"]["groups"] == [{"id": str(crm.id), "name": "CRM"}]
+        assert items["OnlyRetired"]["groups"] == []
+        assert items["OnlyRetired"]["group_id"] is None
+        assert items["OnlyRetired"]["group_name"] is None
+
+    async def test_a_card_of_a_hidden_type_is_no_group(self, client, db, ppm_env):
+        from sqlalchemy import select
+
+        from app.models.card_type import CardType
+
+        await self._rel_types(db)
+        crm = await create_card(db, card_type="Application", name="CRM")
+        init = await create_card(db, card_type="Initiative", name="Init")
+        await create_relation(db, type_key="relInitToApp", source_id=init.id, target_id=crm.id)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.is_hidden = True
+        await db.flush()
+
+        items = await self._by_name(client, ppm_env["admin"])
+        assert set(items) == {"Init"}
+        assert items["Init"]["groups"] == []
+        assert items["Init"]["group_id"] is None
+
 
 class TestPpmGanttParent:
     """``parent_id`` names a parent only when that parent is a row on the board.
@@ -775,7 +813,10 @@ class TestPpmGanttRollup:
         await create_role(db, key="member", label="Member", permissions=MEMBER_PERMISSIONS)
         member = await create_user(db, email="member@test.com", role="member")
         await create_stakeholder_role_def(
-            db, card_type_key="Initiative", key="responsible", permissions={"card.view": True}
+            db,
+            card_type_key="Initiative",
+            key="responsible",
+            permissions={"card.view": True, "card.view_costs": True},
         )
         program = await create_card(db, card_type="Initiative", name="Program")
         seen = await create_card(db, card_type="Initiative", name="Seen", parent_id=program.id)
@@ -916,6 +957,20 @@ class TestPpmGroupOptions:
         )
         assert resp.status_code == 200
         assert resp.json() == []
+
+    async def test_hidden_card_type_excluded(self, client, db, ppm_env):
+        """A hidden card type is not offered, though its relation type is visible."""
+        await create_card_type(db, key="Platform", label="Platform", is_hidden=True)
+        for key in ("Platform", "Organization"):
+            await create_relation_type(
+                db, key=f"relInitTo{key}", source_type_key="Initiative", target_type_key=key
+            )
+        resp = await client.get(
+            "/api/v1/reports/ppm/group-options",
+            headers=auth_headers(ppm_env["admin"]),
+        )
+        assert resp.status_code == 200
+        assert [o["type_key"] for o in resp.json()] == ["Organization"]
 
 
 # ---------------------------------------------------------------------------

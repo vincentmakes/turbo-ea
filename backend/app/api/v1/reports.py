@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -57,8 +58,16 @@ from app.services.cost_attribution import (
     split_share,
 )
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
-from app.services.cost_redaction import card_cost_redaction_map, redact_portfolio_costs
+from app.services.cost_redaction import (
+    card_cost_redaction_map,
+    redact_portfolio_costs,
+    redacted_attributes,
+    relation_cost_redaction_map,
+    types_showing_costs,
+    without_cost_keys,
+)
 from app.services.cost_value import cost_value
+from app.services.dashboard_query import DIMENSION_FIELD_TYPES
 from app.services.data_quality_bands import DQ_BAND_BOUNDS, band_of, dq_band_condition
 from app.services.document_event_scope import document_event_read_filters
 from app.services.eol_custom_service import is_custom_product, load_custom_cycles
@@ -1123,6 +1132,23 @@ def _parse_matrix_attr_filters(
     return parsed
 
 
+async def _askable_attr_filters(
+    db: AsyncSession,
+    user: User,
+    filters: dict[tuple[str, str], tuple[str, set[str]]],
+    axes: set[str],
+) -> dict[tuple[str, str], tuple[str, set[str]]]:
+    """``filters`` without those on a cost the reader may not see: which cells
+    are left would tell what the cells themselves withhold. A cost filter
+    counts only where the reader's role shows costs on both axis types (a
+    relation's costs follow its source card, which sits on either axis)."""
+    if not any(field_type == "cost" for field_type, _ in filters.values()):
+        return filters
+    if await types_showing_costs(db, user, axes) == axes:
+        return filters
+    return {key: spec for key, spec in filters.items() if spec[0] != "cost"}
+
+
 def _matrix_attr_clause(relation: Any, field_key: str, field_type: str, value: str):
     """One JSONB predicate over ``relation.attributes`` for a single attribute
     filter value (``relation``: the ``Relation`` the caller's query reads)."""
@@ -1219,7 +1245,9 @@ async def matrix(
                 status_code=400, detail=f"Unknown relation type(s): {sorted(unknown)}"
             )
 
-    attr_filters = _parse_matrix_attr_filters(attr, pair_schemas)
+    attr_filters = await _askable_attr_filters(
+        db, user, _parse_matrix_attr_filters(attr, pair_schemas), {row_type, col_type}
+    )
 
     # Column-level selects: only id / name / parent_id are ever used, so there
     # is no reason to hydrate whole Card rows for both axes.
@@ -1275,8 +1303,12 @@ async def matrix(
             # silently discards relations of the other type on these axes.
             stmt = stmt.where(or_(Relation.type != rt_key, or_(*clauses)))
 
+        edge_rows = (await db.execute(stmt)).all()
+        redact = await relation_cost_redaction_map(
+            db, user, ((rel_type, source_id) for rel_type, source_id, _, _ in edge_rows)
+        )
         row_id_set = {str(row.id) for row in rows}
-        for rel_type, source_id, target_id, attributes in (await db.execute(stmt)).all():
+        for rel_type, source_id, target_id, attributes in edge_rows:
             sid, tid = str(source_id), str(target_id)
             if sid in row_id_set:
                 row_id, col_id, orientation = sid, tid, "f"
@@ -1289,7 +1321,8 @@ async def matrix(
             # Attributes are read through the relation's own schema, whichever
             # type it is; a type the metamodel no longer knows contributes none.
             declared = {f.get("key") for f in all_schemas.get(rel_type, [])}
-            kept = {k: v for k, v in (attributes or {}).items() if k in declared and v is not None}
+            shown = without_cost_keys(attributes, redact.get((rel_type, source_id))) or {}
+            kept = {k: v for k, v in shown.items() if k in declared and v is not None}
             edges.append((row_id, col_id, rel_type, orientation, kept))
 
     truncated = len(edges) > MATRIX_MAX_EDGES
@@ -1403,6 +1436,35 @@ async def roadmap(
     return {"items": roadmap_rows(sheets, redact, dated)}
 
 
+async def _cards_showing_costs(db: AsyncSession, user: User, cards: Sequence[Card]) -> list[Card]:
+    """The ``cards`` whose costs ``user`` may see, in their order.
+
+    ``costs.view`` opens the cost reports, but does not reach every card they
+    could count: a View deny on a card type takes it away there, and a card of
+    that type read through a stakeholder role shows its costs only when the
+    role grants ``card.view_costs``. A withheld cost is no item, no part of a
+    group or a roll-up and no part of the total.
+    """
+    allowed = await PermissionService.card_ids_with_cost_access(db, user, [c.id for c in cards])
+    return [c for c in cards if c.id in allowed]
+
+
+def _grouping_field_keys(fields_schema: list[dict] | None) -> frozenset[str]:
+    """The keys of the fields the Cost report's table can group by: single
+    selects and yes/no fields (``isGroupableField`` in the client)."""
+    return frozenset(
+        field["key"]
+        for section in fields_schema or []
+        for field in section.get("fields", [])
+        if field.get("type") in DIMENSION_FIELD_TYPES
+    )
+
+
+def _attributes_within(card: Card, keys: frozenset[str]) -> dict[str, Any]:
+    """The card's attribute values under ``keys``, and nothing else of them."""
+    return {k: v for k, v in (card.attributes or {}).items() if k in keys}
+
+
 @router.get("/cost")
 async def cost_report(
     db: AsyncSession = Depends(get_db),
@@ -1412,7 +1474,8 @@ async def cost_report(
     """Cost aggregation report for the current fiscal year.
 
     Only cards live in the current fiscal year count, by the same rule as
-    ``GET /reports/cost-treemap``. An Initiative's ``costBudget`` /
+    ``GET /reports/cost-treemap``, and only cards whose costs the caller may
+    see. An Initiative's ``costBudget`` /
     ``costActual`` count only its PPM lines in the current fiscal year when it
     has lines of that kind (``app.services.ppm_fiscal_costs``). An item whose
     lines also fall outside the current fiscal year carries ``lifetime_cost``,
@@ -1449,6 +1512,7 @@ async def cost_report(
     sheets = [
         c for c in result.scalars().all() if is_live_in_fiscal_year(c.lifecycle, fy, fy_start)
     ]
+    sheets = await _cards_showing_costs(db, user, sheets)
     # An Initiative's PPM-owned fields count this year's lines only.
     fiscal_costs = await load_fiscal_costs(
         db,
@@ -1514,6 +1578,10 @@ async def cost_treemap(
     written by a calculation — the value does not say which); absent for any
     other card or field.
 
+    Only a card whose costs the caller may see counts, as an item, in a group
+    or in a roll-up. An item's ``attributes`` hold the values of the type's
+    single-select and yes/no fields, the ones the table groups by.
+
     When ``aggregate`` is non-empty, each entry is a ``"<typeKey>:<costFieldKey>"``
     pair identifying a cost field on a related card type. The endpoint sums that
     field across each primary card's related cards (relations resolved
@@ -1572,6 +1640,8 @@ async def cost_treemap(
     sheets = [
         c for c in result.scalars().all() if is_live_in_fiscal_year(c.lifecycle, fy, fy_start)
     ]
+    type_def = (await db.execute(select(CardType).where(CardType.key == type))).scalars().first()
+    grouping_keys = _grouping_field_keys(type_def.fields_schema if type_def else None)
     # The unrestricted live set: a split share is counted over every card of
     # ``type`` a related card links to, before the drill restriction below.
     all_sheets = sheets
@@ -1670,6 +1740,7 @@ async def cost_treemap(
                 for c in rel_result.scalars().all()
                 if is_live_in_fiscal_year(c.lifecycle, fy, fy_start)
             ]
+            related_cards = await _cards_showing_costs(db, user, related_cards)
             # An Initiative's PPM-owned field counts this year's lines only.
             related_costs = await load_fiscal_costs(
                 db,
@@ -1736,7 +1807,7 @@ async def cost_treemap(
                     "name": card.name,
                     "cost": cost,
                     "lifecycle": card.lifecycle,
-                    "attributes": card.attributes,
+                    "attributes": _attributes_within(card, grouping_keys),
                     "source_ids": sorted(sources_by_primary[cid]),
                 }
             )
@@ -1748,6 +1819,9 @@ async def cost_treemap(
             rid: source_cost[rid] for linked in emitted_sources.values() for rid in linked
         }
     else:
+        # Here a row's figure is the card's own cost; above, it is the sum of
+        # the related cards', which were narrowed there.
+        sheets = await _cards_showing_costs(db, user, sheets)
         # Drill-down with split: each item's own cost is shared between the
         # readable live cards of the parent's type it links to.
         parent_links: dict[str, int] = {}
@@ -1782,7 +1856,7 @@ async def cost_treemap(
                 "name": card.name,
                 "cost": cost,
                 "lifecycle": card.lifecycle,
-                "attributes": card.attributes,
+                "attributes": _attributes_within(card, grouping_keys),
             }
             if lifetime is not None:
                 out_item["lifetime_cost"] = lifetime
@@ -2166,6 +2240,7 @@ async def capability_heatmap(
         caps_today[aid] = caps_today.get(aid, 0) + 1
 
     # Build hierarchy-aware data
+    cap_redact = await card_cost_redaction_map(db, user, caps)
     items = []
     for c in caps:
         cid = str(c.id)
@@ -2191,7 +2266,7 @@ async def capability_heatmap(
             "app_count": app_count,
             "total_cost": total_cost,
             "risk_count": risk_count,
-            "attributes": c.attributes,
+            "attributes": redacted_attributes(c, cap_redact),
             "apps": [_app_to_dict(a) for a in linked_apps],
         }
         # Only the links every relation of which is dated; the key is absent
@@ -2375,6 +2450,7 @@ async def dependencies(
     # whose type has logos switched off never appear in the map, so the view
     # needs no rule of its own.
     logos = await logo_updated_map(db, visible_cards)
+    redact = await card_cost_redaction_map(db, user, visible_cards)
 
     nodes = []
     for nid in visible_ids:
@@ -2392,7 +2468,7 @@ async def dependencies(
                 # as an "Alias" row under the name, like the subtype (#1211).
                 "alias": card.alias,
                 "lifecycle": card.lifecycle,
-                "attributes": card.attributes,
+                "attributes": redacted_attributes(card, redact),
                 "parent_id": str(card.parent_id) if card.parent_id else None,
                 "path": _ancestor_path(nid),
                 "logo_updated_at": logo_at.isoformat() if logo_at else None,
@@ -2416,6 +2492,9 @@ async def dependencies(
             current = collapsed.get(edge_key)
             if current is None or _speaks_for_collapse(r, current, today):
                 collapsed[edge_key] = r
+    edge_redact = await relation_cost_redaction_map(
+        db, user, ((r.type, r.source_id) for r in collapsed.values())
+    )
     edges = []
     for r in collapsed.values():
         rt_info = rel_type_info.get(r.type, {})
@@ -2426,7 +2505,7 @@ async def dependencies(
             "label": rt_info.get("label", r.type),
             "reverse_label": rt_info.get("reverse_label"),
             "description": r.description,
-            "attributes": r.attributes,
+            "attributes": without_cost_keys(r.attributes, edge_redact.get((r.type, r.source_id))),
         }
         # The relation's own dates, for the client's time travel. Only a dated
         # relation carries the key: absent means always in effect.

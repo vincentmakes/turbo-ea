@@ -1,0 +1,111 @@
+"""The rules that end a session, and the settings around them. No database."""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app import main
+from app.config import settings
+from app.models.user import SETUP_LINK_TTL, User
+from app.services import session_validity as sv
+from app.services.workspace_io.exporter import USER_SHEET_COLUMNS
+
+NOW = datetime(2026, 1, 31, 12, 0, 0, 500_000, tzinfo=timezone.utc)
+STAMP = NOW.timestamp()
+
+
+@pytest.mark.parametrize(
+    "claims, cutoff, refused",
+    [
+        ({"iat": STAMP - 1}, None, False),
+        ({}, None, False),
+        ({"iat": STAMP - 0.001}, NOW, True),
+        ({"iat": STAMP}, NOW, False),
+        ({"iat": STAMP + 0.001}, NOW, False),
+        ({}, NOW, True),
+    ],
+)
+def test_a_token_from_before_the_cut_off(claims, cutoff, refused):
+    assert sv.issued_before(claims, cutoff) is refused
+
+
+def test_the_sign_in_time():
+    assert sv.signed_in_at({"auth_time": 3, "iat": 5}) == 3
+    assert sv.signed_in_at({"iat": 5}) == 5
+    assert sv.signed_in_at({}) == 0
+
+
+def test_the_age_a_session_may_be_renewed_at(monkeypatch):
+    monkeypatch.setattr(settings, "SESSION_MAX_AGE_DAYS", 2)
+    limit = (NOW - timedelta(days=2)).timestamp()
+    assert sv.too_old_to_renew({"auth_time": limit}, NOW) is False
+    assert sv.too_old_to_renew({"auth_time": limit - 1, "iat": STAMP}, NOW) is True
+
+
+@pytest.mark.parametrize(
+    "own, target, allowed",
+    [
+        ({"*": True}, {"admin.users": True}, True),
+        ({"*": True}, {"*": True}, True),
+        ({"a": True, "b": True}, {"a": True}, True),
+        ({"a": True}, {"a": True, "b": False}, True),
+        ({"a": True}, {"a": True, "b": True}, False),
+        ({"a": True, "b": False}, {"b": True}, False),
+        ({"a": True}, {"*": True}, False),
+        ({"*": False, "a": True}, {"b": True}, False),
+    ],
+)
+def test_which_role_may_be_viewed_as(own, target, allowed):
+    assert sv.may_view_as(own, target) is allowed
+
+
+@pytest.mark.parametrize(
+    "claims, role, permissions, holds",
+    [
+        ({"role": "x"}, "y", {}, True),
+        ({"role": "s", "impersonated_role": "v"}, "s", {"admin.impersonate": True}, True),
+        ({"role": "s", "impersonated_role": "v"}, "s", {"*": True}, True),
+        ({"role": "s", "impersonated_role": "v"}, "s", {"admin.impersonate": False}, False),
+        ({"role": "s", "impersonated_role": "v"}, "s", {"a": True}, False),
+        ({"role": "s", "impersonated_role": "v"}, "t", {"*": True}, False),
+    ],
+)
+def test_when_a_viewed_role_still_counts(claims, role, permissions, holds):
+    assert sv.impersonation_holds(claims, role, permissions) is holds
+
+
+def test_a_setup_link_starts_its_week_when_it_is_set():
+    assert SETUP_LINK_TTL == timedelta(days=7)
+    before = datetime.now(timezone.utc)
+    user = User(password_setup_token="t")
+    after = datetime.now(timezone.utc)
+    assert before + SETUP_LINK_TTL <= user.password_setup_token_expires_at <= after + SETUP_LINK_TTL
+    assert user.password_setup_token == "t"
+    user.password_setup_token = None
+    assert user.password_setup_token is None
+    assert user.password_setup_token_expires_at is None
+
+
+def test_the_new_columns_stay_out_of_a_workspace_bundle():
+    assert {"sessions_valid_after", "password_setup_token_expires_at"}.isdisjoint(
+        USER_SHEET_COLUMNS
+    )
+
+
+def test_relinking_is_off_and_said_in_the_log_when_on(monkeypatch, caplog):
+    assert settings.SSO_ALLOW_RELINK is False
+    assert settings.SESSION_MAX_AGE_DAYS == 30
+    with caplog.at_level(logging.WARNING):
+        main._warn_if_sso_relink_allowed()
+        assert caplog.messages == []
+        monkeypatch.setattr(settings, "SSO_ALLOW_RELINK", True)
+        main._warn_if_sso_relink_allowed()
+    (message,) = caplog.messages
+    assert message == (
+        "TURBO_EA_SSO_ALLOW_RELINK is on: an SSO sign-in may take over an account "
+        "linked to another identity when the email address matches. Switch it off "
+        "once everyone has signed in through the new identity provider."
+    )

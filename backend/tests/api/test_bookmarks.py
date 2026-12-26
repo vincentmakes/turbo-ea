@@ -354,6 +354,49 @@ class TestBookmarkOdataFeed:
         names = [row["name"] for row in resp.json()["value"]]
         assert names == ["Salesforce"]
 
+    @pytest.mark.parametrize(
+        ("sort", "expected"),
+        [
+            # The attribute bag sorts by its first key's value here: a reader
+            # without cost access would learn which application costs more.
+            ({"field": "attributes", "direction": "asc"}, ["A", "B", "C"]),
+            ({"field": "costTotalAnnual", "direction": "desc"}, ["C", "B", "A"]),
+            ({"field": ["name"], "direction": "asc"}, ["A", "B", "C"]),
+            ({"direction": "desc"}, ["C", "B", "A"]),
+            ({}, ["A", "B", "C"]),
+            # A column of the card list still sorts.
+            ({"field": "subtype", "direction": "asc"}, ["B", "C", "A"]),
+        ],
+    )
+    async def test_the_feed_sorts_by_the_card_lists_columns_only(
+        self, client, db, bm_env, sort, expected
+    ):
+        viewer = bm_env["viewer"]
+        await create_card_type(db, key="Application", label="Application")
+        for name, cost, subtype in (("A", 3, "z"), ("B", 1, "x"), ("C", 2, "y")):
+            await create_card(
+                db,
+                card_type="Application",
+                name=name,
+                subtype=subtype,
+                attributes={"costTotalAnnual": cost},
+            )
+        bookmark = Bookmark(
+            user_id=viewer.id,
+            name="Feed",
+            card_type="Application",
+            filters={},
+            sort=sort,
+            odata_enabled=True,
+        )
+        db.add(bookmark)
+        await db.flush()
+        resp = await client.get(
+            f"/api/v1/bookmarks/{bookmark.id}/odata", headers=auth_headers(viewer)
+        )
+        assert resp.status_code == 200, resp.text
+        assert [row["name"] for row in resp.json()["value"]] == expected
+
 
 # ---------------------------------------------------------------
 # Query views (a multi-hop card query on a saved view)

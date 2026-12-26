@@ -658,10 +658,11 @@ class TestEventStreamHoldsNoSession:
         """The handler opens its own session and closes it before streaming."""
         import inspect
 
-        from app.api.v1.events import event_stream
+        from app.api.v1.events import _authorise_stream, event_stream
 
+        assert "async with async_session()" in inspect.getsource(_authorise_stream)
         source = inspect.getsource(event_stream)
-        assert "async with async_session()" in source
+        assert "await _authorise_stream(effective_token)" in source
         # The stream body itself must stay free of database access.
         generate_body = source.split("async def generate()", 1)[1]
         assert "db" not in generate_body
@@ -697,3 +698,183 @@ class TestPoolSettings:
         from app.database import engine
 
         assert engine.pool.size() == settings.DB_POOL_SIZE
+
+
+# ---------------------------------------------------------------
+# GET /events/stream — an open stream is checked again
+# ---------------------------------------------------------------
+
+
+async def _ended(body) -> bool:
+    """Whether the stream closes instead of sending a message."""
+    try:
+        await asyncio.wait_for(body.__anext__(), timeout=5)
+    except StopAsyncIteration:
+        return True
+    return False
+
+
+@pytest.mark.usefixtures("_registry")
+class TestAnOpenStreamIsCheckedAgain:
+    @pytest.fixture(autouse=True)
+    def _soon(self, monkeypatch):
+        from app.api.v1 import events
+
+        assert events.STREAM_RECHECK_SECONDS == 180
+        monkeypatch.setattr(events, "STREAM_RECHECK_SECONDS", 0.05)
+
+    async def test_an_idle_stream_ends_when_the_account_is_deactivated(
+        self, db, monkeypatch, events_env
+    ):
+        admin = events_env["admin"]
+        subscribers = len(event_bus._subscribers)
+        body, hello = await _open(db, monkeypatch, admin)
+        admin.is_active = False
+        await db.flush()
+        assert await _ended(body)
+        assert len(event_bus._subscribers) == subscribers
+        assert not card_watch.owns_stream(hello["stream_id"], admin.id)
+
+    async def test_a_due_check_comes_before_the_message(self, db, monkeypatch, events_env):
+        from app.api.v1 import events
+
+        monkeypatch.setattr(events, "_wake_for_recheck", lambda inbox: None)
+        admin = events_env["admin"]
+        body, _hello = await _open(db, monkeypatch, admin)
+        admin.is_active = False
+        await db.flush()
+        await asyncio.sleep(0.1)
+        await event_bus.publish("card.updated", {"name": "x"}, card_id=events_env["card"].id)
+        assert await _ended(body)
+
+    async def test_the_full_stream_ends_with_the_permission_and_the_own_one_stays(
+        self, db, monkeypatch, events_env
+    ):
+        admin = events_env["admin"]
+        full, _hello = await _open(db, monkeypatch, admin)
+        own, _hello = await _open(db, monkeypatch, admin, scope="self")
+        try:
+            admin.role = "viewer"
+            await db.flush()
+            assert await _ended(full)
+            await asyncio.sleep(0.2)  # several checks of the other one
+            assert (await _first_after(own, admin))["event"] == "notification.created"
+        finally:
+            await own.aclose()
+
+    async def test_a_stream_whose_checks_pass_goes_on(self, db, monkeypatch, events_env):
+        from app.api.v1 import events
+
+        checks = []
+        real = events._authorise_stream
+
+        async def counted(token):
+            checks.append(token)
+            return await real(token)
+
+        monkeypatch.setattr(events, "_authorise_stream", counted)
+        admin = events_env["admin"]
+        body, _hello = await _open(db, monkeypatch, admin)
+        try:
+            waiting = asyncio.ensure_future(_read(body))
+            await asyncio.sleep(0.3)
+            assert len(checks) >= 3  # the one at connect, then again and again
+            await event_bus.publish("card.updated", {"n": 1}, card_id=events_env["card"].id)
+            assert (await waiting)["event"] == "card.updated"
+        finally:
+            await body.aclose()
+
+    async def test_no_session_is_open_while_the_stream_waits(self, db, monkeypatch, events_env):
+        from contextlib import asynccontextmanager
+
+        from app.api.v1 import events
+
+        state = {"open": 0, "opened": 0}
+
+        @asynccontextmanager
+        async def counted():
+            state["open"] += 1
+            state["opened"] += 1
+            try:
+                yield db
+            finally:
+                state["open"] -= 1
+
+        admin = events_env["admin"]
+        body, _hello = await _open(db, monkeypatch, admin)
+        monkeypatch.setattr(events, "async_session", counted)
+        try:
+            waiting = asyncio.ensure_future(_read(body))
+            while state["opened"] < 2:
+                await asyncio.sleep(0.01)
+            await asyncio.sleep(0.01)
+            assert state["open"] == 0
+            await event_bus.publish("card.updated", {"n": 1}, card_id=events_env["card"].id)
+            await waiting
+        finally:
+            await body.aclose()
+
+
+class TestAuthoriseStream:
+    @pytest.fixture(autouse=True)
+    def _session(self, db, monkeypatch):
+        from app.api.v1 import events
+        from tests.seams import session_factory_for
+
+        monkeypatch.setattr(events, "async_session", session_factory_for(db))
+
+    async def _refused(self, token) -> str:
+        from fastapi import HTTPException
+
+        from app.api.v1 import events
+
+        with pytest.raises(HTTPException) as exc:
+            await events._authorise_stream(token)
+        assert exc.value.status_code == 401
+        assert await events._stream_may_continue(token, False) is False
+        return exc.value.detail
+
+    async def test_who_gets_the_full_stream(self, db, events_env):
+        from app.api.v1 import events
+
+        await create_role(db, key="auditor", permissions={"admin.events": True})
+        auditor = await create_user(db, email="auditor@test.com", role="auditor")
+        for user, full in ((events_env["admin"], True), (events_env["viewer"], False)):
+            token = create_access_token(user.id, user.role)
+            assert await events._authorise_stream(token) == (str(user.id), full)
+            assert await events._stream_may_continue(token, True) is full
+            assert await events._stream_may_continue(token, False) is True
+        token = create_access_token(auditor.id, auditor.role)
+        assert await events._authorise_stream(token) == (str(auditor.id), True)
+
+    async def test_viewing_as_a_role_streams_as_that_role(self, events_env):
+        from app.api.v1 import events
+
+        admin = events_env["admin"]
+        token = create_access_token(admin.id, admin.role, impersonated_role="viewer")
+        assert await events._authorise_stream(token) == (str(admin.id), False)
+
+    async def test_an_expired_token(self, events_env):
+        from datetime import timedelta
+
+        admin = events_env["admin"]
+        token = create_access_token(admin.id, admin.role, expires=timedelta(seconds=-1))
+        assert await self._refused(token) == "Invalid or expired token"
+
+    async def test_a_session_ended_by_a_password_change(self, db, events_env):
+        from datetime import datetime, timezone
+
+        admin = events_env["admin"]
+        token = create_access_token(admin.id, admin.role)
+        admin.sessions_valid_after = datetime.now(timezone.utc)
+        await db.flush()
+        assert await self._refused(token) == "Session ended. Sign in again."
+
+    def test_a_full_queue_is_left_alone(self):
+        from app.api.v1 import events
+
+        inbox: asyncio.Queue = asyncio.Queue(maxsize=1)
+        events._wake_for_recheck(inbox)
+        events._wake_for_recheck(inbox)
+        assert inbox.get_nowait() is events._RECHECK
+        assert inbox.empty()

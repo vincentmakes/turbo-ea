@@ -40,6 +40,10 @@ class TestAppBaseUrl:
         configure(monkeypatch, app_base_url="  https://ea.exampleX/sub/  ")
         assert public_base_url() == "https://ea.exampleX/sub"
 
+    def test_a_name_ending_in_x_loses_only_the_slash(self, monkeypatch):
+        configure(monkeypatch, app_base_url="https://ea.exampleX/")
+        assert public_base_url() == "https://ea.exampleX"
+
     @pytest.mark.parametrize("empty", ["", None, "   "])
     def test_an_empty_value_falls_through(self, monkeypatch, empty):
         configure(monkeypatch, app_base_url=empty, deployed="https://deployed.example")
@@ -50,6 +54,10 @@ class TestDeploymentUrl:
     def test_it_is_used_as_given_without_the_trailing_slash(self, monkeypatch):
         configure(monkeypatch, deployed=" https://ea.example.org/ ", origins=[])
         assert public_base_url() == "https://ea.example.org"
+
+    def test_a_name_ending_in_x_loses_only_the_slash(self, monkeypatch):
+        configure(monkeypatch, deployed="http://hostX/", origins=[])
+        assert public_base_url() == "http://hostX"
 
     def test_no_scheme_means_http_as_the_edge_nginx_reads_it(self, monkeypatch):
         configure(monkeypatch, deployed="ea.example.org", origins=[])

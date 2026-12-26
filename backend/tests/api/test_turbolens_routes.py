@@ -17,7 +17,9 @@ from sqlalchemy import select
 from app.api.v1.turbolens import _run_analysis
 from app.core.permissions import ALL_APP_PERMISSION_KEYS
 from app.models.card import Card
+from app.models.card_type import CardType
 from app.models.relation import Relation
+from app.models.stakeholder import Stakeholder
 from app.models.turbolens import (
     TurboLensAnalysisRun,
     TurboLensAssessment,
@@ -35,6 +37,7 @@ from tests.conftest import (
     create_compliance_finding,
     create_relation_type,
     create_role,
+    create_stakeholder_role_def,
     create_user,
 )
 from tests.seams import ai_settings
@@ -138,6 +141,13 @@ async def env(db):
     }
 
 
+async def _deny_view(db, type_key: str, role: str) -> None:
+    ct = (await db.execute(select(CardType).where(CardType.key == type_key))).scalar_one()
+    ct.role_permissions = {**(ct.role_permissions or {}), role: {"inventory.view": False}}
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+
+
 async def _run(db, run_id: str) -> TurboLensAnalysisRun:
     return await db.get(TurboLensAnalysisRun, uuid.UUID(run_id))
 
@@ -185,7 +195,7 @@ class TestOverview:
         assert body["total_cards"] == 8  # the archived card is not counted
         assert (body["quality_bronze"], body["quality_silver"], body["quality_gold"]) == (1, 6, 1)
         assert body["quality_avg"] == 56.2
-        assert body["total_cost"] == 150.0
+        assert body["total_cost"] == 0  # this role does not show costs
         assert (body["vendor_count"], body["duplicate_clusters"], body["modernization_count"]) == (
             1,
             1,
@@ -199,6 +209,75 @@ class TestOverview:
         assert "Secret" not in body["cards_by_type"]
         assert body["total_cards"] == 7 and body["quality_bronze"] == 0
         assert body["top_issues"] == []
+
+    async def test_the_analysis_counts_are_those_of_the_readers_own_lists(self, db, client, env):
+        """The three tiles count what the vendor, duplicate and modernization
+        views list for the same reader."""
+        a, b, s = (str(env[k].id) for k in ("app_a", "app_b", "secret"))
+        db.add_all(
+            [
+                TurboLensVendorAnalysis(vendor_name="V1", category="ERP", app_list=["App A"]),
+                TurboLensVendorAnalysis(vendor_name="V2", category="ERP", app_list=["App B"]),
+                TurboLensVendorAnalysis(vendor_name="V3", category="ERP", app_list=["Secret One"]),
+                TurboLensDuplicateCluster(
+                    cluster_name="C1", card_type="Application", card_ids=[a, b]
+                ),
+                TurboLensDuplicateCluster(cluster_name="C2", card_type="Secret", card_ids=[a, s]),
+                *(
+                    TurboLensModernization(target_type=target, card_id=card)
+                    for target, card in (
+                        ("Application", a),
+                        ("Application", b),
+                        ("Application", None),
+                        ("Application", s),
+                        ("Secret", None),
+                    )
+                ),
+            ]
+        )
+        await db.flush()
+
+        async def counts(who) -> list[int]:
+            resp = await client.get(f"{API}/overview", headers=auth_headers(env[who]))
+            assert resp.status_code == 200, resp.text
+            body = resp.json()
+            return [body["vendor_count"], body["duplicate_clusters"], body["modernization_count"]]
+
+        async def listed(who) -> list[int]:
+            paths = ("vendors", "duplicates", "duplicates/modernizations")
+            return [
+                len((await client.get(f"{API}/{p}", headers=auth_headers(env[who]))).json())
+                for p in paths
+            ]
+
+        assert await counts("admin") == [3, 2, 5]
+        assert await counts("restricted") == await listed("restricted") == [2, 1, 3]
+        # Every vendor is a Provider card.
+        assert await counts("noprov") == await listed("noprov") == [0, 2, 5]
+
+    async def test_the_cost_total_covers_the_types_whose_costs_the_reader_sees(
+        self, db, client, env
+    ):
+        """`noprov` holds `costs.view`; a type it is denied View on leaves the
+        total even when a stakeholder role keeps one of its cards readable."""
+        await create_card(
+            db, card_type="ITComponent", name="Server", attributes={"costTotalAnnual": 7}
+        )
+
+        async def total(who) -> float:
+            resp = await client.get(f"{API}/overview", headers=auth_headers(env[who]))
+            assert resp.status_code == 200
+            return resp.json()["total_cost"]
+
+        assert await total("viewer") == 0
+        assert await total("admin") == 157.0
+        assert await total("noprov") == 157.0
+
+        await create_stakeholder_role_def(db, key="watcher", permissions={"card.view": True})
+        db.add(Stakeholder(card_id=env["app_a"].id, user_id=env["noprov"].id, role="watcher"))
+        await _deny_view(db, "Application", "noprov")
+        assert await total("noprov") == 7.0
+        assert await total("admin") == 157.0
 
     async def test_requires_turbolens_view(self, client, env):
         resp = await client.get(f"{API}/overview", headers=auth_headers(env["nobody"]))
@@ -292,6 +371,46 @@ class TestVendorList:
     async def test_requires_turbolens_view(self, client, env, vendors):
         resp = await client.get(f"{API}/vendors", headers=auth_headers(env["nobody"]))
         assert resp.status_code == 403
+
+
+class TestVendorCosts:
+    """A vendor's cost is one stored sum over its applications and IT components."""
+
+    @pytest.fixture(params=["vendors", "vendors/hierarchy"])
+    async def costs(self, request, db, client, env):
+        db.add_all(
+            [
+                TurboLensVendorAnalysis(
+                    vendor_name="SAP", category="ERP", app_count=2, total_cost=150
+                ),
+                TurboLensVendorAnalysis(
+                    vendor_name="IBM", category="Other", app_count=1, total_cost=40
+                ),
+                TurboLensVendorHierarchy(canonical_name="SAP", app_count=2, total_cost=150),
+                TurboLensVendorHierarchy(canonical_name="IBM", app_count=1, total_cost=40),
+            ]
+        )
+        await db.flush()
+
+        async def read(who) -> list[tuple[int, float]]:
+            resp = await client.get(f"{API}/{request.param}", headers=auth_headers(env[who]))
+            assert resp.status_code == 200, resp.text
+            return [(v["app_count"], v["total_cost"]) for v in resp.json()]
+
+        return read
+
+    async def test_without_costs_view_the_vendors_stay_and_the_cost_goes(self, costs):
+        assert await costs("viewer") == [(2, 0), (1, 0)]
+        assert await costs("admin") == [(2, 150), (1, 40)]
+
+    @pytest.mark.parametrize("denied", ["Application", "ITComponent"])
+    async def test_a_deny_on_either_summed_type_takes_it_too(self, db, env, costs, denied):
+        async def shown() -> list[float]:
+            return [cost for _, cost in await costs("restricted")]
+
+        assert await shown() == [150, 40]
+        await _deny_view(db, denied, "restricted")
+        assert await shown() == [0, 0]
 
 
 class TestVendorResolution:
@@ -429,9 +548,10 @@ class TestDuplicateList:
         a, b = str(env["app_a"].id), str(env["app_b"].id)
         resp = await client.get(f"{API}/duplicates", headers=auth_headers(env["restricted"]))
         by_name = {c["cluster_name"]: c for c in resp.json()}
-        assert set(by_name) == {"three", "odd"}
-        assert by_name["three"]["card_ids"] == [a, b]
-        assert by_name["three"]["card_names"] == ["App A", "App B"]
+        # "three" lost a member, and with it the title the model gave it.
+        assert set(by_name) == {"", "odd"}
+        assert by_name[""]["card_ids"] == [a, b]
+        assert by_name[""]["card_names"] == ["App A", "App B"]
         # A malformed id is neither hidden nor resolvable: it stays, and names
         # of a different length are left as stored.
         assert by_name["odd"]["card_ids"] == ["not-a-uuid", a]
@@ -797,6 +917,166 @@ class TestArchitectPhases:
         assert resp.json()["existingDependencies"] == {"nodes": [], "edges": []}
 
 
+class TestStoredProse:
+    """The model writes a vendor's reasoning, a cluster's evidence and an
+    assessment's advice from the cards of certain types. Where one of those
+    types is hidden from the reader, so is the text."""
+
+    PROSE = "Secret prose"
+
+    @pytest.fixture
+    async def stored(self, db, env):
+        a, b = str(env["app_a"].id), str(env["app_b"].id)
+        db.add_all(
+            [
+                TurboLensVendorAnalysis(
+                    vendor_name="SAP", category="ERP", reasoning=self.PROSE, app_list=["App A"]
+                ),
+                TurboLensDuplicateCluster(
+                    cluster_name="CRM",
+                    card_type="Application",
+                    card_ids=[a, b],
+                    card_names=["App A", "App B"],
+                    functional_domain="Sales",
+                    evidence=self.PROSE,
+                    recommendation=self.PROSE,
+                ),
+                TurboLensModernization(
+                    target_type="Application",
+                    card_id=env["app_a"].id,
+                    card_name="App A",
+                    current_tech=self.PROSE,
+                    recommendation=self.PROSE,
+                    effort="high",
+                ),
+            ]
+        )
+        await db.flush()
+
+    async def _one(self, client, user, path):
+        resp = await client.get(f"{API}/{path}", headers=auth_headers(user))
+        assert resp.status_code == 200, resp.text
+        [row] = resp.json()
+        return row
+
+    async def test_a_reader_of_every_source_type_reads_it(self, client, env, stored):
+        # `restricted` is denied a type none of these texts is written from.
+        for who in ("viewer", "restricted"):
+            vendor = await self._one(client, env[who], "vendors")
+            assert vendor["reasoning"] == self.PROSE
+            cluster = await self._one(client, env[who], "duplicates")
+            assert (cluster["evidence"], cluster["recommendation"]) == (self.PROSE, self.PROSE)
+            advice = await self._one(client, env[who], "duplicates/modernizations")
+            assert (advice["current_tech"], advice["recommendation"]) == (self.PROSE, self.PROSE)
+
+    @pytest.mark.parametrize("denied", ["Application", "ITComponent"])
+    async def test_a_vendors_reasoning_names_its_linked_cards(
+        self, db, client, env, stored, denied
+    ):
+        db.add(TurboLensVendorAnalysis(vendor_name="IBM", category="Other", reasoning=self.PROSE))
+        await _deny_view(db, denied, "restricted")
+        resp = await client.get(f"{API}/vendors", headers=auth_headers(env["restricted"]))
+        assert "IBM" in {v["vendor_name"] for v in resp.json()}
+        assert {v["reasoning"] for v in resp.json()} == {""}
+
+    async def test_a_reader_denied_provider_keeps_the_rows(self, client, env, stored):
+        cluster = await self._one(client, env["noprov"], "duplicates")
+        assert (cluster["evidence"], cluster["recommendation"]) == ("", "")
+        assert (cluster["cluster_name"], cluster["functional_domain"]) == ("", "")
+        assert cluster["card_names"] == ["App A", "App B"]
+        advice = await self._one(client, env["noprov"], "duplicates/modernizations")
+        assert (advice["current_tech"], advice["recommendation"]) == ("", "")
+        assert (advice["card_name"], advice["effort"]) == ("App A", "high")
+
+    async def test_a_cluster_that_lost_a_member_loses_its_text(self, db, client, env):
+        a, b, s = (str(env[k].id) for k in ("app_a", "app_b", "secret"))
+        db.add(
+            TurboLensDuplicateCluster(
+                cluster_name="Secret One overlap",
+                functional_domain="What Secret One does",
+                card_type="Application",
+                card_ids=[a, b, s],
+                # The analysis stores ids and names as two sets, each in an
+                # order of its own.
+                card_names=["Secret One", "App B", "App A"],
+                evidence="Secret One does the same",
+                recommendation="Retire Secret One",
+            )
+        )
+        await db.flush()
+        cluster = await self._one(client, env["restricted"], "duplicates")
+        assert cluster["card_ids"] == [a, b]
+        assert cluster["card_names"] == ["App A", "App B"]
+        for field in ("cluster_name", "functional_domain", "evidence", "recommendation"):
+            assert cluster[field] == "", field
+
+        # The answer to a status change is the same cluster.
+        resp = await client.patch(
+            f"{API}/duplicates/{cluster['id']}/status",
+            json={"status": "confirmed"},
+            headers=auth_headers(env["restricted"]),
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {**cluster, "status": "confirmed"}
+
+    async def test_a_cluster_of_a_hidden_type_shows_only_the_cards_held(self, db, client, env):
+        """Nothing stored about the type is trusted: a member no card stands
+        for any more, or a cluster without members, is one of its cards."""
+        held = [
+            await create_card(db, card_type="Secret", name=name) for name in ("Held 1", "Held 2")
+        ]
+        await create_stakeholder_role_def(
+            db, card_type_key="Secret", key="watcher", permissions={"card.view": True}
+        )
+        for card in held:
+            db.add(Stakeholder(card_id=card.id, user_id=env["restricted"].id, role="watcher"))
+        ids = [str(c.id) for c in held]
+        gone = str(uuid.uuid4())
+        db.add_all(
+            [
+                TurboLensDuplicateCluster(
+                    cluster_name="held",
+                    card_type="Secret",
+                    card_ids=[gone, *ids],
+                    card_names=["Gone", "Held 2", "Held 1"],
+                ),
+                TurboLensDuplicateCluster(
+                    cluster_name="one left",
+                    card_type="Secret",
+                    card_ids=[gone, ids[0]],
+                    card_names=["Gone", "Held 1"],
+                ),
+                TurboLensDuplicateCluster(
+                    cluster_name="no ids", card_type="Secret", card_names=["Gone"]
+                ),
+            ]
+        )
+        await db.flush()
+        cluster = await self._one(client, env["restricted"], "duplicates")
+        assert cluster["card_ids"] == ids
+        assert cluster["card_names"] == ["Held 1", "Held 2"]
+        assert cluster["cluster_name"] == ""
+
+    async def test_a_cluster_the_reader_does_not_see_cannot_be_changed(self, db, client, env):
+        row = TurboLensDuplicateCluster(
+            cluster_name="pair",
+            card_type="Application",
+            card_ids=[str(env["app_a"].id), str(env["secret"].id)],
+            card_names=["App A", "Secret One"],
+        )
+        db.add(row)
+        await db.flush()
+        resp = await client.patch(
+            f"{API}/duplicates/{row.id}/status",
+            json={"status": "dismissed"},
+            headers=auth_headers(env["restricted"]),
+        )
+        assert resp.status_code == 404
+        assert resp.json()["detail"] == "Cluster not found"
+        await db.refresh(row)
+        assert row.status == "pending"
+
+
 # ── Analysis runs ─────────────────────────────────────────────────────────
 
 
@@ -828,6 +1108,88 @@ class TestAnalysisRuns:
         assert (await client.get(f"{API}/analysis-runs", headers=headers)).status_code == 403
         resp = await client.get(f"{API}/analysis-runs/{uuid.uuid4()}", headers=headers)
         assert resp.status_code == 403
+
+    #: What a finished or failed run of each kind can store: counts and card
+    #: type keys for the batch analyses, the model's own mapping of the
+    #: landscape or the Initiative it created for the Architecture AI.
+    STORED = {
+        "vendor_analysis": {"analysed": 7, "total": 9},
+        "vendor_resolution": {"saved": 7, "rawCount": 9},
+        "duplicate_detection": {"clusters": 7},
+        "modernization": {"assessments": 7, "targetType": "Secret"},
+        "compliance": {"cards_scanned": 7},
+        "architect": {"proposedCards": [{"name": "Secret One"}]},
+        "architect_commit": {"initiative_name": "Secret One"},
+        "added_later": {"card": "Secret One"},
+    }
+    WITHHELD = ("architect", "architect_commit", "added_later")
+
+    async def _one_of_each(self, db) -> dict[str, TurboLensAnalysisRun]:
+        runs = {}
+        for kind, results in self.STORED.items():
+            run = await create_analysis_run(
+                db, analysis_type=kind, status="completed", results=results
+            )
+            run.error_message = "duplicate key (Secret One)"
+            runs[kind] = run
+        await db.flush()
+        return runs
+
+    async def test_a_reader_with_a_hidden_type_gets_no_architect_run(self, db, client, env):
+        """An Architecture AI run stores card names and ids out of the whole
+        landscape, like the assessment it feeds; a kind of run nobody has
+        looked at yet is treated the same."""
+        runs = await self._one_of_each(db)
+        restricted = auth_headers(env["restricted"])
+
+        listing = await client.get(f"{API}/analysis-runs", headers=restricted)
+        assert listing.status_code == 200
+        assert "Secret One" not in listing.text
+        assert {r["analysis_type"] for r in listing.json()} == {
+            "vendor_analysis",
+            "vendor_resolution",
+            "duplicate_detection",
+            "modernization",
+            "compliance",
+        }
+        for kind in self.WITHHELD:
+            detail = await client.get(f"{API}/analysis-runs/{runs[kind].id}", headers=restricted)
+            assert detail.status_code == 404, kind
+            assert detail.json()["detail"] == "Analysis run not found"
+
+    async def test_a_batch_run_keeps_its_status_and_loses_its_payload(self, db, client, env):
+        """The page polls the run it started by its status. The counts take in
+        cards the reader may not see and a failure can quote a stored row."""
+        runs = await self._one_of_each(db)
+        restricted = auth_headers(env["restricted"])
+        listing = await client.get(f"{API}/analysis-runs", headers=restricted)
+        by_kind = {r["analysis_type"]: r for r in listing.json()}
+        for kind in sorted(set(self.STORED) - set(self.WITHHELD)):
+            detail = await client.get(f"{API}/analysis-runs/{runs[kind].id}", headers=restricted)
+            assert detail.status_code == 200, kind
+            body = detail.json()
+            assert body == by_kind[kind]
+            assert (body["id"], body["status"]) == (str(runs[kind].id), "completed")
+            assert body["started_at"] is not None
+            assert body["results"] is None and body["error_message"] is None
+
+    async def test_a_reader_of_the_whole_landscape_reads_every_run_in_full(self, db, client, env):
+        runs = await self._one_of_each(db)
+        viewer = auth_headers(env["viewer"])
+        listing = await client.get(f"{API}/analysis-runs", headers=viewer)
+        assert {r["analysis_type"]: r["results"] for r in listing.json()} == self.STORED
+        for kind, results in self.STORED.items():
+            detail = await client.get(f"{API}/analysis-runs/{runs[kind].id}", headers=viewer)
+            assert detail.json()["results"] == results
+            assert detail.json()["error_message"] == "duplicate key (Secret One)"
+
+    async def test_newer_withheld_runs_do_not_push_the_others_out(self, db, client, env):
+        """The list holds the 100 newest runs the reader may see."""
+        kept = await create_analysis_run(db, analysis_type="compliance", status="completed")
+        for _ in range(100):
+            await create_analysis_run(db, analysis_type="architect", status="completed")
+        listing = await client.get(f"{API}/analysis-runs", headers=auth_headers(env["restricted"]))
+        assert [r["id"] for r in listing.json()] == [str(kept.id)]
 
 
 class TestRunAnalysisHelper:
@@ -882,6 +1244,31 @@ class TestAssessments:
         assert resp.json()["session_data"] == {"a": 2}
         row = await db.get(TurboLensAssessment, uuid.UUID(created["id"]))
         assert row.title == "T2" and row.session_data == {"a": 2}
+
+    async def test_a_reader_with_a_hidden_type_gets_none_of_them(self, db, client, env):
+        """The session names cards of every type: as the AI that wrote it, it
+        is for readers of the whole landscape."""
+        row = TurboLensAssessment(
+            title="T", requirement="Replace Secret One", session_data={"card": "Secret One"}
+        )
+        db.add(row)
+        await db.flush()
+        url = f"{API}/assessments/{row.id}"
+        restricted = auth_headers(env["restricted"])
+
+        listing = await client.get(f"{API}/assessments", headers=restricted)
+        assert listing.status_code == 200 and listing.json() == []
+        detail = await client.get(url, headers=restricted)
+        assert detail.status_code == 404
+        assert detail.json()["detail"] == "Assessment not found"
+        patched = await client.patch(url, json={"title": "Mine"}, headers=restricted)
+        assert patched.status_code == 404
+        await db.refresh(row)
+        assert row.title == "T"
+
+        # The default roles have no such deny, and read as before.
+        whole = await client.get(url, headers=auth_headers(env["viewer"]))
+        assert whole.json()["session_data"] == {"card": "Secret One"}
 
     async def test_a_committed_assessment_is_frozen(self, db, client, env):
         initiative = await create_card(db, card_type="Initiative", name="Prog")
@@ -1095,6 +1482,20 @@ class TestActiveRuns:
         assert body["id"] == str(run.id) and body["status"] == "running"
         assert body["results"] == {"progress": {"p": 1}}
 
+    async def test_a_reader_with_a_hidden_type_learns_only_that_it_runs(self, db, client, env):
+        run = await create_analysis_run(
+            db,
+            analysis_type="compliance",
+            status="running",
+            results={"progress": {"phase": "ai_detection", "current": 1, "total": 40}},
+        )
+        resp = await client.get(
+            f"{COMPLIANCE}/active-runs", headers=auth_headers(env["restricted"])
+        )
+        body = resp.json()["compliance"]
+        assert (body["id"], body["status"]) == (str(run.id), "running")
+        assert body["results"] is None
+
     async def test_requires_compliance_view(self, client, env):
         resp = await client.get(f"{COMPLIANCE}/active-runs", headers=auth_headers(env["nobody"]))
         assert resp.status_code == 403
@@ -1135,6 +1536,68 @@ class TestComplianceOverview:
         assert body["compliance_by_status"] == {
             "gdpr": {"non_compliant": 1, "compliant": 1},
             "nis2": {"partial": 1},
+        }
+
+    async def test_a_hidden_cards_findings_count_nowhere(self, db, client, env):
+        run = await create_analysis_run(
+            db,
+            analysis_type="compliance",
+            status="completed",
+            results={"compliance_findings": 5, "cards_scanned": 9},
+        )
+        secret, app = env["secret"].id, env["app_a"].id
+        for regulation, status, card_id in (
+            ("gdpr", "non_compliant", secret),
+            ("gdpr", "compliant", app),
+            ("gdpr", "partial", None),  # about the landscape, names no card
+            ("nis2", "partial", secret),
+        ):
+            await create_compliance_finding(
+                db, run.id, regulation=regulation, status=status, card_id=card_id
+            )
+
+        async def overview(who) -> dict:
+            resp = await client.get(f"{COMPLIANCE}/overview", headers=auth_headers(env[who]))
+            assert resp.status_code == 200, resp.text
+            return resp.json()
+
+        body = await overview("restricted")
+        assert body["compliance_scores"] == {"gdpr": 75}
+        assert body["compliance_by_status"] == {"gdpr": {"compliant": 1, "partial": 1}}
+        assert body["compliance_run"]["run_id"] == str(run.id)
+        assert body["compliance_run"]["summary"] is None
+
+        body = await overview("admin")
+        assert body["compliance_scores"] == {"gdpr": 50, "nis2": 50}
+        assert body["compliance_by_status"] == {
+            "gdpr": {"non_compliant": 1, "compliant": 1, "partial": 1},
+            "nis2": {"partial": 1},
+        }
+        assert body["compliance_run"]["summary"] == {"compliance_findings": 5, "cards_scanned": 9}
+
+    @pytest.mark.parametrize("status", ["running", "failed"])
+    async def test_the_scan_itself_shows_only_its_status(self, db, client, env, status):
+        run = await create_analysis_run(
+            db,
+            analysis_type="compliance",
+            status=status,
+            results={"progress": {"phase": "ai_detection", "current": 1, "total": 40}},
+        )
+        run.error_message = "could not store (Secret One)"
+        await db.flush()
+
+        async def latest(who) -> dict:
+            resp = await client.get(f"{COMPLIANCE}/overview", headers=auth_headers(env[who]))
+            return resp.json()["compliance_run"]
+
+        full = await latest("admin")
+        assert full["error"] == "could not store (Secret One)"
+        assert (full["progress"] is None) == (status == "failed")
+        assert await latest("restricted") == {
+            **full,
+            "error": None,
+            "progress": None,
+            "summary": None,
         }
 
     async def test_requires_compliance_view(self, client, env):

@@ -66,7 +66,7 @@ def public_base_url() -> str:
     ``http://localhost``) gives way to a single ``ALLOWED_ORIGINS`` entry on a
     real host — the MCP server's ``public_app_url`` follows the same rule.
     """
-    explicit = (getattr(settings, "_app_base_url", "") or "").strip().rstrip("/")
+    explicit = (settings._app_base_url or "").strip().rstrip("/")
     if explicit:
         return explicit
     deployed = _deployment_url()

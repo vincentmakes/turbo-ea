@@ -3,14 +3,16 @@ cards in bulk.
 
 The rule itself is ``PermissionService.card_ids_with_cost_access``; the cost
 keys come from the metamodel (``cost_field_filter``). This module joins the
-two for a list of cards and for the portfolio payload the Portfolio and
-Lifecycle reports share.
+two for a list of cards, for a list of relations, and for the portfolio
+payload the Portfolio and Lifecycle reports share. A filter or a sort on a
+cost is the other half of the rule: it may not decide which rows a reader
+gets (``types_showing_costs``).
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -32,9 +34,10 @@ async def card_cost_redaction_map(
 ) -> dict[uuid.UUID, frozenset[str]]:
     """Return a map of card_id → cost field keys to strip for this user.
 
-    Cards whose costs the user is allowed to see are absent from the map.
+    Cards whose costs the user is allowed to see are absent from the map. A
+    reader who sees every card's costs is answered without a query.
     """
-    if not cards:
+    if not cards or await PermissionService.sees_all_costs(db, user):
         return {}
     type_keys = {c.type for c in cards if c.type}
     if not type_keys:
@@ -61,7 +64,61 @@ async def card_cost_redaction_map(
     return redact
 
 
-def _without(attributes: Any, cost_keys: frozenset[str] | None) -> Any:
+async def relation_cost_redaction_map(
+    db: AsyncSession, user: User, relations: Iterable[tuple[str, uuid.UUID]]
+) -> dict[tuple[str, uuid.UUID], frozenset[str]]:
+    """The cost attribute keys to strip per relation, for relations given as
+    ``(relation type key, source card id)``.
+
+    A relation's costs follow the card it starts from, the rule of
+    ``GET /relations``. A relation whose costs the user may see is absent from
+    the map, and a reader who sees every card's costs is answered without a
+    query.
+    """
+    wanted = set(relations)
+    if not wanted or await PermissionService.sees_all_costs(db, user):
+        return {}
+    rows = await db.execute(
+        select(RelationType.key, RelationType.attributes_schema).where(
+            RelationType.key.in_({type_key for type_key, _ in wanted})
+        )
+    )
+    cost_keys = {key: cost_field_keys_from_relation_schema(schema) for key, schema in rows.all()}
+    costed = {pair for pair in wanted if cost_keys.get(pair[0])}
+    allowed = await PermissionService.card_ids_with_cost_access(
+        db, user, {source_id for _, source_id in costed}
+    )
+    return {pair: cost_keys[pair[0]] for pair in costed if pair[1] not in allowed}
+
+
+async def types_showing_costs(
+    db: AsyncSession, user: User, type_keys: Iterable[str]
+) -> frozenset[str]:
+    """The card types of ``type_keys`` on which the user's role shows costs:
+    ``costs.view``, minus the types it is denied View on.
+
+    For everything that answers about a whole type — a filter, a sum. A
+    stakeholder role showing the costs of one card counts for nothing here:
+    it is no licence to probe the others.
+    """
+    if not await PermissionService.has_app_permission(db, user, "costs.view"):
+        return frozenset()
+    return frozenset(type_keys) - await PermissionService.view_denied_types(db, user)
+
+
+def redacted_attributes(
+    card: Card, redact: Mapping[uuid.UUID, frozenset[str]]
+) -> dict[str, Any] | None:
+    """``card.attributes`` without the keys ``redact``
+    (``card_cost_redaction_map``) names for it."""
+    return without_cost_keys(card.attributes, redact.get(card.id))
+
+
+def without_cost_keys(
+    attributes: dict[str, Any] | None, cost_keys: frozenset[str] | None
+) -> dict[str, Any] | None:
+    """``attributes`` minus ``cost_keys``, the bag itself when there is
+    nothing to strip."""
     if not cost_keys or not isinstance(attributes, dict):
         return attributes
     return {k: v for k, v in attributes.items() if k not in cost_keys}
@@ -124,7 +181,7 @@ async def redact_portfolio_costs(
             if _relation_source(item["id"], relation) in allowed
             else {
                 **relation,
-                "attributes": _without(
+                "attributes": without_cost_keys(
                     relation["attributes"], relation_keys.get(relation["relation_type"])
                 ),
             }
@@ -132,6 +189,6 @@ async def redact_portfolio_costs(
         ]
         attributes = item["attributes"]
         if item["id"] not in allowed:
-            attributes = _without(attributes, card_keys)
+            attributes = without_cost_keys(attributes, card_keys)
         items.append({**item, "attributes": attributes, "relations": relations})
     return {**payload, "items": items}

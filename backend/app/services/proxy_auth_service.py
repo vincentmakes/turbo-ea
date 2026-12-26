@@ -129,6 +129,11 @@ class ProxyIdentity:
         )
 
 
+def placeholder_subject(email: str) -> str:
+    """The subject id of an account no identity provider's own id is bound to."""
+    return f"proxy:{email}"
+
+
 def is_enabled() -> bool:
     """Whether trusted-proxy auth is switched on at all."""
     return bool(settings.PROXY_AUTH_ENABLED)
@@ -380,10 +385,12 @@ def resolve_identity(request: Request) -> ProxyIdentity:
 
     _check_domain(email)
 
-    # Without a stable subject the email is the only identifier available. That is
-    # acceptable — the proxy is the authority for both — but it must be recorded
-    # consistently so a later sign-in matches the same row.
-    subject_id = subject_id or f"proxy:{email}"
+    # Without a stable subject the email is the only identifier available, recorded
+    # consistently so a later sign-in matches the same row. A subject read from a
+    # header is reported here but never trusted: many proxies pass the header
+    # through from the client, so sign-in ignores it unless ``verified``
+    # (``_provision_federated_user``).
+    subject_id = subject_id or placeholder_subject(email)
 
     return ProxyIdentity(
         email=email,

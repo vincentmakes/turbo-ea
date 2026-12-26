@@ -213,10 +213,19 @@ class TestServeCardLogo:
         resp = await client.get(f"/api/v1/cards/{card.id}/logo")
         assert resp.status_code == 200
 
+    # -------------------------------------------------------------------
+    # DELETE /cards/{card_id}/logo
+    # -------------------------------------------------------------------
 
-# -------------------------------------------------------------------
-# DELETE /cards/{card_id}/logo
-# -------------------------------------------------------------------
+    @pytest.mark.parametrize("mime", ["text/html", "image/svg+xml"])
+    async def test_a_stored_type_no_upload_accepts_is_not_served(self, client, db, logo_env, mime):
+        """A row an older workspace import planted must not run on this origin."""
+        card = logo_env["card"]
+        db.add(CardLogo(card_id=card.id, mime_type=mime, size=6, data=b"<html>"))
+        await db.flush()
+        resp = await client.get(f"/api/v1/cards/{card.id}/logo")
+        assert resp.status_code == 404
+        assert b"<html>" not in resp.content
 
 
 class TestDeleteCardLogo:

@@ -20,8 +20,10 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
 
+from app.api.v1.auth import mails_password_link, reset_link_works
 from app.config import settings
 from app.core.security import verify_password
+from app.models.audit_log import AuditLogEntry
 from app.models.user import User
 from tests.conftest import create_user
 
@@ -93,7 +95,8 @@ class TestTheLinkNeverFollowsTheRequestHost:
 
         body_html, body_text = await _mail_for(client, "invited@test.com")
 
-        link = "https://ea.example.org/auth/set-password?token=setup-token-abc"
+        await db.refresh(user)
+        link = f"https://ea.example.org/auth/set-password?token={user.password_setup_token}"
         assert link in body_html
         assert link in body_text
         assert FORGED_HOST not in body_html
@@ -206,6 +209,32 @@ class TestForgotPassword:
         assert sso_user.password_reset_expires_at is None
         mock_send.assert_not_awaited()
 
+    async def test_sso_account_with_an_old_password_gets_nothing(self, client, db):
+        """An account that was local once keeps its password hash when it moves
+        to SSO; password sign-in refuses it, so no reset link may go out."""
+        user = await create_user(db, email="moved@test.com", role="member")
+        user.auth_provider = "sso"
+        await db.commit()
+        assert user.password_hash is not None
+
+        with _patch_smtp_on():
+            with patch(
+                "app.api.v1.auth.email_service.send_email",
+                new=AsyncMock(return_value=True),
+            ) as mock_send:
+                resp = await client.post(
+                    "/api/v1/auth/forgot-password",
+                    json={"email": "moved@test.com"},
+                )
+        assert resp.status_code == 200
+        assert resp.json() == {"ok": True}
+
+        await db.refresh(user)
+        assert user.password_reset_token is None
+        assert user.password_reset_expires_at is None
+        assert user.password_setup_token is None
+        mock_send.assert_not_awaited()
+
     async def test_smtp_not_configured_no_email_still_ok(self, client, db):
         user = await create_user(db, email="local2@test.com", role="member")
         await db.commit()
@@ -274,6 +303,17 @@ class TestValidateResetToken:
             params={"token": "expired-token-abc123"},
         )
         assert resp.status_code == 404
+
+    async def test_token_of_an_sso_account_returns_404(self, client, db):
+        user = await create_user(db, email="sso-valid@test.com", role="member")
+        user.password_reset_token = "sso-valid"
+        user.password_reset_expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+        user.auth_provider = "sso"
+        await db.commit()
+
+        resp = await client.get("/api/v1/auth/validate-reset-token", params={"token": "sso-valid"})
+        assert resp.status_code == 404
+        assert resp.json() == {"detail": "Invalid or expired reset token"}
 
     async def test_valid_token_returns_email(self, client, db):
         user = await create_user(db, email="valid@test.com", role="member")
@@ -347,6 +387,36 @@ class TestResetPassword:
         )
         assert resp.status_code == 404
 
+    async def test_an_sso_account_cannot_be_given_a_password(self, client, db):
+        """A live link on an SSO account answers exactly like an unknown one."""
+        user = await self._seed_token(db, email="sso-reset@test.com", token="sso-reset")
+        user.auth_provider = "sso"
+        await db.commit()
+        old_hash = user.password_hash
+
+        resp = await client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": "sso-reset", "password": "BrandNewPass1"},
+        )
+        unknown = await client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": "no-such-token", "password": "BrandNewPass1"},
+        )
+        assert resp.status_code == unknown.status_code == 404
+        assert resp.json() == unknown.json() == {"detail": "Invalid or expired reset token"}
+
+        await db.refresh(user)
+        assert user.password_hash == old_hash
+        assert user.failed_login_attempts == 4
+
+        row = (
+            await db.execute(
+                select(AuditLogEntry).where(AuditLogEntry.subject_email == "sso-reset@test.com")
+            )
+        ).scalar_one()
+        assert row.action == "auth.password.reset"
+        assert row.outcome == "failure"
+
     async def test_token_is_single_use(self, client, db):
         await self._seed_token(db, email="single@test.com", token="single-use")
 
@@ -361,3 +431,33 @@ class TestResetPassword:
             json={"token": "single-use", "password": "OtherPass1234"},
         )
         assert second.status_code == 404
+
+
+class TestResetLinkRules:
+    """The two rules on their own, at their edges."""
+
+    NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
+
+    def _user(self, **fields) -> User:
+        return User(**{"auth_provider": "local", "is_active": True, **fields})
+
+    def test_a_link_works_up_to_and_including_its_end(self):
+        second = timedelta(seconds=1)
+        for expires, works in (
+            (self.NOW + second, True),
+            (self.NOW, True),
+            (self.NOW - second, False),
+        ):
+            user = self._user(password_reset_expires_at=expires)
+            assert reset_link_works(user, self.NOW) is works
+
+    def test_a_link_without_an_end_or_on_an_sso_account_does_not_work(self):
+        later = self.NOW + timedelta(minutes=30)
+        assert reset_link_works(self._user(password_reset_expires_at=None), self.NOW) is False
+        sso = self._user(auth_provider="sso", password_reset_expires_at=later)
+        assert reset_link_works(sso, self.NOW) is False
+
+    def test_only_an_active_password_account_is_mailed(self):
+        assert mails_password_link(self._user()) is True
+        assert mails_password_link(self._user(auth_provider="sso")) is False
+        assert mails_password_link(self._user(is_active=False)) is False

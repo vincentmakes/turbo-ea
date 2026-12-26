@@ -148,6 +148,22 @@ class Settings:
     MCP_SESSION_IDLE_DAYS: int = env_days("MCP_SESSION_IDLE_DAYS", 30, minimum=1)
     MCP_SESSION_MAX_DAYS: int = env_days("MCP_SESSION_MAX_DAYS", 180, minimum=0)
 
+    # How long after a sign-in a browser session may keep renewing itself
+    # (``/auth/refresh``). Past it the person signs in again. At least a day.
+    SESSION_MAX_AGE_DAYS: int = env_days("SESSION_MAX_AGE_DAYS", 30, minimum=1)
+
+    # After a change of identity provider every federated account carries the
+    # former provider's subject id, and a sign-in with another one is refused.
+    # On, an account is linked again by its email address instead (and the
+    # re-link is written to the Security & admin log). For the days of the
+    # change only: while it is on, whoever the provider gives an address to
+    # gets the account that holds it.
+    SSO_ALLOW_RELINK: bool = os.getenv("TURBO_EA_SSO_ALLOW_RELINK", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
 
     ALLOWED_ORIGINS: list[str] = [

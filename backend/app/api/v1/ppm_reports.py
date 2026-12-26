@@ -15,6 +15,9 @@ users or permissions.
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Sequence
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +34,43 @@ from app.services.portfolio_payload import build_portfolio_payload
 from app.services.stakeholder_filter_data import with_stakeholder_filter_data
 
 router = APIRouter(prefix="/reports/ppm", tags=["ppm-reports"])
+
+#: The money a board row and its ``rollup`` carry under the same names.
+_LINE_COSTS = ("capex_planned", "capex_actual", "opex_planned", "opex_actual")
+
+
+def _withhold_board_costs(items: Sequence[PpmGanttItem], shown: set[str]) -> None:
+    """Blank, in place, the costs of every row whose id is not in ``shown``,
+    and the rolled-up costs of every row with such a row at or beneath it: a
+    roll-up is one sum over everything beneath."""
+    parents = {item.id: item.parent_id for item in items}
+    closed: set[str] = set()
+    for item in items:
+        current = None if item.id in shown else item.id
+        while current is not None and current not in closed:
+            closed.add(current)
+            current = parents[current]
+    for item in items:
+        if item.id not in shown:
+            for name in ("cost_budget", "cost_actual", *_LINE_COSTS):
+                setattr(item, name, None)
+        if item.id in closed and item.rollup is not None:
+            for name in _LINE_COSTS:
+                setattr(item.rollup, name, None)
+
+
+async def _shown_totals(
+    db: AsyncSession, user: User, initiative_ids: Sequence[uuid.UUID]
+) -> tuple[float | None, float | None]:
+    """The portfolio's planned and actual totals over the initiatives whose
+    costs ``user`` may see; ``None`` for both when that is none of them, which
+    the board shows as no figure at all."""
+    if await PermissionService.sees_all_costs(db, user):
+        return await portfolio.sum_budget_actual(db, initiative_ids)
+    shown = await PermissionService.card_ids_with_cost_access(db, user, initiative_ids)
+    if not shown:
+        return None, None
+    return await portfolio.sum_budget_actual(db, list(shown))
 
 
 @router.get("/group-options", response_model=list[PpmGroupOption])
@@ -55,8 +95,9 @@ async def ppm_dashboard(
     )
     init_ids = [c.id for c in initiatives]
     latest = await portfolio.latest_reports(db, init_ids)
-    totals = await portfolio.sum_budget_actual(db, init_ids)
-    return portfolio.build_dashboard(initiatives, latest, totals)
+    dashboard = portfolio.build_dashboard(initiatives, latest, (0, 0))
+    dashboard["total_budget"], dashboard["total_actual"] = await _shown_totals(db, user, init_ids)
+    return dashboard
 
 
 @router.get("/gantt", response_model=list[PpmGanttItem])
@@ -77,10 +118,14 @@ async def ppm_gantt(
     initiatives = await portfolio.load_initiatives(
         db, portfolio.PortfolioScope(), read_scope=read_scope
     )
-    latest = await portfolio.latest_reports(db, [c.id for c in initiatives])
-    return await portfolio.build_gantt_items(
+    init_ids = [c.id for c in initiatives]
+    latest = await portfolio.latest_reports(db, init_ids)
+    items = await portfolio.build_gantt_items(
         db, initiatives, latest, group_by=group_by, read_scope=read_scope
     )
+    shown = await PermissionService.card_ids_with_cost_access(db, user, init_ids)
+    _withhold_board_costs(items, {str(card_id) for card_id in shown})
+    return items
 
 
 @router.get("/filter-data")

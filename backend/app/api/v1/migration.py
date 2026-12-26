@@ -67,6 +67,7 @@ from app.models.card_type import CardType
 from app.models.migration import Migration, StagedRecord
 from app.models.user import User
 from app.services import audit_log
+from app.services.csv_export import csv_safe
 from app.services.migration.apply import apply_migration
 from app.services.migration.export_snapshot import build_export_snapshot
 from app.services.migration.registry import SOURCES, get_source
@@ -854,15 +855,14 @@ async def download_error_report(
     writer = csv.writer(buf)
     writer.writerow(["entity_kind", "source_id", "card_type_key", "action", "error_message"])
     for r in rows:
-        writer.writerow(
-            [
-                r.entity_kind,
-                r.source_id,
-                r.card_type_key or "",
-                r.action,
-                (r.error_message or "").replace("\n", " "),
-            ]
-        )
+        cells = [
+            r.entity_kind,
+            r.source_id,
+            r.card_type_key,
+            r.action,
+            (r.error_message or "").replace("\n", " "),
+        ]
+        writer.writerow([csv_safe(cell) for cell in cells])
     buf.seek(0)
     return StreamingResponse(
         iter([buf.getvalue()]),

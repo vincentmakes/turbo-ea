@@ -960,3 +960,129 @@ class TestValueStreamMatrix:
         cell_items = data["cells"][org_id]["__none__"]
         assert len(cell_items[0]["apps"]) == 1
         assert cell_items[0]["apps"][0]["name"] == "CRM"
+
+
+# ---------------------------------------------------------------------------
+# Process map: costs
+# ---------------------------------------------------------------------------
+
+
+class TestProcessMapRedactsCosts:
+    """The map carries each linked application's whole attribute bag and a cost
+    rollup; `reports.bpm_dashboard` says nothing about money."""
+
+    @pytest.fixture
+    async def env(self, db):
+        from app.core.permissions import VIEWER_PERMISSIONS
+        from app.models.stakeholder import Stakeholder
+        from tests.conftest import create_stakeholder_role_def
+
+        assert VIEWER_PERMISSIONS["reports.bpm_dashboard"] is True
+        assert VIEWER_PERMISSIONS["costs.view"] is False
+        await create_role(db, key="admin", permissions={"*": True})
+        await create_role(db, key="viewer", permissions=VIEWER_PERMISSIONS)
+
+        def schema(cost, other):
+            fields = [{"key": cost, "type": "cost"}, {"key": other, "type": "text"}]
+            return [{"section": "g", "fields": fields}]
+
+        await create_card_type(
+            db,
+            key="BusinessProcess",
+            has_hierarchy=True,
+            fields_schema=schema("costRun", "maturity"),
+        )
+        await create_card_type(
+            db, key="Application", fields_schema=schema("costTotalAnnual", "tier")
+        )
+        for key, source, target in (
+            ("relProcessToApp", "BusinessProcess", "Application"),
+            ("relAppServes", "Application", "BusinessProcess"),
+        ):
+            await create_relation_type(
+                db,
+                key=key,
+                source_type_key=source,
+                target_type_key=target,
+                attributes_schema=[
+                    {"key": "relCost", "type": "cost"},
+                    {"key": "note", "type": "text"},
+                ],
+            )
+        await create_stakeholder_role_def(
+            db, key="responsible", permissions={"card.view": True, "card.view_costs": True}
+        )
+        users = {
+            "admin": await create_user(db, email="admin@test.com", role="admin"),
+            "viewer": await create_user(db, email="viewer@test.com", role="viewer"),
+            "owner": await create_user(db, email="owner@test.com", role="viewer"),
+        }
+        proc = await create_card(
+            db,
+            card_type="BusinessProcess",
+            name="Order",
+            attributes={"costRun": 7, "maturity": "managed"},
+        )
+        crm = await create_card(
+            db, name="CRM", attributes={"costTotalAnnual": 50000, "tier": "gold"}
+        )
+        erp = await create_card(
+            db, name="ERP", attributes={"costTotalAnnual": 300, "tier": "silver"}
+        )
+        # One relation starts at the process, the other at the application: a
+        # relation's costs follow the card it starts from.
+        await create_relation(
+            db,
+            type_key="relProcessToApp",
+            source_id=proc.id,
+            target_id=erp.id,
+            attributes={"relCost": 11, "note": "erp"},
+        )
+        await create_relation(
+            db,
+            type_key="relAppServes",
+            source_id=crm.id,
+            target_id=proc.id,
+            attributes={"relCost": 22, "note": "crm"},
+        )
+        db.add(Stakeholder(card_id=crm.id, user_id=users["owner"].id, role="responsible"))
+        await db.flush()
+        return users
+
+    @pytest.mark.parametrize(
+        ("who", "total", "process", "crm", "erp"),
+        [
+            (
+                "viewer",
+                0,
+                {"maturity": "managed"},
+                ({"tier": "gold"}, {"note": "crm"}),
+                ({"tier": "silver"}, {"note": "erp"}),
+            ),
+            (
+                "owner",
+                50000,
+                {"maturity": "managed"},
+                ({"costTotalAnnual": 50000, "tier": "gold"}, {"relCost": 22, "note": "crm"}),
+                ({"tier": "silver"}, {"note": "erp"}),
+            ),
+            (
+                "admin",
+                50300,
+                {"costRun": 7, "maturity": "managed"},
+                ({"costTotalAnnual": 50000, "tier": "gold"}, {"relCost": 22, "note": "crm"}),
+                ({"costTotalAnnual": 300, "tier": "silver"}, {"relCost": 11, "note": "erp"}),
+            ),
+        ],
+    )
+    async def test_each_reader_gets_the_costs_they_may_see(
+        self, client, env, who, total, process, crm, erp
+    ):
+        resp = await client.get("/api/v1/reports/bpm/process-map", headers=auth_headers(env[who]))
+        assert resp.status_code == 200, resp.text
+        [item] = resp.json()["items"]
+        assert item["attributes"] == process
+        assert item["app_count"] == 2
+        assert item["total_cost"] == total
+        apps = {a["name"]: (a["attributes"], a["rel_attributes"]) for a in item["apps"]}
+        assert apps == {"CRM": crm, "ERP": erp}

@@ -32,18 +32,27 @@ from app.services import (
     directory_roles,
     lifecycle_phase_help,
 )
-from app.services.ai_service import DEFAULT_AZURE_API_VERSION
+from app.services.ai_service import DEFAULT_AZURE_API_VERSION, KEYED_PROVIDERS
 from app.services.app_identity import DEFAULT_APP_TITLE
+from app.services.attachment_validation import sniff_raster_image
 from app.services.bedrock import is_valid_region
 from app.services.email_backends.base import (
     ALLOWED_METHODS as ALLOWED_EMAIL_METHODS,
 )
 from app.services.email_backends.base import (
+    METHOD_SMTP_OAUTH,
     EmailConfig,
     get_backend,
 )
+from app.services.email_backends.oauth import microsoft_token_endpoint
 from app.services.email_backends.runtime import apply_email_settings_to_runtime
 from app.services.permission_service import PermissionService
+from app.services.secret_destination import (
+    address_host,
+    is_new_secret,
+    needs_secret_again,
+    refuse_kept_secret,
+)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -475,6 +484,159 @@ def _email_settings_response(stored: dict) -> dict:
     }
 
 
+# The e-mail settings that decide nothing about who can sign in: the From address
+# is display only. Every other field decides where a password-reset or invitation
+# mail goes, or what its link points at, and so needs ``admin.users`` too.
+EMAIL_DISPLAY_FIELDS = frozenset({"smtp_from"})
+
+# The SSO settings that decide who is signed in as whom. The role claim and map
+# have their own check (``directory_roles.role_mapping_changed``).
+SSO_IDENTITY_FIELDS = (
+    "enabled",
+    "provider",
+    "client_id",
+    "client_secret",
+    "tenant_id",
+    "domain",
+    "issuer_url",
+    "authorization_endpoint",
+    "token_endpoint",
+    "jwks_uri",
+)
+
+
+def _email_sign_in_changed(effective: Mapping[str, Any], payload: Mapping[str, Any]) -> bool:
+    """Whether a save changes how the sign-in mails travel or what they link to.
+
+    ``effective`` is the settings in force (``_email_settings_response``) and
+    ``payload`` the sent fields with every kept secret already dropped, so a
+    secret still in it is a new one.
+    """
+    return any(
+        field in EMAIL_SECRET_FIELDS or value != effective.get(field)
+        for field, value in payload.items()
+        if field not in EMAIL_DISPLAY_FIELDS
+    )
+
+
+def _sso_identity_changed(old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+    """Whether a save changes the identity provider or its client. A key never
+    stored reads as its default, which is what the form shows and sends back."""
+    defaults = SsoSettingsPayload().model_dump()
+    return any(
+        old.get(field, defaults[field]) != new.get(field, defaults[field])
+        for field in SSO_IDENTITY_FIELDS
+    )
+
+
+async def _require_sign_in_authority(db: AsyncSession, user: User, what: str) -> None:
+    """403 unless the caller also holds ``admin.users``: ``what`` decides who can
+    sign in, so whoever sets it can sign in as anyone."""
+    if not await PermissionService.has_app_permission(db, user, "admin.users"):
+        raise HTTPException(
+            403,
+            f"Changing {what} decides who can sign in, so it also needs the "
+            "permission to manage users (admin.users).",
+        )
+
+
+def _email_oauth_places(cfg: Mapping[str, Any]) -> set[str]:
+    """Where the mail app's client secret goes: the configured token endpoint's
+    host, else Microsoft's endpoint for the configured tenant."""
+    endpoint = str(cfg.get("oauth_token_endpoint") or "").strip()
+    if endpoint:
+        return {address_host(endpoint)}
+    return {microsoft_token_endpoint(str(cfg.get("oauth_tenant_id") or ""))}
+
+
+def _email_token_places(cfg: Mapping[str, Any], provider: str) -> set[str]:
+    """The SMTP host, when it is given the access token that ``provider``'s stored
+    credential buys: with SMTP over OAuth the server receives that token."""
+    google = cfg.get("oauth_provider") == "google"
+    if cfg.get("method") != METHOD_SMTP_OAUTH or google != (provider == "google"):
+        return set()
+    return {address_host(cfg.get("smtp_host"))}
+
+
+def _check_email_secrets_kept(
+    effective: Mapping[str, Any], sent: Mapping[str, Any], after: Mapping[str, Any]
+) -> None:
+    """400 when a stored mail secret would follow a moved address.
+
+    ``effective`` and ``after`` are the (masked) settings in force before and
+    after the save, ``sent`` what the request carries.
+    """
+    if needs_secret_again(
+        stored=bool(effective["smtp_password"]),
+        old={address_host(effective["smtp_host"])},
+        new={address_host(after["smtp_host"])},
+        sent=[sent.get("smtp_password")],
+    ):
+        raise refuse_kept_secret("SMTP password", "SMTP host")
+    if needs_secret_again(
+        stored=bool(effective["oauth_client_secret"]),
+        old=_email_oauth_places(effective),
+        new=_email_oauth_places(after),
+        sent=[sent.get("oauth_client_secret")],
+    ):
+        raise refuse_kept_secret("client secret", "tenant or token endpoint")
+    for field, provider, secret in (
+        ("oauth_client_secret", "microsoft", "client secret"),
+        ("service_account_json", "google", "service account key"),
+    ):
+        if needs_secret_again(
+            stored=bool(effective[field]),
+            old=_email_token_places(effective, provider),
+            new=_email_token_places(after, provider),
+            sent=[sent.get(field)],
+        ):
+            raise refuse_kept_secret(secret, "sending method, provider or SMTP host")
+
+
+def _sso_secret_places(sso: Mapping[str, Any]) -> set[str]:
+    """The hosts the SSO client secret is sent to. For generic OIDC the issuer
+    counts beside the token endpoint: its discovery document names one."""
+    provider = sso.get("provider") or "microsoft"
+    if provider == "microsoft":
+        return {"login.microsoftonline.com"}
+    if provider == "google":
+        return {"oauth2.googleapis.com"}
+    if provider == "okta":
+        return {address_host(sso.get("domain"))}
+    return {address_host(sso.get("issuer_url")), address_host(sso.get("token_endpoint"))}
+
+
+def _ai_key_places(provider_type: str, provider_url: str) -> set[str]:
+    """The host the AI key is sent to. Bedrock keeps a region in the URL slot
+    and only ever talks to AWS."""
+    if provider_type == "bedrock":
+        return {"amazonaws.com"}
+    if provider_type == "anthropic" and not provider_url:
+        return {"api.anthropic.com"}
+    return {address_host(provider_url or app_config.AI_PROVIDER_URL)}
+
+
+def _kept_ai_key(prev: Mapping[str, Any], provider_type: str, provider_url: str) -> str:
+    """The stored (encrypted) AI key a save without a new one keeps.
+
+    Refused (400) when the save moves the provider to another host. A provider
+    that works without a key (Ollama, Bedrock on the container's role) is not
+    refused: the old provider's key means nothing to it, so it is forgotten,
+    which also keeps it from travelling on with a second move.
+    """
+    key = prev.get("apiKey", "")
+    if not needs_secret_again(
+        stored=bool(key),
+        old=_ai_key_places(prev.get("providerType", "ollama"), prev.get("providerUrl", "")),
+        new=_ai_key_places(provider_type, provider_url),
+        sent=[],
+    ):
+        return key
+    if provider_type in KEYED_PROVIDERS:
+        raise refuse_kept_secret("API key", "AI provider address")
+    return ""
+
+
 @router.get("/email")
 async def get_email_settings(
     db: AsyncSession = Depends(get_db),
@@ -505,6 +667,8 @@ async def update_email_settings(
     # payload shape must not reset method/oauth fields to Pydantic defaults.
     payload = body.model_dump(exclude_unset=True)
 
+    sent = dict(payload)
+
     # Secret fields: drop when masked/empty (preserve stored value), otherwise encrypt.
     for field in EMAIL_SECRET_FIELDS:
         value = payload.get(field)
@@ -513,7 +677,11 @@ async def update_email_settings(
         elif value:
             payload[field] = encrypt_value(value)
 
+    effective = _email_settings_response(before)
+    if _email_sign_in_changed(effective, payload):
+        await _require_sign_in_authority(db, user, "how mail is sent or its links")
     email.update(payload)
+    _check_email_secrets_kept(effective, sent, _email_settings_response(email))
     row.email_settings = email
     await _audit_setting(db, user, "email", before, email)
     await db.commit()
@@ -1597,6 +1765,17 @@ async def update_audit_log_retention_days(
 # ---------------------------------------------------------------------------
 
 
+def _served_image_type(stored: str | None) -> str | None:
+    """The type a branding image is served as, ``None`` when it may not be.
+
+    Both routes are public and answer on the app's own origin, so a stored type
+    an upload would not accept (a row an older import planted) falls back to the
+    default image. A row without a type predates the column.
+    """
+    mime = stored or "image/png"
+    return mime if mime in ALLOWED_LOGO_MIMES else None
+
+
 @router.get("/logo")
 async def get_logo(db: AsyncSession = Depends(get_db)):
     """Public endpoint — returns the current logo (custom or default)."""
@@ -1611,10 +1790,11 @@ async def get_logo(db: AsyncSession = Depends(get_db)):
         )
     ).one_or_none()
 
-    if row and row.custom_logo:
+    media_type = _served_image_type(row.custom_logo_mime) if row and row.custom_logo else None
+    if row and media_type:
         return Response(
             content=row.custom_logo,
-            media_type=row.custom_logo_mime or "image/png",
+            media_type=media_type,
             headers={"Cache-Control": "public, max-age=300"},
         )
 
@@ -1643,10 +1823,11 @@ async def get_favicon(db: AsyncSession = Depends(get_db)):
         )
     ).one_or_none()
 
-    if row and row.custom_favicon:
+    media_type = _served_image_type(row.custom_favicon_mime) if row and row.custom_favicon else None
+    if row and media_type:
         return Response(
             content=row.custom_favicon,
-            media_type=row.custom_favicon_mime or "image/png",
+            media_type=media_type,
             headers={"Cache-Control": "public, max-age=300"},
         )
 
@@ -1684,6 +1865,18 @@ async def get_logo_info(
     }
 
 
+def _uploaded_image_type(data: bytes, label: str) -> str:
+    """The type to store a branding upload under, read from its bytes: both images
+    are served to visitors with no account, so what the client declares decides
+    nothing. 400 when the file is too large or no PNG, JPEG, WebP or GIF."""
+    if len(data) > MAX_LOGO_SIZE:
+        raise HTTPException(400, f"{label} must be under {MAX_LOGO_SIZE // (1024 * 1024)} MB.")
+    mime = sniff_raster_image(data)
+    if mime is None:
+        raise HTTPException(400, "Unsupported file type. Allowed: PNG, JPEG, WebP, GIF.")
+    return mime
+
+
 @router.post("/logo")
 async def upload_logo(
     file: UploadFile = File(...),
@@ -1693,16 +1886,8 @@ async def upload_logo(
     """Admin endpoint — upload a custom logo."""
     await PermissionService.require_permission(db, user, "admin.settings")
 
-    content_type = file.content_type or ""
-    if content_type not in ALLOWED_LOGO_MIMES:
-        raise HTTPException(
-            400,
-            f"Unsupported file type: {content_type}. Allowed: PNG, JPEG, WebP, GIF.",
-        )
-
     data = await file.read()
-    if len(data) > MAX_LOGO_SIZE:
-        raise HTTPException(400, f"Logo must be under {MAX_LOGO_SIZE // (1024 * 1024)} MB.")
+    content_type = _uploaded_image_type(data, "Logo")
 
     row = await _get_or_create_row(db)
     had_custom = row.custom_logo_mime is not None
@@ -1772,16 +1957,8 @@ async def upload_favicon(
     """Admin endpoint — upload a custom favicon."""
     await PermissionService.require_permission(db, user, "admin.settings")
 
-    content_type = file.content_type or ""
-    if content_type not in ALLOWED_LOGO_MIMES:
-        raise HTTPException(
-            400,
-            f"Unsupported file type: {content_type}. Allowed: PNG, JPEG, WebP, GIF.",
-        )
-
     data = await file.read()
-    if len(data) > MAX_LOGO_SIZE:
-        raise HTTPException(400, f"Favicon must be under {MAX_LOGO_SIZE // (1024 * 1024)} MB.")
+    content_type = _uploaded_image_type(data, "Favicon")
 
     row = await _get_or_create_row(db)
     had_custom = row.custom_favicon_mime is not None
@@ -1958,6 +2135,17 @@ async def update_sso_settings(
     # ``admin.settings`` alone could otherwise map its own group onto ``admin``.
     if directory_roles.role_mapping_changed(old, sso):
         await PermissionService.require_permission(db, user, "admin.users")
+    # So is changing the identity provider: whoever names it decides whose
+    # sign-in is believed.
+    if _sso_identity_changed(old, sso):
+        await _require_sign_in_authority(db, user, "the identity provider")
+    if needs_secret_again(
+        stored=bool(old.get("client_secret")),
+        old=_sso_secret_places(old),
+        new=_sso_secret_places(sso),
+        sent=[body.client_secret],
+    ):
+        raise refuse_kept_secret("client secret", "identity provider's address")
     general["sso"] = sso
     row.general_settings = general
     await _audit_setting(
@@ -2008,6 +2196,8 @@ async def update_registration_settings(
     row = await _get_or_create_row(db)
     general = dict(row.general_settings or {})
     old = general.get("registrationEnabled", True)
+    if body.enabled != old:
+        await _require_sign_in_authority(db, user, "self-registration")
     general["registrationEnabled"] = body.enabled
     row.general_settings = general
     await _audit_setting(db, user, "registration", old, general["registrationEnabled"])
@@ -2123,15 +2313,6 @@ async def update_ai_settings(
     general = dict(row.general_settings or {})
     prev_ai = general.get("ai", {})
 
-    # Encrypt API key (preserve existing if masked or empty)
-    new_api_key = body.api_key
-    if new_api_key == _AI_KEY_MASK or (not new_api_key and prev_ai.get("apiKey")):
-        encrypted_key = prev_ai.get("apiKey", "")
-    elif new_api_key:
-        encrypted_key = encrypt_value(new_api_key)
-    else:
-        encrypted_key = ""
-
     # Default Anthropic URL if not provided
     provider_url = body.provider_url
     if provider_type == "anthropic" and not provider_url:
@@ -2148,6 +2329,12 @@ async def update_ai_settings(
             "Provider URL is required for Azure Hosted OpenAI "
             "(e.g. https://your-resource.openai.azure.com).",
         )
+
+    # Encrypt a new API key; masked or empty keeps the stored one, if it may.
+    if is_new_secret(body.api_key):
+        encrypted_key = encrypt_value(body.api_key)
+    else:
+        encrypted_key = _kept_ai_key(prev_ai, provider_type, provider_url)
 
     general["ai"] = {
         "enabled": body.enabled,

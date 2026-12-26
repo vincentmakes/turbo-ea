@@ -391,7 +391,8 @@ async def build_group_map(
     An initiative belongs to the group of **every** card of type ``group_by`` it is
     related to now — an initiative related to two Applications is listed under both
     (#1452). A card reached through several relation types is one group. A group
-    card hidden from the reader (``read_scope``) is not a group: an initiative with
+    card hidden from the reader (``read_scope``), archived, or of a hidden card
+    type is not a group, because a heading publishes its name: an initiative with
     no other group falls to the ungrouped bucket.
 
     The groups are ordered by relation type (``sort_order`` then key, so the order
@@ -459,11 +460,19 @@ async def build_group_map(
     group_card_ids = {gid for per_init in ranks.values() for gid in per_init}
     if not group_card_ids:
         return {}
-    gc_result = await db.execute(select(Card.id, Card.name).where(Card.id.in_(group_card_ids)))
+    gc_result = await db.execute(
+        select(Card.id, Card.name)
+        .join(CardType, CardType.key == Card.type)
+        .where(
+            Card.id.in_(group_card_ids),
+            Card.status == "ACTIVE",
+            CardType.is_hidden.is_(False),
+        )
+    )
     group_names = {row[0]: row[1] for row in gc_result.all()}
 
-    # A relation's ends are foreign keys, so every group card is here unless it
-    # was deleted between the two reads; such a group is dropped, not invented.
+    # A group card the query above left out (archived, of a hidden type, deleted
+    # between the two reads) is dropped, not invented.
     return {
         init_id: [
             (gid, group_names[gid])
@@ -485,6 +494,7 @@ async def build_group_options(
     can resolve the display name with the shared label resolvers. Emitting the
     raw key as the label (the previous behaviour) leaked internal slugs into the
     grouping dropdown whenever the caller had no metamodel to look them up in.
+    A hidden card type, or a key no card type has, is not offered.
     """
     result = await db.execute(
         select(RelationType).where(
@@ -507,20 +517,34 @@ async def build_group_options(
     if not seen:
         return []
 
-    ct_result = await db.execute(select(CardType).where(CardType.key.in_(seen)))
-    card_types = {ct.key: ct for ct in ct_result.scalars().all()}
-
+    ct_result = await db.execute(
+        select(CardType).where(CardType.key.in_(seen), CardType.is_hidden.is_(False))
+    )
     options = [
         PpmGroupOption(
-            type_key=key,
-            type_label=(card_types[key].label or key) if key in card_types else key,
-            translations=(card_types[key].translations or {}) if key in card_types else {},
-            icon=card_types[key].icon if key in card_types else None,
-            color=card_types[key].color if key in card_types else None,
+            type_key=ct.key,
+            type_label=ct.label or ct.key,
+            translations=ct.translations or {},
+            icon=ct.icon,
+            color=ct.color,
         )
-        for key in seen
+        for ct in ct_result.scalars().all()
     ]
     return sorted(options, key=lambda o: o.type_label)
+
+
+def offered_group_by(group_by: str | None, options: Sequence[PpmGroupOption]) -> str | None:
+    """The grouping a public board applies: ``group_by`` when it is offered, else ``None``.
+
+    On the account-less board the visitor picks the value, and a group heading
+    publishes a card's name. So only a card type among ``options`` groups it; a
+    hidden or unknown type, or Initiative itself (whose groups would name
+    initiatives the portal filters out), is no grouping. A ``subtype:<key>`` value
+    passes: it is decided over the board's own rows and can name nothing else.
+    """
+    if subtype_group_key(group_by) is not None:
+        return group_by
+    return group_by if group_by in {o.type_key for o in options} else None
 
 
 # ── Internal (authenticated) shapes ─────────────────────────────────────
@@ -721,10 +745,11 @@ class PpmPortalConfig:
 
     Read from ``WebPortal.card_config["ppm"]``. Anything missing or malformed
     falls back to the defaults below rather than raising — this parses
-    admin-authored JSONB on a public request path.
+    admin-authored JSONB on a public request path. Money and names are off by
+    default: a portal publishes either only when its config says ``true``.
     """
 
-    show_costs: bool = True
+    show_costs: bool = False
     show_people: bool = False
     show_report_narrative: bool = True
 

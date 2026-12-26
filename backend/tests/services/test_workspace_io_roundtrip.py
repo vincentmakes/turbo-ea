@@ -1450,6 +1450,7 @@ async def test_import_cannot_reintroduce_legacy_permission_keys(db):
     from app.models.card_type import CardType
     from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 
+    await create_role(db, key="admin", permissions={"*": True})
     user = await create_user(db, email="legacy-perms-ws@test.com", role="admin")
     db.add(
         CardType(
@@ -1505,6 +1506,7 @@ async def _reimported_role_permissions(db, roles: dict, *, app_version, wipe=Tru
     from app.models.card_type import CardType
     from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 
+    await create_role(db, key="admin", permissions={"*": True})
     user = await create_user(db, email="view-costs-ws@test.com", role="admin")
     db.add(
         CardType(
@@ -1665,6 +1667,7 @@ async def test_import_renames_legacy_app_permission_keys(db):
     """
     from app.models.role import Role
 
+    await create_role(db, key="admin", permissions={"*": True})
     user = await create_user(db, email="legacy-app-perms-ws@test.com", role="admin")
     db.add(
         Role(
@@ -1780,6 +1783,7 @@ async def test_card_type_role_permissions_roundtrip(db):
     They are part of the metamodel, so cloning an instance has to carry them —
     otherwise the target comes up with the restriction silently lifted.
     """
+    await create_role(db, key="admin", permissions={"*": True})
     user = await create_user(db, email="rp@test.com", role="admin")
     await create_role(db, key="member", label="Member", permissions={"inventory.create": True})
     ct = await create_card_type(db, key="Application", label="Application")
@@ -4212,6 +4216,7 @@ async def test_empty_text_in_a_not_null_column_survives_export_and_import(db):
     assert restored_todo.description == ""
 
     # Re-importing the same bundle stays a no-op.
+    await db.refresh(user)  # expired above; the import reads the importer's role
     again = await apply_bundle(db, parse_bundle(raw), user)
     assert again.total_failed == 0, again.as_dict()
     for sheet in ("PpmCostLines", "Todos"):
@@ -5031,6 +5036,7 @@ async def test_a_work_items_external_reference_survives_export_and_import(db):
         None,
     )
 
+    await db.refresh(user)  # expired above; the import reads the importer's role
     again = await apply_bundle(db, parse_bundle(raw), user)
     assert again.total_failed == 0, again.as_dict()
     for sheet in ("PpmWbs", "PpmTasks"):
