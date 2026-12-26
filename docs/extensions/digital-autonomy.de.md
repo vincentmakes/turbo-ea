@@ -32,10 +32,10 @@ tatsächlich tun?*
 2. Vergeben Sie `ext.digital-autonomy.view` unter **Admin → Benutzer und Rollen**
    an die Rollen, die den Bericht sehen sollen. Administratoren haben sie bereits.
 3. Entscheiden Sie sich für die **Kurz-** oder die **Vollbewertung** — siehe
-   [Kurzbewertung oder Vollbewertung](#kurzbewertung-oder-vollbewertung). Die
+   [Kurzbewertung oder Vollbewertung](#quick-scan-or-full-assessment). Die
    vollständige Fassung mit 22 Indikatoren ist ab Werk aktiv.
 4. Bewerten Sie Ihre Anwendungen — Karte für Karte oder
-   [per Umfrage](#bewertungen-per-umfrage-erheben).
+   [per Umfrage](#collecting-scores-by-survey).
 
 ## Die Indikatoren
 
@@ -114,7 +114,7 @@ Da die Werte wie jedes andere Feld auf der Karte gespeichert werden, stehen sie
 überall zur Verfügung: im Inventar, in Filtern, in Exporten und in Ihren eigenen
 Berichten.
 
-## Kurzbewertung oder Vollbewertung
+## Kurzbewertung oder Vollbewertung { #quick-scan-or-full-assessment }
 
 Die Erweiterung liefert **zwei Varianten derselben vier Berechnungen** — eine
 liest alle 22 Indikatoren, die andere nur die neun der Kurzbewertung. Welches
@@ -136,7 +136,7 @@ Umschalten unter **Admin → Metamodell → Berechnungen**:
     derselben Einstellung. Aktivieren Sie niemals beide Varianten gleichzeitig —
     sie schreiben in dieselben Felder.
 
-## Bewertungen per Umfrage erheben
+## Bewertungen per Umfrage erheben { #collecting-scores-by-survey }
 
 Statt 22 Indikatoren für jede Anwendung selbst auszufüllen, fragen Sie die
 Menschen, die es wissen. Nutzen Sie auf **Admin → Umfragen** die Schaltfläche

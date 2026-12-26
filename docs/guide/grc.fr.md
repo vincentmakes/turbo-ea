@@ -11,7 +11,7 @@ Tu peux pointer directement sur un onglet via `/grc?tab=governance`, `/grc?tab=r
 
 ![GRC — onglet Gouvernance](../assets/img/fr/52_grc_gouvernance.png)
 
-## Gouvernance
+## Gouvernance { #governance }
 
 L'onglet Gouvernance se divise en deux **sous-onglets**, deep-linkables via `/grc?tab=governance&sub=principles` (par défaut) et `/grc?tab=governance&sub=decisions` :
 
@@ -259,7 +259,7 @@ Une décision modifiée par une autre reste en vigueur, et sa page liste les dé
 
 #### Fichiers {: #decision-files }
 
-La section **Fichiers** joint des documents à une décision — un procès-verbal signé, une analyse à l'appui. Les fichiers acceptent les mêmes formats que les [pièces jointes des fiches](card-details.md#onglet-ressources), jusqu'à 20 Mo chacun, et ne peuvent être téléversés que tant que le téléversement de fichiers est activé (la suppression reste toujours possible). Ils ne peuvent être ajoutés et supprimés que sur un brouillon enregistré : une fois la décision envoyée pour revue, ils sont verrouillés avec elle. Une révision reprend les fichiers de sa décision. Cliquez sur le nom d’un fichier ou sur son icône en forme d’œil pour afficher un [aperçu](card-details.md#file-preview) d’une image, d’un PDF, d’un fichier texte ou d’un tableur sans le télécharger ; cela fonctionne aussi dans l’aperçu de la décision et sur une décision signée.
+La section **Fichiers** joint des documents à une décision — un procès-verbal signé, une analyse à l'appui. Les fichiers acceptent les mêmes formats que les [pièces jointes des fiches](card-details.md#resources-tab), jusqu'à 20 Mo chacun, et ne peuvent être téléversés que tant que le téléversement de fichiers est activé (la suppression reste toujours possible). Ils ne peuvent être ajoutés et supprimés que sur un brouillon enregistré : une fois la décision envoyée pour revue, ils sont verrouillés avec elle. Une révision reprend les fichiers de sa décision. Cliquez sur le nom d’un fichier ou sur son icône en forme d’œil pour afficher un [aperçu](card-details.md#file-preview) d’une image, d’un PDF, d’un fichier texte ou d’un tableur sans le télécharger ; cela fonctionne aussi dans l’aperçu de la décision et sur une décision signée.
 
 #### Diagrammes {: #decision-diagrams }
 
@@ -324,7 +324,7 @@ Chaque décision a sa propre **Discussion**, de sorte qu'une décision peut êtr
 - **Résoudre et rouvrir.** Cliquez sur **Résoudre** une fois un fil réglé et sur **Rouvrir** s'il ne l'est pas. Les fils résolus sont repliés derrière **Afficher N fils résolus**.
 - **Mise en forme.** Un commentaire accepte le gras, l'italique, le barré, le **Code en ligne**, les listes à puces et numérotées, les citations et les [liens](#decision-text-links) (le bouton **Lien** ou Ctrl/Cmd+K). Les titres, les blocs de code, les images et les tableaux ont leur place dans les sections, pas dans les commentaires.
 - **Qui peut publier.** La lecture de la discussion suit le droit d'ouvrir la décision (`adr.view`). Publier, répondre, résoudre et rouvrir requièrent la permission `adr.comment`, que les membres et les administrateurs détiennent par défaut et les lecteurs non ; un administrateur peut la modifier pour chaque rôle. Les signataires de la décision peuvent toujours la commenter, y compris les personnes invitées à la signer lors d'un cycle de revue antérieur qui a été rappelé ou rejeté.
-- **Pendant la revue et après la signature.** Le [verrouillage de revue](#workflow-de-signature) porte sur le contenu, pas sur la conversation : la discussion reste ouverte pendant que la décision est en revue et après sa signature.
+- **Pendant la revue et après la signature.** Le [verrouillage de revue](#sign-off-workflow) porte sur le contenu, pas sur la conversation : la discussion reste ouverte pendant que la décision est en revue et après sa signature.
 - **Notes de revue.** Lorsqu'un signataire rejette une décision, le motif ouvre un fil marqué **Motif du rejet** (*Aucun motif indiqué* si le signataire l'a laissé vide), auquel on répond et que l'on résout comme n'importe quel autre ; une demande de modifications ouvre un fil marqué **Modifications demandées**. Le motif d'un retrait est conservé sur la décision et dans l'Historique, pas dans la discussion. Un signataire peut ajouter une note facultative en signant ; elle apparaît dans la discussion comme **Note de signature**. Ni l'un ni l'autre ne sont plus perdus lorsque les signatures sont rappelées, et tous deux figurent aussi dans l'[Historique](#decision-history).
 - **Fils ouverts avant la revue.** **Demander des signatures**, **Signer**, **Demander des modifications**, **Rejeter** et **Retirer** avertissent lorsque la décision a encore des fils ouverts (*2 fils de discussion ouverts sur ce document.*). Ce n'est qu'un avertissement : rien n'est bloqué.
 - **Notifications.** Un nouveau commentaire notifie l'auteur de la décision, ses signataires, ses décideurs et participants qui sont utilisateurs de Turbo EA, et les personnes qui ont déjà commenté — jamais la personne qui l'a publié. Tapez **@** dans un commentaire pour mentionner un collègue : il reçoit alors une notification de mention à la place. Une personne que vous mentionnez et qui ne peut pas ouvrir la décision n'est pas notifiée, et le panneau vous le signale (*… n'a pas été notifié : cette personne ne peut pas ouvrir ce document.*). Les notifications ne contiennent aucun texte de commentaire, et un clic sur l'une d'elles ouvre l'aperçu de la décision avec le panneau sur ce fil. Voir [Notifications](notifications.md#types-de-notifications).
@@ -367,7 +367,7 @@ L'Historique n'est pas le tableau **Historique des versions du document**, tenu 
 
 Intègre le **Registre des risques** TOGAF Phase G. Le cycle de vie complet, le workflow de statut, les bascules de matrice et le comportement des propriétaires sont documentés dans le [guide du Registre des risques](risks.md). L'essentiel :
 
-## Conformité
+## Conformité { #compliance }
 
 ![GRC — Registre de conformité](../assets/img/fr/54_grc_conformite.png)
 

@@ -34,7 +34,7 @@ scheda è bloccato. I filtri per **sottotipi** e **tag** restano attivi: è cos�
 pubblica un singolo programma invece dell'intero portfolio.
 
 I visitatori vedono la stessa bacheca che il vostro team usa dentro Turbo EA: la
-cronologia trimestrale, gli indicatori di tempi/costi/ambito, le barre CapEx e OpEx, il
+cronologia trimestrale, gli indicatori di tempi/costi/ambito, le barre CapEx e OpEx (quando le pubblica), il
 raggruppamento per qualsiasi tipo di scheda collegato e l'anteprima del rapporto di stato
 al passaggio del mouse sulla data **Ultimo rapporto**. Facendo clic su un'iniziativa si
 entra in Turbo EA dietro il consueto accesso: una volta effettuato, si arriva
@@ -44,9 +44,15 @@ Tre interruttori controllano cosa rivela la bacheca pubblicata:
 
 | Interruttore | Predefinito | Pubblica |
 |--------------|-------------|----------|
-| **Mostrare budget e spesa effettiva** | Attivo | Le barre CapEx e OpEx e il budget totale |
+| **Mostrare budget e spesa effettiva** | **Disattivato** | Le barre CapEx e OpEx e il budget totale. Disattivato per impostazione predefinita perché la bacheca è aperta a chiunque abbia il collegamento |
 | **Mostrare i commenti dei rapporti di stato** | Attivo | Sintesi, risultati raggiunti e prossimi passi nell'anteprima. La data del rapporto e gli indicatori di stato sono sempre visibili |
 | **Mostrare i nomi dei project manager** | **Disattivo** | I nomi dei project manager e degli autori dei rapporti. Disattivo per impostazione predefinita perché i nomi sono dati personali |
+
+!!! warning "Portali salvati prima della versione 2.249.1"
+    L'interruttore del budget in precedenza era attivo per impostazione predefinita. Un
+    portale salvato con l'interruttore attivo continua a pubblicare CapEx, OpEx e il budget
+    totale: apra qui il portale e lo disattivi se non era voluto. Un portale creato tramite
+    API senza questa impostazione smette di mostrare i budget dopo l'aggiornamento.
 
 La bacheca si apre inoltre con un raggruppamento e un sottotipo a vostra scelta:
 

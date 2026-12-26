@@ -32,7 +32,7 @@ Una nuova lingua parte disattivata: gli utenti non la vedono finché non la offr
 
 Offri una lingua ai tuoi utenti con il suo interruttore. Gli utenti potranno sceglierla dal menu lingua, come qualsiasi lingua integrata. Le stringhe ancora mancanti compaiono in inglese.
 
-## Installare una lingua dalla libreria della community
+## Installare una lingua dalla libreria della community { #installing-a-language-from-the-community-library }
 
 Altri utenti di Turbo EA condividono le loro traduzioni nella [libreria di lingue della community](https://github.com/vincentmakes/turbo-ea-translations). Sotto le tue lingue, il blocco **Lingue della community** elenca le lingue che contiene, ciascuna con il suo nome nativo e il suo codice, la quota di interfaccia che traduce e la versione di Turbo EA con cui è stato creato il suo pacchetto.
 
@@ -99,7 +99,7 @@ Un assistente IA collegato tramite l'[integrazione MCP](mcp.md) può tradurre la
 
 Chiedi all'assistente, per esempio: *«Traduci le stringhe mancanti della nostra lingua personalizzata olandese, partendo dai nomi del metamodello.»* L'assistente lavora con i tuoi permessi e ogni modifica che fa viene registrata nel registro di audit.
 
-## Il file del pacchetto lingua
+## Il file del pacchetto lingua { #the-language-pack-file }
 
 Un pacchetto lingua è un file JSON come questo:
 

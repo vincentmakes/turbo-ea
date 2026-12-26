@@ -183,3 +183,5 @@ Tre report specializzati sono disponibili dalla Dashboard BPM:
 - **Report Rischio** — Panoramica della valutazione del rischio, evidenziando i processi che necessitano attenzione
 - **Report Automazione** — Analisi dei livelli di automazione nel panorama dei processi
 - **Matrice Processo × Organizzazione** — Quali organizzazioni eseguono passaggi in quali processi, con filtro per organizzazione e drill-down dei passaggi per processo (in base ai collegamenti informativi delle organizzazioni su passaggi, pool e corsie da cui i passaggi ereditano; le relazioni tra card non sono incluse)
+
+I costi delle applicazioni e dei processi compaiono nella mappa dei processi e nelle matrici solo per chi può vederli (vedi [I costi nei report](reports.md#costs-in-reports)).

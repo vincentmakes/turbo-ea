@@ -18,7 +18,7 @@ O painel do TurboLens fornece uma visão geral instantânea da análise do seu p
 | **Fornecedores** | Número de fornecedores tecnológicos analisados |
 | **Clusters de Duplicados** | Número de grupos de duplicados identificados |
 | **Modernizações** | Número de oportunidades de modernização encontradas |
-| **Custo Anual** | Custo anual total em todos os cards |
+| **Custo Anual** | Custo anual total em todos os cards Mostrado apenas com a permissão `costs.view`, tal como os valores de custo dos fornecedores |
 
 O painel mostra também:
 
@@ -92,7 +92,7 @@ O Architecture AI é um assistente guiado em 5 etapas que gera recomendações d
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Visão geral do Architecture AI" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Um indicador de progresso no topo acompanha o seu avanço pelas cinco etapas: Requisitos, Adequação ao Negócio, Adequação Técnica, Solução e Arquitetura Alvo. Pode clicar em qualquer etapa anteriormente alcançada para navegar para trás e rever fases anteriores — todos os dados subsequentes são preservados e só são eliminados quando volta a submeter ativamente uma fase. O seu progresso é guardado automaticamente na sessão do navegador, pelo que pode navegar para outra página e regressar sem perder o trabalho. Também pode guardar avaliações na base de dados e retomá-las mais tarde (consulte [Guardar e retomar](#guardar--retomar) abaixo). Clique em **Nova Avaliação** para iniciar uma nova análise a qualquer momento.
+Um indicador de progresso no topo acompanha o seu avanço pelas cinco etapas: Requisitos, Adequação ao Negócio, Adequação Técnica, Solução e Arquitetura Alvo. Pode clicar em qualquer etapa anteriormente alcançada para navegar para trás e rever fases anteriores — todos os dados subsequentes são preservados e só são eliminados quando volta a submeter ativamente uma fase. O seu progresso é guardado automaticamente na sessão do navegador, pelo que pode navegar para outra página e regressar sem perder o trabalho. Também pode guardar avaliações na base de dados e retomá-las mais tarde (consulte [Guardar e retomar](#save-resume) abaixo). Clique em **Nova Avaliação** para iniciar uma nova análise a qualquer momento.
 
 ### Etapa 1: Requisitos
 
@@ -165,14 +165,14 @@ A etapa final gera um mapeamento de capacidades abrangente:
 | **Capacidades** | Lista de Business Capabilities correspondentes — as existentes (verde) e as recentemente propostas (azul) |
 | **Cards Propostos** | Novos cards a criar no seu panorama, mostrados com os respetivos ícones de tipo de card e subtipos |
 | **Relações Propostas** | Ligações entre cards propostos e elementos do panorama existente |
-| **Diagrama de Dependências** | [Layered Dependency View](reports.md#layered-dependency-view-vista-de-dependencias-em-camadas) interativa que mostra nós existentes ao lado de nós propostos (bordas tracejadas com distintivo verde «NOVO»). Mova, aproxime e explore a arquitetura visualmente |
+| **Diagrama de Dependências** | [Layered Dependency View](reports.md#layered-dependency-view) interativa que mostra nós existentes ao lado de nós propostos (bordas tracejadas com distintivo verde «NOVO»). Mova, aproxime e explore a arquitetura visualmente |
 
 Nesta etapa, pode clicar em **Escolher Diferente** para voltar atrás e selecionar uma opção de solução diferente, ou **Recomeçar** para iniciar uma avaliação completamente nova.
 
 !!! warning "Avaliação assistida por IA"
     Esta avaliação utiliza IA para gerar recomendações, opções de solução e uma arquitetura-alvo. Deve ser realizada por um profissional de TI qualificado (arquiteto empresarial, arquiteto de soluções, líder de TI) em colaboração com as partes interessadas do negócio. Os resultados gerados requerem julgamento profissional e podem conter imprecisões. Utilize os resultados como ponto de partida para discussões e refinamentos posteriores.
 
-### Guardar e retomar
+### Guardar e retomar { #save-resume }
 
 Após revisar a arquitetura-alvo, pode guardar ou confirmar o seu trabalho:
 
@@ -197,6 +197,9 @@ Após revisar a arquitetura-alvo, pode guardar ou confirmar o seu trabalho:
 - **Relações propostas** com interruptores para incluir ou excluir
 - Um indicador de progresso mostra o estado de criação (iniciativa → cards → relações → ADR)
 - Em caso de sucesso, um link abre o novo card de Iniciativa
+
+!!! note "Quem pode abrir uma avaliação guardada"
+    Uma avaliação descreve todo o panorama. Está disponível para utilizadores cuja função pode ver **todos** os tipos de card; para os restantes a lista está vazia.
 
 ### Salvaguardas arquitetónicas
 
@@ -224,7 +227,7 @@ O scanner de conformidade é uma análise TurboLens que produz descobertas de co
 
 As descobertas de conformidade também podem ser **redigidas manualmente** sem um provedor IA configurado, de modo que a aba Conformidade funcione em implantações que não têm um LLM configurado.
 
-## Histórico de Análises
+## Histórico de Análises { #analysis-history }
 
 ![Histórico de análises do TurboLens](../assets/img/pt/77_turbolens_historico.png)
 
@@ -235,5 +238,22 @@ Todas as execuções de análise são registadas em **TurboLens > Histórico**, 
 - Timestamps de início e de conclusão
 - Mensagens de erro (se existirem)
 
+O histórico de um utilizador cuja função tem negado **Ver** num tipo de card é mais curto, ver [Tipos de card ocultos](#hidden-card-types).
+
 ## Permissões
 
+| Permissão | Descrição |
+|------------|-------------|
+| `turbolens.view` | Ver os resultados das análises (concedida a admin, bpm_admin, member) |
+| `turbolens.manage` | Iniciar análises (concedida a admin) |
+| `compliance.view` | Ver as constatações de conformidade (concedida a admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Iniciar varreduras de conformidade e atualizar o estado das constatações (concedida a admin) |
+
+### Tipos de card ocultos { #hidden-card-types }
+
+O TurboLens guarda o que a IA escreveu sobre os seus cards. Quando um administrador [ocultou um tipo de card](../admin/metamodel.md#hiding-a-card-type-from-a-role) à sua função, tudo o que possa descrever os cards ocultos é retido:
+
+- as contagens do painel, as pontuações de conformidade e os grupos de duplicados não incluem nem nomeiam cards desse tipo;
+- as execuções da Architecture AI não aparecem no **Histórico**, e as outras execuções e varreduras de conformidade mostram apenas o tipo, o estado e as horas;
+- os textos que a IA escreveu a partir de cards ocultos são omitidos: o raciocínio, as evidências e as recomendações, e o título de um grupo de duplicados;
+- um grupo de duplicados que não pode ver também não pode ser alterado.

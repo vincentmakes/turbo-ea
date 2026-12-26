@@ -152,7 +152,7 @@ Sei riquadri — **Register completeness**, **Blocking findings**, **Warnings**,
 **Critical functions**, **Providers**, **Arrangements** — sopra un pulsante
 **Validate now** e una riga che indica quante delle regole attive dell'EBA sono
 state eseguite, con un collegamento **Rules not run** (vedi
-[Validazione](#validazione)). Sotto, una barra di conteggi rimanda direttamente
+[Validazione](#validation)). Sotto, una barra di conteggi rimanda direttamente
 all'inventario per ciascun oggetto del registro, e la tabella **Template
 completeness** mostra righe e rilievi per modello.
 
@@ -166,7 +166,7 @@ value**, **Invalid LEI**, **Duplicate row**, **Broken reference**, **Unknown
 column** o **EBA rule**. Un clic su un rilievo, o sulla sua azione **Open card**,
 apre in un pannello laterale la scheda da correggere; un rilievo sulle
 impostazioni di deposito offre invece **Open settings**. Il pulsante **Rules not
-run** apre l'elenco descritto in [Validazione](#validazione).
+run** apre l'elenco descritto in [Validazione](#validation).
 
 ### Registro
 
@@ -258,7 +258,7 @@ dimostrative si chiamano *Demo DORA — …* e portano l'etichetta **Demo Dora**
 | B_07.01 | Valutazione dei servizi TIC |
 | B_99.01 | Definizioni |
 
-## Validazione
+## Validazione { #validation }
 
 La validazione si svolge su quattro livelli: **struttura** (tipi di dato, somme di
 controllo dei LEI, date, numeri e i campi obbligatori e chiave trattati come

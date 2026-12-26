@@ -62,7 +62,7 @@ Bajo las tarjetas, el panel Resumen muestra:
 - **Calidad de datos por tipo de ficha**: un radar de la calidad de datos media de cada tipo de ficha, para que destaquen los tipos más débiles
 - **Aplicaciones por modelo TIME**: un anillo de las aplicaciones según su clasificación TIME (Tolerate, Invest, Migrate, Eliminate): haga clic en un sector para abrir esas aplicaciones en el inventario
 
-Los dos últimos llegaron con la versión 2.232.0. Una instalación existente conserva la vista general que tiene: añádalos desde **Añadir widget** o use **Restablecer valores predeterminados** (véase [Gestionar paneles](#gestionar-paneles)). Aplicaciones por modelo TIME se omite cuando el tipo de ficha Aplicación o su campo Modelo TIME ya no existe.
+Los dos últimos llegaron con la versión 2.232.0. Una instalación existente conserva la vista general que tiene: añádalos desde **Añadir widget** o use **Restablecer valores predeterminados** (véase [Gestionar paneles](#managing-dashboards)). Aplicaciones por modelo TIME se omite cuando el tipo de ficha Aplicación o su campo Modelo TIME ya no existe.
 
 **Actividad reciente** también muestra lo que ocurre con las decisiones y las Declaraciones de Trabajo de Arquitectura —una decisión creada o vinculada a una ficha, firmas solicitadas, firmadas, retiradas o rechazadas, un comentario publicado— a los lectores que pueden abrirlas: los eventos de decisiones requieren `adr.view` y los de SoAW, `soaw.view`. Los eventos de revisión se conservan a partir de la versión 2.200.0; los anteriores nunca se almacenaron.
 
@@ -162,11 +162,11 @@ Un gráfico agrupa las fichas por una **dimensión** y mide cada grupo con una *
 
 El menú de dimensiones está agrupado: **Ficha**, **Fechas**, **Campos**, **Fichas relacionadas** y **Estado de salud**.
 
-#### Indicadores
+#### Indicadores { #measures }
 
 La medida es el **Número de fichas**, la **Suma** o la **Media** de un campo numérico, de coste o de porcentaje, o de uno de estos indicadores: las **relaciones de un tipo** de cada ficha (cuántos componentes de TI utiliza una aplicación) o su puntuación de **calidad de los datos**. **Porcentaje** muestra, por grupo, el recuento acotado como porcentaje del recuento sin filtrar. Solo se ofrecen los tipos de ficha que usted puede leer, y los campos de coste únicamente a los usuarios que pueden ver los costes; un coste cuenta solo las fichas activas en el ejercicio fiscal en curso, y el gráfico indica ese ejercicio. El presupuesto o el coste real de una iniciativa cuenta solo sus líneas de PPM de ese año cuando tiene tales líneas.
 
-#### Filtros
+#### Filtros { #filters }
 
 Además de un estado de aprobación y una fase del ciclo de vida, un gráfico o KPI puede acotarse a las fichas **huérfanas** (sin ninguna relación), **obsoletas** (sin actualizar desde hace 90 días), **sin partes interesadas**, con un fin de vida **ausente**, o que **tienen** o **no tienen** una relación de un tipo dado, con las mismas definiciones que usan los filtros del Inventario y el informe de calidad de los datos.
 
@@ -223,7 +223,7 @@ Los gráficos predefinidos están en la familia **Gráficos** del catálogo, y c
 
 Active el clic para que los lectores puedan abrir el [Inventario](inventory.md) o el informe que hay detrás de una barra o un sector (gráficos de barras, columnas, columnas apiladas, barras apiladas, líneas, área, circulares, anillo y treemap, los nodos de ficha de un diagrama de Sankey y las burbujas de un gráfico de burbujas y los puntos de una sola ficha de un mapa). **Mostrar los valores en el gráfico** muestra la cifra en cada barra, columna, bloque o celda (gráficos de barras, columnas, columnas apiladas, barras apiladas, treemap y mapa de calor). Una vista previa en el cuadro de diálogo muestra el gráfico tal como aparecerá.
 
-### Gestionar paneles
+### Gestionar paneles { #managing-dashboards }
 
 El menú **⋮** junto a las pestañas actúa sobre el panel actual:
 

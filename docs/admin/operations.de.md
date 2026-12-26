@@ -14,7 +14,7 @@ TURBO_EA_TAG=2.23.1
 
 Siehe [Eine Version pinnen](../getting-started/setup.md) für die Grundlagen und [Releases](../reference/releases.md) für den vollständigen Tag-Baum und die Pre-Release-Kanalpolitik.
 
-## Verwaltetes PostgreSQL
+## Verwaltetes PostgreSQL { #managed-postgresql }
 
 In Unternehmensumgebungen mit Zugang zu einem verwalteten PostgreSQL-Dienst — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL oder Vergleichbares — ist der Betrieb von Turbo EA gegen diesen Dienst die empfohlene Konfiguration. Der mitgelieferte `db`-Container ist ein abhängigkeitsfreier Standard, keine Voraussetzung: Verweisen Sie das Backend über die `POSTGRES_*`-Variablen auf Ihre Instanz und lassen Sie den mitgelieferten Dienst weg (siehe [Ein bestehendes PostgreSQL verwenden](../getting-started/setup.md)).
 
@@ -28,7 +28,7 @@ Was der verwaltete Dienst Ihnen abnimmt:
 
 Drei Dinge ändern sich **nicht**: Das Backend führt seine Alembic-Migrationen beim Start weiterhin selbst aus (das Upgrade-Modell dieser Seite bleibt identisch), das Volume `backend_data` braucht weiterhin ein eigenes Backup (Dateianhänge und Erweiterungen liegen nicht in PostgreSQL), und die Verwahrung des `SECRET_KEY` bleibt Ihre Aufgabe. Das mitgelieferte Image liefert PostgreSQL 18 — jede aktuelle Major-Version Ihres Anbieters funktioniert.
 
-### Verbindungslimit prüfen
+### Verbindungslimit prüfen { #check-the-connection-limit }
 
 Die eine Einstellung, die Sie vor der Umstellung bestätigen sollten, ist das Verbindungslimit. Das Backend läuft als einzelner Prozess und öffnet **bis zu `DB_POOL_SIZE + DB_MAX_OVERFLOW` Verbindungen — standardmäßig 30**. Der mitgelieferte `db`-Container erlaubt 100, im Standard-Stack tritt das also nie auf; verwaltete Einstiegstarife begrenzen die Datenbank häufig niedriger, und PostgreSQL antwortet dann mit `too many connections for database "turboea"`.
 
@@ -52,7 +52,7 @@ So sehen Sie, was gerade tatsächlich verbunden ist:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Wie Upgrades funktionieren: Alembic-Migrationen
+## Wie Upgrades funktionieren: Alembic-Migrationen { #how-upgrades-work-alembic-migrations }
 
 Die Kompatibilität des Datenbankschemas wird automatisch über [Alembic](https://alembic.sqlalchemy.org/) gehandhabt. Beim Start führt das Backend `alembic upgrade head` aus, sodass jede ausstehende Migration zwischen Ihrem aktuellen Schema und der neuen Version — in Reihenfolge — angewendet wird, bevor die App Anfragen bedient.
 
@@ -71,7 +71,7 @@ Innerhalb einer Major-Versionslinie bleiben Migrationen additiv und beim Upgrade
 !!! warning "Niemals ein älteres Backend gegen ein neueres Schema betreiben"
     Alembic migriert beim Start nur vorwärts. Alter Code gegen ein neueres Schema ist undefiniertes Verhalten — das ist die zentrale Rollback-Einschränkung (siehe unten).
 
-## Der Upgrade-Ablauf
+## Der Upgrade-Ablauf { #the-upgrade-procedure }
 
 1. **Changelog lesen.** Prüfen Sie die `CHANGELOG.md`-Einträge zwischen Ihrer aktuellen Version und dem Ziel. Breaking Changes erhöhen die Major-Version.
 2. **Sichern** Sie die Datenbank und das Daten-Volume (siehe unten).
@@ -103,7 +103,7 @@ Erstellen Sie **vor jedem Upgrade** ein Backup und automatisieren Sie unabhängi
 docker compose exec db pg_dump -U turboea turboea > backup-$(date +%F).sql
 ```
 
-Passen Sie Benutzer- und Datenbanknamen an, falls Sie `POSTGRES_USER` / `POSTGRES_DB` geändert haben. Ein Snapshot des Volumes `postgres_data` ist eine gleichwertige Alternative. Bei einem [verwalteten PostgreSQL-Dienst](#verwaltetes-postgresql) bevorzugen Sie dessen automatisierte Backups und Point-in-Time-Recovery statt handgestrickter Dumps — ein gelegentlicher `pg_dump` als portable, anbieterunabhängige Kopie lohnt sich trotzdem.
+Passen Sie Benutzer- und Datenbanknamen an, falls Sie `POSTGRES_USER` / `POSTGRES_DB` geändert haben. Ein Snapshot des Volumes `postgres_data` ist eine gleichwertige Alternative. Bei einem [verwalteten PostgreSQL-Dienst](#managed-postgresql) bevorzugen Sie dessen automatisierte Backups und Point-in-Time-Recovery statt handgestrickter Dumps — ein gelegentlicher `pg_dump` als portable, anbieterunabhängige Kopie lohnt sich trotzdem.
 
 Sichern Sie außerdem das Volume **`backend_data`** — es enthält Dateianhänge, installierte Erweiterungen und Workspace-Transfer-Bundles, die nicht in PostgreSQL liegen.
 
@@ -112,7 +112,7 @@ Zwei weitere Punkte zur Wiederherstellungsstrategie:
 - **Testen Sie Ihre Restores regelmäßig.** Ein Backup, das nie wiederhergestellt wurde, ist eine Hoffnung, kein Plan.
 - **Archivierte Karten sind soft-deleted** mit einem 30-Tage-Fenster vor der endgültigen Löschung — das ist Ihr Sicherheitsnetz für Datenfehler, getrennt von der Infrastruktur-Wiederherstellung.
 
-## Rollback und Wiederherstellung
+## Rollback und Wiederherstellung { #rollback-and-recovery }
 
 Schemamigrationen sind in Produktion effektiv **nur vorwärts gerichtet**: Alembic unterstützt Downgrades zwar technisch, aber datentragende Migrationen lassen sich nicht immer verlustfrei umkehren, und die App führt Downgrades nie automatisch aus. Die zuverlässige Rollback-Strategie ist:
 
@@ -149,7 +149,8 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U turboea -d turboea -c \
       SET password_hash = '<Hash hier einfügen>',
           auth_provider = 'local',
           is_active = true,
-          password_setup_token = NULL
+          password_setup_token = NULL,
+          sessions_valid_after = now()
     WHERE lower(email) = lower('admin@example.com');"
 ```
 
@@ -161,6 +162,7 @@ Jede Klausel hat ihren Grund, denn die Anmeldung prüft sie alle:
 | `auth_provider = 'local'` | Ein Passwort authentifiziert niemals ein als SSO markiertes Konto. |
 | `is_active = true` | Ein inaktives Konto wird *nach* der Passwortprüfung abgelehnt — das sieht exakt wie ein falsches Passwort aus. |
 | `password_setup_token = NULL` | Entwertet einen noch offenen Einladungslink, damit er das soeben gesetzte Passwort nicht später überschreibt. |
+| `sessions_valid_after = now()` | Meldet das Konto überall ab: Eine Sitzung, die vor diesem Zeitpunkt begonnen hat, wird abgelehnt. |
 
 Wurde das Konto zusätzlich herabgestuft, stellen Sie die Rolle in derselben Anweisung mit `role = 'admin'` wieder her.
 
@@ -174,10 +176,22 @@ docker compose exec -T db psql -U turboea -d turboea -c \
 Zwei weitere Punkte, die man wissen sollte:
 
 - **Verbindung anpassen.** Verwenden Sie Ihre eigenen Werte für `POSTGRES_USER` / `POSTGRES_DB`, falls Sie sie geändert haben. Bei einem verwalteten PostgreSQL-Dienst gibt es keinen `db`-Container — verbinden Sie sich stattdessen direkt mit `psql`.
-- **Andere Sitzungen bleiben angemeldet.** Sitzungen sind JWTs ohne serverseitigen Widerruf; vor der Zurücksetzung ausgestellte Tokens bleiben bis zu ihrem Ablauf gültig (`ACCESS_TOKEN_EXPIRE_MINUTES`, standardmäßig 24 Stunden). Eine Passwortänderung meldet niemanden ab.
+- **KI-Werkzeuge bleiben verbunden.** Die obige Anweisung beendet die Browsersitzungen des Kontos, nicht die Verbindungen seiner KI-Werkzeuge, die sich selbst erneuern. Falls das Konto missbraucht worden sein könnte, widerrufen Sie diese unter [Aktive Verbindungen](mcp.md#active-connections). Ein in der Anwendung geändertes Passwort beendet beides von selbst (siehe [Wie lange eine Sitzung dauert](#how-long-a-session-lasts)).
 
 !!! note "Die zulässige Ausnahme von «die Datenbank nicht direkt bearbeiten»"
     Die Datenbank direkt zu bearbeiten ist ansonsten ein Fallstrick, und das aus gutem Grund. Dieses Vorgehen ist unbedenklich, weil es einige Spalten einer einzigen `users`-Zeile aktualisiert: Es ändert kein Schema und kann daher nicht mit einer künftigen Migration kollidieren, und es ist der eine Zustand, den UI und API per Definition nicht reparieren können — Sie brauchen Zugang, um Zugang wiederherzustellen.
+
+## Wie lange eine Sitzung dauert { #how-long-a-session-lasts }
+
+Ein Sitzungstoken ist 24 Stunden gültig (`ACCESS_TOKEN_EXPIRE_MINUTES`). Die Web-App erneuert es, solange sie benutzt wird, höchstens **30 Tage** lang nach der Anmeldung (`SESSION_MAX_AGE_DAYS`, mindestens 1); danach meldet sich die Person erneut an. Die Verbindung eines KI-Werkzeugs hat [eigene Grenzen](mcp.md#connection-lifetime).
+
+Eine Sitzung endet früher, wenn:
+
+- das **Passwort** des Kontos geändert oder zurückgesetzt wird, durch die Person selbst oder durch die Administration;
+- die **Anmeldemethode** des Kontos zwischen Lokal und SSO geändert wird;
+- das Konto **deaktiviert** wird oder sein befristeter Zugriff endet.
+
+Die Person wird dann in jedem Browser abgemeldet, und in den ersten drei Fällen werden auch ihre KI-Werkzeuge getrennt. Der Browser, in dem jemand das eigene Passwort ändert, bleibt angemeldet.
 
 ## Protokollierung und der Audit-Stream { #logging-and-the-audit-stream }
 
@@ -244,5 +258,5 @@ Zur Governance:
 4. **`RESET_DB=true` in einer Env-Datei vergessen** — es tut genau das, was es sagt, bei jedem Start.
 5. **Die Datenbank direkt bearbeiten** — der Schemazustand gehört Alembic, und manuelles DDL kollidiert mit künftigen Migrationen. Dasselbe gilt für Daten: Nutzen Sie API oder UI, damit Berechtigungen, Audit-Events und die Neuberechnung der Datenqualität korrekt bleiben. Die einzige zulässige Ausnahme ist die [Wiederherstellung des Administratorzugangs](#recovering-administrator-access) für den Fall, dass sich niemand mehr anmelden kann, um API oder UI überhaupt zu nutzen.
 6. **Volumes nicht persistieren** — `postgres_data` und `backend_data` müssen die Neuerstellung von Containern überleben; prüfen Sie, ob Ihre Snapshot- und Backup-Werkzeuge beide abdecken.
-7. **Das Image zurückrollen, ohne die Datenbank wiederherzustellen** — siehe [Rollback und Wiederherstellung](#rollback-und-wiederherstellung).
+7. **Das Image zurückrollen, ohne die Datenbank wiederherzustellen** — siehe [Rollback und Wiederherstellung](#rollback-and-recovery).
 8. **Auf ein verwaltetes PostgreSQL zeigen, ohne dessen Verbindungslimit zu prüfen** — das Backend benötigt standardmäßig bis zu 30 Verbindungen. Ein niedrigeres Limit zeigt sich im Normalbetrieb als `too many connections for database "turboea"`; siehe Abschnitt «Verbindungslimit prüfen» oben.

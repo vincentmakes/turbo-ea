@@ -31,7 +31,8 @@ Si su organización ha configurado SSO, aparecerá un botón **Iniciar sesión c
 
 - Si su cuenta aún no existe en Turbo EA, se creará automáticamente en el primer inicio de sesión con SSO (si el auto-registro está habilitado) o se vinculará a una invitación previamente creada
 - Si un administrador ya lo ha invitado por correo electrónico, su inicio de sesión con SSO se vinculará a esa cuenta y heredará el rol preasignado
-- Los usuarios de SSO pueden tener una contraseña local configurada como respaldo, si lo configura el administrador
+- Si el inicio de sesión indica que la cuenta ya está vinculada a otra identidad, pida a un administrador que [restablezca el vínculo](../admin/sso.md#sso-account-link)
+- Una cuenta SSO inicia sesión solo mediante SSO: no tiene contraseña en Turbo EA, y **¿Olvidó su contraseña?** no le envía ningún correo. Si es necesario, un administrador puede cambiar la cuenta a una contraseña local
 
 ## Registro de Nuevos Usuarios
 

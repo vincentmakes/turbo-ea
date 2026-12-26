@@ -37,10 +37,10 @@ fazer?*
 2. Atribua `ext.digital-autonomy.view` em **Admin → Utilizadores e papéis** aos
    papéis que devem ver o relatório. Os administradores já a têm.
 3. Decida entre a avaliação **rápida** e a **completa** — ver
-   [Avaliação rápida ou completa](#avaliacao-rapida-ou-completa). A versão
+   [Avaliação rápida ou completa](#quick-scan-or-full-assessment). A versão
    completa com 22 indicadores vem ativa de origem.
 4. Pontue as suas aplicações, cartão a cartão ou
-   [por inquérito](#recolher-pontuacoes-por-inquerito).
+   [por inquérito](#collecting-scores-by-survey).
 
 ## Os indicadores
 
@@ -117,7 +117,7 @@ Como as pontuações ficam guardadas no cartão como qualquer outro campo, estã
 disponíveis em todo o lado: no inventário, nos filtros, nas exportações e nos seus
 próprios relatórios.
 
-## Avaliação rápida ou completa
+## Avaliação rápida ou completa { #quick-scan-or-full-assessment }
 
 A extensão inclui **duas variantes dos mesmos quatro cálculos**: uma lê os 22
 indicadores e outra apenas os nove da avaliação rápida. O par que estiver
@@ -139,7 +139,7 @@ Alterne em **Admin → Metamodelo → Cálculos**:
     conjunto rápido está ativo, e o relatório segue a mesma definição. Nunca ative
     ambas as variantes ao mesmo tempo: escrevem nos mesmos campos.
 
-## Recolher pontuações por inquérito
+## Recolher pontuações por inquérito { #collecting-scores-by-survey }
 
 Em vez de preencher 22 indicadores para cada aplicação, pergunte a quem sabe. Em
 **Admin → Inquéritos**, use **Novo a partir de modelo**:

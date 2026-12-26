@@ -195,7 +195,7 @@ pip install ./mcp-server
 
 ---
 
-## 可用功能
+## 可用功能 { #available-capabilities }
 
 MCP 服务器提供 **89 个工具**，分为两组：**52 个读取工具** 用于查询 EA 数据（包括已上传的文件），**37 个写入工具**（28 个增量型、9 个破坏型）用于创建和维护卡片、关系、图表、风险、ADR、已保存的清单视图、项目计划等——包括将 AI 工具上下文中的工件（电子表格、BPMN XML、DrawIO XML、文档、图像）转换为结构化的 EA 数据。每个工具都带有 MCP `ToolAnnotations`（只读 / 破坏性 / 幂等提示），以便连接器在其界面中呈现破坏性程度。每个工具还会拒绝其未声明的参数：调用失败，错误信息会指出未知参数并列出有效参数，且不执行任何操作。（在 2.203.0 之前，此类参数会被静默忽略，因此调用可能报告成功，而所请求的部分内容却丢失了。） 此外还有用于标签的工具，以及用于运行已安装扩展所提供操作的工具（参见[扩展操作](#extension-operations)）。
 
@@ -204,7 +204,7 @@ MCP 服务器提供 **89 个工具**，分为两组：**52 个读取工具** 用
 每个写入工具默认使用 **`dry_run=true`**，在 AI 工具以 `dry_run=false` 再次调用之前不会持久化任何内容——而它只应在用户查看预览并确认之后才这样做。这可以防止过于热心的代理在解读错误的电子表格基础上悄悄创建数百张卡片。唯一的例外是 `submit_translations`，它在第一次调用时就保存：它只写入自定义语言的文本，每个字符串都会单独检查，被拒绝的字符串绝不会保存，而一种语言有成千上万个字符串，因此为每一批都做预览只会使工作量翻倍，却没有任何人可以审阅的内容。预览分为两种：
 
 - **由后端验证。** 当底层端点支持演练时，后端会运行每一个校验器和解析器——权限、卡片 id、用户可读取的内容——构建完整结果，然后**回滚事务**。这涵盖卡片（`create_cards_bulk`、`update_cards_bulk`）、关系（`upsert_relations_bulk`）和图表（`create_diagram`、`update_diagram`）。图表预览会返回后端接受的卡片链接；对于更新，则返回确切的变更：重命名的字段、新增和移除的卡片链接，以及画布是否发生变化。 标签（`set_card_tags`、`create_tag_groups`）同样以此方式验证，声明了自身试运行的扩展操作也是如此（`call_extension_write`，由扩展验证调用且不存储任何内容）。
-- **由 MCP 服务器构建。** 当端点没有演练功能时，工具会校验并转换其输入，并展示提交将发送的确切负载，而不会调用写入端点：`import_bpmn`（查找提交时将保存到的草稿；其流程节点数量只是估算，因此预览会显示 `verified: false`）、`submit_process_flow` 和 `approve_process_flow`（读取该版本并报告状态变化，或说明为何无法进行）、`link_process_flow_elements`（读取版本及其步骤，并报告每个链接的当前值和新值，或其不认识的步骤以及其拒绝的泳池或泳道链接）、`create_adr`、`update_adr`、`sign_adr`、`revise_adr`（读取该决策并报告将创建的修订号，或后端会拒绝的原因）、`create_soaw`、`add_card_comment`、`add_document_comment`（读取讨论并报告您是否可以评论，以及您回复的主题是否属于该文档）、`transition_card_lifecycle`（审批时会询问 Turbo EA 该卡片能否被批准，并报告缺少的内容）、`save_inventory_view`（运行查询并报告匹配的卡片数量及若干示例名称）、`assign_stakeholders`、`create_risks`、`update_risks`、PPM 工具 `save_ppm_work_packages`、`save_ppm_tasks`、`save_ppm_status_reports`、`save_ppm_risks`、`add_ppm_task_comment`、`set_ppm_dependencies`（会读取该计划的当前行，并逐项报告将创建、更新——附每个变更字段的旧值和新值——还是保持不变，或哪些 id 不属于该计划）、`archive_cards`（会显示每张卡片的归档影响），以及 `set_card_logos` / `clear_card_logos`（会查询每张卡片的类型和当前徽标，并获取每个 `image_url`）。 对于没有自身试运行的扩展操作，`call_extension_write` 也采用这种方式：它不向扩展发送任何内容，而是显示提交时将发出的请求。
+- **由 MCP 服务器构建。** 当端点没有演练功能时，工具会校验并转换其输入，并展示提交将发送的确切负载，而不会调用写入端点：`import_bpmn`（查找提交时将保存到的草稿；其流程节点数量只是估算，因此预览会显示 `verified: false`）、`submit_process_flow` 和 `approve_process_flow`（读取该版本并报告状态变化，或说明为何无法进行）、`link_process_flow_elements`（读取版本及其步骤，并报告每个链接的当前值和新值，或其不认识的步骤以及其拒绝的泳池或泳道链接）、`create_adr`、`update_adr`、`sign_adr`、`revise_adr`（读取该决策并报告将创建的修订号，或后端会拒绝的原因）、`create_soaw`、`add_card_comment`、`add_document_comment`（读取讨论并报告您是否可以评论，以及您回复的主题是否属于该文档）、`transition_card_lifecycle`（审批时会询问 Turbo EA 该卡片能否被批准，并报告缺少的内容，对于归档或恢复，还会显示其影响）、`save_inventory_view`（运行查询并报告匹配的卡片数量及若干示例名称）、`assign_stakeholders`、`create_risks`、`update_risks`、PPM 工具 `save_ppm_work_packages`、`save_ppm_tasks`、`save_ppm_status_reports`、`save_ppm_risks`、`add_ppm_task_comment`、`set_ppm_dependencies`（会读取该计划的当前行，并逐项报告将创建、更新——附每个变更字段的旧值和新值——还是保持不变，或哪些 id 不属于该计划）、`archive_cards`（会显示每张卡片的归档影响），以及 `set_card_logos` / `clear_card_logos`（会查询每张卡片的类型和当前徽标，并获取每个 `image_url`）。 对于没有自身试运行的扩展操作，`call_extension_write` 也采用这种方式：它不向扩展发送任何内容，而是显示提交时将发出的请求。
 
 无论哪种方式，预览都会作为演练批次记录在审计日志中，因此管理员既能看到代理提议了什么，也能看到它提交了什么。
 
@@ -216,7 +216,7 @@ MCP 服务器提供 **89 个工具**，分为两组：**52 个读取工具** 用
 
 | 工具 | 描述 |
 |------|------|
-| `search_cards` | 按类型、状态或自由文本搜索和筛选卡片 |
+| `search_cards` | 按类型、状态（`ACTIVE`、`ARCHIVED`）或自由文本搜索和筛选卡片。生命周期阶段不是状态：请用 `query_cards` 按阶段筛选 |
 | `query_cards` | 通过一条关系链查找卡片，每一跳都可设置条件——参见[多跳卡片查询](#multi-hop-card-queries) |
 | `list_inventory_views` | 列出您可见的已保存清单视图，包括每个视图的查询及创建它的渠道 |
 | `get_card` | 通过 UUID 获取卡片的完整详细信息 |
@@ -240,7 +240,7 @@ MCP 服务器提供 **89 个工具**，分为两组：**52 个读取工具** 用
 | 工具 | 描述 |
 |------|------|
 | `list_risks` | 分页可筛选的 EA 风险列表（TOGAF G 阶段） |
-| `get_risk` | 单条风险详情，含关联卡片与审计轨迹 |
+| `get_risk` | 单条风险详情，含关联卡片与审计轨迹需要传入风险的 id，而不是其编号（`R-000123`）；`list_risks` 会给出该 id |
 | `get_risk_metrics` | KPI + 初始与残余 4×4 矩阵 |
 | `get_card_risks` | 当前与某卡片关联的所有风险 |
 
@@ -269,7 +269,7 @@ MCP 服务器提供 **89 个工具**，分为两组：**52 个读取工具** 用
 | 工具 | 描述 |
 |------|------|
 | `get_portfolio_report` | 某卡片类型的气泡图数据（默认：功能契合 × 技术契合） |
-| `get_cost_treemap` | 成本树形图，可选按相关类型分组 |
+| `get_cost_treemap` | 成本树形图，可选按相关类型分组仅列出您可查看其成本的卡片，每张卡片附带报告可用于分组的字段（单选和是/否） |
 | `get_capability_heatmap` | 业务能力的层次热图 |
 | `get_data_quality_report` | 按卡片类型的完整度分布 |
 
@@ -372,14 +372,14 @@ AI 工具可以读取用户上传到 Turbo EA 的文件：卡片**资源**选项
 | 工具 | 描述 |
 |------|------|
 | `create_cards_bulk` | 在一次调用中创建多张卡片（例如电子表格的多行）。支持同一批次内按名称引用父卡片，服务端执行拓扑排序。一行可以请求一个审批状态：除草稿外的任何状态都需要该卡片类型的审批权限，而**已批准**还必须通过与**批准**操作相同的检查（参见[审批要求](metamodel.md#approval-requirements)）。否则卡片仍会以草稿状态创建，其结果行会说明原因；响应会在 `approval_downgraded` 中统计这些卡片。 |
-| `transition_card_lifecycle` | 推动卡片经过审批或生命周期各阶段。 由已安装扩展自动设置的阶段（参见[由扩展设置的生命周期日期](extensions.md#lifecycle-dates-set-by-an-extension)）会以 `lifecycle_maintained` 拒绝，预览中同样如此，并指明阶段和扩展。卡片尚未满足条件的批准会以 `approval_refused` 拒绝，并列出缺少的内容——必填关系和必填标签组、空的必填字段和[必填内置属性](metamodel.md#required-built-in-attributes)、无人担任的[必填干系人角色](metamodel.md#required-stakeholder-roles)、低于卡片类型最低值的数据质量评分（参见[审批要求](metamodel.md#approval-requirements)）——以便代理先补齐这些内容。预览会询问 Turbo EA 该卡片能否被批准，并已显示该拒绝。 |
+| `transition_card_lifecycle` | 推动卡片经过审批或生命周期各阶段，归档（`ARCHIVED`）或恢复（`ACTIVE`）卡片。归档和恢复需要归档权限，并遵循与 Web 应用相同的规则；带有子卡片的卡片会以 `children_present` 拒绝：请使用带子卡片处理策略的 `archive_cards`。引入、淘汰和生命周期终止是生命周期阶段（`phaseIn`、`phaseOut`、`endOfLife`），而不是状态。由已安装扩展自动设置的阶段（参见[由扩展设置的生命周期日期](extensions.md#lifecycle-dates-set-by-an-extension)）会以 `lifecycle_maintained` 拒绝，预览中同样如此，并指明阶段和扩展。卡片尚未满足条件的批准会以 `approval_refused` 拒绝，并列出缺少的内容——必填关系和必填标签组、空的必填字段和[必填内置属性](metamodel.md#required-built-in-attributes)、无人担任的[必填干系人角色](metamodel.md#required-stakeholder-roles)、低于卡片类型最低值的数据质量评分（参见[审批要求](metamodel.md#approval-requirements)）——以便代理先补齐这些内容。预览会询问 Turbo EA 该卡片能否被批准，并已显示该拒绝。 |
 | `create_risks` | 在 EA 风险登记册中创建条目。 |
 | `update_risks` | 更新风险登记册条目（字段、关联卡片）。 |
 | `add_card_comment` | 在卡片上发表评论——一种非破坏性、可审阅的备注，而不是直接修改字段。 |
 | `add_document_comment` | 在决策或 SoAW 上发表评论：新的主题（可选择关联到某个章节），或对某个主题的回复。评论为纯文本；提及只能在 Web 界面中进行。需要 `adr.comment` / `soaw.comment` 权限，或是该文档的签署人。已发表的评论无法通过 `rollback_batch` 撤销；请在 Web 界面的讨论中将其删除。 |
 | `create_soaw` | 为某项举措创建架构工作说明书。 |
 | `assign_stakeholders` | 在卡片上分配或移除干系人角色。 |
-| `update_cards_bulk` | 在一次调用中对多张卡片进行字段级修补。 对由已安装扩展自动设置的阶段所做的 `lifecycle` 更改会以 `lifecycle_maintained` 拒绝，并指明阶段和卡片；提交时，调用中较早部分已更新的卡片会列在 `applied_card_ids` 中（可用 `rollback_batch` 撤销）。 |
+| `update_cards_bulk` | 在一次调用中对多张卡片进行字段级修补。卡片的状态不属于字段：归档请用 `archive_cards`，恢复请用 `transition_card_lifecycle`。对由已安装扩展自动设置的阶段所做的 `lifecycle` 更改会以 `lifecycle_maintained` 拒绝，并指明阶段和卡片；提交时，调用中较早部分已更新的卡片会列在 `applied_card_ids` 中（可用 `rollback_batch` 撤销）。 |
 | `create_adr` | 创建架构决策记录，可带有指向其他决策的类型化关联（`replaces`、`amends`、`revokes`、`relates`）、决策者、参与者和日期。取代或撤销决策即通过这种方式完成：创建一项带有 `replaces` / `revokes` 关联的新决策，它在签署后生效。 |
 | `update_adr` | 更新草稿 ADR（标题、章节、关联卡片、类型化关联、人员、日期、变更摘要）。审核中的决策只接受关联卡片的更改，已签署的决策永远不会被编辑。 |
 | `sign_adr` | 签署 ADR（需要 `adr.sign` 权限；否则返回一个界面深层链接，供在浏览器中签署）。 |
@@ -561,8 +561,9 @@ BPMN 图与在 Web 界面中绘制的图走相同的审批工作流，每次一�
 - **紧急开关。** `MCP_WRITES_ENABLED=false` 可在无需重新部署代码的情况下关闭全部 37 个写入工具。52 个读取工具继续工作。
 - **徽标下载仅限白名单主机。** 内置图标包无法覆盖客户使用的每一款产品，而助手往往运行在无法访问外网的沙箱里，因此 `set_card_logos` 接受 `image_url`，由 MCP 服务器代为下载。仅限 `https`、仅限 `MCP_LOGO_FETCH_HOSTS` 中的主机、仅限公网地址，最多两次重定向（每次重新校验），最多以流式读取 1 MB，且字节必须带有真实的 PNG/JPEG/WebP/GIF 签名。下载发生在 MCP 边缘而非后端，随后图片经普通通道上传 —— 由大模型选定的 URL 永远不会抵达持有数据库的进程。`MCP_LOGO_FETCH_ENABLED=false` 可将其关闭。
 - **审计来源标记。** 来自 MCP 服务器的每个后端请求都携带 `X-Turbo-EA-Origin: mcp` 头。从这些请求发出的事件在审计日志载荷中被标记为 `origin: "mcp"`，以便管理员可以将 MCP 驱动的写入与 Web 界面操作分别从时间线中筛选出来。
+- **先检查 id。** 接收卡片、风险、决策、图表、视图或批次 id 的工具，会在联系 Turbo EA 之前就以 `invalid_id`（徽标工具为 `invalid_card_id`）拒绝不是 UUID 的值。
 - **变更批次。** 每次 MCP 写入调用——无论是预览还是提交——都是审计日志中的一个变更批次，在任何写入发生之前打开；调用期间发出的每个事件都会被标记上批次 id，每个写入工具都会返回该 `batch_id`。管理员（或 `get_change_history` 工具）可以凭一个 id 重建某次提交的完整逐事件差异，而 `rollback_batch` 可以将其撤销——包括删除由 `create_diagram` 创建的图表，除非此后有人已将其发布。图表更新会被报告为不可撤销，因为之前的画布不会被保留。在决策或 SoAW 上发表的评论同样不可撤销：它可能已经被人阅读，因此应改为在讨论中将其删除。流程图的各个步骤同样如此：`rollback_batch` 会将提交或批准报告为不可撤销，且不做任何更改——待审批的修订由审批人驳回，已发布的修订则被撤回，两者都在 Web 界面中完成。由 `import_bpmn` 保存的草稿不可撤销，因为它不记录任何事件；应在「草稿」子标签页中将其删除。由 `link_process_flow_elements` 设置的步骤链接同样不记录任何事件；如需更改，请重新设置。PPM 行同样不可回滚：PPM 工具保存的内容无法用 `rollback_batch` 回滚；请重新保存旧值，或在 Web 应用中删除该行。PPM 模块关闭时，PPM 工具还会拒绝每一次调用。超过 `MCP_BATCH_CONFIRMATION_THRESHOLD` 行的提交必须回传先前演练返回的一次性 `confirm_token`。后端在提交的批次打开时、任何写入发生之前校验它：它必须来自同一用户在 15 分钟内对同一工具执行的演练，并且只能授权一次提交。`start_ai_translation` 的令牌还与其预览的语言、`mode` 和 `include_manual` 绑定，因此某一语言的预览无法为另一种语言启动任务。所有批量写入工具都遵循这一「预览 → 确认」流程：`create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`、`set_card_tags`、`create_tag_groups`、`link_process_flow_elements`、`save_ppm_work_packages`、`save_ppm_tasks`、`save_ppm_status_reports`、`save_ppm_risks`、`set_ppm_dependencies`，以及 `start_ai_translation`（按任务将发送的字符串数计算）。`submit_translations` 是唯一的例外：它的批次与其他批次一样会被记录，但无论大小都不需要令牌。 `set_card_tags` 为卡片添加或移除的标签，与其他卡片更改一样可以回滚，但 `create_tag_groups` 创建的标签组和标签属于管理记录，而非卡片更改：请在**管理 → 标签**中删除。使用 `call_extension_write` 对扩展发起的调用同样无法回滚：扩展将记录保存在自己的表中，因此请在扩展中撤销。
-- **没有硬删除。** 工具集刻意省略了卡片的永久删除。`archive_cards` 和 `update_cards_bulk` *确实*已暴露，但归档是可恢复的软删除（30 天还原窗口），且两者都带有破坏性标注并受演练机制约束。添加任何执行不可逆变更的工具（硬删除、强制清除）都需要进行明确的设计评审。
+- **不提供硬删除。** 该工具集刻意省略了永久删除卡片的功能。`archive_cards` 和 `transition_card_lifecycle` 可以归档卡片，但归档是可恢复的软删除（30 天恢复期），且两个工具都会先预览。添加任何执行不可逆变更的工具（硬删除、强制清除）都需要经过明确的设计评审。
 
 MCP 容器上的防护栏环境变量：
 
@@ -633,6 +634,7 @@ MCP 容器上的防护栏环境变量：
 - 30 天未使用，或登录后 180 天，以先到者为准；
 - 在活动连接表中被撤销时立即结束；
 - 该用户的账户被禁用或过期时立即结束；
+- 当此人的密码或登录方式发生变化时立即失效；
 - 已被替换的刷新令牌再次被提交时；
 - 实例的 `SECRET_KEY` 更改时。
 

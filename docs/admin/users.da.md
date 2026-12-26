@@ -45,7 +45,9 @@ Filtertilstand, synlige kolonner, kolonnebredder, sidebarens bredde og dens samm
 **Hvad der sker bag kulisserne:**
 - En brugerkonto oprettes i systemet
 - En SSO-invitationspost oprettes også, så hvis brugeren logger ind via SSO, modtager de automatisk den forhåndstildelte rolle
-- Hvis der ikke er sat nogen adgangskode (en konto med «Pending Setup»), genereres et engangs-token til opsætning af adgangskode. Hvis du sætter flueben ved «Send invitationsmail», leveres det som et link til at angive adgangskoden; ellers angiver brugeren sin adgangskode ved første login via «Glemt adgangskode» på login-siden — hvilket virker, selvom de aldrig har haft en adgangskode
+- Hvis der ikke er angivet en adgangskode (en konto med «Afventer opsætning»), genereres et engangslink til at angive adgangskode. Det er gyldigt i **7 dage**. Når du sætter flueben ved **Send invitationsmail**, leveres det som et link til at angive adgangskode; ellers angiver brugeren sin adgangskode ved første login via muligheden **Glemt adgangskode?** på loginsiden, som virker, selvom brugeren aldrig har haft en adgangskode
+
+**Hvor længe et invitationslink virker:** syv dage. Det holder op med at virke tidligere, hvis kontoens e-mailadresse ændres, eller hvis kontoen skiftes til SSO, deaktiveres eller har passeret sin slutdato for adgang. Sendes invitationen igen fra brugerens række, eller bruges **Glemt adgangskode?** på loginsiden, oprettes et nyt link, og det forrige ophører. **Glemt adgangskode?** sender ikke noget til en SSO-konto, som ikke har en adgangskode at nulstille.
 
 #### Redigering af en bruger
 
@@ -53,7 +55,7 @@ Klik på **redigeringsikonet** på enhver brugerrække for at åbne dialogen Red
 
 - **Visningsnavn** og **E-mail**
 - **Autentificeringsmetode** (synlig kun når SSO er aktiveret): Skift mellem "Local" og "SSO". Dette giver administratorer mulighed for at konvertere en eksisterende lokal konto til SSO eller omvendt. Når der skiftes til SSO, vil kontoen automatisk blive tilknyttet, når brugeren næste gang logger ind via deres SSO-udbyder
-- **Adgangskode** (kun for lokale brugere): Indstil en ny adgangskode. Lad være tom for at beholde den nuværende adgangskode
+- **Adgangskode** (kun for lokale brugere): Indstil en ny adgangskode. Lad være tom for at beholde den nuværende adgangskode. En ny adgangskode logger brugeren ud overalt, og det gør en ændring af godkendelsesmetoden også (se [Hvor længe en session varer](operations.md#how-long-a-session-lasts))
 - **Rolle**: Skift brugerens applikationsrolle
 
 !!! note "Du kan ikke nedgradere eller deaktivere dig selv"
@@ -68,6 +70,8 @@ Hvis en bruger allerede har en lokal konto, og din organisation aktiverer SSO, v
 3. Skift **Autentificeringsmetoden** fra "Local" til "SSO"
 4. Klik på **Gem ændringer**
 5. Brugeren kan nu logge ind via SSO. Deres konto vil automatisk blive tilknyttet ved første SSO-login
+
+En konto, der allerede er knyttet til en anden identitet hos udbyderen, afvises også. Se [Konti er knyttet til én identitet](sso.md#sso-account-link) for, hvordan tilknytningen nulstilles.
 
 #### Bulk-handlinger
 
@@ -109,7 +113,7 @@ Klik på knappen **Eksport** (øverst til højre) for at downloade den aktuelt f
 
 Under brugertabellen viser et afsnit **Afventende invitationer** alle invitationer, der endnu ikke er accepteret. Hver invitation viser e-mail, forhåndstildelt rolle og invitationsdato. Du kan tilbagekalde en invitation ved at klikke på sletteikonet.
 
-#### Roller
+#### Roller { #roles }
 
 ![Rolle- og tilladelsesadministration](../assets/img/da/39_admin_roles.png)
 
@@ -128,6 +132,16 @@ Brugerdefinerede roller kan oprettes med granulær tilladelseskontrol over lager
 
 **Kommentér arkitekturbeslutninger** (`adr.comment`) og **Kommentér SoAW-dokumenter** (`soaw.comment`) lader en rolle oprette, besvare, løse og genåbne tråde i diskussionen om en beslutning eller en Statement of Architecture Work. Begge er slået til for rollerne Admin, BPM Admin og Member og slået fra for Viewer; på en opgraderet installation har hver eksisterende rolle, der allerede kunne redigere eller underskrive disse dokumenter, fået dem. Et dokuments underskrivere kan altid kommentere det, uanset deres rolle. Se [Diskussion](../guide/grc.md#decision-discussion).
 
+Nogle tilladelser virker sammen, fordi den ændring, de tillader, afgør, hvem der kan logge ind, hvad en rolle må, eller hvad et kort siger:
+
+- **Indstillinger** (`admin.settings`): e-mailafsendelse (alt undtagen afsenderadressen), identitetsudbyderen og selvregistrering kræver også **Administrer brugere** (`admin.users`).
+- **Import af arbejdsområde** (`admin.import_workspace`): roller importeres kun med `admin.roles`, tilladelser på korttyper og interessentroller kun med `admin.metamodel`, og nye brugere kun med `admin.users`; interessenttildelinger og webportaler kræver også deres egne tilladelser. Se [Overførsel af arbejdsområde](workspace-transfer.md#permissions).
+- **Undersøgelser** (`surveys.manage`): at anvende et svar kræver også retten til at foretage ændringen på kortet.
+- **PPM** (`ppm.view`, `ppm.manage`): et projekts budget og omkostninger kræver også retten til at se omkostningerne på dets kort (`costs.view` eller en interessentrolle, der viser dem).
+- **Andre brugeres opgaver** (`admin.todos`): nødvendig for at få vist alles opgaver, i applikationen og via API'et.
+
+**Vis som rolle…** i brugermenuen (`admin.impersonate`) viser applikationen, som en anden rolle ser den. En bruger med fuld administrativ adgang kan vælge enhver rolle undtagen Admin; alle andre kun en rolle uden tilladelser, som deres egen rolle mangler. Visningen slutter, så snart brugerens egen rolle ændres eller mister tilladelsen.
+
 Tilladelsen **Administrer dashboards på startsiden** (`admin.dashboards`, som standard givet til Admin-rollen) lader en rolle tilpasse startsiden: redigere widgets og layout for alle dashboards, oprette, duplikere, skjule, omarrangere, nulstille og slette dashboards og vælge, hvilke roller der ser hvert enkelt. At se et dashboard kræver ingen særlig tilladelse — hver widget på det kræver stadig sin egen (for eksempel `reports.ea_dashboard` for diagrammerne i Oversigt). Se [Tilpasning af dashboards](../guide/dashboard.md#customizing-dashboards).
 
 Tilladelser gælder for adresselinjen såvel som for menuen. En side, som en rolle ikke må åbne, viser meddelelsen **Adgang nægtet** med et link tilbage til dashboardet — uanset om den nås fra navigationen, et bogmærke eller et delt link. At skjule et menupunkt og at blokere siden er dermed altid den samme beslutning.
@@ -137,7 +151,7 @@ En rolles tilladelser gælder som standard for alle korttyper. En administrator 
 
 Klik på **omskifterikonet** i kolonnen Handlinger for at aktivere eller deaktivere en bruger. Deaktiverede brugere:
 
-- Kan ikke logge ind
+- Kan ikke logge ind og logges ud med det samme, AI-værktøjer inklusive
 - Bevarer deres data (kort, kommentarer, historik) til revisionsformål
 - Kan genaktiveres til enhver tid
 

@@ -55,7 +55,7 @@ Jeder Kartentyp — auch die vordefinierten — hat eine anpassbare Farbe, die i
 - Text auf Typfarben (Chips, Diagrammformen) wechselt für die Lesbarkeit automatisch zwischen Schwarz und Weiß, sowohl im hellen als auch im dunklen Modus.
 - Der Farbwähler zeigt neben der Palette eine **Live-Vorschau**: Typname, Chip, Kartensymbol, Subtyp, Karten-ID-Pill und ein Abhängigkeitsdiagramm-Knoten, jeweils einmal im hellen und einmal im dunklen Modus, die sich bei der Auswahl live aktualisiert.
 
-#### Felder
+#### Felder { #fields }
 
 Felder definieren die benutzerdefinierten Attribute, die auf Karten dieses Typs verfügbar sind. Jedes Feld hat:
 
@@ -99,7 +99,7 @@ Die **Nummer wird immer automatisch erzeugt**; steuern lässt sich nur das **Pr�
 
 IDs sind **global eindeutig, schreibgeschützt und werden nie wiederverwendet oder geändert**. Die Nummernfolge wird **je Präfix workspaceweit** geführt, sodass Typen mit gleichem Präfix eine durchgehende, kollisionsfreie Serie bilden. Sobald Karten dieses Typs IDs haben, ist das gesamte Format – Präfix, Beginn und Min. Stellen – gesperrt (die Felder werden schreibgeschützt); nur das Ausschalten bleibt möglich. Das Speichern weist bestehenden Karten nie IDs zu; nutzen Sie die separate Schaltfläche **IDs generieren**, um den Rückstand bei Bedarf zu füllen (mit Fortschrittsanzeige und Bestätigung).
 
-#### Datenqualitätsbewertung
+#### Datenqualitätsbewertung { #data-quality-scoring }
 
 Der **Datenqualitätswert** einer Karte ist ein gewichtetes Maß für ihre Vollständigkeit. Jeder beitragende Faktor – jedes Feld sowie fünf integrierte Faktoren – wird an einer Stelle verwaltet: im **Datenqualität**-Tab des Kartentyp-Editors. (Der Editor ist in Registerkarten unterteilt – Allgemein, Beziehungen, Stakeholder-Rollen und Datenqualität – Übersetzungen sind über das Symbol in der Kopfzeile verfügbar.)
 
@@ -118,7 +118,7 @@ Der Bereich listet die fünf **integrierten Faktoren** – **Beschreibung**, **L
 
 Ein Balken zur **Wertzusammensetzung** unterhalb der [Genehmigungsanforderungen](#approval-requirements) zeigt den Anteil jedes Faktors am maximal möglichen Wert, sodass Sie auf einen Blick sehen, welche Faktoren dominieren. Im Karten-Layout der Registerkarte **Allgemein** zeigt jedes Feld – sowie die integrierten Abschnitte Beschreibung, Lebenszyklus und Beziehungen – ein kleines Abzeichen mit seiner aktuellen Stufennummer, sodass Sie die Gewichtung sehen, ohne die Registerkarte zu verlassen.
 
-Benutzer sehen das Ergebnis Faktor für Faktor direkt auf der Karte: Fährt man mit der Maus über den Datenqualitätsring, werden die Slots aufgelistet, die den Wert am stärksten erhöhen würden; ein Klick öffnet die vollständige Aufschlüsselung (siehe [Kartendetails](../guide/card-details.md#kartenkopf)).
+Benutzer sehen das Ergebnis Faktor für Faktor direkt auf der Karte: Fährt man mit der Maus über den Datenqualitätsring, werden die Slots aufgelistet, die den Wert am stärksten erhöhen würden; ein Klick öffnet die vollständige Aufschlüsselung (siehe [Kartendetails](../guide/card-details.md#card-header)).
 
 Das Ändern einer Wichtigkeit bewertet sofort jede vorhandene Karte dieses Typs neu. Neue Felder sind standardmäßig *Normal* und zählen somit zur Bewertung, sobald Sie sie hinzufügen.
 
@@ -126,16 +126,16 @@ Das Ändern einer Wichtigkeit bewertet sofort jede vorhandene Karte dieses Typs 
 
 Eine Karte kann immer erst genehmigt werden, wenn ihre **Pflichtbeziehungen** und **Pflicht-Tag-Gruppen** vorhanden sind. Zwei weitere Regeln lassen sich je Kartentyp einschalten, im Block **Genehmigungsanforderungen** oben auf dem Tab **Datenqualität** des Kartentyp-Editors. Beide sind **standardmäßig ausgeschaltet**. Jede Änderung wird sofort gespeichert – ein Schalter, sobald Sie ihn umlegen, der Mindestscore, sobald Sie das Feld verlassen oder die Eingabetaste drücken –, sodass es keine Schaltfläche **Speichern** zu drücken gibt.
 
-- **Pflichtfelder müssen ausgefüllt sein** — eine Karte kann nicht genehmigt werden, solange eines ihrer Pflichtfelder leer ist. Pflicht bedeutet die Einstellung **Pflichtfeld** des Feldes (siehe [Felder](#felder)); für den Subtyp der Karte ausgeblendete Felder, Ja/Nein-Felder und schreibgeschützte Felder zählen nie. Die [erforderlichen integrierten Attribute](#required-built-in-attributes) und [erforderlichen Stakeholder-Rollen](#required-stakeholder-roles) zählen ebenfalls. Ein leeres Pflichtfeld oder integriertes Attribut oder eine erforderliche Rolle, die niemand innehat, setzt den Datenqualitätsscore der Karte bereits auf **0**, sodass sie auch jedes der unten beschriebenen Minima verfehlt.
+- **Pflichtfelder müssen ausgefüllt sein** — eine Karte kann nicht genehmigt werden, solange eines ihrer Pflichtfelder leer ist. Pflicht bedeutet die Einstellung **Pflichtfeld** des Feldes (siehe [Felder](#fields)); für den Subtyp der Karte ausgeblendete Felder, Ja/Nein-Felder und schreibgeschützte Felder zählen nie. Die [erforderlichen integrierten Attribute](#required-built-in-attributes) und [erforderlichen Stakeholder-Rollen](#required-stakeholder-roles) zählen ebenfalls. Ein leeres Pflichtfeld oder integriertes Attribut oder eine erforderliche Rolle, die niemand innehat, setzt den Datenqualitätsscore der Karte bereits auf **0**, sodass sie auch jedes der unten beschriebenen Minima verfehlt.
 - **Mindest-Datenqualität** — eine Karte kann nicht genehmigt werden, solange ihr Score unter dem in **Mindestscore** festgelegten Prozentsatz (1–100) liegt; das Feld erscheint, sobald der Schalter eingeschaltet ist. Verglichen wird der Score so, wie Benutzer ihn auf der Karte sehen, auf ganze Prozent gerundet: Bei einem Minimum von 70 besteht eine Karte mit 70 %, eine mit 69 % nicht.
 
 Die Regeln gelten **nur im Moment der Genehmigung einer Karte**:
 
 - Bereits genehmigte Karten bleiben genehmigt. Das Einschalten einer Regel, das Anheben des Minimums oder ein später sinkender Score widerruft keine Genehmigung. Das Bearbeiten einer genehmigten Karte setzt sie wie bisher auf **Ungültig**, und sie muss die Regeln dann erfüllen, um erneut genehmigt zu werden.
 - **Ablehnen** und **Auf Entwurf zurücksetzen** werden nie blockiert.
-- Dieselbe Prüfung gilt überall, wo eine Karte genehmigt werden kann: die Aktion **Genehmigen** auf der Karte, das Genehmigen mehrerer Karten per [Massenbearbeitung](../guide/inventory.md#mass-edit), das Erstellen von Karten in großer Zahl über die API und der [MCP-Server](mcp.md). Fehlt etwas, sehen Benutzer die Aktion **Genehmigen** deaktiviert, mit einer Liste dessen, was fehlt; jeder Eintrag führt dorthin, wo er ergänzt wird (siehe [Genehmigungsworkflow](../guide/card-details.md#genehmigungsworkflow)).
+- Dieselbe Prüfung gilt überall, wo eine Karte genehmigt werden kann: die Aktion **Genehmigen** auf der Karte, das Genehmigen mehrerer Karten per [Massenbearbeitung](../guide/inventory.md#mass-edit), das Erstellen von Karten in großer Zahl über die API und der [MCP-Server](mcp.md). Fehlt etwas, sehen Benutzer die Aktion **Genehmigen** deaktiviert, mit einer Liste dessen, was fehlt; jeder Eintrag führt dorthin, wo er ergänzt wird (siehe [Genehmigungsworkflow](../guide/card-details.md#approval-workflow)).
 
-**Wahl zwischen den beiden Regeln.** Verwenden Sie **Pflichtfelder**, [erforderliche integrierte Attribute](#required-built-in-attributes) und [erforderliche Stakeholder-Rollen](#required-stakeholder-roles) für die wenigen Angaben, die bekannt sein müssen, bevor jemand freigibt — ein Verantwortlicher, eine Beschreibung, eine Geschäftskritikalität, eine Hosting-Art. Verwenden Sie einen **Mindestscore**, wenn es darauf ankommt, dass die Karte insgesamt vollständig ist, ohne auf einem einzelnen Feld zu bestehen. Beide lassen sich kombinieren. Ein Minimum ist nur sinnvoll, wenn jede Karte des Typs es erreichen kann: Ein Faktor, der für manche Karten nicht zutrifft, sollte nicht gegen sie zählen. Geben Sie ihm die Gewichtung *Ignorieren* (siehe [Datenqualitätsbewertung](#datenqualitatsbewertung)), blenden Sie das Feld für die Subtypen aus, zu denen es nicht passt, oder markieren Sie eine Pflichtbeziehung für einen Subtyp als nicht erforderlich (siehe [Subtypen](#subtypen-unter-vorlagen)).
+**Wahl zwischen den beiden Regeln.** Verwenden Sie **Pflichtfelder**, [erforderliche integrierte Attribute](#required-built-in-attributes) und [erforderliche Stakeholder-Rollen](#required-stakeholder-roles) für die wenigen Angaben, die bekannt sein müssen, bevor jemand freigibt — ein Verantwortlicher, eine Beschreibung, eine Geschäftskritikalität, eine Hosting-Art. Verwenden Sie einen **Mindestscore**, wenn es darauf ankommt, dass die Karte insgesamt vollständig ist, ohne auf einem einzelnen Feld zu bestehen. Beide lassen sich kombinieren. Ein Minimum ist nur sinnvoll, wenn jede Karte des Typs es erreichen kann: Ein Faktor, der für manche Karten nicht zutrifft, sollte nicht gegen sie zählen. Geben Sie ihm die Gewichtung *Ignorieren* (siehe [Datenqualitätsbewertung](#data-quality-scoring)), blenden Sie das Feld für die Subtypen aus, zu denen es nicht passt, oder markieren Sie eine Pflichtbeziehung für einen Subtyp als nicht erforderlich (siehe [Subtypen](#subtypes-sub-templates)).
 
 !!! warning "Machen Sie kein Feld zum Pflichtfeld, das niemand von Hand ausfüllen kann"
     Ein Feld, das nicht schreibgeschützt ist, aber nur von einer installierten Erweiterung oder vom PPM-Modul gesetzt wird, kann auf der Karte nicht ausgefüllt werden. Ist ein solches Feld als **Pflichtfeld** markiert, während **Pflichtfelder müssen ausgefüllt sein** eingeschaltet ist, können Karten, deren Feld noch leer ist, erst genehmigt werden, wenn die Erweiterung oder PPM es füllt. Lassen Sie solche Felder optional.
@@ -150,7 +150,7 @@ Beschreibung, Lebenszyklus und Subtyp sind in jede Karte integriert, statt als F
 | **Lebenszyklus** | Tab **Allgemein**, Karten-Layout, im Abschnitt **Lebenszyklus** |
 | **Subtyp** | Tab **Allgemein**, unter der Überschrift **Subtypen**, oberhalb der Liste der Subtypen |
 
-Die Zeile eines erforderlichen Attributs trägt denselben Punkt wie ein Pflichtfeld. Fahren Sie mit der Maus über die Zeile oder setzen Sie den Tastaturfokus darauf, und klicken Sie auf ihre Schaltfläche **Bearbeiten**, um **Integriertes Attribut bearbeiten** zu öffnen. Wie der [Feldeditor-Dialog](#felder) zeigt er **Schlüssel**, **Bezeichnung** und **Typ** des Attributs, diese sind jedoch schreibgeschützt: Nur **Pflichtfeld** lässt sich ändern. Klicken Sie auf **Speichern**, um die Änderung zu übernehmen, oder auf **Abbrechen**, um das Attribut unverändert zu lassen. Alle drei sind standardmäßig ausgeschaltet.
+Die Zeile eines erforderlichen Attributs trägt denselben Punkt wie ein Pflichtfeld. Fahren Sie mit der Maus über die Zeile oder setzen Sie den Tastaturfokus darauf, und klicken Sie auf ihre Schaltfläche **Bearbeiten**, um **Integriertes Attribut bearbeiten** zu öffnen. Wie der [Feldeditor-Dialog](#fields) zeigt er **Schlüssel**, **Bezeichnung** und **Typ** des Attributs, diese sind jedoch schreibgeschützt: Nur **Pflichtfeld** lässt sich ändern. Klicken Sie auf **Speichern**, um die Änderung zu übernehmen, oder auf **Abbrechen**, um das Attribut unverändert zu lassen. Alle drei sind standardmäßig ausgeschaltet.
 
 Ein erforderliches integriertes Attribut verhält sich wie ein Pflichtfeld:
 
@@ -173,7 +173,7 @@ Anders als ein Pflichtfeld kann ein bereits ausgefülltes erforderliches integri
 
 Das Speichern einer Änderung bewertet die vorhandenen Karten des Typs sofort neu. Bereits genehmigte Karten bleiben genehmigt.
 
-#### Subtypen (Unter-Vorlagen)
+#### Subtypen (Unter-Vorlagen) { #subtypes-sub-templates }
 
 Subtypen fungieren als **Unter-Vorlagen** innerhalb eines Kartentyps. Jeder Subtyp kann steuern, welche Felder für Karten dieses Subtyps sichtbar sind, während alle Felder auf der Ebene des Kartentyps definiert bleiben.
 
@@ -208,7 +208,7 @@ Geben Sie einer Rolle eine **Beschreibung**, um festzuhalten, was sie in Ihrer O
 
 Jede Rolle trägt außerdem einen Schalter **Zählt für die Datenqualität**. Die Datenqualität hat genau einen Stakeholder-Slot, und dieser gilt als erfüllt, sobald der Karte jemand in einer Rolle zugewiesen ist, bei der dieser Schalter aktiv ist. Deaktivieren Sie ihn für rein passive Rollen — der integrierte **Beobachter** wird bereits deaktiviert ausgeliefert, damit das Beobachten einer Karte nicht als Verantwortung zählt. Ein Typ, bei dem alle Rollen deaktiviert sind, trägt gar keinen Stakeholder-Slot bei. Das Umschalten bewertet sofort alle Karten dieses Typs neu.
 
-Die Berechtigungen einer Rolle bestimmen außerdem, ob ihre Inhaber die **Kostenfelder** einer Karte sehen. Benutzer, deren App-Rolle `costs.view` besitzt, sehen die Kosten auf jeder Karte. Für alle anderen aktivieren Sie **card.view_costs** bei einer Stakeholder-Rolle: Ihre Inhaber sehen dann die Kosten der Karten, auf denen sie diese Rolle innehaben, und können sie ändern, wenn die Rolle auch bearbeiten darf. Die integrierten Rollen werden mit aktivierter Berechtigung ausgeliefert, außer dem **Beobachter** – jeder, der eine Karte ansehen kann, kann sich mit **Diese Karte beobachten** selbst zu deren Beobachter machen, sodass alles, was die Beobachter-Rolle erlaubt, allen offensteht; der Rolleneditor weist bei dieser Rolle darauf hin. Eine von Ihnen erstellte Rolle startet mit deaktivierter Berechtigung. Bedenken Sie, wer eine Rolle vergeben kann: Ein Benutzer, der Stakeholder verwalten darf (die Berechtigung `stakeholders.manage` oder eine Stakeholder-Rolle mit **card.manage_stakeholders**), kann jedem – sich selbst eingeschlossen – eine Rolle zuweisen, die Kosten anzeigt. Wo Kosten für solche Benutzer verborgen bleiben müssen, entziehen Sie ihnen diese Berechtigung oder deaktivieren Sie **card.view_costs** bei den Rollen, die sie zuweisen können.
+Die Berechtigungen einer Rolle bestimmen außerdem, ob ihre Inhaber die **Kostenfelder** einer Karte sehen. Benutzer, deren App-Rolle `costs.view` besitzt, sehen die Kosten auf jeder Karte. Für alle anderen aktivieren Sie **card.view_costs** bei einer Stakeholder-Rolle: Ihre Inhaber sehen dann die Kosten der Karten, auf denen sie diese Rolle innehaben, und können sie ändern, wenn die Rolle auch bearbeiten darf. Die integrierten Rollen werden mit aktivierter Berechtigung ausgeliefert, außer dem **Beobachter** – jeder, der eine Karte ansehen kann, kann sich mit **Diese Karte beobachten** selbst zu deren Beobachter machen, sodass alles, was die Beobachter-Rolle erlaubt, allen offensteht; der Rolleneditor weist bei dieser Rolle darauf hin. Eine von Ihnen erstellte Rolle startet mit deaktivierter Berechtigung. Bedenken Sie, wer eine Rolle vergeben kann: Ein Benutzer, der Stakeholder verwalten darf (die Berechtigung `stakeholders.manage` oder eine Stakeholder-Rolle mit **card.manage_stakeholders**), kann jedem – sich selbst eingeschlossen – eine Rolle zuweisen, die Kosten anzeigt. Wo Kosten für solche Benutzer verborgen bleiben müssen, entziehen Sie ihnen diese Berechtigung oder deaktivieren Sie **card.view_costs** bei den Rollen, die sie zuweisen können. Dieselbe Regel entscheidet, welche Kosten in den [Berichten](../guide/reports.md#costs-in-reports), im [PPM](../guide/ppm.md#permissions) und in den TurboLens-Kennzahlen erscheinen.
 
 Rollen lassen sich auf zwei Arten entfernen:
 
@@ -471,7 +471,7 @@ Beispielsweise würde ein „SaaS kaufen"-Prinzip dazu führen, dass die KI On-P
 
 Der **Metamodell-Graph**-Tab zeigt ein visuelles SVG-Diagramm aller Kartentypen und ihrer Beziehungstypen. Dies ist eine schreibgeschützte Visualisierung, die Ihnen hilft, die Verbindungen in Ihrem Metamodell auf einen Blick zu verstehen.
 
-## Compliance-Regulierungen
+## Compliance-Regulierungen { #compliance-regulations }
 
 Der **Compliance-Regulierungen**-Tab verwaltet die regulatorischen Frameworks, gegen die der [GRC-Compliance-Scanner](../guide/grc.md#compliance) prüft. Sechs Frameworks sind standardmäßig aktiviert:
 
@@ -501,7 +501,7 @@ Der Tab zeigt ein Textfeld pro Phase und eine Reihe von Sprach-Tabs (zuerst Engl
 
 Benutzer sehen die Hilfe zu einer Phase als Info-Symbol neben der Phase in der Lebenszyklus-Zeitleiste jeder Karte; es bleibt auch beim Bearbeiten des Lebenszyklus sichtbar. Die Texte gelten für alle Kartentypen. Das Speichern wird im **Sicherheits- und Verwaltungsprotokoll** festgehalten.
 
-## Karten-Layout-Editor
+## Karten-Layout-Editor { #card-layout-editor }
 
 Für jeden Kartentyp steuert der **Layout**-Bereich in der Typ-Schublade, wie die Kartendetailseite aufgebaut ist:
 

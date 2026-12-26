@@ -82,7 +82,7 @@ Les transitions sont restreintes aux utilisateurs ayant `compliance.manage`. Le 
 
 `risk_tracked` n'est jamais positionné à la main — il est écrit automatiquement quand vous cliquez **Créer un risque** sur un constat, et nettoyé par le moteur de rétro-propagation du Risque quand le Risque lié se clôt.
 
-## Promouvoir un constat vers le Registre des risques
+## Promouvoir un constat vers le Registre des risques { #promote-a-finding-to-the-risk-register }
 
 Chaque fiche de constat (manuel ou détecté par IA) porte une action primaire **Créer un risque**. Y cliquer ouvre le dialogue partagé de création de risque avec le titre, la description, la catégorie, la probabilité, l'impact et la fiche affectée **préremplis depuis le constat**. Vous pouvez modifier tout champ avant de soumettre, assigner un **propriétaire** et choisir une **date cible de résolution**.
 
@@ -106,6 +106,8 @@ La promotion en Risque reste une action sur ligne unique — la promotion en lot
 ## KPIs de la vue d'ensemble
 
 L'onglet Conformité affiche aussi un **KPI global de conformité** en haut de page et une **heatmap par réglementation** compacte. Cliquez sur n'importe quelle cellule de la heatmap pour explorer la grille périmétrée à cette combinaison réglementation × statut.
+
+Lorsqu'un type de fiche est [masqué pour votre rôle](../admin/metamodel.md#hiding-a-card-type-from-a-role), les constats sur ses fiches ne sont ni listés ni comptés dans ces chiffres, et une analyse n'affiche que son statut et ses horodatages.
 
 ## Conformité sur une seule fiche
 

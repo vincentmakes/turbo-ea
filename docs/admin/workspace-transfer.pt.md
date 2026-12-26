@@ -59,6 +59,8 @@ A importação é **idempotente**: metamodelo e configuração são correspondid
 ### Lendo a pré-visualização
 
 - **Ignorado significa «já presente — nenhuma ação necessária».** Em uma instalação nova você normalmente verá itens ignorados para o conteúdo que acompanha o Turbo EA (papéis de partes interessadas, tipos de recurso, configurações padrão), porque a cópia do pacote é idêntica ao que o destino já tem. Expanda uma linha de seção (a seta à esquerda) para ver o detalhamento por motivo e quaisquer mensagens de conflito ou falha.
+- **Deixado de fora por falta de permissão.** As funções, as permissões, os novos utilizadores, as atribuições de partes interessadas e os portais web exigem [permissões adicionais](#permissions). O que não pode importar é contado como conflito, com uma mensagem a indicar a permissão em falta; o resto do pacote é importado.
+- **As imagens são verificadas.** Um logótipo, favicon ou logótipo de cartão que não seja realmente uma imagem PNG, JPEG, GIF ou WebP é deixado de fora e comunicado.
 - **Aviso de versão.** A pré-visualização mostra de qual versão do Turbo EA o pacote foi exportado e avisa quando ela difere da instância que está importando. O aviso é apenas informativo — a importação é executada mesmo assim — mas exportar e importar na mesma versão é o caminho mais seguro.
 - **As referências acompanham os cards.** Cards, relações e etiquetas recebem novos IDs internos no destino. Tudo o que os referencia — os cards e relações desenhados num diagrama, os cards vinculados e os processos chamados de um fluxo de processo, o escopo e os filtros de um relatório salvo, os destinatários e respostas de uma pesquisa, o filtro de etiquetas de um portal ou de uma visualização salva, o link de uma tarefa — é traduzido para os IDs do destino. Expanda uma seção para ver o detalhamento **Referências**. Uma entrada contada como *não incluída no pacote* aponta para um card arquivado ou excluído na origem e é mantida como estava; marque **Incluir cards arquivados** ao exportar para levar os cards arquivados e tudo o que está vinculado a eles.
 - **Pacotes de uma versão anterior.** Um pacote exportado antes do Turbo EA 2.158.13 não contém IDs internos. Seus diagramas são religados por tipo de card e nome, usando os cards vinculados a cada diagrama para distinguir dois cards com o mesmo nome; uma forma que ainda corresponde a vários cards é mantida inalterada e citada nas mensagens. As demais referências de um pacote assim não podem ser traduzidas: se possível, exporte novamente de uma origem com a 2.158.13 ou posterior.
@@ -75,9 +77,30 @@ A importação é **idempotente**: metamodelo e configuração são correspondid
 
 Não há um «desfazer importação» embutido. Para redefinir uma instância de destino e reimportar do zero, reinicie-a uma vez com `RESET_DB=true` (apaga e recria todas as tabelas e depois refaz o seed), e então volte para `RESET_DB=false` **antes** da próxima reinicialização para não apagar os dados recém-importados.
 
-## Permissões
+## Permissões { #permissions }
 
 A Transferência de workspace é controlada por duas permissões dedicadas, ambas concedidas aos administradores:
 
 - `admin.export_workspace` — exportar o pacote.
 - `admin.import_workspace` — pré-visualizar e aplicar uma importação.
+
+Uma importação não faz nada que quem importa não pudesse fazer na aplicação: o que decide quem pode fazer o quê, ou quem pode ler o espaço de trabalho, exige a permissão da página onde isso é definido. Só contam os direitos detidos antes da importação, não os que o pacote traz. Os administradores têm-nos todos; para uma função personalizada que pode importar:
+
+| Parte do pacote | Exige também | Sem ela |
+|--------------------|------------|------------|
+| Funções | `admin.roles` | Nenhuma função é criada ou alterada |
+| Permissões por função sobre tipos de cartão, permissões de papéis de partes interessadas | `admin.metamodel` | Ficam como estão no destino. Um novo tipo de cartão não tem exceções, um novo papel de parte interessada não concede nada e um papel de parte interessada arquivado continua arquivado |
+| Utilizadores que o destino não tem | `admin.users` | Não são criados. Os utilizadores existentes continuam a ser correspondidos |
+| Partes interessadas em cartões | `stakeholders.manage`, ou um papel de parte interessada nesse cartão que possa gerir as suas partes interessadas | A atribuição é ignorada |
+| Atribuições a um papel de parte interessada arquivado ou desconhecido | `admin.metamodel` | A atribuição é ignorada |
+| Novos portais web | `web_portals.manage` | Chegam como rascunhos fechados, ver abaixo |
+| Os filtros de partes interessadas de um novo portal web | `stakeholders.view` sobre o tipo de cartão do portal | O portal chega sem a predefinição de partes interessadas e sem o filtro de partes interessadas para visitantes, e não publicado se a predefinição limitava os cartões que mostra |
+
+Um **rascunho fechado** não está publicado, pede aos visitantes que iniciem sessão e tem desligados o orçamento, as pessoas, as ligações dos elementos de processo e o filtro de partes interessadas para visitantes. Antes de publicar um, abra-o em [Portais web](web-portals.md) e reveja o que mostra: os seus campos, partes interessadas e relações.
+
+Seja quem for que a execute, uma importação nunca:
+
+- concede nem retira o acesso administrativo total;
+- altera a função de um utilizador que já existe;
+- altera ou remove uma atribuição de parte interessada já existente;
+- altera se um portal existente está publicado, quem o pode abrir ou o que mostra.

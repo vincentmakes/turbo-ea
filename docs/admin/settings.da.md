@@ -10,7 +10,7 @@ Siden **Indstillinger** under **Admin → Indstillinger** (`/admin/settings`) er
 | **EOL** | `/admin/settings?tab=eol` | Massetilknytning af produkter til endoflife.date-poster | [End-of-Life (EOL)](eol.md) |
 | **Webportaler** | `/admin/settings?tab=web-portals` | Offentlige skrivebeskyttede portal-slugs, synlighedsfiltre | [Webportaler](web-portals.md) |
 | **Integrationer** | `/admin/settings?tab=integrations` | ServiceNow-synkronisering og integrationer tilføjet af udvidelser | [ServiceNow-integration](servicenow.md) |
-| **TurboLens** | `/admin/settings?tab=turbolens` | TurboLens-specifikke kontakter, aktiverede reguleringer, analysepolling | Se afsnittet [TurboLens-indstillinger](#turbolens-indstillinger) nedenfor |
+| **TurboLens** | `/admin/settings?tab=turbolens` | TurboLens-specifikke kontakter, aktiverede reguleringer, analysepolling | Se afsnittet [TurboLens-indstillinger](#turbolens-settings) nedenfor |
 | **Migrering** | `/admin/settings?tab=migration` | Import fra andre EA-platforme og fuld overførsel af arbejdsområde mellem Turbo EA-instanser | [Platformsmigrering](migration.md) |
 | **Revisionslog** | `/admin/settings?tab=audit-log` | **Ændringer**: ændringsregisteret — hvem der ændrede hvad, og om det kom fra webgrænsefladen, API'et, et AI-værktøj eller en udvidelse. **Sikkerhed og administration**: logins, mislykkede forsøg, spærringer og andre sikkerhedshændelser | [Revisionslog](audit-log.md) |
 | **Ressourcer** | `/admin/settings?tab=resources` | Alle filer og links, der er vedhæftet et kort, med lagerstatistik og masseoprydning | [Ressourcer](resources.md) |
@@ -23,7 +23,7 @@ Resten af denne side dækker fanebladet **Generelt**.
 
 ### Logo
 
-Upload et brugerdefineret logo, der vises i den øverste navigationslinje. Understøttede formater: PNG, JPEG, SVG, WebP, GIF. Klik på **Nulstil** for at vende tilbage til standard-Turbo EA-logoet.
+Upload et brugerdefineret logo, der vises i den øverste navigationslinje. Understøttede formater: PNG, JPEG, WebP, GIF, op til 2 MB. SVG accepteres ikke, og det er filens indhold, der afgør det, ikke dens navn. Klik på **Nulstil** for at vende tilbage til standard-Turbo EA-logoet.
 
 ### Navigationslinjens stil
 
@@ -37,7 +37,7 @@ Browserfanen viser den side, du er på, foran — `Inventar | Turbo EA` i invent
 
 ### Favicon
 
-Upload et brugerdefineret browserikon (favicon). Ændringen træder i kraft ved næste sideindlæsning. Klik på **Nulstil** for at vende tilbage til standardikonet.
+Upload et brugerdefineret browserikon (favicon) i de samme formater som logoet. Ændringen træder i kraft ved næste sideindlæsning. Klik på **Nulstil** for at vende tilbage til standardikonet.
 
 ### Valuta
 
@@ -65,7 +65,7 @@ Mindst ét sprog skal forblive aktiveret til enhver tid.
 
 Et sprog, der ikke findes på denne liste, kan tilføjes som et [brugerdefineret sprog](custom-languages.md): du opretter det under **Brugerdefinerede sprog** lige nedenfor og udfylder dets oversættelser fra en fil, med din AI-udbyder eller via en AI-assistent.
 
-### Regnskabsårets start
+### Regnskabsårets start { #fiscal-year-start }
 
 Vælg den måned, der starter din organisations regnskabsår (januar til december). Denne indstilling påvirker, hvordan **budgetlinjer** i PPM-modulet grupperes efter regnskabsår. For eksempel, hvis regnskabsåret starter i april, tilhører en budgetlinje dateret juni 2026 regnskabsåret 2026-2027. Den afgør også, hvilket regnskabsår [Omkostningsrapporten](../guide/reports.md) viser.
 
@@ -142,6 +142,12 @@ Felterne **Område** og **Token-slutpunkt** er valgfrie tilsidesættelser — la
 
 Når du har konfigureret en metode, skal du klikke på **Send test-e-mail** for at bekræfte, at den virker.
 
+### Hvem kan ændre disse indstillinger { #who-can-change-these-settings }
+
+E-mailafsendelsen afgør, hvor links til adgangskoder og invitationer havner, så enhver ændring her bortset fra **afsenderadressen** kræver tilladelsen til at administrere brugere (`admin.users`) ud over tilladelsen til at administrere indstillinger.
+
+En gemt adgangskode eller hemmelighed sendes kun til den adresse, den blev gemt til. Indtast den igen, når du ændrer den adresse: **SMTP-adgangskoden** med en anden SMTP-vært, **klienthemmeligheden** med en anden lejer eller et andet token-endpoint, og med SMTP over OAuth 2.0 klienthemmeligheden (Google: nøglen til tjenestekontoen) med en anden SMTP-vært eller udbyder, eller når du skifter til den metode.
+
 !!! note
     E-mail er valgfri. Hvis ingen metode er konfigureret, springer funktioner, der sender e-mails, leveringen over uden fejl.
 
@@ -182,7 +188,7 @@ Slå **Governance, Risk and Compliance**-modulet til eller fra. Når det er deak
 
 Se [GRC-vejledningen](../guide/grc.md) for den fulde funktionsreference.
 
-## Opdateringsnotifikationer
+## Opdateringsnotifikationer { #update-notifications }
 
 Turbo EA tjekker én gang om dagen, om der er udgivet en nyere version, og lægger i så fald en notifikation i klokken hos hver bruger, hvis rolle giver `admin.settings`. Et klik åbner udgivelsesnoterne — changeloggen for den version — i en dialog inde i Turbo EA. Hver notifikation bliver ved med at vise netop den version, den annoncerede, uanset hvor længe den har ligget i klokken: noterne læses fra den changelog, der følger med imaget, så de koster ingen udgående forespørgsel og virker uændret på en air-gapped installation. Kun en udgivelse, du endnu ikke har installeret, kommer i stedet fra det daglige tjeks cache, for en changelog skrevet på byggetidspunktet kan ikke beskrive den; for dem åbner en **Se på GitHub**-knap udgivelsessiden i en ny fane.
 
@@ -216,7 +222,7 @@ Vis eller skjul **Støt**-knappen i brugermenuen (avatar). Når den er skjult, s
 
 Hvis din virksomhed sponsorerer Turbo EA og gerne vil have sit logo vist på turbo-ea.org, så kontakt [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (gamificeret datakvalitet)
+## TurboRPG (gamificeret datakvalitet) { #turborpg-gamified-data-quality }
 
 ![Kontakt til TurboRPG-tilstand](../assets/img/da/95c_admin_settings_gamification.png)
 
@@ -236,7 +242,7 @@ En gemning, der **rydder eller fjerner data** og sænker scoren, afspiller den d
 
 Brugere, der har slået **reduceret bevægelse** til i deres operativsystem, ser ingen bevægelse: intet flyver, scoren opdateres med det samme, og en statisk **+X%**-etiket (eller rød **−X%**) vises i to sekunder. Skærmlæsere annoncerer hver ændring én gang (for eksempel *+6,7% datakvalitet* eller *−6,7% datakvalitet*).
 
-## TurboLens-indstillinger
+## TurboLens-indstillinger { #turbolens-settings }
 
 Fanebladet **TurboLens** samler de kontakter, der styrer AI-analysefladen. I modsætning til de modulvise omskiftere ovenfor er TurboLens **ikke** en binær til/fra — den er "klar", når både en AI-udbyder er konfigureret (under fanebladet **AI**), og analysedataene er synkroniseret mindst én gang. Siden eksponerer også:
 

@@ -77,10 +77,12 @@ Responsen indeholder et `access_token`:
 }
 ```
 
-Tokens er gyldige i 24 timer som standard (`ACCESS_TOKEN_EXPIRE_MINUTES`). Brug `POST /api/v1/auth/refresh` for at forlænge en session uden at genindtaste legitimationsoplysninger.
+Tokens er gyldige i 24 timer som standard (`ACCESS_TOKEN_EXPIRE_MINUTES`). Brug `POST /api/v1/auth/refresh` for at forlænge en session uden at genindtaste legitimationsoplysninger. Det virker i op til 30 dage efter login (`SESSION_MAX_AGE_DAYS`); derefter, eller når kontoens adgangskode er ændret, skal du logge ind igen.
 
 !!! tip "SSO-brugere"
-    Hvis din organisation bruger Single Sign-On, kan du ikke logge ind med e-mail/adgangskode. Bed enten en administrator om at oprette en servicekonto med en lokal adgangskode til automatisering, eller fange JWT'en fra browserens session-storage efter et normalt SSO-login (kun til udviklingsbrug).
+    En konto, der logger ind via Single Sign-On, har ingen adgangskode her, så `POST /api/v1/auth/login` svarer `403` for den. Til automatisering skal du bede en administrator om at oprette en separat **lokal** konto med sin egen adgangskode og kun den rolle, scriptet har brug for; lokale konti kan stadig bruge dette endpoint, mens SSO er slået til.
+
+    Webappen giver aldrig sit token videre til scripts: browseren gemmer det i en `httpOnly`-cookie. Til en hurtig test under udvikling kan du efter login kopiere værdien af cookien `access_token` fra browserens udviklerværktøjer (visningen af cookielageret) og sende den som `Bearer`-token. Behandl den som en adgangskode, for den giver fuld adgang til din konto, indtil den udløber.
 
 ### Brug af tokenet
 
@@ -96,6 +98,12 @@ curl https://your-domain.example.com/api/v1/cards \
 API'et håndhæver de **samme RBAC-regler som web-UI'et**. Hvert muterende endpoint tjekker både den kaldendes applikationsrolle og enhver interessentrolle, de har på det berørte kort. Der er ingen separate "API-tilladelser" eller servicekonto-omgåelser — automatiseringsscripts kører med tilladelserne for den bruger, hvis token de bruger.
 
 Hvis en anmodning fejler med `403 Forbidden`, er tokenet gyldigt, men brugeren mangler den krævede tilladelse. Se siden [Brugere og roller](users.md) for tilladelsesregistret.
+
+---
+
+## Arkivering og gendannelse af kort { #archiving-and-restoring-cards }
+
+Et korts `status` ændres kun gennem dets to egne ruter: `POST /api/v1/cards/{id}/archive` og `POST /api/v1/cards/{id}/restore`, eller `POST /api/v1/cards/bulk-archive` for flere kort. De kræver tilladelsen til at arkivere kortet. `PATCH /api/v1/cards/{id}` og masseopdateringen svarer `422`, når de får tilsendt en anden `status`; det accepteres at sende den nuværende værdi tilbage. Et script, der arkiverede kort med `PATCH`, skal bruge arkiveringsruten.
 
 ---
 
@@ -151,7 +159,7 @@ Den valgfrie forespørgselsparameter `scope` vælger, hvad forbindelsen bærer:
 | `all` (standard) | Med tilladelsen `admin.events` alle hændelser på instansen. Uden den kun de hændelser, der er adresseret til dig (for eksempel dine egne nye notifikationer). |
 | `self` | Kun de hændelser, der er adresseret til dig, uanset dine tilladelser. |
 
-Webappen forbinder med `scope=self`: den har kun brug for dine egne notifikationer for at opdatere klokken og badges. En klient, der kommer for langt bagud (mere end 256 ulæste hændelser), afbrydes, og det samme gælder en klient, der holder op med at læse i 60 sekunder (serveren opgiver den); opret forbindelse igen, og genlæs alt, du holder synkroniseret, da hændelser, der blev udgivet under afbrydelsen, ikke afspilles igen. Standard-SSE-klienter, såsom browserens `EventSource`, genopretter automatisk forbindelsen.
+Webappen forbinder med `scope=self`: den har kun brug for dine egne notifikationer for at opdatere klokken og badges. En klient, der kommer for langt bagud (mere end 256 ulæste hændelser), afbrydes, og det samme gælder en klient, der holder op med at læse i 60 sekunder (serveren opgiver den); opret forbindelse igen, og genlæs alt, du holder synkroniseret, da hændelser, der blev udgivet under afbrydelsen, ikke afspilles igen. Standard-SSE-klienter, såsom browserens `EventSource`, genopretter automatisk forbindelsen. En åben forbindelse kontrolleres også mod kontoen hvert tredje minut og lukkes, når sessionen er afsluttet, eller de rettigheder, den blev åbnet med, er væk.
 
 ---
 

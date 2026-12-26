@@ -11,7 +11,7 @@ Você pode apontar diretamente para qualquer aba via `/grc?tab=governance`, `/gr
 
 ![GRC — aba Governança](../assets/img/pt/52_grc_governanca.png)
 
-## Governança
+## Governança { #governance }
 
 A aba Governança divide-se em duas **sub-abas**, com link profundo via `/grc?tab=governance&sub=principles` (padrão) e `/grc?tab=governance&sub=decisions`:
 
@@ -324,7 +324,7 @@ Cada decisão tem a sua própria **Discussão**, para que uma decisão possa ser
 - **Resolver e reabrir.** Clique em **Resolver** quando um tópico estiver encerrado e em **Reabrir** se não estiver. Os tópicos resolvidos ficam recolhidos atrás de **Mostrar N tópicos resolvidos**.
 - **Formatação.** Um comentário aceita negrito, itálico, tachado, **Código em linha**, listas com marcadores e numeradas, citações e [ligações](#decision-text-links) (o botão **Ligação** ou Ctrl/Cmd+K). Títulos, blocos de código, imagens e tabelas pertencem às secções, não aos comentários.
 - **Quem pode publicar.** A leitura da discussão segue quem pode abrir a decisão (`adr.view`). Publicar, responder, resolver e reabrir exigem a permissão `adr.comment`, que os membros e administradores têm por predefinição e os visualizadores não; um administrador pode alterá-la por papel. Os signatários da decisão podem sempre comentá-la, incluindo as pessoas a quem foi pedido que a assinassem numa ronda de revisão anterior que foi recolhida ou rejeitada.
-- **Durante a revisão e após a assinatura.** O [bloqueio de revisão](#fluxo-de-assinatura) abrange o conteúdo, não a conversa: a discussão continua aberta enquanto a decisão está em revisão e depois de assinada.
+- **Durante a revisão e após a assinatura.** O [bloqueio de revisão](#sign-off-workflow) abrange o conteúdo, não a conversa: a discussão continua aberta enquanto a decisão está em revisão e depois de assinada.
 - **Notas de revisão.** Quando um signatário rejeita uma decisão, o motivo abre um tópico marcado como **Motivo da rejeição** (*Nenhum motivo indicado* quando o signatário o deixou vazio), que se responde e resolve como qualquer outro; um pedido de alterações abre um marcado como **Alterações solicitadas**. O motivo de uma retirada fica guardado na decisão e no Histórico, não na discussão. Um signatário pode acrescentar uma nota opcional ao assinar; esta aparece na discussão como **Nota de assinatura**. Nenhum dos dois se perde já quando as assinaturas são recolhidas, e ambos aparecem também no [Histórico](#decision-history).
 - **Tópicos abertos antes da revisão.** **Solicitar assinaturas**, **Assinar**, **Solicitar alterações**, **Rejeitar** e **Retirar** avisam quando a decisão ainda tem tópicos abertos (*2 tópicos de discussão abertos neste documento.*). É apenas um aviso: nada é bloqueado.
 - **Notificações.** Um novo comentário notifica o autor da decisão, os seus signatários, os seus decisores e participantes que sejam utilizadores do Turbo EA, e as pessoas que comentaram antes — nunca quem o publicou. Escreva **@** num comentário para mencionar um colega: este recebe uma notificação de menção em vez disso. Alguém que mencione e que não possa abrir a decisão não é notificado, e o painel indica-o (*… não foi notificado: não pode abrir este documento.*). As notificações não trazem o texto do comentário, e clicar numa abre a pré-visualização da decisão com o painel nesse tópico. Ver [Notificações](notifications.md#tipos-de-notificacao).
@@ -367,7 +367,7 @@ O Histórico não é a tabela **Histórico de versões do documento**, mantida �
 
 Incorpora o **Registro de riscos** TOGAF Fase G. Ciclo de vida completo, fluxo de status, alternadores da matriz e comportamento dos proprietários estão documentados no [guia do Registro de riscos](risks.md). Os pontos mais relevantes:
 
-## Conformidade
+## Conformidade { #compliance }
 
 ![GRC — Registo de conformidade](../assets/img/pt/54_grc_conformidade.png)
 

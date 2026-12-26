@@ -10,7 +10,7 @@ Die **Einstellungen**-Seite unter **Admin → Einstellungen** (`/admin/settings`
 | **EOL** | `/admin/settings?tab=eol` | Massen-Verknüpfung von Produkten zu endoflife.date-Einträgen | [End-of-Life (EOL)](eol.md) |
 | **Webportale** | `/admin/settings?tab=web-portals` | Öffentliche schreibgeschützte Portal-Slugs, Sichtbarkeits-Filter | [Webportale](web-portals.md) |
 | **Integrationen** | `/admin/settings?tab=integrations` | ServiceNow-Sync und durch Erweiterungen hinzugefügte Integrationen | [ServiceNow-Integration](servicenow.md) |
-| **TurboLens** | `/admin/settings?tab=turbolens` | TurboLens-spezifische Schalter, aktivierte Regulierungen, Analyse-Polling | Siehe Abschnitt [TurboLens-Einstellungen](#turbolens-einstellungen) unten |
+| **TurboLens** | `/admin/settings?tab=turbolens` | TurboLens-spezifische Schalter, aktivierte Regulierungen, Analyse-Polling | Siehe Abschnitt [TurboLens-Einstellungen](#turbolens-settings) unten |
 | **Migration** | `/admin/settings?tab=migration` | Importe aus anderen EA-Plattformen sowie vollständiger Workspace-Transfer zwischen Turbo-EA-Instanzen | [Plattform-Migration](migration.md) |
 | **Audit-Log** | `/admin/settings?tab=audit-log` | **Änderungen**: das Änderungsprotokoll — wer was geändert hat und ob es aus der Weboberfläche, der API, einem KI-Werkzeug oder einer Erweiterung stammt. **Sicherheit & Administration**: Anmeldungen, Fehlversuche, Sperrungen und weitere Sicherheitsereignisse | [Audit-Log](audit-log.md) |
 | **Ressourcen** | `/admin/settings?tab=resources` | Alle an Karten angehängten Dateien und Links, mit Speicherstatistiken und Massenbereinigung | [Ressourcen](resources.md) |
@@ -23,7 +23,7 @@ Der Rest dieser Seite behandelt den **Allgemein**-Reiter.
 
 ### Logo
 
-Laden Sie ein benutzerdefiniertes Logo hoch, das in der oberen Navigationsleiste erscheint. Unterstützte Formate: PNG, JPEG, SVG, WebP, GIF. Klicken Sie auf **Zurücksetzen**, um zum Standard-Turbo-EA-Logo zurückzukehren.
+Laden Sie ein benutzerdefiniertes Logo hoch, das in der oberen Navigationsleiste erscheint. Unterstützte Formate: PNG, JPEG, WebP, GIF, bis 2 MB. SVG wird nicht akzeptiert, und es entscheidet der Inhalt der Datei, nicht ihr Name. Klicken Sie auf **Zurücksetzen**, um zum Standard-Turbo-EA-Logo zurückzukehren.
 
 ### Stil der Navigationsleiste
 
@@ -37,7 +37,7 @@ Der Browser-Tab stellt die aktuelle Seite davor — `Inventar | Turbo EA` im Inv
 
 ### Favicon
 
-Laden Sie ein benutzerdefiniertes Browser-Symbol (Favicon) hoch. Die Änderung wird beim nächsten Seitenaufruf wirksam. Klicken Sie auf **Zurücksetzen**, um zum Standardsymbol zurückzukehren.
+Laden Sie ein benutzerdefiniertes Browser-Symbol (Favicon) hoch, in denselben Formaten wie das Logo. Die Änderung wird beim nächsten Seitenaufruf wirksam. Klicken Sie auf **Zurücksetzen**, um zum Standardsymbol zurückzukehren.
 
 ### Währung
 
@@ -65,7 +65,7 @@ Mindestens eine Sprache muss jederzeit aktiviert bleiben.
 
 Eine Sprache, die nicht in dieser Liste steht, kann als [benutzerdefinierte Sprache](custom-languages.md) hinzugefügt werden: Sie legen sie weiter unten unter **Benutzerdefinierte Sprachen** an und befüllen ihre Übersetzungen aus einer Datei, mit Ihrem KI-Anbieter oder über einen KI-Assistenten.
 
-### Beginn des Geschäftsjahres
+### Beginn des Geschäftsjahres { #fiscal-year-start }
 
 Wählen Sie den Monat, in dem das Geschäftsjahr Ihrer Organisation beginnt (Januar bis Dezember). Diese Einstellung beeinflusst, wie **Budgetzeilen** im PPM-Modul nach Geschäftsjahr gruppiert werden. Wenn das Geschäftsjahr beispielsweise im April beginnt, gehört eine Budgetzeile vom Juni 2026 zum GJ 2026–2027. Sie bestimmt außerdem, welches Geschäftsjahr der [Kostenbericht](../guide/reports.md) zeigt.
 
@@ -142,6 +142,12 @@ Die Felder **Bereich** und **Token-Endpunkt** sind optionale Überschreibungen �
 
 Klicken Sie nach der Konfiguration auf **Test-E-Mail senden**, um die Funktion zu überprüfen.
 
+### Wer diese Einstellungen ändern kann { #who-can-change-these-settings }
+
+Der E-Mail-Versand entscheidet darüber, wohin Passwort- und Einladungslinks gehen. Deshalb erfordert jede Änderung hier, außer an der **Absenderadresse**, zusätzlich zur Berechtigung zum Verwalten der Einstellungen die Berechtigung zum Verwalten von Benutzern (`admin.users`).
+
+Ein gespeichertes Passwort oder Geheimnis wird immer nur an die Adresse gesendet, für die es gespeichert wurde. Geben Sie es erneut ein, wenn Sie diese Adresse ändern: das **SMTP-Passwort** bei einem anderen SMTP-Host, das **Client-Geheimnis** bei einem anderen Mandanten oder Token-Endpunkt und bei SMTP über OAuth 2.0 das Client-Geheimnis (Google: den Schlüssel des Dienstkontos) bei einem anderen SMTP-Host oder Anbieter oder wenn Sie zu dieser Methode wechseln.
+
 !!! note
     E-Mail ist optional. Wenn keine Methode konfiguriert ist, überspringen Funktionen, die E-Mails senden, die Zustellung ohne Fehler.
 
@@ -182,7 +188,7 @@ Schalten Sie das **Governance, Risk and Compliance**-Modul (GRC) ein oder aus. W
 
 Siehe den [GRC-Leitfaden](../guide/grc.md) für die vollständige Funktionsübersicht.
 
-## Update-Benachrichtigungen
+## Update-Benachrichtigungen { #update-notifications }
 
 Turbo EA prüft einmal täglich, ob eine neuere Version veröffentlicht wurde, und legt in diesem Fall eine Benachrichtigung in die Glocke jedes Benutzers, dessen Rolle `admin.settings` gewährt. Ein Klick darauf öffnet die Release Notes — das Changelog dieser Version — in einem Dialog innerhalb von Turbo EA. Jede Benachrichtigung zeigt weiterhin genau die Version, die sie angekündigt hat, egal wie lange sie schon in der Glocke liegt: Die Notes werden aus dem im Image mitgelieferten Changelog gelesen, verursachen also keine ausgehende Anfrage und funktionieren auf einer Air-Gap-Installation unverändert. Nur ein noch nicht installiertes Release stammt stattdessen aus dem Cache der täglichen Prüfung, denn ein zur Build-Zeit geschriebenes Changelog kann es nicht beschreiben; dafür öffnet eine Schaltfläche **Auf GitHub ansehen** die Release-Seite in einem neuen Tab.
 
@@ -216,7 +222,7 @@ Blenden Sie die **Sponsor**-Schaltfläche im Benutzermenü (Avatar) ein oder aus
 
 Wenn Ihr Unternehmen Turbo EA sponsert und sein Logo auf turbo-ea.org präsentieren möchte, wenden Sie sich an [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (gamifizierte Datenqualität)
+## TurboRPG (gamifizierte Datenqualität) { #turborpg-gamified-data-quality }
 
 ![Schalter für den TurboRPG-Modus](../assets/img/de/95c_admin_einstellungen_gamification.png)
 
@@ -236,7 +242,7 @@ Ein Speichern, das **Daten leert oder entfernt** und den Wert senkt, spielt die 
 
 Benutzer, die in ihrem Betriebssystem **reduzierte Bewegung** aktiviert haben, sehen keine Bewegung: Nichts fliegt, der Wert wird sofort aktualisiert, und zwei Sekunden lang erscheint eine statische **+X%**-Angabe (bzw. ein rotes **−X%**). Screenreader kündigen jede Änderung einmal an (zum Beispiel *+6,7% Datenqualität* oder *−6,7% Datenqualität*).
 
-## TurboLens-Einstellungen
+## TurboLens-Einstellungen { #turbolens-settings }
 
 Der **TurboLens**-Reiter bündelt die Schalter, die die KI-Analyse-Oberfläche regeln. Anders als die per-Modul-Schalter oben ist TurboLens **kein** binäres An/Aus — es ist «bereit», wenn sowohl ein KI-Provider konfiguriert ist (unter dem **KI**-Reiter) als auch die Analyse-Daten mindestens einmal synchronisiert wurden. Die Seite exponiert ausserdem:
 

@@ -55,7 +55,7 @@ Hver korttype — også de indbyggede — har en farve, der kan tilpasses, og so
 - Tekst oven på typefarver (chips, diagramformer) skifter automatisk mellem sort og hvid for læsbarhed, både i lys og mørk tilstand.
 - Vælgeren viser en **live-forhåndsvisning** ved siden af paletten: typenavn, chip, kortikon, undertype, kort-ID-pille og en afhængighedsvisningsnode, gengivet én gang i lys og én gang i mørk tilstand, og opdateret mens du vælger.
 
-#### Felter
+#### Felter { #fields }
 
 Felter definerer de brugerdefinerede egenskaber, der er tilgængelige på kort af denne type. Hvert felt har:
 
@@ -99,7 +99,7 @@ Slå **generering af kort-ID** til for at give kort af denne type et stabilt, l�
 
 ID'er er **globalt unikke, skrivebeskyttede og genbruges eller ændres aldrig**. Nummersekvensen føres **pr. præfiks på tværs af hele arbejdsområdet**, så to typer med samme præfiks danner én sammenhængende, kollisionsfri serie. Når et kort af denne type har et ID, låses hele formatet — præfiks, start og min. cifre — (felterne bliver skrivebeskyttede); du kan stadig slå generering fra. Lagring tildeler aldrig ID'er til eksisterende kort; brug den dedikerede **Generér ID'er**-knap til at udfylde efterslæbet efter behov (med statuslinje og bekræftelse).
 
-#### Datakvalitetsscore
+#### Datakvalitetsscore { #data-quality-scoring }
 
 Et korts **datakvalitetsscore** er et vægtet mål for, hvor komplet det er. Hver bidragende faktor – hvert felt samt fem indbyggede faktorer – håndteres ét sted: fanen **Datakvalitet** i korttypeeditoren. (Editoren er organiseret i faner – Generelt, Relationer, Interessentroller og Datakvalitet – oversættelser er tilgængelige via ikonet i headeren.)
 
@@ -118,7 +118,7 @@ Panelet viser de fem **indbyggede faktorer** – **Beskrivelse**, **Livscyklus**
 
 En **scorens sammensætning**-bjælke under [godkendelseskravene](#approval-requirements) viser hver faktors andel af den maksimalt mulige score, så du med et blik kan se, hvilke faktorer der dominerer. I kortlayoutet på fanen **Generelt** viser hvert felt – og de indbyggede sektioner Beskrivelse, Livscyklus og Relationer – et lille mærke med sit aktuelle niveaunummer, så du kan se vægtningen uden at forlade fanen.
 
-Brugerne ser resultatet faktor for faktor på selve kortet: når man holder musen over datakvalitetsringen, vises de punkter, der ville hæve scoren mest, og et klik åbner den fulde opdeling (se [Kortdetaljer](../guide/card-details.md#kortets-sidehoved)).
+Brugerne ser resultatet faktor for faktor på selve kortet: når man holder musen over datakvalitetsringen, vises de punkter, der ville hæve scoren mest, og et klik åbner den fulde opdeling (se [Kortdetaljer](../guide/card-details.md#card-header)).
 
 Ændring af en vigtighed genberegner straks scoren for alle eksisterende kort af den type. Nye felter er som standard *Normal* og tæller derfor med i scoren, så snart du tilføjer dem.
 
@@ -126,16 +126,16 @@ Brugerne ser resultatet faktor for faktor på selve kortet: når man holder muse
 
 Et kort kan altid kun godkendes, når dets **obligatoriske relationer** og **obligatoriske tag-grupper** er på plads. To yderligere regler kan slås til pr. korttype, i blokken **Godkendelseskrav** øverst på fanen **Datakvalitet** i korttypeeditoren. Begge er **slået fra som standard**. Hver ændring gemmes, så snart den er foretaget — en kontakt, når du slår den til eller fra, minimumsscoren, når du forlader feltet eller trykker på Enter — så der er ingen knap **Gem** at trykke på.
 
-- **Påkrævede felter skal være udfyldt** — et kort kan ikke godkendes, så længe et af dets påkrævede felter er tomt. Påkrævet betyder feltets indstilling **Påkrævet** (se [Felter](#felter)); felter, der er skjult for kortets undertype, ja/nej-felter og skrivebeskyttede felter tæller aldrig. De [påkrævede indbyggede attributter](#required-built-in-attributes) og [påkrævede interessentroller](#required-stakeholder-roles) tæller også. Et tomt påkrævet felt eller en tom indbygget attribut, eller en påkrævet rolle, som ingen har, sætter allerede kortets datakvalitetsscore til **0**, så det fejler også ethvert minimum nedenfor.
+- **Påkrævede felter skal være udfyldt** — et kort kan ikke godkendes, så længe et af dets påkrævede felter er tomt. Påkrævet betyder feltets indstilling **Påkrævet** (se [Felter](#fields)); felter, der er skjult for kortets undertype, ja/nej-felter og skrivebeskyttede felter tæller aldrig. De [påkrævede indbyggede attributter](#required-built-in-attributes) og [påkrævede interessentroller](#required-stakeholder-roles) tæller også. Et tomt påkrævet felt eller en tom indbygget attribut, eller en påkrævet rolle, som ingen har, sætter allerede kortets datakvalitetsscore til **0**, så det fejler også ethvert minimum nedenfor.
 - **Mindste datakvalitet** — et kort kan ikke godkendes, så længe dets score ligger under den procentsats, du angiver i **Minimumsscore** (1–100), feltet der vises, når kontakten er slået til. Sammenligningen bruger scoren, som brugerne ser den på kortet, afrundet til en hel procent: med et minimum på 70 består et kort, der viser 70 %, mens et, der viser 69 %, ikke gør.
 
 Reglerne gælder **kun i det øjeblik, et kort godkendes**:
 
 - Kort, der allerede er godkendt, forbliver godkendt. At slå en regel til, hæve minimummet eller en score, der senere falder, tilbagekalder ingen godkendelse. Redigering af et godkendt kort ændrer det stadig til **Brudt** som hidtil, og det skal derefter opfylde reglerne for at blive godkendt igen.
 - **Afvis** og **Nulstil til kladde** blokeres aldrig.
-- Den samme kontrol gælder overalt, hvor et kort kan godkendes: handlingen **Godkend** på kortet, godkendelse af flere kort med [Masseredigering](../guide/inventory.md#mass-edit), oprettelse af mange kort via API'et og [MCP-serveren](mcp.md). Når noget mangler, ser brugerne handlingen **Godkend** deaktiveret med en liste over det, der mangler, og hvert punkt fører dem derhen, hvor det udfyldes (se [Godkendelsesarbejdsproces](../guide/card-details.md#godkendelsesarbejdsproces)).
+- Den samme kontrol gælder overalt, hvor et kort kan godkendes: handlingen **Godkend** på kortet, godkendelse af flere kort med [Masseredigering](../guide/inventory.md#mass-edit), oprettelse af mange kort via API'et og [MCP-serveren](mcp.md). Når noget mangler, ser brugerne handlingen **Godkend** deaktiveret med en liste over det, der mangler, og hvert punkt fører dem derhen, hvor det udfyldes (se [Godkendelsesarbejdsproces](../guide/card-details.md#approval-workflow)).
 
-**Valg mellem de to regler.** Brug **påkrævede felter**, [påkrævede indbyggede attributter](#required-built-in-attributes) og [påkrævede interessentroller](#required-stakeholder-roles) til de få ting, der skal være kendt, før nogen godkender — en ejer, en beskrivelse, en forretningskritikalitet, en hostingtype. Brug en **minimumsscore**, når det, der betyder noget, er at kortet er komplet samlet set, uden at insistere på et bestemt felt. De kan kombineres. Et minimum giver kun mening, hvis alle kort af typen kan nå det: et element, der ikke gælder for nogle kort, bør ikke tælle imod dem. Giv det vigtigheden *Ignorér* (se [Datakvalitetsscore](#datakvalitetsscore)), skjul feltet for de undertyper, det ikke passer til, eller markér en obligatorisk relation som ikke påkrævet for en undertype (se [Undertyper](#undertyper-sub-skabeloner)).
+**Valg mellem de to regler.** Brug **påkrævede felter**, [påkrævede indbyggede attributter](#required-built-in-attributes) og [påkrævede interessentroller](#required-stakeholder-roles) til de få ting, der skal være kendt, før nogen godkender — en ejer, en beskrivelse, en forretningskritikalitet, en hostingtype. Brug en **minimumsscore**, når det, der betyder noget, er at kortet er komplet samlet set, uden at insistere på et bestemt felt. De kan kombineres. Et minimum giver kun mening, hvis alle kort af typen kan nå det: et element, der ikke gælder for nogle kort, bør ikke tælle imod dem. Giv det vigtigheden *Ignorér* (se [Datakvalitetsscore](#data-quality-scoring)), skjul feltet for de undertyper, det ikke passer til, eller markér en obligatorisk relation som ikke påkrævet for en undertype (se [Undertyper](#subtypes-sub-templates)).
 
 !!! warning "Gør ikke et felt påkrævet, hvis ingen kan udfylde det manuelt"
     Et felt, der ikke er skrivebeskyttet, men kun angives af en installeret udvidelse eller af PPM-modulet, kan ikke udfyldes fra kortet. Hvis et sådant felt er markeret som **Påkrævet**, mens **Påkrævede felter skal være udfyldt** er slået til, kan kort, hvor feltet stadig er tomt, ikke godkendes, før udvidelsen eller PPM udfylder det. Lad sådanne felter være valgfrie.
@@ -150,7 +150,7 @@ Beskrivelse, Livscyklus og Undertype er indbygget i hvert kort i stedet for at v
 | **Livscyklus** | Fanen **Generelt**, kortlayout, i sektionen **Livscyklus** |
 | **Undertype** | Fanen **Generelt**, under overskriften **Undertyper**, over listen over undertyper |
 
-Rækken for en påkrævet attribut har samme prik som et påkrævet felt. Hold markøren over rækken, eller flyt tastaturfokus til den, og klik på dens knap **Rediger** for at åbne **Rediger indbygget attribut**. Ligesom [felteditor-dialogen](#felter) viser den attributtens **Nøgle**, **Etiket** og **Type**, men de er skrivebeskyttede: kun **Påkrævet** kan ændres. Klik på **Gem** for at anvende ændringen, eller på **Annuller** for at lade attributten være, som den var. Alle tre er slået fra som standard.
+Rækken for en påkrævet attribut har samme prik som et påkrævet felt. Hold markøren over rækken, eller flyt tastaturfokus til den, og klik på dens knap **Rediger** for at åbne **Rediger indbygget attribut**. Ligesom [felteditor-dialogen](#fields) viser den attributtens **Nøgle**, **Etiket** og **Type**, men de er skrivebeskyttede: kun **Påkrævet** kan ændres. Klik på **Gem** for at anvende ændringen, eller på **Annuller** for at lade attributten være, som den var. Alle tre er slået fra som standard.
 
 En påkrævet indbygget attribut opfører sig som et påkrævet felt:
 
@@ -173,7 +173,7 @@ I modsætning til et påkrævet felt kan en påkrævet indbygget attribut, der a
 
 At gemme en ændring genberegner straks scoren for typens eksisterende kort. Kort, der allerede er godkendt, forbliver godkendt.
 
-#### Undertyper (sub-skabeloner)
+#### Undertyper (sub-skabeloner) { #subtypes-sub-templates }
 
 Undertyper fungerer som **sub-skabeloner** inden for en korttype. Hver undertype kan styre, hvilke felter der er synlige for kort af den undertype, mens alle felter forbliver defineret på korttypeniveau.
 
@@ -208,7 +208,7 @@ Giv en rolle en **beskrivelse** for at angive, hvad den betyder i din organisati
 
 Hver rolle har desuden en **Tæller med i datakvaliteten**-kontakt. Datakvalitetsscoren har én enkelt interessentplads, og den er opfyldt, så snart nogen er tildelt kortet i en rolle, hvor kontakten er slået til. Slå den fra for rent passive roller — den indbyggede **Observatør** leveres med den slået fra, så det at følge et kort aldrig træder i stedet for at eje det. En type, hvor alle roller har den slået fra, bidrager slet ikke med en interessentplads. Skift af kontakten genberegner straks scoren for alle kort af typen.
 
-En rolles tilladelser afgør også, om dens indehavere ser et korts **omkostningsfelter**. Brugere, hvis approlle har `costs.view`, ser omkostninger på alle kort. For alle andre skal du markere **card.view_costs** på en interessentrolle: Dens indehavere ser så omkostningerne for de kort, hvor de har den rolle, og kan ændre dem, hvis rollen også kan redigere. De indbyggede roller leveres med den slået til, undtagen **Observatør** — enhver, der kan se et kort, kan gøre sig selv til dets Observatør med **Observe this card**, så alt, hvad Observatør-rollen tillader, er åbent for dem alle, og rolleeditoren gør opmærksom på det på den rolle. En rolle, du opretter, starter med den slået fra. Vær opmærksom på, hvem der kan tildele en rolle: En bruger, der må administrere interessenter (tilladelsen `stakeholders.manage` eller en interessentrolle med **card.manage_stakeholders**), kan tildele en rolle, der viser omkostninger, til hvem som helst, sig selv inklusive. Hvor omkostninger skal forblive lukkede for sådanne brugere, så fjern denne tilladelse fra dem, eller fjern markeringen af **card.view_costs** på de roller, de kan tildele.
+En rolles tilladelser afgør også, om dens indehavere ser et korts **omkostningsfelter**. Brugere, hvis approlle har `costs.view`, ser omkostninger på alle kort. For alle andre skal du markere **card.view_costs** på en interessentrolle: Dens indehavere ser så omkostningerne for de kort, hvor de har den rolle, og kan ændre dem, hvis rollen også kan redigere. De indbyggede roller leveres med den slået til, undtagen **Observatør** — enhver, der kan se et kort, kan gøre sig selv til dets Observatør med **Observe this card**, så alt, hvad Observatør-rollen tillader, er åbent for dem alle, og rolleeditoren gør opmærksom på det på den rolle. En rolle, du opretter, starter med den slået fra. Vær opmærksom på, hvem der kan tildele en rolle: En bruger, der må administrere interessenter (tilladelsen `stakeholders.manage` eller en interessentrolle med **card.manage_stakeholders**), kan tildele en rolle, der viser omkostninger, til hvem som helst, sig selv inklusive. Hvor omkostninger skal forblive lukkede for sådanne brugere, så fjern denne tilladelse fra dem, eller fjern markeringen af **card.view_costs** på de roller, de kan tildele. Den samme regel afgør, hvilke omkostninger der vises i [rapporterne](../guide/reports.md#costs-in-reports), i [PPM](../guide/ppm.md#permissions) og i TurboLens-tallene.
 
 Roller kan fjernes på to måder:
 
@@ -471,7 +471,7 @@ For eksempel ville et "Køb SaaS"-princip få AI'en til at flage on-premise- ell
 
 Fanebladet **Metamodel-graf** viser et visuelt SVG-diagram over alle korttyper og deres relationstyper. Dette er en skrivebeskyttet visualisering, der hjælper dig med at forstå forbindelserne i din metamodel ved et blik.
 
-## Compliance-reguleringer
+## Compliance-reguleringer { #compliance-regulations }
 
 Fanebladet **Compliance-reguleringer** administrerer de regulatoriske rammer, som [GRC → Compliance-scanneren](../guide/grc.md#compliance) kører imod. Seks rammer leveres aktiveret som standard:
 
@@ -501,7 +501,7 @@ Fanen viser ét tekstfelt pr. fase og en række sprogfaner (engelsk først, dere
 
 Brugerne ser en fases hjælp som et infoikon ved siden af fasen på livscyklustidslinjen på hvert kort, som forbliver synligt, mens livscyklussen redigeres. Teksterne gælder for alle korttyper. Gemningen registreres i **Sikkerheds- og administrationsloggen**.
 
-## Kortlayout-editor
+## Kortlayout-editor { #card-layout-editor }
 
 For hver korttype styrer afsnittet **Layout** i typepanelet, hvordan kortdetaljesiden er struktureret:
 

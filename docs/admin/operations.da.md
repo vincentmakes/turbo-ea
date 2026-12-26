@@ -14,7 +14,7 @@ TURBO_EA_TAG=2.23.1
 
 Se [Fastlåsning af en version](../getting-started/setup.md) for det grundlæggende og [Udgivelser](../reference/releases.md) for det fulde tag-træ og politikken for prærelease-kanaler.
 
-## Administreret PostgreSQL
+## Administreret PostgreSQL { #managed-postgresql }
 
 I virksomhedsmiljøer med adgang til en administreret PostgreSQL-tjeneste — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL eller lignende — er det den anbefalede opsætning at køre Turbo EA mod den. Den medfølgende `db`-container er en afhængighedsfri standard, ikke et krav: peg backenden på jeres instans med `POSTGRES_*`-variablerne, og spring den medfølgende tjeneste over (se [Brug en eksisterende PostgreSQL](../getting-started/setup.md)).
 
@@ -28,7 +28,7 @@ Hvad den administrerede tjeneste tager fra jer:
 
 Tre ting, der **ikke** ændrer sig: backenden kører stadig selv sine Alembic-migrationer ved opstart (opgraderingsmodellen på denne side er identisk), volumen `backend_data` har stadig brug for sin egen backup (filvedhæftninger og udvidelser ligger ikke i PostgreSQL), og ansvaret for `SECRET_KEY` er stadig jeres. Det medfølgende image leverer PostgreSQL 18 — enhver nyere major-version fra jeres udbyder fungerer.
 
-### Kontrollér forbindelsesgrænsen
+### Kontrollér forbindelsesgrænsen { #check-the-connection-limit }
 
 Den ene indstilling, det er værd at bekræfte inden skiftet, er forbindelsesgrænsen. Backenden kører som én enkelt proces og åbner **op til `DB_POOL_SIZE + DB_MAX_OVERFLOW` forbindelser — 30 som standard**. Den medfølgende `db`-container tillader 100, så dette viser sig aldrig i standardopsætningen; hostede abonnementer i indgangsklassen begrænser ofte databasen lavere, og PostgreSQL svarer så `too many connections for database "turboea"`.
 
@@ -52,7 +52,7 @@ Sådan ser I, hvad der reelt er forbundet lige nu:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Sådan fungerer opgraderinger: Alembic-migrationer
+## Sådan fungerer opgraderinger: Alembic-migrationer { #how-upgrades-work-alembic-migrations }
 
 Databaseskemaets kompatibilitet håndteres automatisk via [Alembic](https://alembic.sqlalchemy.org/). Ved opstart kører backenden `alembic upgrade head`, så alle ventende migrationer mellem dit nuværende skema og den nye version anvendes — i rækkefølge — før appen betjener trafik.
 
@@ -71,7 +71,7 @@ Inden for en major-versionslinje forbliver migrationerne additive og bagudkompat
 !!! warning "Kør aldrig en ældre backend mod et nyere skema"
     Alembic migrerer kun fremad ved opstart. Gammel kode mod et nyere skema er udefineret adfærd — det er den centrale rollback-begrænsning (se nedenfor).
 
-## Opgraderingsproceduren
+## Opgraderingsproceduren { #the-upgrade-procedure }
 
 1. **Læs changeloggen.** Gennemgå `CHANGELOG.md`-posterne mellem din nuværende version og målversionen. Brydende ændringer hæver major-versionen.
 2. **Tag backup** af databasen og datavolumen (se nedenfor).
@@ -103,7 +103,7 @@ Tag en backup **før hver opgradering**, og automatiser under alle omstændighed
 docker compose exec db pg_dump -U turboea turboea > backup-$(date +%F).sql
 ```
 
-Justér bruger- og databasenavnet, hvis du har ændret `POSTGRES_USER` / `POSTGRES_DB`. Et snapshot af volumen `postgres_data` er et ligeværdigt alternativ. På en [administreret PostgreSQL-tjeneste](#administreret-postgresql) bør I foretrække udbyderens automatiske backup og punkt-i-tid-gendannelse frem for håndlavede dumps — et lejlighedsvist `pg_dump` er stadig værd at have som en portabel kopi uafhængig af udbyderen.
+Justér bruger- og databasenavnet, hvis du har ændret `POSTGRES_USER` / `POSTGRES_DB`. Et snapshot af volumen `postgres_data` er et ligeværdigt alternativ. På en [administreret PostgreSQL-tjeneste](#managed-postgresql) bør I foretrække udbyderens automatiske backup og punkt-i-tid-gendannelse frem for håndlavede dumps — et lejlighedsvist `pg_dump` er stadig værd at have som en portabel kopi uafhængig af udbyderen.
 
 Tag også backup af volumen **`backend_data`** — den rummer filvedhæftninger, installerede udvidelser og workspace-transfer-bundter, som ikke ligger i PostgreSQL.
 
@@ -112,7 +112,7 @@ To punkter mere om beredskabet:
 - **Test dine gendannelser jævnligt.** En backup, der aldrig er blevet gendannet, er et håb, ikke en plan.
 - **Arkiverede kort er soft-deleted** med et 30-dages vindue før endelig sletning — det er dit sikkerhedsnet mod datafejl, adskilt fra infrastrukturgendannelse.
 
-## Rollback og gendannelse
+## Rollback og gendannelse { #rollback-and-recovery }
 
 Skemamigrationer er reelt **kun fremadrettede i produktion**: Alembic understøtter teknisk set nedgraderinger, men databærende migrationer kan ikke altid vendes tabsfrit, og appen kører aldrig nedgraderinger automatisk. Den pålidelige rollback-strategi er:
 
@@ -149,7 +149,8 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U turboea -d turboea -c \
       SET password_hash = '<indsæt hashen her>',
           auth_provider = 'local',
           is_active = true,
-          password_setup_token = NULL
+          password_setup_token = NULL,
+          sessions_valid_after = now()
     WHERE lower(email) = lower('admin@example.com');"
 ```
 
@@ -161,6 +162,7 @@ Hver klausul har sin grund, for login kontrollerer dem alle:
 | `auth_provider = 'local'` | En adgangskode godkender aldrig en konto, der er markeret som SSO. |
 | `is_active = true` | En inaktiv konto afvises *efter* adgangskodekontrollen, hvilket ligner en forkert adgangskode til forveksling. |
 | `password_setup_token = NULL` | Ugyldiggør et eventuelt udestående invitationslink, så det ikke senere kan overskrive den adgangskode, du netop har sat. |
+| `sessions_valid_after = now()` | Logger kontoen ud overalt: en session, der startede før dette tidspunkt, afvises. |
 
 Blev kontoen også nedgraderet, kan du gendanne rollen i samme sætning ved at tilføje `role = 'admin'`.
 
@@ -174,10 +176,22 @@ docker compose exec -T db psql -U turboea -d turboea -c \
 To ting mere, der er værd at vide:
 
 - **Tilpas forbindelsen.** Brug dine egne `POSTGRES_USER` / `POSTGRES_DB`, hvis du har ændret dem. På en hostet PostgreSQL-tjeneste findes der ingen `db`-container — forbind i stedet direkte med `psql`.
-- **Andre sessioner forbliver logget ind.** Sessioner er JWT'er uden tilbagekaldelse på serversiden, så tokens udstedt før nulstillingen er gyldige, indtil de udløber (`ACCESS_TOKEN_EXPIRE_MINUTES`, 24 timer som standard). At skifte adgangskode logger ingen ud.
+- **AI-værktøjer forbliver forbundet.** Sætningen ovenfor afslutter kontoens browsersessioner, ikke dens AI-værktøjers forbindelser, som fornyer sig selv. Hvis kontoen kan være blevet misbrugt, så tilbagekald dem under [Aktive forbindelser](mcp.md#active-connections). En adgangskode, der ændres i applikationen, afslutter begge dele af sig selv (se [Hvor længe en session varer](#how-long-a-session-lasts)).
 
 !!! note "Den tilladte undtagelse fra «redigér ikke databasen»"
     At redigere databasen direkte er ellers en faldgrube, og med god grund. Denne fremgangsmåde er sikker, fordi den opdaterer nogle få kolonner i én enkelt `users`-række: den ændrer intet skema og kan derfor ikke kollidere med en fremtidig migrering, og det er den ene tilstand, som brugerfladen og API'et per definition ikke kan reparere — du skal have adgang for at gendanne adgang.
+
+## Hvor længe en session varer { #how-long-a-session-lasts }
+
+Et sessionstoken er gyldigt i 24 timer (`ACCESS_TOKEN_EXPIRE_MINUTES`). Webappen fornyer det, mens den er i brug, i højst **30 dage** efter login (`SESSION_MAX_AGE_DAYS`, mindst 1); derefter logger personen ind igen. Et AI-værktøjs forbindelse har [sine egne grænser](mcp.md#connection-lifetime).
+
+En session slutter før tid, når:
+
+- kontoens **adgangskode** ændres eller nulstilles, af ejeren eller af en administrator;
+- kontoens **loginmetode** ændres mellem Lokal og SSO;
+- kontoen **deaktiveres**, eller dens tidsbegrænsede adgang udløber.
+
+Personen logges så ud i alle browsere, og de tre første tilfælde afbryder også personens AI-værktøjer. Den browser, hvor nogen ændrer sin egen adgangskode, forbliver logget ind.
 
 ## Logning og revisionsstrømmen { #logging-and-the-audit-stream }
 
@@ -244,5 +258,5 @@ Hvad angår styring:
 4. **`RESET_DB=true` glemt i en env-fil** — den gør præcis, hvad den siger, ved hver opstart.
 5. **At redigere databasen direkte** — skematilstanden ejes af Alembic, og manuel DDL vil kollidere med fremtidige migrationer. Det samme gælder data: brug API'et eller brugergrænsefladen, så rettigheder, revisionshændelser og genberegning af datakvalitet forbliver korrekte. Den eneste tilladte undtagelse er [gendannelse af administratoradgang](#recovering-administrator-access) i det tilfælde, hvor ingen længere kan logge ind for overhovedet at bruge API'et eller brugerfladen.
 6. **Ikke at persistere volumener** — `postgres_data` og `backend_data` skal overleve genoprettelse af containere; tjek, at jeres snapshot- og backupværktøjer dækker begge.
-7. **At rulle imaget tilbage uden at gendanne databasen** — se [Rollback og gendannelse](#rollback-og-gendannelse).
+7. **At rulle imaget tilbage uden at gendanne databasen** — se [Rollback og gendannelse](#rollback-and-recovery).
 8. **At pege på en hosted PostgreSQL uden at kontrollere dens forbindelsesgrænse** — backenden har som standard brug for op til 30 forbindelser. En lavere grænse viser sig som `too many connections for database "turboea"` under normal brug; se afsnittet «Kontrollér forbindelsesgrænsen» ovenfor.

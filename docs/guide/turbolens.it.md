@@ -18,7 +18,7 @@ La panoramica di TurboLens offre una visione immediata dell'analisi del tuo pano
 | **Fornitori** | Numero di fornitori tecnologici analizzati |
 | **Cluster di duplicati** | Numero di gruppi di duplicati identificati |
 | **Modernizzazioni** | Numero di opportunità di modernizzazione trovate |
-| **Costo annuale** | Costo annuale totale su tutte le card |
+| **Costo annuale** | Costo annuale totale su tutte le card Mostrato solo con l'autorizzazione `costs.view`, come i dati di costo dei fornitori |
 
 La panoramica mostra inoltre:
 
@@ -92,7 +92,7 @@ L'Architecture AI è una procedura guidata in 5 passaggi che genera raccomandazi
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Panoramica di Architecture AI" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Un indicatore di avanzamento nella parte superiore tiene traccia del tuo progresso attraverso le cinque fasi: Requisiti, Business Fit, Technical Fit, Soluzione e Architettura target. Puoi fare clic su qualsiasi passaggio precedentemente raggiunto per tornare indietro e rivedere le fasi precedenti — tutti i dati a valle vengono preservati e vengono cancellati solo quando invii nuovamente una fase. Il tuo progresso viene salvato automaticamente nella sessione del browser, così puoi navigare altrove e tornare senza perdere il lavoro. Puoi anche salvare le valutazioni nel database e riprenderle in seguito (vedi [Salva e riprendi](#salva--riprendi) più avanti). Fai clic su **Nuova valutazione** per avviare un'analisi completamente nuova in qualsiasi momento.
+Un indicatore di avanzamento nella parte superiore tiene traccia del tuo progresso attraverso le cinque fasi: Requisiti, Business Fit, Technical Fit, Soluzione e Architettura target. Puoi fare clic su qualsiasi passaggio precedentemente raggiunto per tornare indietro e rivedere le fasi precedenti — tutti i dati a valle vengono preservati e vengono cancellati solo quando invii nuovamente una fase. Il tuo progresso viene salvato automaticamente nella sessione del browser, così puoi navigare altrove e tornare senza perdere il lavoro. Puoi anche salvare le valutazioni nel database e riprenderle in seguito (vedi [Salva e riprendi](#save-resume) più avanti). Fai clic su **Nuova valutazione** per avviare un'analisi completamente nuova in qualsiasi momento.
 
 ### Passaggio 1: Requisiti
 
@@ -165,14 +165,14 @@ L'ultimo passaggio genera una mappatura completa delle capacità:
 | **Capacità** | Elenco di Business Capability corrispondenti — quelle esistenti (verde) e quelle di nuova proposta (blu) |
 | **Card proposte** | Nuove card da creare nel tuo panorama, mostrate con le icone del tipo di card e i sottotipi |
 | **Relazioni proposte** | Connessioni tra le card proposte e gli elementi del panorama esistente |
-| **Diagramma delle dipendenze** | [Layered Dependency View](reports.md#layered-dependency-view-vista-delle-dipendenze-a-livelli) interattiva che mostra i nodi esistenti accanto a quelli proposti (bordi tratteggiati con badge verde «NUOVO»). Esplora l'architettura visivamente con pan e zoom |
+| **Diagramma delle dipendenze** | [Layered Dependency View](reports.md#layered-dependency-view) interattiva che mostra i nodi esistenti accanto a quelli proposti (bordi tratteggiati con badge verde «NUOVO»). Esplora l'architettura visivamente con pan e zoom |
 
 Da questo passaggio, puoi fare clic su **Scegli un'alternativa** per tornare indietro e selezionare un'opzione di soluzione diversa, oppure su **Ricomincia** per avviare una valutazione completamente nuova.
 
 !!! warning "Valutazione assistita dall'IA"
     Questa valutazione utilizza l'IA per generare raccomandazioni, opzioni di soluzione e un'architettura target. Deve essere eseguita da un professionista IT qualificato (Enterprise Architect, Solution Architect, responsabile IT) in collaborazione con gli stakeholder aziendali. I risultati generati richiedono giudizio professionale e possono contenere imprecisioni. Utilizzare i risultati come punto di partenza per ulteriori discussioni e perfezionamenti.
 
-### Salva e riprendi
+### Salva e riprendi { #save-resume }
 
 Dopo aver esaminato l'architettura target, puoi salvare o confermare il tuo lavoro:
 
@@ -197,6 +197,9 @@ Dopo aver esaminato l'architettura target, puoi salvare o confermare il tuo lavo
 - **Relazioni proposte** con interruttori per includere o escludere
 - Un indicatore di avanzamento mostra lo stato di creazione (iniziativa → card → relazioni → ADR)
 - In caso di successo, un collegamento apre la nuova card Iniziativa
+
+!!! note "Chi può aprire una valutazione salvata"
+    Una valutazione descrive l'intero panorama. È disponibile agli utenti il cui ruolo può visualizzare **tutti** i tipi di card; per gli altri l'elenco è vuoto.
 
 ### Guardrail architetturali
 
@@ -224,7 +227,7 @@ Lo scanner di conformità è un'analisi TurboLens che produce rilevazioni di con
 
 Le rilevazioni di conformità possono anche essere **scritte manualmente** senza un provider IA configurato, in modo che la scheda Conformità funzioni in deployment senza un LLM configurato.
 
-## Cronologia delle analisi
+## Cronologia delle analisi { #analysis-history }
 
 ![Cronologia delle analisi di TurboLens](../assets/img/it/77_turbolens_cronologia.png)
 
@@ -235,5 +238,22 @@ Tutte le esecuzioni di analisi sono tracciate in **TurboLens > Cronologia**, con
 - Timestamp di inizio e completamento
 - Messaggi di errore (se presenti)
 
+La cronologia di un utente al cui ruolo è negato **Visualizza** su un tipo di card è più breve, vedi [Tipi di card nascosti](#hidden-card-types).
+
 ## Autorizzazioni
 
+| Autorizzazione | Descrizione |
+|------------|-------------|
+| `turbolens.view` | Visualizzare i risultati delle analisi (concessa ad admin, bpm_admin, member) |
+| `turbolens.manage` | Avviare le analisi (concessa ad admin) |
+| `compliance.view` | Visualizzare i rilievi di conformità (concessa ad admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Avviare le scansioni di conformità e aggiornare lo stato dei rilievi (concessa ad admin) |
+
+### Tipi di card nascosti { #hidden-card-types }
+
+TurboLens conserva ciò che l'IA ha scritto sulle sue card. Quando un amministratore ha [nascosto un tipo di card](../admin/metamodel.md#hiding-a-card-type-from-a-role) al suo ruolo, tutto ciò che potrebbe descrivere le card nascoste viene trattenuto:
+
+- i conteggi della dashboard, i punteggi di conformità e i cluster di duplicati non includono né nominano card di quel tipo;
+- le esecuzioni di Architecture AI mancano dalla **Cronologia**, e le altre esecuzioni e scansioni di conformità mostrano solo tipo, stato e orari;
+- i testi che l'IA ha scritto a partire da card nascoste sono omessi: il ragionamento, le evidenze e le raccomandazioni, e il titolo di un cluster di duplicati;
+- un cluster di duplicati che non può vedere non può nemmeno essere modificato.

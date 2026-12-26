@@ -82,7 +82,7 @@ Le transizioni sono limitate agli utenti con `compliance.manage`. Il motore impo
 
 `risk_tracked` non viene mai settato a mano — viene scritto automaticamente quando clicchi **Crea rischio** su una rilevazione, e pulito dal motore di retro-propagazione del Rischio quando il Rischio collegato si chiude.
 
-## Promuovere una rilevazione al Registro dei rischi
+## Promuovere una rilevazione al Registro dei rischi { #promote-a-finding-to-the-risk-register }
 
 Ogni card di rilevazione (manuale o rilevata da IA) porta un'azione primaria **Crea rischio**. Cliccarla apre il dialogo condiviso di creazione rischio con titolo, descrizione, categoria, probabilità, impatto e card interessata **precompilati dalla rilevazione**. Puoi modificare qualsiasi campo prima di inviare, assegnare un **proprietario** e scegliere una **data target di risoluzione**.
 
@@ -106,6 +106,8 @@ La promozione a Rischio rimane un'azione su singola riga — la promozione in ba
 ## KPI della panoramica
 
 La scheda Conformità mostra anche un **KPI complessivo di conformità** in cima alla pagina e una **heatmap per regolamentazione** compatta. Clicca qualsiasi cella della heatmap per drillare nella griglia scopeata a quella combinazione regolamentazione × stato.
+
+Quando un tipo di scheda è [nascosto al suo ruolo](../admin/metamodel.md#hiding-a-card-type-from-a-role), i rilievi sulle sue schede non sono né elencati né conteggiati in questi dati, e una scansione mostra solo stato e orari.
 
 ## Conformità su una singola card
 

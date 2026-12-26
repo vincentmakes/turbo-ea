@@ -96,7 +96,8 @@ Le panneau ne propose aucune action. Les entrées ne peuvent être ni modifiées
 | `auth.login.locked` | la cinquième tentative échouée d'affilée verrouille le compte pendant 15 minutes. Les détails indiquent l'heure de fin du verrouillage |
 | `auth.logout` | un utilisateur connecté se déconnecte. Une déconnexion sans session valide n'enregistre rien |
 | `auth.sso.succeeded` | un utilisateur se connecte via un fournisseur SSO. Les détails indiquent le fournisseur, le sujet du fournisseur d'identité et si le compte a été créé par cette connexion |
-| `auth.sso.failed` | une connexion SSO est refusée — domaine non autorisé, adresse e-mail manquante, compte local avec le même e-mail, compte inactif. Les détails indiquent le fournisseur et le motif |
+| `auth.sso.failed` | une connexion SSO est refusée — domaine non autorisé, adresse e-mail manquante, compte local avec le même e-mail, compte lié à une autre identité, adresse e-mail que le fournisseur signale comme non vérifiée, compte inactif. Les détails indiquent le fournisseur et le motif |
+| `auth.sso.relinked` | un compte est lié à une nouvelle identité chez le fournisseur d'identité, alors que `TURBO_EA_SSO_ALLOW_RELINK` est activé (voir [Les comptes sont liés à une seule identité](sso.md#sso-account-link)). Les détails indiquent l'ancien sujet et le nouveau |
 | `auth.proxy_session.succeeded` | un utilisateur se connecte via un [proxy inverse](sso.md#authentification-par-proxy-inverse) de confiance |
 | `auth.proxy_session.failed` | une connexion via le proxy inverse est refusée |
 | `auth.register` | un utilisateur crée un compte par auto-inscription |
@@ -130,11 +131,12 @@ Le panneau ne propose aucune action. Les entrées ne peuvent être ni modifiées
 | `no_email` | Le fournisseur d'identité n'a renvoyé aucune adresse e-mail |
 | `no_subject` | Le fournisseur d'identité n'a renvoyé aucun identifiant de sujet |
 | `local_account` | Un compte local avec mot de passe utilise déjà cette adresse e-mail |
+| `subject_mismatch` | Le compte est lié à une autre identité chez le fournisseur d'identité |
 | `no_account` | Aucun compte n'existe et les comptes ne sont pas créés automatiquement |
 | `exchange_failed` | Le fournisseur d'identité n'a pas terminé la connexion |
 | `unauthenticated` | Le proxy inverse n'a pas authentifié la requête |
-| `identity_rejected` | L'identité transmise a été refusée (domaine ou e-mail non vérifié) |
-| `invalid_token` | Le lien d'invitation ou de réinitialisation était invalide ou a expiré |
+| `identity_rejected` | L'identité a été refusée (domaine ou e-mail non vérifié) |
+| `invalid_token` | Le lien d'invitation ou de réinitialisation était invalide ou a expiré. L'entrée nomme le compte lorsque le lien appartenait à un compte |
 
 Une rafale d'échecs `unknown_user` depuis une même adresse IP est la signature d'une pulvérisation de mots de passe (password spraying) ; une série de `bad_password` contre un compte suivie de `auth.login.locked` est une tentative de devinette contre ce compte.
 

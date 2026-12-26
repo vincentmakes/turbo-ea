@@ -4,7 +4,7 @@ Når du klikker på et kort i lageret, åbnes **detaljevisningen**, hvor du kan 
 
 ![Kortdetalje­visning](../assets/img/da/04_card_detail.png)
 
-## Kortets sidehoved
+## Kortets sidehoved { #card-header }
 
 Toppen af kortet viser:
 
@@ -19,7 +19,7 @@ Toppen af kortet viser:
 
 ![Panel med opdeling af datakvaliteten](../assets/img/da/63_card_data_quality_breakdown.png)
 
-Når en administrator slår [TurboRPG-tilstand](../admin/settings.md#turborpg-gamificeret-datakvalitet) (gamificeret datakvalitet) til, fejres hver gemning, der hæver scoren, som at få liv i et spil: et glødende **+X%** forlader den sektion, du netop har gemt, flyver til scoren og rammer den – ringen blinker og gløder, dens fyld vokser til den nye score, og tallet tæller op. Når du er scrollet forbi overskriften, holder en slank scorebjælke hæftet under den øverste bjælke scoren i syne, og gevinsten lander på den i stedet. Klik på barens score – chippen med pilen – for at åbne den samme opdeling som ved ringen. At nå det grønne bånd (80%) og at nå 100% er milepæle med et kort konfettiregn. Rydning eller fjernelse af data afspiller den dæmpede omvendte version: et rødt **−X%** flyver fra scoren tilbage til sektionen, og bjælken tømmes og tæller ned, uden blink og konfetti. Hvis reduceret bevægelse er slået til i dit operativsystem, flyver intet; du ser i stedet en statisk **+X%** eller **−X%**.
+Når en administrator slår [TurboRPG-tilstand](../admin/settings.md#turborpg-gamified-data-quality) (gamificeret datakvalitet) til, fejres hver gemning, der hæver scoren, som at få liv i et spil: et glødende **+X%** forlader den sektion, du netop har gemt, flyver til scoren og rammer den – ringen blinker og gløder, dens fyld vokser til den nye score, og tallet tæller op. Når du er scrollet forbi overskriften, holder en slank scorebjælke hæftet under den øverste bjælke scoren i syne, og gevinsten lander på den i stedet. Klik på barens score – chippen med pilen – for at åbne den samme opdeling som ved ringen. At nå det grønne bånd (80%) og at nå 100% er milepæle med et kort konfettiregn. Rydning eller fjernelse af data afspiller den dæmpede omvendte version: et rødt **−X%** flyver fra scoren tilbage til sektionen, og bjælken tømmes og tæller ned, uden blink og konfetti. Hvis reduceret bevægelse er slået til i dit operativsystem, flyver intet; du ser i stedet en statisk **+X%** eller **−X%**.
 - **Handlingsmenu** — Arkivér, slet og godkendelseshandlinger. Indeholder også en ét-klik **Observe this card**-skifter (når korttypen definerer en Observer-rolle), så enhver bruger med læseadgang kan følge kortet uden at skulle gå gennem Stakeholders-fanen.
 
 ### Eget logo
@@ -56,7 +56,7 @@ musen over en logo-celle og klik — så et netop importeret landskab kan få
 mærker uden at åbne hvert enkelt kort. Det er ét kort ad gangen med vilje: et
 logo tilbydes hverken til udfyld-nedad eller Mass Edit.
 
-### Godkendelses­arbejdsproces
+### Godkendelses­arbejdsproces { #approval-workflow }
 
 Kort kan gå gennem en godkendelses­cyklus:
 
@@ -78,7 +78,7 @@ Et kort kan kun godkendes, når det er komplet nok for sin korttype:
 
 Når noget mangler, er handlingen **Godkend** i menuen for godkendelsesstatus deaktiveret, og menuen viser, hvad der mangler: en relation, en tag-gruppe, et påkrævet felt eller en indbygget attribut, en påkrævet interessentrolle, eller hvor langt scoren ligger under minimummet. Hvert punkt fører dig derhen, hvor det udfyldes — feltet i redigeringstilstand, sektionen Beskrivelse eller Livscyklus, fanen **Stakeholders**, dialogen **Tilføj relation**, tag-editoren eller datakvalitetsoversigten. En manglende undertype vælges fra undertype-chippen i kortets overskrift. Når alt er på plads, er **Godkend** tilgængelig igen. **Afvis** og **Nulstil til kladde** blokeres aldrig.
 
-Når korttypen har en minimumsscore, og kortet ligger under den, viser [datakvalitetsoversigten](#kortets-sidehoved) en ekstra linje, der angiver, hvad godkendelsen kræver, og hvor mange point der stadig mangler (for eksempel *Godkendelse kræver 70 % (12 point mangler)*).
+Når korttypen har en minimumsscore, og kortet ligger under den, viser [datakvalitetsoversigten](#card-header) en ekstra linje, der angiver, hvad godkendelsen kræver, og hvor mange point der stadig mangler (for eksempel *Godkendelse kræver 70 % (12 point mangler)*).
 
 Disse krav kontrolleres kun i det øjeblik, kortet godkendes. Et godkendt kort forbliver godkendt, hvis dets score senere falder, eller administratoren skærper kravene. Redigering af et godkendt kort ændrer det stadig til **Brudt**, som beskrevet ovenfor, og det skal derefter opfylde kravene for at blive godkendt igen.
 
@@ -259,7 +259,7 @@ Hvor en rolle har en **beskrivelse**, vises et infoikon ved siden af dens navn: 
 
 Vælg en interessent via den **søgbare autocomplete** — begynd at skrive, og dropdownen filtrerer på både navn og e-mail (e-mail vises som den sekundære linje, så to brugere med samme navn kan skelnes med et øjekast).
 
-Hvis den e-mail, du skriver, ikke matcher en eksisterende bruger, vises muligheden **"Invite «email» as a new user"** i slutningen af dropdownen. Vælger du den, udvides en inline mini-formular lige inde i vælgeren — rediger eventuelt visningsnavnet, og indsend. Den nye bruger får den **standardrolle**, der er angivet under [Brugere og roller](../admin/users.md#roller). Den nye bruger inviteres via standard-invitations-e-mailen **og** tildeles den valgte interessentrolle på kortet i én enkelt handling, så du aldrig behøver at forlade kortet for at onboarde en bidragsyder.
+Hvis den e-mail, du skriver, ikke matcher en eksisterende bruger, vises muligheden **"Invite «email» as a new user"** i slutningen af dropdownen. Vælger du den, udvides en inline mini-formular lige inde i vælgeren — rediger eventuelt visningsnavnet, og indsend. Den nye bruger får den **standardrolle**, der er angivet under [Brugere og roller](../admin/users.md#roles). Den nye bruger inviteres via standard-invitations-e-mailen **og** tildeles den valgte interessentrolle på kortet i én enkelt handling, så du aldrig behøver at forlade kortet for at onboarde en bidragsyder.
 
 Invitations-stien kræver tilladelsen **`users.invite`**, en delegeret form af `admin.users`, som administratorer kan give til betroede medlemmer. En privilegie-eskalerings-vagt forhindrer ikke-administratorer i at invitere brugere ind i andre roller: uden `admin.users` kan en inviteret bruger kun få standardrollen, Member eller Viewer.
 

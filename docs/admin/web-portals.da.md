@@ -34,7 +34,7 @@ Tavlen omfatter altid **Initiativ**-kort, så korttypevælgeren er låst. Filtre
 stedet for hele porteføljen.
 
 Besøgende ser den samme tavle, som dit team bruger inde i Turbo EA: den kvartalsvise
-tidslinje, indikatorerne for tid/omkostning/omfang, CapEx- og OpEx-bjælkerne, gruppering
+tidslinje, indikatorerne for tid/omkostning/omfang, CapEx- og OpEx-bjælkerne (når du offentliggør dem), gruppering
 efter enhver relateret korttype og statusrapportoversigten, der vises, når du holder
 musen over datoen **Seneste rapport**. Et klik på et initiativ fører ind i Turbo EA bag
 det normale login — efter login lander du på det initiativ, du klikkede på.
@@ -43,9 +43,15 @@ Tre kontakter styrer, hvad den offentliggjorte tavle viser:
 
 | Kontakt | Standard | Offentliggør |
 |---------|----------|--------------|
-| **Vis budget og faktisk forbrug** | Til | CapEx- og OpEx-bjælkerne samt det samlede budget |
+| **Vis budget og faktisk forbrug** | **Fra** | CapEx- og OpEx-bjælkerne samt det samlede budget. Slået fra som standard, fordi tavlen er åben for alle med linket |
 | **Vis kommentarer fra statusrapporter** | Til | Resumé, resultater og næste skridt i oversigten ved museover. Rapportdato og statusindikatorer vises altid |
 | **Vis projektledernes navne** | **Fra** | Navnene på projektledere og rapportforfattere. Slået fra som standard, fordi navne er personoplysninger |
+
+!!! warning "Portaler gemt før 2.249.1"
+    Budgetkontakten var tidligere slået til som standard. En portal, der er gemt med den
+    slået til, offentliggør fortsat CapEx, OpEx og det samlede budget: åbn portalen her,
+    og slå den fra, hvis det ikke var meningen. En portal oprettet via API'et uden denne
+    indstilling viser ikke længere budgetter efter opgraderingen.
 
 Tavlen åbner desuden med en gruppering og en undertype, du vælger:
 

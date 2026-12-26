@@ -62,7 +62,7 @@ Sotto i tile, la dashboard Panoramica mostra:
 - **Qualità dei dati per tipo di scheda**: un radar della qualità media dei dati di ciascun tipo di scheda, per far emergere i tipi più deboli
 - **Applicazioni per modello TIME**: una ciambella delle applicazioni per classificazione TIME (Tolerate, Invest, Migrate, Eliminate) — clicca su una fetta per aprire quelle applicazioni nell'Inventario
 
-Gli ultimi due sono arrivati con la versione 2.232.0. Un'installazione esistente mantiene la panoramica che ha: aggiungili da **Aggiungi widget** oppure usa **Ripristina valori predefiniti** (vedi [Gestire le dashboard](#gestire-le-dashboard)). Applicazioni per modello TIME viene omesso se il tipo di scheda Applicazione o il suo campo Modello TIME non esiste più.
+Gli ultimi due sono arrivati con la versione 2.232.0. Un'installazione esistente mantiene la panoramica che ha: aggiungili da **Aggiungi widget** oppure usa **Ripristina valori predefiniti** (vedi [Gestire le dashboard](#managing-dashboards)). Applicazioni per modello TIME viene omesso se il tipo di scheda Applicazione o il suo campo Modello TIME non esiste più.
 
 **Attività recente** elenca anche ciò che accade a decisioni e Statement of Architecture Work — una decisione creata o collegata a una card, firme richieste, firmate, ritirate o rifiutate, un commento pubblicato — ai lettori che possono aprirli: gli eventi delle decisioni richiedono `adr.view` e quelli dei SoAW `soaw.view`. Gli eventi di revisione sono conservati a partire dalla versione 2.200.0; quelli precedenti non sono mai stati memorizzati.
 
@@ -162,11 +162,11 @@ Un grafico raggruppa le card per una **dimensione** e misura ogni gruppo con una
 
 Il menu delle dimensioni è raggruppato: **Scheda**, **Date**, **Campi**, **Schede correlate** e **Salute**.
 
-#### Indicatori
+#### Indicatori { #measures }
 
 La misura è il **Numero di card**, la **Somma** o la **Media** di un campo numerico, di costo o percentuale, oppure di uno di questi indicatori: le **relazioni di un tipo** su ciascuna card (quanti componenti IT usa un'applicazione) o il suo punteggio di **qualità dei dati**. **Quota** mostra, per ogni gruppo, il conteggio ristretto come percentuale di quello non filtrato. Sono offerti solo i tipi di card che puoi leggere, e i campi di costo solo agli utenti che possono vedere i costi; un costo conta solo le card attive nell'anno fiscale corrente e il grafico indica quell'anno. Il budget o il costo effettivo di un'iniziativa conta solo le sue voci PPM di quell'anno quando ne ha.
 
-#### Filtri
+#### Filtri { #filters }
 
 Oltre a uno stato di approvazione e a una fase del ciclo di vita, un grafico o un KPI può essere ristretto alle card **orfane** (nessuna relazione), **obsolete** (non aggiornate da 90 giorni), **senza stakeholder**, con una fine vita **mancante**, oppure che **hanno** o **non hanno** una relazione di un dato tipo — con le stesse definizioni usate dai filtri dell'Inventario e dal report sulla qualità dei dati.
 
@@ -223,7 +223,7 @@ I grafici pronti all'uso si trovano nella famiglia **Grafici** del catalogo, cia
 
 Attiva il clic per consentire ai lettori di aprire l'[Inventario](inventory.md) o il report dietro una barra o una fetta (grafici a barre, colonne, colonne impilate, barre impilate, linee, area, torta, ciambella e treemap, i nodi scheda di un Sankey e le bolle di un grafico a bolle e i punti a scheda singola di una mappa). **Mostra i valori nel grafico** stampa il valore su ogni barra, colonna, riquadro o cella (grafici a barre, colonne, colonne impilate, barre impilate, treemap e mappa di calore). Un'anteprima nella finestra di dialogo mostra il grafico come apparirà.
 
-### Gestire le dashboard
+### Gestire le dashboard { #managing-dashboards }
 
 Il menu **⋮** accanto alle schede agisce sulla dashboard corrente:
 

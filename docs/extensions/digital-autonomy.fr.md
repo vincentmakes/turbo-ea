@@ -32,10 +32,10 @@ réellement faire ?*
 2. Attribuez `ext.digital-autonomy.view` dans **Admin → Utilisateurs et rôles**
    aux rôles qui doivent voir le rapport. Les administrateurs l'ont déjà.
 3. Choisissez entre l'évaluation **rapide** et l'évaluation **complète** — voir
-   [Évaluation rapide ou complète](#evaluation-rapide-ou-complete). La version
+   [Évaluation rapide ou complète](#quick-scan-or-full-assessment). La version
    complète à 22 indicateurs est active par défaut.
 4. Évaluez vos applications, fiche par fiche ou
-   [par enquête](#collecter-les-evaluations-par-enquete).
+   [par enquête](#collecting-scores-by-survey).
 
 ## Les indicateurs
 
@@ -113,7 +113,7 @@ indicateurs et se recalcule automatiquement à chaque enregistrement.
 Comme les scores sont stockés sur la fiche comme n'importe quel autre champ, ils
 sont disponibles partout : inventaire, filtres, exports et vos propres rapports.
 
-## Évaluation rapide ou complète
+## Évaluation rapide ou complète { #quick-scan-or-full-assessment }
 
 L'extension fournit **deux variantes des mêmes quatre calculs** — l'une lit les
 22 indicateurs, l'autre uniquement les neuf de l'évaluation rapide. La paire
@@ -136,7 +136,7 @@ Basculez depuis **Admin → Métamodèle → Calculations** :
     jamais les deux variantes en même temps : elles écrivent dans les mêmes
     champs.
 
-## Collecter les évaluations par enquête
+## Collecter les évaluations par enquête { #collecting-scores-by-survey }
 
 Plutôt que de renseigner vous-même 22 indicateurs pour chaque application,
 adressez-vous à celles et ceux qui savent. Sur **Admin → Enquêtes**, utilisez

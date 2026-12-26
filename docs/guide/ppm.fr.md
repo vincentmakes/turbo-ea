@@ -71,7 +71,7 @@ Le portefeuille propose les mêmes actions de barre de titre que les rapports :
 
 - **Imprimer / Enregistrer en PDF** — l'icône d'imprimante imprime le portefeuille tel qu'il apparaît à l'écran. La barre d'onglets, la barre de filtres et les fenêtres contextuelles de survol sont masquées, le regroupement, le sous-type et la recherche actifs ainsi que les filtres de la section Filtres sont imprimés sous forme de ligne de paramètres compacte, et la grille chronologique n'est plus rognée : toutes les colonnes tiennent dans la page. Lorsque la hiérarchie ou le sous-groupement est activé, la ligne de paramètres l'indique également, avec la profondeur d’affichage.
 - **Exporter vers PowerPoint (.pptx)** — depuis le menu **⋮**. La première diapositive porte le titre, l'horodatage de génération et les filtres actifs, accompagnés du portefeuille en qualité de présentation ; les portefeuilles longs se poursuivent sur d'autres diapositives, découpées uniquement entre initiatives — jamais au milieu d'une ligne, d'un en-tête de groupe ou d'une ligne de totaux.
-- **Exporter vers Excel (.xlsx)** — également depuis le menu **⋮**. Une ligne par initiative avec son groupe, son sous-type, son chef de projet, ses dates de début et de fin, les trois indicateurs de santé, le CapEx / OpEx prévu et réel, et la date du dernier rapport d'avancement. Les lignes suivent l'ordre affiché à l'écran ; lorsque la hiérarchie est affichée, une colonne **Parent** indique l'initiative parente de chaque initiative. Trois colonnes, **Origine du budget**, **Origine des coûts** et **Origine des dates**, indiquent si le budget, le réel et les dates d'une ligne sont les siens ou le total des initiatives situées en dessous. Lorsque le tableau est regroupé par un sous-type d'initiative, l'initiative de regroupement est la **première ligne de son groupe**, avec les montants qu'affiche sa ligne de bas de groupe.
+- **Exporter vers Excel (.xlsx)** — également depuis le menu **⋮**. Une ligne par initiative avec son groupe, son sous-type, son chef de projet, ses dates de début et de fin, les trois indicateurs de santé, le CapEx / OpEx prévu et réel, et la date du dernier rapport d'avancement. Les lignes suivent l'ordre affiché à l'écran ; lorsque la hiérarchie est affichée, une colonne **Parent** indique l'initiative parente de chaque initiative. Trois colonnes, **Origine du budget**, **Origine des coûts** et **Origine des dates**, indiquent si le budget, le réel et les dates d'une ligne sont les siens ou le total des initiatives situées en dessous. Un montant que vous ne pouvez pas voir est une cellule vide. Lorsque le tableau est regroupé par un sous-type d'initiative, l'initiative de regroupement est la **première ligne de son groupe**, avec les montants qu'affiche sa ligne de bas de groupe.
 
 ## Vue Détaillée de l'Initiative
 
@@ -109,9 +109,11 @@ Les rapports de statut mensuels suivent la santé du projet au fil du temps. Cha
 
 ![Budget et coûts PPM](../assets/img/fr/43_ppm_budget_couts.png)
 
+Cet onglet est affiché aux personnes autorisées à voir les coûts de la fiche de l'initiative (voir [Autorisations](#permissions)).
+
 Suivi des données financières avec deux types de lignes :
 
-- **Lignes de budget** — Budget planifié par année fiscale et catégorie (CapEx / OpEx), avec une description facultative. Une même année fiscale et une même catégorie peuvent compter autant de lignes que nécessaire — une par licence, partenaire d'intégration ou lot de matériel — et la description permet de les distinguer ; les totaux les additionnent toutes. Les lignes budgétaires sont regroupées selon le **mois de début de l'exercice fiscal** configuré dans les [Paramètres](../admin/settings.md#début-de-lexercice-fiscal). Par exemple, si l'exercice fiscal commence en avril, une ligne budgétaire de juin 2026 appartient à l'EF 2026–2027
+- **Lignes de budget** — Budget planifié par année fiscale et catégorie (CapEx / OpEx), avec une description facultative. Une même année fiscale et une même catégorie peuvent compter autant de lignes que nécessaire — une par licence, partenaire d'intégration ou lot de matériel — et la description permet de les distinguer ; les totaux les additionnent toutes. Les lignes budgétaires sont regroupées selon le **mois de début de l'exercice fiscal** configuré dans les [Paramètres](../admin/settings.md#fiscal-year-start). Par exemple, si l'exercice fiscal commence en avril, une ligne budgétaire de juin 2026 appartient à l'EF 2026–2027
 - **Lignes de coût** — Dépenses réelles avec date, description et catégorie
 
 Les deux tableaux sont regroupés par exercice. Chaque exercice a une ligne d'en-tête avec ses sous-totaux CapEx, OpEx et total ainsi que le nombre de lignes qu'il contient ; la flèche de l'en-tête affiche ou masque les lignes de cet exercice. À l'ouverture de l'onglet, seul l'exercice en cours est déplié (ou le dernier exercice qui a des lignes, si l'exercice en cours n'en a aucune). Les montants figurent dans des colonnes **CapEx** et **OpEx** distinctes, et une ligne **Total, tous les exercices** sous chaque tableau additionne tous les exercices. Le bouton **+** de l'en-tête d'un exercice budgétaire ajoute une ligne de budget avec cet exercice déjà renseigné. Les lignes de coût sont regroupées selon l'exercice de leur date et triées par date au sein de celui-ci ; celles sans date sont réunies à la fin dans le groupe **Sans date** et comptent dans les totaux des coûts comme toute autre ligne.
@@ -320,10 +322,19 @@ Lorsque le PPM est activé, les fiches **Initiative** affichent un onglet **PPM*
 
 Inversement, l'onglet **Détails de la fiche** dans la vue détaillée PPM de l'initiative affiche les sections standard sans l'onglet PPM, évitant ainsi une navigation circulaire.
 
-## Permissions
+## Permissions { #permissions }
 
 | Permission | Description |
 |-----------|-------------|
 | `ppm.view` | Voir le tableau de bord PPM, le diagramme de Gantt et les rapports d'initiatives, et lire les fiches d'initiative. Accordé à tous les rôles par défaut |
-| `ppm.manage` | Créer et gérer les rapports de statut, tâches, coûts, risques et éléments WBS. Accordé aux rôles Admin, Admin BPM et Membre |
+| `ppm.manage` | Créer et gérer les rapports d'état, les tâches, les risques et les éléments WBS, ainsi que, lorsque vous pouvez voir les coûts de l'initiative, ses lignes de budget et de coûts. Accordé aux rôles Admin, BPM Admin et Membre |
 | `reports.ppm_dashboard` | Voir le tableau de bord du portefeuille PPM. Accordé à tous les rôles par défaut |
+
+**Le budget et les coûts** suivent la règle des champs de coût de la fiche : vous les voyez et les modifiez lorsque votre rôle détient `costs.view`, ou lorsque vous détenez sur l'initiative un [rôle de partie prenante](../admin/metamodel.md) qui affiche ses coûts. Le rôle Viewer par défaut ne détient pas `costs.view`. Sans cela :
+
+- l'onglet **Budget et coûts** est masqué, et un lien vers lui ouvre la vue d'ensemble ;
+- les chiffres financiers de la vue d'ensemble et la section des coûts du rapport d'initiative sont omis ;
+- le portefeuille affiche **—** à la place des CapEx et OpEx, et ses totaux ne comptent que les initiatives dont vous pouvez voir les coûts ;
+- un montant consolidé sur un parent n'est affiché que si vous pouvez voir les coûts de toutes les initiatives situées en dessous.
+
+La chronologie, la santé, les tâches et les risques ne sont pas concernés.

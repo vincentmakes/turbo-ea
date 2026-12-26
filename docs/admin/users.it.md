@@ -45,7 +45,9 @@ Lo stato dei filtri, le colonne visibili, le larghezze delle colonne, la larghez
 **Cosa succede dietro le quinte:**
 - Viene creato un account utente nel sistema
 - Viene creato anche un record di invito SSO, così se l'utente accede tramite SSO, riceve automaticamente il ruolo pre-assegnato
-- Se non viene impostata una password (un account «In attesa di configurazione»), viene generato un token monouso per l'impostazione della password. Se selezioni «Invia email di invito», viene recapitato come link per impostare la password; altrimenti l'utente imposta la propria password al primo accesso tramite l'opzione «Password dimenticata» nella pagina di accesso, che funziona anche se non ha mai avuto una password
+- Se non viene impostata alcuna password (un account «Configurazione in sospeso»), viene generato un collegamento monouso per impostarla. È valido per **7 giorni**. Quando spuntate **Invia email di invito**, viene recapitato come collegamento per impostare la password; altrimenti l'utente imposta la password al primo accesso tramite l'opzione **Password dimenticata?** della pagina di accesso, che funziona anche se non ha mai avuto una password
+
+**Per quanto tempo funziona un collegamento di invito:** sette giorni. Smette di funzionare prima se l'indirizzo email dell'account viene cambiato, o se l'account passa a SSO, viene disattivato o supera la data di fine accesso. Inviare di nuovo l'invito dalla riga dell'utente, o usare **Password dimenticata?** nella pagina di accesso, crea un nuovo collegamento e annulla il precedente. **Password dimenticata?** non invia nulla a un account SSO, che non ha una password da reimpostare.
 
 #### Modifica di un utente
 
@@ -53,7 +55,7 @@ Cliccate sull'**icona di modifica** su qualsiasi riga utente per aprire la fines
 
 - **Nome visualizzato** e **Email**
 - **Metodo di autenticazione** (visibile solo quando SSO è abilitato): Alternate tra "Locale" e "SSO". Questo consente agli amministratori di convertire un account locale esistente in SSO, o viceversa. Quando si passa a SSO, l'account verrà automaticamente collegato quando l'utente accede la prossima volta tramite il proprio provider SSO
-- **Password** (solo per utenti locali): Impostate una nuova password. Lasciate vuoto per mantenere la password corrente
+- **Password** (solo per utenti locali): Impostate una nuova password. Lasciate vuoto per mantenere la password corrente. Una nuova password disconnette l'utente ovunque, così come un cambio del metodo di autenticazione (vedi [Quanto dura una sessione](operations.md#how-long-a-session-lasts))
 - **Ruolo**: Cambiate il ruolo a livello di applicazione dell'utente
 
 !!! note "Non puoi declassarti né disattivarti da solo"
@@ -68,6 +70,8 @@ Se un utente ha già un account locale e la vostra organizzazione abilita SSO, l
 3. Cambiate il **Metodo di autenticazione** da "Locale" a "SSO"
 4. Cliccate su **Salva modifiche**
 5. L'utente può ora accedere tramite SSO. Il suo account verrà automaticamente collegato al primo login SSO
+
+Viene rifiutato anche un account già collegato a un'altra identità presso il provider. Vedi [Gli account sono collegati a una sola identità](sso.md#sso-account-link) per come reimpostare il collegamento.
 
 #### Operazioni in blocco
 
@@ -109,7 +113,7 @@ Fai clic sul pulsante **Esporta** (in alto a destra) per scaricare l'elenco uten
 
 Sotto la tabella utenti, una sezione **Inviti in attesa** mostra tutti gli inviti che non sono ancora stati accettati. Ogni invito mostra l'email, il ruolo pre-assegnato e la data dell'invito. Potete revocare un invito cliccando sull'icona di eliminazione.
 
-#### Ruoli
+#### Ruoli { #roles }
 
 ![Gestione dei ruoli](../assets/img/it/39_admin_ruoli.png)
 
@@ -128,6 +132,16 @@ Un ruolo può essere contrassegnato come ruolo **predefinito**. Ogni nuovo accou
 
 **Commentare le decisioni architetturali** (`adr.comment`) e **Commentare i documenti SoAW** (`soaw.comment`) consentono a un ruolo di avviare, rispondere, risolvere e riaprire thread nella discussione di una decisione o di uno Statement of Architecture Work. Entrambi sono attivi per i ruoli Admin, BPM Admin e Member e disattivati per Viewer; in un'installazione aggiornata, ogni ruolo esistente che poteva già modificare o firmare questi documenti li ha ricevuti. I firmatari di un documento possono sempre commentarlo, qualunque sia il loro ruolo. Vedere [Discussione](../guide/grc.md#decision-discussion).
 
+Alcune autorizzazioni funzionano insieme, perché la modifica che consentono decide chi può accedere, cosa può fare un ruolo o cosa dice una scheda:
+
+- **Impostazioni** (`admin.settings`): l'invio della posta (tutto tranne l'indirizzo del mittente), il provider di identità e l'auto-registrazione richiedono anche **Gestire gli utenti** (`admin.users`).
+- **Importazione dell'area di lavoro** (`admin.import_workspace`): i ruoli vengono importati solo con `admin.roles`, le autorizzazioni sui tipi di scheda e i ruoli degli stakeholder solo con `admin.metamodel`, e i nuovi utenti solo con `admin.users`; anche le assegnazioni degli stakeholder e i portali web richiedono le proprie autorizzazioni. Vedi [Trasferimento dell'area di lavoro](workspace-transfer.md#permissions).
+- **Sondaggi** (`surveys.manage`): applicare una risposta richiede anche il diritto di apportare quella modifica sulla scheda.
+- **PPM** (`ppm.view`, `ppm.manage`): il budget e i costi di un progetto richiedono anche il diritto di vedere i costi della sua scheda (`costs.view`, o un ruolo di stakeholder che li mostra).
+- **Attività degli altri utenti** (`admin.todos`): necessaria per elencare le attività di tutti, nell'applicazione e tramite l'API.
+
+**Visualizza come ruolo…** nel menu utente (`admin.impersonate`) mostra l'applicazione come la vede un altro ruolo. Un utente con accesso amministrativo completo può scegliere qualsiasi ruolo tranne Admin; chiunque altro solo un ruolo che non possiede autorizzazioni mancanti al proprio ruolo. La visualizzazione termina non appena il ruolo dell'utente cambia o perde l'autorizzazione.
+
 Il permesso **Gestisci le dashboard della home page** (`admin.dashboards`, concesso per impostazione predefinita al ruolo Admin) consente a un ruolo di personalizzare la home page: modificare i widget e il layout di ogni dashboard, creare, duplicare, nascondere, riordinare, ripristinare ed eliminare dashboard e scegliere quali ruoli vedono ciascuna. Vedere una dashboard non richiede alcun permesso speciale: ogni widget al suo interno richiede comunque il proprio (per esempio `reports.ea_dashboard` per i grafici della Panoramica). Vedi [Personalizzare le dashboard](../guide/dashboard.md#customizing-dashboards).
 
 Le autorizzazioni valgono per la barra degli indirizzi come per il menu. Una pagina che un ruolo non può aprire mostra l'avviso **Accesso negato** con un collegamento alla dashboard, sia che vi si arrivi dalla navigazione, da un segnalibro o da un link condiviso: nascondere una voce di menu e bloccare la pagina sono sempre la stessa decisione.
@@ -137,7 +151,7 @@ Le autorizzazioni di un ruolo si applicano per impostazione predefinita a ogni t
 
 Cliccate sull'**icona toggle** nella colonna Azioni per attivare o disattivare un utente. Gli utenti disattivati:
 
-- Non possono effettuare il login
+- Non possono effettuare il login e vengono disconnessi immediatamente, strumenti di IA compresi
 - Mantengono i propri dati (card, commenti, cronologia) per scopi di audit
 - Possono essere riattivati in qualsiasi momento
 

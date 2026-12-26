@@ -4,6 +4,10 @@ Turbo EA include un potente modulo di **reportistica visiva** che consente di an
 
 ![Menu dei report disponibili](../assets/img/it/09_menu_report.png)
 
+## I costi nei report { #costs-in-reports }
+
+Un report mostra i costi di una scheda solo a chi può vederli sulla scheda stessa: gli utenti il cui ruolo possiede `costs.view` e i titolari di un [ruolo di stakeholder](../admin/metamodel.md) che mostra i costi. Per tutti gli altri, i campi di costo di schede e relazioni sono esclusi dai report Dipendenze e Matrice, dalla heatmap delle capacità, dalla mappa dei processi e dalle matrici BPM; un totale conta solo i costi che può vedere, e filtrare su un costo non ha effetto.
+
 ## Report Portfolio
 
 ![Report Portfolio](../assets/img/it/10_report_portfolio.png)
@@ -21,7 +25,7 @@ Accanto si trovano una casella **Cerca**, i filtri comprimibili (**Correlato per
 
 Un uso tipico: raggruppate per **Criticità aziendale** e colorate per **Modello TIME**. Le applicazioni critiche contrassegnate come *Migrare* sono le vostre prime priorità di modernizzazione, mentre le applicazioni amministrative contrassegnate come *Eliminare* o *Migrare* sono le candidate alla dismissione e al consolidamento. La [Guida per principianti EA](../beginners-guide/your-first-analysis.md) mostra come ricavare il Modello TIME dalle valutazioni di idoneità con un calcolo.
 
-### Analisi IA del portafoglio
+### Analisi IA del portafoglio { #ai-portfolio-insights }
 
 Quando l'IA è configurata e le analisi del portafoglio sono abilitate da un amministratore, il report del portafoglio mostra un pulsante **Analisi IA**. Cliccandolo viene inviato un riepilogo della vista corrente al provider IA, che restituisce analisi strategiche su rischi di concentrazione, opportunità di modernizzazione, problematiche del ciclo di vita e bilanciamento del portafoglio. Il pannello delle analisi è comprimibile e può essere rigenerato dopo aver modificato filtri o raggruppamenti.
 
@@ -61,9 +65,9 @@ I campi di costo sono offerti solo a chi può vedere i costi. Un report salvato 
 
 I report Portafoglio, Portafoglio flessibile, Mappa delle capacità e Ciclo di vita, la [bacheca PPM](ppm.md) e la finestra di filtri dei portali web offrono tutti **Aggiungi filtro**.
 
-### Viaggio nel tempo
+### Viaggio nel tempo { #time-travel }
 
-Il cursore della linea temporale offre gli stessi strumenti di transizione del [Report Dipendenze](#report-dipendenze): segni su ogni data in cui un'applicazione entra in produzione (blu) o viene dismessa (rosso), pastiglie che nominano le applicazioni che cambiano finché il cursore resta su un segno, pulsanti freccia per passare da un cambiamento all'altro e chip che riassumono la trasformazione quando si guarda al futuro («+4 in arrivo · −7 in uscita» — inclusi anche nelle intestazioni di stampa ed esportazione). Un clic su un segno o su una pastiglia mette in evidenza le applicazioni che cambiano in quel punto: il resto della vista si attenua mentre pulsano, e un'applicazione già dismessa alla data selezionata viene mostrata solo per la durata della pulsazione, poi nascosta di nuovo.
+Il cursore della linea temporale offre gli stessi strumenti di transizione del [Report Dipendenze](#dependencies-report): segni su ogni data in cui un'applicazione entra in produzione (blu) o viene dismessa (rosso), pastiglie che nominano le applicazioni che cambiano finché il cursore resta su un segno, pulsanti freccia per passare da un cambiamento all'altro e chip che riassumono la trasformazione quando si guarda al futuro («+4 in arrivo · −7 in uscita» — inclusi anche nelle intestazioni di stampa ed esportazione). Un clic su un segno o su una pastiglia mette in evidenza le applicazioni che cambiano in quel punto: il resto della vista si attenua mentre pulsano, e un'applicazione già dismessa alla data selezionata viene mostrata solo per la durata della pulsazione, poi nascosta di nuovo.
 
 Contano anche le [date di ciclo di vita](card-details.md#when-a-relation-applies) proprie di una relazione. Ovunque un'applicazione sia collocata o filtrata in base a una scheda correlata — raggruppamento per organizzazione o capability, filtri di relazione, colore in base a un valore di relazione, colonna di gruppo della tabella — vengono lette solo le relazioni in vigore alla data selezionata. Un'applicazione che un'organizzazione inizia a usare nel 2027 compare sotto quell'organizzazione dal 2027 in poi e, prima, resta nel report sotto i suoi altri gruppi. Finché il report è raggruppato per una scheda correlata, la timeline è inoltre segnata dove queste relazioni iniziano (blu) o finiscono (rosso), contate come relazioni e non come applicazioni.
 
@@ -108,7 +112,7 @@ La **Mappa delle Capability** mostra una **mappa di calore** gerarchica delle bu
 
 **Limitare a capacità specifiche** — Per impostazione predefinita la mappa disegna tutte le capacità. Usa il chip delle capacità nella barra degli strumenti per aprire un selettore e scegliere una o più capacità; la mappa mostrerà allora solo quelle e tutto ciò che si trova sotto di esse. Le sotto-capacità sono incluse automaticamente, quindi scegliendo una capacità di primo livello ottieni l'intero ramo. La **Profondità di visualizzazione** si conta a partire dalle capacità selezionate, perciò *Livello 2* significa sempre due livelli sotto ciò che stai guardando. L'ambito viene salvato con il report, così un report salvato si riapre sullo stesso ramo.
 
-**Viaggio nel tempo** — Il cursore della linea temporale offre gli stessi strumenti di transizione del [Report Dipendenze](#report-dipendenze): segni su ogni data in cui un'applicazione entra in produzione (blu) o viene dismessa (rosso), pastiglie che nominano le applicazioni che cambiano finché il cursore resta su un segno, pulsanti freccia per passare da un cambiamento all'altro e chip che riassumono la trasformazione quando si guarda al futuro (inclusi anche nelle intestazioni di stampa ed esportazione). Un clic su un segno o su una pastiglia mette in evidenza il cambiamento: con **Mostra applicazioni** attivo, i chip delle applicazioni che cambiano pulsano mentre il resto si attenua, e un'applicazione già dismessa alla data selezionata viene mostrata solo per la durata della pulsazione; con l'opzione disattivata, l'evidenziazione ricade sui blocchi delle capacità che contengono le applicazioni che cambiano — blu dove queste soltanto arrivano, rosso dove vengono soltanto dismesse, viola dove accadono entrambe le cose. Un'applicazione compare sotto una capability solo finché la relazione che le lega è in vigore alla data selezionata, secondo le [date di ciclo di vita](card-details.md#when-a-relation-applies) della relazione stessa: un'applicazione che inizia a supportare una capability nel 2027 vi compare dal 2027, e una il cui legame è terminato la lascia, anche se l'applicazione è ancora attiva. I conteggi e i costi seguono — **Ripartita equamente** divide il costo di un'applicazione solo tra le capability che supporta a quella data — e un legame che inizia o finisce è segnato sulla timeline come relazione, non come applicazione.
+**Viaggio nel tempo** — Il cursore della linea temporale offre gli stessi strumenti di transizione del [Report Dipendenze](#dependencies-report): segni su ogni data in cui un'applicazione entra in produzione (blu) o viene dismessa (rosso), pastiglie che nominano le applicazioni che cambiano finché il cursore resta su un segno, pulsanti freccia per passare da un cambiamento all'altro e chip che riassumono la trasformazione quando si guarda al futuro (inclusi anche nelle intestazioni di stampa ed esportazione). Un clic su un segno o su una pastiglia mette in evidenza il cambiamento: con **Mostra applicazioni** attivo, i chip delle applicazioni che cambiano pulsano mentre il resto si attenua, e un'applicazione già dismessa alla data selezionata viene mostrata solo per la durata della pulsazione; con l'opzione disattivata, l'evidenziazione ricade sui blocchi delle capacità che contengono le applicazioni che cambiano — blu dove queste soltanto arrivano, rosso dove vengono soltanto dismesse, viola dove accadono entrambe le cose. Un'applicazione compare sotto una capability solo finché la relazione che le lega è in vigore alla data selezionata, secondo le [date di ciclo di vita](card-details.md#when-a-relation-applies) della relazione stessa: un'applicazione che inizia a supportare una capability nel 2027 vi compare dal 2027, e una il cui legame è terminato la lascia, anche se l'applicazione è ancora attiva. I conteggi e i costi seguono — **Ripartita equamente** divide il costo di un'applicazione solo tra le capability che supporta a quella data — e un legame che inizia o finisce è segnato sulla timeline come relazione, non come applicazione.
 
 **Attribuzione del costo totale** — Con la metrica **Costo totale**, un'applicazione che supporta più capacità conta per intero su ciascuna di esse (**Intera**) oppure viene ripartita equamente tra di esse (**Ripartita equamente**). Le sotto-capacità confluiscono nelle capacità padre senza contare due volte un'applicazione. Il selettore **Attribuzione** compare accanto alla Metrica heatmap solo per il Costo totale e viene salvato con il report.
 
@@ -136,14 +140,14 @@ I componenti sono visualizzati come barre orizzontali che attraversano le fasi d
 
 **Ordinare** — Il menu **Ordina per** ordina la cronologia e la tabella allo stesso modo: per nome, tipo, sottotipo, fase corrente, la data di una fase (Pianificazione, Introduzione, Attivo, Dismissione, Fine vita) o uno dei campi a selezione singola del tipo di scheda, come la criticità di business, che segue l'ordine delle sue opzioni anziché l'alfabeto. Nella vista intervallo date propone invece la data di inizio, la data di fine e il campo colore. La freccia accanto alterna tra crescente e decrescente; le schede senza valore vengono sempre per ultime, in qualunque direzione. Un clic sull'intestazione di una colonna della tabella ordina allo stesso modo. L'ordinamento viene salvato con il report e qualsiasi ordinamento diverso da quello per nome compare nell'intestazione dell'esportazione.
 
-## Report Dipendenze
+## Report Dipendenze { #dependencies-report }
 
 ![Report Dipendenze](../assets/img/it/13_dipendenze.png)
 
 Il **Report Dipendenze** visualizza le **connessioni tra componenti** come un grafo a rete. I nodi rappresentano le card e gli archi rappresentano le relazioni. Funzionalità:
 
 - **Controllo della profondità** — Limitate quanti salti dal nodo centrale visualizzare (limitazione della profondità BFS)
-- **Filtro per tipo** — Mostrate solo specifici tipi di card e, nella [Layered Dependency View](#layered-dependency-view-vista-delle-dipendenze-a-livelli), nascondete interi tipi di card o tipi di relazione
+- **Filtro per tipo** — Mostrate solo specifici tipi di card e, nella [Layered Dependency View](#layered-dependency-view), nascondete interi tipi di card o tipi di relazione
 - **Esplorazione interattiva** — Cliccate su qualsiasi nodo per ricentrare il grafo su quella card
 - **Analisi dell'impatto** — Comprendete il raggio d'azione delle modifiche a un componente specifico
 - **Viaggio nel tempo** — Una volta centrata una scheda (o passati alla vista tabella), trascinate il cursore della linea temporale per vedere il panorama così com'è a una data qualsiasi. Le schede non ancora in esercizio vengono nascoste: una scheda entra nel panorama alla sua data **Attivo**, quindi se quella data è ancora futura, o manca del tutto, la scheda resta fuori dalla vista predefinita. Le schede che **arrivano** tra oggi e una data futura fanno semplicemente parte del panorama a quella data: hanno un contorno viola e nessuna etichetta, perché il viaggio nel tempo mostra lo stato come sarà. Le schede **dismesse** restano sul diagramma — attenuate e con l'etichetta *DISMESSA* — a qualsiasi data successiva alla dismissione: una trasformazione mostra così sia ciò che rimuove sia ciò che lascia. L'interruttore **Mantieni le schede dismesse**, nella barra degli strumenti, le nasconde per mostrare solo le schede attive alla data selezionata. Il suo speculare, **Anteprima delle schede pianificate**, mostra le schede non ancora avviate — attenuate e con l'etichetta *IN ARRIVO* — a qualsiasi data precedente al loro avvio: anche una vista presente o passata mostra così cosa arriverà. La linea temporale è segnata con ogni data in cui le schede del diagramma visualizzato entrano in produzione (blu) o vengono dismesse (rosso); cliccate su un segno per portare il cursore direttamente su quel cambiamento, oppure passate da un cambiamento all'altro con le frecce accanto al cursore. Finché il cursore resta su un segno, le schede che esso conta vengono elencate come pastiglie sotto i segni, raggruppate dietro un **+** quelle che entrano in produzione e un **−** quelle dismesse — ogni pastiglia porta il colore del proprio tipo di scheda e un clic evidenzia solo quella scheda. Ogni segno è blu quando vi entrano solo schede in produzione, rosso quando vengono solo dismesse e viola quando accadono entrambe le cose. Quando i cambiamenti sono ravvicinati, la linea temporale li unisce in un unico segno, disegnato più largo ed etichettato con l'intervallo che copre; una scheda che entra in produzione e viene dismessa in quell'intervallo è elencata su entrambi i lati. Le frecce trattano un segno unito come un'unica tappa: una pressione lo supera per intero invece di percorrere una a una le date che copre. Quando il cursore si trova su un segno unito, il panorama è quello della **fine** del suo intervallo — tutto ciò che copre è avvenuto — e la data accanto al cursore indica quell'intervallo anziché un singolo giorno. Il clic — come il salto con le frecce — evidenzia anche le schede coinvolte: la tela si attenua per un istante mentre pulsano nel colore del segno, e una scheda dismessa nascosta da **Mantieni le schede dismesse** viene mostrata solo per la durata della pulsazione. Guardando al futuro, dei chip sopra il cursore riassumono la trasformazione (+4 in arrivo · −7 in uscita). Le relazioni verso schede dismesse sono rese con tratteggio rosso — le dipendenze che la trasformazione recide — e finché il cursore si trova su un segno, le schede dismesse in quel punto restano sul diagramma — attenuate e con l'etichetta *DISMESSA* — anche con **Mantieni schede dismesse** disattivato. Le schede che restano sono contrassegnate dove cambiano le loro connessioni: un'icona rossa di collegamento spezzato dove una vicina viene dismessa, una blu dove una vicina entra in esercizio, ed entrambe quando accadono entrambe le cose. È il segno a portarle: allontanandosene spariscono, così una dismissione non contrassegna più le sue vicine a ogni data successiva. Il cursore si applica a tutte le viste e la data viene salvata con il report.
@@ -152,7 +156,7 @@ Il **Report Dipendenze** visualizza le **connessioni tra componenti** come un gr
 
 La scheda che mettete al centro determina quanto vedete: per questo il selettore elenca per primi, in ogni tipo, le schede meglio collegate. Una capability è di solito la scelta più rivelatrice, perché è l'unico tipo di scheda che raggiunge in un solo passo gli obiettivi sopra e le applicazioni sotto. Il selettore elenca **ogni scheda dell'inventario** — escluse quelle archiviate — qualunque sia la data su cui si trova la linea temporale: è qui che scegliete cosa guardare, e il cursore è nascosto in questa fase, quindi una scheda già dismessa, o non ancora in produzione, resta comunque centrabile. Le schede che hanno raggiunto il **fine vita a oggi** (non alla data della linea temporale) portano l'etichetta *DISMESSA* con la relativa data di fine vita; l'interruttore **Nascondi le schede a fine vita**, accanto ai chip di tipo, le filtra. Una volta centrata una scheda, l'elenco **Centra su** nella barra degli strumenti permette di passare a un'altra: quell'elenco è **alfabetico**, perché a quel punto sapete quale scheda cercate — i due ordinamenti differiscono di proposito.
 
-### Layered Dependency View (vista delle dipendenze a livelli)
+### Layered Dependency View (vista delle dipendenze a livelli) { #layered-dependency-view }
 
 ![Layered Dependency View](../assets/img/it/13b_dipendenze_c4.png)
 
@@ -211,7 +215,7 @@ Con **Notazione** impostata su **Notazione ArchiMate** nel menu **Opzioni di vis
 
 Un amministratore mappa i tipi di scheda, i sottotipi e i tipi di relazione nella [mappatura ArchiMate®](../admin/metamodel.md#archimate-mapping) del metamodello. **Crea diagramma** offre comunque entrambe le notazioni, qualunque sia quella sullo schermo.
 
-## Report Costi
+## Report Costi { #cost-report }
 
 ![Report Costi](../assets/img/it/34_report_costi.png)
 
@@ -220,6 +224,8 @@ Il **Report Costi** fornisce un'analisi finanziaria del vostro panorama tecnolog
 - **Vista treemap** — Rettangoli annidati dimensionati per costo, con raggruppamento opzionale (es. per organizzazione o capability)
 - **Vista grafico a barre** — Confronto dei costi tra componenti
 - **Tipo di scheda** — Scegliete il tipo di scheda su cui costruire il report (Applicazione, Componente IT, Fornitore, …).
+
+Sono elencate e conteggiate solo le schede di cui può vedere i costi. Ciò conta quando al suo ruolo è negato **Visualizza** su un tipo di scheda e un ruolo di stakeholder ne apre singole schede: una scheda i cui costi quel ruolo non mostra è esclusa dall'elenco, dai gruppi e dai totali.
 
 ### Anno fiscale
 
@@ -330,7 +336,7 @@ L'esportazione in Excel produce due fogli: la griglia così come appare a scherm
 
 **Limitare ciascun asse** — Ogni asse ha il proprio chip accanto al selettore del tipo, così puoi chiedere *queste capacità × queste applicazioni*. Gli indicatori sopra la griglia seguono l'ambito, quindi i numeri descrivono sempre ciò che stai guardando. Cambiare il tipo di un asse cancella il suo ambito; la trasposizione scambia i due ambiti insieme agli assi.
 
-## Report Qualità dei Dati
+## Report Qualità dei Dati { #data-quality-report }
 
 ![Report Qualità dei Dati](../assets/img/it/33_report_qualita_dati.png)
 

@@ -56,7 +56,7 @@ Ogni tipo di card — compresi quelli integrati — ha un colore personalizzabil
 - Il testo mostrato sopra i colori del tipo (chip, forme dei diagrammi) passa automaticamente dal nero al bianco per la leggibilità, sia in modalità chiara sia in modalità scura.
 - Il selettore mostra un'**anteprima dal vivo** accanto alla palette: nome del tipo, chip, icona della scheda, sottotipo, pillola dell'ID scheda e un nodo della vista delle dipendenze, resi una volta in modalità chiara e una in modalità scura, aggiornati durante la selezione.
 
-#### Campi
+#### Campi { #fields }
 
 I campi definiscono gli attributi personalizzati disponibili sulle card di questo tipo. Ogni campo ha:
 
@@ -100,7 +100,7 @@ Il **numero è sempre generato automaticamente**; puoi controllare solo il **pre
 
 Gli ID sono **univoci a livello globale, di sola lettura e non vengono mai riutilizzati o modificati**. La sequenza numerica è tracciata **per prefisso in tutto il workspace**, quindi due tipi che condividono un prefisso formano un'unica serie continua e senza collisioni. Una volta che una scheda di questo tipo ha un ID, l'intero formato — prefisso, inizio e cifre min. — è bloccato (i campi diventano di sola lettura); puoi comunque disattivare la generazione. Il salvataggio non assegna mai ID alle schede esistenti; usa il pulsante dedicato **Genera ID** per colmare l'arretrato su richiesta (con barra di avanzamento e conferma).
 
-#### Punteggio di qualità dei dati
+#### Punteggio di qualità dei dati { #data-quality-scoring }
 
 Il punteggio di **qualità dei dati** di una card misura in modo ponderato quanto è completa. Ogni fattore che contribuisce — ogni campo e cinque fattori integrati — è gestito in un unico posto: la scheda **Qualità dei dati** dell'editor del tipo di card. (L'editor è organizzato in schede – Generale, Relazioni, Ruoli degli stakeholder e Qualità dei dati – le traduzioni sono disponibili dall'icona nell'intestazione.)
 
@@ -119,7 +119,7 @@ Il pannello elenca i cinque **fattori integrati** — **Descrizione**, **Ciclo d
 
 Una barra di **composizione del punteggio**, sotto i [requisiti di approvazione](#approval-requirements), mostra la quota di ciascun fattore sul punteggio massimo possibile, per vedere a colpo d'occhio quali fattori dominano. Nel layout della card della scheda **Generale**, ogni campo — e le sezioni integrate Descrizione, Ciclo di vita e Relazioni — mostra un piccolo badge con il livello attuale, per vedere la ponderazione senza lasciare quella scheda.
 
-Gli utenti vedono il risultato fattore per fattore sulla card stessa: passando il cursore sull'anello della qualità dei dati compaiono gli elementi che aumenterebbero di più il punteggio, e un clic apre il dettaglio completo (vedere [Dettaglio card](../guide/card-details.md#intestazione-della-card)).
+Gli utenti vedono il risultato fattore per fattore sulla card stessa: passando il cursore sull'anello della qualità dei dati compaiono gli elementi che aumenterebbero di più il punteggio, e un clic apre il dettaglio completo (vedere [Dettaglio card](../guide/card-details.md#card-header)).
 
 La modifica di qualsiasi importanza ricalcola immediatamente il punteggio di ogni card esistente di quel tipo. I nuovi campi sono *Normale* per impostazione predefinita e quindi contano per il punteggio non appena li aggiungi.
 
@@ -127,16 +127,16 @@ La modifica di qualsiasi importanza ricalcola immediatamente il punteggio di ogn
 
 Una card può sempre essere approvata solo quando le sue **relazioni obbligatorie** e i suoi **gruppi di tag obbligatori** sono presenti. Altre due regole possono essere attivate per tipo di card, nel blocco **Requisiti di approvazione** in cima alla scheda **Qualità dei dati** dell'editor del tipo di card. Entrambe sono **disattivate per impostazione predefinita**. Ogni modifica viene salvata non appena viene fatta — un interruttore quando lo si attiva o disattiva, il punteggio minimo quando si esce dal campo o si preme Invio — quindi non c'è alcun pulsante **Salva** da premere.
 
-- **I campi obbligatori devono essere compilati** — una card non può essere approvata finché uno dei suoi campi obbligatori è vuoto. Obbligatorio indica l'impostazione **Obbligatorio** del campo (vedi [Campi](#campi)); i campi nascosti per il sottotipo della card, i campi sì/no e i campi di sola lettura non contano mai. Contano anche gli [attributi integrati obbligatori](#required-built-in-attributes) e i [ruoli stakeholder obbligatori](#required-stakeholder-roles). Un campo obbligatorio o un attributo integrato vuoto, o un ruolo obbligatorio che nessuno ricopre, porta già a **0** il punteggio di qualità dei dati della card, che quindi non raggiunge nemmeno alcun punteggio minimo descritto sotto.
+- **I campi obbligatori devono essere compilati** — una card non può essere approvata finché uno dei suoi campi obbligatori è vuoto. Obbligatorio indica l'impostazione **Obbligatorio** del campo (vedi [Campi](#fields)); i campi nascosti per il sottotipo della card, i campi sì/no e i campi di sola lettura non contano mai. Contano anche gli [attributi integrati obbligatori](#required-built-in-attributes) e i [ruoli stakeholder obbligatori](#required-stakeholder-roles). Un campo obbligatorio o un attributo integrato vuoto, o un ruolo obbligatorio che nessuno ricopre, porta già a **0** il punteggio di qualità dei dati della card, che quindi non raggiunge nemmeno alcun punteggio minimo descritto sotto.
 - **Qualità dei dati minima** — una card non può essere approvata finché il suo punteggio è inferiore alla percentuale impostata in **Punteggio minimo** (1–100), il campo che compare quando l'interruttore è attivo. Il confronto usa il punteggio come gli utenti lo vedono sulla card, arrotondato alla percentuale intera: con un minimo di 70, una card che mostra 70% passa e una che mostra 69% no.
 
 Le regole si applicano **solo nel momento in cui una card viene approvata**:
 
 - Le card già approvate restano approvate. Attivare una regola, alzare il minimo o un punteggio che in seguito scende non revoca alcuna approvazione. Modificare una card approvata la porta comunque a **Interrotto**, come prima, e la card deve allora rispettare le regole per essere approvata di nuovo.
 - **Rifiuta** e **Ripristina a bozza** non sono mai bloccati.
-- Lo stesso controllo vale ovunque una card possa essere approvata: l'azione **Approva** sulla card, l'approvazione di più card con la [Modifica massiva](../guide/inventory.md#mass-edit), la creazione di card in blocco tramite l'API e il [server MCP](mcp.md). Quando manca qualcosa, gli utenti vedono l'azione **Approva** disattivata con un elenco di ciò che manca, e ogni voce li porta dove si compila (vedi [Workflow di approvazione](../guide/card-details.md#workflow-di-approvazione)).
+- Lo stesso controllo vale ovunque una card possa essere approvata: l'azione **Approva** sulla card, l'approvazione di più card con la [Modifica massiva](../guide/inventory.md#mass-edit), la creazione di card in blocco tramite l'API e il [server MCP](mcp.md). Quando manca qualcosa, gli utenti vedono l'azione **Approva** disattivata con un elenco di ciò che manca, e ogni voce li porta dove si compila (vedi [Workflow di approvazione](../guide/card-details.md#approval-workflow)).
 
-**Scegliere tra le due regole.** Usate i **campi obbligatori**, gli [attributi integrati obbligatori](#required-built-in-attributes) e i [ruoli stakeholder obbligatori](#required-stakeholder-roles) per le poche informazioni che devono essere note prima che qualcuno approvi — un responsabile, una descrizione, una criticità di business, un tipo di hosting. Usate un **punteggio minimo** quando ciò che conta è che la card sia completa nel complesso, senza insistere su un singolo campo. Le due regole si possono combinare. Un minimo ha senso solo se ogni card del tipo può raggiungerlo: un elemento che non si applica ad alcune card non dovrebbe contare contro di esse. Assegnategli l'importanza *Ignora* (vedi [Punteggio di qualità dei dati](#punteggio-di-qualita-dei-dati)), nascondete il campo per i sottotipi a cui non si addice, oppure contrassegnate una relazione obbligatoria come non richiesta per un sottotipo (vedi [Sottotipi](#sottotipi-sotto-modelli)).
+**Scegliere tra le due regole.** Usate i **campi obbligatori**, gli [attributi integrati obbligatori](#required-built-in-attributes) e i [ruoli stakeholder obbligatori](#required-stakeholder-roles) per le poche informazioni che devono essere note prima che qualcuno approvi — un responsabile, una descrizione, una criticità di business, un tipo di hosting. Usate un **punteggio minimo** quando ciò che conta è che la card sia completa nel complesso, senza insistere su un singolo campo. Le due regole si possono combinare. Un minimo ha senso solo se ogni card del tipo può raggiungerlo: un elemento che non si applica ad alcune card non dovrebbe contare contro di esse. Assegnategli l'importanza *Ignora* (vedi [Punteggio di qualità dei dati](#data-quality-scoring)), nascondete il campo per i sottotipi a cui non si addice, oppure contrassegnate una relazione obbligatoria come non richiesta per un sottotipo (vedi [Sottotipi](#subtypes-sub-templates)).
 
 !!! warning "Non rendete obbligatorio un campo che nessuno può compilare a mano"
     Un campo che non è di sola lettura ma viene impostato solo da un'estensione installata o dal modulo PPM non può essere compilato dalla card. Se un campo del genere è contrassegnato come **Obbligatorio** mentre **I campi obbligatori devono essere compilati** è attivo, le card in cui quel campo è ancora vuoto non possono essere approvate finché l'estensione o il PPM non lo compila. Lasciate facoltativi questi campi.
@@ -151,7 +151,7 @@ Descrizione, Ciclo di vita e Sottotipo sono integrati in ogni card anziché defi
 | **Ciclo di vita** | Scheda **Generale**, layout della card, nella sezione **Ciclo di vita** |
 | **Sottotipo** | Scheda **Generale**, sotto l'intestazione **Sottotipi**, sopra l'elenco dei sottotipi |
 
-La riga di un attributo obbligatorio porta lo stesso punto di un campo obbligatorio. Passate il puntatore sulla riga, o portatevi il focus della tastiera, e fate clic sul suo pulsante **Modifica** per aprire **Modifica attributo integrato**. Come la [finestra dell'editor dei campi](#campi), mostra **Chiave**, **Etichetta** e **Tipo** dell'attributo, ma sono in sola lettura: si può cambiare solo **Obbligatorio**. Fate clic su **Salva** per applicare la modifica, o su **Annulla** per lasciare l'attributo com'era. Tutti e tre sono disattivati per impostazione predefinita.
+La riga di un attributo obbligatorio porta lo stesso punto di un campo obbligatorio. Passate il puntatore sulla riga, o portatevi il focus della tastiera, e fate clic sul suo pulsante **Modifica** per aprire **Modifica attributo integrato**. Come la [finestra dell'editor dei campi](#fields), mostra **Chiave**, **Etichetta** e **Tipo** dell'attributo, ma sono in sola lettura: si può cambiare solo **Obbligatorio**. Fate clic su **Salva** per applicare la modifica, o su **Annulla** per lasciare l'attributo com'era. Tutti e tre sono disattivati per impostazione predefinita.
 
 Un attributo integrato obbligatorio si comporta come un campo obbligatorio:
 
@@ -174,7 +174,7 @@ A differenza di un campo obbligatorio, un attributo integrato obbligatorio già 
 
 Salvare una modifica ricalcola subito il punteggio delle card esistenti del tipo. Le card già approvate restano approvate.
 
-#### Sottotipi (Sotto-modelli)
+#### Sottotipi (Sotto-modelli) { #subtypes-sub-templates }
 
 I sottotipi agiscono come **sotto-modelli** all'interno di un tipo di card. Ogni sottotipo può controllare quali campi sono visibili per le card di quel sottotipo, mentre tutti i campi restano definiti a livello del tipo di card.
 
@@ -209,7 +209,7 @@ Assegna a un ruolo una **descrizione** per spiegare che cosa significa nella tua
 
 Ogni ruolo porta inoltre un interruttore **Conta per la qualità dei dati**. Il punteggio di qualità ha un solo slot per gli stakeholder, soddisfatto non appena qualcuno viene assegnato alla scheda in un ruolo con questo interruttore attivo. Disattivalo per i ruoli puramente passivi: l'**Osservatore** integrato viene fornito disattivato, così osservare una scheda non vale mai come responsabilità. Un tipo in cui tutti i ruoli sono disattivati non contribuisce con alcuno slot. Cambiare l'interruttore ricalcola subito il punteggio di tutte le schede del tipo.
 
-I permessi di un ruolo decidono anche se i suoi titolari vedono i **campi di costo** di una scheda. Gli utenti il cui ruolo applicativo possiede `costs.view` vedono i costi su ogni scheda. Per tutti gli altri, seleziona **card.view_costs** su un ruolo di stakeholder: i suoi titolari vedranno allora i costi delle schede su cui ricoprono quel ruolo e potranno modificarli se il ruolo può anche modificare. I ruoli integrati vengono forniti con il permesso attivo, tranne **Osservatore**: chiunque possa vedere una scheda può diventarne l'Osservatore con **Osserva questa scheda**, quindi tutto ciò che il ruolo Osservatore consente è aperto a tutti, e l'editor dei ruoli lo segnala su quel ruolo. Un ruolo che crei parte con il permesso disattivato. Tieni presente chi può assegnare un ruolo: un utente che può gestire gli stakeholder (il permesso `stakeholders.manage`, oppure un ruolo stakeholder con **card.manage_stakeholders**) può assegnare a chiunque, se stesso incluso, un ruolo che mostra i costi. Dove i costi devono restare riservati a tali utenti, togli loro quel permesso oppure deseleziona **card.view_costs** sui ruoli che possono assegnare.
+I permessi di un ruolo decidono anche se i suoi titolari vedono i **campi di costo** di una scheda. Gli utenti il cui ruolo applicativo possiede `costs.view` vedono i costi su ogni scheda. Per tutti gli altri, seleziona **card.view_costs** su un ruolo di stakeholder: i suoi titolari vedranno allora i costi delle schede su cui ricoprono quel ruolo e potranno modificarli se il ruolo può anche modificare. I ruoli integrati vengono forniti con il permesso attivo, tranne **Osservatore**: chiunque possa vedere una scheda può diventarne l'Osservatore con **Osserva questa scheda**, quindi tutto ciò che il ruolo Osservatore consente è aperto a tutti, e l'editor dei ruoli lo segnala su quel ruolo. Un ruolo che crei parte con il permesso disattivato. Tieni presente chi può assegnare un ruolo: un utente che può gestire gli stakeholder (il permesso `stakeholders.manage`, oppure un ruolo stakeholder con **card.manage_stakeholders**) può assegnare a chiunque, se stesso incluso, un ruolo che mostra i costi. Dove i costi devono restare riservati a tali utenti, togli loro quel permesso oppure deseleziona **card.view_costs** sui ruoli che possono assegnare. La stessa regola decide quali costi compaiono nei [report](../guide/reports.md#costs-in-reports), nel [PPM](../guide/ppm.md#permissions) e nei dati di TurboLens.
 
 I ruoli possono essere rimossi in due modi:
 
@@ -472,7 +472,7 @@ Ad esempio, un principio «Acquistare SaaS» farebbe sì che l'IA segnali le app
 
 La scheda **Grafo del metamodello** mostra un diagramma SVG visivo di tutti i tipi di card e i loro tipi di relazione. Questa è una visualizzazione di sola lettura che aiuta a comprendere le connessioni nel vostro metamodello a colpo d'occhio.
 
-## Regolamenti di conformità
+## Regolamenti di conformità { #compliance-regulations }
 
 La scheda **Regolamenti di conformità** gestisce i framework normativi su cui esegue lo [scanner Conformità di GRC](../guide/grc.md#compliance). Sei framework sono abilitati per default:
 
@@ -502,7 +502,7 @@ La scheda mostra un campo di testo per fase e una riga di schede lingua (prima l
 
 Gli utenti vedono la guida di una fase come icona informativa accanto alla fase nella timeline del ciclo di vita di ogni card, che resta visibile durante la modifica del ciclo di vita. I testi valgono per tutti i tipi di card. Il salvataggio viene registrato nel **Registro di sicurezza e amministrazione**.
 
-## Editor layout card
+## Editor layout card { #card-layout-editor }
 
 Per ogni tipo di card, la sezione **Layout** nel cassetto del tipo controlla come è strutturata la pagina di dettaglio della card:
 

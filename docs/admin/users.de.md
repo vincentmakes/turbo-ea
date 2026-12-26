@@ -45,7 +45,9 @@ Filterzustand, sichtbare Spalten, Spaltenbreiten, die Sidebar-Breite und ihr Ein
 **Was im Hintergrund passiert:**
 - Ein Benutzerkonto wird im System erstellt
 - Ein SSO-Einladungsdatensatz wird ebenfalls erstellt, sodass der Benutzer bei SSO-Anmeldung automatisch die zugewiesene Rolle erhält
-- Wenn kein Passwort gesetzt ist (ein Konto mit «Einrichtung ausstehend»), wird ein einmaliges Passwort-Einrichtungstoken generiert. Wenn Sie «Einladungs-E-Mail senden» aktivieren, wird es als Link zum Festlegen des Passworts zugestellt; andernfalls legt der Benutzer sein Passwort beim ersten Anmelden über die Option «Passwort vergessen» auf der Anmeldeseite fest – was auch funktioniert, obwohl er nie ein Passwort hatte
+- Wenn kein Passwort gesetzt ist (ein Konto mit «Einrichtung ausstehend»), wird ein einmaliger Link zum Festlegen des Passworts erzeugt. Er ist **7 Tage** gültig. Wenn Sie **Einladungs-E-Mail senden** aktivieren, wird er als Link zum Festlegen des Passworts zugestellt; andernfalls legt der Benutzer sein Passwort beim ersten Anmelden über die Option **Passwort vergessen?** auf der Anmeldeseite fest – was auch funktioniert, obwohl er nie ein Passwort hatte
+
+**Wie lange ein Einladungslink funktioniert:** sieben Tage. Er verliert seine Gültigkeit früher, wenn die E-Mail-Adresse des Kontos geändert wird oder wenn das Konto auf SSO umgestellt oder deaktiviert wird oder sein Zugriffsenddatum überschritten ist. Wird die Einladung über die Zeile des Benutzers erneut gesendet oder **Passwort vergessen?** auf der Anmeldeseite genutzt, entsteht ein neuer Link, und der vorherige endet. **Passwort vergessen?** sendet nichts an ein SSO-Konto, das kein Passwort zum Zurücksetzen hat.
 
 #### Einen Benutzer bearbeiten
 
@@ -53,7 +55,7 @@ Klicken Sie auf das **Bearbeitungssymbol** in einer beliebigen Benutzerzeile, um
 
 - **Anzeigename** und **E-Mail**
 - **Authentifizierungsmethode** (nur sichtbar wenn SSO aktiviert ist): Wechsel zwischen «Lokal» und «SSO». Dies ermöglicht Administratoren, ein bestehendes lokales Konto auf SSO umzustellen oder umgekehrt. Beim Wechsel zu SSO wird das Konto automatisch verknüpft, wenn sich der Benutzer das nächste Mal über seinen SSO-Anbieter anmeldet
-- **Passwort** (nur für lokale Benutzer): Ein neues Passwort setzen. Leer lassen, um das aktuelle Passwort beizubehalten
+- **Passwort** (nur für lokale Benutzer): Ein neues Passwort setzen. Leer lassen, um das aktuelle Passwort beizubehalten. Ein neues Passwort meldet den Benutzer überall ab, ebenso eine Änderung der Authentifizierungsmethode (siehe [Wie lange eine Sitzung dauert](operations.md#how-long-a-session-lasts))
 - **Rolle**: Die anwendungsweite Rolle des Benutzers ändern
 
 !!! note "Sie können sich nicht selbst herabstufen oder deaktivieren"
@@ -68,6 +70,8 @@ Wenn ein Benutzer bereits ein lokales Konto hat und Ihre Organisation SSO aktivi
 3. Ändern Sie die **Authentifizierungsmethode** von «Lokal» auf «SSO»
 4. Klicken Sie auf **Änderungen speichern**
 5. Der Benutzer kann sich nun per SSO anmelden. Sein Konto wird bei der ersten SSO-Anmeldung automatisch verknüpft
+
+Ein Konto, das beim Anbieter bereits mit einer anderen Identität verknüpft ist, wird ebenfalls abgewiesen. Wie Sie die Verknüpfung zurücksetzen, steht unter [Konten sind mit einer Identität verknüpft](sso.md#sso-account-link).
 
 #### Massenoperationen
 
@@ -109,7 +113,7 @@ Klicken Sie auf die Schaltfläche **Exportieren** (oben rechts), um die aktuell 
 
 Unterhalb der Benutzertabelle zeigt ein Abschnitt **Ausstehende Einladungen** alle Einladungen, die noch nicht angenommen wurden. Jede Einladung zeigt die E-Mail, die zugewiesene Rolle und das Einladungsdatum. Sie können eine Einladung durch Klicken auf das Löschsymbol widerrufen.
 
-#### Rollen
+#### Rollen { #roles }
 
 ![Rollen- und Berechtigungsverwaltung](../assets/img/de/39_admin_rollen.png)
 
@@ -128,6 +132,16 @@ Eine Rolle kann als **Standardrolle** markiert werden. Jedes neue Konto startet 
 
 **Architekturentscheidungen kommentieren** (`adr.comment`) und **SoAW-Dokumente kommentieren** (`soaw.comment`) erlauben einer Rolle, in der Diskussion einer Entscheidung oder eines Statement of Architecture Work Diskussionsstränge zu beginnen, zu beantworten, zu erledigen und wieder zu öffnen. Beide sind für die Rollen Admin, BPM Admin und Member aktiviert und für Viewer deaktiviert; bei einer aktualisierten Installation hat jede bestehende Rolle, die diese Dokumente bereits bearbeiten oder unterzeichnen konnte, sie erhalten. Die Unterzeichner eines Dokuments können es unabhängig von ihrer Rolle immer kommentieren. Siehe [Diskussion](../guide/grc.md#decision-discussion).
 
+Manche Berechtigungen wirken zusammen, weil die Änderung, die sie erlauben, darüber entscheidet, wer sich anmelden kann, was eine Rolle tun darf oder was eine Karte aussagt:
+
+- **Einstellungen** (`admin.settings`): Der E-Mail-Versand (alles außer der Absenderadresse), der Identitätsanbieter und die Selbstregistrierung erfordern zusätzlich **Benutzer verwalten** (`admin.users`).
+- **Arbeitsbereich-Import** (`admin.import_workspace`): Rollen werden nur mit `admin.roles` importiert, Berechtigungen auf Kartentypen und Stakeholder-Rollen nur mit `admin.metamodel` und neue Benutzer nur mit `admin.users`; Stakeholder-Zuweisungen und Webportale brauchen ebenfalls ihre eigenen Berechtigungen. Siehe [Arbeitsbereich-Übertragung](workspace-transfer.md#permissions).
+- **Umfragen** (`surveys.manage`): Das Übernehmen einer Antwort erfordert zusätzlich das Recht, diese Änderung an der Karte vorzunehmen.
+- **PPM** (`ppm.view`, `ppm.manage`): Budget und Kosten eines Projekts erfordern zusätzlich das Recht, die Kosten seiner Karte zu sehen (`costs.view` oder eine Stakeholder-Rolle, die sie anzeigt).
+- **Aufgaben anderer Benutzer** (`admin.todos`): erforderlich, um die Aufgaben aller aufzulisten, in der Anwendung und über die API.
+
+**Als Rolle anzeigen…** im Benutzermenü (`admin.impersonate`) zeigt die Anwendung so, wie eine andere Rolle sie sieht. Ein Benutzer mit vollem Administratorzugriff kann jede Rolle außer Admin wählen; alle anderen nur eine Rolle, die keine Berechtigung enthält, die ihrer eigenen Rolle fehlt. Die Ansicht endet, sobald sich die eigene Rolle des Benutzers ändert oder die Berechtigung verliert.
+
 Die Berechtigung **Dashboards der Startseite verwalten** (`admin.dashboards`, standardmäßig der Admin-Rolle erteilt) erlaubt einer Rolle, die Startseite anzupassen: die Widgets und das Layout jedes Dashboards bearbeiten, Dashboards erstellen, duplizieren, ausblenden, anordnen, zurücksetzen und löschen und festlegen, welche Rollen jedes davon sehen. Zum Ansehen eines Dashboards ist keine besondere Berechtigung nötig — jedes Widget darauf verlangt weiterhin seine eigene (zum Beispiel `reports.ea_dashboard` für die Diagramme der Übersicht). Siehe [Dashboards anpassen](../guide/dashboard.md#customizing-dashboards).
 
 Berechtigungen gelten für die Adressleiste ebenso wie für das Menü. Eine Seite, die eine Rolle nicht öffnen darf, zeigt den Hinweis **Zugriff verweigert** mit einem Link zurück zum Dashboard — unabhängig davon, ob sie über die Navigation, ein Lesezeichen oder einen geteilten Link aufgerufen wird. Einen Menüeintrag auszublenden und die Seite zu sperren ist damit immer dieselbe Entscheidung.
@@ -138,7 +152,7 @@ Die Berechtigungen einer Rolle gelten standardmäßig für jeden Kartentyp. Ein 
 
 Klicken Sie auf das **Umschaltsymbol** in der Aktionen-Spalte, um einen Benutzer zu aktivieren oder zu deaktivieren. Deaktivierte Benutzer:
 
-- Können sich nicht anmelden
+- Können sich nicht anmelden und werden sofort abgemeldet, einschließlich ihrer KI-Werkzeuge
 - Behalten ihre Daten (Karten, Kommentare, Verlauf) zu Prüfungszwecken
 - Können jederzeit reaktiviert werden
 

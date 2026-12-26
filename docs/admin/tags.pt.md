@@ -17,7 +17,7 @@ Clique em **+ Novo Grupo de Tags** e configure:
 | **Nome** | Nome exibido no detalhe do card, nos filtros do inventário e nos relatórios. |
 | **Descrição** | Texto livre opcional, visível apenas para administradores. |
 | **Modo** | **Seleção única** — uma tag por card. **Seleção múltipla** — várias tags por card. |
-| **Obrigatório** | Quando marcado, o grupo participa do portão de aprovação e do score de qualidade de cada tipo de card ao qual se aplica. Veja [Grupos de tags obrigatórios](#grupos-de-tags-obrigatorios) abaixo. |
+| **Obrigatório** | Quando marcado, o grupo participa do portão de aprovação e do score de qualidade de cada tipo de card ao qual se aplica. Veja [Grupos de tags obrigatórios](#mandatory-tag-groups) abaixo. |
 | **Restringir a tipos** | Lista opcional de tipos de card permitidos. Vazia significa que o grupo está disponível em todos os tipos; caso contrário, apenas os tipos listados veem o grupo no detalhe, nos filtros e nos portais. |
 
 ### Gerenciar tags
@@ -42,7 +42,7 @@ Definir **Restringir a tipos** em um grupo de tags o limita em todos os lugares 
 
 A interface de administração mostra os tipos atribuídos como pequenos chips em cada grupo de tags, para visualizar o escopo de relance.
 
-## Grupos de tags obrigatórios
+## Grupos de tags obrigatórios { #mandatory-tag-groups }
 
 Marcar um grupo de tags como **Obrigatório** o transforma em um requisito de governança: cada card ao qual o grupo se aplica deve conter pelo menos uma tag do grupo.
 
