@@ -9,6 +9,7 @@ no test compared.
 
 from __future__ import annotations
 
+import copy
 import json
 import uuid
 from types import SimpleNamespace
@@ -1728,6 +1729,9 @@ async def test_which_sheets_get_a_gate(db, held, sheet, gate):
     ],
 )
 def test_close_portal(row, closed, changed):
+    # ``close_portal`` edits the row it is handed: work on a copy, the parameter
+    # is shared by every run of this test in one process.
+    row = copy.deepcopy(row)
     assert rights.close_portal(row) is changed
     assert row == closed
 
@@ -1777,6 +1781,7 @@ PRESET = {"stakeholderFilters": {"steward": ["a"]}, "search": "x"}
     ],
 )
 def test_drop_stakeholder_filters(row, left, dropped):
+    row = copy.deepcopy(row)  # edited in place, see test_close_portal
     assert rights.drop_stakeholder_filters(row) is dropped
     assert row == left
 
