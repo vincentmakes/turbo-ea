@@ -30,8 +30,6 @@ locals {
     POSTGRES_USER           = var.db_user
     ENVIRONMENT             = "production"
     ALLOWED_ORIGINS         = join(",", coalescelist(var.allowed_origins, [var.public_url]))
-    # The address in the links of the mails Turbo EA sends, when App Base URL
-    # (Settings > Email) is empty.
     TURBO_EA_PUBLIC_URL     = var.public_url
     DB_POOL_SIZE            = tostring(var.db_pool_size)
     DB_MAX_OVERFLOW         = tostring(var.db_max_overflow)
