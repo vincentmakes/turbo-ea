@@ -28,6 +28,8 @@ import type { McpConnection } from "@/types";
 export const MCP_CONNECTIONS_PATH = "/auth/mcp/sessions?everyone=true";
 
 interface Props {
+  /** MCP is switched off: the connections are paused, not ended. */
+  paused?: boolean;
   /** Called after a connection was revoked, with the message to show. */
   onNotice?: (message: string) => void;
 }
@@ -37,7 +39,7 @@ interface Props {
  * signed in, when it connected, when it was last used, when it ends if left
  * unused, and a Revoke action. Mounted only for a holder of `admin.mcp`.
  */
-export default function McpConnections({ onNotice }: Props) {
+export default function McpConnections({ paused = false, onNotice }: Props) {
   const { t } = useTranslation(["admin", "common"]);
   const { formatDateTime } = useDateFormat();
   const { data, loading, error, refetch } = useApiQuery<McpConnection[]>(MCP_CONNECTIONS_PATH);
@@ -82,6 +84,16 @@ export default function McpConnections({ onNotice }: Props) {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {t("settings.mcp.connections.description")}
       </Typography>
+
+      {paused && rows.length > 0 && (
+        <Alert
+          severity="info"
+          icon={<MaterialSymbol icon="pause_circle" size={20} />}
+          sx={{ mb: 2 }}
+        >
+          {t("settings.mcp.connections.paused")}
+        </Alert>
+      )}
 
       {error ? (
         <Alert severity="error">{t("settings.mcp.connections.loadError")}</Alert>

@@ -7,6 +7,7 @@ import TextField from "@mui/material/TextField";
 import MenuItem from "@mui/material/MenuItem";
 import Button from "@mui/material/Button";
 import FormControlLabel from "@mui/material/FormControlLabel";
+import FormHelperText from "@mui/material/FormHelperText";
 import Switch from "@mui/material/Switch";
 import Alert from "@mui/material/Alert";
 import AlertTitle from "@mui/material/AlertTitle";
@@ -68,6 +69,9 @@ export default function AiAdmin() {
 
   // MCP integration state
   const [mcpEnabled, setMcpEnabled] = useState(false);
+  // What the server holds, as against the switch's unsaved position: it decides
+  // whether connections are paused right now.
+  const [mcpSavedEnabled, setMcpSavedEnabled] = useState(false);
   const [mcpSsoConfigured, setMcpSsoConfigured] = useState(false);
   const [savingMcp, setSavingMcp] = useState(false);
   // `/settings/mcp` answers only a holder of admin.mcp, the same permission
@@ -95,6 +99,7 @@ export default function AiAdmin() {
         setAiEnabledTypes(data.enabled_types);
         setPortfolioInsightsEnabled(data.portfolio_insights_enabled ?? false);
         setMcpEnabled(mcpData.enabled);
+        setMcpSavedEnabled(mcpData.enabled);
         setMcpSsoConfigured(mcpData.sso_configured);
         setMcpAccess(mcpData.access);
       })
@@ -191,6 +196,7 @@ export default function AiAdmin() {
     setError("");
     try {
       await api.patch("/settings/mcp", { enabled: mcpEnabled });
+      setMcpSavedEnabled(mcpEnabled);
       setSnack(t("settings.mcp.savedSuccess"));
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common:errors.generic"));
@@ -560,12 +566,17 @@ export default function AiAdmin() {
             <Switch
               checked={mcpEnabled}
               onChange={(e) => setMcpEnabled(e.target.checked)}
-              disabled={!mcpSsoConfigured}
+              // Without SSO it cannot be turned on, but always off (and, until
+              // that is saved, back again).
+              disabled={!mcpSsoConfigured && !mcpEnabled && !mcpSavedEnabled}
+              slotProps={{ input: { "aria-describedby": "mcp-switch-help" } }}
             />
           }
           label={mcpEnabled ? t("settings.mcp.enabled") : t("settings.mcp.disabled")}
-          sx={{ mb: 2 }}
         />
+        <FormHelperText id="mcp-switch-help" sx={{ mt: 0, mb: 2 }}>
+          {t("settings.mcp.switchHelp")}
+        </FormHelperText>
 
         {mcpEnabled && mcpSsoConfigured && (
           <>
@@ -603,7 +614,7 @@ export default function AiAdmin() {
           </Button>
         </Box>
 
-        {mcpAccess && <McpConnections onNotice={setSnack} />}
+        {mcpAccess && <McpConnections paused={!mcpSavedEnabled} onNotice={setSnack} />}
       </Paper>
 
       <Snackbar
