@@ -5,12 +5,17 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.249.2] - 2026-12-27
+## [2.249.3] - 2026-12-27
 
 ### Fixed
 - Editing a ServiceNow connection accepts only Basic or OAuth 2.0 as the sign-in method, as creating one already did. Only scripts that call the API are concerned: another value was saved, and the connection then stopped signing in; it is now refused with 422.
 - When a tab of the ServiceNow settings cannot load, administrators see only the error; **Connections**, **Mappings** and **Sync Dashboard** no longer claim that there are no connections, active mappings or sync runs.
 - The user manual no longer calls the MCP server read-only: AI tools can also create and maintain data, within each user's permissions.
+
+## [2.249.2] - 2026-12-27
+
+### Fixed
+- **SSO sign-in works again with authentik, Keycloak and other providers that report email addresses as not verified.** Only instances with such a provider are concerned: 2.249.1 refused every one of these sign-ins. They are accepted again, and now also on SSO-protected portals and published diagrams and in reverse-proxy sign-in, which refused them before 2.249.1 too. To refuse an address reported as not verified, set `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL=true`; an identity already linked to an account still signs in.
 
 ## [2.249.1] - 2026-12-26
 

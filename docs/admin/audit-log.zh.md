@@ -96,7 +96,7 @@ AI 工具通过 MCP 服务器发出的每一次调用在这里都是一个批次
 | `auth.login.locked` | 连续第五次失败将账户锁定 15 分钟。详情中包含锁定结束的时间 |
 | `auth.logout` | 已登录用户退出。没有有效会话的退出不会记录任何内容 |
 | `auth.sso.succeeded` | 用户通过 SSO 提供方登录。详情中包含提供方、身份提供方的主体标识，以及该账户是否由此次登录创建 |
-| `auth.sso.failed` | SSO 登录被拒绝——域名不被允许、缺少电子邮件地址、存在使用相同电子邮件的本地账户、账户已关联到另一个身份、提供方报告该邮箱地址未经验证、账户未激活。详情中包含提供方和原因 |
+| `auth.sso.failed` | SSO 登录被拒绝——域名不被允许、缺少电子邮件地址、存在使用相同电子邮件的本地账户、账户已关联到另一个身份、在 `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` 开启时提供方报告该邮箱地址未经验证、账户未激活。详情中包含提供方和原因 |
 | `auth.sso.relinked` | 在 `TURBO_EA_SSO_ALLOW_RELINK` 开启时，账户被关联到身份提供商处的新身份（参见[账户与单一身份关联](sso.md#sso-account-link)）。详情中包含原主体和新主体 |
 | `auth.proxy_session.succeeded` | 用户通过受信任的[反向代理](sso.md)登录 |
 | `auth.proxy_session.failed` | 通过反向代理的登录被拒绝 |

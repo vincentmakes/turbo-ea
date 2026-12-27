@@ -329,8 +329,9 @@ export function planPpmRiskImport(
       const ownerCell = (cells.owner ?? "").trim();
       if (ownerCell === "") {
         ownerId = null;
+      } else if (
         // Stryker disable next-line BlockStatement: equivalent, keeping the current owner_id and leaving the owner undefined both end in "owner unchanged" below
-      } else if (current && ownerCell.toLowerCase() === (current.owner_name ?? "").toLowerCase()) {
+        current && ownerCell.toLowerCase() === (current.owner_name ?? "").toLowerCase()) {
         ownerId = current.owner_id;
       } else {
         const match = matchOwner(ownerCell, users);

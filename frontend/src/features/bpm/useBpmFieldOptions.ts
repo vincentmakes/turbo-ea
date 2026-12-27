@@ -44,8 +44,10 @@ export function bpmFieldOptionsFrom(
 ): BpmFieldOptionsResult {
   // Stryker disable next-line ArrayDeclaration: a filler section has no `fields`, so it flattens to the same empty list
   const field = (fieldsSchema ?? [])
-    // Stryker disable next-line ArrayDeclaration: a filler field has no `key`, so it matches nothing, as the empty list does
-    .flatMap((s) => s.fields ?? [])
+    .flatMap(
+      // Stryker disable next-line ArrayDeclaration: a filler field has no `key`, so it matches nothing, as the empty list does
+      (s) => s.fields ?? [],
+    )
     .find((f) => f.key === fieldKey);
   const options = (field?.options ?? []).map(
     (o): BpmFieldOption =>

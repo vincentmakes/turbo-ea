@@ -176,8 +176,8 @@ export default function PpmProjectDetail() {
         // Fetch effective permissions (non-blocking)
         api
           .get<CardEffectivePermissions>(`/cards/${id}/my-permissions`, { signal })
-      // Stryker restore ObjectLiteral
           .then((res) => {
+            // Stryker restore ObjectLiteral
             if (isCurrent()) setPerms(res.effective);
           })
           .catch(() => {});
@@ -195,7 +195,6 @@ export default function PpmProjectDetail() {
         if (isCurrent()) setLoading(false);
       }
     });
-    // Stryker disable next-line ArrayDeclaration: dataRequest is identity-stable and t only words a failure; any list is equivalent
   }, [t, dataRequest]);
 
   useEffect(() => {

@@ -54,7 +54,7 @@ After saving, open a new browser tab (or incognito window) and verify that the S
 **Important notes:**
 - The **Client Secret** is stored encrypted in the database and never exposed in API responses
 - When the identity provider moves to **another address** (another provider, Okta domain, issuer or token endpoint host), enter the **Client Secret** again. A stored secret is only ever sent to the address it was saved for
-- Sign-in is refused when the identity provider says that the email address is **not verified**. A provider that does not report this, such as Microsoft Entra ID, is accepted
+- By default, a sign-in is accepted even when the identity provider reports the email address as **not verified**, because some providers report this for every user: authentik by default, Keycloak for accounts an administrator created. If your provider lets people set their own address without checking it, set `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL=true` in the environment of the backend and restart it. An identity that is not yet linked to an account is then refused when its address is reported as not verified. An identity that is already linked still signs in, and a provider that reports nothing, such as Microsoft Entra ID, is accepted. The setting also covers sign-in through a reverse proxy with a verified identity token, and web portals and published diagrams that require SSO. Portals and diagrams have no accounts, so there every address reported as not verified is refused
 - When SSO is enabled, local accounts can still sign in with their password. An SSO account cannot, and **Forgot password** sends it no email
 - You can configure the redirect URI in your identity provider as: `https://your-turbo-ea-domain/auth/callback`
 

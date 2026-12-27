@@ -197,7 +197,11 @@ order:
    equivalent (it cannot change behaviour): `# pragma: no mutate, <reason>`
    in Python (a comma, not a colon, after `no mutate`) or
    `// Stryker disable next-line <Mutator>: <reason>` in TypeScript. List it
-   in the PR's Test Plan.
+   in the PR's Test Plan. Stryker reads its comment only directly above the
+   start of a syntax node: for a dependency array, put the array on its own
+   line with the comment above it, not inside the callback before `}, [deps])`.
+   `frontend/src/test/strykerPragmas.test.ts` fails a comment Stryker would
+   ignore.
 
 The rest of the codebase is measured by the nightly mutation run, which
 keeps the **Mutation survivors (nightly)** issue up to date. A PR that only

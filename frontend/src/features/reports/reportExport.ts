@@ -869,12 +869,13 @@ async function captureSection(
     const tables = rowSelector ? measureTableHeads(node) : [];
     const boundaries = rowSelector
       ? sectionCuts(rangesOf(node, rowSelector), rangesOf(node, `[${EXPORT_HEADING_ATTR}]`), tables)
-      // Stryker disable next-line ArrayDeclaration: equivalent: without a row selector a non-numeric boundary never exceeds the budget (NaN comparison), so no cut is planned either way
-      : [];
+      : // Stryker disable next-line ArrayDeclaration: equivalent: without a row selector a non-numeric boundary never exceeds the budget (NaN comparison), so no cut is planned either way
+        [];
     const dataUrl = await renderPng(node, width, height, ratio, background);
     return { dataUrl, width, height, boundaries, tables, background };
+  }
   // Stryker disable next-line BlockStatement: equivalent: an emptied catch returns undefined instead of null, and the only caller tests the result for falsiness (`if (!captured)`)
-  } catch {
+  catch {
     return null;
   } finally {
     restoreOverflow();
@@ -1195,8 +1196,9 @@ async function sectionPages(
   const plan = planSectionPages(captured.height, captured.boundaries, pageMax, captured.tables);
   try {
     return await renderSectionPages(captured, plan);
+  }
   // Stryker disable next-line BlockStatement: equivalent: an emptied catch returns undefined instead of null, and the only caller tests the result for falsiness (`if (!pages)`)
-  } catch {
+  catch {
     return null;
   }
 }

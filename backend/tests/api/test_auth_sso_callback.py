@@ -222,7 +222,7 @@ ROLE_MAP_CFG = {
 }
 
 
-async def _sso_user(db, email: str, role: str, subject: str) -> User:
+async def _sso_user(db, email: str, role: str, subject: str | None) -> User:
     user = await create_user(db, email=email, role=role)
     user.auth_provider = "sso"
     user.password_hash = None
@@ -572,23 +572,53 @@ class TestSsoConfigEndpoint:
         assert "role_claim" not in resp.json() and "role_map" not in resp.json()
 
 
-class TestTheEmailFallback:
-    """An account found by its address alone is opened only by an address the
-    provider does not disown, and only while no other identity holds it."""
+DISOWNED = {"sub": "s-1", "email": "v@acme.com", "email_verified": False}
 
-    async def test_an_unverified_address_is_403_and_changes_nothing(
-        self, client, db, env, monkeypatch
-    ):
-        existing = await create_user(db, email="v@acme.com", role="admin")
-        existing.auth_provider = "sso"
-        await db.commit()
-        user_id = existing.id
-        _exchange(
-            monkeypatch,
-            {"sub": "s-1", "email": "v@acme.com", "email_verified": False},
-            provider="google",
-        )
+
+async def _linked_subject(db, email: str) -> str | None:
+    return await db.scalar(select(User.sso_subject_id).where(User.email == email))
+
+
+class TestTheVerifiedEmailSwitch:
+    """``email_verified: false`` refuses a sign-in only while
+    ``SSO_REQUIRE_VERIFIED_EMAIL`` is on and the identity opens no account yet:
+    authentik sends it for every user, Keycloak for those an admin created."""
+
+    async def test_off_a_new_person_signs_in(self, client, db, env, monkeypatch):
+        _exchange(monkeypatch, DISOWNED, provider="oidc")
+
         resp = await client.post(CALLBACK, json=BODY)
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["access_token"]
+        assert await _linked_subject(db, "v@acme.com") == "s-1"
+        assert (await _succeeded_row(db)).details["context"]["created"] is True
+
+    async def test_off_an_existing_account_is_linked(self, client, db, env, monkeypatch):
+        await _sso_user(db, "v@acme.com", "admin", None)
+        _exchange(monkeypatch, DISOWNED, provider="oidc")
+
+        resp = await client.post(CALLBACK, json=BODY)
+
+        assert resp.status_code == 200, resp.text
+        assert await _linked_subject(db, "v@acme.com") == "s-1"
+        assert await stored_role(db, User, "v@acme.com") == "admin"
+        assert (await _succeeded_row(db)).details["context"]["created"] is False
+
+    @pytest.mark.parametrize("known", [True, False])
+    async def test_on_an_identity_with_no_link_is_403_and_changes_nothing(
+        self, client, db, env, monkeypatch, known
+    ):
+        monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
+        # Somebody else's link exempts nobody.
+        await _sso_user(db, "other@acme.com", "member", "s-other")
+        if known:
+            await _sso_user(db, "v@acme.com", "admin", None)
+        await db.commit()
+        _exchange(monkeypatch, DISOWNED, provider="google")
+
+        resp = await client.post(CALLBACK, json=BODY)
+
         assert resp.status_code == 403
         assert resp.json()["detail"] == (
             "Your email address is not verified with the identity provider."
@@ -600,14 +630,39 @@ class TestTheEmailFallback:
             "reason": "identity_rejected",
             "context": {"provider": "google"},
         }
-        assert await db.scalar(select(User.sso_subject_id).where(User.id == user_id)) is None
+        users = (await db.execute(select(User.email, User.sso_subject_id))).all()
+        assert {tuple(u) for u in users} == {
+            ("other@acme.com", "s-other"),
+            *([("v@acme.com", None)] if known else []),
+        }
+
+    async def test_on_a_linked_identity_signs_in(self, client, db, env, monkeypatch):
+        monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
+        # The stored address differs: the subject alone selects the account.
+        user = await _sso_user(db, "stored@acme.com", "admin", "s-1")
+        _exchange(monkeypatch, DISOWNED, provider="oidc")
+
+        resp = await client.post(CALLBACK, json=BODY)
+
+        assert resp.status_code == 200, resp.text
+        row = await _succeeded_row(db)
+        assert row.actor_user_id == user.id
+        assert row.details["context"]["created"] is False
+        assert await _user(db, "v@acme.com") is None
 
     @pytest.mark.parametrize("claim", [{}, {"email_verified": True}, {"email_verified": None}])
-    async def test_a_verified_or_unstated_address_is_accepted(
+    async def test_on_a_verified_or_unstated_address_is_accepted(
         self, client, db, env, monkeypatch, claim
     ):
+        monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
         _exchange(monkeypatch, {"oid": "o-1", "email": "ok@acme.com", **claim})
         assert (await client.post(CALLBACK, json=BODY)).status_code == 200
+        assert await _linked_subject(db, "ok@acme.com") == "o-1"
+
+
+class TestTheEmailFallback:
+    """An account found by its address alone is opened only while no other
+    identity holds it."""
 
     async def test_another_identity_with_the_address_is_409(self, client, db, env, monkeypatch):
         from app.models.sso_invitation import SsoInvitation
