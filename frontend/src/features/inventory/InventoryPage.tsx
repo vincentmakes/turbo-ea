@@ -3997,8 +3997,10 @@ export default function InventoryPage() {
             const fieldDefs = new Map(
               // Stryker disable next-line ArrayDeclaration: equivalent, a string in place of a section flat-maps to itself and adds an undefined key, never looked up
               (types.find((ct) => ct.key === card?.type)?.fields_schema ?? [])
-                // Stryker disable next-line ArrayDeclaration: equivalent, a string in place of a field adds an undefined key, never looked up
-                .flatMap((sec) => sec.fields ?? [])
+                .flatMap(
+                  // Stryker disable next-line ArrayDeclaration: equivalent, a string in place of a field adds an undefined key, never looked up
+                  (sec) => sec.fields ?? [],
+                )
                 .map((f) => [f.key, f] as const),
             );
             blockers.push({

@@ -89,6 +89,7 @@ vi.mock("@/hooks/useCardSubtypeLabel", () => ({
 }));
 
 import { ApiError } from "@/api/client";
+import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { resetPageTitle, usePageTitleSlots } from "@/hooks/usePageTitle";
 import PpmProjectDetail from "./PpmProjectDetail";
@@ -438,6 +439,25 @@ describe("PpmProjectDetail failed loads", () => {
     await user.click(screen.getByRole("button", { name: "refresh" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not found");
     expect(screen.queryByTestId("reports-tab")).toBeNull();
+  });
+
+  it("says the failure again in the new language when the reader switches", async () => {
+    mockApi.fail("get", "/cards/i1", 403);
+    renderPage();
+    expect(await screen.findByText(i18n.t("common:errors.forbidden", { lng: "en" }))).toBeVisible();
+
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      expect(
+        await screen.findByText(i18n.t("common:errors.forbidden", { lng: "de" })),
+      ).toBeVisible();
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
   });
 });
 

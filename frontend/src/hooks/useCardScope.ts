@@ -144,8 +144,9 @@ export function useCardScope({
   typeKeyRef.current = typeKey;
   const setScopeIds = useCallback((ids: string[], forType?: string | null) => {
     setScope({ ids, typeKey: forType === undefined ? typeKeyRef.current : forType });
-    // Stryker disable next-line ArrayDeclaration: refs and state setters are stable; any list is equivalent
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: refs and state setters are stable; any list is equivalent
+  []);
 
   const active = enabled && scopeIds.length > 0 && !!typeKey;
   /**
