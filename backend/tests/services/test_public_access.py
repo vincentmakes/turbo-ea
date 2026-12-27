@@ -2,10 +2,11 @@
 
 ``public_access`` is where a divergence becomes a security bug, so each check
 is pinned on its own: the email comes from the verified claims, an explicit
-``email_verified: false`` is refused, Google's hosted domain is enforced only
-for Google, the allowlist folds case, and the session cookie carries exactly
-the attributes its resource kind needs (CHIPS for the framed diagram, Lax for
-a portal). No database: ``sso_service`` is replaced at its seams.
+``email_verified: false`` is refused only while the switch is on, Google's
+hosted domain is enforced only for Google, the allowlist folds case, and the
+session cookie carries exactly the attributes its resource kind needs (CHIPS
+for the framed diagram, Lax for a portal). No database: ``sso_service`` is
+replaced at its seams.
 """
 
 from __future__ import annotations
@@ -82,7 +83,13 @@ class TestResolveSsoVisitorEmail:
         assert err.status_code == 401
         assert err.detail == "No email claim in SSO token. Ensure email scope is granted."
 
-    async def test_explicitly_unverified_email_is_403(self, monkeypatch):
+    async def test_an_unverified_email_is_admitted_by_default(self, monkeypatch):
+        claims = {"email": "a@example.com", "email_verified": False}
+        email, _ = await _resolve(monkeypatch, claims)
+        assert email == "a@example.com"
+
+    async def test_with_the_switch_on_an_unverified_email_is_403(self, monkeypatch):
+        monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
         err = await _refused(monkeypatch, {"email": "a@example.com", "email_verified": False})
         assert err.status_code == 403
         assert err.detail == "Your email address is not verified with the identity provider."
@@ -90,6 +97,7 @@ class TestResolveSsoVisitorEmail:
     @pytest.mark.parametrize("verified", [True, None, "false", 0])
     async def test_only_an_explicit_false_is_refused(self, monkeypatch, verified):
         # Many providers omit the claim, and a non-boolean is not an explicit false.
+        monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
         claims = {"email": "a@example.com", "email_verified": verified}
         email, _ = await _resolve(monkeypatch, claims)
         assert email == "a@example.com"

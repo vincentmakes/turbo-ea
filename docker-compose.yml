@@ -47,6 +47,9 @@ services:
       # Link SSO accounts again by email address. Only for the days of a change
       # of identity provider.
       TURBO_EA_SSO_ALLOW_RELINK: ${TURBO_EA_SSO_ALLOW_RELINK:-false}
+      # Refuse a sign-in whose provider reports the email address as not
+      # verified, unless the identity is already linked to an account.
+      TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL: ${TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL:-false}
       # An AI tool's MCP connection renews itself while it is used at least once
       # every MCP_SESSION_IDLE_DAYS, and ends MCP_SESSION_MAX_DAYS after its
       # sign-in whatever the use (0 = no such end).

@@ -25,11 +25,24 @@ from jwt import PyJWKClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.encryption import decrypt_value
 from app.models.app_settings import AppSettings
 from app.services import directory_roles
 
 logger = logging.getLogger(__name__)
+
+UNVERIFIED_EMAIL_DETAIL = "Your email address is not verified with the identity provider."
+
+
+def unverified_email_refused(email_verified: object) -> bool:
+    """Whether a token's ``email_verified`` claim is grounds to refuse a sign-in.
+
+    The one rule for the SSO callback, proxy sign-in and published pages. Only
+    an explicit ``False`` counts (Microsoft Entra sends no such claim), and only
+    while ``SSO_REQUIRE_VERIFIED_EMAIL`` is on: authentik sends it for every user.
+    """
+    return settings.SSO_REQUIRE_VERIFIED_EMAIL and email_verified is False
 
 
 PROVIDER_LABELS = {

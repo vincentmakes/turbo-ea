@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import func, select
 
+from app.config import settings
 from app.models.user import User
 from tests.conftest import auth_headers, create_card_type, create_role, create_user
 
@@ -316,17 +317,34 @@ class TestSsoCallback:
         )
         assert resp.status_code == 200
 
-    async def test_callback_rejects_unverified_email(self, client, db, portals_env, monkeypatch):
+    @pytest.mark.parametrize(
+        "required, claim, status",
+        [
+            (False, False, 200),
+            (True, False, 403),
+            (True, True, 200),
+            (True, None, 200),  # the claim is absent
+        ],
+    )
+    async def test_callback_and_an_unverified_email(
+        self, client, db, portals_env, monkeypatch, required, claim, status
+    ):
         import app.services.sso_service as svc
 
+        monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", required)
         await _set_sso_config(db, enabled=True)
         await _create_portal(client, portals_env["admin"], access_mode="sso")
-        monkeypatch.setattr(svc, "exchange_code_for_claims", _fake_exchange(email_verified=False))
+        monkeypatch.setattr(svc, "exchange_code_for_claims", _fake_exchange(email_verified=claim))
         resp = await client.post(
             "/api/v1/web-portals/public/catalog/sso/callback",
             json={"code": "c", "redirect_uri": "http://test/portal/sso-callback"},
         )
-        assert resp.status_code == 403
+        assert resp.status_code == status
+        assert ("portal_access=" in resp.headers.get("set-cookie", "")) is (status == 200)
+        if status == 403:
+            assert resp.json()["detail"] == (
+                "Your email address is not verified with the identity provider."
+            )
 
     async def test_callback_on_public_portal_rejected(self, client, db, portals_env, monkeypatch):
         import app.services.sso_service as svc
