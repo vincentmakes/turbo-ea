@@ -136,9 +136,8 @@ backend:
   # itself after the sign-in (default 30).
   # TURBO_EA_SSO_ALLOW_RELINK: "true" links SSO accounts again by email, for
   # the days of a change of identity provider only (see docs/admin/sso.md).
-  # TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL: "true" refuses a sign-in whose
-  # provider reports the email address as not verified, unless the identity is
-  # already linked to an account (see docs/admin/sso.md).
+  # TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL: "true" forces on the switch "Require a
+  # verified email address" of the authentication settings (see docs/admin/sso.md).
   extraEnv: []
   #  - name: SMTP_HOST
   #    value: smtp.example.com

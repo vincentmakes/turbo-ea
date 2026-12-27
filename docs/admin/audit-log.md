@@ -96,7 +96,7 @@ The drawer has no actions. Entries cannot be edited or deleted.
 | `auth.login.locked` | The fifth failed attempt in a row locks the account for 15 minutes. The details carry the time the lock ends |
 | `auth.logout` | A signed-in user signs out. A sign-out without a valid session records nothing |
 | `auth.sso.succeeded` | A user signs in through an SSO provider. The details carry the provider, the identity provider's subject and whether the account was created by this sign-in |
-| `auth.sso.failed` | An SSO sign-in is refused — a domain that is not allowed, a missing email address, a local account with the same email, an account linked to another identity, an email address the provider reports as not verified while `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` is on, an inactive account. The details carry the provider and the reason |
+| `auth.sso.failed` | An SSO sign-in is refused — a domain that is not allowed, a missing email address, a local account with the same email, an account linked to another identity, an email address the provider reports as not verified while **Require a verified email address** is on, an inactive account. The details carry the provider and the reason |
 | `auth.sso.relinked` | An account is linked to a new identity at the identity provider, while `TURBO_EA_SSO_ALLOW_RELINK` is on (see [Accounts are linked to one identity](sso.md#sso-account-link)). The details carry the former and the new subject |
 | `auth.proxy_session.succeeded` | A user signs in through a trusted [reverse proxy](sso.md#reverse-proxy-authentication) |
 | `auth.proxy_session.failed` | A reverse-proxy sign-in is refused |
