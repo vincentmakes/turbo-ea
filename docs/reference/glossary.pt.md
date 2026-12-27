@@ -51,7 +51,7 @@
 | **Iniciativa** | Um projeto ou programa envolvendo mudanças na arquitetura |
 | **Ciclo de Vida** | As cinco fases pelas quais um componente passa: Planejamento, Implantação, Ativo, Desativação, Fim de Vida |
 | **LLM** | Large Language Model (Modelo de Linguagem de Grande Escala) — um modelo de IA que gera texto (ex.: Ollama, OpenAI, Anthropic Claude, Google Gemini) |
-| **MCP** | Model Context Protocol — um padrão aberto que permite que ferramentas de IA (Claude, Copilot, Cursor) se conectem a fontes de dados externas. O servidor MCP integrado do Turbo EA fornece acesso somente leitura aos dados de EA com RBAC por usuário |
+| **MCP** | Model Context Protocol — um padrão aberto que permite que ferramentas de IA (Claude, Copilot, Cursor) se conectem a fontes de dados externas. O servidor MCP integrado do Turbo EA permite que elas consultem, criem e mantenham os dados de EA dentro das permissões de cada usuário |
 | **Metamodelo** | O modelo orientado a dados que define a estrutura da plataforma: tipos de card, campos, relações e papéis |
 | **Marco** | Um evento significativo ou ponto de conclusão no cronograma de um projeto, mostrado como um indicador de diamante no diagrama de Gantt |
 | **Notificação** | Um alerta no aplicativo ou por e-mail disparado por eventos do sistema (tarefa atribuída, card atualizado, comentário adicionado, etc.) |

@@ -143,7 +143,7 @@ docker compose --profile ai up -d
 
 ### MCP-сервер
 
-MCP-сервер позволяет ИИ-инструментам — Claude Desktop, Cursor, GitHub Copilot и другим — запрашивать ваши данные EA через [Model Context Protocol](https://modelcontextprotocol.io/) с RBAC на пользователя. Только чтение.
+MCP-сервер позволяет ИИ-инструментам — Claude Desktop, Cursor, GitHub Copilot и другим — читать, создавать и сопровождать ваши данные EA через [Model Context Protocol](https://modelcontextprotocol.io/) с RBAC на пользователя.
 
 ```bash
 docker compose --profile mcp up -d
