@@ -540,6 +540,21 @@ async def test_the_existed_flag_uses_the_subject_only_when_trusted(db, roles):
     assert await exists(db, **asked, subject_trusted=False) is True
 
 
+async def test_only_a_trusted_linked_subject_is_exempt_from_the_verified_email(
+    db, roles, monkeypatch
+):
+    await _federated(db, "other@example.com", subject="sub-1")
+    refused = auth._unverified_email_refused
+    linked = {"subject_id": "sub-1"}
+    monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
+    assert await refused(db, False, **linked, subject_trusted=True) is False
+    assert await refused(db, False, **linked, subject_trusted=False) is True
+    assert await refused(db, False, subject_id="sub-2", subject_trusted=True) is True
+    assert await refused(db, None, subject_id="sub-2", subject_trusted=False) is False
+    monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", False)
+    assert await refused(db, False, subject_id="sub-2", subject_trusted=False) is False
+
+
 async def test_linking_keeps_an_existing_display_name(db, roles):
     existing = await create_user(db, email="fed@example.com")
     existing.auth_provider = "sso"

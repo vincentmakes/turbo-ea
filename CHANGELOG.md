@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.249.2] - 2026-12-27
+
+### Fixed
+- **SSO sign-in works again with authentik, Keycloak and other providers that report email addresses as not verified.** Only instances with such a provider are concerned: 2.249.1 refused every one of these sign-ins. They are accepted again, and now also on SSO-protected portals and published diagrams and in reverse-proxy sign-in, which refused them before 2.249.1 too. To refuse an address reported as not verified, set `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL=true`; an identity already linked to an account still signs in.
+
 ## [2.249.1] - 2026-12-26
 
 ### Security

@@ -11,9 +11,10 @@ on an optional email-domain allowlist.
 That shared surface lives here rather than being copied per resource, because
 it is exactly the code where a divergence becomes a security bug: the email
 claim must come from the *signature-verified* token and never from client
-input, an explicit ``email_verified: false`` must be rejected, Google's hosted
-domain must be enforced, and the allowlist must be applied to the verified
-address. One implementation, used by both.
+input, ``email_verified`` follows the rule every sign-in shares
+(``sso_service.unverified_email_refused``), Google's hosted domain must be
+enforced, and the allowlist must be applied to the verified address. One
+implementation, used by both.
 
 The session cookie itself is minted by ``create_portal_token`` and carries a
 ``res`` discriminator so a grant for one resource kind can never satisfy
@@ -168,9 +169,8 @@ async def resolve_sso_visitor_email(
     email = (claims.get("email") or claims.get("preferred_username") or "").lower().strip()
     if not email:
         raise HTTPException(401, "No email claim in SSO token. Ensure email scope is granted.")
-    # Reject only an explicit false — many providers omit the claim entirely.
-    if claims.get("email_verified") is False:
-        raise HTTPException(403, "Your email address is not verified with the identity provider.")
+    if sso_service.unverified_email_refused(claims.get("email_verified")):
+        raise HTTPException(403, sso_service.UNVERIFIED_EMAIL_DETAIL)
 
     # Google hosted-domain enforcement (mirrors the login callback).
     if provider == "google" and sso.get("domain") and claims.get("hd") != sso["domain"]:

@@ -828,3 +828,79 @@ async def test_a_verified_token_of_another_identity_is_409(client, db, proxy_ena
     )
     stored = await db.scalar(select(User.sso_subject_id).where(User.id == alice_id))
     assert stored == "old-oid"
+
+
+@pytest.fixture
+def token_claims(monkeypatch, proxy_enabled):
+    """Azure with a verified token; the test fills in what the token says."""
+    monkeypatch.setattr(settings, "PROXY_AUTH_MODE", "azure_easyauth")
+    monkeypatch.setattr(settings, "PROXY_AUTH_VERIFY_ID_TOKEN", True)
+    monkeypatch.setattr(settings, "PROXY_AUTH_ISSUER", "https://issuer.example")
+    monkeypatch.setattr(settings, "PROXY_AUTH_AUDIENCE", "client-id")
+    monkeypatch.setattr(settings, "PROXY_AUTH_JWKS_URI", "https://issuer.example/keys")
+    claims = {"email": "alice@example.com", "oid": "alice-oid"}
+    monkeypatch.setattr(sso_service, "verify_id_token", lambda *a, **k: claims)
+    return claims
+
+
+TOKEN_HEADERS = {**hdrs(), "X-MS-TOKEN-AAD-ID-TOKEN": "a.b.c"}
+
+
+@pytest.mark.parametrize(
+    "required, claim",
+    [(False, {"email_verified": False}), (True, {"email_verified": True}), (True, {})],
+)
+async def test_a_verified_token_signs_a_new_person_in(
+    client, db, token_claims, monkeypatch, required, claim
+):
+    monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", required)
+    token_claims.update(claim)
+    await create_role(db, key="member")
+
+    response = await client.post(ENDPOINT, headers=TOKEN_HEADERS)
+
+    assert response.status_code == 200, response.text
+    stored = await db.scalar(select(User.sso_subject_id).where(User.email == "alice@example.com"))
+    assert stored == "alice-oid"
+
+
+async def test_an_unverified_address_is_403_with_the_switch_on(
+    client, db, token_claims, monkeypatch
+):
+    monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
+    token_claims["email_verified"] = False
+    await create_role(db, key="member")
+    alice = await create_federated_user(db, email="alice@example.com")
+    await db.commit()
+    alice_id = alice.id
+
+    response = await client.post(ENDPOINT, headers=TOKEN_HEADERS)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == (
+        "Your email address is not verified with the identity provider."
+    )
+    await db.rollback()
+    (row,) = (await db.execute(select(AuditLogEntry))).scalars().all()
+    assert (row.action, row.subject_email, row.details) == (
+        "auth.proxy_session.failed",
+        None,
+        {"reason": "identity_rejected"},
+    )
+    assert await db.scalar(select(User.sso_subject_id).where(User.id == alice_id)) is None
+
+
+async def test_a_linked_identity_signs_in_whatever_the_claim_says(
+    client, db, token_claims, monkeypatch
+):
+    monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
+    token_claims["email_verified"] = False
+    await create_role(db, key="member")
+    alice = await create_federated_user(db, email="old@example.com", subject_id="alice-oid")
+    await db.commit()
+    alice_id = alice.id
+
+    response = await client.post(ENDPOINT, headers=TOKEN_HEADERS)
+
+    assert response.status_code == 200, response.text
+    assert decode_access_token(response.json()["access_token"])["sub"] == str(alice_id)

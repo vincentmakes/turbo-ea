@@ -101,6 +101,9 @@ class ProxyIdentity:
     tuple means the claim was **absent**, which is deliberately distinct from
     "present but matching nothing in the map": the first leaves the user's role
     alone, the second falls back to the default role.
+
+    ``email_verified`` is the token's claim as found. The route decides on it,
+    because an identity already linked to an account is exempt.
     """
 
     __slots__ = ("email", "display_name", "subject_id", "verified", "email_verified", "roles")
@@ -376,13 +379,6 @@ def resolve_identity(request: Request) -> ProxyIdentity:
 
     email = email.lower().strip()
 
-    # An id token may say the address is unverified. The SSO callback does not
-    # check this, but the portal gate does (public_access.resolve_sso_visitor_email)
-    # and the stricter behaviour is the right one for a path that creates accounts.
-    email_verified = claims.get("email_verified")
-    if email_verified is False:
-        raise HTTPException(403, "Your email address is not verified with the identity provider.")
-
     _check_domain(email)
 
     # Without a stable subject the email is the only identifier available, recorded
@@ -397,6 +393,6 @@ def resolve_identity(request: Request) -> ProxyIdentity:
         display_name=display_name or email.split("@")[0],
         subject_id=subject_id,
         verified=verified,
-        email_verified=email_verified,
+        email_verified=claims.get("email_verified"),
         roles=roles,
     )
