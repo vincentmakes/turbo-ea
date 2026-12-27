@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DRAWIO_BASE_URL,
+  drawioBaseUrl,
   drawioOrigin,
   isEditorMessage,
   isFromDrawioFrame,
@@ -17,6 +18,17 @@ const from = (source: unknown, origin: string) => ({ source, origin }) as Messag
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetModules();
+});
+
+describe("drawioBaseUrl", () => {
+  it.each([
+    ["a production build, which has no env", undefined, "/drawio/index.html"],
+    ["an env without the setting", {}, "/drawio/index.html"],
+    ["an empty setting", { VITE_DRAWIO_URL: "" }, "/drawio/index.html"],
+    ["a configured address", { VITE_DRAWIO_URL: "https://draw.example/app" }, "https://draw.example/app"],
+  ])("reads %s", (_name, env, url) => {
+    expect(drawioBaseUrl(env)).toBe(url);
+  });
 });
 
 describe("drawioOrigin", () => {

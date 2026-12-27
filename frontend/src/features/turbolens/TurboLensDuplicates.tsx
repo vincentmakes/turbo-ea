@@ -35,6 +35,10 @@ import { CARD_TYPE_COLORS, CATEGORICAL_COLORS, STATUS_COLORS } from "@/theme/tok
 
 // Stryker disable next-line ObjectLiteral: the chip's compact size is presentation
 const COMPACT_CHIP_SX = { fontSize: 10 } as const;
+// Stryker disable next-line ObjectLiteral: the spacing under a cluster's evidence is presentation
+const EVIDENCE_SX = { mb: 1 } as const;
+// Stryker disable next-line ObjectLiteral: the spacing under a cluster's recommendation is presentation
+const RECOMMENDATION_SX = { mb: 1.5 } as const;
 
 const TARGET_TYPES = [
   "Application",
@@ -417,7 +421,7 @@ export default function TurboLensDuplicates() {
 
                       {/* Evidence */}
                       {cluster.evidence && (
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        <Typography variant="body2" color="text.secondary" sx={EVIDENCE_SX}>
                           <strong>{t("turbolens_cluster_evidence")}:</strong>{" "}
                           {cluster.evidence}
                         </Typography>
@@ -425,7 +429,7 @@ export default function TurboLensDuplicates() {
 
                       {/* Recommendation */}
                       {cluster.recommendation && (
-                        <Typography variant="body2" sx={{ mb: 1.5 }}>
+                        <Typography variant="body2" sx={RECOMMENDATION_SX}>
                           <strong>{t("turbolens_cluster_recommendation")}:</strong>{" "}
                           {cluster.recommendation}
                         </Typography>

@@ -63,6 +63,21 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+describe("AiAdmin when the settings cannot be read", () => {
+  it.each([
+    ["its own message", new Error("Settings are locked"), "Settings are locked"],
+    ["the translated fallback for a value without one", "offline", "Something went wrong"],
+  ])("shows %s", async (_case, reason, text) => {
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      path === "/settings/ai"
+        ? Promise.reject(reason)
+        : Promise.resolve({ enabled: false, sso_configured: false }),
+    );
+    render(<AiAdmin />);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+});
+
 describe("AiAdmin provider selection", () => {
   it("offers Amazon Bedrock alongside the existing providers", async () => {
     await renderLoaded();

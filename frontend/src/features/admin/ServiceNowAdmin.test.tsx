@@ -445,6 +445,21 @@ describe("ServiceNowAdmin mappings", () => {
     await waitFor(() => expect(within(card("cmdb_ci_business_app")).getByLabelText(T("common:status.active"))).not.toBeChecked());
   });
 
+  it.each([
+    ["its own message", new Error("Bad gateway"), "Bad gateway"],
+    ["the translated fallback for a value without one", "offline", "Something went wrong"],
+  ])("shows %s when the reload after a change fails", async (_case, reason, text) => {
+    const { user } = renderWithProviders(<ServiceNowAdmin />);
+    await openTab(user, "servicenow.tabs.mappings");
+    const app = (await screen.findByText("cmdb_ci_business_app")).closest(".MuiCard-root") as HTMLElement;
+    mockApi.on("get", "/servicenow/mappings", () => {
+      throw reason;
+    });
+
+    await user.click(within(app).getByLabelText(T("common:status.active")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+  });
+
   it("deletes a mapping after the confirmation", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { user } = renderWithProviders(<ServiceNowAdmin />);
@@ -697,6 +712,18 @@ describe("ServiceNowAdmin sync dashboard", () => {
     await openTab(user, "servicenow.tabs.syncDashboard");
     expect(await screen.findByText(T("servicenow.sync.noActiveMappings"))).toBeInTheDocument();
     expect(screen.getByText(T("servicenow.sync.noRuns"))).toBeInTheDocument();
+  });
+
+  it.each([
+    ["its own message", new Error("Bad gateway"), "Bad gateway"],
+    ["the translated fallback for a value without one", "offline", "Something went wrong"],
+  ])("shows %s when the dashboard cannot be read", async (_case, reason, text) => {
+    mockApi.on("get", "/servicenow/sync/runs?limit=50", () => {
+      throw reason;
+    });
+    const { user } = renderWithProviders(<ServiceNowAdmin />);
+    await openTab(user, "servicenow.tabs.syncDashboard");
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
   it("runs a pull and a push against the mapping's endpoint and reloads", async () => {

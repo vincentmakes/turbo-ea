@@ -180,6 +180,7 @@ export default function WebPortalsAdmin() {
   const [accessMode, setAccessMode] = useState<"public" | "sso">("public");
   const [view, setView] = useState<PortalView>("cards");
   // Money and names are published only once the admin switches them on.
+  // Stryker disable next-line BooleanLiteral: never read, both ways into the dialog (resetForm, openEdit) set it first
   const [ppmShowCosts, setPpmShowCosts] = useState(false);
   const [ppmShowPeople, setPpmShowPeople] = useState(false);
   const [ppmShowNarrative, setPpmShowNarrative] = useState(true);

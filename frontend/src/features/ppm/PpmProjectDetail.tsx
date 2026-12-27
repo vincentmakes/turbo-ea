@@ -100,7 +100,9 @@ export default function PpmProjectDetail() {
   usePageSubject(card?.name);
   const [reports, setReports] = useState<PpmStatusReport[]>([]);
   // `null`: this reader may not see the initiative's costs.
+  // Stryker disable next-line ArrayDeclaration: equivalent: the spinner or the error view shows until the first load has replaced the list, and only null is told apart before that
   const [costLines, setCostLines] = useState<PpmCostLine[] | null>([]);
+  // Stryker disable next-line ArrayDeclaration: equivalent: as for the cost lines above, nothing renders this list before the first load replaces it
   const [budgetLines, setBudgetLines] = useState<PpmBudgetLine[] | null>([]);
   const costsWithheld = costLines === null || budgetLines === null;
   // A link to the tab that is not there lands on the overview.

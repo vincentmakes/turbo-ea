@@ -120,6 +120,7 @@ export default function AiAdmin() {
       });
       // The server decides whether the key outlives a change of provider, so the
       // field shows what is stored now. The save stands if this read fails.
+      // Stryker disable next-line ArrowFunction: null and undefined are both falsy, and only `if (saved)` reads it
       const saved = await api.get<AiSettings>("/settings/ai").catch(() => null);
       if (saved) setAiApiKey(saved.api_key || "");
       setSnack(t("settings.ai.savedSuccess"));

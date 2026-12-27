@@ -77,10 +77,12 @@ export default function SurveysAdmin() {
     } finally {
       setLoading(false);
     }
+    // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, so the callback is as stable as with []
   }, []);
 
   useEffect(() => {
     fetchSurveys();
+    // Stryker disable next-line ArrayDeclaration: fetchSurveys never changes identity, so [] runs the effect just as often
   }, [fetchSurveys]);
 
   const filtered = tab === 0

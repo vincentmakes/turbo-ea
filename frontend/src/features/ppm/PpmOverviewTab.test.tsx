@@ -23,6 +23,7 @@ vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useD
 
 import { mockApi } from "@/test/apiMock";
 import { hookState } from "@/test/hooks";
+import { createTheme } from "@mui/material/styles";
 import { RAG_COLORS, STATUS_COLORS } from "@/theme/tokens";
 import i18n from "@/i18n";
 import PpmOverviewTab from "./PpmOverviewTab";
@@ -473,6 +474,24 @@ describe("PpmOverviewTab — beneath this initiative", () => {
     expect(bar).not.toHaveAttribute("data-derived-actual");
     expect(bar).toHaveStyle({ backgroundColor: "rgba(0, 0, 0, 0.04)" });
     expect(bar.firstElementChild).toHaveStyle({ backgroundColor: "rgb(25, 118, 210)" });
+  });
+
+  it("heads the money with Financials when the reader may see it", async () => {
+    show(ROLLUP);
+    await screen.findByTestId("ppm-beneath");
+    const kpis = kpi("Total Budget").parentElement!.parentElement!;
+    expect(kpis.previousElementSibling).toHaveTextContent(/^Financials$/);
+  });
+
+  it.each([
+    ["over budget in the error colour", 71, "$-1", "error"],
+    ["on budget in the success colour", 70, "$0", "success"],
+    ["under budget in the success colour", 69, "$1", "success"],
+  ] as const)("shows a variance %s", async (_what, actual, text, tone) => {
+    show(ROLLUP_NONE, OWN_BUDGET, [{ ...OWN_COSTS[0], actual }]);
+    await screen.findByText("40%");
+    expect(kpi("Variance")).toHaveTextContent(text);
+    expect(kpi("Variance")).toHaveStyle({ color: createTheme().palette[tone].main });
   });
 
   it("derives only the budget when the initiative has no budget lines", async () => {
