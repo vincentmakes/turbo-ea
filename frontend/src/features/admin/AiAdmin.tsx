@@ -575,7 +575,11 @@ export default function AiAdmin() {
           }
           label={mcpEnabled ? t("settings.mcp.enabled") : t("settings.mcp.disabled")}
         />
-        <FormHelperText id="mcp-switch-help" sx={{ mt: 0, mb: 2 }}>
+        <FormHelperText
+          id="mcp-switch-help"
+          // Stryker disable next-line ObjectLiteral: spacing is presentation
+          sx={{ mt: 0, mb: 2 }}
+        >
           {t("settings.mcp.switchHelp")}
         </FormHelperText>
 

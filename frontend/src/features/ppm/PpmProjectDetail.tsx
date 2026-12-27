@@ -220,7 +220,7 @@ export default function PpmProjectDetail() {
   if (error || !card) {
     return (
       <Box
-        // Stryker disable next-line ObjectLiteral: spacing is presentation
+        // Stryker disable next-line ObjectLiteral,StringLiteral: spacing is presentation
         sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1400, mx: "auto" }}
       >
         <Box display="flex" alignItems="center" gap={1} mb={2}>
@@ -241,7 +241,7 @@ export default function PpmProjectDetail() {
 
   return (
     <Box
-      // Stryker disable next-line ObjectLiteral: spacing is presentation
+      // Stryker disable next-line ObjectLiteral,StringLiteral: spacing is presentation
       sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1400, mx: "auto" }}
     >
       {/* Header */}

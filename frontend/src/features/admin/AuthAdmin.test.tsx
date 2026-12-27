@@ -12,9 +12,10 @@ vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientMo
 // The signed-in user's permissions: the role-mapping block is read-only
 // without admin.users. Reset to the wildcard before every test.
 const mockUser = { permissions: { "*": true } as Record<string, boolean> };
+let signedIn = true;
 vi.mock("@/hooks/AuthContext", () => ({
-  useOptionalAuthUser: () => mockUser,
-  useAuthContext: () => ({ user: mockUser, refreshUser: async () => {} }),
+  useOptionalAuthUser: () => (signedIn ? mockUser : null),
+  useAuthContext: () => ({ user: signedIn ? mockUser : null, refreshUser: async () => {} }),
 }));
 
 import { mockApi } from "@/test/apiMock";
@@ -91,6 +92,7 @@ async function pickProvider(user: UserEvent, option: string) {
 
 beforeEach(() => {
   mockUser.permissions = { "*": true };
+  signedIn = true;
   mockApi.reset();
   mockApi.on("get", SSO, SSO_OFF);
   mockApi.on("get", REGISTRATION, { enabled: true });
@@ -930,6 +932,17 @@ describe("AuthAdmin verified email address", () => {
     expect(screen.queryByText(FORCED)).not.toBeInTheDocument();
 
     expect(await save(user)).not.toHaveProperty("require_verified_email");
+  });
+
+  it("is locked, like the role map, while no user is known", async () => {
+    signedIn = false;
+    mockApi.on("get", SSO, { ...SSO_OKTA, role_map: [{ value: "ea-admins", role: "admin" }] });
+    await renderPage();
+    expect(screen.getByLabelText(LABEL)).toBeDisabled();
+    expect(screen.getByLabelText(LABEL)).toHaveAccessibleDescription(READ_ONLY);
+    expect(screen.getByTestId("sso-role-map-read-only")).toBeInTheDocument();
+    expect(screen.getByLabelText("Directory value")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Add mapping$/ })).toBeDisabled();
   });
 
   it("is locked when the settings could not be loaded", async () => {

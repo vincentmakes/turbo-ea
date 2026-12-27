@@ -89,6 +89,7 @@ export default function McpConnections({ paused = false, onNotice }: Props) {
         <Alert
           severity="info"
           icon={<MaterialSymbol icon="pause_circle" size={20} />}
+          // Stryker disable next-line ObjectLiteral: spacing is presentation
           sx={{ mb: 2 }}
         >
           {t("settings.mcp.connections.paused")}

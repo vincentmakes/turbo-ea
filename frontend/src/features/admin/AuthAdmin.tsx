@@ -563,7 +563,12 @@ export default function AuthAdmin() {
                         placeholder="ea-admins"
                         sx={{ flex: 1 }}
                       />
-                      <FormControl size="small" sx={{ flex: 1 }} disabled={!canManageUsers}>
+                      <FormControl
+                        size="small"
+                        // Stryker disable next-line ObjectLiteral: layout is presentation
+                        sx={{ flex: 1 }}
+                        disabled={!canManageUsers}
+                      >
                         <InputLabel id={labelId}>{t("settings.sso.roleMap.role")}</InputLabel>
                         <Select
                           labelId={labelId}
@@ -644,7 +649,10 @@ export default function AuthAdmin() {
         )}
 
         {/* Outside the SSO fields: proxy sign-in follows it with SSO off. */}
-        <Divider sx={{ my: 2 }} />
+        <Divider
+          // Stryker disable next-line ObjectLiteral: spacing is presentation
+          sx={{ my: 2 }}
+        />
         <FormControlLabel
           control={
             <Switch
@@ -656,7 +664,12 @@ export default function AuthAdmin() {
           }
           label={t("settings.sso.verifiedEmail.label")}
         />
-        <FormHelperText id="verified-email-help" component="div" sx={{ mt: 0, mb: 2 }}>
+        <FormHelperText
+          id="verified-email-help"
+          component="div"
+          // Stryker disable next-line ObjectLiteral: spacing is presentation
+          sx={{ mt: 0, mb: 2 }}
+        >
           {t("settings.sso.verifiedEmail.helper")}
           {verifiedEmailForced && <Box>{t("settings.sso.verifiedEmail.forced")}</Box>}
           {!canManageUsers && <Box>{t("settings.sso.verifiedEmail.readOnlyHint")}</Box>}

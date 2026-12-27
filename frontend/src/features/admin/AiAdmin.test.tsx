@@ -76,6 +76,18 @@ describe("AiAdmin when the settings cannot be read", () => {
     render(<AiAdmin />);
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
+
+  it("keeps the MCP switch off and locked, as nothing says it is on", async () => {
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      path === "/settings/ai"
+        ? Promise.reject(new Error("Settings are locked"))
+        : Promise.resolve({ enabled: true, sso_configured: true }),
+    );
+    render(<AiAdmin />);
+    const control = await screen.findByRole("checkbox", { name: /MCP integration is/ });
+    expect(control).not.toBeChecked();
+    expect(control).toBeDisabled();
+  });
 });
 
 describe("AiAdmin provider selection", () => {
