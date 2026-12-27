@@ -562,13 +562,16 @@ class TestRun:
         assert init.attributes["itcCount"] == 1  # the sweep ran the calculations
         assert init.attributes["costBudget"] == 5000  # but left PPM's field alone
 
-    async def test_the_default_factory_is_the_app_session(self, land, patched_async_session):
-        """Called without a factory, it opens the app's own sessions."""
+    async def test_the_default_factory_is_the_app_session(
+        self, land, patched_async_session, monkeypatch
+    ):
+        """Called without a factory or a day, it opens the app's own sessions
+        and sweeps the day its own clock reads."""
         db = land
-        today = _utc_today()
-        await _link(db, "starts", {"active": today.isoformat()})
+        monkeypatch.setattr(sweep, "_utc_today", lambda: DAY)
+        await _link(db, "starts", {"active": DAY.isoformat()})
         assert await sweep.run_relation_lifecycle_sweep() == 2
-        assert await sweep.read_marker(db) == today
+        assert await sweep.read_marker(db) == DAY
 
     async def test_recalculate_skips_archived_and_unknown_ids(self, land):
         db = land

@@ -775,7 +775,7 @@ class TestTheLanguage:
     """The wording itself is in ``test_consent_text.py``."""
 
     @pytest.fixture
-    def pages(self, browser):
+    def pages(self, browser, mcp_status, monkeypatch):
         """Every page a person can meet, asked for in one language."""
 
         def ask(accept_language):
@@ -786,10 +786,12 @@ class TestTheLanguage:
                 "/oauth/callback", params={"code": "c", "state": request_id(approval)}
             )
             cancelled = decide(browser, approval, "deny")
-            assert [r.status_code for r in (approval, refused, callback, cancelled)] == [
-                *(200, 400, 400, 200)
-            ]
-            return [approval, refused, callback, cancelled]
+            mcp_status.return_value = {"enabled": False}
+            monkeypatch.setattr(oauth, "_mcp_status_cache", None)
+            paused = start(browser, EVIL_CB)
+            pages = [approval, refused, callback, cancelled, paused]
+            assert [r.status_code for r in pages] == [200, 400, 400, 200, 503]
+            return pages
 
         return ask
 

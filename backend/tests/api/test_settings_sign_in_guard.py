@@ -402,6 +402,41 @@ class TestSsoNeedsManageUsers:
         assert (await _sso_block(db))["issuer_url"] == "https://new.corp.example"
 
 
+class TestVerifiedEmailRuleNeedsManageUsers:
+    WHAT = "the verified email address requirement"
+
+    @pytest.mark.parametrize("stored", [None, True, False])
+    async def test_only_a_change_needs_the_right(self, client, db, env, sso, stored):
+        if stored is not None:
+            resp = await client.patch(
+                SSO, json={**sso, "require_verified_email": stored}, headers=env["admin"]
+            )
+            assert resp.status_code == 200, resp.text
+        now = stored is True
+        before = await _sso_block(db)
+
+        resp = await client.patch(
+            SSO, json={**sso, "require_verified_email": not now}, headers=env["cfg"]
+        )
+        _needs_users(resp, self.WHAT)
+        assert await _sso_block(db) == before
+
+        resp = await client.patch(
+            SSO,
+            json={**sso, "require_verified_email": now, "extra_scopes": "groups"},
+            headers=env["cfg"],
+        )
+        assert resp.status_code == 200, resp.text
+        # An unset switch left off stays unset.
+        assert await _sso_block(db) == {**before, "extra_scopes": "groups"}
+
+        resp = await client.patch(
+            SSO, json={**sso, "require_verified_email": not now}, headers=env["both"]
+        )
+        assert resp.status_code == 200, resp.text
+        assert (await _sso_block(db))["require_verified_email"] is (not now)
+
+
 class TestSsoSecretAndAddress:
     @pytest.mark.parametrize(
         "change",

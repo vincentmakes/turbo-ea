@@ -169,7 +169,7 @@ async def resolve_sso_visitor_email(
     email = (claims.get("email") or claims.get("preferred_username") or "").lower().strip()
     if not email:
         raise HTTPException(401, "No email claim in SSO token. Ensure email scope is granted.")
-    if sso_service.unverified_email_refused(claims.get("email_verified")):
+    if sso_service.unverified_email_refused(claims.get("email_verified"), sso):
         raise HTTPException(403, sso_service.UNVERIFIED_EMAIL_DETAIL)
 
     # Google hosted-domain enforcement (mirrors the login callback).

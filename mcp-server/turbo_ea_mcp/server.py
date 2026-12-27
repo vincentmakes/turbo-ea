@@ -23,6 +23,7 @@ from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.lowlevel.server import request_ctx as _mcp_request_ctx
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ImageContent, TextContent, ToolAnnotations
@@ -34,6 +35,7 @@ from turbo_ea_mcp import oauth
 from turbo_ea_mcp import ppm as _ppm
 from turbo_ea_mcp.api_client import (
     CARD_IDS_CHUNK,
+    McpPausedError,
     ResponseTooLargeError,
     TurboEAClient,
     chunked,
@@ -183,8 +185,17 @@ def _strict_arguments(model: type[BaseModel]) -> type[BaseModel]:
     return create_model(model.__name__, __base__=(model, _NoUnknownArguments))
 
 
+def _tool_error(exc: ToolError) -> ToolError:
+    """``exc`` as the client should read it: while MCP is switched off, the one
+    sentence that says so, without the SDK's "Error executing tool …" before it."""
+    if isinstance(exc.__cause__, McpPausedError):
+        return ToolError(str(exc.__cause__))
+    return exc
+
+
 class _StrictFastMCP(FastMCP):
-    """``FastMCP`` whose every tool refuses an argument it does not declare.
+    """``FastMCP`` whose every tool refuses an argument it does not declare,
+    and says plainly when MCP is switched off.
 
     One hook at registration rather than a check in each tool: ``@mcp.tool``
     calls ``add_tool`` in every SDK release this package allows, and the tool
@@ -197,6 +208,13 @@ class _StrictFastMCP(FastMCP):
         tool = self._tool_manager.get_tool(kwargs.get("name") or fn.__name__)
         tool.fn_metadata.arg_model = _strict_arguments(tool.fn_metadata.arg_model)
         tool.parameters = tool.fn_metadata.arg_model.model_json_schema()
+
+    async def call_tool(self, name, arguments):
+        """Every tool's errors pass here, whatever the tool."""
+        try:
+            return await super().call_tool(name, arguments)
+        except ToolError as exc:
+            raise _tool_error(exc) from exc.__cause__
 
 
 mcp = _StrictFastMCP(
@@ -10625,14 +10643,25 @@ class RequireBearerForMcp:
     tried to renew. Access tokens are sealed, not kept in memory (see
     ``oauth.py``), so a restart of this process does not invalidate them.
 
+    While an administrator has MCP switched off every protocol request gets 503
+    and ``Retry-After``, with or without a token: a 401 would send the client
+    into a new sign-in, when its connection is only paused.
+
     The OAuth and well-known routes themselves remain public — the gate
     only fires for the protocol endpoint at ``/mcp``.
     """
 
-    def __init__(self, app, resource_metadata_url: str, resolve=oauth.resolve_token):
+    def __init__(
+        self,
+        app,
+        resource_metadata_url: str,
+        resolve=oauth.resolve_token,
+        paused=oauth.mcp_is_paused,
+    ):
         self.app = app
         self.resource_metadata_url = resource_metadata_url
         self.resolve = resolve
+        self.paused = paused
 
     async def _challenge(self, scope, receive, send, body: dict, params: str) -> None:
         from starlette.responses import JSONResponse
@@ -10652,6 +10681,10 @@ class RequireBearerForMcp:
         if scope["type"] == "http":
             path = scope.get("path", "")  # pragma: no mutate, no default can read as /mcp
             if path == "/mcp" or path.startswith("/mcp/"):
+                if await self.paused():
+                    response = oauth.paused_response()
+                    await response(scope, receive, send)
+                    return
                 headers = dict(scope.get("headers", []))
                 # Not mutated: any default header value reads as unauthenticated.
                 auth = headers.get(b"authorization", b"").decode()  # pragma: no mutate, see above

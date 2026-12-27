@@ -24,6 +24,9 @@ are symlinked too; the ones it does write — the source paths, ``tests/``,
 ``pyproject.toml``, ``also_copy`` — are left alone so a copy can never land in
 the real tree through a link.
 
+It also brings the data files in an existing copy up to date, which mutmut
+itself never does (see ``refresh_data_files``).
+
 Idempotent: run it before every ``mutmut run``. ``--clean`` removes it all.
 """
 
@@ -58,11 +61,16 @@ _NEVER_LINK_SUFFIXES = (".egg-info",)
 _NEVER_LINK = {"__pycache__", "venv", ".venv", ".pytest_cache", ".ruff_cache"}
 
 
+def _mutmut_config(suite_dir: Path) -> dict:
+    """The suite's ``[tool.mutmut]`` table."""
+    config = tomllib.loads((suite_dir / "pyproject.toml").read_text("utf-8"))
+    return config.get("tool", {}).get("mutmut", {})
+
+
 def mutmut_owned(suite_dir: Path) -> set[str]:
     """Top-level names under the suite that mutmut writes into ``mutants/``."""
     owned = set(_MUTMUT_OWNED)
-    config = tomllib.loads((suite_dir / "pyproject.toml").read_text("utf-8"))
-    mutmut = config.get("tool", {}).get("mutmut", {})
+    mutmut = _mutmut_config(suite_dir)
     for entry in [*mutmut.get("source_paths", []), *mutmut.get("also_copy", [])]:
         owned.add(Path(entry).parts[0])
     return owned
@@ -77,6 +85,45 @@ def _link(path: Path, target: str) -> None:
     elif path.exists():
         return  # a real file or directory: mutmut's, keep it
     path.symlink_to(target)
+
+
+def _through_link(root: Path, relative: Path) -> bool:
+    """Whether any part of ``relative`` below ``root`` is a symlink."""
+    path = root
+    for part in relative.parts:
+        path = path / part
+        if path.is_symlink():
+            return True
+    return False
+
+
+def refresh_data_files(suite_dir: Path, mutants: Path) -> None:
+    """Replace the stale copies of the source paths' data files.
+
+    mutmut copies a source file only when ``mutants/`` does not have it yet; it
+    regenerates a changed ``.py`` file afterwards, but nothing ever refreshes a
+    data file. CI restores ``mutants/`` from a run on ``main``, so a branch that
+    added keys to ``consent_locales/en.json`` ran its new tests against
+    ``main``'s old file and the stats pass stopped with a ``KeyError``.
+
+    Only a copy that exists and differs is written. A ``.py`` file there is
+    mutmut's output, a missing copy is mutmut's to make, and what has no real
+    counterpart (``*.py.meta``) is its own state.
+    """
+    for source in _mutmut_config(suite_dir).get("source_paths", []):
+        for real in (suite_dir / source).rglob("*"):
+            if real.suffix in (".py", ".pyc") or "__pycache__" in real.parts:
+                continue
+            relative = real.relative_to(suite_dir)
+            copy = mutants / relative
+            if (
+                not real.is_file()
+                or not copy.is_file()
+                or _through_link(mutants, relative)
+            ):
+                continue
+            if copy.read_bytes() != real.read_bytes():
+                shutil.copy2(real, copy)
 
 
 def build(suite: str, repo: Path = REPO) -> Path:
@@ -115,6 +162,7 @@ def build(suite: str, repo: Path = REPO) -> Path:
         )
     else:
         link.symlink_to(target)
+    refresh_data_files(suite_dir, mutants)
     return mutants
 
 

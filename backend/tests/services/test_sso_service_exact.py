@@ -32,6 +32,36 @@ def logged(caplog) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.name == LOGGER]
 
 
+# ── The verified-email rule ─────────────────────────────────────────────────
+
+ABSENT = object()
+
+
+@pytest.mark.parametrize("forced", [False, True])
+@pytest.mark.parametrize("stored", [ABSENT, None, False, True, "true", 1])
+@pytest.mark.parametrize(
+    "claim, says_unverified",
+    [
+        (True, False),
+        (False, True),
+        (None, False),  # an absent claim reads as None
+        ("false", True),
+        ("FALSE", True),
+        ("true", False),
+        (0, False),
+        ("", False),
+        ([False], False),
+    ],
+)
+def test_the_verified_email_rule(monkeypatch, forced, stored, claim, says_unverified):
+    monkeypatch.setattr(sso.settings, "SSO_REQUIRE_VERIFIED_EMAIL", forced)
+    block = {} if stored is ABSENT else {"require_verified_email": stored}
+    required = forced or stored is True
+    assert sso.verified_email_forced() is forced
+    assert sso.verified_email_required(block) is required
+    assert sso.unverified_email_refused(claim, block) is (says_unverified and required)
+
+
 # ── get_provider_config ─────────────────────────────────────────────────────
 
 MS = "https://login.microsoftonline.com"

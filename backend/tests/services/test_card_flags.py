@@ -116,9 +116,11 @@ def test_naive_now_is_treated_as_utc(unit):
     assert cutoff.tzinfo == timezone.utc
 
 
-def test_defaults_to_now_when_not_supplied():
-    cutoff = staleness_cutoff(1, "days")
-    assert cutoff.date() == (datetime.now(timezone.utc) - timedelta(days=1)).date()
+def test_defaults_to_now_when_not_supplied(monkeypatch):
+    import app.services.card_flags as card_flags
+
+    monkeypatch.setattr(card_flags, "datetime", _Frozen)
+    assert staleness_cutoff(1, "days") == datetime(2026, 8, 24, tzinfo=timezone.utc)
 
 
 # ---------------------------------------------------------------------------

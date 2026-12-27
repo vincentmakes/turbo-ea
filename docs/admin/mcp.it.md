@@ -70,6 +70,7 @@ MCP_PUBLIC_URL=https://il-tuo-dominio.esempio.com/mcp
 | `MCP_PORT` | `8001` | Porta interna del container MCP (raramente necessita di modifica) |
 | `SECRET_KEY` | *(nessuno)* | Impostarla sul valore del backend. Firma gli identificatori client OAuth e sigilla i token di accesso che il server MCP rilascia, e dimostra al backend che i rinnovi provengono dal server MCP di questa istanza. Con essa, un client registrato e una connessione attiva continuano a funzionare dopo i riavvii e si rinnovano da sole. Senza, l'accesso funziona comunque, ma la connessione non riceve un token di aggiornamento, termina alla scadenza del token di accesso (1 ora) e non sopravvive a un riavvio; il server registra un avviso all'avvio. Docker Compose, il chart Helm e i template cloud la passano automaticamente |
 | `MCP_ALLOWED_ORIGINS` | *(vuoto)* | Origini aggiuntive, separate da virgole, le cui richieste del browser l'endpoint MCP accetta. Le richieste senza intestazione `Origin` sono sempre accettate |
+| `MCP_OAUTH_ALLOWED_REDIRECT_URIS` | *(vuoto)* | Indirizzi di reindirizzamento, separati da virgole, che un client OAuth può usare senza prima registrarsi, corrispondenza esatta. Necessario solo per un client che non può registrarsi; i comuni strumenti di IA si registrano da soli |
 | `MCP_ALLOWED_HOSTS` | *(vuoto)* | Nomi host aggiuntivi, separati da virgole, che l'endpoint MCP accetta nell'intestazione `Host`, oltre agli host di `TURBO_EA_PUBLIC_URL` e `MCP_PUBLIC_URL`. Necessario solo quando un proxy inoltra un nome host diverso; vedere [Dietro un proxy che cambia il nome host](#proxy-host-name) |
 
 Due impostazioni del servizio **backend** (non del container MCP) decidono quanto dura una connessione. Entrambe sono facoltative; Docker Compose le trasmette da `.env`:
@@ -93,13 +94,40 @@ Questo è necessario per il flusso OAuth che autentica gli utenti quando si conn
 
 1. Andare su **Impostazioni** nell'area di amministrazione e selezionare la scheda **AI**.
 2. Scorrere fino alla sezione **Integrazione MCP (Accesso strumenti IA)**.
-3. Attivare l'interruttore per **abilitare** MCP.
+3. Attivare l'interruttore per **abilitare** MCP e fare clic su **Salva**.
 4. L'interfaccia mostrerà l'URL del server MCP e le istruzioni di configurazione da condividere con il team.
 
 ![Sezione Integrazione MCP della scheda IA](../assets/img/it/95b_admin_impostazioni_mcp.png)
 
 !!! warning
-    L'interruttore è disabilitato se l'SSO non è configurato. Configurare prima l'SSO.
+    MCP non può essere attivato finché l'SSO non è configurato. Configurare prima l'SSO. Può sempre essere disattivato.
+
+### Disattivare MCP { #switching-mcp-off }
+
+Disattivare l'interruttore e fare clic su **Salva** per fermare tutti gli strumenti di IA in una volta. Questo **mette in pausa** le connessioni e non le termina: quando MCP viene riattivato, le stesse connessioni riprendono e nessuno deve accedere di nuovo.
+
+Mentre MCP è disattivato:
+
+- **Una persona che collega uno strumento di IA** vede una pagina intitolata *MCP è stato disattivato da un amministratore* al posto della pagina di approvazione.
+- **Uno strumento di IA già connesso** riceve una frase in risposta alle proprie richieste: MCP è stato disattivato da un amministratore, e la connessione è in pausa, non terminata. Ogni strumento la mostra a modo suo; alcuni mostrano solo un errore temporaneo.
+- **I limiti di una connessione continuano a decorrere.** Una connessione termina comunque dopo il suo periodo senza utilizzo (`MCP_SESSION_IDLE_DAYS`, 30 giorni per impostazione predefinita) o alla sua durata massima (`MCP_SESSION_MAX_DAYS`, 180 giorni per impostazione predefinita). Una connessione non può rinnovarsi durante una pausa, quindi una pausa più lunga del periodo senza utilizzo la termina, e la persona accede di nuovo dallo strumento di IA.
+- **Connessioni attive** continua a elencare le connessioni, con una nota che indica che sono in pausa, ed è ancora possibile revocarle.
+
+Le persone che usano Turbo EA nel browser non sono interessate. Lo stesso vale per un server MCP che qualcuno esegue sul proprio computer in [modalità stdio](#test-locale-modalita-stdio): accede con l'e-mail e la password di quella persona e non ha alcuna connessione da mettere in pausa.
+
+#### Aggiornamento a 2.250.0 { #mcp-switch-upgrade }
+
+Prima della versione 2.250.0 l'interruttore veniva memorizzato e mostrato ma non aveva effetto, quindi gli strumenti di IA funzionavano anche con MCP disattivato. L'aggiornamento attiva MCP quando l'interruttore non è mai stato impostato e in quel momento è attiva almeno una connessione di uno strumento di IA. In tutti gli altri casi lascia l'interruttore com'è.
+
+Dopo l'aggiornamento, aprire **Impostazioni > IA** e controllare che l'interruttore sia nella posizione desiderata. Questo è particolarmente importante nei seguenti casi:
+
+- **L'interruttore non è mai stato impostato e MCP deve essere disattivato.** Se una connessione era attiva, l'aggiornamento ha attivato MCP. Disattivarlo.
+- **L'interruttore era stato salvato come disattivato mentre gli strumenti di IA erano in uso.** Rimane disattivato, e quegli strumenti sono ora in pausa. Attivarlo se devono funzionare.
+- **Il server MCP funziona senza il `SECRET_KEY` del backend.** Le sue connessioni non vengono registrate nel database, quindi l'aggiornamento non può vederle. Se l'interruttore non è mai stato impostato, MCP rimane disattivato finché non lo si attiva.
+- **Si aggiorna da una versione precedente alla 2.219.0.** Allora le connessioni non erano memorizzate nel database, quindi vale lo stesso.
+- **Tutte le connessioni erano scadute o erano state revocate prima dell'aggiornamento.** Vale lo stesso.
+
+Se il server MCP viene aggiornato prima del backend, agli strumenti di IA può essere comunicato che MCP è disattivato finché non viene aggiornato anche il backend. Nessuna connessione termina per questo motivo.
 
 ### Connessioni attive { #active-connections }
 
@@ -565,7 +593,7 @@ Difesa in profondità sopra l'esecuzione di prova, in modo che un errore del LLM
 - **Batch di mutazione.** Ogni chiamata di scrittura MCP — sia l'anteprima sia il commit — è un batch di mutazione nel registro di audit, aperto prima che venga scritto qualsiasi dato; ogni evento emesso durante la chiamata viene marcato con l'id del batch, e ogni strumento di scrittura restituisce quel `batch_id`. Gli amministratori (o lo strumento `get_change_history`) possono ricostruire il diff completo per evento di un commit a partire da un singolo id, e `rollback_batch` può annullarlo, compresa l'eliminazione di un diagramma creato da `create_diagram`, a meno che nel frattempo qualcuno non lo abbia pubblicato. Un aggiornamento di diagramma viene segnalato come non reversibile, perché il canvas precedente non viene conservato. Nemmeno un commento pubblicato su una decisione o un SoAW è reversibile: potrebbe essere già stato letto, quindi viene invece eliminato dalla discussione. Né lo sono i passaggi del flusso di processo: `rollback_batch` segnala un invio o un'approvazione come non reversibile e non modifica nulla — un approvatore rifiuta una revisione in attesa, e una pubblicata viene ritirata, entrambe nell'interfaccia web. Una bozza salvata da `import_bpmn` non è reversibile perché non registra alcun evento; si elimina dalla sotto-scheda Bozze. Nemmeno i collegamenti dei passi impostati da `link_process_flow_elements` registrano un evento; reimpostarli per modificarli. Nemmeno le righe PPM: ciò che gli strumenti PPM salvano non è reversibile con `rollback_batch`; salvi di nuovo i vecchi valori oppure elimini una riga nell'app web. Gli strumenti PPM rifiutano inoltre ogni chiamata finché il modulo PPM è disattivato. I commit che superano `MCP_BATCH_CONFIRMATION_THRESHOLD` righe devono restituire il `confirm_token` monouso fornito dalla precedente esecuzione di prova. Il backend lo verifica all'apertura del batch del commit, prima di qualsiasi scrittura: deve provenire da un'esecuzione di prova dello stesso strumento, dello stesso utente, di meno di 15 minuti prima, e autorizza un solo commit. Un token di `start_ai_translation` è inoltre legato alla lingua, al `mode` e a `include_manual` della sua anteprima, quindi l'anteprima di una lingua non può avviare un job su un'altra. Ogni strumento di scrittura massiva segue questo ciclo di anteprima e conferma: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, e `start_ai_translation` (contato nelle stringhe che il job invierebbe). `submit_translations` è l'unica eccezione: il suo lotto viene registrato come ogni altro, ma non richiede alcun token, qualunque sia la sua dimensione. I tag applicati o rimossi dalle card da `set_card_tags` vengono annullati come qualsiasi altra modifica di card, ma i gruppi di tag e i tag creati da `create_tag_groups` sono record di amministrazione, non modifiche di card: eliminali in **Admin → Tag**. Neanche una chiamata a un'estensione con `call_extension_write` è reversibile: l'estensione conserva i propri record nelle proprie tabelle, quindi annullala nell'estensione.
 - **Nessuna eliminazione definitiva.** Il set di strumenti omette deliberatamente la cancellazione permanente delle card. `archive_cards` e `transition_card_lifecycle` possono archiviare una card, ma l'archiviazione è un'eliminazione logica recuperabile (finestra di ripristino di 30 giorni) ed entrambi gli strumenti ne mostrano prima un'anteprima. L'aggiunta di qualsiasi strumento che esegua una mutazione irreversibile (cancellazione definitiva, purge forzato) richiederebbe una revisione di progettazione esplicita.
 
-Le variabili di ambiente di salvaguardia sul container MCP:
+Le variabili di ambiente di salvaguardia del container MCP vengono lette una sola volta, al suo avvio. Con Docker Compose, impostatele in `.env` e ricreate il container con `docker compose --profile mcp up -d`. Con il chart Helm, impostate `mcp.writesEnabled`, `mcp.allowExtensionDestructive` e `mcp.logoFetch` nei values, oppure qualsiasi altra variabile della tabella tramite `mcp.extraEnv`, ed eseguite `helm upgrade`.
 
 | Variabile | Predefinito | Effetto |
 |-----------|-------------|---------|
@@ -638,6 +666,8 @@ Una connessione continua a funzionare, senza nuovo accesso, finché viene usata 
 - quando un token di aggiornamento già sostituito viene presentato di nuovo;
 - quando cambia il `SECRET_KEY` dell'istanza.
 
+Disattivare MCP non termina una connessione, ma i 30 e i 180 giorni continuano a decorrere mentre è in pausa. Vedere [Disattivare MCP](#switching-mcp-off).
+
 ---
 
 ## Risoluzione dei problemi
@@ -645,6 +675,7 @@ Una connessione continua a funzionare, senza nuovo accesso, finché viene usata 
 | Problema | Soluzione |
 |----------|----------|
 | L'interruttore MCP è disabilitato nelle impostazioni | L'SSO deve essere configurato prima. Andare su Impostazioni > scheda Autenticazione e configurare un provider SSO. |
+| Uno strumento di IA, o la pagina che apre nel browser, segnala che MCP è disattivato o che la connessione è in pausa | Un amministratore ha disattivato MCP, oppure l'interruttore non è mai stato attivato. Andare su **Impostazioni > IA**, attivarlo e fare clic su **Salva**; le connessioni esistenti riprendono senza un nuovo accesso. Dopo un aggiornamento alla 2.250.0 o successiva, vedere [Aggiornamento a 2.250.0](#mcp-switch-upgrade). |
 | «host not found» nei log di Nginx | Il servizio MCP non è in esecuzione. Avviarlo con `docker compose --profile mcp up -d`. La configurazione di Nginx gestisce questo in modo elegante (risposta 502, nessun crash). |
 | Il callback OAuth fallisce | Verificare di aver aggiunto `https://il-tuo-dominio.esempio.com/mcp/oauth/callback` come URI di reindirizzamento nella registrazione dell'app SSO. |
 | Il browser mostra *Questo accesso non può continuare* (avviato in un altro browser, non approvato o scaduto) | Il browser blocca i cookie per l'indirizzo di Turbo EA, l'accesso è stato completato in un browser o profilo diverso da quello che ha mostrato la pagina di approvazione, oppure ha richiesto più di 10 minuti. Riavviare la connessione dallo strumento IA e completarla nello stesso browser. Se non è stata avviata da voi, chiudere la pagina. |

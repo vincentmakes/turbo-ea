@@ -124,8 +124,9 @@ backend:
   # back to the socket peer, i.e. the nginx pod.
   trustProxyHeaders: true
   #
-  # Extra environment for SMTP_*, TURBO_EA_PROXY_AUTH_*, NVD_API_KEY,
-  # EXTENSION_*, … — the same names as docker-compose.yml. For example
+  # Extra environment for SMTP_*, EMAIL_*, TURBO_EA_PROXY_AUTH_*,
+  # EXTENSION_*, … — the same names as the backend service in
+  # docker-compose.yml. For example
   # EXTENSION_LOCAL_PUBLIC_KEYS: public keys allowed to sign self-built
   # `local-*` extensions (see docs/admin/extension-authoring.md).
   # EXTENSION_IN_APP_PUBLISHER_TRUST: "false" stops administrators from
@@ -136,9 +137,8 @@ backend:
   # itself after the sign-in (default 30).
   # TURBO_EA_SSO_ALLOW_RELINK: "true" links SSO accounts again by email, for
   # the days of a change of identity provider only (see docs/admin/sso.md).
-  # TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL: "true" refuses a sign-in whose
-  # provider reports the email address as not verified, unless the identity is
-  # already linked to an account (see docs/admin/sso.md).
+  # TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL: "true" forces on the switch "Require a
+  # verified email address" of the authentication settings (see docs/admin/sso.md).
   extraEnv: []
   #  - name: SMTP_HOST
   #    value: smtp.example.com

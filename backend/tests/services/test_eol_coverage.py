@@ -9,7 +9,7 @@ of something else.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import func, select
@@ -135,7 +135,7 @@ class TestFindCycle:
 
 @pytest.mark.parametrize(
     ("eol_value", "expected"),
-    [(date.today().isoformat(), "eol"), (None, "unknown")],
+    [(_iso(0), "eol"), (None, "unknown")],
 )
 def test_today_counts_as_reached(eol_value, expected):
     """A cycle whose EOL date is today is out of support, not "one day left"."""

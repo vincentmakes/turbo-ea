@@ -1191,11 +1191,15 @@ class TestDeleteRelation:
 
 
 async def _lifecycle_events(db, rel_id):
+    """The relation's update events, oldest first: without an order the table
+    hands them back in any, and tests read them by index."""
     from sqlalchemy import select
 
     from app.models.event import Event
 
-    rows = await db.execute(select(Event).where(Event.event_type == "relation.updated"))
+    rows = await db.execute(
+        select(Event).where(Event.event_type == "relation.updated").order_by(Event.created_at)
+    )
     return [e for e in rows.scalars().all() if e.data.get("id") == str(rel_id)]
 
 

@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.core.security import create_access_token
 from app.models.user import User
 from tests.conftest import LONG_ROLE_KEY, auth_headers, create_role, create_user, stored_role
+from tests.mcp_switch_helpers import switch_mcp
 
 # ---------------------------------------------------------------------------
 # POST /auth/register
@@ -385,6 +386,7 @@ class TestMeMovesLastLogin:
         user = await create_user(db, email="mcp@test.com", role="admin")
         stale = datetime.now(timezone.utc) - timedelta(days=3)
         user.last_login = stale
+        await switch_mcp(db, True)
         connection, _ = await mcp_session_service.create(
             db, user.id, client_name="Claude", scope="mcp:read"
         )

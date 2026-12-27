@@ -5,7 +5,7 @@ cost measure), the read scope (a hidden card is absent from ``points`` and
 
 from __future__ import annotations
 
-from datetime import datetime, time, timezone
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select
@@ -15,6 +15,7 @@ from app.models.card_type import CardType
 from app.models.stakeholder import Stakeholder
 from app.services import dashboard_points
 from app.services.permission_service import PermissionService
+from tests.clock import pin_clock
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -31,15 +32,9 @@ URL = "/api/v1/dashboards/points"
 TODAY = datetime.now(timezone.utc).date()
 
 
-class _Frozen(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return datetime.combine(TODAY, time(12), tzinfo=timezone.utc)
-
-
 @pytest.fixture(autouse=True)
 def _pin_the_clock(monkeypatch):
-    monkeypatch.setattr(dashboard_points, "datetime", _Frozen)
+    pin_clock(monkeypatch, TODAY, dashboard_points)
 
 
 SCHEMA = [

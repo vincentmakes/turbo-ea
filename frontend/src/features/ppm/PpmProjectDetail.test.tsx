@@ -101,6 +101,41 @@ describe("PpmProjectDetail", () => {
     expect(await screen.findByText("ERP Replacement")).toBeInTheDocument();
   });
 
+  describe("back button", () => {
+    function renderWithPortfolio() {
+      return render(
+        <MemoryRouter initialEntries={["/ppm/i1"]}>
+          <Routes>
+            <Route path="/ppm" element={<div data-testid="portfolio-page" />} />
+            <Route path="/ppm/:id" element={<PpmProjectDetail />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    }
+
+    it("leads from the loaded page to the portfolio", async () => {
+      get.mockImplementation((path: string) =>
+        Promise.resolve(path === "/cards/i1" ? INITIATIVE : []),
+      );
+      const user = userEvent.setup();
+      renderWithPortfolio();
+      await screen.findByText("ERP Replacement");
+
+      await user.click(screen.getByRole("button", { name: "arrow_back" }));
+      expect(await screen.findByTestId("portfolio-page")).toBeInTheDocument();
+    });
+
+    it("leads from a failed load to the portfolio", async () => {
+      get.mockRejectedValue(new Error("Database unavailable"));
+      const user = userEvent.setup();
+      renderWithPortfolio();
+      await screen.findByText("Database unavailable");
+
+      await user.click(screen.getByRole("button", { name: "arrow_back" }));
+      expect(await screen.findByTestId("portfolio-page")).toBeInTheDocument();
+    });
+  });
+
   describe("Report link", () => {
     function loadAll() {
       get.mockImplementation((path: string) => {

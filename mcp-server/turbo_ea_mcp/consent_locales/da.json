@@ -16,5 +16,7 @@
   "cancelled_title": "Annulleret",
   "cancelled_text": "Intet blev forbundet. Du kan lukke denne side.",
   "refused_title": "Dette login kan ikke fortsætte",
-  "refused_text": "Det blev startet i en anden browser, blev ikke godkendt eller er udløbet. Gå tilbage til dit AI-værktøj, og start forbindelsen igen."
+  "refused_text": "Det blev startet i en anden browser, blev ikke godkendt eller er udløbet. Gå tilbage til dit AI-værktøj, og start forbindelsen igen.",
+  "paused_title": "MCP er slået fra af en administrator",
+  "paused_text": "AI-værktøjer kan ikke oprette forbindelse til Turbo EA i øjeblikket. Tidligere oprettede forbindelser er sat på pause, ikke afsluttet, og virker igen, når MCP er slået til. Kontakt din Turbo EA-administrator, og start derefter forbindelsen igen fra dit AI-værktøj."
 }

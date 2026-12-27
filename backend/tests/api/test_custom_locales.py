@@ -45,7 +45,13 @@ async def _add(db, code="nl", *, enabled=False, rtl=False, name="Nederlands", en
 
 
 async def _audit(db, action: str) -> list[AuditLogEntry]:
-    result = await db.execute(select(AuditLogEntry).where(AuditLogEntry.action == action))
+    """The rows for ``action``, oldest first: a query without an order hands
+    them back in whatever order the table gives, and tests read ``[-1]``."""
+    result = await db.execute(
+        select(AuditLogEntry)
+        .where(AuditLogEntry.action == action)
+        .order_by(AuditLogEntry.created_at)
+    )
     return list(result.scalars().all())
 
 

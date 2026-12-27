@@ -96,7 +96,7 @@ Panelet har ingen handlinger. Poster kan hverken redigeres eller slettes.
 | `auth.login.locked` | det femte mislykkede forsøg i træk spærrer kontoen i 15 minutter. Detaljerne angiver, hvornår spærringen ophører |
 | `auth.logout` | en indlogget bruger logger af. En logout uden en gyldig session registrerer intet |
 | `auth.sso.succeeded` | en bruger logger på via en SSO-udbyder. Detaljerne angiver udbyderen, identitetsudbyderens subjekt, og om kontoen blev oprettet ved dette login |
-| `auth.sso.failed` | et SSO-login afvises — et domæne, der ikke er tilladt, en manglende e-mailadresse, en lokal konto med samme e-mail, en konto, der er knyttet til en anden identitet, en e-mailadresse, som udbyderen melder som ikke bekræftet, mens `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` er slået til, en inaktiv konto. Detaljerne angiver udbyderen og årsagen |
+| `auth.sso.failed` | et SSO-login afvises — et domæne, der ikke er tilladt, en manglende e-mailadresse, en lokal konto med samme e-mail, en konto, der er knyttet til en anden identitet, en e-mailadresse, som udbyderen melder som ikke bekræftet, mens **Kræv en bekræftet e-mailadresse** er slået til, en inaktiv konto. Detaljerne angiver udbyderen og årsagen |
 | `auth.sso.relinked` | en konto knyttes til en ny identitet hos identitetsudbyderen, mens `TURBO_EA_SSO_ALLOW_RELINK` er slået til (se [Konti er knyttet til én identitet](sso.md#sso-account-link)). Detaljerne angiver det tidligere og det nye subjekt |
 | `auth.proxy_session.succeeded` | en bruger logger på via en betroet [reverse proxy](sso.md#godkendelse-via-reverse-proxy) |
 | `auth.proxy_session.failed` | et login via reverse proxyen afvises |

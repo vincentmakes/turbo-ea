@@ -154,4 +154,31 @@ describe("McpConnections", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText("No AI tool is connected.")).not.toBeInTheDocument();
   });
+
+  describe("while MCP is switched off", () => {
+    const PAUSED =
+      "MCP is switched off, so these connections are paused. " +
+      "They resume when it is switched on again.";
+
+    it("says the listed connections are paused, and still lets one be revoked", async () => {
+      vi.mocked(api.get).mockResolvedValue([ALICE]);
+      render(<McpConnections paused />);
+      expect(await screen.findByText(PAUSED)).toBeInTheDocument();
+      expect(within(rowOf("Alice Admin")).getByRole("button")).toBeEnabled();
+    });
+
+    it("has nothing to say when no tool is connected", async () => {
+      vi.mocked(api.get).mockResolvedValue([]);
+      render(<McpConnections paused />);
+      expect(await screen.findByText("No AI tool is connected.")).toBeInTheDocument();
+      expect(screen.queryByText(PAUSED)).not.toBeInTheDocument();
+    });
+
+    it("says nothing while MCP is on", async () => {
+      vi.mocked(api.get).mockResolvedValue([ALICE]);
+      render(<McpConnections />);
+      expect(await screen.findByText("Alice Admin")).toBeInTheDocument();
+      expect(screen.queryByText(PAUSED)).not.toBeInTheDocument();
+    });
+  });
 });

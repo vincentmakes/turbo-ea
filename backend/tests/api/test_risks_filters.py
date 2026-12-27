@@ -7,7 +7,7 @@ filters so the tiles always match the grid.
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -23,8 +23,10 @@ from tests.conftest import (
 )
 
 RISKS = "/api/v1/risks"
-TOMORROW = date.today() + timedelta(days=1)
-YESTERDAY = date.today() - timedelta(days=1)
+# The UTC day, as the overdue check reads it: the machine's own may be another.
+TODAY = datetime.now(timezone.utc).date()
+TOMORROW = TODAY + timedelta(days=1)
+YESTERDAY = TODAY - timedelta(days=1)
 
 
 @pytest.fixture

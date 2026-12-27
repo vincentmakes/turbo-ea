@@ -547,12 +547,15 @@ async def test_only_a_trusted_linked_subject_is_exempt_from_the_verified_email(
     refused = auth._unverified_email_refused
     linked = {"subject_id": "sub-1"}
     monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
-    assert await refused(db, False, **linked, subject_trusted=True) is False
-    assert await refused(db, False, **linked, subject_trusted=False) is True
-    assert await refused(db, False, subject_id="sub-2", subject_trusted=True) is True
-    assert await refused(db, None, subject_id="sub-2", subject_trusted=False) is False
+    assert await refused(db, False, {}, **linked, subject_trusted=True) is False
+    assert await refused(db, False, {}, **linked, subject_trusted=False) is True
+    assert await refused(db, False, {}, subject_id="sub-2", subject_trusted=True) is True
+    assert await refused(db, None, {}, subject_id="sub-2", subject_trusted=False) is False
     monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", False)
-    assert await refused(db, False, subject_id="sub-2", subject_trusted=False) is False
+    assert await refused(db, False, {}, subject_id="sub-2", subject_trusted=False) is False
+    stored = {"require_verified_email": True}
+    assert await refused(db, False, stored, subject_id="sub-2", subject_trusted=True) is True
+    assert await refused(db, False, stored, **linked, subject_trusted=True) is False
 
 
 async def test_linking_keeps_an_existing_display_name(db, roles):

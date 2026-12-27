@@ -17,9 +17,16 @@ from app.models.mcp_session import McpSession
 from app.models.user import User
 from app.services import mcp_session_service as sessions
 from tests.conftest import auth_headers, create_role, create_user
+from tests.mcp_switch_helpers import switch_mcp
 
 URL = "/api/v1/auth/mcp/sessions"
 REFRESH = f"{URL}/refresh"
+
+
+@pytest.fixture(autouse=True)
+async def _mcp_is_on(db):
+    """Off is the default, and it pauses all of this (``test_mcp_switch.py``)."""
+    await switch_mcp(db, True)
 
 
 def service_headers(**claims) -> dict[str, str]:

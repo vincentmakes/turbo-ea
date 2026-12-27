@@ -2038,6 +2038,109 @@ class TestShadowRoot:
         with pytest.raises(SystemExit):
             shadow_root.build("backend", suite_repo)
 
+    @pytest.fixture
+    def data_copy(self, suite_repo):
+        """A data file in ``app/`` and the older copy a restored cache holds."""
+        real = suite_repo / "backend" / "app" / "locales" / "en.json"
+        real.parent.mkdir()
+        real.write_text('{"title": "new", "paused_text": "added"}')
+        os.utime(real, (2_000_000_000, 2_000_000_000))
+        copy = shadow_root.build("backend", suite_repo) / "app" / "locales" / "en.json"
+        copy.parent.mkdir(parents=True)
+        copy.write_text('{"title": "old"}')
+        return real, copy
+
+    @staticmethod
+    def _tree(root):
+        """Every path under ``root`` with what a rewrite would change."""
+        return {
+            path: (path.lstat().st_ino, path.lstat().st_mtime_ns)
+            for path in root.rglob("*")
+            if not path.is_dir()
+        }
+
+    def test_a_stale_data_file_is_replaced_by_the_real_one(self, suite_repo, data_copy):
+        real, copy = data_copy
+        shadow_root.build("backend", suite_repo)
+        assert copy.read_bytes() == real.read_bytes()
+        assert "paused_text" in json.loads(copy.read_text())
+        assert copy.stat().st_mtime_ns == real.stat().st_mtime_ns
+        assert not copy.is_symlink()
+
+    def test_every_source_path_of_the_other_suite_is_refreshed(self, tmp_path):
+        suite = tmp_path / "mcp-server"
+        for source in ("one", "src/two"):
+            (suite / source).mkdir(parents=True)
+            (suite / source / "en.json").write_text("new")
+        (suite / "pyproject.toml").write_text('[tool.mutmut]\nsource_paths = ["one", "src/two"]\n')
+        mutants = shadow_root.build("mcp-server", tmp_path)
+        for source in ("one", "src/two"):
+            (mutants / source).mkdir(parents=True)
+            (mutants / source / "en.json").write_text("old")
+        shadow_root.build("mcp-server", tmp_path)
+        for source in ("one", "src/two"):
+            assert (mutants / source / "en.json").read_text() == "new"
+
+    def test_an_up_to_date_data_file_is_not_rewritten(self, suite_repo, data_copy):
+        real, copy = data_copy
+        copy.write_bytes(real.read_bytes())
+        os.utime(copy, (1_000_000_000, 1_000_000_000))
+        shadow_root.build("backend", suite_repo)
+        assert copy.stat().st_mtime == 1_000_000_000
+
+    def test_a_second_build_changes_nothing(self, suite_repo, data_copy):
+        shadow_root.build("backend", suite_repo)
+        before = self._tree(suite_repo)
+        shadow_root.build("backend", suite_repo)
+        assert self._tree(suite_repo) == before
+
+    def test_a_mutated_module_is_left_alone(self, suite_repo, data_copy):
+        module = data_copy[1].parents[1] / "x.py"
+        module.write_text("# mutmut's output\n")
+        shadow_root.build("backend", suite_repo)
+        assert module.read_text() == "# mutmut's output\n"
+
+    def test_files_only_mutmut_has_are_left_alone(self, suite_repo, data_copy):
+        meta = data_copy[1].parents[1] / "x.py.meta"
+        gone = data_copy[1].with_name("removed.json")
+        meta.write_text("verdicts")
+        gone.write_text("its source is gone")
+        shadow_root.build("backend", suite_repo)
+        assert meta.read_text() == "verdicts"
+        assert gone.read_text() == "its source is gone"
+
+    def test_bytecode_is_left_alone(self, suite_repo, data_copy):
+        app, copied = suite_repo / "backend" / "app", data_copy[1].parents[1]
+        names = ("__pycache__/x.cpython-312.pyc", "__pycache__/note.txt", "legacy.pyc")
+        for root, text in ((app, "real"), (copied, "copy")):
+            (root / "__pycache__").mkdir()
+            for name in names:
+                (root / name).write_text(text)
+        shadow_root.build("backend", suite_repo)
+        assert [(copied / name).read_text() for name in names] == ["copy"] * 3
+
+    def test_a_data_file_mutmut_has_not_copied_yet_is_not_created(self, suite_repo, data_copy):
+        real, copy = data_copy
+        real.with_name("da.json").write_text("{}")
+        shadow_root.build("backend", suite_repo)
+        assert [path.name for path in copy.parent.iterdir()] == ["en.json"]
+
+    def test_no_copy_is_made_before_mutmut_has_run(self, suite_repo):
+        (suite_repo / "backend" / "app" / "en.json").write_text("{}")
+        assert not (shadow_root.build("backend", suite_repo) / "app").exists()
+
+    @pytest.mark.parametrize("linked", ["app", "app/locales", "app/locales/en.json"])
+    def test_nothing_is_written_through_a_link(self, suite_repo, data_copy, linked):
+        """Another tree's file stays as it is, whichever part of the path is a link."""
+        real, copy = data_copy
+        mutants = copy.parents[2]
+        elsewhere = suite_repo / "frontend" / "elsewhere"
+        (mutants / linked).rename(elsewhere)
+        (mutants / linked).symlink_to(elsewhere)
+        shadow_root.build("backend", suite_repo)
+        assert (mutants / linked).is_symlink()
+        assert copy.read_text() == '{"title": "old"}'
+
     def test_the_real_suites_declare_what_mutmut_owns(self):
         for suite, source in (("backend", "app"), ("mcp-server", "turbo_ea_mcp")):
             config = tomllib.loads((REPO / suite / "pyproject.toml").read_text())

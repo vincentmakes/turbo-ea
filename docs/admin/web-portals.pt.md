@@ -134,7 +134,7 @@ Cada portal tem um **modo de acesso** que controla quem pode abri-lo:
 O **modo SSO** reutiliza o logon único já configurado em **Admin > Configurações > Autenticação** e protege os portais **sem** gerenciar usuários adicionais:
 
 - Os visitantes entram com o seu provedor de identidade, mas **nunca são criados como usuários do Turbo EA** — sem conta, sem função e sem licença.
-- O visitante recebe uma sessão de curta duração, específica do portal. Nada é exibido até o login ser concluído.
+- O visitante recebe uma sessão de curta duração, específica do portal: 8 horas por padrão, definidas em minutos com a variável de ambiente `PORTAL_TOKEN_EXPIRE_MINUTES` do backend. Nada é exibido até o login ser concluído.
 - Opcionalmente, defina uma lista de **domínios de e-mail permitidos** para restringir o acesso a domínios específicos (ex.: `empresa.com`). Deixe vazio para permitir qualquer usuário autenticado pelo seu provedor de identidade.
 
 !!! note

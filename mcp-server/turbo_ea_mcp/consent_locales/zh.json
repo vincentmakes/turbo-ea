@@ -16,5 +16,7 @@
   "cancelled_title": "已取消",
   "cancelled_text": "未建立任何连接。您可以关闭此页面。",
   "refused_title": "此次登录无法继续",
-  "refused_text": "此次登录是在其他浏览器中发起的、未获批准或已过期。请返回您的 AI 工具，重新发起连接。"
+  "refused_text": "此次登录是在其他浏览器中发起的、未获批准或已过期。请返回您的 AI 工具，重新发起连接。",
+  "paused_title": "MCP 已被管理员关闭",
+  "paused_text": "AI 工具目前无法连接到 Turbo EA。此前建立的连接只是暂停，并未结束，在 MCP 开启后会重新生效。请联系您的 Turbo EA 管理员，然后从您的 AI 工具重新发起连接。"
 }

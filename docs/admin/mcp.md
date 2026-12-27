@@ -70,6 +70,7 @@ MCP_PUBLIC_URL=https://your-domain.example.com/mcp
 | `MCP_PORT` | `8001` | Internal port for the MCP container (rarely needs changing) |
 | `SECRET_KEY` | *(none)* | Set it to the backend's value. It signs the OAuth client ids and seals the access tokens the MCP server hands out, and proves to the backend that renewals come from this instance's own MCP server. With it, a registered client and a signed-in connection keep working across restarts and renew themselves. Without it, sign-in still works, but the connection gets no refresh token, ends when its access token expires (1 hour) and does not survive a restart; the server logs a warning at startup. Docker compose, the Helm chart and the cloud templates pass it in automatically |
 | `MCP_ALLOWED_ORIGINS` | *(empty)* | Comma-separated extra origins whose browser requests the MCP endpoint accepts. Requests without an `Origin` header are always accepted |
+| `MCP_OAUTH_ALLOWED_REDIRECT_URIS` | *(empty)* | Comma-separated redirect addresses an OAuth client may use without registering itself first, exact match. Needed only for a client that cannot register; the common AI tools register themselves |
 | `MCP_ALLOWED_HOSTS` | *(empty)* | Comma-separated extra host names the MCP endpoint accepts in the `Host` header, beyond the hosts of `TURBO_EA_PUBLIC_URL` and `MCP_PUBLIC_URL`. Needed only when a proxy forwards a different host name; see [Behind a proxy that changes the host name](#proxy-host-name) |
 
 Two settings on the **backend** service (not the MCP container) decide how long a connection lasts. Both are optional; Docker compose passes them through from `.env`:
@@ -93,13 +94,40 @@ This is required for the OAuth flow that authenticates users when they connect f
 
 1. Go to **Settings** in the admin area and select the **AI** tab.
 2. Scroll to the **MCP Integration (AI Tool Access)** section.
-3. Toggle the switch to **enable** MCP.
+3. Toggle the switch to **enable** MCP and click **Save**.
 4. The UI will show the MCP Server URL and setup instructions to share with your team.
 
 ![MCP Integration section on the AI settings tab](../assets/img/en/95b_admin_settings_mcp.png)
 
 !!! warning
-    The toggle is disabled if SSO is not configured. Set up SSO first.
+    MCP cannot be switched on while SSO is not configured. Set up SSO first. It can always be switched off.
+
+### Switching MCP off { #switching-mcp-off }
+
+Turn the switch off and click **Save** to stop all AI tools at once. This **pauses** the connections and does not end them: when MCP is switched on again, the same connections resume and nobody has to sign in again.
+
+While MCP is off:
+
+- **A person who connects an AI tool** sees a page titled *MCP is switched off by an administrator* instead of the approval page.
+- **An AI tool that is already connected** gets one sentence in answer to its requests: MCP is switched off by an administrator, and the connection is paused, not ended. Each tool shows this in its own way; some show only a temporary error.
+- **The limits of a connection keep running.** A connection still ends after its time without use (`MCP_SESSION_IDLE_DAYS`, 30 days by default) or at its maximum age (`MCP_SESSION_MAX_DAYS`, 180 days by default). A connection cannot renew itself during a pause, so a pause longer than the time without use ends it, and the person signs in again from the AI tool.
+- **Active connections** still lists the connections, with a note that they are paused, and you can still revoke them.
+
+People who use Turbo EA in the browser are not affected. Neither is an MCP server that someone runs on their own computer in [stdio mode](#local-testing-stdio-mode): it signs in with that person's email and password and has no connection to pause.
+
+#### Upgrading to 2.250.0 { #mcp-switch-upgrade }
+
+Before 2.250.0 the switch was stored and shown but had no effect, so AI tools worked even with MCP off. The upgrade switches MCP on where the switch was never set and at least one AI tool connection is active at that moment. In all other cases it leaves the switch as it is.
+
+After upgrading, open **Settings > AI** and check that the switch is where you want it. This matters most in these cases:
+
+- **The switch was never set, and MCP should be off.** If a connection was active, the upgrade switched MCP on. Switch it off.
+- **The switch was saved as off while AI tools were in use.** It stays off, and those tools are now paused. Switch it on if they should work.
+- **The MCP server runs without the backend's `SECRET_KEY`.** Its connections are not recorded in the database, so the upgrade cannot see them. If the switch was never set, MCP stays off until you switch it on.
+- **You upgrade from a version before 2.219.0.** Connections were not stored in the database then, so the same applies.
+- **Every connection had expired or been revoked before the upgrade.** The same applies.
+
+If the MCP server is upgraded before the backend, AI tools may be told that MCP is switched off until the backend is upgraded too. No connection ends because of this.
 
 ### Active connections { #active-connections }
 
@@ -565,7 +593,7 @@ Defense in depth on top of dry-run, so an LLM mishap can't cause mass damage:
 - **Mutation batches.** Every MCP write call — the preview as well as the commit — is one mutation batch in the audit log, opened before anything is written; every event emitted during the call is stamped with the batch id, and every write tool returns that `batch_id`. Admins (or the `get_change_history` tool) can reconstruct the full per-event diff of a commit from one id, and `rollback_batch` can reverse it — including deleting a diagram that `create_diagram` made, unless someone has published it since. A diagram update is reported as not reversible, because the previous canvas is not kept. A comment posted on a decision or a SoAW is not reversible either: it may already have been read, so it is deleted from the discussion instead. Nor are the process-flow steps: `rollback_batch` reports a submission or an approval as not reversible and changes nothing — an approver rejects a pending revision, and a published one is withdrawn, both in the web UI. A draft saved by `import_bpmn` is not reversible because it records no event; it is deleted from the Drafts sub-tab. Step links set by `link_process_flow_elements` record no event either; set them again to change them. Nor do PPM rows: what the PPM tools save is not reversible with `rollback_batch`; save the old values again, or delete a row in the web app. The PPM tools also refuse every call while the PPM module is switched off. Tags put on or taken off cards by `set_card_tags` are reversed like any other card change, but the tag groups and tags `create_tag_groups` makes are admin records, not card changes: delete them in **Admin → Tags**. A call to an extension with `call_extension_write` is not reversible either: the extension keeps its records in its own tables, so undo it in the extension. Commits above `MCP_BATCH_CONFIRMATION_THRESHOLD` rows must pass back the one-shot `confirm_token` the prior dry-run returned. The backend checks it when the commit's batch opens, before anything is written: it must come from a dry-run of the same tool by the same user less than 15 minutes earlier, and it authorises a single commit. A `start_ai_translation` token is also bound to the language, `mode` and `include_manual` of its preview, so a preview of one language cannot start a job on another. Every bulk write tool follows this preview → confirm cycle: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, and `start_ai_translation` (counted in the strings the job would send). `submit_translations` is the one exception: its batch is recorded like any other, but it needs no token, whatever its size.
 - **No hard delete.** The toolset deliberately omits permanent card deletion. `archive_cards` and `transition_card_lifecycle` can archive a card, but archiving is a recoverable soft-delete (30-day restore window) and both tools preview it first. Adding any tool that performs an irreversible mutation (hard delete, force-purge) would require an explicit design review.
 
-The guardrail environment variables on the MCP container:
+The guardrail environment variables on the MCP container are read once, when it starts. With Docker Compose, set them in `.env` and recreate the container with `docker compose --profile mcp up -d`. With the Helm chart, set `mcp.writesEnabled`, `mcp.allowExtensionDestructive` and `mcp.logoFetch` in the values, or any other variable of the table through `mcp.extraEnv`, and run `helm upgrade`.
 
 | Variable | Default | Effect |
 |----------|---------|--------|
@@ -638,6 +666,8 @@ A connection keeps working, without signing in again, while it is used at least 
 - when a refresh token that was already replaced is presented again;
 - when the instance's `SECRET_KEY` changes.
 
+Switching MCP off does not end a connection, but the 30 and 180 days go on while it is paused. See [Switching MCP off](#switching-mcp-off).
+
 ---
 
 ## Troubleshooting
@@ -645,6 +675,7 @@ A connection keeps working, without signing in again, while it is used at least 
 | Issue | Solution |
 |-------|----------|
 | MCP toggle is disabled in settings | SSO must be configured first. Go to Settings > Authentication tab and set up an SSO provider. |
+| An AI tool, or the page it opens in the browser, says that MCP is switched off or that the connection is paused | An administrator has switched MCP off, or the switch was never turned on. Go to **Settings > AI**, switch it on and click **Save**; existing connections resume without a new sign-in. After an upgrade to 2.250.0 or later, see [Upgrading to 2.250.0](#mcp-switch-upgrade). |
 | "host not found" in Nginx logs | The MCP service is not running. Start it with `docker compose --profile mcp up -d`. The Nginx config handles this gracefully (502 response, no crash). |
 | OAuth callback fails | Verify you added `https://your-domain.example.com/mcp/oauth/callback` as a redirect URI in your SSO app registration. |
 | The browser shows *This sign-in cannot continue* (started in another browser, not approved, or expired) | The browser blocks cookies for the Turbo EA address, the sign-in was finished in a different browser or profile from the one that showed the approval page, or it took more than 10 minutes. Start the connection again from the AI tool and finish it in the same browser. If you did not start it yourself, close the page. |

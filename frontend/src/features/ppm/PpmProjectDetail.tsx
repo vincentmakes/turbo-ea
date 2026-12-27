@@ -219,9 +219,16 @@ export default function PpmProjectDetail() {
 
   if (error || !card) {
     return (
-      <Box sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1400, mx: "auto" }}>
+      <Box
+        // Stryker disable next-line ObjectLiteral,StringLiteral: spacing is presentation
+        sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1400, mx: "auto" }}
+      >
         <Box display="flex" alignItems="center" gap={1} mb={2}>
-          <IconButton sx={{ flexShrink: 0 }} onClick={() => navigate("/ppm")}>
+          <IconButton
+            // Stryker disable next-line ObjectLiteral: equivalent: MUI's IconButton root already sets flex: 0 0 auto, so the button never shrinks either way
+            sx={{ flexShrink: 0 }}
+            onClick={() => navigate("/ppm")}
+          >
             <MaterialSymbol icon="arrow_back" size={20} />
           </IconButton>
         </Box>
@@ -233,17 +240,28 @@ export default function PpmProjectDetail() {
   const latestReport = reports[0] || null;
 
   return (
-    <Box sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1400, mx: "auto" }}>
+    <Box
+      // Stryker disable next-line ObjectLiteral,StringLiteral: spacing is presentation
+      sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1400, mx: "auto" }}
+    >
       {/* Header */}
       <Box display="flex" alignItems="center" gap={1} mb={2}>
-        <IconButton sx={{ flexShrink: 0 }} onClick={() => navigate("/ppm")}>
+        <IconButton
+          // Stryker disable next-line ObjectLiteral: equivalent: MUI's IconButton root already sets flex: 0 0 auto, so the button never shrinks either way
+          sx={{ flexShrink: 0 }}
+          onClick={() => navigate("/ppm")}
+        >
           <MaterialSymbol icon="arrow_back" size={20} />
         </IconButton>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Box
+          // Stryker disable next-line ObjectLiteral: layout is presentation
+          sx={{ flex: 1, minWidth: 0 }}
+        >
           <Typography
             variant="h5"
             fontWeight={700}
             noWrap
+            // Stryker disable next-line ObjectLiteral: a responsive size; jsdom evaluates no media query, so no test can read it
             sx={{ fontSize: { xs: "1.25rem", sm: "1.5rem" } }}
           >
             {card.name}
@@ -254,6 +272,7 @@ export default function PpmProjectDetail() {
             label={subtypeLabel(card.type, card.subtype)}
             size="small"
             variant="outlined"
+            // Stryker disable next-line ObjectLiteral: spacing is presentation
             sx={{ marginInlineStart: 1, flexShrink: 0 }}
           />
         )}
@@ -291,6 +310,7 @@ export default function PpmProjectDetail() {
         variant="scrollable"
         scrollButtons="auto"
         allowScrollButtonsMobile
+        // Stryker disable next-line ObjectLiteral: spacing is presentation
         sx={{ mb: 3 }}
       >
         {PPM_TAB_LABEL_KEYS.map((key, value) =>
