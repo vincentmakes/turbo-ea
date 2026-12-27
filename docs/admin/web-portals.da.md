@@ -132,7 +132,7 @@ Hver portal har en **adgangstilstand**, der styrer, hvem der kan åbne den:
 **SSO-tilstand** genbruger det single sign-on, du allerede har konfigureret under **Admin > Indstillinger > Godkendelse**, og beskytter portaler **uden** at administrere ekstra brugere:
 
 - Besøgende logger ind via din identitetsudbyder, men **oprettes aldrig som Turbo EA-brugere** — ingen konto, ingen rolle, ingen licens.
-- Den besøgende får en kortvarig, portalspecifik session. Intet vises, før login er gennemført.
+- Den besøgende får en kortvarig, portalspecifik session: 8 timer som standard, angivet i minutter med backendens miljøvariabel `PORTAL_TOKEN_EXPIRE_MINUTES`. Intet vises, før login er gennemført.
 - Du kan eventuelt angive en liste over **tilladte e-maildomæner** for at begrænse adgangen til bestemte domæner (f.eks. `virksomhed.com`). Lad feltet stå tomt for at tillade enhver bruger, som din identitetsudbyder godkender.
 
 !!! note

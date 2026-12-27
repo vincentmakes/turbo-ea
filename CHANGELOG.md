@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Recurring to-dos, risk mitigation tasks, the year in a TurboLens modernization assessment and the file name of the cards CSV export now use the UTC date, like the rest of the application. Only servers whose time zone is not UTC are concerned: around midnight these were off by one day.
 - The field rows of a ServiceNow mapping come back, and are applied, in the order they were saved. Only instances that sync with ServiceNow are concerned: the order could change between two reads, and when two rows filled the same card field, which one won could change with it.
 
+## [2.250.0] - 2026-12-27
+
+### Added
+- **Require a verified email address**, a new switch under **Admin > Settings > Authentication**. Only instances that use single sign-on or sign-in through a reverse proxy are concerned. It is off by default. Switched on, a first sign-in is refused when the identity provider reports the email address as not verified; people who have already signed in keep access, except behind a sign-in proxy whose tokens are not verified. It also covers web portals and published diagrams that require SSO. Changing it needs the permission to manage users, and `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL=true` still forces it on.
+
+### Security
+- **Switching MCP off now stops AI tools.** Only instances that run the MCP server with single sign-on, and have the switch in **Settings > AI** off or never set it, are concerned. Before this, the switch was stored and shown but had no effect, so AI tools could still connect and work. Each person still had to sign in through SSO and reached only what their own permissions allow.
+
+### Changed
+- **Switching MCP off pauses the AI tool connections and does not end them.** When it is switched on again they resume, and nobody has to sign in again. A connection still ends after its usual time without use (30 days by default) or at its maximum age (180 days by default), also while it is paused.
+- While MCP is off, a person who connects an AI tool sees a page saying that an administrator switched it off, and a connected tool is told that its connection is paused.
+- MCP can be switched off even when single sign-on is not configured; switching it on still needs it. A text under the switch says what off does, and **Active connections** shows when the connections are paused. They can still be revoked.
+- **After upgrading, check the switch in Settings > AI.** The upgrade switches MCP on where the switch was never set and at least one AI tool connection is active; switch it off if that is not intended. A saved setting stays as it is, so AI tools stop working where it was saved as off. A switch that was never set stays off, and has to be switched on by hand if AI tools should work, when the MCP server runs without the backend's `SECRET_KEY`, when you upgrade from a version before 2.219.0, or when every connection had ended before the upgrade.
+
+### Fixed
+- **Docker Compose now passes on every setting the manual documents.** Only instances run with Docker Compose are concerned. Until now `docker-compose.yml` did not hand these to the containers, so setting them in `.env` did nothing: `MCP_WRITES_ENABLED=false` (a read-only MCP server), the MCP per-call limits, `EXTENSION_WRITES_ENABLED` and its limits, `MUTATION_BATCH_RETENTION_DAYS`, `PORTAL_TOKEN_EXPIRE_MINUTES`, `OPS_PUBLIC_KEY`, `CAPABILITY_CATALOGUE_PYPI_URL`, the mail settings `EMAIL_*` and the `NGINX_*_UPSTREAM` addresses. Take the new `docker-compose.yml` to get this.
+- **When upgrading with Docker Compose, check your `.env`.** Values already there for the settings above start to apply, including `EMAIL_METHOD`, `EMAIL_OAUTH_*`, `EMAIL_GRAPH_SENDER` and `EMAIL_SERVICE_ACCOUNT_JSON`. A mail setting saved in **Settings > Email** still wins.
+- A sign-in whose provider sends the email verification as the text `false` instead of a true/false value is now treated as not verified when a verified address is required.
+- The MCP text in **Settings > AI** and the manual said AI tools only query data. They can also create and maintain it, within each person's permissions. Extension writes switched off with `EXTENSION_WRITES_ENABLED=false` need a backend restart, which the manual now says.
+- The unused `NVD_API_KEY` setting is removed from `docker-compose.yml` and the Helm chart notes; nothing read it.
+
 ## [2.249.3] - 2026-12-27
 
 ### Fixed

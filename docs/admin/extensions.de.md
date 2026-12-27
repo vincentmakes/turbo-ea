@@ -375,7 +375,7 @@ Die meisten Erweiterungen arbeiten nur mit ihren eigenen Daten. Eine Erweiterung
 
 Grants sind Teil des signierten Bundles, stehen also beim Paketieren fest und sind vor der Installation sichtbar. Sie gelten nur, solange die Erweiterung installiert, aktiviert und lizenziert ist — Deaktivieren oder ein Lizenzablauf entzieht den Zugriff sofort, ohne Neustart. Jede Änderung einer Erweiterung wird in **Admin → Audit-Log** unter der Herkunft **Erweiterung** aufgezeichnet, und ein aus einem externen Tracker gespiegeltes Todo zeigt einen Chip mit Link auf das externe Element.
 
-Jede Änderung einer Erweiterung erscheint unter **Admin → Audit-Log** als `ext:<key>`-Batch mit Feld-Diffs und kann dort wie jeder andere Batch zurückgerollt werden. Betreiber behalten das letzte Wort: Die Umgebungsvariable `EXTENSION_WRITES_ENABLED=false` pausiert sofort alle Schreibzugriffe von Erweiterungen (Lesezugriffe laufen weiter, kein Neustart nötig), und `EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` begrenzen, wie viel eine einzelne Erweiterung pro Batch und pro Minute ändern darf.
+Jede Änderung einer Erweiterung erscheint unter **Admin → Audit-Log** als `ext:<key>`-Batch mit Feld-Diffs und kann dort wie jeder andere Batch zurückgerollt werden. Betreiber behalten das letzte Wort: Die Umgebungsvariable `EXTENSION_WRITES_ENABLED=false` pausiert alle Schreibzugriffe von Erweiterungen (Lesezugriffe laufen weiter), sobald das Backend neu gestartet wurde – mit Docker Compose setzen Sie sie in `.env` und führen `docker compose up -d` aus –, und `EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` begrenzen, wie viel eine einzelne Erweiterung pro Batch und pro Minute ändern darf.
 
 ## Wo Erweiterungsseiten erscheinen
 

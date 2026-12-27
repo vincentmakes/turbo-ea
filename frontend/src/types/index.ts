@@ -148,6 +148,10 @@ export interface SsoSettings {
   role_map?: SsoRoleMapEntry[];
   /** Space-separated scopes added to `openid email profile` at sign-in. */
   extra_scopes?: string;
+  /** Refuse a sign-in whose address the provider reports as not verified. */
+  require_verified_email?: boolean;
+  /** The server's environment forces the rule on, whatever is stored. */
+  require_verified_email_forced?: boolean;
 }
 
 export interface SsoInvitation {

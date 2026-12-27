@@ -44,6 +44,9 @@ services:
       # A browser session renews itself while it is used, for at most this many
       # days after the sign-in.
       SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-30}
+      # How long a visitor stays signed in to a portal or diagram published with
+      # SSO sign-in.
+      PORTAL_TOKEN_EXPIRE_MINUTES: ${PORTAL_TOKEN_EXPIRE_MINUTES:-480}
       # Link SSO accounts again by email address. Only for the days of a change
       # of identity provider.
       TURBO_EA_SSO_ALLOW_RELINK: ${TURBO_EA_SSO_ALLOW_RELINK:-false}
@@ -70,6 +73,17 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-noreply@turboea.local}
       SMTP_TLS: ${SMTP_TLS:-true}
+      # Mail transport and its OAuth app registration (smtp_oauth, graph_api). A
+      # value saved in Settings > Email wins over the one here.
+      EMAIL_METHOD: ${EMAIL_METHOD:-smtp_basic}
+      EMAIL_OAUTH_PROVIDER: ${EMAIL_OAUTH_PROVIDER:-microsoft}
+      EMAIL_OAUTH_TENANT_ID: ${EMAIL_OAUTH_TENANT_ID:-}
+      EMAIL_OAUTH_CLIENT_ID: ${EMAIL_OAUTH_CLIENT_ID:-}
+      EMAIL_OAUTH_CLIENT_SECRET: ${EMAIL_OAUTH_CLIENT_SECRET:-}
+      EMAIL_OAUTH_SCOPE: ${EMAIL_OAUTH_SCOPE:-}
+      EMAIL_OAUTH_TOKEN_ENDPOINT: ${EMAIL_OAUTH_TOKEN_ENDPOINT:-}
+      EMAIL_GRAPH_SENDER: ${EMAIL_GRAPH_SENDER:-}
+      EMAIL_SERVICE_ACCOUNT_JSON: ${EMAIL_SERVICE_ACCOUNT_JSON:-}
       AI_PROVIDER_URL: ${AI_PROVIDER_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_SEARCH_PROVIDER: ${AI_SEARCH_PROVIDER:-duckduckgo}
@@ -77,7 +91,14 @@ services:
       AI_AUTO_CONFIGURE: ${AI_AUTO_CONFIGURE:-false}
       # Community language library (Custom Languages); empty switches it off.
       LANGUAGE_CATALOGUE_URL: ${LANGUAGE_CATALOGUE_URL-https://raw.githubusercontent.com/vincentmakes/turbo-ea-translations/main/index.json}
-      NVD_API_KEY: ${NVD_API_KEY:-}
+      # Where the reference catalogues (capabilities, processes, value streams,
+      # principles) look for updates; a PyPI mirror's JSON address.
+      CAPABILITY_CATALOGUE_PYPI_URL: ${CAPABILITY_CATALOGUE_PYPI_URL:-https://pypi.org/pypi/turbo-ea-capabilities/json}
+      # Days a mutation batch stays in the audit log (and can be rolled back).
+      MUTATION_BATCH_RETENTION_DAYS: ${MUTATION_BATCH_RETENTION_DAYS:-15}
+      # Public key of a control plane allowed to call the ops API; empty keeps
+      # that API off.
+      OPS_PUBLIC_KEY: ${OPS_PUBLIC_KEY:-}
       # Operator public keys (from `teax keygen`) trusted to sign self-built
       # `local-*` extension bundles; empty means vendor-signed bundles only.
       EXTENSION_LOCAL_PUBLIC_KEYS: ${EXTENSION_LOCAL_PUBLIC_KEYS:-}
@@ -86,6 +107,11 @@ services:
       EXTENSION_IN_APP_PUBLISHER_TRUST: ${EXTENSION_IN_APP_PUBLISHER_TRUST:-true}
       # Community extension catalogue; empty switches it off.
       EXTENSION_COMMUNITY_URL: ${EXTENSION_COMMUNITY_URL-https://raw.githubusercontent.com/vincentmakes/turbo-ea-community-extensions/dist/index.json}
+      # What installed extensions may write: the switch, the writes in one batch
+      # and the batches per extension and minute.
+      EXTENSION_WRITES_ENABLED: ${EXTENSION_WRITES_ENABLED:-true}
+      EXTENSION_MAX_WRITES_PER_BATCH: ${EXTENSION_MAX_WRITES_PER_BATCH:-500}
+      EXTENSION_MAX_BATCHES_PER_MINUTE: ${EXTENSION_MAX_BATCHES_PER_MINUTE:-60}
       # Read the client address from the X-Real-IP header the edge nginx sets
       # (the security audit log and the sign-in rate limit key on it). Only
       # turn it off if something other than that nginx can reach the backend.
@@ -169,6 +195,14 @@ services:
       # Signs the OAuth client ids the MCP server registers, so a client that
       # registered once (Copilot Studio) keeps working across restarts.
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in .env}
+      # Write tools: the switch (false = read-only), the rows one call may
+      # write, and the preview a large commit needs first.
+      MCP_WRITES_ENABLED: ${MCP_WRITES_ENABLED:-true}
+      MCP_MAX_CARDS_PER_CALL: ${MCP_MAX_CARDS_PER_CALL:-200}
+      MCP_MAX_RELATIONS_PER_CALL: ${MCP_MAX_RELATIONS_PER_CALL:-500}
+      MCP_MAX_LOGOS_PER_CALL: ${MCP_MAX_LOGOS_PER_CALL:-50}
+      MCP_BATCH_CONFIRMATION_THRESHOLD: ${MCP_BATCH_CONFIRMATION_THRESHOLD:-20}
+      MCP_REQUIRE_DRYRUN_FIRST: ${MCP_REQUIRE_DRYRUN_FIRST:-true}
       # Logo fetching. Passed through so the kill switch is reachable without
       # editing the compose file: an empty host list means the built-in
       # allowlist of public icon CDNs.
@@ -223,6 +257,11 @@ services:
       NGINX_RESOLVER: ${NGINX_RESOLVER:-}
       NGINX_TRUSTED_PROXIES: ${NGINX_TRUSTED_PROXIES:-}
       NGINX_TLS_HOST_PORT: ${TLS_HOST_PORT:-9443}
+      # Addresses the edge proxies to. NGINX_HTTP_PORT is not passed on purpose:
+      # the port mapping below always points at 8080.
+      NGINX_BACKEND_UPSTREAM: ${NGINX_BACKEND_UPSTREAM:-http://backend:8000}
+      NGINX_FRONTEND_UPSTREAM: ${NGINX_FRONTEND_UPSTREAM:-http://frontend:8080}
+      NGINX_MCP_UPSTREAM: ${NGINX_MCP_UPSTREAM:-http://mcp-server:8001}
       TURBO_EA_TLS_CERT_FILE: ${TURBO_EA_TLS_CERT_FILE:-cert.pem}
       TURBO_EA_TLS_KEY_FILE: ${TURBO_EA_TLS_KEY_FILE:-key.pem}
     depends_on:

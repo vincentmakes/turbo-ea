@@ -136,7 +136,7 @@ Cada portal tiene un **modo de acceso** que controla quién puede abrirlo:
 El **modo SSO** reutiliza el inicio de sesión único ya configurado en **Admin > Configuración > Autenticación** y protege los portales **sin** gestionar usuarios adicionales:
 
 - Los visitantes inician sesión con tu proveedor de identidad, pero **nunca se crean como usuarios de Turbo EA**: sin cuenta, sin rol y sin licencia.
-- El visitante obtiene una sesión efímera, propia del portal. No se muestra nada hasta completar el inicio de sesión.
+- El visitante obtiene una sesión efímera, propia del portal: 8 horas de forma predeterminada, configurable en minutos con la variable de entorno `PORTAL_TOKEN_EXPIRE_MINUTES` del backend. No se muestra nada hasta completar el inicio de sesión.
 - Opcionalmente, define una lista de **dominios de correo permitidos** para restringir el acceso a dominios concretos (p. ej. `empresa.com`). Déjala vacía para permitir cualquier usuario que autentique tu proveedor de identidad.
 
 !!! note

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
+from app.services import decision_standing
 from app.services.decision_standing import (
     AMENDED,
     AMENDS,
@@ -852,32 +853,27 @@ def test_register_accessors():
     assert r.closing_link("a1") is None
 
 
-def test_today_defaults_to_the_utc_date():
-    r = build_register([dec("a1", eff=datetime.now(timezone.utc).date())], [])
-    assert r.today == datetime.now(timezone.utc).date()
+def test_today_defaults_to_the_utc_date(monkeypatch):
+    monkeypatch.setattr(decision_standing, "_today_utc", lambda: TODAY)
+    r = build_register([dec("a1", eff=TODAY), dec("b1", eff=TOMORROW)], [])
+    assert r.today == TODAY
     assert r["a1"].standing == IN_FORCE
+    assert r["b1"].standing == SCHEDULED
 
 
-def test_today_is_the_utc_date_whatever_the_server_zone():
-    """At any instant UTC+14 or UTC-12 is on another calendar day than UTC,
-    so reading the local date in either zone would show."""
-    import os
-    import time
+class _UtcOnlyClock(datetime):
+    """UTC already says 1 October; the server's local clock still says 30 September."""
 
-    from app.services.decision_standing import _today_utc
+    @classmethod
+    def now(cls, tz=None):
+        if tz is timezone.utc:
+            return datetime(2025, 10, 1, 0, 30, tzinfo=timezone.utc)
+        return datetime(2025, 9, 30, 20, 30)
 
-    saved = os.environ.get("TZ")
-    try:
-        for zone in ("Pacific/Kiritimati", "Etc/GMT+12"):
-            os.environ["TZ"] = zone
-            time.tzset()
-            assert _today_utc() == datetime.now(timezone.utc).date()
-    finally:
-        if saved is None:
-            os.environ.pop("TZ", None)
-        else:
-            os.environ["TZ"] = saved
-        time.tzset()
+
+def test_today_is_the_utc_date_whatever_the_server_zone(monkeypatch):
+    monkeypatch.setattr(decision_standing, "datetime", _UtcOnlyClock)
+    assert decision_standing._today_utc() == date(2025, 10, 1)
 
 
 def test_today_is_injectable():

@@ -70,6 +70,7 @@ MCP_PUBLIC_URL=https://ihre-domain.beispiel.de/mcp
 | `MCP_PORT` | `8001` | Interner Port des MCP-Containers (muss selten geändert werden) |
 | `SECRET_KEY` | *(keiner)* | Auf den Wert des Backends setzen. Er signiert die OAuth-Client-IDs und versiegelt die Zugriffstoken, die der MCP-Server ausgibt, und belegt gegenüber dem Backend, dass Erneuerungen vom MCP-Server dieser Instanz stammen. Mit ihm funktionieren ein registrierter Client und eine angemeldete Verbindung auch nach Neustarts weiter und erneuern sich selbst. Ohne ihn funktioniert die Anmeldung weiterhin, die Verbindung erhält aber kein Erneuerungstoken, endet mit dem Ablauf ihres Zugriffstokens (1 Stunde) und übersteht keinen Neustart; der Server protokolliert beim Start eine Warnung. Docker Compose, das Helm-Chart und die Cloud-Vorlagen übergeben ihn automatisch |
 | `MCP_ALLOWED_ORIGINS` | *(leer)* | Kommagetrennte zusätzliche Origins, deren Browser-Anfragen der MCP-Endpunkt akzeptiert. Anfragen ohne `Origin`-Header werden immer akzeptiert |
+| `MCP_OAUTH_ALLOWED_REDIRECT_URIS` | *(leer)* | Kommagetrennte Weiterleitungsadressen, die ein OAuth-Client verwenden darf, ohne sich zuvor selbst zu registrieren, exakte Übereinstimmung. Nur erforderlich für einen Client, der sich nicht registrieren kann; die gängigen KI-Tools registrieren sich selbst |
 | `MCP_ALLOWED_HOSTS` | *(leer)* | Kommagetrennte zusätzliche Hostnamen, die der MCP-Endpunkt im `Host`-Header akzeptiert, über die Hosts von `TURBO_EA_PUBLIC_URL` und `MCP_PUBLIC_URL` hinaus. Nur erforderlich, wenn ein Proxy einen anderen Hostnamen weiterleitet; siehe [Hinter einem Proxy, der den Hostnamen ändert](#proxy-host-name) |
 
 Zwei Einstellungen am **Backend**-Dienst (nicht am MCP-Container) bestimmen, wie lange eine Verbindung gilt. Beide sind optional; Docker Compose reicht sie aus `.env` durch:
@@ -93,13 +94,40 @@ Dies ist erforderlich für den OAuth-Ablauf, der Benutzer authentifiziert, wenn 
 
 1. Gehen Sie zu **Einstellungen** im Administrationsbereich und wählen Sie den Reiter **AI**.
 2. Scrollen Sie zum Abschnitt **MCP-Integration (AI-Werkzeugzugriff)**.
-3. Schalten Sie den Schalter auf **aktiviert**.
+3. Schalten Sie den Schalter auf **aktiviert** und klicken Sie auf **Speichern**.
 4. Die Oberfläche zeigt die MCP-Server-URL und Einrichtungsanweisungen zum Teilen mit Ihrem Team.
 
 ![Abschnitt MCP-Integration auf der Registerkarte KI](../assets/img/de/95b_admin_einstellungen_mcp.png)
 
 !!! warning
-    Der Schalter ist deaktiviert, wenn SSO nicht konfiguriert ist. Richten Sie zuerst SSO ein.
+    MCP kann nicht eingeschaltet werden, solange SSO nicht konfiguriert ist. Richten Sie zuerst SSO ein. Ausschalten lässt es sich jederzeit.
+
+### MCP ausschalten { #switching-mcp-off }
+
+Schalten Sie den Schalter aus und klicken Sie auf **Speichern**, um alle KI-Werkzeuge auf einmal anzuhalten. Dadurch werden die Verbindungen **pausiert**, nicht beendet: Wird MCP wieder eingeschaltet, laufen dieselben Verbindungen weiter, und niemand muss sich erneut anmelden.
+
+Solange MCP ausgeschaltet ist:
+
+- **Wer ein KI-Werkzeug verbindet**, sieht anstelle der Genehmigungsseite eine Seite mit dem Titel *MCP wurde von einem Administrator ausgeschaltet*.
+- **Ein bereits verbundenes KI-Werkzeug** erhält auf seine Anfragen einen Satz als Antwort: MCP wurde von einem Administrator ausgeschaltet, und die Verbindung ist pausiert, nicht beendet. Jedes Werkzeug zeigt dies auf seine eigene Weise an; manche zeigen nur einen vorübergehenden Fehler.
+- **Die Fristen einer Verbindung laufen weiter.** Eine Verbindung endet weiterhin nach ihrer Zeit ohne Nutzung (`MCP_SESSION_IDLE_DAYS`, standardmäßig 30 Tage) oder mit Erreichen ihres Höchstalters (`MCP_SESSION_MAX_DAYS`, standardmäßig 180 Tage). Während einer Pause kann sich eine Verbindung nicht erneuern. Eine Pause, die länger dauert als die Zeit ohne Nutzung, beendet sie daher, und die Person meldet sich erneut aus dem KI-Werkzeug an.
+- **Aktive Verbindungen** listet die Verbindungen weiterhin auf, mit dem Hinweis, dass sie pausiert sind, und Sie können sie weiterhin widerrufen.
+
+Personen, die Turbo EA im Browser nutzen, sind nicht betroffen. Ebenso wenig ein MCP-Server, den jemand auf dem eigenen Rechner im [Stdio-Modus](#lokales-testen-stdio-modus) betreibt: Er meldet sich mit E-Mail-Adresse und Passwort dieser Person an und hat keine Verbindung, die pausiert werden könnte.
+
+#### Upgrade auf 2.250.0 { #mcp-switch-upgrade }
+
+Vor 2.250.0 wurde der Schalter gespeichert und angezeigt, hatte aber keine Wirkung, sodass KI-Werkzeuge auch bei ausgeschaltetem MCP funktionierten. Das Upgrade schaltet MCP ein, wenn der Schalter nie gesetzt wurde und zu diesem Zeitpunkt mindestens eine Verbindung eines KI-Werkzeugs aktiv ist. In allen anderen Fällen lässt es den Schalter unverändert.
+
+Öffnen Sie nach dem Upgrade **Einstellungen > KI** und prüfen Sie, ob der Schalter so steht, wie Sie es möchten. Das ist vor allem in diesen Fällen wichtig:
+
+- **Der Schalter wurde nie gesetzt, und MCP soll ausgeschaltet sein.** War eine Verbindung aktiv, hat das Upgrade MCP eingeschaltet. Schalten Sie es aus.
+- **Der Schalter wurde als ausgeschaltet gespeichert, während KI-Werkzeuge in Gebrauch waren.** Er bleibt ausgeschaltet, und diese Werkzeuge sind jetzt pausiert. Schalten Sie ihn ein, wenn sie funktionieren sollen.
+- **Der MCP-Server läuft ohne den `SECRET_KEY` des Backends.** Seine Verbindungen werden nicht in der Datenbank erfasst, sodass das Upgrade sie nicht sehen kann. Wurde der Schalter nie gesetzt, bleibt MCP ausgeschaltet, bis Sie es einschalten.
+- **Sie führen das Upgrade von einer Version vor 2.219.0 durch.** Damals wurden Verbindungen nicht in der Datenbank gespeichert, daher gilt dasselbe.
+- **Alle Verbindungen waren vor dem Upgrade abgelaufen oder widerrufen.** Es gilt dasselbe.
+
+Wird der MCP-Server vor dem Backend aktualisiert, kann KI-Werkzeugen gemeldet werden, dass MCP ausgeschaltet ist, bis auch das Backend aktualisiert ist. Deswegen endet keine Verbindung.
 
 ### Aktive Verbindungen { #active-connections }
 
@@ -565,7 +593,7 @@ Verteidigung in der Tiefe zusätzlich zum Trockenlauf, damit ein Fehlverhalten d
 - **Mutations-Batches.** Jeder MCP-Schreibaufruf — die Vorschau ebenso wie der Commit — ist ein Mutations-Batch im Audit-Log und wird geöffnet, bevor etwas geschrieben wird; jedes während des Aufrufs emittierte Ereignis wird mit der Batch-ID gestempelt, und jedes Schreibwerkzeug gibt diese `batch_id` zurück. Administratoren (oder das Werkzeug `get_change_history`) können aus einer einzigen ID den vollständigen Ereignis-Diff eines Commits rekonstruieren, und `rollback_batch` kann ihn rückgängig machen — auch das Löschen eines Diagramms, das `create_diagram` angelegt hat, sofern es inzwischen niemand veröffentlicht hat. Eine Diagrammaktualisierung wird als nicht umkehrbar gemeldet, weil die vorherige Zeichenfläche nicht aufbewahrt wird. Auch ein Kommentar an einer Entscheidung oder einem SoAW ist nicht umkehrbar: Er wurde möglicherweise bereits gelesen und wird deshalb stattdessen aus der Diskussion gelöscht. Ebenso wenig die Prozessablauf-Schritte: `rollback_batch` meldet eine Einreichung oder eine Genehmigung als nicht umkehrbar und ändert nichts — ein Genehmigender lehnt eine ausstehende Revision ab, und eine veröffentlichte wird zurückgezogen, beides in der Weboberfläche. Ein von `import_bpmn` gespeicherter Entwurf ist nicht umkehrbar, weil er kein Ereignis aufzeichnet; er wird im Unterreiter Entwürfe gelöscht. Auch die von `link_process_flow_elements` gesetzten Schrittverknüpfungen zeichnen kein Ereignis auf; setzen Sie sie erneut, um sie zu ändern. Auch PPM-Zeilen nicht: Was die PPM-Werkzeuge speichern, lässt sich nicht mit `rollback_batch` zurücknehmen; speichern Sie die alten Werte erneut oder löschen Sie eine Zeile in der Web-App. Die PPM-Werkzeuge verweigern außerdem jeden Aufruf, solange das PPM-Modul ausgeschaltet ist. Commits oberhalb von `MCP_BATCH_CONFIRMATION_THRESHOLD` Zeilen müssen das einmalige `confirm_token` zurückgeben, das der vorherige Trockenlauf geliefert hat. Das Backend prüft es beim Öffnen des Commit-Batches, bevor etwas geschrieben wird: Es muss von einem Trockenlauf desselben Werkzeugs durch denselben Benutzer stammen, höchstens 15 Minuten alt sein, und es gibt genau einen Commit frei. Ein Token von `start_ai_translation` ist zusätzlich an Sprache, `mode` und `include_manual` seiner Vorschau gebunden, sodass eine Vorschau für eine Sprache keinen Job für eine andere starten kann. Jedes Bulk-Schreibwerkzeug folgt diesem Zyklus aus Vorschau und Bestätigung: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, und `start_ai_translation` (gezählt in den Zeichenfolgen, die der Job senden würde). `submit_translations` ist die einzige Ausnahme: Sein Stapel wird wie jeder andere protokolliert, braucht aber unabhängig von seiner Größe kein Token. Tags, die `set_card_tags` an Karten setzt oder entfernt, werden wie jede andere Kartenänderung zurückgenommen; die Tag-Gruppen und Tags, die `create_tag_groups` anlegt, sind dagegen Admin-Datensätze und keine Kartenänderungen: Löschen Sie sie unter **Admin → Tags**. Auch ein Aufruf einer Erweiterung mit `call_extension_write` ist nicht umkehrbar: Die Erweiterung hält ihre Datensätze in eigenen Tabellen, machen Sie ihn also in der Erweiterung rückgängig.
 - **Kein endgültiges Löschen.** Der Werkzeugsatz verzichtet bewusst auf das dauerhafte Löschen von Karten. `archive_cards` und `transition_card_lifecycle` können eine Karte archivieren, doch Archivieren ist ein wiederherstellbares Soft-Delete (30 Tage Wiederherstellungsfrist), und beide Werkzeuge zeigen vorher eine Vorschau. Jedes Werkzeug, das eine unumkehrbare Änderung vornimmt (hartes Löschen, erzwungenes Bereinigen), würde eine ausdrückliche Design-Prüfung erfordern.
 
-Die Umgebungsvariablen für Schutzmechanismen auf dem MCP-Container:
+Die Umgebungsvariablen für Schutzmechanismen auf dem MCP-Container werden einmal gelesen, beim Start des Containers. Mit Docker Compose setzen Sie sie in `.env` und erstellen den Container mit `docker compose --profile mcp up -d` neu. Mit dem Helm-Chart setzen Sie `mcp.writesEnabled`, `mcp.allowExtensionDestructive` und `mcp.logoFetch` in den Values oder jede andere Variable der Tabelle über `mcp.extraEnv` und führen `helm upgrade` aus.
 
 | Variable | Standard | Wirkung |
 |----------|----------|---------|
@@ -638,6 +666,8 @@ Eine Verbindung funktioniert ohne erneute Anmeldung weiter, solange sie mindeste
 - wenn ein bereits ersetztes Erneuerungstoken erneut vorgelegt wird;
 - wenn sich der `SECRET_KEY` der Instanz ändert.
 
+Das Ausschalten von MCP beendet eine Verbindung nicht, aber die 30 und 180 Tage laufen während der Pause weiter. Siehe [MCP ausschalten](#switching-mcp-off).
+
 ---
 
 ## Fehlerbehebung
@@ -645,6 +675,7 @@ Eine Verbindung funktioniert ohne erneute Anmeldung weiter, solange sie mindeste
 | Problem | Lösung |
 |---------|--------|
 | MCP-Schalter ist in den Einstellungen deaktiviert | SSO muss zuerst konfiguriert werden. Gehen Sie zu Einstellungen > Reiter Authentifizierung und richten Sie einen SSO-Anbieter ein. |
+| Ein KI-Werkzeug oder die Seite, die es im Browser öffnet, meldet, dass MCP ausgeschaltet oder die Verbindung pausiert ist | Ein Administrator hat MCP ausgeschaltet, oder der Schalter wurde nie eingeschaltet. Gehen Sie zu **Einstellungen > KI**, schalten Sie ihn ein und klicken Sie auf **Speichern**; bestehende Verbindungen laufen ohne neue Anmeldung weiter. Nach einem Upgrade auf 2.250.0 oder höher siehe [Upgrade auf 2.250.0](#mcp-switch-upgrade). |
 | «host not found» in den Nginx-Logs | Der MCP-Dienst läuft nicht. Starten Sie ihn mit `docker compose --profile mcp up -d`. Die Nginx-Konfiguration behandelt dies problemlos (502-Antwort, kein Absturz). |
 | OAuth-Callback schlägt fehl | Überprüfen Sie, dass Sie `https://ihre-domain.beispiel.de/mcp/oauth/callback` als Weiterleitungs-URI in Ihrer SSO-App-Registrierung hinzugefügt haben. |
 | Der Browser zeigt *Diese Anmeldung kann nicht fortgesetzt werden* (in einem anderen Browser gestartet, nicht genehmigt oder abgelaufen) | Der Browser blockiert Cookies für die Turbo-EA-Adresse, die Anmeldung wurde in einem anderen Browser oder Profil abgeschlossen als dem, das die Genehmigungsseite angezeigt hat, oder sie hat länger als 10 Minuten gedauert. Starten Sie die Verbindung erneut aus dem KI-Werkzeug und schließen Sie sie im selben Browser ab. Wenn Sie sie nicht selbst gestartet haben, schließen Sie die Seite. |

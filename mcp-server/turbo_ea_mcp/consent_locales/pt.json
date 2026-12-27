@@ -16,5 +16,7 @@
   "cancelled_title": "Cancelado",
   "cancelled_text": "Nada foi conectado. Pode fechar esta página.",
   "refused_title": "Este início de sessão não pode continuar",
-  "refused_text": "Foi iniciado noutro navegador, não foi aprovado ou expirou. Volte à sua ferramenta de IA e inicie novamente a conexão."
+  "refused_text": "Foi iniciado noutro navegador, não foi aprovado ou expirou. Volte à sua ferramenta de IA e inicie novamente a conexão.",
+  "paused_title": "O MCP foi desativado por um administrador",
+  "paused_text": "Neste momento, as ferramentas de IA não podem conectar-se ao Turbo EA. As conexões feitas anteriormente estão em pausa, não terminadas, e voltam a funcionar quando o MCP for ativado. Contacte o seu administrador do Turbo EA e, depois, inicie novamente a conexão a partir da sua ferramenta de IA."
 }

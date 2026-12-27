@@ -25,6 +25,7 @@ from app.models.audit_log import AuditLogEntry
 from app.models.user import User
 from app.services import proxy_auth_service, sso_service
 from tests.conftest import create_role, create_user
+from tests.seams import ai_settings
 
 
 async def create_federated_user(db, *, email, role="member", subject_id=None):
@@ -904,3 +905,28 @@ async def test_a_linked_identity_signs_in_whatever_the_claim_says(
 
     assert response.status_code == 200, response.text
     assert decode_access_token(response.json()["access_token"])["sub"] == str(alice_id)
+
+
+@pytest.mark.parametrize("claim, status", [({"email_verified": "false"}, 403), ({}, 200)])
+async def test_without_token_verification_a_linked_account_is_not_exempt(
+    client, db, proxy_enabled, monkeypatch, claim, status
+):
+    """App Service without token verification: the forwarded subject is not proven,
+    so the rule cannot tell that this person signed in before."""
+    monkeypatch.setattr(settings, "PROXY_AUTH_MODE", "azure_easyauth")
+    await ai_settings(db, general={"sso": {"require_verified_email": True}})
+    await create_role(db, key="member")
+    alice = await create_federated_user(db, email="alice@example.com", subject_id="alice-oid")
+    await db.commit()
+    alice_id = alice.id
+    principal = azure_principal(email="alice@example.com", oid="alice-oid", **claim)
+
+    response = await client.post(
+        ENDPOINT, headers={SECRET_HEADER: SECRET, "X-MS-CLIENT-PRINCIPAL": principal}
+    )
+
+    assert response.status_code == status, response.text
+    if status == 403:
+        assert response.json()["detail"] == sso_service.UNVERIFIED_EMAIL_DETAIL
+    else:
+        assert decode_access_token(response.json()["access_token"])["sub"] == str(alice_id)

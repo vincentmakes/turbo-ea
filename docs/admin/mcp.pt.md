@@ -70,6 +70,7 @@ MCP_PUBLIC_URL=https://seu-dominio.exemplo.com/mcp
 | `MCP_PORT` | `8001` | Porta interna do container MCP (raramente precisa de alteração) |
 | `SECRET_KEY` | *(nenhum)* | Defina-a com o valor do backend. Assina os identificadores de cliente OAuth e sela os tokens de acesso que o servidor MCP entrega, e prova ao backend que as renovações vêm do servidor MCP desta instância. Com ela, um cliente registado e uma ligação iniciada continuam a funcionar após reinícios e renovam-se sozinhos. Sem ela, o início de sessão continua a funcionar, mas a ligação não recebe token de atualização, termina quando o seu token de acesso expira (1 hora) e não sobrevive a um reinício; o servidor regista um aviso no arranque. O Docker Compose, o chart Helm e os modelos de nuvem passam-na automaticamente |
 | `MCP_ALLOWED_ORIGINS` | *(vazio)* | Origens adicionais, separadas por vírgulas, cujas requisições de navegador o endpoint MCP aceita. Requisições sem o cabeçalho `Origin` são sempre aceitas |
+| `MCP_OAUTH_ALLOWED_REDIRECT_URIS` | *(vazio)* | Endereços de redirecionamento, separados por vírgulas, que um cliente OAuth pode usar sem se registar primeiro, correspondência exata. Necessário apenas para um cliente que não se consiga registar; as ferramentas de IA comuns registam-se sozinhas |
 | `MCP_ALLOWED_HOSTS` | *(vazio)* | Nomes de host adicionais, separados por vírgulas, que o endpoint MCP aceita no cabeçalho `Host`, além dos hosts de `TURBO_EA_PUBLIC_URL` e `MCP_PUBLIC_URL`. Necessário apenas quando um proxy encaminha um nome de host diferente; consulte [Atrás de um proxy que altera o nome do host](#proxy-host-name) |
 
 Duas definições do serviço **backend** (não do container MCP) decidem quanto tempo dura uma ligação. Ambas são opcionais; o Docker Compose passa-as a partir de `.env`:
@@ -93,13 +94,40 @@ Isso é necessário para o fluxo OAuth que autentica os usuários quando se cone
 
 1. Vá para **Configurações** na área de administração e selecione a aba **AI**.
 2. Role até a seção **Integração MCP (Acesso a ferramentas de IA)**.
-3. Ative o interruptor para **habilitar** o MCP.
+3. Ative o interruptor para **habilitar** o MCP e clique em **Salvar**.
 4. A interface mostrará a URL do servidor MCP e instruções de configuração para compartilhar com sua equipe.
 
 ![Seção Integração MCP da aba IA](../assets/img/pt/95b_admin_config_mcp.png)
 
 !!! warning
-    O interruptor fica desabilitado se o SSO não estiver configurado. Configure o SSO primeiro.
+    O MCP não pode ser ativado enquanto o SSO não estiver configurado. Configure o SSO primeiro. Pode sempre ser desativado.
+
+### Desativar o MCP { #switching-mcp-off }
+
+Desligue o interruptor e clique em **Salvar** para parar todas as ferramentas de IA de uma vez. Isto **coloca em pausa** as ligações e não as termina: quando o MCP for novamente ativado, as mesmas ligações são retomadas e ninguém precisa de iniciar sessão outra vez.
+
+Enquanto o MCP está desativado:
+
+- **Uma pessoa que liga uma ferramenta de IA** vê uma página com o título *O MCP foi desativado por um administrador* em vez da página de aprovação.
+- **Uma ferramenta de IA que já está ligada** recebe uma frase em resposta aos seus pedidos: o MCP foi desativado por um administrador, e a ligação está em pausa, não terminada. Cada ferramenta mostra isto à sua maneira; algumas mostram apenas um erro temporário.
+- **Os limites de uma ligação continuam a contar.** Uma ligação continua a terminar após o seu tempo sem utilização (`MCP_SESSION_IDLE_DAYS`, 30 dias por predefinição) ou na sua idade máxima (`MCP_SESSION_MAX_DAYS`, 180 dias por predefinição). Uma ligação não pode renovar-se durante uma pausa, pelo que uma pausa mais longa do que o tempo sem utilização a termina, e a pessoa volta a iniciar sessão a partir da ferramenta de IA.
+- **Ligações ativas** continua a listar as ligações, com uma nota de que estão em pausa, e pode continuar a revogá-las.
+
+As pessoas que utilizam o Turbo EA no navegador não são afetadas. O mesmo se aplica a um servidor MCP que alguém execute no seu próprio computador em [modo stdio](#teste-local-modo-stdio): inicia sessão com o e-mail e a palavra-passe dessa pessoa e não tem nenhuma ligação para colocar em pausa.
+
+#### Atualizar para 2.250.0 { #mcp-switch-upgrade }
+
+Antes da 2.250.0, o interruptor era guardado e mostrado, mas não tinha efeito, pelo que as ferramentas de IA funcionavam mesmo com o MCP desativado. A atualização ativa o MCP quando o interruptor nunca foi definido e, nesse momento, há pelo menos uma ligação de uma ferramenta de IA ativa. Em todos os outros casos, deixa o interruptor como está.
+
+Depois de atualizar, abra **Configurações > IA** e verifique se o interruptor está como pretende. Isto é especialmente importante nestes casos:
+
+- **O interruptor nunca foi definido e o MCP deve estar desativado.** Se havia uma ligação ativa, a atualização ativou o MCP. Desative-o.
+- **O interruptor foi guardado como desativado enquanto ferramentas de IA estavam a ser utilizadas.** Permanece desativado, e essas ferramentas estão agora em pausa. Ative-o se devem funcionar.
+- **O servidor MCP é executado sem o `SECRET_KEY` do backend.** As suas ligações não são registadas na base de dados, pelo que a atualização não as consegue ver. Se o interruptor nunca foi definido, o MCP permanece desativado até que o ative.
+- **Atualiza a partir de uma versão anterior à 2.219.0.** Nessa altura as ligações não eram guardadas na base de dados, pelo que se aplica o mesmo.
+- **Todas as ligações tinham expirado ou sido revogadas antes da atualização.** Aplica-se o mesmo.
+
+Se o servidor MCP for atualizado antes do backend, as ferramentas de IA podem ser informadas de que o MCP está desativado até que o backend também seja atualizado. Nenhuma ligação termina por causa disto.
 
 ### Ligações ativas { #active-connections }
 
@@ -565,7 +593,7 @@ Defesa em profundidade além da execução simulada, para que um descuido do LLM
 - **Lotes de mutação.** Cada chamada de escrita MCP — tanto a prévia quanto o commit — é um lote de mutação no registro de auditoria, aberto antes de qualquer gravação; cada evento emitido durante a chamada é marcado com o id do lote, e cada ferramenta de escrita devolve esse `batch_id`. Administradores (ou a ferramenta `get_change_history`) podem reconstruir o diff completo por evento de um commit a partir de um único id, e `rollback_batch` pode revertê-lo, inclusive excluindo um diagrama criado por `create_diagram`, a menos que alguém o tenha publicado desde então. Uma atualização de diagrama é informada como não reversível, porque o canvas anterior não é guardado. Um comentário publicado numa decisão ou num SoAW também não é reversível: pode já ter sido lido, por isso é eliminado da discussão em vez disso. Os passos do fluxo de processo também não: `rollback_batch` informa que uma submissão ou uma aprovação não é reversível e não altera nada — um aprovador rejeita uma revisão pendente, e uma publicada é retirada, ambas na interface web. Um rascunho guardado por `import_bpmn` não é reversível porque não regista nenhum evento; é eliminado na subaba Rascunhos. Os vínculos de passos definidos por `link_process_flow_elements` também não registam nenhum evento; defina-os novamente para os alterar. As linhas PPM também não: o que as ferramentas PPM salvam não é reversível com `rollback_batch`; salve novamente os valores antigos ou exclua uma linha no aplicativo web. As ferramentas PPM também recusam qualquer chamada enquanto o módulo PPM estiver desativado. Commits acima de `MCP_BATCH_CONFIRMATION_THRESHOLD` linhas devem devolver o `confirm_token` de uso único retornado pela execução simulada anterior. O backend verifica-o ao abrir o lote do commit, antes de qualquer gravação: ele deve vir de uma execução simulada da mesma ferramenta, do mesmo usuário, há menos de 15 minutos, e autoriza um único commit. Um token de `start_ai_translation` também fica vinculado ao idioma, ao `mode` e ao `include_manual` da sua prévia, pelo que a prévia de um idioma não pode iniciar um trabalho noutro. Todas as ferramentas de escrita em massa seguem este ciclo de prévia e confirmação: `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, e `start_ai_translation` (contado nos textos que o job enviaria). `submit_translations` é a única exceção: seu lote é registrado como qualquer outro, mas não precisa de token, seja qual for o tamanho. As tags que `set_card_tags` coloca ou retira dos cards são revertidas como qualquer outra alteração de card, mas os grupos de tags e as tags que `create_tag_groups` cria são registos de administração, não alterações de cards: elimine-os em **Admin → Tags**. Uma chamada a uma extensão com `call_extension_write` também não é reversível: a extensão guarda os seus registos nas suas próprias tabelas, por isso desfaça-a na extensão.
 - **Sem eliminação definitiva.** O conjunto de ferramentas omite deliberadamente a eliminação permanente de cards. `archive_cards` e `transition_card_lifecycle` podem arquivar um card, mas arquivar é uma eliminação suave recuperável (janela de restauro de 30 dias) e ambas as ferramentas mostram primeiro uma pré-visualização. Adicionar qualquer ferramenta que faça uma mutação irreversível (eliminação definitiva, purga forçada) exigiria uma revisão de design explícita.
 
-As variáveis de ambiente de salvaguarda no container MCP:
+As variáveis de ambiente de salvaguarda do container MCP são lidas uma única vez, quando este arranca. Com o Docker Compose, defina-as em `.env` e recrie o container com `docker compose --profile mcp up -d`. Com o chart Helm, defina `mcp.writesEnabled`, `mcp.allowExtensionDestructive` e `mcp.logoFetch` nos values, ou qualquer outra variável da tabela através de `mcp.extraEnv`, e execute `helm upgrade`.
 
 | Variável | Padrão | Efeito |
 |----------|--------|--------|
@@ -638,6 +666,8 @@ Uma ligação continua a funcionar, sem novo início de sessão, enquanto for us
 - quando um token de atualização que já foi substituído é apresentado de novo;
 - quando o `SECRET_KEY` da instância muda.
 
+Desativar o MCP não termina uma ligação, mas os 30 e os 180 dias continuam a contar enquanto está em pausa. Consulte [Desativar o MCP](#switching-mcp-off).
+
 ---
 
 ## Solução de problemas
@@ -645,6 +675,7 @@ Uma ligação continua a funcionar, sem novo início de sessão, enquanto for us
 | Problema | Solução |
 |----------|---------|
 | O interruptor MCP está desabilitado nas configurações | O SSO deve ser configurado primeiro. Vá para Configurações > aba Autenticação e configure um provedor SSO. |
+| Uma ferramenta de IA, ou a página que abre no navegador, indica que o MCP está desativado ou que a ligação está em pausa | Um administrador desativou o MCP, ou o interruptor nunca foi ativado. Vá para **Configurações > IA**, ative-o e clique em **Salvar**; as ligações existentes são retomadas sem um novo início de sessão. Após uma atualização para a 2.250.0 ou posterior, consulte [Atualizar para 2.250.0](#mcp-switch-upgrade). |
 | «host not found» nos logs do Nginx | O serviço MCP não está em execução. Inicie-o com `docker compose --profile mcp up -d`. A configuração do Nginx lida com isso de forma elegante (resposta 502, sem queda). |
 | O callback OAuth falha | Verifique se adicionou `https://seu-dominio.exemplo.com/mcp/oauth/callback` como URI de redirecionamento no registro do aplicativo SSO. |
 | O navegador mostra *Este início de sessão não pode continuar* (iniciado noutro navegador, não aprovado ou expirado) | O navegador bloqueia os cookies para o endereço do Turbo EA, o início de sessão foi concluído num navegador ou perfil diferente daquele que mostrou a página de aprovação, ou demorou mais de 10 minutos. Inicie novamente a conexão a partir da ferramenta de IA e conclua-a no mesmo navegador. Se não foi você que a iniciou, feche a página. |

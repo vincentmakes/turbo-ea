@@ -375,7 +375,7 @@
 
 授权是签名包的一部分，在打包时即已固定，安装前即可查看。它们仅在扩展已安装、已启用且有有效许可时生效 — 禁用扩展或许可过期会立即撤销访问，无需重启。扩展做出的每一次变更都会以 **扩展** 来源记录在 **管理 → 审计日志** 中，从外部工具镜像来的待办会显示一个链接到外部条目的标签。
 
-扩展做出的每一次更改都会以 `ext:<key>` 批次的形式出现在「管理 → 审计日志」中，包含逐字段差异，并可像任何其他批次一样在那里回滚。运维人员拥有最终决定权：设置环境变量 `EXTENSION_WRITES_ENABLED=false` 可立即暂停所有扩展写入（读取不受影响，无需重启），`EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` 则限制单个扩展每批次和每分钟可更改的数量。
+扩展做出的每一次更改都会以 `ext:<key>` 批次的形式出现在「管理 → 审计日志」中，包含逐字段差异，并可像任何其他批次一样在那里回滚。运维人员拥有最终决定权：设置环境变量 `EXTENSION_WRITES_ENABLED=false` 会在后端重新启动后暂停所有扩展写入（读取不受影响）——使用 Docker Compose 时，请在 `.env` 中设置该变量并运行 `docker compose up -d`；`EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` 则限制单个扩展每批次和每分钟可更改的数量。
 
 ## 扩展页面出现的位置
 

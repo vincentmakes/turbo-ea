@@ -254,14 +254,16 @@ class TestRun:
         )
         assert listed == [1]
 
-    async def test_the_default_day_is_today(self, land):
-        """Without ``today`` the run records the UTC day — the real one: the
-        sweep reads its own clock, not the formula's."""
+    async def test_the_default_day_is_today(self, land, monkeypatch):
+        """Without ``today`` the run records the UTC day: the sweep reads its
+        own clock (the day after here), not the formula's (``DAY``)."""
         db = land
+        tomorrow = DAY + timedelta(days=1)
+        monkeypatch.setattr(nightly, "_utc_today", lambda: tomorrow)
         await _contract(db, "c")
         assert await nightly.run_calculation_daily_sweep(session_factory_for(db)) == 1
         recorded = await relation_sweep.read_marker(db, nightly.MARKER_KEY)
-        assert recorded == relation_sweep._utc_today()
+        assert recorded == tomorrow
 
     async def test_nothing_to_do_still_records_the_day(self, db):
         assert await nightly.run_calculation_daily_sweep(session_factory_for(db), today=DAY) == 0

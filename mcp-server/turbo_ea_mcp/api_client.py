@@ -41,6 +41,28 @@ def chunked(items: Sequence[T], size: int) -> list[list[T]]:
     return [list(items[i : i + size]) for i in range(0, len(items), size)]
 
 
+# The reason the backend gives while an administrator has MCP switched off
+# (``PAUSED_CODE`` in backend/app/services/mcp_switch.py).
+_PAUSED_CODE = "mcp_paused"
+# What the AI tool and the person behind it are told: one sentence, in the tool
+# result, the token endpoint's answer and the bearer gate's.
+PAUSED_MESSAGE = (
+    "MCP is switched off by an administrator of Turbo EA: this connection is paused, "
+    "not ended, and works again once it is switched on."
+)
+
+
+def _is_paused(resp: httpx.Response) -> bool:
+    """Whether the backend refused because MCP is switched off. Any other 503
+    is an outage."""
+    if resp.status_code != 503:
+        return False
+    try:
+        return resp.json()["detail"]["code"] == _PAUSED_CODE
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 def _raise_for_status_with_detail(resp: httpx.Response) -> None:
     """Like ``resp.raise_for_status()`` but with the backend's error body
     appended to the exception message.
@@ -51,9 +73,14 @@ def _raise_for_status_with_detail(resp: httpx.Response) -> None:
     undiagnosable from the MCP side. The original status text is preserved
     at the start of the message. A caller that needs the status reads it from
     ``exc.response.status_code``, never from this text, which holds the URL.
+
+    ``McpPausedError`` while MCP is switched off: deliberately not an
+    ``HTTPStatusError``, so no tool reads it as an answer about its own call.
     """
     if resp.is_success:
         return
+    if _is_paused(resp):
+        raise McpPausedError
     detail: str
     try:
         detail = _json.dumps(resp.json().get("detail"))
@@ -73,6 +100,14 @@ class RefreshUnavailableError(Exception):
     """The backend could not be asked to refresh a JWT (unreachable, or a 5xx).
 
     Distinct from a refusal: the session behind the token is still good."""
+
+
+class McpPausedError(RefreshUnavailableError):
+    """An administrator has MCP switched off. The connection is paused, not
+    ended, so this is a kind of "try again later" and never a refusal."""
+
+    def __init__(self) -> None:
+        super().__init__(PAUSED_MESSAGE)
 
 
 class ResponseTooLargeError(Exception):
@@ -440,7 +475,9 @@ async def _post_session(path: str, headers: dict[str, str], body: dict) -> httpx
             resp = await client.post(f"{TURBO_EA_URL}{path}", headers=headers, json=body)
         except httpx.HTTPError as exc:
             raise RefreshUnavailableError(str(exc)) from exc
-    # A 5xx or a 429 says nothing about the session: each caller raises
+    if _is_paused(resp):
+        raise McpPausedError
+    # Any other 5xx or a 429 says nothing about the session: each caller raises
     # RefreshUnavailableError for every status it does not read as an answer.
     return resp
 
@@ -459,7 +496,8 @@ async def create_mcp_session(
     the backend refuses, or a backend older than this server — and the caller
     then hands out a connection that will not renew. Raises
     ``RefreshUnavailableError`` when the backend could not answer (unreachable,
-    5xx, 429) or answered something else, so the sign-in can be retried."""
+    5xx, 429) or answered something else, so the sign-in can be retried; its
+    kind ``McpPausedError`` while MCP is switched off."""
     proof = service_token()
     if proof is None:
         logger.warning(
@@ -503,7 +541,8 @@ async def refresh_mcp_session(refresh_token: str) -> McpSessionTokens | None:
     unreachable, 5xx, 429, a refused service proof (401: clock drift, another
     SECRET_KEY), a backend older than this server (404 / 405, as during a
     rolling upgrade), any other non-2xx — because none of them says anything
-    about the session, and the client keeps its refresh token to retry."""
+    about the session, and the client keeps its refresh token to retry. While
+    MCP is switched off it is the kind ``McpPausedError``."""
     proof = service_token()
     if proof is None:
         return None

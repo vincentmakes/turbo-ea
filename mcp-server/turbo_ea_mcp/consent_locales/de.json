@@ -16,5 +16,7 @@
   "cancelled_title": "Abgebrochen",
   "cancelled_text": "Es wurde nichts verbunden. Sie können diese Seite schließen.",
   "refused_title": "Diese Anmeldung kann nicht fortgesetzt werden",
-  "refused_text": "Sie wurde in einem anderen Browser gestartet, nicht genehmigt oder ist abgelaufen. Kehren Sie zu Ihrem KI-Werkzeug zurück und starten Sie die Verbindung erneut."
+  "refused_text": "Sie wurde in einem anderen Browser gestartet, nicht genehmigt oder ist abgelaufen. Kehren Sie zu Ihrem KI-Werkzeug zurück und starten Sie die Verbindung erneut.",
+  "paused_title": "MCP wurde von einem Administrator ausgeschaltet",
+  "paused_text": "KI-Werkzeuge können derzeit keine Verbindung zu Turbo EA herstellen. Früher hergestellte Verbindungen sind pausiert, nicht beendet, und funktionieren wieder, sobald MCP eingeschaltet ist. Wenden Sie sich an Ihren Turbo EA-Administrator und starten Sie dann die Verbindung erneut aus Ihrem KI-Werkzeug."
 }

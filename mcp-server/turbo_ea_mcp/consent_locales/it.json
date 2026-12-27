@@ -16,5 +16,7 @@
   "cancelled_title": "Annullato",
   "cancelled_text": "Non è stato collegato nulla. Puoi chiudere questa pagina.",
   "refused_title": "Questo accesso non può continuare",
-  "refused_text": "È stato avviato in un altro browser, non è stato approvato o è scaduto. Torna al tuo strumento IA e avvia di nuovo la connessione."
+  "refused_text": "È stato avviato in un altro browser, non è stato approvato o è scaduto. Torna al tuo strumento IA e avvia di nuovo la connessione.",
+  "paused_title": "MCP è stato disattivato da un amministratore",
+  "paused_text": "Al momento gli strumenti IA non possono connettersi a Turbo EA. Le connessioni stabilite in precedenza sono in pausa, non terminate, e torneranno a funzionare quando MCP sarà attivato. Rivolgiti al tuo amministratore di Turbo EA, poi avvia di nuovo la connessione dal tuo strumento IA."
 }

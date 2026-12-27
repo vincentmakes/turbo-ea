@@ -14,6 +14,7 @@ from app.models.card_type import CardType
 from app.models.event import Event
 from app.services import dashboard_calendar
 from app.services.permission_service import PermissionService
+from tests.clock import pin_clock
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -29,15 +30,9 @@ TODAY = datetime.now(timezone.utc).date()
 FIRST = TODAY - timedelta(days=6)  # the first day of a 7-day window
 
 
-class _Frozen(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return datetime.combine(TODAY, time(12), tzinfo=timezone.utc)
-
-
 @pytest.fixture(autouse=True)
 def _pin_the_clock(monkeypatch):
-    monkeypatch.setattr(dashboard_calendar, "datetime", _Frozen)
+    pin_clock(monkeypatch, TODAY, dashboard_calendar)
 
 
 def _at(day, hour=0, minute=0, second=0):

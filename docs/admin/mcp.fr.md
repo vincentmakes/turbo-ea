@@ -70,6 +70,7 @@ MCP_PUBLIC_URL=https://votre-domaine.exemple.com/mcp
 | `MCP_PORT` | `8001` | Port interne du conteneur MCP (rarement besoin de changer) |
 | `SECRET_KEY` | *(aucune)* | À définir avec la valeur du backend. Elle signe les identifiants client OAuth et scelle les jetons d'accès que le serveur MCP délivre, et prouve au backend que les renouvellements proviennent du serveur MCP de cette instance. Avec elle, un client enregistré et une connexion ouverte continuent de fonctionner après un redémarrage et se renouvellent d'eux-mêmes. Sans elle, la connexion fonctionne toujours, mais n'obtient pas de jeton d'actualisation, prend fin à l'expiration de son jeton d'accès (1 heure) et ne survit pas à un redémarrage ; le serveur consigne un avertissement au démarrage. Docker Compose, le chart Helm et les modèles cloud la transmettent automatiquement |
 | `MCP_ALLOWED_ORIGINS` | *(vide)* | Origines supplémentaires, séparées par des virgules, dont le point de terminaison MCP accepte les requêtes de navigateur. Les requêtes sans en-tête `Origin` sont toujours acceptées |
+| `MCP_OAUTH_ALLOWED_REDIRECT_URIS` | *(vide)* | Adresses de redirection, séparées par des virgules, qu'un client OAuth peut utiliser sans s'enregistrer d'abord, correspondance exacte. Nécessaire uniquement pour un client incapable de s'enregistrer ; les outils d'IA courants s'enregistrent eux-mêmes |
 | `MCP_ALLOWED_HOSTS` | *(vide)* | Noms d'hôte supplémentaires, séparés par des virgules, que le point de terminaison MCP accepte dans l'en-tête `Host`, en plus des hôtes de `TURBO_EA_PUBLIC_URL` et `MCP_PUBLIC_URL`. Nécessaire uniquement lorsqu'un proxy transmet un autre nom d'hôte ; voir [Derrière un proxy qui modifie le nom d'hôte](#proxy-host-name) |
 
 Deux paramètres du service **backend** (et non du conteneur MCP) déterminent la durée de vie d'une connexion. Tous deux sont facultatifs ; Docker Compose les transmet depuis `.env` :
@@ -93,13 +94,40 @@ Ceci est nécessaire pour le flux OAuth qui authentifie les utilisateurs lorsqu'
 
 1. Allez dans **Paramètres** dans la zone d'administration et sélectionnez l'onglet **AI**.
 2. Faites défiler jusqu'à la section **Intégration MCP (Accès aux outils IA)**.
-3. Activez le commutateur pour **activer** MCP.
+3. Activez le commutateur pour **activer** MCP et cliquez sur **Enregistrer**.
 4. L'interface affichera l'URL du serveur MCP et les instructions de configuration à partager avec votre équipe.
 
 ![Section Intégration MCP de l'onglet IA](../assets/img/fr/95b_admin_parametres_mcp.png)
 
 !!! warning
-    Le commutateur est désactivé si le SSO n'est pas configuré. Configurez d'abord le SSO.
+    MCP ne peut pas être activé tant que le SSO n'est pas configuré. Configurez d'abord le SSO. Il peut toujours être désactivé.
+
+### Désactiver MCP { #switching-mcp-off }
+
+Désactivez le commutateur et cliquez sur **Enregistrer** pour arrêter tous les outils d'IA d'un seul coup. Cela **met en pause** les connexions sans y mettre fin : lorsque MCP est réactivé, les mêmes connexions reprennent et personne n'a à se reconnecter.
+
+Tant que MCP est désactivé :
+
+- **Une personne qui connecte un outil d'IA** voit une page intitulée *MCP a été désactivé par un administrateur* à la place de la page d'approbation.
+- **Un outil d'IA déjà connecté** reçoit une phrase en réponse à ses requêtes : MCP a été désactivé par un administrateur, et la connexion est en pause, elle n'a pas pris fin. Chaque outil l'affiche à sa manière ; certains n'affichent qu'une erreur temporaire.
+- **Les limites d'une connexion continuent de courir.** Une connexion prend toujours fin après sa durée sans utilisation (`MCP_SESSION_IDLE_DAYS`, 30 jours par défaut) ou à son âge maximal (`MCP_SESSION_MAX_DAYS`, 180 jours par défaut). Une connexion ne peut pas se renouveler pendant une pause : une pause plus longue que la durée sans utilisation y met donc fin, et la personne se reconnecte depuis l'outil d'IA.
+- **Connexions actives** liste toujours les connexions, avec une mention indiquant qu'elles sont en pause, et vous pouvez toujours les révoquer.
+
+Les personnes qui utilisent Turbo EA dans le navigateur ne sont pas concernées. Il en va de même d'un serveur MCP que quelqu'un exécute sur son propre ordinateur en [mode stdio](#test-local-mode-stdio) : il se connecte avec l'e-mail et le mot de passe de cette personne et n'a aucune connexion à mettre en pause.
+
+#### Mise à niveau vers 2.250.0 { #mcp-switch-upgrade }
+
+Avant la version 2.250.0, le commutateur était enregistré et affiché, mais n'avait aucun effet : les outils d'IA fonctionnaient même avec MCP désactivé. La mise à niveau active MCP lorsque le commutateur n'a jamais été réglé et qu'au moins une connexion d'outil d'IA est active à ce moment-là. Dans tous les autres cas, elle laisse le commutateur tel quel.
+
+Après la mise à niveau, ouvrez **Paramètres > IA** et vérifiez que le commutateur est dans la position voulue. C'est particulièrement important dans les cas suivants :
+
+- **Le commutateur n'a jamais été réglé et MCP doit être désactivé.** Si une connexion était active, la mise à niveau a activé MCP. Désactivez-le.
+- **Le commutateur a été enregistré comme désactivé alors que des outils d'IA étaient utilisés.** Il reste désactivé et ces outils sont maintenant en pause. Activez-le s'ils doivent fonctionner.
+- **Le serveur MCP fonctionne sans le `SECRET_KEY` du backend.** Ses connexions ne sont pas enregistrées dans la base de données, la mise à niveau ne peut donc pas les voir. Si le commutateur n'a jamais été réglé, MCP reste désactivé jusqu'à ce que vous l'activiez.
+- **Vous effectuez la mise à niveau depuis une version antérieure à 2.219.0.** Les connexions n'étaient alors pas stockées dans la base de données, la même chose s'applique donc.
+- **Toutes les connexions avaient expiré ou avaient été révoquées avant la mise à niveau.** La même chose s'applique.
+
+Si le serveur MCP est mis à niveau avant le backend, les outils d'IA peuvent être informés que MCP est désactivé jusqu'à ce que le backend soit lui aussi mis à niveau. Aucune connexion ne prend fin pour cette raison.
 
 ### Connexions actives { #active-connections }
 
@@ -565,7 +593,7 @@ Défense en profondeur en plus de l'exécution à blanc, afin qu'une mauvaise in
 - **Lots de mutation.** Chaque appel d'écriture MCP — l'aperçu comme le commit — constitue un lot de mutation dans le journal d'audit, ouvert avant toute écriture ; chaque événement émis pendant l'appel est estampillé avec l'id du lot, et chaque outil d'écriture renvoie ce `batch_id`. Les administrateurs (ou l'outil `get_change_history`) peuvent reconstruire le diff complet, événement par événement, d'un commit à partir d'un seul id, et `rollback_batch` peut l'annuler — y compris en supprimant un diagramme créé par `create_diagram`, sauf si quelqu'un l'a publié depuis. Une mise à jour de diagramme est signalée comme non réversible, car le canevas précédent n'est pas conservé. Un commentaire publié sur une décision ou un SoAW n'est pas réversible non plus : il a peut-être déjà été lu ; il est donc supprimé de la discussion à la place. Les étapes de flux de processus non plus : `rollback_batch` signale une soumission ou une approbation comme non réversible et ne modifie rien — un approbateur rejette une révision en attente, et une révision publiée est retirée, les deux dans l'interface web. Un brouillon enregistré par `import_bpmn` n'est pas réversible car il n'enregistre aucun événement ; il se supprime depuis le sous-onglet Brouillons. Les liens d'étapes définis par `link_process_flow_elements` n'enregistrent pas non plus d'événement ; redéfinissez-les pour les modifier. Les lignes PPM non plus : ce que les outils PPM enregistrent n'est pas annulable avec `rollback_batch` ; enregistrez de nouveau les anciennes valeurs, ou supprimez une ligne dans l'application web. Les outils PPM refusent aussi tout appel tant que le module PPM est désactivé. Les commits dépassant `MCP_BATCH_CONFIRMATION_THRESHOLD` lignes doivent renvoyer le `confirm_token` à usage unique retourné par l'exécution à blanc précédente. Le backend le vérifie à l'ouverture du lot du commit, avant toute écriture : il doit provenir d'une exécution à blanc du même outil, par le même utilisateur, il y a moins de 15 minutes, et il n'autorise qu'un seul commit. Un jeton `start_ai_translation` est en outre lié à la langue, au `mode` et à `include_manual` de son aperçu : l'aperçu d'une langue ne peut donc pas lancer un job sur une autre. Chaque outil d'écriture en masse suit ce cycle aperçu → confirmation : `create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`, `set_card_tags`, `create_tag_groups`, `link_process_flow_elements`, `save_ppm_work_packages`, `save_ppm_tasks`, `save_ppm_status_reports`, `save_ppm_risks`, `set_ppm_dependencies`, et `start_ai_translation` (compté en chaînes que le job enverrait). `submit_translations` est la seule exception : son lot est enregistré comme les autres, mais il n'exige aucun jeton, quelle que soit sa taille. Les tags posés ou retirés sur des fiches par `set_card_tags` sont annulés comme toute autre modification de fiche, mais les groupes de tags et les tags créés par `create_tag_groups` sont des enregistrements d'administration, pas des modifications de fiches : supprimez-les dans **Admin → Tags**. Un appel à une extension avec `call_extension_write` n'est pas non plus réversible : l'extension conserve ses enregistrements dans ses propres tables, annulez-le donc dans l'extension.
 - **Aucune suppression définitive.** La panoplie d'outils omet délibérément la suppression permanente de fiches. `archive_cards` et `transition_card_lifecycle` peuvent archiver une fiche, mais l'archivage est une suppression logique réversible (fenêtre de restauration de 30 jours) et les deux outils en montrent d'abord un aperçu. L'ajout de tout outil effectuant une mutation irréversible (suppression définitive, purge forcée) nécessiterait une revue de conception explicite.
 
-Les variables d'environnement de garde-fou sur le conteneur MCP :
+Les variables d'environnement de garde-fou du conteneur MCP sont lues une seule fois, à son démarrage. Avec Docker Compose, définissez-les dans `.env` et recréez le conteneur avec `docker compose --profile mcp up -d`. Avec le chart Helm, définissez `mcp.writesEnabled`, `mcp.allowExtensionDestructive` et `mcp.logoFetch` dans les valeurs, ou toute autre variable du tableau via `mcp.extraEnv`, puis exécutez `helm upgrade`.
 
 | Variable | Défaut | Effet |
 |----------|--------|-------|
@@ -638,6 +666,8 @@ Une connexion continue de fonctionner, sans nouvelle connexion, tant qu'elle est
 - lorsqu'un jeton d'actualisation déjà remplacé est présenté de nouveau ;
 - lorsque le `SECRET_KEY` de l'instance change.
 
+Désactiver MCP ne met pas fin à une connexion, mais les 30 et 180 jours continuent de courir pendant la pause. Voir [Désactiver MCP](#switching-mcp-off).
+
 ---
 
 ## Dépannage
@@ -645,6 +675,7 @@ Une connexion continue de fonctionner, sans nouvelle connexion, tant qu'elle est
 | Problème | Solution |
 |----------|----------|
 | Le commutateur MCP est désactivé dans les paramètres | Le SSO doit être configuré d'abord. Allez dans Paramètres > onglet Authentification et configurez un fournisseur SSO. |
+| Un outil d'IA, ou la page qu'il ouvre dans le navigateur, indique que MCP est désactivé ou que la connexion est en pause | Un administrateur a désactivé MCP, ou le commutateur n'a jamais été activé. Allez dans **Paramètres > IA**, activez-le et cliquez sur **Enregistrer** ; les connexions existantes reprennent sans nouvelle connexion. Après une mise à niveau vers 2.250.0 ou une version ultérieure, voir [Mise à niveau vers 2.250.0](#mcp-switch-upgrade). |
 | «host not found» dans les journaux Nginx | Le service MCP n'est pas en cours d'exécution. Démarrez-le avec `docker compose --profile mcp up -d`. La configuration Nginx gère cela gracieusement (réponse 502, pas de plantage). |
 | Le callback OAuth échoue | Vérifiez que vous avez ajouté `https://votre-domaine.exemple.com/mcp/oauth/callback` comme URI de redirection dans l'enregistrement de votre application SSO. |
 | Le navigateur affiche *Cette connexion ne peut pas continuer* (connexion lancée dans un autre navigateur, non approuvée ou expirée) | Le navigateur bloque les cookies pour l'adresse de Turbo EA, la connexion a été terminée dans un autre navigateur ou profil que celui qui a affiché la page d'approbation, ou elle a pris plus de 10 minutes. Relancez la connexion depuis l'outil IA et terminez-la dans le même navigateur. Si vous ne l'avez pas lancée vous-même, fermez la page. |

@@ -590,7 +590,8 @@ npm run build         # TypeScript check + production build
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | JWT token lifetime (24h default) |
 | `SESSION_MAX_AGE_DAYS` | `30` | A browser session renews itself while it is used, for at most this many days after the sign-in (at least 1) |
 | `TURBO_EA_SSO_ALLOW_RELINK` | `false` | Link SSO accounts again by email address at their next sign-in. Only for the days of a change of identity provider |
-| `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` | `false` | Refuse a sign-in whose identity provider reports the email address as not verified, unless the identity is already linked to an account |
+| `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` | `false` | Force on **Require a verified email address** (Admin > Settings > Authentication): refuse a sign-in whose identity provider reports the email address as not verified, unless the identity is already linked to an account |
+| `PORTAL_TOKEN_EXPIRE_MINUTES` | `480` | How long a visitor stays signed in to a portal or diagram published with SSO sign-in (8h default) |
 | `HOST_PORT` | `8920` | Public HTTP port exposed on the host by the bundled edge nginx. Set `80` for direct HTTPS deployments with redirect support. |
 | `TLS_HOST_PORT` | `9443` | Public HTTPS port exposed on the host when direct TLS is enabled. Set `443` for standard HTTPS deployments. |
 | `ALLOWED_ORIGINS` | `http://localhost:8920` | CORS allowed origins (comma-separated) |
@@ -602,6 +603,8 @@ npm run build         # TypeScript check + production build
 | `SEED_DEMO` | `false` | Populate demo dataset on first startup |
 | `SEED_BPM` | `false` | Populate demo BPM processes |
 | `SEED_PPM` | `false` | Populate demo PPM data |
+| `MUTATION_BATCH_RETENTION_DAYS` | `15` | Days a mutation batch stays in the audit log, where it can be rolled back |
+| `OPS_PUBLIC_KEY` | *(empty)* | Ed25519 public key (base64) of a hosting control plane allowed to call the ops API; empty keeps that API off |
 | `ENVIRONMENT` | `production` | Runtime environment (`development` enables API docs) |
 | `SMTP_HOST` | *(empty)* | SMTP server hostname (optional) |
 | `SMTP_PORT` | `587` | SMTP server port |
@@ -609,15 +612,34 @@ npm run build         # TypeScript check + production build
 | `SMTP_PASSWORD` | *(empty)* | SMTP password |
 | `SMTP_FROM` | `noreply@turboea.local` | Sender email address |
 | `SMTP_TLS` | `true` | Use TLS for SMTP |
+| `EMAIL_METHOD` | `smtp_basic` | Mail transport: `smtp_basic`, `smtp_oauth`, or `graph_api`. A value saved in Settings > Email wins over this and the `EMAIL_*` variables below |
+| `EMAIL_OAUTH_PROVIDER` | `microsoft` | Identity provider of the OAuth mail methods: `microsoft` or `google` |
+| `EMAIL_OAUTH_TENANT_ID` | *(empty)* | Microsoft directory (tenant) ID of the mail app registration |
+| `EMAIL_OAUTH_CLIENT_ID` | *(empty)* | Client (application) ID of the mail app registration |
+| `EMAIL_OAUTH_CLIENT_SECRET` | *(empty)* | Client secret of the mail app registration |
+| `EMAIL_OAUTH_SCOPE` | *(empty)* | OAuth scope; empty uses the provider's default |
+| `EMAIL_OAUTH_TOKEN_ENDPOINT` | *(empty)* | OAuth token endpoint; empty uses the provider's default |
+| `EMAIL_GRAPH_SENDER` | *(empty)* | Mailbox Microsoft Graph sends from (user principal name or object ID) |
+| `EMAIL_SERVICE_ACCOUNT_JSON` | *(empty)* | Google Workspace service-account key (JSON) with domain-wide delegation |
 | `AI_PROVIDER_URL` | *(empty)* | Ollama-compatible LLM provider URL |
 | `AI_MODEL` | *(empty)* | LLM model name (e.g., `gemma3:4b`) |
 | `AI_SEARCH_PROVIDER` | `duckduckgo` | Web search provider: `duckduckgo`, `google`, or `searxng` |
 | `AI_SEARCH_URL` | *(empty)* | Search provider URL (SearXNG URL or `API_KEY:CX` for Google) |
 | `AI_AUTO_CONFIGURE` | `false` | Auto-enable AI on startup if provider is reachable |
 | `LANGUAGE_CATALOGUE_URL` | community library | `index.json` of the community language library listed in Custom Languages; empty switches it off |
+| `CAPABILITY_CATALOGUE_PYPI_URL` | `https://pypi.org/pypi/turbo-ea-capabilities/json` | PyPI JSON address the reference catalogues check for updates; point it at a private mirror if needed |
+| `EXTENSION_WRITES_ENABLED` | `true` | `false` stops every write by an installed extension; reading goes on |
+| `EXTENSION_MAX_WRITES_PER_BATCH` | `500` | Most writes an extension may group in one audited batch |
+| `EXTENSION_MAX_BATCHES_PER_MINUTE` | `60` | Most batches one extension may open in a minute |
 | `OLLAMA_MEMORY_LIMIT` | `4G` | Memory limit for bundled Ollama container |
 | `MCP_PUBLIC_URL` | `http://localhost:8920/mcp` (docker compose; code default `http://localhost:8001`) | (MCP server) Public URL for OAuth metadata |
 | `TURBO_EA_PUBLIC_URL` | `http://localhost:8920` | Public-facing Turbo EA URL (also drives bundled nginx hostname/proto, is the base of the links in emails when **App Base URL** in Settings is empty, and is the base of links MCP tools return; unset, the MCP server uses the origin of `MCP_PUBLIC_URL`) |
+| `MCP_WRITES_ENABLED` | `true` | (MCP server) `false` turns off every write tool; the read tools keep working |
+| `MCP_MAX_CARDS_PER_CALL` | `200` | (MCP server) Most cards one call may write |
+| `MCP_MAX_RELATIONS_PER_CALL` | `500` | (MCP server) Most relations one call may write |
+| `MCP_MAX_LOGOS_PER_CALL` | `50` | (MCP server) Most card logos one call may set |
+| `MCP_BATCH_CONFIRMATION_THRESHOLD` | `20` | (MCP server) A commit of more rows than this needs the token of a preview made before it. The backend asks for one above 20 rows in any case, so only a lower value has an effect |
+| `MCP_REQUIRE_DRYRUN_FIRST` | `true` | (MCP server) Refuse such a commit before the backend is asked; `false` leaves the refusal to the backend |
 | `NGINX_BACKEND_UPSTREAM` | `http://backend:8000` | Edge nginx: address of the backend. Override with a fully-qualified Service name on Kubernetes, where nginx's resolver ignores DNS search domains (the Helm chart sets all three) |
 | `NGINX_FRONTEND_UPSTREAM` | `http://frontend:8080` | Edge nginx: address of the frontend |
 | `NGINX_MCP_UPSTREAM` | `http://mcp-server:8001` | Edge nginx: address of the MCP server |

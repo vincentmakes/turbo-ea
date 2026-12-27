@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import select
 
 from app.models.dashboard import Dashboard, DashboardKpiSnapshot
+from app.services import dashboard_kpi_service, dashboard_query, kpi_snapshot_service
 from app.services.card_read_scope import CardReadScope
 from app.services.dashboard_kpi_service import (
     as_metric_number,
@@ -20,6 +22,7 @@ from app.services.dashboard_kpi_service import (
 )
 from app.services.dashboard_query import DashboardQuery, resolve_query
 from app.services.kpi_snapshot_service import trend_for
+from tests.clock import pin_clock
 from tests.conftest import create_card, create_card_type
 
 Q = DashboardQuery
@@ -32,6 +35,14 @@ RESTRICTED = CardReadScope(
     allowed_types=frozenset(),
     stakeholder_card_ids=frozenset(),
 )
+
+
+@pytest.fixture(autouse=True)
+def _pin_the_day(monkeypatch):
+    """``TODAY`` is read when the file loads; the app must answer the same day
+    even when the run crosses midnight UTC."""
+    monkeypatch.setattr(dashboard_kpi_service, "_today", lambda: TODAY)
+    pin_clock(monkeypatch, TODAY, dashboard_query, kpi_snapshot_service)
 
 
 class TestTrendFor:

@@ -194,7 +194,10 @@ Each of these was found the hard way while wiring it up; keep them.
   deep, and the stats pass (run with `-x`) stops at the first. The script
   makes `<suite>/mutants` a link to `.mutation/<suite>/<suite>/`, inside a
   per-suite mirror of the repository made of symlinks, so the parents line up
-  again.
+  again. It also refreshes the data files under the source paths: mutmut never
+  updates a non-Python file its copy already has, so a restored cache once kept
+  `main`'s `consent_locales/en.json` and a branch's new tests failed on the keys
+  it had just added.
 - **Source scans are left out.** Some guard tests read `app/` as text with
   `ast` or a regex. Under mutmut `app/` is its rewritten copy, so those scans
   fail, and they could never kill a runtime mutant anyway. Mark such a test

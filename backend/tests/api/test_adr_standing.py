@@ -8,23 +8,33 @@ workflow refuses to lock what cannot be locked and fills the default dates.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import event as sa_event
 from sqlalchemy import select
 
+from app.api.v1 import adr as adr_api
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.event import Event
 from app.models.todo import Todo
+from app.services import decision_standing
+from tests.clock import pin_clock
 from tests.conftest import auth_headers, create_role, create_user
 
 URL = "/api/v1/adr"
 
 
-def _today() -> date:
-    return datetime.now(timezone.utc).date()
+TODAY = datetime.now(timezone.utc).date()
+
+
+@pytest.fixture(autouse=True)
+def _pin_the_day(monkeypatch):
+    """One day for the whole file: the register, the save checks and the
+    signature all read ``TODAY``, so no test straddles midnight UTC."""
+    monkeypatch.setattr(decision_standing, "_today_utc", lambda: TODAY)
+    pin_clock(monkeypatch, TODAY, adr_api)
 
 
 @pytest.fixture
@@ -97,8 +107,8 @@ class TestStanding:
         assert adr["standing"] == "in_force"
         assert adr["is_current"] is True
         assert adr["is_earlier_revision"] is False
-        assert adr["decided_on"] == _today().isoformat()
-        assert adr["effective_from"] == _today().isoformat()
+        assert adr["decided_on"] == TODAY.isoformat()
+        assert adr["effective_from"] == TODAY.isoformat()
         assert adr["valid_until"] is None
         assert adr["recorded_at"] is None
         assert adr["recorded_by"] is None
@@ -108,7 +118,7 @@ class TestStanding:
         row = (await _list(client, env["viewer"]))[adr["id"]]
         assert row["standing"] == "in_force"
         assert row["is_current"] is True
-        assert row["decided_on"] == _today().isoformat()
+        assert row["decided_on"] == TODAY.isoformat()
 
     async def test_a_draft_has_no_standing(self, client, env):
         adr = await _create(client, env["admin"], "Draft")
@@ -163,19 +173,19 @@ class TestStanding:
         assert (await _list(client, admin))[target["id"]]["amended_by"] == [_ref(amender)]
 
     async def test_scheduled_when_effective_tomorrow(self, client, env):
-        tomorrow = (_today() + timedelta(days=1)).isoformat()
+        tomorrow = (TODAY + timedelta(days=1)).isoformat()
         adr = await _signed(client, env["admin"], "Later", effective_from=tomorrow)
         assert adr["standing"] == "scheduled"
         assert adr["effective_from"] == tomorrow
-        assert adr["decided_on"] == _today().isoformat()
+        assert adr["decided_on"] == TODAY.isoformat()
 
     async def test_expired_after_valid_until(self, client, db, env):
         adr = await _signed(client, env["admin"], "Waiver")
         row = await db.get(ArchitectureDecision, uuid.UUID(adr["id"]))
-        row.valid_until = _today() - timedelta(days=1)
+        row.valid_until = TODAY - timedelta(days=1)
         await db.flush()
         assert (await _get(client, env["admin"], adr["id"]))["standing"] == "expired"
-        row.valid_until = _today()
+        row.valid_until = TODAY
         await db.flush()
         assert (await _get(client, env["admin"], adr["id"]))["standing"] == "in_force"
 
@@ -209,7 +219,7 @@ class TestStanding:
     async def test_standing_filter(self, client, env):
         admin = env["admin"]
         in_force = await _signed(client, admin, "In force")
-        tomorrow = (_today() + timedelta(days=1)).isoformat()
+        tomorrow = (TODAY + timedelta(days=1)).isoformat()
         scheduled = await _signed(client, admin, "Scheduled", effective_from=tomorrow)
         draft = await _create(client, admin, "Draft")
 
@@ -392,7 +402,7 @@ class TestLinks:
             links=[{"decision_id": replaced["id"], "kind": "replaces"}],
             decision_makers=[{"name": "Board"}],
             participants=[{"user_id": str(env["member"].id)}],
-            valid_until=(_today() + timedelta(days=30)).isoformat(),
+            valid_until=(TODAY + timedelta(days=30)).isoformat(),
         )
 
         for path in ("revise", "duplicate"):
@@ -559,7 +569,7 @@ class TestLocking:
 
     async def test_valid_until_past_blocks_the_request(self, client, env):
         admin = env["admin"]
-        two_days_ago = (_today() - timedelta(days=2)).isoformat()
+        two_days_ago = (TODAY - timedelta(days=2)).isoformat()
         src = await _create(
             client, admin, "Src", effective_from=two_days_ago, valid_until=two_days_ago
         )
@@ -574,7 +584,7 @@ class TestLocking:
     async def test_valid_until_yesterday_is_accepted(self, client, env):
         # One day of timezone spread: an author behind UTC is still on "yesterday".
         admin = env["admin"]
-        yesterday = (_today() - timedelta(days=1)).isoformat()
+        yesterday = (TODAY - timedelta(days=1)).isoformat()
         src = await _create(client, admin, "Src", effective_from=yesterday, valid_until=yesterday)
         resp = await self._request(client, admin, src["id"])
         assert resp.status_code == 200, resp.text
@@ -582,7 +592,7 @@ class TestLocking:
 
     async def test_decided_on_future_blocks_the_request(self, client, env):
         admin = env["admin"]
-        in_two_days = (_today() + timedelta(days=2)).isoformat()
+        in_two_days = (TODAY + timedelta(days=2)).isoformat()
         src = await _create(client, admin, "Src", decided_on=in_two_days)
         resp = await self._request(client, admin, src["id"])
         assert resp.status_code == 409
@@ -595,7 +605,7 @@ class TestLocking:
     async def test_decided_on_tomorrow_is_accepted(self, client, env):
         # One day of timezone spread: an author ahead of UTC is already on "tomorrow".
         admin = env["admin"]
-        tomorrow = (_today() + timedelta(days=1)).isoformat()
+        tomorrow = (TODAY + timedelta(days=1)).isoformat()
         src = await _create(client, admin, "Src", decided_on=tomorrow)
         resp = await self._request(client, admin, src["id"])
         assert resp.status_code == 200, resp.text
@@ -604,7 +614,7 @@ class TestLocking:
     async def test_signing_keeps_explicit_dates(self, client, env):
         adr = await _signed(client, env["admin"], "Kept", decided_on="2026-01-02")
         assert adr["decided_on"] == "2026-01-02"
-        assert adr["effective_from"] == _today().isoformat()
+        assert adr["effective_from"] == TODAY.isoformat()
 
     async def test_the_last_signature_on_a_revoked_chain_is_refused(self, client, env):
         admin = env["admin"]
@@ -642,14 +652,14 @@ class TestLocking:
         )
         assert resp.status_code == 200, resp.text
         row = await db.get(ArchitectureDecision, uuid.UUID(adr["id"]))
-        row.valid_until = _today() - timedelta(days=2)
+        row.valid_until = TODAY - timedelta(days=2)
         await db.commit()
         return adr
 
     async def test_the_last_signature_rechecks_the_dates(self, client, db, env):
         admin = env["admin"]
         adr = await self._aged_in_review(
-            client, db, admin, [admin], valid_until=(_today() + timedelta(days=2)).isoformat()
+            client, db, admin, [admin], valid_until=(TODAY + timedelta(days=2)).isoformat()
         )
 
         resp = await client.post(f"{URL}/{adr['id']}/sign", headers=auth_headers(admin))
@@ -689,8 +699,8 @@ class TestLocking:
             db,
             admin,
             [admin, other],
-            effective_from=_today().isoformat(),
-            valid_until=(_today() + timedelta(days=2)).isoformat(),
+            effective_from=TODAY.isoformat(),
+            valid_until=(TODAY + timedelta(days=2)).isoformat(),
         )
 
         resp = await client.post(f"{URL}/{adr['id']}/sign", headers=auth_headers(admin))
@@ -711,7 +721,7 @@ class TestLocking:
     async def test_the_last_signature_locks_when_the_dates_hold(self, client, db, env):
         admin = env["admin"]
         adr = await _create(
-            client, admin, "Holds", valid_until=(_today() + timedelta(days=2)).isoformat()
+            client, admin, "Holds", valid_until=(TODAY + timedelta(days=2)).isoformat()
         )
         await self._request(client, admin, adr["id"])
         resp = await client.post(f"{URL}/{adr['id']}/sign", headers=auth_headers(admin))
@@ -719,8 +729,8 @@ class TestLocking:
         body = resp.json()
         assert (body["status"], body["effective_from"], body["decided_on"]) == (
             "signed",
-            _today().isoformat(),
-            _today().isoformat(),
+            TODAY.isoformat(),
+            TODAY.isoformat(),
         )
 
     async def test_sign_todos_are_matched_by_link_and_labelled(self, client, db, env):
