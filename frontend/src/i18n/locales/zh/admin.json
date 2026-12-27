@@ -790,7 +790,7 @@
   "settings.sso.roleMap.readOnlyHint": "更改角色映射需要管理用户的权限。您仍可编辑其他 SSO 设置和附加范围。",
   "settings.sso.roleMap.extraScopesHelper": "登录时除 openid email profile 之外额外请求的范围（scope），以空格分隔，例如 Okta 的 groups。",
   "settings.sso.verifiedEmail.label": "要求邮箱地址经过验证",
-  "settings.sso.verifiedEmail.helper": "当身份提供商报告邮箱地址未经验证时，拒绝首次登录。authentik 和 Keycloak 默认会对许多账户这样报告，因此除非您的提供商会验证邮箱地址，否则请保持关闭。已经登录过的用户保留访问权限，但位于令牌未经验证的登录代理之后时除外。Web 门户、已发布的图表和代理登录同样遵循此设置。",
+  "settings.sso.verifiedEmail.helper": "仅当用户可以在您的身份提供商处自行注册或自行选择邮箱地址时才需要。如果账户由 IT 部门创建，请保持关闭。开启后，如果提供商报告邮箱地址未经验证，首次登录会被拒绝；authentik 和 Keycloak 默认会对许多账户这样报告，因此请先检查您的提供商。已经登录过的用户保留访问权限，但位于令牌未经验证的登录代理之后时除外。Web 门户、已发布的图表和代理登录同样遵循此设置。",
   "settings.sso.verifiedEmail.forced": "由服务器配置设定（TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL）。",
   "settings.sso.verifiedEmail.readOnlyHint": "更改此设置需要管理用户的权限。",
   "settings.mcp.title": "MCP 集成",
