@@ -38,6 +38,8 @@ Production-only stack with PostgreSQL, backend, frontend, edge nginx, and option
 - **mcp-server**: optional profile `mcp`, pulled from `ghcr.io/vincentmakes/turbo-ea/mcp-server:${TURBO_EA_TAG}`
 - **ollama**: optional profile `ai`, upstream's own `ollama/ollama:<release>` pinned in `docker-compose.yml` (not built, signed or scanned by this repo; bumped by Dependabot's `docker-compose` entry), persisted in the `ollama_models` volume
 
+Compose uses `.env` only to fill in `docker-compose.yml`, so **a new environment variable read by the backend, the MCP server or the edge nginx entrypoint also goes in that service's `environment:` block, with the code's own default (`${NAME:-default}`), and in `.env.example`**. `MCP_WRITES_ENABLED=false` did nothing on Compose installs for want of that line. `backend/tests/services/test_compose_env_passthrough.py` checks names both ways and defaults; a variable compose must not pass goes in its exemption table with a reason.
+
 ### dev/docker-compose.dev.yml
 Development-only override that adds `build:` back to `db`, `backend`, `frontend`, `nginx`, and `mcp-server` using the root `Dockerfile` targets (the Ollama service keeps pulling upstream's image). Use it with:
 

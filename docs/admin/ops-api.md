@@ -10,9 +10,10 @@ logic anywhere in Turbo EA itself.
 
 Every ops request must be signed with the Ed25519 **private** key held by the
 control plane; the instance verifies the signature with the **public** key from
-`OPS_PUBLIC_KEY` (base64, raw 32 bytes). The signature covers the HTTP method, the
-path with query string, a SHA-256 hash of the body, a timestamp, and a single-use
-nonce:
+`OPS_PUBLIC_KEY` (base64, raw 32 bytes). With Docker Compose, set it in `.env` and
+run `docker compose up -d`, which recreates the backend with the new value. The
+signature covers the HTTP method, the path with query string, a SHA-256 hash of the
+body, a timestamp, and a single-use nonce:
 
 ```
 canonical = METHOD \n PATH_WITH_QUERY \n sha256(body) \n timestamp \n nonce
