@@ -4,7 +4,7 @@ Ein Klick auf eine beliebige Karte im Inventar öffnet die **Detailansicht**, in
 
 ![Kartendetailansicht](../assets/img/de/04_karten_detail.png)
 
-## Kartenkopf
+## Kartenkopf { #card-header }
 
 Der obere Bereich der Karte zeigt:
 
@@ -19,7 +19,7 @@ Der obere Bereich der Karte zeigt:
 
 ![Bereich mit der Datenqualitäts-Aufschlüsselung](../assets/img/de/63_karte_datenqualitaet_aufschluesselung.png)
 
-Wenn ein Administrator den [TurboRPG-Modus](../admin/settings.md#turborpg-gamifizierte-datenqualität) (gamifizierte Datenqualität) aktiviert, wird jedes Speichern, das den Wert erhöht, wie ein Lebenspunkte-Gewinn in einem Spiel gefeiert: Ein leuchtendes **+X%** verlässt den gerade gespeicherten Abschnitt, fliegt zum Wert und trifft ihn – der Ring blitzt und leuchtet auf, seine Füllung wächst auf den neuen Wert, und die Zahl zählt hoch. Sobald Sie am Kopfbereich vorbeigescrollt haben, hält eine unter der oberen Leiste angeheftete schmale Wertungsleiste den Wert im Blick, und der Zuwachs landet stattdessen dort. Klicken Sie auf den Wert der Leiste – den Chip mit dem Pfeil –, um dieselbe Aufschlüsselung wie beim Ring zu öffnen. Das Erreichen des grünen Bereichs (80%) und von 100% sind Meilensteine mit einem kurzen Konfettiregen. Das Leeren oder Entfernen von Daten spielt die abgeschwächte Umkehrung ab: Ein rotes **−X%** fliegt vom Wert zurück zum Abschnitt, und die Leiste leert sich und zählt herunter, ohne Aufblitzen und Konfetti. Ist in Ihrem Betriebssystem reduzierte Bewegung aktiviert, fliegt nichts; Sie sehen stattdessen ein statisches **+X%** oder **−X%**.
+Wenn ein Administrator den [TurboRPG-Modus](../admin/settings.md#turborpg-gamified-data-quality) (gamifizierte Datenqualität) aktiviert, wird jedes Speichern, das den Wert erhöht, wie ein Lebenspunkte-Gewinn in einem Spiel gefeiert: Ein leuchtendes **+X%** verlässt den gerade gespeicherten Abschnitt, fliegt zum Wert und trifft ihn – der Ring blitzt und leuchtet auf, seine Füllung wächst auf den neuen Wert, und die Zahl zählt hoch. Sobald Sie am Kopfbereich vorbeigescrollt haben, hält eine unter der oberen Leiste angeheftete schmale Wertungsleiste den Wert im Blick, und der Zuwachs landet stattdessen dort. Klicken Sie auf den Wert der Leiste – den Chip mit dem Pfeil –, um dieselbe Aufschlüsselung wie beim Ring zu öffnen. Das Erreichen des grünen Bereichs (80%) und von 100% sind Meilensteine mit einem kurzen Konfettiregen. Das Leeren oder Entfernen von Daten spielt die abgeschwächte Umkehrung ab: Ein rotes **−X%** fliegt vom Wert zurück zum Abschnitt, und die Leiste leert sich und zählt herunter, ohne Aufblitzen und Konfetti. Ist in Ihrem Betriebssystem reduzierte Bewegung aktiviert, fliegt nichts; Sie sehen stattdessen ein statisches **+X%** oder **−X%**.
 - **Aktionsmenü** — Archivieren, Löschen und Genehmigungsaktionen. Enthält außerdem eine Ein-Klick-Aktion **Diese Karte beobachten** (sofern der Kartentyp eine Beobachter-Rolle definiert), mit der jeder Benutzer mit Leserechten der Karte folgen kann, ohne den Stakeholder-Tab zu öffnen.
 
 ### Eigenes Logo
@@ -61,7 +61,7 @@ eine frisch importierte Landschaft mit Marken versehen lässt, ohne jede Karte
 zu öffnen. Das geschieht bewusst Karte für Karte: Logos werden weder beim
 Ausfüllen nach unten noch in der Massenbearbeitung angeboten.
 
-### Genehmigungsworkflow
+### Genehmigungsworkflow { #approval-workflow }
 
 Karten können einen Genehmigungszyklus durchlaufen:
 
@@ -83,7 +83,7 @@ Eine Karte kann erst genehmigt werden, wenn sie für ihren Kartentyp vollständi
 
 Fehlt etwas, ist die Aktion **Genehmigen** im Menü des Genehmigungsstatus deaktiviert, und das Menü listet auf, was fehlt: eine Beziehung, eine Tag-Gruppe, ein Pflichtfeld oder integriertes Attribut, eine erforderliche Stakeholder-Rolle oder wie weit der Score unter dem Minimum liegt. Jeder Eintrag führt Sie dorthin, wo er ergänzt wird — zum Feld im Bearbeitungsmodus, zum Abschnitt Beschreibung oder Lebenszyklus, zum Tab **Stakeholder**, zum Dialog **Beziehung hinzufügen**, zum Tag-Editor oder zur Aufschlüsselung der Datenqualität. Ein fehlender Subtyp wird über den Subtyp-Chip in der Kopfzeile der Karte gewählt. Sobald alles vorhanden ist, ist **Genehmigen** wieder verfügbar. **Ablehnen** und **Auf Entwurf zurücksetzen** werden nie blockiert.
 
-Hat der Kartentyp einen Mindestscore und liegt die Karte darunter, zeigt die [Aufschlüsselung der Datenqualität](#kartenkopf) eine zusätzliche Zeile, die angibt, was die Genehmigung erfordert und wie viele Punkte noch fehlen (zum Beispiel *Genehmigung erfordert 70% (noch 12 Punkte)*).
+Hat der Kartentyp einen Mindestscore und liegt die Karte darunter, zeigt die [Aufschlüsselung der Datenqualität](#card-header) eine zusätzliche Zeile, die angibt, was die Genehmigung erfordert und wie viele Punkte noch fehlen (zum Beispiel *Genehmigung erfordert 70% (noch 12 Punkte)*).
 
 Diese Anforderungen werden nur im Moment der Genehmigung geprüft. Eine genehmigte Karte bleibt genehmigt, wenn ihr Score später sinkt oder ihr Administrator die Anforderungen verschärft. Das Bearbeiten einer genehmigten Karte setzt sie weiterhin auf **Ungültig**, wie oben beschrieben, und sie muss die Anforderungen dann erfüllen, um erneut genehmigt zu werden.
 
@@ -191,7 +191,7 @@ Das Symbol **in neuem Tab öffnen** in der Werkzeugleiste öffnet den vollständ
 
 Wenden Sie Tags aus den konfigurierten [Tag-Gruppen](../admin/tags.md) an. Je nach Gruppenmodus können Sie ein Tag (Einfachauswahl) oder mehrere Tags (Mehrfachauswahl) auswählen.
 
-### Registerkarte Ressourcen
+### Registerkarte Ressourcen { #resources-tab }
 
 Die **Ressourcen**-Registerkarte bündelt alle unterstützenden Materialien einer Karte:
 
@@ -264,7 +264,7 @@ Hat eine Rolle eine **Beschreibung**, erscheint neben ihrem Namen ein Info-Symbo
 
 Wähle einen Stakeholder über das **durchsuchbare Autocomplete** — beginne zu tippen und das Dropdown filtert sowohl nach Name als auch nach E-Mail (die E-Mail erscheint als sekundäre Zeile, sodass zwei Nutzer mit demselben Namen auf einen Blick unterschieden werden können).
 
-Wenn die eingegebene E-Mail keinem bestehenden Nutzer entspricht, erscheint am Ende des Dropdowns eine Option **«Einladen «email» als neuen Nutzer»**. Bei Auswahl klappt direkt im Picker ein Inline-Mini-Formular auf — bearbeite optional den Anzeigenamen und sende ab. Der neue Nutzer erhält die unter [Benutzer & Rollen](../admin/users.md#rollen) festgelegte **Standardrolle**. Der neue Nutzer wird über die Standard-Einladungs-E-Mail eingeladen **und** in einem einzigen Schritt mit der gewählten Stakeholder-Rolle auf der Karte zugewiesen, sodass du die Karte nie verlassen musst, um einen Mitwirkenden zu onboarden.
+Wenn die eingegebene E-Mail keinem bestehenden Nutzer entspricht, erscheint am Ende des Dropdowns eine Option **«Einladen «email» als neuen Nutzer»**. Bei Auswahl klappt direkt im Picker ein Inline-Mini-Formular auf — bearbeite optional den Anzeigenamen und sende ab. Der neue Nutzer erhält die unter [Benutzer & Rollen](../admin/users.md#roles) festgelegte **Standardrolle**. Der neue Nutzer wird über die Standard-Einladungs-E-Mail eingeladen **und** in einem einzigen Schritt mit der gewählten Stakeholder-Rolle auf der Karte zugewiesen, sodass du die Karte nie verlassen musst, um einen Mitwirkenden zu onboarden.
 
 Der Einladungspfad erfordert die **`users.invite`**-Berechtigung, eine delegierte Form von `admin.users`, die Admins an vertrauenswürdige Mitglieder vergeben können. Eine Schutzmechanik gegen Privilege-Escalation verhindert, dass Nicht-Admins Nutzer in andere Rollen einladen: Ohne `admin.users` kann ein eingeladener Nutzer nur die Standardrolle, Member oder Viewer erhalten.
 

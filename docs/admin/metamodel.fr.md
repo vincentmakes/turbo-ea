@@ -56,7 +56,7 @@ Chaque type de fiche — y compris les types intégrés — a une couleur person
 - Le texte affiché sur les couleurs de type (puces, formes de diagramme) bascule automatiquement entre noir et blanc pour rester lisible, en mode clair comme en mode sombre.
 - Le sélecteur affiche un **aperçu en direct** à côté de la palette : nom du type, puce, icône de fiche, sous-type, pastille d'ID de fiche et nœud de vue de dépendances, rendus une fois en mode clair et une fois en mode sombre, mis à jour au fil de la sélection.
 
-#### Champs
+#### Champs { #fields }
 
 Les champs définissent les attributs personnalisés disponibles sur les fiches de ce type. Chaque champ possède :
 
@@ -100,7 +100,7 @@ Le **numéro est toujours généré automatiquement** ; vous ne contrôlez que l
 
 Les ID sont **uniques globalement, en lecture seule, jamais réutilisés ni modifiés**. La séquence de numéros est suivie **par préfixe sur tout l'espace de travail** : deux types partageant un préfixe forment une seule série continue et sans collision. Dès qu'une fiche de ce type a un ID, tout le format — préfixe, début et chiffres min. — est verrouillé (les champs deviennent en lecture seule) ; vous pouvez encore désactiver la génération. L'enregistrement n'attribue jamais d'ID aux fiches existantes ; utilisez le bouton dédié **Générer les ID** pour combler le retard à la demande (avec barre de progression et confirmation).
 
-#### Évaluation de la qualité des données
+#### Évaluation de la qualité des données { #data-quality-scoring }
 
 Le score de **qualité des données** d'une fiche mesure de manière pondérée son niveau de complétude. Chaque facteur contributeur – chaque champ ainsi que cinq facteurs intégrés – est géré au même endroit : l'onglet **Qualité des données** de l'éditeur de type de fiche. (L'éditeur est organisé en onglets – Principal, Relations, Rôles des parties prenantes et Qualité des données – les traductions sont accessibles via l'icône de l'en-tête.)
 
@@ -119,7 +119,7 @@ Le panneau liste les cinq **facteurs intégrés** – **Description**, **Cycle d
 
 Une barre de **composition du score**, sous les [exigences d'approbation](#approval-requirements), montre la part de chaque facteur dans le score maximal possible, pour voir d'un coup d'œil quels facteurs dominent. Dans la mise en page de la fiche de l'onglet **Principal**, chaque champ – ainsi que les sections intégrées Description, Cycle de vie et Relations – affiche un petit badge avec son niveau actuel, pour voir la pondération sans quitter cet onglet.
 
-Les utilisateurs voient le résultat facteur par facteur sur la fiche elle-même : le survol de l'anneau de qualité des données liste les éléments qui augmenteraient le plus le score, et un clic ouvre le détail complet (voir [Détail d'une fiche](../guide/card-details.md#en-tete-de-la-fiche)).
+Les utilisateurs voient le résultat facteur par facteur sur la fiche elle-même : le survol de l'anneau de qualité des données liste les éléments qui augmenteraient le plus le score, et un clic ouvre le détail complet (voir [Détail d'une fiche](../guide/card-details.md#card-header)).
 
 Modifier une importance recalcule immédiatement le score de chaque fiche existante de ce type. Les nouveaux champs sont *Normale* par défaut et comptent donc dans le score dès que vous les ajoutez.
 
@@ -127,16 +127,16 @@ Modifier une importance recalcule immédiatement le score de chaque fiche exista
 
 Une fiche ne peut jamais être approuvée tant que ses **relations obligatoires** et ses **groupes de tags obligatoires** ne sont pas en place. Deux règles supplémentaires peuvent être activées par type de fiche, dans le bloc **Exigences d’approbation** en haut de l'onglet **Qualité des données** de l'éditeur de type de fiche. Toutes deux sont **désactivées par défaut**. Chaque modification est enregistrée dès qu'elle est faite — un interrupteur dès que vous le basculez, le score minimal dès que vous quittez le champ ou appuyez sur Entrée —, il n'y a donc pas de bouton **Enregistrer** sur lequel cliquer.
 
-- **Les champs obligatoires doivent être remplis** — une fiche ne peut pas être approuvée tant que l'un de ses champs obligatoires est vide. Obligatoire désigne le réglage **Obligatoire** du champ (voir [Champs](#champs)) ; les champs masqués pour le sous-type de la fiche, les champs oui/non et les champs en lecture seule ne comptent jamais. Les [attributs intégrés obligatoires](#required-built-in-attributes) et les [rôles de parties prenantes obligatoires](#required-stakeholder-roles) comptent aussi. Un champ obligatoire ou un attribut intégré vide, ou un rôle obligatoire que personne n'occupe, ramène déjà le score de qualité des données de la fiche à **0**, elle échoue donc aussi à tout score minimal ci-dessous.
+- **Les champs obligatoires doivent être remplis** — une fiche ne peut pas être approuvée tant que l'un de ses champs obligatoires est vide. Obligatoire désigne le réglage **Obligatoire** du champ (voir [Champs](#fields)) ; les champs masqués pour le sous-type de la fiche, les champs oui/non et les champs en lecture seule ne comptent jamais. Les [attributs intégrés obligatoires](#required-built-in-attributes) et les [rôles de parties prenantes obligatoires](#required-stakeholder-roles) comptent aussi. Un champ obligatoire ou un attribut intégré vide, ou un rôle obligatoire que personne n'occupe, ramène déjà le score de qualité des données de la fiche à **0**, elle échoue donc aussi à tout score minimal ci-dessous.
 - **Qualité des données minimale** — une fiche ne peut pas être approuvée tant que son score est inférieur au pourcentage défini dans **Score minimal** (1–100), le champ qui apparaît une fois l'interrupteur activé. La comparaison utilise le score tel que les utilisateurs le voient sur la fiche, arrondi au pourcentage entier : avec un minimum de 70, une fiche affichant 70 % passe et une fiche affichant 69 % non.
 
 Les règles s'appliquent **uniquement au moment où une fiche est approuvée** :
 
 - Les fiches déjà approuvées le restent. Activer une règle, relever le minimum ou un score qui baisse ensuite ne révoque aucune approbation. Modifier une fiche approuvée la fait toujours passer à **Rompu**, comme auparavant, et elle doit alors respecter les règles pour être de nouveau approuvée.
 - **Rejeter** et **Remettre en brouillon** ne sont jamais bloqués.
-- Le même contrôle s'applique partout où une fiche peut être approuvée : l'action **Approuver** sur la fiche, l'approbation de plusieurs fiches avec la [Modification en masse](../guide/inventory.md#mass-edit), la création de fiches en masse via l'API et le [serveur MCP](mcp.md). Lorsqu'il manque quelque chose, les utilisateurs voient l'action **Approuver** désactivée avec la liste de ce qui manque, chaque entrée menant à l'endroit où le compléter (voir [Workflow d'approbation](../guide/card-details.md#workflow-dapprobation)).
+- Le même contrôle s'applique partout où une fiche peut être approuvée : l'action **Approuver** sur la fiche, l'approbation de plusieurs fiches avec la [Modification en masse](../guide/inventory.md#mass-edit), la création de fiches en masse via l'API et le [serveur MCP](mcp.md). Lorsqu'il manque quelque chose, les utilisateurs voient l'action **Approuver** désactivée avec la liste de ce qui manque, chaque entrée menant à l'endroit où le compléter (voir [Workflow d'approbation](../guide/card-details.md#approval-workflow)).
 
-**Choisir entre les deux règles.** Utilisez les **champs obligatoires**, les [attributs intégrés obligatoires](#required-built-in-attributes) et les [rôles de parties prenantes obligatoires](#required-stakeholder-roles) pour les quelques informations qui doivent être connues avant que quiconque ne valide — un responsable, une description, une criticité métier, un type d'hébergement. Utilisez un **score minimal** lorsque ce qui compte, c'est que la fiche soit complète dans l'ensemble, sans exiger un champ en particulier. Les deux peuvent être combinées. Un minimum n'a de sens que si chaque fiche du type peut l'atteindre : un élément qui ne s'applique pas à certaines fiches ne doit pas compter contre elles. Donnez-lui une importance *Ignorer* (voir [Évaluation de la qualité des données](#evaluation-de-la-qualite-des-donnees)), masquez le champ pour les sous-types auxquels il ne convient pas, ou marquez une relation obligatoire comme non requise pour un sous-type (voir [Sous-types](#sous-types-sous-modeles)).
+**Choisir entre les deux règles.** Utilisez les **champs obligatoires**, les [attributs intégrés obligatoires](#required-built-in-attributes) et les [rôles de parties prenantes obligatoires](#required-stakeholder-roles) pour les quelques informations qui doivent être connues avant que quiconque ne valide — un responsable, une description, une criticité métier, un type d'hébergement. Utilisez un **score minimal** lorsque ce qui compte, c'est que la fiche soit complète dans l'ensemble, sans exiger un champ en particulier. Les deux peuvent être combinées. Un minimum n'a de sens que si chaque fiche du type peut l'atteindre : un élément qui ne s'applique pas à certaines fiches ne doit pas compter contre elles. Donnez-lui une importance *Ignorer* (voir [Évaluation de la qualité des données](#data-quality-scoring)), masquez le champ pour les sous-types auxquels il ne convient pas, ou marquez une relation obligatoire comme non requise pour un sous-type (voir [Sous-types](#subtypes-sub-templates)).
 
 !!! warning "Ne rendez pas obligatoire un champ que personne ne peut remplir à la main"
     Un champ qui n'est pas en lecture seule mais n'est renseigné que par une extension installée ou par le module PPM ne peut pas être rempli depuis la fiche. Si un tel champ est marqué **Obligatoire** alors que **Les champs obligatoires doivent être remplis** est activé, les fiches dont ce champ est encore vide ne peuvent pas être approuvées tant que l'extension ou le PPM ne l'a pas rempli. Laissez ces champs facultatifs.
@@ -151,7 +151,7 @@ Description, Cycle de vie et Sous-type sont intégrés à chaque fiche au lieu d
 | **Cycle de vie** | Onglet **Principal**, mise en page de la fiche, dans la section **Cycle de vie** |
 | **Sous-type** | Onglet **Principal**, sous l'intitulé **Sous-types**, au-dessus de la liste des sous-types |
 
-La ligne d'un attribut obligatoire porte le même point qu'un champ obligatoire. Survolez la ligne, ou placez-y le focus du clavier, et cliquez sur son bouton **Modifier** pour ouvrir **Modifier l’attribut intégré**. Comme la [boîte de dialogue de l'éditeur de champ](#champs), elle affiche la **Clé**, le **Libellé** et le **Type** de l'attribut, mais ceux-ci sont en lecture seule : seul **Obligatoire** peut être modifié. Cliquez sur **Enregistrer** pour appliquer la modification, ou sur **Annuler** pour laisser l'attribut tel quel. Les trois sont désactivés par défaut.
+La ligne d'un attribut obligatoire porte le même point qu'un champ obligatoire. Survolez la ligne, ou placez-y le focus du clavier, et cliquez sur son bouton **Modifier** pour ouvrir **Modifier l’attribut intégré**. Comme la [boîte de dialogue de l'éditeur de champ](#fields), elle affiche la **Clé**, le **Libellé** et le **Type** de l'attribut, mais ceux-ci sont en lecture seule : seul **Obligatoire** peut être modifié. Cliquez sur **Enregistrer** pour appliquer la modification, ou sur **Annuler** pour laisser l'attribut tel quel. Les trois sont désactivés par défaut.
 
 Un attribut intégré obligatoire se comporte comme un champ obligatoire :
 
@@ -174,7 +174,7 @@ Contrairement à un champ obligatoire, un attribut intégré obligatoire déjà 
 
 Enregistrer une modification recalcule immédiatement le score des fiches existantes du type. Les fiches déjà approuvées le restent.
 
-#### Sous-types (Sous-modèles)
+#### Sous-types (Sous-modèles) { #subtypes-sub-templates }
 
 Les sous-types agissent comme des **sous-modèles** au sein d'un type de fiche. Chaque sous-type peut contrôler quels champs sont visibles pour les fiches de ce sous-type, tandis que tous les champs restent définis au niveau du type de fiche.
 
@@ -209,7 +209,7 @@ Donnez à un rôle une **description** pour préciser ce qu'il signifie dans vot
 
 Chaque rôle porte également un interrupteur **Compte pour la qualité des données**. Le score de qualité comporte un seul emplacement « parties prenantes », satisfait dès qu'une personne est affectée à la fiche dans un rôle où cet interrupteur est actif. Désactivez-le pour les rôles purement passifs — l'**Observateur** intégré est livré désactivé, afin qu'observer une fiche ne vaille jamais responsabilité. Un type dont tous les rôles sont désactivés ne contribue à aucun emplacement. Basculer l'interrupteur recalcule immédiatement le score de toutes les fiches du type.
 
-Les autorisations d'un rôle déterminent aussi si ses titulaires voient les **champs de coût** d'une fiche. Les utilisateurs dont le rôle applicatif détient `costs.view` voient les coûts sur toutes les fiches. Pour tous les autres, cochez **card.view_costs** sur un rôle de partie prenante : ses titulaires voient alors les coûts des fiches sur lesquelles ils détiennent ce rôle, et peuvent les modifier si le rôle peut aussi modifier. Les rôles intégrés sont livrés avec cette autorisation activée, sauf **Observateur** — toute personne pouvant consulter une fiche peut s'en faire l'Observateur avec **Observer cette fiche**, de sorte que tout ce que le rôle Observateur autorise est ouvert à tous ; l'éditeur de rôles le signale sur ce rôle. Un rôle que vous créez démarre avec cette autorisation désactivée. Gardez à l'esprit qui peut attribuer un rôle : un utilisateur autorisé à gérer les parties prenantes (la permission `stakeholders.manage`, ou un rôle de partie prenante avec **card.manage_stakeholders**) peut attribuer à n'importe qui, lui-même compris, un rôle qui affiche les coûts. Lorsque les coûts doivent rester fermés à ces utilisateurs, retirez-leur cette permission ou décochez **card.view_costs** sur les rôles qu'ils peuvent attribuer.
+Les autorisations d'un rôle déterminent aussi si ses titulaires voient les **champs de coût** d'une fiche. Les utilisateurs dont le rôle applicatif détient `costs.view` voient les coûts sur toutes les fiches. Pour tous les autres, cochez **card.view_costs** sur un rôle de partie prenante : ses titulaires voient alors les coûts des fiches sur lesquelles ils détiennent ce rôle, et peuvent les modifier si le rôle peut aussi modifier. Les rôles intégrés sont livrés avec cette autorisation activée, sauf **Observateur** — toute personne pouvant consulter une fiche peut s'en faire l'Observateur avec **Observer cette fiche**, de sorte que tout ce que le rôle Observateur autorise est ouvert à tous ; l'éditeur de rôles le signale sur ce rôle. Un rôle que vous créez démarre avec cette autorisation désactivée. Gardez à l'esprit qui peut attribuer un rôle : un utilisateur autorisé à gérer les parties prenantes (la permission `stakeholders.manage`, ou un rôle de partie prenante avec **card.manage_stakeholders**) peut attribuer à n'importe qui, lui-même compris, un rôle qui affiche les coûts. Lorsque les coûts doivent rester fermés à ces utilisateurs, retirez-leur cette permission ou décochez **card.view_costs** sur les rôles qu'ils peuvent attribuer. La même règle détermine quels coûts apparaissent dans les [rapports](../guide/reports.md#costs-in-reports), dans la [PPM](../guide/ppm.md#permissions) et dans les chiffres de TurboLens.
 
 Les rôles peuvent être retirés de deux façons :
 
@@ -472,7 +472,7 @@ Par exemple, un principe « Acheter du SaaS » amènerait l'IA à signaler les a
 
 L'onglet **Graphe du métamodèle** affiche un diagramme SVG visuel de tous les types de fiches et de leurs types de relations. C'est une visualisation en lecture seule qui vous aide à comprendre les connexions de votre métamodèle en un coup d'oeil.
 
-## Réglementations de conformité
+## Réglementations de conformité { #compliance-regulations }
 
 L'onglet **Réglementations de conformité** gère les cadres réglementaires utilisés par le [scanner Conformité de GRC](../guide/grc.md#compliance). Six cadres sont activés par défaut :
 
@@ -502,7 +502,7 @@ L'onglet affiche un champ de texte par phase et une rangée d'onglets de langue 
 
 Les utilisateurs voient l'aide d'une phase sous forme d'icône d'information à côté de la phase dans la chronologie du cycle de vie de chaque fiche, qui reste affichée pendant la modification du cycle de vie. Les textes s'appliquent à tous les types de fiches. L'enregistrement est consigné dans le **Journal de sécurité et d'administration**.
 
-## Éditeur de mise en page des fiches
+## Éditeur de mise en page des fiches { #card-layout-editor }
 
 Pour chaque type de fiche, la section **Mise en page** dans le tiroir du type contrôle la structure de la page de détail des fiches :
 

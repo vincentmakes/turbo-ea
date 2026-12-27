@@ -11,7 +11,7 @@ De to er bevidst holdt adskilt. **Ændringer** er et arbejdsværktøj — det fi
 
 ## Hvem kan se den
 
-Begge underfaner kræver tilladelsen **`admin.events`** («Se revisionsspor og hændelsesstrøm»), som kun rollen **Admin** har som standard. Vil du give en sikkerheds- eller compliance-ansvarlig læseadgang uden at gøre vedkommende til administrator, så opret en rolle med `admin.events` under [Brugere og roller](users.md#roller) og tildel den.
+Begge underfaner kræver tilladelsen **`admin.events`** («Se revisionsspor og hændelsesstrøm»), som kun rollen **Admin** har som standard. Vil du give en sikkerheds- eller compliance-ansvarlig læseadgang uden at gøre vedkommende til administrator, så opret en rolle med `admin.events` under [Brugere og roller](users.md#roles) og tildel den.
 
 ## Ændringer
 
@@ -96,7 +96,8 @@ Panelet har ingen handlinger. Poster kan hverken redigeres eller slettes.
 | `auth.login.locked` | det femte mislykkede forsøg i træk spærrer kontoen i 15 minutter. Detaljerne angiver, hvornår spærringen ophører |
 | `auth.logout` | en indlogget bruger logger af. En logout uden en gyldig session registrerer intet |
 | `auth.sso.succeeded` | en bruger logger på via en SSO-udbyder. Detaljerne angiver udbyderen, identitetsudbyderens subjekt, og om kontoen blev oprettet ved dette login |
-| `auth.sso.failed` | et SSO-login afvises — et domæne, der ikke er tilladt, en manglende e-mailadresse, en lokal konto med samme e-mail, en inaktiv konto. Detaljerne angiver udbyderen og årsagen |
+| `auth.sso.failed` | et SSO-login afvises — et domæne, der ikke er tilladt, en manglende e-mailadresse, en lokal konto med samme e-mail, en konto, der er knyttet til en anden identitet, en e-mailadresse, som udbyderen melder som ubekræftet, en inaktiv konto. Detaljerne angiver udbyderen og årsagen |
+| `auth.sso.relinked` | en konto knyttes til en ny identitet hos identitetsudbyderen, mens `TURBO_EA_SSO_ALLOW_RELINK` er slået til (se [Konti er knyttet til én identitet](sso.md#sso-account-link)). Detaljerne angiver det tidligere og det nye subjekt |
 | `auth.proxy_session.succeeded` | en bruger logger på via en betroet [reverse proxy](sso.md#godkendelse-via-reverse-proxy) |
 | `auth.proxy_session.failed` | et login via reverse proxyen afvises |
 | `auth.register` | en bruger opretter en konto via selvregistrering |
@@ -130,11 +131,12 @@ Panelet har ingen handlinger. Poster kan hverken redigeres eller slettes.
 | `no_email` | Identitetsudbyderen returnerede ingen e-mailadresse |
 | `no_subject` | Identitetsudbyderen returnerede intet subjekt-id |
 | `local_account` | En lokal adgangskodekonto bruger allerede den e-mail |
+| `subject_mismatch` | Kontoen er knyttet til en anden identitet hos identitetsudbyderen |
 | `no_account` | Der findes ingen konto, og konti oprettes ikke automatisk |
 | `exchange_failed` | Identitetsudbyderen fuldførte ikke login |
 | `unauthenticated` | Den omvendte proxy godkendte ikke anmodningen |
-| `identity_rejected` | Den videresendte identitet blev afvist (domæne eller ubekræftet e-mail) |
-| `invalid_token` | Invitations- eller nulstillingslinket var ugyldigt eller er udløbet |
+| `identity_rejected` | Identiteten blev afvist (domæne eller ubekræftet e-mail) |
+| `invalid_token` | Invitations- eller nulstillingslinket var ugyldigt eller er udløbet. Posten nævner kontoen, når linket tilhørte en |
 
 En stribe `unknown_user`-fejl fra én IP-adresse er sådan, password spraying ser ud; en række `bad_password` mod én konto efterfulgt af `auth.login.locked` er et forsøg på at gætte den kontos adgangskode.
 

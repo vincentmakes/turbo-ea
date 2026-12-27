@@ -31,7 +31,8 @@ If your organization has configured SSO, a **Sign in with [Provider]** button ap
 
 - If your account does not yet exist in Turbo EA, it will be created automatically on first SSO login (if self-registration is enabled) or matched to a pre-created invitation
 - If an administrator has already invited you by email, your SSO login will be linked to that account and you will inherit the pre-assigned role
-- SSO users can still have a local password set as a fallback, if configured by the administrator
+- If sign-in says that the account is already linked to a different identity, ask an administrator to [reset the link](../admin/sso.md#sso-account-link)
+- An SSO account signs in through SSO only: it has no password in Turbo EA, and **Forgot password** sends it no email. An administrator can switch the account to a local password if needed
 
 ## Registering New Users
 

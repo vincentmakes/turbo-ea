@@ -286,3 +286,40 @@ def one_shot_asyncio() -> SimpleNamespace:
 
     ns.sleep = sleep
     return ns
+
+
+# ---------------------------------------------------------------------------
+# Runtime mail configuration
+# ---------------------------------------------------------------------------
+
+_MAIL_RUNTIME_DEFAULTS: dict[str, Any] = {
+    "EMAIL_METHOD": "smtp_basic",
+    "SMTP_HOST": "",
+    "SMTP_PORT": 587,
+    "SMTP_USER": "",
+    "SMTP_PASSWORD": "",
+    "SMTP_FROM": "noreply@turboea.local",
+    "SMTP_TLS": True,
+    "EMAIL_OAUTH_PROVIDER": "microsoft",
+    "EMAIL_OAUTH_TENANT_ID": "",
+    "EMAIL_OAUTH_CLIENT_ID": "",
+    "EMAIL_OAUTH_CLIENT_SECRET": "",
+    "EMAIL_OAUTH_SCOPE": "",
+    "EMAIL_OAUTH_TOKEN_ENDPOINT": "",
+    "EMAIL_GRAPH_SENDER": "",
+    "EMAIL_SERVICE_ACCOUNT_JSON": "",
+}
+
+
+def isolate_mail_runtime(monkeypatch) -> None:
+    """Start from an unconfigured mail runtime and put it back afterwards.
+
+    ``PATCH /settings/email`` writes onto the process-wide config singleton,
+    which no savepoint rolls back: without this the password one test saves is
+    still in force in the next, where moving the SMTP host then asks for it.
+    """
+    from app.config import settings
+
+    for attr, value in _MAIL_RUNTIME_DEFAULTS.items():
+        monkeypatch.setattr(settings, attr, value)
+    monkeypatch.setattr(settings, "_app_base_url", "", raising=False)

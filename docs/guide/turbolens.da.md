@@ -18,7 +18,7 @@ TurboLens-dashboardet giver et øjebliks overblik over din landskabsanalyse.
 | **Vendors** | Antal analyserede teknologileverandører |
 | **Duplicate Clusters** | Antal identificerede dublet-grupper |
 | **Modernizations** | Antal modernisations­muligheder fundet |
-| **Annual Cost** | Samlet årlig omkostning på tværs af alle kort |
+| **Annual Cost** | Samlet årlig omkostning på tværs af alle kort Vises kun med tilladelsen `costs.view`, ligesom leverandørernes omkostningstal |
 
 Dashboardet viser også:
 
@@ -92,7 +92,7 @@ Architecture AI er en 5-trins guidet wizard, der genererer arkitekturanbefalinge
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Architecture AI Overview" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-En stepper øverst sporer dit fremskridt gennem de fem stadier: Requirements, Business Fit, Technical Fit, Solution og Target Architecture. Du kan klikke på et hvilket som helst tidligere nået trin for at navigere tilbage og gennemgå tidligere faser — alle downstream-data bevares og ryddes kun, når du aktivt gen-indsender en fase. Dit fremskridt gemmes automatisk i browser-sessionen, så du kan navigere væk og vende tilbage uden at miste dit arbejde. Du kan også gemme vurderinger i databasen og genoptage dem senere (se [Save & Resume](#save--resume) nedenfor). Klik på **New Assessment** for at starte en frisk analyse når som helst.
+En stepper øverst sporer dit fremskridt gennem de fem stadier: Requirements, Business Fit, Technical Fit, Solution og Target Architecture. Du kan klikke på et hvilket som helst tidligere nået trin for at navigere tilbage og gennemgå tidligere faser — alle downstream-data bevares og ryddes kun, når du aktivt gen-indsender en fase. Dit fremskridt gemmes automatisk i browser-sessionen, så du kan navigere væk og vende tilbage uden at miste dit arbejde. Du kan også gemme vurderinger i databasen og genoptage dem senere (se [Save & Resume](#save-resume) nedenfor). Klik på **New Assessment** for at starte en frisk analyse når som helst.
 
 ### Trin 1: Krav
 
@@ -172,7 +172,7 @@ Fra dette trin kan du klikke på **Choose Different** for at gå tilbage og væl
 !!! warning "AI-assisteret vurdering"
     Denne vurdering udnytter AI til at generere anbefalinger, løsningsforslag og en målarkitektur. Den skal udføres af en kvalificeret IT-professionel (Enterprise Architect, Solution Architect, IT Leader) i samarbejde med forretnings­interessenter. Det genererede output kræver professionel bedømmelse og kan indeholde unøjagtigheder. Brug resultaterne som et udgangspunkt for yderligere diskussion og forfining.
 
-### Gem og genoptag
+### Gem og genoptag { #save-resume }
 
 Efter at have gennemgået målarkitekturen kan du gemme eller committe dit arbejde:
 
@@ -197,6 +197,9 @@ Efter at have gennemgået målarkitekturen kan du gemme eller committe dit arbej
 - **Proposed Relations** med skifte-kontakter til at inkludere eller ekskludere
 - En fremgangsindikator viser oprettelses­status (initiative → kort → relationer → ADR)
 - Ved succes åbner et link det nye Initiative-kort
+
+!!! note "Hvem kan åbne en gemt vurdering"
+    En vurdering beskriver hele landskabet. Den er tilgængelig for brugere, hvis rolle kan se **alle** korttyper; for alle andre er listen tom.
 
 ### Arkitektur-rækværk
 
@@ -224,7 +227,7 @@ Compliance-scanneren er en TurboLens-analyse, der producerer compliance-fund mod
 
 Compliance-fund kan også **forfattes manuelt** uden en AI-udbyder konfigureret, så Compliance-fanen virker i deployments, der ikke har en LLM opsat.
 
-## Analyse-historik
+## Analyse-historik { #analysis-history }
 
 ![TurboLens-analysehistorik](../assets/img/da/77_turbolens_history.png)
 
@@ -235,6 +238,8 @@ Alle analyse-kørsler spores i **TurboLens > History** og viser:
 - Start- og fuldførelses-tidsstempler
 - Fejlmeddelelser (hvis nogen)
 
+Historikken for en bruger, hvis rolle er nægtet **Vis** på en korttype, er kortere, se [Skjulte korttyper](#hidden-card-types).
+
 ## Tilladelser
 
 | Tilladelse | Beskrivelse |
@@ -243,3 +248,12 @@ Alle analyse-kørsler spores i **TurboLens > History** og viser:
 | `turbolens.manage` | Udløs analyser (givet til admin) |
 | `compliance.view` | Se compliance-fund (givet til admin, bpm_admin, member, viewer) |
 | `compliance.manage` | Udløs compliance-scanninger og opdater fund-status (givet til admin) |
+
+### Skjulte korttyper { #hidden-card-types }
+
+TurboLens gemmer det, AI'en har skrevet om dine kort. Når en administrator har [skjult en korttype](../admin/metamodel.md#hiding-a-card-type-from-a-role) for din rolle, tilbageholdes alt, der kunne beskrive de skjulte kort:
+
+- dashboardets antal, compliance-scorerne og dubletklyngerne hverken medtager eller navngiver kort af den type;
+- kørsler af Architecture AI mangler i **Historik**, og andre kørsler og compliance-scanninger viser kun type, status og tidspunkter;
+- tekster, AI'en har skrevet ud fra skjulte kort, udelades: dens ræsonnement, evidens og anbefalinger samt titlen på en dubletklynge;
+- en dubletklynge, du ikke kan se, kan heller ikke ændres.

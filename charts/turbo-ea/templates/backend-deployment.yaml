@@ -84,6 +84,10 @@ spec:
               value: {{ .Values.environment | quote }}
             - name: ALLOWED_ORIGINS
               value: {{ include "turbo-ea.allowedOrigins" . | quote }}
+            # The address in the links of the mails Turbo EA sends, when App
+            # Base URL (Settings > Email) is empty. Never taken from a request.
+            - name: TURBO_EA_PUBLIC_URL
+              value: {{ include "turbo-ea.publicOrigin" . | quote }}
             # Only the edge nginx reaches this pod, and it overwrites X-Real-IP
             # with the client address on every proxied location.
             - name: TRUST_PROXY_HEADERS

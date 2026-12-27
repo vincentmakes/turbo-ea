@@ -127,7 +127,7 @@ Branch 子类型）、分包服务的接收方（源自提供商层级排序）�
 
 **Critical functions**、**Providers**、**Arrangements**——位于 **Validate now** 按钮
 上方，另有一行说明 EBA 的有效规则中已执行了多少条，并附 **Rules not run** 链接（见
-[校验](#校验)）。其下方的计数条可直接跳转到各登记对象在清单中的视图，
+[校验](#validation)）。其下方的计数条可直接跳转到各登记对象在清单中的视图，
 **Template completeness** 表则按报表显示行数与发现项。
 
 ![「Template completeness」表](../assets/img/en/74_ext_dora_template_completeness.png)
@@ -138,7 +138,7 @@ Branch 子类型）、分包服务的接收方（源自提供商层级排序）�
 **Invalid value**、**Invalid LEI**、**Duplicate row**、**Broken reference**、
 **Unknown column** 或 **EBA rule** 之一。点击某条发现项或其 **Open card** 操作，会在
 侧面板中打开需要修正的卡片；涉及报送设置的发现项则提供 **Open settings**。
-**Rules not run** 按钮会打开[校验](#校验)一节所述的列表。
+**Rules not run** 按钮会打开[校验](#validation)一节所述的列表。
 
 ### Register
 
@@ -213,7 +213,7 @@ B_99.01 一并报送。
 | B_07.01 | ICT 服务评估 |
 | B_99.01 | 定义 |
 
-## 校验
+## 校验 { #validation }
 
 校验分四层进行：**结构**（数据类型、LEI 校验位、日期、数值，以及为空时作为阻断项处理
 的必填字段与关键字段）、**成员**（封闭列表取值与分类法的代码列表比对）、**键**（主键完

@@ -14,7 +14,7 @@ TURBO_EA_TAG=2.23.1
 
 Veja [Fixar uma versão](../getting-started/setup.md) para o básico e [Lançamentos](../reference/releases.md) para a árvore completa de tags e a política de canais de pré-lançamento.
 
-## PostgreSQL gerenciado
+## PostgreSQL gerenciado { #managed-postgresql }
 
 Em ambientes corporativos com acesso a um serviço de PostgreSQL gerenciado — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL ou similar —, executar o Turbo EA contra esse serviço é a configuração recomendada. O contêiner `db` incluído é um padrão sem dependências, não um requisito: aponte o backend para a sua instância com as variáveis `POSTGRES_*` e dispense o serviço incluído (veja [Usar um PostgreSQL existente](../getting-started/setup.md)).
 
@@ -28,7 +28,7 @@ O que o serviço gerenciado tira do seu caminho:
 
 Três coisas que **não** mudam: o backend continua executando as próprias migrações do Alembic na inicialização (o modelo de atualização desta página é idêntico), o volume `backend_data` continua precisando de backup próprio (anexos e extensões não vivem no PostgreSQL), e a guarda do `SECRET_KEY` continua sendo sua. A imagem incluída traz o PostgreSQL 18 — qualquer versão principal recente oferecida pelo seu provedor serve.
 
-### Verifique o limite de conexões
+### Verifique o limite de conexões { #check-the-connection-limit }
 
 A única definição que vale a pena confirmar antes de mudar é o limite de conexões. O backend é executado como um único processo e abre **até `DB_POOL_SIZE + DB_MAX_OVERFLOW` conexões — 30 por predefinição**. O contentor `db` incluído permite 100, portanto isto nunca aparece na instalação predefinida; os planos geridos de gama de entrada limitam frequentemente a base de dados abaixo disso, e o PostgreSQL responde então `too many connections for database "turboea"`.
 
@@ -52,7 +52,7 @@ Para ver o que está realmente ligado em cada momento:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Como funcionam as atualizações: migrações do Alembic
+## Como funcionam as atualizações: migrações do Alembic { #how-upgrades-work-alembic-migrations }
 
 A compatibilidade do esquema do banco de dados é tratada automaticamente via [Alembic](https://alembic.sqlalchemy.org/). Na inicialização, o backend executa `alembic upgrade head`, de modo que cada migração pendente entre o seu esquema atual e a nova versão é aplicada — em ordem — antes de a aplicação servir tráfego.
 
@@ -71,7 +71,7 @@ Dentro de uma mesma linha de versão principal, as migrações permanecem aditiv
 !!! warning "Nunca execute um backend antigo contra um esquema mais novo"
     O Alembic só migra para frente na inicialização. Código antigo contra um esquema mais novo é comportamento indefinido — essa é a restrição-chave da reversão (veja abaixo).
 
-## O procedimento de atualização
+## O procedimento de atualização { #the-upgrade-procedure }
 
 1. **Leia o changelog.** Revise as entradas do `CHANGELOG.md` entre a sua versão atual e a de destino. Mudanças incompatíveis incrementam a versão principal.
 2. **Faça backup** do banco de dados e do volume de dados (veja abaixo).
@@ -103,7 +103,7 @@ Faça um backup **antes de cada atualização**, e automatize um backup noturno 
 docker compose exec db pg_dump -U turboea turboea > backup-$(date +%F).sql
 ```
 
-Ajuste o usuário e o nome do banco se você alterou `POSTGRES_USER` / `POSTGRES_DB`. Um snapshot do volume `postgres_data` é uma alternativa equivalente. Em um [serviço de PostgreSQL gerenciado](#postgresql-gerenciado), prefira os backups automatizados e a recuperação a um ponto no tempo do provedor aos dumps manuais — um `pg_dump` ocasional continua valendo a pena como cópia portátil e independente do provedor.
+Ajuste o usuário e o nome do banco se você alterou `POSTGRES_USER` / `POSTGRES_DB`. Um snapshot do volume `postgres_data` é uma alternativa equivalente. Em um [serviço de PostgreSQL gerenciado](#managed-postgresql), prefira os backups automatizados e a recuperação a um ponto no tempo do provedor aos dumps manuais — um `pg_dump` ocasional continua valendo a pena como cópia portátil e independente do provedor.
 
 Faça backup também do volume **`backend_data`** — ele guarda os anexos de arquivo, as extensões instaladas e os bundles de transferência de espaço de trabalho que não residem no PostgreSQL.
 
@@ -112,7 +112,7 @@ Mais dois pontos sobre a postura de recuperação:
 - **Teste as suas restaurações periodicamente.** Um backup que nunca foi restaurado é uma esperança, não um plano.
 - **Cartões arquivados são excluídos de forma reversível** com uma janela de 30 dias antes da remoção definitiva — essa é a sua rede de segurança para erros de dados, distinta da recuperação de infraestrutura.
 
-## Reversão e recuperação
+## Reversão e recuperação { #rollback-and-recovery }
 
 As migrações de esquema são, na prática, **apenas para frente em produção**: embora o Alembic tecnicamente suporte downgrades, migrações que carregam dados nem sempre podem ser revertidas sem perdas, e a aplicação nunca executa downgrades automaticamente. A estratégia de reversão confiável é:
 
@@ -149,7 +149,8 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U turboea -d turboea -c \
       SET password_hash = '<cole o hash aqui>',
           auth_provider = 'local',
           is_active = true,
-          password_setup_token = NULL
+          password_setup_token = NULL,
+          sessions_valid_after = now()
     WHERE lower(email) = lower('admin@example.com');"
 ```
 
@@ -161,6 +162,7 @@ Cada cláusula tem o seu motivo, porque o login verifica todas elas:
 | `auth_provider = 'local'` | Uma senha nunca autentica uma conta marcada como SSO. |
 | `is_active = true` | Uma conta inativa é recusada *depois* da verificação da senha, o que se parece exatamente com uma senha errada. |
 | `password_setup_token = NULL` | Invalida qualquer link de convite pendente, para que ele não sobrescreva mais tarde a senha que você acabou de definir. |
+| `sessions_valid_after = now()` | Termina a sessão da conta em todo o lado: uma sessão iniciada antes deste momento é recusada. |
 
 Se a conta também tiver sido rebaixada, restaure a função na mesma instrução acrescentando `role = 'admin'`.
 
@@ -174,10 +176,22 @@ docker compose exec -T db psql -U turboea -d turboea -c \
 Mais duas coisas que vale saber:
 
 - **Ajuste a conexão.** Use os seus próprios `POSTGRES_USER` / `POSTGRES_DB` se os alterou. Num serviço de PostgreSQL gerenciado não existe o contêiner `db` — conecte-se diretamente com `psql`.
-- **As outras sessões continuam ativas.** As sessões são JWTs sem revogação no servidor, portanto os tokens emitidos antes da redefinição permanecem válidos até expirarem (`ACCESS_TOKEN_EXPIRE_MINUTES`, 24 horas por padrão). Alterar uma senha não desconecta ninguém.
+- **As ferramentas de IA continuam ligadas.** A instrução acima termina as sessões de navegador da conta, não as ligações das suas ferramentas de IA, que se renovam sozinhas. Se a conta puder ter sido usada indevidamente, revogue-as em [Ligações ativas](mcp.md#active-connections). Uma palavra-passe alterada na aplicação termina ambas por si (ver [Quanto tempo dura uma sessão](#how-long-a-session-lasts)).
 
 !!! note "A exceção autorizada a «não edite o banco de dados»"
     Editar o banco de dados diretamente é, de resto, uma armadilha, e com razão. Este procedimento é seguro porque atualiza algumas colunas de uma única linha de `users`: não altera esquema algum, portanto não pode colidir com uma migração futura, e é o único estado que a interface e a API não conseguem reparar por definição — é preciso acesso para restaurar o acesso.
+
+## Quanto tempo dura uma sessão { #how-long-a-session-lasts }
+
+Um token de sessão é válido durante 24 horas (`ACCESS_TOKEN_EXPIRE_MINUTES`). A aplicação web renova-o enquanto está em uso, no máximo durante **30 dias** após o início de sessão (`SESSION_MAX_AGE_DAYS`, pelo menos 1); depois a pessoa inicia sessão novamente. A ligação de uma ferramenta de IA tem [limites próprios](mcp.md#connection-lifetime).
+
+Uma sessão termina antes disso quando:
+
+- a **palavra-passe** da conta é alterada ou reposta, pelo titular ou por um administrador;
+- o **método de início de sessão** da conta é alterado entre Local e SSO;
+- a conta é **desativada**, ou o seu acesso por tempo limitado termina.
+
+A sessão da pessoa é então terminada em todos os navegadores, e os três primeiros casos desligam também as suas ferramentas de IA. O navegador em que alguém altera a própria palavra-passe mantém a sessão iniciada.
 
 ## Logs e fluxo de auditoria { #logging-and-the-audit-stream }
 
@@ -244,5 +258,5 @@ Quanto à governança:
 4. **`RESET_DB=true` esquecido em um arquivo de ambiente** — ele faz exatamente o que diz, a cada inicialização.
 5. **Editar o banco de dados diretamente** — o estado do esquema pertence ao Alembic, e DDL manual colidirá com migrações futuras. O mesmo vale para os dados: use a API ou a interface para que permissões, eventos de auditoria e o recálculo da qualidade dos dados permaneçam corretos. A única exceção autorizada é a [recuperação do acesso de administrador](#recovering-administrator-access), para o caso em que ninguém consegue mais entrar para usar a API ou a interface.
 6. **Não persistir os volumes** — `postgres_data` e `backend_data` precisam sobreviver à recriação dos contêineres; verifique se as suas ferramentas de snapshot e backup cobrem os dois.
-7. **Reverter a imagem sem restaurar o banco de dados** — veja [Reversão e recuperação](#reversao-e-recuperacao).
+7. **Reverter a imagem sem restaurar o banco de dados** — veja [Reversão e recuperação](#rollback-and-recovery).
 8. **Apontar para um PostgreSQL gerido sem verificar o seu limite de conexões** — o backend precisa de até 30 conexões por predefinição. Um limite inferior manifesta-se como `too many connections for database "turboea"` durante o uso normal; veja a secção «Verifique o limite de conexões» acima.

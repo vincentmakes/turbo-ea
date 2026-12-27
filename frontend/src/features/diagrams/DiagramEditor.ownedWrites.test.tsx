@@ -112,6 +112,15 @@ let stored: Record<string, unknown> = {};
 let postMessage = vi.fn();
 const posted = () => postMessage.mock.calls.map((c) => JSON.parse(c[0] as string) as Record<string, unknown>);
 
+/** What DrawIO posts: from its own frame, on its own origin — anything else is ignored. */
+function fromDrawio(msg: Record<string, unknown>): MessageEvent {
+  return new MessageEvent("message", {
+    data: JSON.stringify(msg),
+    source: document.querySelector("iframe")!.contentWindow,
+    origin: window.location.origin,
+  });
+}
+
 async function boot(): Promise<CellLifecycleHandlers> {
   render(
     <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
@@ -130,7 +139,7 @@ async function boot(): Promise<CellLifecycleHandlers> {
   });
   vi.useFakeTimers();
   act(() => {
-    window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ event: "init" }) }));
+    window.dispatchEvent(fromDrawio({ event: "init" }));
   });
   await act(async () => {
     vi.advanceTimersByTime(1000);
@@ -262,12 +271,10 @@ describe("DiagramEditor: the editor's own model writes are not unsaved changes",
 async function save(): Promise<Record<string, unknown>> {
   vi.mocked(api.patch).mockResolvedValue({} as never);
   act(() => {
-    window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ event: "save", xml: "<mxGraphModel/>" }) }));
+    window.dispatchEvent(fromDrawio({ event: "save", xml: "<mxGraphModel/>" }));
   });
   act(() => {
-    window.dispatchEvent(
-      new MessageEvent("message", { data: JSON.stringify({ event: "export", data: "data:image/svg+xml;base64,AAA" }) }),
-    );
+    window.dispatchEvent(fromDrawio({ event: "export", data: "data:image/svg+xml;base64,AAA" }));
   });
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/diagrams/d1", expect.anything()));
   return (vi.mocked(api.patch).mock.calls.at(-1)![1] as { data: Record<string, unknown> }).data;

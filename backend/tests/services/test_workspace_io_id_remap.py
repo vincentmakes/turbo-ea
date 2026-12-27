@@ -45,6 +45,7 @@ from tests.conftest import (
     create_card_type,
     create_relation,
     create_relation_type,
+    create_role,
     create_user,
 )
 
@@ -370,6 +371,7 @@ def _stringify(value) -> str:
 async def test_no_source_id_survives_a_cross_instance_import(db):
     """The canary: after a transfer to an empty instance, no row in any
     module section still names a card, relation or tag of the source."""
+    await create_role(db, key="admin", permissions={"*": True})
     user = await create_user(db, email="canary@test.com", role="admin")
     old_ids = await _seed_every_blob(db, user)
 

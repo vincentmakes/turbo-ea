@@ -183,3 +183,5 @@ Tre specialiserede rapporter er tilgængelige fra BPM-dashboardet:
 - **Risikorapport** — Risikovurderings­overblik, der fremhæver processer, der kræver opmærksomhed
 - **Automatiseringsrapport** — Analyse af automatiseringsniveauer på tværs af proceslandskabet
 - **Proces × Organisation-matrix** — Hvilke organisationer udfører trin i hvilke processer, med filtrering pr. organisation og trin-drill-down pr. proces (baseret på de informative organisationslinks på trin og på de pools og baner, trinene arver fra; kortrelationer indgår ikke)
+
+Omkostningerne for applikationer og processer vises kun i proceskortet og matricerne for personer, der må se dem (se [Omkostninger i rapporter](reports.md#costs-in-reports)).

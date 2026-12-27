@@ -13,6 +13,8 @@
 | `POSTGRES_PASSWORD` | `turboea` | Database password |
 | `SECRET_KEY` | `change-me-in-production` | HMAC key for JWT signing. **Must** be changed in production (app refuses to start with default in non-development environments) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` (24h) | JWT token lifetime |
+| `SESSION_MAX_AGE_DAYS` | `30` | How long after a sign-in a browser session may keep renewing itself (`auth_time` claim, checked by `/auth/refresh` and both impersonation routes). Minimum `1`. MCP connections have their own two limits below. |
+| `TURBO_EA_SSO_ALLOW_RELINK` | `false` | `settings.SSO_ALLOW_RELINK`. Off, an SSO sign-in whose email belongs to an account linked to another identity is refused (409). On (`1` / `true` / `yes`), the account is linked again by email and `auth.sso.relinked` is recorded; the backend logs a warning at start-up. Only for the days of a change of identity provider. |
 | `MCP_SESSION_IDLE_DAYS` | `30` | An AI tool's MCP connection (`mcp_sessions`) renews itself while it is used at least once in this many days; unused that long, it ends. Each renewal (hourly while in use) rotates the refresh token. |
 | `MCP_SESSION_MAX_DAYS` | `180` | An MCP connection ends this many days after the sign-in that created it, however often it is used, so the person signs in through SSO again. `0` = no such end (the idle end still applies). |
 | `HOST_PORT` | `8920` | Public HTTP port exposed on the host for the bundled edge nginx. Set `80` for direct HTTPS deployments with redirect support. |
@@ -83,7 +85,7 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 
 | Table | Model | Purpose |
 |-------|-------|---------|
-| `users` | `User` | Email, display_name, password_hash, role_key (FK to roles), is_active, SSO fields, password_reset_token / password_reset_expires_at (local-account forgot-password flow) |
+| `users` | `User` | Email, display_name, password_hash, role_key (FK to roles), is_active, SSO fields, password_reset_token / password_reset_expires_at (local-account forgot-password flow), password_setup_token / password_setup_token_expires_at (invitation link, 7 days), sessions_valid_after (tokens issued earlier are refused) |
 | `card_types` | `CardType` | Metamodel: types with key, label, icon, color, category, subtypes (JSONB), fields_schema (JSONB), section_config (JSONB), stakeholder_roles (JSONB), has_hierarchy, built_in, is_hidden, sort_order, archimate_element (ArchiMate 4 element id, nullable; a subtype may carry its own in `subtypes[i].archimate_element`) |
 | `relation_types` | `RelationType` | Metamodel: allowed relations between types with label, reverse_label, cardinality, attributes_schema (JSONB), archimate_relationship (ArchiMate relationship id, nullable), archimate_inverse (bool: the ArchiMate source is the relation's target) |
 | `cards` | `Card` | The core entity. Type, subtype, name, description, parent_id (hierarchy), lifecycle (JSONB), attributes (JSONB), status, approval_status, data_quality (float 0-100), archived_at |
@@ -455,7 +457,7 @@ This section covers the **runtime** security model of a deployed Turbo EA instan
 
 ### JWT Implementation
 - PyJWT with HS256 algorithm in `core/security.py`
-- Payload: `{sub: user_id, role: role_key, iat, exp, iss: "turbo-ea", aud: "turbo-ea"}`
+- Payload: `{sub: user_id, role: role_key, iat, exp, auth_time, iss: "turbo-ea", aud: "turbo-ea"}`; `auth_time` is the time of the sign-in and is carried over by every renewal, `iat` is compared with `users.sessions_valid_after`
 - Issuer and audience validation on decode
 - Passwords hashed with bcrypt
 - Read from `Authorization: Bearer <token>` when present, else from the httpOnly `access_token` cookie (`get_current_user`, `api/deps.py`)

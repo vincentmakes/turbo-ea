@@ -90,9 +90,9 @@ Questo sopravvive pulitamente ad anni di rotazione del proprietario — la rispo
 - **Completare il ciclo aperto** — `risks.manage` **oppure** l'utente attualmente assegnato a quel ciclo. Così un Viewer assegnato a una revisione di controllo può chiudere il proprio ciclo senza dover scalare.
 - **Saltare un ciclo / Attiva ora** — richiedono sempre `risks.manage`. Saltare fa avanzare la ricorrenza senza pretendere che il lavoro sia stato svolto; attivare anticipa un ciclo programmato ed è un'azione di pianificazione.
 
-### Promozione da un riscontro di conformità TurboLens
+### Promozione da un riscontro di conformità TurboLens { #promoting-from-a-turbolens-compliance-finding }
 
-Quando cliccate **Crea rischio** su un riscontro non conforme (vedi [TurboLens](turbolens.md#promote-a-finding-to-the-risk-register)), il nuovo rischio riceve inoltre un'**attività di mitigazione una tantum** preimpostata dal testo di rimediazione del riscontro — l'analisi del gap diventa così immediatamente lavoro assegnato e azionabile.
+Quando cliccate **Crea rischio** su un riscontro non conforme (vedi [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), il nuovo rischio riceve inoltre un'**attività di mitigazione una tantum** preimpostata dal testo di rimediazione del riscontro — l'analisi del gap diventa così immediatamente lavoro assegnato e azionabile.
 
 ### Esportazione {: #export }
 
@@ -129,7 +129,7 @@ Come ogni altro filtro della barra laterale, questi restringono l'intera pagina:
 
 ## Propagazione Rischio ↔ Riscontro
 
-Se un Rischio è stato [promosso da un riscontro TurboLens](turbolens.md#promote-a-finding-to-the-risk-register), i cambi di stato fluiscono **in entrambe le direzioni**:
+Se un Rischio è stato [promosso da un riscontro TurboLens](compliance.md#promote-a-finding-to-the-risk-register), i cambi di stato fluiscono **in entrambe le direzioni**:
 
 - Il riscontro porta un back-link **Apri rischio R-000123** dal momento della promozione (l'azione è idempotente — un nuovo click naviga al rischio esistente invece di crearne un duplicato).
 - Quando il Rischio raggiunge `mitigated` / `monitoring` / `closed` / `accepted` (o viene eliminato), il motore di back-propagation transiziona automaticamente ogni riscontro di conformità collegato al valore corrispondente (`mitigated` / `verified` / `accepted` / `in_review`). La motivazione di accettazione catturata sul Rischio viene rispecchiata nella nota di revisione del riscontro così che la pista di audit resti coerente.

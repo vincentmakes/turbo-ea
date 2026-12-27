@@ -1,13 +1,11 @@
+import { DRAWIO_BASE_URL } from "./drawioMessages";
+
 /* ------------------------------------------------------------------ */
 /*  DrawIO native lightbox viewer                                      */
 /* ------------------------------------------------------------------ */
 
 // Shared by the diagram viewer and the version-history preview, so a stored
 // diagram and one of its versions are drawn by exactly the same viewer.
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const _meta = import.meta as any;
-const DRAWIO_BASE_URL: string = _meta.env?.VITE_DRAWIO_URL || "/drawio/index.html";
 
 /** An empty one-page canvas, for a diagram that holds no XML yet. */
 export const EMPTY_DIAGRAM =

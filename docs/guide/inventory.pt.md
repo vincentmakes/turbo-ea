@@ -127,7 +127,7 @@ O inventário usa uma tabela de dados **AG Grid** com recursos poderosos:
    - Selecione o **Tipo** de card (Aplicação, Processo, Objetivo, etc.)
    - Insira o **Nome** do componente
    - Opcionalmente, adicione uma **Descrição**
-3. Opcionalmente, clique em **Sugerir com IA** para gerar uma descrição automaticamente (veja [Sugestões de Descrição com IA](#sugestoes-de-descricao-com-ia) abaixo)
+3. Opcionalmente, clique em **Sugerir com IA** para gerar uma descrição automaticamente (veja [Sugestões de Descrição com IA](#ai-description-suggestions) abaixo)
 4. Clique em **CRIAR**
 
 ## Edição em massa { #mass-edit }
@@ -257,6 +257,8 @@ Enquanto você constrói, a grade filtra em tempo real e o contador da barra de 
 
 A condição exige a permissão para ver os dados de fim de vida (**Ver dados de EOL**, `eol.view`). Sem ela, a condição não é oferecida, e abrir, pré-visualizar ou guardar uma visualização que a use é recusado com *Esta visualização filtra pelo estado de fim de vida, que a sua função não pode ver.*
 
+**Filtrar por um custo.** Uma condição sobre um campo de custo só conta para as pessoas cuja função pode ver os custos desse tipo de card. Para as restantes não restringe nada, e o resto da consulta continua a aplicar-se.
+
 **Alterar saltos e condições.** Clique no chip de verbo de um salto para abrir o seu menu: **não tem** transforma o salto no requisito de que o card **não** tenha nenhuma relação assim, e **Remover este salto** remove-o junto com todos os saltos seguintes. Clique num chip de condição para alterar os seus valores, ou no seu **×** para removê-lo.
 
 **Combinar consultas com E e OU.** Uma visualização pode conter várias linhas de consulta empilhadas. Cada linha é uma consulta completa — card inicial, relações e condições — construída exatamente como a consulta única acima. As linhas são agrupadas:
@@ -297,7 +299,7 @@ A visualização de demonstração *Organizations on applications with component
 
 **Abrir uma visualização por link.** Quando um assistente salva uma visualização, devolve um link no formato `/inventory?view=<view id>`; abri-lo aplica diretamente a visualização salva. O mesmo link funciona para qualquer visualização salva que você possa ver.
 
-**OData.** O feed OData de uma visualização de consulta devolve os mesmos cards que o inventário: a consulta também é aplicada ao feed.
+**OData.** O feed OData de uma visualização de consulta devolve os mesmos cards que o inventário: a consulta também é aplicada ao feed. O feed é ordenado pela ordenação da vista quando esta usa uma coluna incorporada (como nome, tipo ou última alteração), e por nome nos restantes casos.
 
 Para a gramática de consultas, os seus limites e as ferramentas MCP (`query_cards`, `list_inventory_views`, `save_inventory_view`, `list_tag_groups`), consulte [Consultas de cards de vários saltos](../admin/mcp.md#multi-hop-card-queries).
 

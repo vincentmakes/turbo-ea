@@ -45,7 +45,9 @@ L'état des filtres, les colonnes visibles, la largeur des colonnes, la largeur 
 **Ce qui se passe en arrière-plan :**
 - Un compte utilisateur est créé dans le système
 - Un enregistrement d'invitation SSO est également créé, de sorte que si l'utilisateur se connecte via SSO, il reçoit automatiquement le rôle pré-attribué
-- Si aucun mot de passe n'est défini (un compte « Configuration en attente »), un jeton de configuration à usage unique est généré. Si vous cochez « Envoyer un e-mail d'invitation », il est envoyé sous forme de lien de configuration du mot de passe ; sinon, l'utilisateur définit son mot de passe à la première connexion via l'option « Mot de passe oublié » de la page de connexion — ce qui fonctionne même s'il n'a jamais eu de mot de passe
+- Si aucun mot de passe n'est défini (un compte « En attente de configuration »), un lien de définition du mot de passe à usage unique est généré. Il est valable **7 jours**. Lorsque vous cochez **Envoyer un e-mail d'invitation**, il est envoyé sous forme de lien de définition du mot de passe ; sinon l'utilisateur définit son mot de passe à la première connexion via l'option **Mot de passe oublié ?** de la page de connexion — ce qui fonctionne même s'il n'a jamais eu de mot de passe
+
+**Durée de validité d'un lien d'invitation :** sept jours. Il cesse de fonctionner plus tôt lorsque l'adresse e-mail du compte est modifiée, ou lorsque le compte passe en SSO, est désactivé ou dépasse sa date de fin d'accès. Renvoyer l'invitation depuis la ligne de l'utilisateur, ou utiliser **Mot de passe oublié ?** sur la page de connexion, crée un nouveau lien et met fin au précédent. **Mot de passe oublié ?** n'envoie rien à un compte SSO, qui n'a pas de mot de passe à réinitialiser.
 
 #### Modifier un utilisateur
 
@@ -53,7 +55,7 @@ Cliquez sur l'**icône de modification** sur n'importe quelle ligne d'utilisateu
 
 - **Nom d'affichage** et **E-mail**
 - **Méthode d'authentification** (visible uniquement lorsque le SSO est activé) : Basculer entre « Local » et « SSO ». Cela permet aux administrateurs de convertir un compte local existant en SSO, ou inversement. Lors du passage à SSO, le compte sera automatiquement lié lorsque l'utilisateur se connectera ensuite via son fournisseur SSO
-- **Mot de passe** (uniquement pour les utilisateurs locaux) : Définir un nouveau mot de passe. Laissez vide pour conserver le mot de passe actuel
+- **Mot de passe** (uniquement pour les utilisateurs locaux) : Définir un nouveau mot de passe. Laissez vide pour conserver le mot de passe actuel. Un nouveau mot de passe déconnecte l'utilisateur partout, tout comme un changement de méthode d'authentification (voir [Durée d'une session](operations.md#how-long-a-session-lasts))
 - **Rôle** : Modifier le rôle au niveau de l'application de l'utilisateur
 
 !!! note "Vous ne pouvez ni vous rétrograder ni vous désactiver"
@@ -68,6 +70,8 @@ Si un utilisateur possède déjà un compte local et que votre organisation acti
 3. Changez la **Méthode d'authentification** de « Local » à « SSO »
 4. Cliquez sur **Sauvegarder les modifications**
 5. L'utilisateur peut maintenant se connecter via SSO. Son compte sera automatiquement lié lors de la première connexion SSO
+
+Un compte déjà lié à une autre identité chez le fournisseur est également refusé. Voir [Les comptes sont liés à une seule identité](sso.md#sso-account-link) pour savoir comment réinitialiser le lien.
 
 #### Opérations en masse
 
@@ -128,6 +132,16 @@ Un rôle peut être marqué comme rôle **par défaut**. Tout nouveau compte dé
 
 **Commenter les décisions d'architecture** (`adr.comment`) et **Commenter les documents SoAW** (`soaw.comment`) permettent à un rôle de publier, répondre, résoudre et rouvrir des fils dans la discussion d'une décision ou d'un Statement of Architecture Work. Les deux sont activées pour les rôles Admin, BPM Admin et Membre, et désactivées pour Lecteur ; lors d'une mise à niveau, chaque rôle existant qui pouvait déjà modifier ou signer ces documents les a reçues. Les signataires d'un document peuvent toujours le commenter, quel que soit leur rôle. Voir [Discussion](../guide/grc.md#decision-discussion).
 
+Certaines autorisations fonctionnent ensemble, car le changement qu'elles permettent détermine qui peut se connecter, ce qu'un rôle peut faire ou ce que dit une fiche :
+
+- **Paramètres** (`admin.settings`) : l'envoi du courrier (tout sauf l'adresse d'expéditeur), le fournisseur d'identité et l'auto-inscription exigent aussi **Gérer les utilisateurs** (`admin.users`).
+- **Import d'espace de travail** (`admin.import_workspace`) : les rôles ne sont importés qu'avec `admin.roles`, les autorisations sur les types de fiches et les rôles de parties prenantes qu'avec `admin.metamodel`, et les nouveaux utilisateurs qu'avec `admin.users` ; les affectations de parties prenantes et les portails web exigent aussi leurs propres autorisations. Voir [Transfert d'espace de travail](workspace-transfer.md#permissions).
+- **Enquêtes** (`surveys.manage`) : appliquer une réponse exige aussi le droit d'effectuer ce changement sur la fiche.
+- **PPM** (`ppm.view`, `ppm.manage`) : le budget et les coûts d'un projet exigent aussi le droit de voir les coûts de sa fiche (`costs.view`, ou un rôle de partie prenante qui les affiche).
+- **Tâches des autres utilisateurs** (`admin.todos`) : nécessaire pour lister les tâches de tout le monde, dans l'application comme via l'API.
+
+**Voir en tant que rôle…** dans le menu utilisateur (`admin.impersonate`) montre l'application telle qu'un autre rôle la voit. Un utilisateur disposant d'un accès administratif complet peut choisir n'importe quel rôle sauf Admin ; les autres seulement un rôle qui ne détient aucune autorisation absente de leur propre rôle. La vue prend fin dès que le rôle de l'utilisateur change ou perd l'autorisation.
+
 La permission **Gérer les tableaux de bord de la page d’accueil** (`admin.dashboards`, accordée par défaut au rôle Admin) permet à un rôle de personnaliser la page d’accueil : modifier les widgets et la disposition de chaque tableau de bord, créer, dupliquer, masquer, réordonner, réinitialiser et supprimer des tableaux de bord, et choisir quels rôles voient chacun d’eux. Voir un tableau de bord ne demande aucune permission particulière — chaque widget qu’il contient exige toujours la sienne (par exemple `reports.ea_dashboard` pour les graphiques de la vue d’ensemble). Voir [Personnaliser les tableaux de bord](../guide/dashboard.md#customizing-dashboards).
 
 Les autorisations s'appliquent à la barre d'adresse comme au menu. Une page qu'un rôle ne peut pas ouvrir affiche la mention **Accès refusé** avec un lien vers le tableau de bord, qu'elle soit atteinte depuis la navigation, un favori ou un lien partagé — masquer une entrée de menu et bloquer la page sont donc toujours la même décision.
@@ -138,7 +152,7 @@ Les autorisations d'un rôle s'appliquent par défaut à tous les types de fiche
 
 Cliquez sur l'**icône de bascule** dans la colonne Actions pour activer ou désactiver un utilisateur. Les utilisateurs désactivés :
 
-- Ne peuvent pas se connecter
+- Ne peuvent pas se connecter et sont déconnectés sur-le-champ, outils d'IA compris
 - Conservent leurs données (fiches, commentaires, historique) à des fins d'audit
 - Peuvent être réactivés à tout moment
 

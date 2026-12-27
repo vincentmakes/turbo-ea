@@ -4,6 +4,10 @@ Turbo EA inclut un puissant module de **rapports visuels** permettant d'analyser
 
 ![Menu des rapports disponibles](../assets/img/fr/09_menu_rapports.png)
 
+## Les coûts dans les rapports { #costs-in-reports }
+
+Un rapport ne montre les coûts d'une fiche qu'aux personnes autorisées à les voir sur la fiche elle-même : les utilisateurs dont le rôle détient `costs.view`, et les titulaires d'un [rôle de partie prenante](../admin/metamodel.md) qui affiche les coûts. Pour les autres, les champs de coût des fiches et des relations sont omis des rapports Dépendances et Matrice, de la carte de chaleur des capacités, de la carte des processus et des matrices BPM ; un total ne compte que les coûts que vous pouvez voir, et un filtre sur un coût est sans effet.
+
 ## Rapport Portefeuille
 
 ![Rapport Portefeuille](../assets/img/fr/10_rapport_portfolio.png)
@@ -21,7 +25,7 @@ Le **Rapport Portefeuille** (**Rapports → Portefeuille applicatif**) présente
 
 Un usage typique : regrouper par **Criticité métier** et colorier par **Modèle TIME**. Les applications critiques marquées *Migrer* sont vos premières priorités de modernisation, et les applications administratives marquées *Éliminer* ou *Migrer* sont vos candidates au retrait et à la consolidation. Le [Guide du débutant EA](../beginners-guide/your-first-analysis.md) montre comment dériver le Modèle TIME des évaluations d'adéquation à l'aide d'un calcul.
 
-### Analyses IA du portefeuille
+### Analyses IA du portefeuille { #ai-portfolio-insights }
 
 Lorsque l'IA est configurée et que les analyses de portefeuille sont activées par un administrateur, le rapport de portefeuille affiche un bouton **Analyses IA**. Un clic envoie un résumé de la vue actuelle au fournisseur IA, qui renvoie des analyses stratégiques sur les risques de concentration, les opportunités de modernisation, les préoccupations de cycle de vie et l'équilibre du portefeuille. Le panneau d'analyses est repliable et peut être régénéré après modification des filtres ou du regroupement.
 
@@ -61,9 +65,9 @@ Les champs de coût ne sont proposés qu'aux personnes autorisées à voir les c
 
 Les rapports Portefeuille, Portefeuille flexible, Carte des capacités et Cycle de vie, le [tableau PPM](ppm.md) et la boîte de dialogue de filtres des portails web proposent tous **Ajouter un filtre**.
 
-### Voyage dans le temps
+### Voyage dans le temps { #time-travel }
 
-Le curseur de la frise chronologique porte les mêmes instruments de transformation que le [Rapport Dépendances](#rapport-dependances) : des repères à chaque date où une application entre en service (bleu) ou est retirée (rouge), des pastilles nommant les applications qui changent tant que le curseur se trouve sur un repère, des flèches qui passent de changement en changement, et des pastilles qui résument la transformation quand vous regardez vers l'avenir (« +4 arrivent · −7 retirées » — reprises aussi dans les en-têtes d'impression et d'export). Cliquer sur un repère ou une pastille met en lumière les applications qui changent à cette date — le reste de la vue s'estompe pendant qu'elles pulsent, et une application déjà disparue à la date sélectionnée est révélée le temps de la pulsation, puis masquée à nouveau.
+Le curseur de la frise chronologique porte les mêmes instruments de transformation que le [Rapport Dépendances](#dependencies-report) : des repères à chaque date où une application entre en service (bleu) ou est retirée (rouge), des pastilles nommant les applications qui changent tant que le curseur se trouve sur un repère, des flèches qui passent de changement en changement, et des pastilles qui résument la transformation quand vous regardez vers l'avenir (« +4 arrivent · −7 retirées » — reprises aussi dans les en-têtes d'impression et d'export). Cliquer sur un repère ou une pastille met en lumière les applications qui changent à cette date — le reste de la vue s'estompe pendant qu'elles pulsent, et une application déjà disparue à la date sélectionnée est révélée le temps de la pulsation, puis masquée à nouveau.
 
 Les [dates de cycle de vie](card-details.md#when-a-relation-applies) propres à une relation comptent aussi. Partout où une application est placée ou filtrée selon une fiche liée — regroupement par organisation ou par capacité, filtres de relation, coloration selon une valeur de relation, colonne de groupe du tableau —, seules les relations en vigueur à la date sélectionnée sont lues. Une application qu'une organisation commence à utiliser en 2027 figure sous cette organisation à partir de 2027, et reste dans le rapport sous ses autres groupes avant cette date. Tant que le rapport est regroupé par une fiche liée, la chronologie est aussi marquée là où ces relations commencent (bleu) ou se terminent (rouge), comptées comme relations et non comme applications.
 
@@ -108,7 +112,7 @@ La **Carte de capacités** affiche une **carte thermique hiérarchique** des cap
 
 **Limiter à certaines capacités** — Par défaut, la fiche affiche toutes les capacités. Utilisez la puce de capacité dans la barre d'outils pour ouvrir un sélecteur et choisir une ou plusieurs capacités ; la fiche n'affiche alors que celles-ci et tout ce qui se trouve en dessous. Les sous-capacités sont incluses automatiquement : choisir une capacité de premier niveau vous donne donc toute sa branche. La **Profondeur d'affichage** se compte à partir des capacités sélectionnées, de sorte que *Niveau 2* signifie toujours deux niveaux sous ce que vous regardez. Le périmètre est enregistré avec le rapport, si bien qu'un rapport sauvegardé se rouvre sur la même branche.
 
-**Voyage dans le temps** — Le curseur de la frise chronologique porte les mêmes instruments de transformation que le [Rapport Dépendances](#rapport-dependances) : des repères à chaque date où une application entre en service (bleu) ou est retirée (rouge), des pastilles nommant les applications qui changent tant que le curseur se trouve sur un repère, des flèches qui passent de changement en changement, et des pastilles qui résument la transformation quand vous regardez vers l'avenir (reprises aussi dans les en-têtes d'impression et d'export). Cliquer sur un repère ou une pastille met le changement en lumière : avec **Afficher les applications** activé, les puces des applications qui changent pulsent pendant que le reste s'estompe, et une application déjà disparue à la date sélectionnée est révélée le temps de la pulsation ; avec l'option désactivée, la lumière tombe sur les blocs de capacité contenant les applications qui changent — bleu là où elles ne font qu'arriver, rouge là où elles ne font qu'être retirées, violet là où les deux se produisent. Une application ne figure sous une capacité que tant que la relation qui les lie est en vigueur à la date sélectionnée, selon les [dates de cycle de vie](card-details.md#when-a-relation-applies) de la relation : une application qui commence à soutenir une capacité en 2027 y apparaît à partir de 2027, et celle dont le lien est terminé la quitte, même si l'application elle-même est toujours en service. Les décomptes et les coûts suivent — **À parts égales** ne partage le coût d'une application qu'entre les capacités qu'elle soutient à cette date — et un lien qui commence ou se termine est marqué sur la chronologie comme une relation, non comme une application.
+**Voyage dans le temps** — Le curseur de la frise chronologique porte les mêmes instruments de transformation que le [Rapport Dépendances](#dependencies-report) : des repères à chaque date où une application entre en service (bleu) ou est retirée (rouge), des pastilles nommant les applications qui changent tant que le curseur se trouve sur un repère, des flèches qui passent de changement en changement, et des pastilles qui résument la transformation quand vous regardez vers l'avenir (reprises aussi dans les en-têtes d'impression et d'export). Cliquer sur un repère ou une pastille met le changement en lumière : avec **Afficher les applications** activé, les puces des applications qui changent pulsent pendant que le reste s'estompe, et une application déjà disparue à la date sélectionnée est révélée le temps de la pulsation ; avec l'option désactivée, la lumière tombe sur les blocs de capacité contenant les applications qui changent — bleu là où elles ne font qu'arriver, rouge là où elles ne font qu'être retirées, violet là où les deux se produisent. Une application ne figure sous une capacité que tant que la relation qui les lie est en vigueur à la date sélectionnée, selon les [dates de cycle de vie](card-details.md#when-a-relation-applies) de la relation : une application qui commence à soutenir une capacité en 2027 y apparaît à partir de 2027, et celle dont le lien est terminé la quitte, même si l'application elle-même est toujours en service. Les décomptes et les coûts suivent — **À parts égales** ne partage le coût d'une application qu'entre les capacités qu'elle soutient à cette date — et un lien qui commence ou se termine est marqué sur la chronologie comme une relation, non comme une application.
 
 **Imputation du coût total** — Avec la métrique **Coût total**, une application qui soutient plusieurs capacités compte en totalité sur chacune d'elles (**Intégrale**) ou est répartie à parts égales entre elles (**À parts égales**). Les sous-capacités se cumulent dans leurs capacités parentes sans compter deux fois une application. Le sélecteur **Imputation** apparaît à côté de la Métrique de la carte de chaleur uniquement pour le Coût total et est enregistré avec le rapport.
 
@@ -136,14 +140,14 @@ Les composants sont affichés sous forme de barres horizontales couvrant leurs p
 
 **Trier** — Le menu **Trier par** ordonne la chronologie et le tableau de la même façon : par nom, type, sous-type, phase actuelle, date d'une phase (Planification, Mise en service, Actif, Retrait progressif, Fin de vie) ou l'un des champs à sélection unique du type de fiche, comme la criticité métier, qui suit l'ordre de ses options plutôt que l'alphabet. Dans la vue par plage de dates, il propose à la place la date de début, la date de fin et le champ de couleur. La flèche voisine bascule entre ordre croissant et décroissant ; les fiches sans valeur viennent toujours en dernier, quel que soit le sens. Un clic sur un en-tête de colonne du tableau trie de la même manière. Le tri est enregistré avec le rapport, et tout tri autre que par nom figure dans l'en-tête de l'export.
 
-## Rapport Dépendances
+## Rapport Dépendances { #dependencies-report }
 
 ![Rapport Dépendances](../assets/img/fr/13_dependances.png)
 
 Le **Rapport Dépendances** visualise les **connexions entre composants** sous forme de graphe réseau. Les nœuds représentent les fiches et les arêtes représentent les relations. Fonctionnalités :
 
 - **Contrôle de profondeur** -- Limiter le nombre de sauts depuis le nœud central à afficher (limitation de profondeur BFS)
-- **Filtrage par type** -- Afficher uniquement des types de fiches spécifiques et, dans la [Layered Dependency View](#layered-dependency-view-vue-de-dependances-par-couches), masquer des types de fiches ou des types de relations entiers
+- **Filtrage par type** -- Afficher uniquement des types de fiches spécifiques et, dans la [Layered Dependency View](#layered-dependency-view), masquer des types de fiches ou des types de relations entiers
 - **Exploration interactive** -- Cliquer sur n'importe quel nœud pour recentrer le graphe sur cette fiche
 - **Analyse d'impact** -- Comprendre le rayon d'impact des modifications sur un composant spécifique
 - **Voyage dans le temps** -- Une fois une fiche centrée (ou la vue tableau activée), déplacez le curseur de la frise chronologique pour voir le paysage tel qu'il se présente à une date donnée. Les fiches qui ne sont pas encore en service sont masquées — une fiche entre dans le paysage à sa date **Actif** ; si cette date est encore à venir, ou si elle est absente, la fiche reste hors de la vue par défaut. Les fiches qui **arrivent** entre aujourd'hui et une date future font simplement partie du paysage à cette date : elles portent un contour violet et aucune étiquette, car le voyage dans le temps montre l'état tel qu'il sera. Les fiches **retirées** restent affichées — estompées et marquées *RETIRÉ* — à toute date postérieure à leur retrait : une transformation montre ainsi ce qu'elle supprime autant que ce qu'elle laisse. L'interrupteur **Conserver les fiches retirées**, dans la barre d'outils, les masque pour n'afficher que les fiches actives à la date sélectionnée. Son pendant, **Prévisualiser les fiches planifiées**, affiche les fiches qui n'ont pas encore démarré — estompées et marquées *À VENIR* — à toute date antérieure à leur démarrage : même une vue présente ou passée montre ainsi ce qui arrive. La frise est jalonnée de chaque date où des fiches du diagramme affiché entrent en service (bleu) ou sont retirées (rouge) ; cliquez sur un repère pour amener le curseur directement sur ce changement, ou passez de changement en changement avec les flèches à côté du curseur. Tant que le curseur se trouve sur un repère, les fiches qu'il dénombre sont nommées sous forme de pastilles sous les repères, regroupées derrière un **+** pour celles qui entrent en service et un **−** pour celles qui sont retirées — chaque pastille porte la couleur de son type de fiche, et un clic ne met en évidence que cette fiche. Chaque repère est bleu lorsque des fiches y entrent seulement en service, rouge lorsqu'elles en sortent seulement, et violet lorsqu'il fait les deux. Lorsque des changements sont rapprochés, la frise les fusionne en un seul repère, tracé plus large et étiqueté avec la période couverte ; une fiche qui entre en service et est retirée dans cet intervalle est nommée des deux côtés. Les flèches traitent un repère fusionné comme un seul arrêt : une pression le dépasse entièrement au lieu de parcourir une à une les dates qu'il recouvre. Lorsque le curseur se trouve sur un repère fusionné, le paysage est celui de la **fin** de sa période — tout ce qu'il recouvre s'est produit — et la date à côté du curseur nomme cette période plutôt qu'un jour unique. Un clic — comme un saut avec les flèches — met aussi en évidence les fiches concernées : le canevas s'estompe brièvement pendant qu'elles pulsent dans la couleur du repère, et une fiche retirée masquée par **Conserver les fiches retirées** est révélée le temps de la pulsation. En regardant vers l'avenir, des pastilles au-dessus du curseur résument la transformation (+4 arrivent · −7 retirées). Les relations vers des fiches retirées s'affichent en pointillés rouges — les dépendances que la transformation rompt — et tant que le curseur se trouve sur un repère, les fiches qui y sont retirées restent affichées — estompées et marquées *RETIRÉ* — même avec **Conserver les fiches retirées** désactivé. Les fiches qui restent sont marquées là où leurs connexions changent : une icône rouge de lien rompu là où une voisine est retirée, une bleue là où une voisine entre en service, et les deux quand les deux se produisent. Le repère les porte : quittez-le et elles disparaissent, si bien qu'un retrait ne marque plus ses voisines à toutes les dates ultérieures. Le curseur s'applique à toutes les vues et la date est enregistrée avec le rapport.
@@ -152,7 +156,7 @@ Le **Rapport Dépendances** visualise les **connexions entre composants** sous f
 
 La fiche que vous placez au centre détermine ce que vous voyez : le sélecteur liste donc, pour chaque type, les fiches les mieux connectées en premier. Une capacité est généralement le choix le plus parlant, car c'est le seul type de fiche qui atteint en un seul saut les objectifs au-dessus et les applications en dessous. Le sélecteur liste **toutes les fiches de l'inventaire** — hors fiches archivées — quelle que soit la date où se trouve la frise chronologique : c'est ici que vous choisissez quoi regarder, et le curseur est masqué à cette étape ; une fiche déjà retirée, ou pas encore en service, reste donc centrable. Les fiches ayant atteint leur **fin de vie à ce jour** (et non à la date de la frise) portent l'étiquette *RETIRÉ* avec leur date de fin de vie ; l'interrupteur **Masquer les fiches en fin de vie**, à côté des pastilles de type, les filtre. Une fois une fiche placée au centre, la liste déroulante **Centrer sur** de la barre d'outils permet de passer à une autre : cette liste est **alphabétique**, car vous savez alors quelle fiche vous cherchez -- les deux tris diffèrent à dessein.
 
-### Layered Dependency View (vue de dépendances par couches)
+### Layered Dependency View (vue de dépendances par couches) { #layered-dependency-view }
 
 ![Layered Dependency View](../assets/img/fr/13b_dependances_c4.png)
 
@@ -211,7 +215,7 @@ Lorsque la **Notation** est réglée sur **Notation ArchiMate** dans le menu **O
 
 Un administrateur associe les types de fiche, les sous-types et les types de relation dans l'[association ArchiMate®](../admin/metamodel.md#archimate-mapping) du métamodèle. **Créer un diagramme** propose toujours les deux notations, quelle que soit celle affichée à l'écran.
 
-## Rapport Coûts
+## Rapport Coûts { #cost-report }
 
 ![Rapport Coûts](../assets/img/fr/34_rapport_couts.png)
 
@@ -220,6 +224,8 @@ Le **Rapport Coûts** fournit une analyse financière de votre paysage technolog
 - **Vue treemap** -- Rectangles imbriqués dimensionnés par coût, avec regroupement optionnel (par ex. par organisation ou capacité)
 - **Vue graphique à barres** -- Comparaison des coûts entre composants
 - **Type de fiche** -- Choisissez le type de fiche autour duquel le rapport est construit (Application, Composant IT, Fournisseur, …).
+
+Seules les fiches dont vous pouvez voir les coûts sont listées et comptées. Cela importe lorsque votre rôle se voit refuser **Afficher** sur un type de fiche et qu'un rôle de partie prenante ouvre certaines fiches de ce type : une fiche dont ce rôle n'affiche pas les coûts est absente de la liste, des groupes et des totaux.
 
 ### Exercice fiscal
 
@@ -330,7 +336,7 @@ L'export Excel produit deux feuilles : la grille telle qu'elle apparaît à l'é
 
 **Limiter chaque axe** — Chaque axe possède sa propre puce à côté de son sélecteur de type, ce qui permet de demander *ces capacités × ces applications*. Les indicateurs au-dessus de la grille suivent le périmètre, de sorte que les chiffres décrivent toujours ce que vous regardez. Changer le type d'un axe efface son périmètre ; la transposition échange les deux périmètres en même temps que les axes.
 
-## Rapport Qualité des données
+## Rapport Qualité des données { #data-quality-report }
 
 ![Rapport Qualité des données](../assets/img/fr/33_rapport_qualite_donnees.png)
 
@@ -374,7 +380,7 @@ Sauvegardez n'importe quelle configuration de rapport pour un accès rapide ult�
 
 ## Exporter les rapports
 
-Chaque rapport prend en charge **Exporter vers Excel (.xlsx)** et **Exporter vers PowerPoint (.pptx)** depuis le menu **⋮** de la barre de titre (à côté de Imprimer et Copier le lien) ; le [Rapport d'initiative](ppm.md#rapport-dinitiative) ne propose que PowerPoint.
+Chaque rapport prend en charge **Exporter vers Excel (.xlsx)** et **Exporter vers PowerPoint (.pptx)** depuis le menu **⋮** de la barre de titre (à côté de Imprimer et Copier le lien) ; le [Rapport d'initiative](ppm.md#initiative-report) ne propose que PowerPoint.
 
 - **Excel** — Produit une feuille par tableau de données actuellement affiché, avec des colonnes dimensionnées automatiquement et le formatage des devises / nombres préservé. Basculez en **vue Tableau** avant l'export pour capturer les lignes sous-jacentes.
 - **PowerPoint** — Génère un diaporama dont la première diapositive combine le titre du rapport, l'horodatage de génération, le résumé des filtres actifs et le graphique en direct en qualité de présentation. Sur les rapports aux graphiques longs (comme les rapports Portefeuille, Carte de capacités, Cycle de vie et Qualité des données), un graphique qui ne tient pas sur une diapositive se poursuit sur les suivantes, découpé entre les lignes ; les tableaux de données eux-mêmes vont dans l'export Excel.

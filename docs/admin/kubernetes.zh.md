@@ -94,7 +94,7 @@ kubectl get ingress -n turbo-ea           # 等待出现地址，然后打开 pu
 | `nginx.trustedProxies` | 位于 nginx 之前的 Ingress 控制器或负载均衡器的地址（以逗号分隔的 IP 或 CIDR 范围，通常为 Pod CIDR）。nginx 随后会在来自它们的连接上从 `X-Forwarded-For` 获取客户端地址，使[安全与管理日志](audit-log.md#client-ip-address)和登录速率限制能识别每个用户。留空则对所有人记录 Ingress 的地址。 |
 | `backend.trustProxyHeaders` | 默认为 `true`：后端从 nginx 设置的 `X-Real-IP` 请求头读取客户端地址。只有 nginx 能访问后端 Service，因此请保持开启。 |
 | `backend.persistence.*` | `/app/data` 卷：`size`、`storageClass`，或用 `existingClaim` 自带卷。`helm uninstall` 时保留。 |
-| `backend.extraEnv` / `extraEnvFrom` | Compose 配置中的任何后端变量——`SMTP_*`、`TURBO_EA_PROXY_AUTH_*`、`NVD_API_KEY`、`EXTENSION_*`。 |
+| `backend.extraEnv` / `extraEnvFrom` | Compose 配置中的任何后端变量——`SMTP_*`、`TURBO_EA_PROXY_AUTH_*`、`SESSION_MAX_AGE_DAYS`、`TURBO_EA_SSO_ALLOW_RELINK`、`NVD_API_KEY`、`EXTENSION_*`。 |
 | `ai.providerUrl` / `ai.model` | 用于 AI 建议的外部 LLM 端点。 |
 | `customLanguages.catalogueUrl` | [自定义语言](custom-languages.md#installing-a-language-from-the-community-library)中列出的社区语言库。`""` 会将其关闭，例如在与互联网隔离的集群中。 |
 | `mcp.enabled` | 在 `<publicUrl>/mcp` 部署 MCP 服务器。 |

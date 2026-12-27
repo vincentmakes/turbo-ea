@@ -4,7 +4,7 @@ Clicar em qualquer card no inventário abre a **visualização de detalhe** onde
 
 ![Visualização de Detalhe do Card](../assets/img/pt/04_detalhe_ficha.png)
 
-## Cabeçalho do Card
+## Cabeçalho do Card { #card-header }
 
 A parte superior do card mostra:
 
@@ -19,7 +19,7 @@ A parte superior do card mostra:
 
 ![Painel com o detalhamento da qualidade dos dados](../assets/img/pt/63_ficha_qualidade_dados_detalhamento.png)
 
-Quando um administrador ativa o [modo TurboRPG](../admin/settings.md#turborpg-qualidade-dos-dados-gamificada) (qualidade dos dados gamificada), cada gravação que aumenta a pontuação é celebrada como um ganho de vida num jogo: um **+X%** luminoso sai da secção que acabou de gravar, voa até à pontuação e atinge-a — o anel pisca e brilha, o seu preenchimento aumenta até à nova pontuação e o número vai subindo. Assim que se desloca para além do cabeçalho, uma fina barra de pontuação fixada sob a barra superior mantém a pontuação à vista e o ganho aterra nela. Clique na pontuação da barra — o chip com o chevron — para abrir o mesmo detalhe do anel. Atingir a faixa verde (80%) e atingir 100% são marcos com uma breve chuva de confete. Limpar ou remover dados reproduz o inverso atenuado: um **−X%** vermelho sai da pontuação de volta para a secção, e a barra esvazia-se e conta em sentido inverso, sem clarão nem confete. Com a redução de movimento ativada no sistema operativo, nada voa; vê, em vez disso, um **+X%** ou **−X%** estático.
+Quando um administrador ativa o [modo TurboRPG](../admin/settings.md#turborpg-gamified-data-quality) (qualidade dos dados gamificada), cada gravação que aumenta a pontuação é celebrada como um ganho de vida num jogo: um **+X%** luminoso sai da secção que acabou de gravar, voa até à pontuação e atinge-a — o anel pisca e brilha, o seu preenchimento aumenta até à nova pontuação e o número vai subindo. Assim que se desloca para além do cabeçalho, uma fina barra de pontuação fixada sob a barra superior mantém a pontuação à vista e o ganho aterra nela. Clique na pontuação da barra — o chip com o chevron — para abrir o mesmo detalhe do anel. Atingir a faixa verde (80%) e atingir 100% são marcos com uma breve chuva de confete. Limpar ou remover dados reproduz o inverso atenuado: um **−X%** vermelho sai da pontuação de volta para a secção, e a barra esvazia-se e conta em sentido inverso, sem clarão nem confete. Com a redução de movimento ativada no sistema operativo, nada voa; vê, em vez disso, um **+X%** ou **−X%** estático.
 - **Menu de ações** — Arquivar, excluir e ações de aprovação. Também inclui uma ação de um clique **Observar este cartão** (quando o tipo de card define um papel de Observador), permitindo que qualquer usuário com permissão de leitura siga o card sem precisar abrir a aba Partes interessadas.
 
 ### Logótipo personalizado
@@ -58,7 +58,7 @@ O mesmo menu está disponível na coluna **Logótipo** do
 cada cartão. É cartão a cartão de propósito: o logótipo não é oferecido nem ao
 preenchimento para baixo nem à edição em massa.
 
-### Fluxo de Aprovação
+### Fluxo de Aprovação { #approval-workflow }
 
 Os cards podem passar por um ciclo de aprovação:
 
@@ -80,7 +80,7 @@ Um card só pode ser aprovado quando está suficientemente completo para o seu t
 
 Quando falta algo, a ação **Aprovar** no menu do status de aprovação fica desativada e o menu lista o que falta: uma relação, um grupo de tags, um campo obrigatório ou atributo integrado, um papel de parte interessada obrigatório, ou quanto a pontuação está abaixo do mínimo. Cada entrada leva-o ao sítio onde se preenche — o campo em modo de edição, a seção Descrição ou Ciclo de vida, a aba **Partes Interessadas**, a caixa de diálogo **Adicionar relação**, o editor de tags ou o detalhe da qualidade dos dados. Um subtipo em falta escolhe-se no chip de subtipo no cabeçalho do card. Quando tudo estiver preenchido, **Aprovar** volta a estar disponível. **Rejeitar** e **Redefinir para rascunho** nunca são bloqueados.
 
-Quando o tipo de card tem uma pontuação mínima e o card está abaixo dela, o [detalhe da qualidade dos dados](#cabecalho-do-card) mostra uma linha adicional que indica o que a aprovação exige e quantos pontos ainda faltam (por exemplo *A aprovação exige 70% (faltam 12 pontos)*).
+Quando o tipo de card tem uma pontuação mínima e o card está abaixo dela, o [detalhe da qualidade dos dados](#card-header) mostra uma linha adicional que indica o que a aprovação exige e quantos pontos ainda faltam (por exemplo *A aprovação exige 70% (faltam 12 pontos)*).
 
 Estes requisitos só são verificados no momento da aprovação. Um card aprovado continua aprovado se a sua pontuação descer mais tarde ou se o seu administrador tornar os requisitos mais exigentes. Editar um card aprovado continua a mudá-lo para **Quebrado**, como descrito acima, e ele tem então de cumprir os requisitos para voltar a ser aprovado.
 
@@ -261,7 +261,7 @@ Onde um papel tem uma **descrição**, um ícone de informação aparece ao lado
 
 Escolha uma parte interessada via o **autocompletar pesquisável** — comece a digitar e o menu suspenso filtra tanto por nome quanto por e-mail (o e-mail aparece como linha secundária, para que dois usuários com o mesmo nome possam ser distinguidos num relance).
 
-Se o e-mail que você digita não corresponder a um usuário existente, uma opção **«Convidar «email» como novo usuário»** aparece no final do menu suspenso. Selecioná-la expande um mini-formulário inline dentro do próprio seletor — edite opcionalmente o nome exibido e envie. O novo usuário recebe o **papel padrão** definido em [Usuários e Papéis](../admin/users.md#papeis). O novo usuário é convidado via o e-mail de convite padrão **e** atribuído ao papel de parte interessada escolhido no card numa única ação, assim você nunca precisa deixar o card para integrar um colaborador.
+Se o e-mail que você digita não corresponder a um usuário existente, uma opção **«Convidar «email» como novo usuário»** aparece no final do menu suspenso. Selecioná-la expande um mini-formulário inline dentro do próprio seletor — edite opcionalmente o nome exibido e envie. O novo usuário recebe o **papel padrão** definido em [Usuários e Papéis](../admin/users.md#roles). O novo usuário é convidado via o e-mail de convite padrão **e** atribuído ao papel de parte interessada escolhido no card numa única ação, assim você nunca precisa deixar o card para integrar um colaborador.
 
 O caminho de convite requer a permissão **`users.invite`**, uma forma delegada de `admin.users` que administradores podem conceder a membros confiáveis. Uma proteção contra escalada de privilégios impede que não-admins convidem usuários para qualquer outro papel: sem `admin.users`, um usuário convidado só pode receber o papel padrão, Membro ou Visualizador.
 

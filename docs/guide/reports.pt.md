@@ -4,6 +4,10 @@ O Turbo EA inclui um poderoso módulo de **relatórios visuais** que permite ana
 
 ![Menu de Relatórios Disponíveis](../assets/img/pt/09_menu_relatorios.png)
 
+## Custos nos relatórios { #costs-in-reports }
+
+Um relatório mostra os custos de um cartão apenas a quem os pode ver no próprio cartão: os utilizadores cuja função tem `costs.view` e os titulares de um [papel de parte interessada](../admin/metamodel.md) que mostra custos. Para todos os outros, os campos de custo dos cartões e das relações são omitidos dos relatórios de Dependências e Matriz, do mapa de calor de capacidades, do mapa de processos e das matrizes BPM; um total conta apenas os custos que pode ver, e filtrar por um custo não tem efeito.
+
 ## Relatório de Portfólio
 
 ![Relatório de Portfólio](../assets/img/pt/10_relatorio_portfolio.png)
@@ -21,7 +25,7 @@ Ao lado ficam uma caixa **Pesquisar**, os filtros recolhíveis (**Relacionado po
 
 Um uso típico: agrupe por **Criticidade de negócio** e escolha **Modelo TIME** em **Colorir aplicações por**. As aplicações críticas marcadas como *Migrar* são suas primeiras prioridades de modernização, e as aplicações administrativas marcadas como *Eliminar* ou *Migrar* são suas candidatas à desativação e à consolidação. O [Guia para iniciantes EA](../beginners-guide/your-first-analysis.md) mostra como derivar o Modelo TIME das avaliações de adequação com um cálculo.
 
-### Análises IA do portfólio
+### Análises IA do portfólio { #ai-portfolio-insights }
 
 Quando a IA está configurada e as análises de portfólio estão habilitadas por um administrador, o relatório de portfólio exibe um botão **Análises IA**. Ao clicar, um resumo da visualização atual é enviado ao provedor de IA, que retorna análises estratégicas sobre riscos de concentração, oportunidades de modernização, preocupações com ciclo de vida e equilíbrio do portfólio. O painel de análises é recolhível e pode ser regenerado após alterar filtros ou agrupamentos.
 
@@ -61,9 +65,9 @@ Os campos de custo só são oferecidos a quem pode ver custos. Um relatório gua
 
 Os relatórios Portfólio, Portfólio flexível, Mapa de capacidades e Ciclo de vida, o [quadro PPM](ppm.md) e a caixa de diálogo de filtros dos portais web oferecem todos **Adicionar filtro**.
 
-### Viagem no tempo
+### Viagem no tempo { #time-travel }
 
-O controle deslizante da linha do tempo traz os mesmos instrumentos de transição do [Relatório de Dependências](#relatorio-de-dependencias): marcas em cada data em que uma aplicação entra em produção (azul) ou é desativada (vermelho), pílulas que nomeiam as aplicações que mudam enquanto o controle está sobre uma marca, botões de seta que saltam de mudança em mudança e chips que resumem a transformação quando se olha para o futuro («+4 entram · −7 saem» — também incluídos nos cabeçalhos de impressão e exportação). Clicar numa marca ou numa pílula destaca as aplicações que mudam ali — o resto da vista escurece enquanto elas pulsam, e uma aplicação já desaparecida na data selecionada é revelada apenas durante a pulsação, voltando depois a ficar oculta.
+O controle deslizante da linha do tempo traz os mesmos instrumentos de transição do [Relatório de Dependências](#dependencies-report): marcas em cada data em que uma aplicação entra em produção (azul) ou é desativada (vermelho), pílulas que nomeiam as aplicações que mudam enquanto o controle está sobre uma marca, botões de seta que saltam de mudança em mudança e chips que resumem a transformação quando se olha para o futuro («+4 entram · −7 saem» — também incluídos nos cabeçalhos de impressão e exportação). Clicar numa marca ou numa pílula destaca as aplicações que mudam ali — o resto da vista escurece enquanto elas pulsam, e uma aplicação já desaparecida na data selecionada é revelada apenas durante a pulsação, voltando depois a ficar oculta.
 
 As [datas de ciclo de vida](card-details.md#when-a-relation-applies) próprias de uma relação também contam. Sempre que uma aplicação é colocada ou filtrada por um card relacionado — agrupamento por organização ou capacidade, filtros de relação, cor por um valor de relação, a coluna de grupo da tabela —, só são lidas as relações em vigor na data selecionada. Uma aplicação que uma organização começa a usar em 2027 fica sob essa organização a partir de 2027 e, antes disso, permanece no relatório sob os seus outros grupos. Enquanto o relatório está agrupado por um card relacionado, a linha cronológica também é marcada onde essas relações começam (azul) ou terminam (vermelho), contadas como relações e não como aplicações.
 
@@ -108,7 +112,7 @@ O **Mapa de Capacidades** mostra um **mapa de calor** hierárquico das capacidad
 
 **Limitar a capacidades específicas** — Por predefinição, o mapa desenha todas as capacidades. Use o chip de capacidade na barra de ferramentas para abrir um seletor e escolher uma ou mais capacidades; o mapa mostra então apenas essas e tudo o que está abaixo delas. As subcapacidades são incluídas automaticamente, pelo que escolher uma capacidade de primeiro nível lhe dá todo o seu ramo. A **Profundidade de visualização** conta a partir das capacidades selecionadas, por isso *Nível 2* significa sempre dois níveis abaixo daquilo que está a ver. O âmbito é guardado com o relatório, para que um relatório guardado reabra no mesmo ramo.
 
-**Viagem no tempo** — O controle deslizante da linha do tempo traz os mesmos instrumentos de transição do [Relatório de Dependências](#relatorio-de-dependencias): marcas em cada data em que uma aplicação entra em produção (azul) ou é desativada (vermelho), pílulas que nomeiam as aplicações que mudam enquanto o controle está sobre uma marca, botões de seta que saltam de mudança em mudança e chips que resumem a transformação quando se olha para o futuro (também incluídos nos cabeçalhos de impressão e exportação). Clicar numa marca ou numa pílula destaca a mudança: com **Mostrar aplicações** ativo, os chips das aplicações que mudam pulsam enquanto o resto escurece, e uma aplicação já desaparecida na data selecionada é revelada apenas durante a pulsação; com ele desativado, o destaque recai sobre os blocos de capacidade que contêm as aplicações que mudam — azul onde elas apenas entram, vermelho onde apenas são desativadas, roxo onde acontecem as duas coisas. Uma aplicação fica sob uma capacidade apenas enquanto a relação que as liga está em vigor na data selecionada, segundo as [datas de ciclo de vida](card-details.md#when-a-relation-applies) da própria relação: uma aplicação que começa a apoiar uma capacidade em 2027 aparece sob ela a partir de 2027, e uma cuja ligação terminou sai dela, mesmo que a aplicação continue ativa. As contagens e os custos acompanham — **Em partes iguais** reparte o custo de uma aplicação apenas pelas capacidades que ela apoia nessa data — e uma ligação que começa ou termina é marcada na linha cronológica como relação, não como aplicação.
+**Viagem no tempo** — O controle deslizante da linha do tempo traz os mesmos instrumentos de transição do [Relatório de Dependências](#dependencies-report): marcas em cada data em que uma aplicação entra em produção (azul) ou é desativada (vermelho), pílulas que nomeiam as aplicações que mudam enquanto o controle está sobre uma marca, botões de seta que saltam de mudança em mudança e chips que resumem a transformação quando se olha para o futuro (também incluídos nos cabeçalhos de impressão e exportação). Clicar numa marca ou numa pílula destaca a mudança: com **Mostrar aplicações** ativo, os chips das aplicações que mudam pulsam enquanto o resto escurece, e uma aplicação já desaparecida na data selecionada é revelada apenas durante a pulsação; com ele desativado, o destaque recai sobre os blocos de capacidade que contêm as aplicações que mudam — azul onde elas apenas entram, vermelho onde apenas são desativadas, roxo onde acontecem as duas coisas. Uma aplicação fica sob uma capacidade apenas enquanto a relação que as liga está em vigor na data selecionada, segundo as [datas de ciclo de vida](card-details.md#when-a-relation-applies) da própria relação: uma aplicação que começa a apoiar uma capacidade em 2027 aparece sob ela a partir de 2027, e uma cuja ligação terminou sai dela, mesmo que a aplicação continue ativa. As contagens e os custos acompanham — **Em partes iguais** reparte o custo de uma aplicação apenas pelas capacidades que ela apoia nessa data — e uma ligação que começa ou termina é marcada na linha cronológica como relação, não como aplicação.
 
 **Atribuição do custo total** — Com a métrica **Custo total**, uma aplicação que suporta várias capacidades conta na íntegra em cada uma delas (**Integral**) ou é dividida em partes iguais entre elas (**Em partes iguais**). As subcapacidades são agregadas nas capacidades-mãe sem contar uma aplicação duas vezes. O seletor **Atribuição** aparece ao lado da Métrica do mapa de calor apenas para Custo total e é guardado com o relatório.
 
@@ -136,14 +140,14 @@ Os componentes são exibidos como barras horizontais abrangendo suas fases do ci
 
 **Ordenar** — O menu **Ordenar por** ordena a linha temporal e a tabela da mesma forma: por nome, tipo, subtipo, fase atual, a data de uma fase (Planejamento, Entrada, Ativo, Saída, Fim de vida) ou um dos campos de seleção única do tipo de cartão, como a criticidade de negócio, que segue a ordem das suas opções em vez da alfabética. Na visualização do intervalo de datas oferece, em vez disso, a data de início, a data de fim e o campo de cor. A seta ao lado alterna entre crescente e decrescente; os cartões sem valor ficam sempre no fim, seja qual for o sentido. Clicar no cabeçalho de uma coluna da tabela ordena da mesma forma. A ordenação é guardada com o relatório, e qualquer ordenação que não seja por nome aparece no cabeçalho da exportação.
 
-## Relatório de Dependências
+## Relatório de Dependências { #dependencies-report }
 
 ![Relatório de Dependências](../assets/img/pt/13_dependencias.png)
 
 O **Relatório de Dependências** visualiza **conexões entre componentes** como um grafo de rede. Nós representam cards e arestas representam relacionamentos. Recursos:
 
 - **Controle de profundidade** — Limite quantos saltos a partir do nó central são exibidos (limitação de profundidade BFS)
-- **Filtragem por tipo** — Mostre apenas tipos específicos de card e, na [Layered Dependency View](#layered-dependency-view-vista-de-dependencias-em-camadas), oculte tipos de card ou tipos de relacionamento inteiros
+- **Filtragem por tipo** — Mostre apenas tipos específicos de card e, na [Layered Dependency View](#layered-dependency-view), oculte tipos de card ou tipos de relacionamento inteiros
 - **Exploração interativa** — Clique em qualquer nó para recentrar o grafo naquele card
 - **Análise de impacto** — Entenda o raio de impacto de alterações em um componente específico
 - **Viagem no tempo** — Depois de centrar em um card (ou mudar para a vista de tabela), arraste o controle deslizante da linha do tempo para ver o panorama tal como está em qualquer data. Os cards que ainda não entraram em produção ficam ocultos: um card entra no panorama na sua data **Ativo**, portanto se essa data ainda está por vir, ou não existe, o card fica fora da vista padrão. Os cards que **entram** entre hoje e uma data futura são simplesmente parte do panorama nessa data: têm um contorno roxo e nenhum rótulo, porque a viagem no tempo mostra o estado tal como será. Os cards **desativados** permanecem no diagrama — esmaecidos e com o rótulo *DESATIVADO* — em qualquer data após a desativação, de modo que uma transformação mostra tanto o que remove quanto o que deixa. A chave **Manter cards desativados**, na barra de ferramentas, oculta-os para mostrar apenas os cards ativos na data selecionada. Seu espelho, **Pré-visualizar cards planejados**, mostra os cards que ainda não começaram — esmaecidos e com o rótulo *EM BREVE* — em qualquer data anterior ao seu início, de modo que até uma vista presente ou passada mostra o que está por vir. A linha do tempo é marcada com cada data em que os cards do diagrama exibido entram em produção (azul) ou são desativados (vermelho); clique em uma marca para levar o controle deslizante direto para essa mudança, ou avance de mudança em mudança com as setas ao lado do controle. Enquanto o controle deslizante estiver sobre uma marca, os cards que ela conta são listados como pílulas abaixo das marcas, agrupados atrás de um **+** os que entram em produção e de um **−** os que são desativados — cada pílula carrega a cor do seu tipo de card e, ao clicar, apenas esse card é destacado. Cada marca é azul quando ali apenas entram cards em produção, vermelha quando apenas são desativados e roxa quando ocorrem as duas coisas. Quando as mudanças ficam próximas, a linha do tempo funde-as em uma única marca, desenhada mais larga e rotulada com o intervalo que abrange; um card que entra em produção e é desativado dentro desse intervalo é nomeado dos dois lados. As setas tratam uma marca fundida como uma única parada: um toque a ultrapassa por completo em vez de percorrer uma a uma as datas que ela abrange. Quando o controle está sobre uma marca fundida, o panorama é o do **fim** do seu intervalo — tudo o que ela abrange já aconteceu — e a data ao lado do controle nomeia esse intervalo em vez de um único dia. O clique — assim como o salto com as setas — também destaca os cards envolvidos: a tela escurece por um instante enquanto eles pulsam na cor da marca, e um card desativado oculto por **Manter cards desativados** aparece apenas durante a pulsação. Olhando para o futuro, chips acima do controle resumem a transformação (+4 entram · −7 saem). Os relacionamentos com cards desativados aparecem tracejados em vermelho — as dependências que a transformação rompe — e enquanto o controle está sobre uma marca, os cards ali desativados permanecem no diagrama — esmaecidos e com o rótulo *DESATIVADO* — mesmo com **Manter cards desativados** desligado. Os cards que permanecem são marcados onde as suas conexões mudam: um ícone vermelho de vínculo rompido onde um vizinho é desativado, um azul onde um vizinho entra em produção, e ambos quando as duas coisas acontecem. É a marca que os sustenta: ao sair dela desaparecem, de modo que uma desativação já não marca os seus vizinhos em todas as datas posteriores. O controle se aplica a todas as vistas e a data é salva com o relatório.
@@ -152,7 +156,7 @@ O **Relatório de Dependências** visualiza **conexões entre componentes** como
 
 O card que você coloca no centro determina o quanto vê: por isso o seletor lista primeiro, em cada tipo, os cards mais conectados. Uma capacidade costuma ser a escolha mais reveladora, por ser o único tipo de card que alcança em um único salto os objetivos acima e as aplicações abaixo. O seletor lista **todos os cards do inventário** — exceto os arquivados — seja qual for a data em que a linha do tempo esteja: é aqui que você escolhe o que olhar, e o controle deslizante fica oculto nesta etapa, de modo que um card já desativado, ou que ainda não entrou em produção, continua disponível para ser centralizado. Os cards que atingiram o **fim de vida na data de hoje** (e não na data da linha do tempo) exibem a etiqueta *DESATIVADO* com a respetiva data de fim de vida; o interruptor **Ocultar as de fim de vida**, ao lado dos chips de tipo, filtra-os. Depois de centrar um card, a lista **Centrar em** na barra de ferramentas permite passar a outro: essa lista é **alfabética**, porque a essa altura você já sabe qual card procura — as duas ordens diferem de propósito.
 
-### Layered Dependency View (vista de dependências em camadas)
+### Layered Dependency View (vista de dependências em camadas) { #layered-dependency-view }
 
 ![Layered Dependency View](../assets/img/pt/13b_dependencias_c4.png)
 
@@ -211,7 +215,7 @@ Com **Notação** definida como **Notação ArchiMate** no menu **Opções de vi
 
 Um administrador mapeia os tipos de cartão, os subtipos e os tipos de relação no [mapeamento ArchiMate®](../admin/metamodel.md#archimate-mapping) do metamodelo. **Criar diagrama** continua a oferecer ambas as notações, seja qual for a que está no ecrã.
 
-## Relatório de Custos
+## Relatório de Custos { #cost-report }
 
 ![Relatório de Custos](../assets/img/pt/34_relatorio_custos.png)
 
@@ -220,6 +224,8 @@ O **Relatório de Custos** fornece análise financeira do seu cenário tecnológ
 - **Visualização treemap** — Retângulos aninhados dimensionados por custo, com agrupamento opcional (ex.: por organização ou capacidade)
 - **Visualização em gráfico de barras** — Comparação de custos entre componentes
 - **Tipo de cartão** — Escolha o tipo de cartão em torno do qual o relatório é construído (Aplicação, Componente de TI, Fornecedor, …).
+
+Só são listados e contados os cartões cujos custos pode ver. Isto importa quando a sua função tem negado **Ver** num tipo de cartão e um papel de parte interessada abre cartões individuais desse tipo: um cartão cujos custos esse papel não mostra fica fora da lista, dos grupos e dos totais.
 
 ### Ano fiscal
 
@@ -330,7 +336,7 @@ A exportação para Excel produz duas folhas: a grelha tal como aparece no ecrã
 
 **Limitar cada eixo** — Cada eixo tem o seu próprio chip junto ao seletor de tipo, para que possa pedir *estas capacidades × estas aplicações*. Os indicadores acima da grelha seguem o âmbito, pelo que os números descrevem sempre o que está a ver. Mudar o tipo de um eixo limpa o âmbito desse eixo; ao transpor, os dois âmbitos trocam juntamente com os eixos.
 
-## Relatório de Qualidade dos Dados
+## Relatório de Qualidade dos Dados { #data-quality-report }
 
 ![Relatório de Qualidade dos Dados](../assets/img/pt/33_relatorio_qualidade_dados.png)
 

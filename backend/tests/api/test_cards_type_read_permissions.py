@@ -20,6 +20,7 @@ from app.models.architecture_decision_card import ArchitectureDecisionCard
 from app.models.card_type import CardType
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+from app.models.todo import Todo
 from app.models.turbolens import TurboLensVendorAnalysis
 from app.services.permission_service import PermissionService
 from tests.conftest import (
@@ -423,3 +424,51 @@ class TestCostsUnderAViewDeny:
         assert flag is True
         assert detail == {"costBudget": 5000, "note": "funded"}
         assert listed == {"costBudget": 5000, "note": "funded"}
+
+
+class TestTodosOnAHiddenCard:
+    async def test_create_on_a_hidden_card_is_404_and_stores_nothing(self, client, db, env):
+        resp = await client.post(
+            f"/api/v1/cards/{env['secret'].id}/todos",
+            json={"description": "probe", "assigned_to": str(env["viewer"].id)},
+            headers=auth_headers(env["member"]),
+        )
+        assert resp.status_code == 404
+        assert "Secret Program" not in resp.text
+        assert (await db.execute(select(Todo))).scalars().all() == []
+
+    async def test_create_on_a_readable_card_names_it(self, client, env):
+        resp = await client.post(
+            f"/api/v1/cards/{env['held'].id}/todos",
+            json={"description": "mine"},
+            headers=auth_headers(env["member"]),
+        )
+        assert resp.status_code == 201
+        assert resp.json()["card_id"] == str(env["held"].id)
+        assert resp.json()["card_name"] == "Held Program"
+        assert resp.json()["card_type"] == "Initiative"
+
+    async def test_update_and_promote_blank_the_hidden_card(self, client, db, env):
+        todo = Todo(
+            card_id=env["secret"].id,
+            description="Assigned before the deny",
+            status="open",
+            assigned_to=env["member"].id,
+            created_by=env["admin"].id,
+        )
+        db.add(todo)
+        await db.flush()
+        url = f"/api/v1/todos/{todo.id}"
+
+        for who, card in (
+            ("member", (None, None, None)),
+            ("admin", (str(env["secret"].id), "Secret Program", "Initiative")),
+        ):
+            headers = auth_headers(env[who])
+            patched = await client.patch(url, json={"description": who}, headers=headers)
+            promoted = await client.post(f"{url}/promote", headers=headers)
+            for resp in (patched, promoted):
+                assert resp.status_code == 200
+                body = resp.json()
+                assert body["description"] == who
+                assert (body["card_id"], body["card_name"], body["card_type"]) == card

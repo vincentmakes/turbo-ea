@@ -11,9 +11,9 @@ from __future__ import annotations
 import html
 import logging
 
-from app.config import settings
 from app.services.app_identity import get_app_title
 from app.services.email_backends import EmailConfig, get_backend
+from app.services.public_url import public_base_url
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +142,7 @@ async def send_notification_email(
     if not _is_configured():
         return False
 
-    base_url = getattr(settings, "_app_base_url", "") or "http://localhost:8920"
+    base_url = public_base_url()
     full_link = f"{base_url}{link}" if link else ""
     app_title = _get_app_title()
 

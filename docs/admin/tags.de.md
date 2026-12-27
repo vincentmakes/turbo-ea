@@ -17,7 +17,7 @@ Klicken Sie auf **+ Neue Tag-Gruppe** und konfigurieren Sie:
 | **Name** | Anzeigename auf Kartendetail, Inventarfiltern und in Berichten. |
 | **Beschreibung** | Optionaler Freitext, nur für Administratoren sichtbar. |
 | **Modus** | **Einfachauswahl** — ein Tag pro Karte. **Mehrfachauswahl** — mehrere Tags pro Karte. |
-| **Pflicht** | Wenn aktiviert, wirkt die Gruppe auf den Freigabe-Gate und den Datenqualitäts-Score jedes Kartentyps, für den sie gilt. Siehe [Pflicht-Tag-Gruppen](#pflicht-tag-gruppen) weiter unten. |
+| **Pflicht** | Wenn aktiviert, wirkt die Gruppe auf den Freigabe-Gate und den Datenqualitäts-Score jedes Kartentyps, für den sie gilt. Siehe [Pflicht-Tag-Gruppen](#mandatory-tag-groups) weiter unten. |
 | **Auf Typen beschränken** | Optionale Zulassungsliste von Kartentypen. Leer bedeutet, die Gruppe ist für alle Typen verfügbar; andernfalls sehen nur die aufgeführten Typen die Gruppe in Kartendetails, Filtern und Portalen. |
 
 ### Tags verwalten
@@ -42,7 +42,7 @@ Das Setzen von **Auf Typen beschränken** auf einer Tag-Gruppe wirkt überall gl
 
 Die Admin-Oberfläche zeigt die zugewiesenen Typen als kleine Chips an jeder Tag-Gruppe, damit der Geltungsbereich auf einen Blick erkennbar ist.
 
-## Pflicht-Tag-Gruppen
+## Pflicht-Tag-Gruppen { #mandatory-tag-groups }
 
 Eine Tag-Gruppe als **Pflicht** zu kennzeichnen, macht sie zu einer Governance-Anforderung: jede Karte, auf die die Gruppe zutrifft, muss mindestens einen Tag aus der Gruppe tragen.
 

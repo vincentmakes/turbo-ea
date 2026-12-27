@@ -1530,6 +1530,9 @@ async def get_public_portal_ppm_portfolio(
     initiatives = await ppm_portfolio.load_initiatives(db, scope)
     init_ids = [c.id for c in initiatives]
     latest = await ppm_portfolio.latest_reports(db, init_ids)
+    group_options = await ppm_portfolio.build_group_options(db)
+    # The visitor chooses the value; only a grouping the board offers is applied.
+    group_by = ppm_portfolio.offered_group_by(group_by, group_options)
 
     items = await ppm_portfolio.build_gantt_items(
         db,
@@ -1543,7 +1546,6 @@ async def get_public_portal_ppm_portfolio(
     dashboard = ppm_portfolio.build_dashboard(
         initiatives, latest, await ppm_portfolio.sum_budget_actual(db, init_ids)
     )
-    group_options = await ppm_portfolio.build_group_options(db)
 
     return ppm_portfolio.to_public_portfolio(
         items,

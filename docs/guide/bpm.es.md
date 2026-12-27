@@ -183,3 +183,5 @@ Tres informes especializados están disponibles desde el Panel de Control BPM:
 - **Informe de Riesgos** — Vista general de la evaluación de riesgos, destacando los procesos que necesitan atención
 - **Informe de Automatización** — Análisis de los niveles de automatización en todo el panorama de procesos
 - **Matriz Proceso × Organización** — Qué organizaciones ejecutan pasos en qué procesos, con filtrado por organización y desglose de pasos por proceso (a partir de los vínculos informativos de organizaciones en los pasos y en los pools y carriles de los que los pasos heredan; las relaciones entre fichas no se incluyen)
+
+Los costes de las aplicaciones y los procesos aparecen en el mapa de procesos y en las matrices solo para quienes pueden verlos (véase [Costes en los informes](reports.md#costs-in-reports)).

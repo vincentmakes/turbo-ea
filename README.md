@@ -588,6 +588,8 @@ npm run build         # TypeScript check + production build
 | `POSTGRES_PASSWORD` | *(required)* | Database password |
 | `SECRET_KEY` | *(required)* | HMAC key for JWT signing |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | JWT token lifetime (24h default) |
+| `SESSION_MAX_AGE_DAYS` | `30` | A browser session renews itself while it is used, for at most this many days after the sign-in (at least 1) |
+| `TURBO_EA_SSO_ALLOW_RELINK` | `false` | Link SSO accounts again by email address at their next sign-in. Only for the days of a change of identity provider |
 | `HOST_PORT` | `8920` | Public HTTP port exposed on the host by the bundled edge nginx. Set `80` for direct HTTPS deployments with redirect support. |
 | `TLS_HOST_PORT` | `9443` | Public HTTPS port exposed on the host when direct TLS is enabled. Set `443` for standard HTTPS deployments. |
 | `ALLOWED_ORIGINS` | `http://localhost:8920` | CORS allowed origins (comma-separated) |
@@ -614,7 +616,7 @@ npm run build         # TypeScript check + production build
 | `LANGUAGE_CATALOGUE_URL` | community library | `index.json` of the community language library listed in Custom Languages; empty switches it off |
 | `OLLAMA_MEMORY_LIMIT` | `4G` | Memory limit for bundled Ollama container |
 | `MCP_PUBLIC_URL` | `http://localhost:8920/mcp` (docker compose; code default `http://localhost:8001`) | (MCP server) Public URL for OAuth metadata |
-| `TURBO_EA_PUBLIC_URL` | `http://localhost:8920` | Public-facing Turbo EA URL (also drives bundled nginx hostname/proto, and is the base of links MCP tools return; unset, the MCP server uses the origin of `MCP_PUBLIC_URL`) |
+| `TURBO_EA_PUBLIC_URL` | `http://localhost:8920` | Public-facing Turbo EA URL (also drives bundled nginx hostname/proto, is the base of the links in emails when **App Base URL** in Settings is empty, and is the base of links MCP tools return; unset, the MCP server uses the origin of `MCP_PUBLIC_URL`) |
 | `NGINX_BACKEND_UPSTREAM` | `http://backend:8000` | Edge nginx: address of the backend. Override with a fully-qualified Service name on Kubernetes, where nginx's resolver ignores DNS search domains (the Helm chart sets all three) |
 | `NGINX_FRONTEND_UPSTREAM` | `http://frontend:8080` | Edge nginx: address of the frontend |
 | `NGINX_MCP_UPSTREAM` | `http://mcp-server:8001` | Edge nginx: address of the MCP server |
@@ -714,7 +716,7 @@ turbo-ea/
 │
 ├── frontend/
 │   ├── src/
-│   │   ├── api/             # Fetch wrapper with JWT
+│   │   ├── api/             # Fetch wrapper (httpOnly cookie auth)
 │   │   ├── hooks/           # Auth, metamodel, SSE, currency, timeline hooks
 │   │   ├── components/      # Shared UI components
 │   │   ├── features/

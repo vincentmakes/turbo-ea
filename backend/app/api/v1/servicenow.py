@@ -28,6 +28,12 @@ from app.models.servicenow import (
 from app.models.user import User
 from app.services import audit_labels, audit_log
 from app.services.permission_service import PermissionService
+from app.services.secret_destination import (
+    address_host,
+    is_new_secret,
+    needs_secret_again,
+    refuse_kept_secret,
+)
 from app.services.servicenow_service import (
     ServiceNowClient,
     SyncEngine,
@@ -397,6 +403,38 @@ def _actor_snapshot(user: User) -> SimpleNamespace:
     return SimpleNamespace(id=user.id, email=user.email)
 
 
+# The secret a connection of each auth type is entered with, and every secret its
+# credentials may hold (``access_token`` is what an OAuth connection presents).
+_AUTH_SECRET = {"basic": "password", "oauth2": "client_secret"}
+_CREDENTIAL_SECRETS = ("password", "client_secret", "access_token")
+
+
+def _merged_credentials(
+    stored: dict, body: ConnectionUpdate, *, auth_type: str, old_url: str, new_url: str
+) -> dict:
+    """The credentials after an edit; an empty or masked field keeps the stored one.
+
+    An instance moved to another host needs its secret entered again (400), and
+    keeps no other stored secret: one left behind for the other auth type would
+    reach the new host with the next switch.
+    """
+    secret = _AUTH_SECRET.get(auth_type, "client_secret")
+    identity = "username" if secret == "password" else "client_id"
+    sent = getattr(body, secret)
+    creds = dict(stored)
+    if any(stored.get(key) for key in _CREDENTIAL_SECRETS):
+        old, new = address_host(old_url), address_host(new_url)
+        if needs_secret_again(stored=True, old={old}, new={new}, sent=[sent]):
+            raise refuse_kept_secret(secret.replace("_", " "), "ServiceNow instance address")
+        if old != new:
+            creds = {k: v for k, v in creds.items() if k not in _CREDENTIAL_SECRETS}
+    if getattr(body, identity):
+        creds[identity] = getattr(body, identity)
+    if is_new_secret(sent):
+        creds[secret] = sent
+    return creds
+
+
 def _build_client(conn: SnowConnection) -> ServiceNowClient:
     """Build a ServiceNowClient from a connection model."""
     creds = decrypt_credentials(conn.credentials or {})
@@ -502,35 +540,29 @@ async def update_connection(
         raise HTTPException(404, "Connection not found")
     audit_before = {f: getattr(conn, f) for f in _CONNECTION_AUDIT_FIELDS}
 
-    if body.name is not None:
-        conn.name = body.name
+    new_url = conn.instance_url
     if body.instance_url is not None:
         _validate_instance_url(body.instance_url)
-        conn.instance_url = body.instance_url.rstrip("/")
-    if body.auth_type is not None:
-        conn.auth_type = body.auth_type
+        new_url = body.instance_url.rstrip("/")
+    auth_type = conn.auth_type if body.auth_type is None else body.auth_type
+    # Before anything is written, so a refused edit leaves the row untouched.
+    creds_before = decrypt_credentials(conn.credentials or {})
+    new_creds = _merged_credentials(
+        creds_before, body, auth_type=auth_type, old_url=conn.instance_url, new_url=new_url
+    )
+
+    if body.name is not None:
+        conn.name = body.name
+    conn.instance_url = new_url
+    conn.auth_type = auth_type
     if body.is_active is not None:
         conn.is_active = body.is_active
-
-    # Update credentials if provided (don't overwrite with masked values)
-    existing_creds = decrypt_credentials(conn.credentials or {})
-    creds_before = dict(existing_creds)
-    if body.auth_type == "basic" or (body.auth_type is None and conn.auth_type == "basic"):
-        if body.username is not None and body.username:
-            existing_creds["username"] = body.username
-        if body.password is not None and body.password and body.password != "--------":
-            existing_creds["password"] = body.password
-    else:
-        if body.client_id is not None and body.client_id:
-            existing_creds["client_id"] = body.client_id
-        if body.client_secret and body.client_secret != "--------":
-            existing_creds["client_secret"] = body.client_secret
-    conn.credentials = encrypt_credentials(existing_creds)
+    conn.credentials = encrypt_credentials(new_creds)
 
     changes: dict = audit_log.diff(
         audit_before, {f: getattr(conn, f) for f in _CONNECTION_AUDIT_FIELDS}
     )
-    credentials_changed = existing_creds != creds_before
+    credentials_changed = new_creds != creds_before
     # A new credential is a change too, though never a diffed value.
     if changes or credentials_changed:
         await audit_log.record(

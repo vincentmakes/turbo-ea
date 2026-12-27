@@ -43,6 +43,8 @@ El resultado se muestra al usuario con:
 
 Los proveedores comerciales requieren una clave API, que se almacena cifrada en la base de datos mediante cifrado simétrico Fernet. Amazon Bedrock es la excepción: se autentica por defecto con el rol IAM del contenedor, así que no hay ninguna clave que almacenar ni rotar.
 
+Una clave guardada solo se envía a la dirección para la que se guardó. Cuando cambie la **URL del proveedor** a otro host, o elija otro proveedor comercial, vuelva a introducir la clave. Al cambiar a un proveedor que no necesita clave, como Ollama, se olvida la guardada.
+
 ### Endpoints de Azure Hosted OpenAI
 
 Azure muestra dos endpoints distintos según la página desde la que copie, y la **URL del proveedor** acepta ambos:

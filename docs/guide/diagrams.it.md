@@ -204,7 +204,7 @@ La cronologia delle versioni richiede il permesso di modificare i diagrammi (`di
 
 ### Collegare diagrammi alle schede
 
-I diagrammi possono essere collegati a **qualsiasi scheda** dalla scheda **Risorse** della scheda stessa (vedi [Dettaglio scheda](card-details.it.md#scheda-risorse)). Quando un diagramma è collegato a una scheda **Iniziativa**, appare anche nel modulo [EA Delivery](delivery.md) accanto ai documenti SoAW.
+I diagrammi possono essere collegati a **qualsiasi scheda** dalla scheda **Risorse** della scheda stessa (vedi [Dettaglio scheda](card-details.md#resources-tab)). Quando un diagramma è collegato a una scheda **Iniziativa**, appare anche nel modulo [EA Delivery](delivery.md) accanto ai documenti SoAW.
 
 ### Collegare i diagrammi alle decisioni {: #linking-diagrams-to-decisions }
 

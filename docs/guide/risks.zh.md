@@ -90,9 +90,9 @@
 - **完成当前未完成周期** —— `risks.manage` **或**当前被指派到该周期的用户。因此，被指派到控制审查的 Viewer 可以关闭自己的周期而无需上报。
 - **跳过周期 / 立即激活** —— 始终需要 `risks.manage`。跳过会推进周期但不声称工作已完成；激活会提前已排程周期，属于规划性操作。
 
-### 从 TurboLens 合规发现提升
+### 从 TurboLens 合规发现提升 { #promoting-from-a-turbolens-compliance-finding }
 
-在不合规的发现上点击**创建风险**时（参见 [TurboLens](turbolens.md#promote-a-finding-to-the-risk-register)），新风险还会获得一个根据发现的修复文本预填的**单次缓解任务** —— 让差距分析直接转化为可执行的已指派工作。
+在不合规的发现上点击**创建风险**时（参见 [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)），新风险还会获得一个根据发现的修复文本预填的**单次缓解任务** —— 让差距分析直接转化为可执行的已指派工作。
 
 ### 导出 {: #export }
 
@@ -129,7 +129,7 @@ TurboLens 安全概览页与风险登记簿页都会渲染 4×4 的概率 × 影
 
 ## 风险 ↔ 发现 联动
 
-如果某项风险是[从 TurboLens 发现晋升而来](turbolens.md#promote-a-finding-to-the-risk-register)，状态变更会**双向**流动：
+如果某项风险是[从 TurboLens 发现晋升而来](compliance.md#promote-a-finding-to-the-risk-register)，状态变更会**双向**流动：
 
 - 发现自被晋升起即携带反向链接 **打开风险 R-000123**（操作幂等——再次点击会跳转到已有风险，而不会再次创建）。
 - 当风险到达 `mitigated` / `monitoring` / `closed` / `accepted`（或被删除）时，反向传播引擎会自动将每条关联的合规发现切换到对应状态（`mitigated` / `verified` / `accepted` / `in_review`）。在风险上记录的接受理由会被镜像到发现的审查备注中，使审计线索保持一致。

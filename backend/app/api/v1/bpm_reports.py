@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -18,11 +19,28 @@ from app.models.user import User
 from app.services import process_map_service
 from app.services.bpmn_parser import is_lane_type
 from app.services.card_read_scope import CardReadScope
+from app.services.cost_redaction import (
+    card_cost_redaction_map,
+    redacted_attributes,
+    relation_cost_redaction_map,
+    without_cost_keys,
+)
 from app.services.lifecycle import lifecycle_in_effect_sql
 from app.services.permission_service import PermissionService
 from app.services.process_lane_orgs import inherited_organizations
 
 router = APIRouter(prefix="/reports/bpm", tags=["reports"])
+
+
+async def _shown_relation_attributes(
+    db: AsyncSession, user: User, rels: Sequence[Relation]
+) -> dict[uuid.UUID, dict]:
+    """Relation id -> the attributes the reader gets, costs they may not see
+    left out."""
+    redact = await relation_cost_redaction_map(db, user, ((r.type, r.source_id) for r in rels))
+    return {
+        r.id: without_cost_keys(r.attributes, redact.get((r.type, r.source_id))) or {} for r in rels
+    }
 
 
 @router.get("/dashboard")
@@ -132,12 +150,13 @@ async def capability_process_matrix(
 
     rows = [{"id": str(pid), "name": card_map[pid].name} for pid in process_ids if pid in card_map]
     columns = [{"id": str(cid), "name": card_map[cid].name} for cid in cap_ids if cid in card_map]
+    shown = await _shown_relation_attributes(db, user, rels)
     # A cell is only as visible as both of its ends.
     cells = [
         {
             "process_id": str(r.source_id),
             "capability_id": str(r.target_id),
-            "attributes": r.attributes or {},
+            "attributes": shown[r.id],
         }
         for r in rels
         if r.source_id in card_map and r.target_id in card_map
@@ -172,6 +191,7 @@ async def process_application_matrix(
     app_ids: set = set()
     cells: list[dict] = []
 
+    shown = await _shown_relation_attributes(db, user, rels)
     for r in rels:
         process_ids.add(r.source_id)
         app_ids.add(r.target_id)
@@ -180,7 +200,7 @@ async def process_application_matrix(
                 "process_id": str(r.source_id),
                 "application_id": str(r.target_id),
                 "source": "relation",
-                "attributes": r.attributes or {},
+                "attributes": shown[r.id],
             }
         )
 
@@ -248,14 +268,16 @@ async def process_dependencies(
 
     readable = (await CardReadScope.load(db, user)).where(Card, mode="module")
     card_result = await db.execute(select(Card).where(Card.id.in_(node_ids), *readable))
+    cards = card_result.scalars().all()
+    redact = await card_cost_redaction_map(db, user, cards)
     nodes = [
         {
             "id": str(card.id),
             "name": card.name,
             "subtype": card.subtype,
-            "attributes": card.attributes or {},
+            "attributes": redacted_attributes(card, redact) or {},
         }
-        for card in card_result.scalars().all()
+        for card in cards
     ]
     # An edge is only as visible as both of its ends.
     visible = {n["id"] for n in nodes}
@@ -304,9 +326,10 @@ async def capability_heatmap(
         cid = r.target_id
         process_count[cid] = process_count.get(cid, 0) + 1
 
+    redact = await card_cost_redaction_map(db, user, capabilities)
     items = []
     for cap in capabilities:
-        attrs = cap.attributes or {}
+        attrs = redacted_attributes(cap, redact) or {}
         value = None
         if metric == "process_count":
             value = process_count.get(cap.id, 0)
@@ -541,20 +564,30 @@ async def process_map(
     if not data.processes:
         return {"items": [], "organizations": [], "business_contexts": []}
 
+    links = [link for linked in data.proc_apps.values() for link in linked]
+    # Each card once: an application may serve many processes.
+    cards = {c.id: c for c in [*data.processes, *(app for app, _ in links)]}
+    redact = await card_cost_redaction_map(db, user, list(cards.values()))
+    rel_redact = await relation_cost_redaction_map(
+        db, user, ((rel.type, rel.source_id) for _, rel in links)
+    )
+
     items = []
     for p in data.processes:
         pid = str(p.id)
-        linked_apps = data.proc_apps.get(pid, [])
+        linked_apps, total_cost = process_map_service.linked_app_payloads(
+            data.proc_apps.get(pid, []), redact, rel_redact
+        )
         items.append(
             {
                 "id": pid,
                 "name": p.name,
                 "subtype": p.subtype,
                 "parent_id": str(p.parent_id) if p.parent_id else None,
-                "attributes": p.attributes or {},
+                "attributes": redacted_attributes(p, redact) or {},
                 "lifecycle": p.lifecycle or {},
                 "app_count": len(linked_apps),
-                "total_cost": process_map_service.total_app_cost(linked_apps),
+                "total_cost": total_cost,
                 "apps": linked_apps,
                 "data_objects": data.proc_data.get(pid, []),
                 "org_ids": sorted(data.proc_orgs.get(pid, set())),
@@ -692,6 +725,8 @@ async def value_stream_matrix(
                         {"id": sid, "name": a.name, "subtype": a.subtype}
                     )
 
+    redact = await card_cost_redaction_map(db, user, [*processes, *contexts])
+
     # Build cells: { org_id: { ctx_id: [process_dicts] } }
     cells: dict[str, dict[str, list]] = {}
     assigned_ids: set[str] = set()
@@ -705,7 +740,7 @@ async def value_stream_matrix(
             "name": p.name,
             "subtype": p.subtype,
             "parent_id": str(p.parent_id) if p.parent_id else None,
-            "attributes": p.attributes or {},
+            "attributes": redacted_attributes(p, redact) or {},
             "lifecycle": p.lifecycle or {},
             "apps": p_apps.get(pid, []),
         }
@@ -773,7 +808,7 @@ async def value_stream_matrix(
             "id": str(p.id),
             "name": p.name,
             "subtype": p.subtype,
-            "attributes": p.attributes or {},
+            "attributes": redacted_attributes(p, redact) or {},
         }
         for p in processes
         if str(p.id) not in assigned_ids
@@ -788,7 +823,7 @@ async def value_stream_matrix(
         }
 
     def _ctx_dict(c):
-        attrs = c.attributes or {}
+        attrs = redacted_attributes(c, redact) or {}
         return {
             "id": str(c.id),
             "name": c.name,

@@ -32,7 +32,7 @@ Une nouvelle langue démarre désactivée : les utilisateurs ne la voient pas ta
 
 Proposez une langue à vos utilisateurs avec son interrupteur. Ils peuvent alors la choisir dans le menu de langue, comme n'importe quelle langue intégrée. Les chaînes encore manquantes s'affichent en anglais.
 
-## Installer une langue depuis la bibliothèque communautaire
+## Installer une langue depuis la bibliothèque communautaire { #installing-a-language-from-the-community-library }
 
 D'autres utilisateurs de Turbo EA partagent leurs traductions dans la [bibliothèque de langues communautaire](https://github.com/vincentmakes/turbo-ea-translations). Sous vos propres langues, le bloc **Langues communautaires** liste les langues qu'elle contient, chacune avec son nom natif et son code, la part de l'interface qu'elle traduit et la version de Turbo EA avec laquelle son pack a été créé.
 
@@ -99,7 +99,7 @@ Un assistant IA connecté par l'[intégration MCP](mcp.md) peut traduire la lang
 
 Demandez par exemple à l'assistant : *« Traduis les chaînes manquantes de notre langue personnalisée néerlandais, en commençant par les noms du métamodèle. »* L'assistant travaille avec vos propres permissions, et chaque modification qu'il effectue est consignée dans le journal d'audit.
 
-## Le fichier de pack de langue
+## Le fichier de pack de langue { #the-language-pack-file }
 
 Un pack de langue est un fichier JSON comme celui-ci :
 

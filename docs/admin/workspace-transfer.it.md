@@ -59,6 +59,8 @@ L'importazione è **idempotente**: il metamodello e la configurazione sono abbin
 ### Come leggere l'anteprima
 
 - **«Saltato» significa «già presente — nessuna azione necessaria».** Su un'installazione nuova vedrete tipicamente elementi saltati per i contenuti forniti con Turbo EA (ruoli stakeholder, tipi di risorsa, impostazioni predefinite), perché la copia nel bundle è identica a ciò che il target ha già. Espandete una riga di sezione (la freccia a sinistra) per vedere il dettaglio per motivo ed eventuali messaggi di conflitto o di errore.
+- **Escluso per mancanza di un'autorizzazione.** Ruoli, autorizzazioni, nuovi utenti, assegnazioni degli stakeholder e portali web richiedono [ulteriori autorizzazioni](#permissions). Ciò che non può importare viene conteggiato come conflitto, con un messaggio che indica l'autorizzazione mancante; il resto del pacchetto viene importato.
+- **Le immagini vengono controllate.** Un logo, una favicon o un logo di scheda che non sia davvero un'immagine PNG, JPEG, GIF o WebP viene escluso e segnalato.
 - **Avviso di versione.** L'anteprima mostra da quale versione di Turbo EA è stato esportato il bundle e avverte quando differisce dall'istanza che importa. L'avviso è solo informativo — l'importazione viene comunque eseguita — ma esportare e importare sulla stessa versione è la via più sicura.
 - **I riferimenti seguono le carte.** Carte, relazioni e tag ricevono nuovi ID interni sulla destinazione. Tutto ciò che vi fa riferimento — le carte e le relazioni disegnate su un diagramma, le carte collegate e i processi chiamati di un flusso di processo, l'ambito e i filtri di un report salvato, i destinatari e le risposte di un sondaggio, il filtro per tag di un portale o di una vista salvata, il link di un'attività — viene tradotto negli ID della destinazione. Espandete una sezione per vedere il dettaglio **Riferimenti**. Una voce contata come *non presente nel pacchetto* indica una carta archiviata o eliminata all'origine e resta invariata; selezionate **Includi carte archiviate** in esportazione per portare con sé le carte archiviate e tutto ciò che vi è collegato.
 - **Bundle di una versione precedente.** Un bundle esportato prima di Turbo EA 2.158.13 non contiene ID interni. I suoi diagrammi vengono ricollegati per tipo di carta e nome, usando le carte collegate a ciascun diagramma per distinguere due carte con lo stesso nome; una forma che corrisponde ancora a più carte resta invariata ed è indicata nei messaggi. Gli altri riferimenti di un bundle di questo tipo non possono essere tradotti: se possibile, esportate di nuovo da un'origine con la 2.158.13 o successiva.
@@ -75,9 +77,30 @@ L'importazione è **idempotente**: il metamodello e la configurazione sono abbin
 
 Non esiste una funzione integrata di «annulla importazione». Per reimpostare un'istanza target e reimportare da zero, riavviatela una volta con `RESET_DB=true` (elimina e ricrea tutte le tabelle, poi riesegue il seeding), quindi reimpostate `RESET_DB=false` **prima** del riavvio successivo per non cancellare i dati appena importati.
 
-## Permessi
+## Permessi { #permissions }
 
 Il Trasferimento del workspace è protetto da due permessi dedicati, entrambi concessi agli amministratori:
 
 - `admin.export_workspace` — esportare il bundle.
 - `admin.import_workspace` — visualizzare l'anteprima e applicare un'importazione.
+
+Un'importazione non fa nulla che chi importa non potrebbe fare nell'applicazione: ciò che decide chi può fare cosa, o chi può leggere l'area di lavoro, richiede l'autorizzazione della pagina in cui lo si imposta. Contano solo i diritti posseduti prima dell'importazione, non quelli portati dal pacchetto. Gli amministratori li possiedono tutti; per un ruolo personalizzato che può importare:
+
+| Parte del pacchetto | Richiede anche | Senza |
+|--------------------|------------|------------|
+| Ruoli | `admin.roles` | Nessun ruolo viene creato o modificato |
+| Autorizzazioni per ruolo sui tipi di scheda, autorizzazioni dei ruoli degli stakeholder | `admin.metamodel` | Restano come sono sulla destinazione. Un nuovo tipo di scheda non ha eccezioni, un nuovo ruolo di stakeholder non concede nulla e un ruolo di stakeholder archiviato resta archiviato |
+| Utenti che la destinazione non ha | `admin.users` | Non vengono creati. Gli utenti esistenti vengono comunque abbinati |
+| Stakeholder sulle schede | `stakeholders.manage`, o un ruolo di stakeholder su quella scheda che può gestirne gli stakeholder | L'assegnazione viene saltata |
+| Assegnazioni a un ruolo di stakeholder archiviato o sconosciuto | `admin.metamodel` | L'assegnazione viene saltata |
+| Nuovi portali web | `web_portals.manage` | Arrivano come bozze chiuse, vedi sotto |
+| I filtri per stakeholder di un nuovo portale web | `stakeholders.view` sul tipo di scheda del portale | Il portale arriva senza la preimpostazione degli stakeholder e senza il filtro per stakeholder per i visitatori, e non pubblicato se la preimpostazione limitava le schede mostrate |
+
+Una **bozza chiusa** non è pubblicata, chiede ai visitatori di accedere e ha disattivati il budget, le persone, i collegamenti degli elementi di processo e il filtro per stakeholder per i visitatori. Prima di pubblicarne una, la apra in [Portali web](web-portals.md) e controlli cosa mostra: campi, stakeholder e relazioni.
+
+Chiunque la esegua, un'importazione non:
+
+- concede né rimuove mai l'accesso amministrativo completo;
+- cambia mai il ruolo di un utente già esistente;
+- modifica né rimuove mai un'assegnazione di stakeholder già presente;
+- cambia mai se un portale esistente è pubblicato, chi può aprirlo o cosa mostra.

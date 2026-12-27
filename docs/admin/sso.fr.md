@@ -8,6 +8,9 @@ L'onglet **Authentification** dans les Paramètres permet aux administrateurs de
 
 - **Autoriser l'auto-inscription** : Lorsque cette option est activée, les nouveaux utilisateurs peuvent créer des comptes en cliquant sur « S'inscrire » sur la page de connexion. Lorsqu'elle est désactivée, seuls les administrateurs peuvent créer des comptes via le flux d'invitation.
 
+!!! note "Ces paramètres exigent aussi le droit de gérer les utilisateurs"
+    Activer ou désactiver l'auto-inscription et modifier le fournisseur d'identité (activation du SSO, fournisseur, locataire ou domaine, points de terminaison, identifiant et secret client) déterminent qui peut se connecter. Cela exige l'autorisation de gérer les utilisateurs (`admin.users`) en plus de l'autorisation de gérer les paramètres. Enregistrer la page sans les modifier ne l'exige pas.
+
 #### Configuration SSO (Single Sign-On)
 
 Le SSO permet aux utilisateurs de se connecter en utilisant leur fournisseur d'identité d'entreprise au lieu d'un mot de passe local. Turbo EA prend en charge quatre fournisseurs SSO :
@@ -50,10 +53,19 @@ Après avoir sauvegardé, ouvrez un nouvel onglet de navigateur (ou une fenêtre
 
 **Notes importantes :**
 - Le **Client Secret** est stocké chiffré dans la base de données et n'est jamais exposé dans les réponses API
-- Lorsque le SSO est activé, la connexion par mot de passe local reste disponible comme solution de secours
+- Lorsque le fournisseur d'identité passe à **une autre adresse** (autre fournisseur, domaine Okta, émetteur ou hôte du point de terminaison de jeton), saisissez de nouveau le **secret client**. Un secret enregistré n'est jamais envoyé qu'à l'adresse pour laquelle il a été enregistré
+- La connexion est refusée lorsque le fournisseur d'identité indique que l'adresse e-mail n'est **pas vérifiée**. Un fournisseur qui ne le signale pas, comme Microsoft Entra ID, est accepté
+- Lorsque le SSO est activé, les comptes locaux peuvent toujours se connecter avec leur mot de passe. Un compte SSO ne le peut pas, et **Mot de passe oublié ?** ne lui envoie aucun e-mail
 - Vous pouvez configurer l'URI de redirection dans votre fournisseur d'identité comme suit : `https://votre-domaine-turbo-ea/auth/callback`
 
-**Attribution des rôles :**
+### Les comptes sont liés à une seule identité { #sso-account-link }
+
+La première connexion SSO lie un compte à l'identité dont le fournisseur s'est porté garant. Dès lors, seule cette identité ouvre le compte : une autre portant la même adresse e-mail, par exemple après qu'une adresse a été attribuée à un nouveau collègue, est refusée avec le message *Ce compte est déjà lié à une autre identité chez votre fournisseur d'identité*, et le journal « Sécurité et administration » indique le motif `subject_mismatch`.
+
+- **Pour un seul compte :** dans **Admin > Utilisateurs**, modifiez le compte, réglez sa **Méthode d'authentification** sur **Local** et enregistrez, puis remettez-la sur **SSO** et enregistrez. La prochaine connexion SSO le lie de nouveau. Vérifiez d'abord que l'adresse appartient toujours à la même personne.
+- **Après un changement de fournisseur d'identité**, lorsque tous les comptes sont concernés : définissez `TURBO_EA_SSO_ALLOW_RELINK=true` dans l'environnement du backend et redémarrez-le. Chaque compte est alors lié de nouveau par son adresse e-mail à sa prochaine connexion, et chaque nouvelle liaison est enregistrée sous `auth.sso.relinked`. Remettez la valeur à `false` une fois que tout le monde s'est connecté : tant qu'elle est activée, la personne à qui le fournisseur attribue une adresse obtient le compte qui la détient. Le journal du backend porte un avertissement tant qu'elle est activée.
+
+### Attribution des rôles { #role-mapping }
 
 Par défaut, chaque nouvel utilisateur SSO arrive avec le rôle par défaut (ou celui de son invitation) et un administrateur le modifie à la main dans **Administration → Utilisateurs**. Si votre fournisseur d'identité sait déjà qui doit être administrateur, membre ou lecteur — via l'appartenance à des groupes ou des rôles d'application —, Turbo EA peut le lire dans le jeton d'ID et attribuer lui-même le rôle à chaque connexion. Le bloc **Attribution des rôles** se trouve dans la section SSO, sous les champs du fournisseur, et s'enregistre avec le même bouton **Sauvegarder**. Comme l'attribution distribue des rôles, modifier le nom de la revendication ou les lignes d'attribution exige la permission de gérer les utilisateurs en plus de la permission de gérer les paramètres ; sans elle, le bloc est en lecture seule et seuls les scopes supplémentaires peuvent être modifiés.
 
@@ -141,6 +153,8 @@ TURBO_EA_PROXY_AUTH_LOGOUT_URL=/oauth2/sign_out
 **Notes de sécurité :**
 
 - Le secret partagé (ou, sur Azure, le jeton d'identité vérifié) est ce qui rend l'identité digne de confiance — un en-tête seul peut être écrit par n'importe qui. La liste d'autorisation de domaines est obligatoire ; ne définissez `TURBO_EA_PROXY_AUTH_ALLOW_ANY_DOMAIN=true` que si vous acceptez réellement n'importe quel domaine d'e-mail.
+- **Le proxy doit définir ou supprimer lui-même chaque en-tête d'identité.** En mode `header`, l'en-tête d'e-mail décide qui se connecte et l'en-tête de rôle (`X-Forwarded-Groups`) quel rôle la personne obtient, et un client peut envoyer les deux. Configurez le proxy pour qu'il les écrase à chaque requête et qu'il supprime celui qu'il ne remplit pas : un e-mail ou un groupe qui passe inchangé est cru.
+- Sans jeton d'identité vérifié (mode `header`, ou Azure avec `VERIFY_ID_TOKEN=false`), le compte est retrouvé **uniquement par son adresse e-mail**. L'en-tête de sujet n'ouvre ni ne lie un compte ; il n'apparaît que dans le journal.
 - Une identité qui n'a pas été vérifiée cryptographiquement peut connecter des utilisateurs existants mais ne crée jamais de nouveau compte, et les invitations en attente ne confèrent pas leur rôle par ce chemin.
 - `TURBO_EA_PROXY_AUTH_LOGOUT_URL` est l'adresse vers laquelle Turbo EA envoie le navigateur après **Se déconnecter**, afin que la session du proxy se termine aussi. Sans elle, le proxy considère toujours l'utilisateur comme connecté — il retombe sur la page de connexion et peut se reconnecter en un clic.
 
@@ -179,13 +193,13 @@ Les cas limites, tous choisis pour qu'une erreur de configuration ne puisse pas 
 | `TURBO_EA_PROXY_AUTH_TRUST_PLATFORM_HEADERS` | `false` | Azure uniquement : accepter l'assainissement des en-têtes par la plateforme au lieu d'un secret. Obligatoire sur App Service |
 | `TURBO_EA_PROXY_AUTH_EMAIL_HEADER` | `X-Forwarded-Email` | Mode `header` : en-tête de l'e-mail |
 | `TURBO_EA_PROXY_AUTH_NAME_HEADER` | `X-Forwarded-User` | Mode `header` : en-tête du nom d'affichage |
-| `TURBO_EA_PROXY_AUTH_SUBJECT_HEADER` | `X-Forwarded-Subject` | Mode `header` : en-tête de l'identifiant de sujet stable |
+| `TURBO_EA_PROXY_AUTH_SUBJECT_HEADER` | `X-Forwarded-Subject` | Mode `header` : en-tête de l'identifiant de sujet, pour le journal uniquement. Le compte est choisi par l'e-mail |
 | `TURBO_EA_PROXY_AUTH_ALLOWED_DOMAINS` | — | Domaines d'e-mail autorisés, séparés par des virgules (obligatoire) |
 | `TURBO_EA_PROXY_AUTH_ALLOW_ANY_DOMAIN` | `false` | Accepter explicitement n'importe quel domaine d'e-mail |
 | `TURBO_EA_PROXY_AUTH_BOOTSTRAP_ADMIN_EMAIL` | — | Reçoit le rôle admin lors de la première connexion |
 | `TURBO_EA_PROXY_AUTH_ROLE_MAP` | — | `VALEUR_ANNUAIRE:clé-de-rôle,…` — vide signifie que les rôles restent manuels |
 | `TURBO_EA_PROXY_AUTH_ROLE_CLAIM` | `roles` | Revendication portant le rôle d'annuaire (mode Azure) |
-| `TURBO_EA_PROXY_AUTH_ROLE_HEADER` | `X-Forwarded-Groups` | Mode `header` : en-tête de rôles séparés par des virgules |
+| `TURBO_EA_PROXY_AUTH_ROLE_HEADER` | `X-Forwarded-Groups` | Mode `header` : en-tête de rôles séparés par des virgules. Le proxy doit le définir ou le supprimer |
 | `TURBO_EA_PROXY_AUTH_LOGOUT_URL` | — | Où Se déconnecter envoie le navigateur |
 
 **Limitations :** le flux OAuth du serveur MCP nécessite qu'un SSO classique soit configuré ; l'authentification par proxy seule ne le couvre pas.

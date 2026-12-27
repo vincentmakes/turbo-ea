@@ -28,6 +28,7 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import CustomEolProductsGrid from "./CustomEolProductsGrid";
 import { api } from "@/api/client";
+import { errorText } from "@/lib/errorText";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { toLocalDate } from "@/lib/dates";
 import type { MassEolResult, EolCycle } from "@/types";
@@ -300,7 +301,7 @@ function EolMassLink() {
       );
       setResults(res);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("common:errors.generic"));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }

@@ -8,6 +8,9 @@ A aba de **Autenticação** em Configurações permite que administradores confi
 
 - **Permitir auto-registro**: Quando habilitado, novos usuários podem criar contas clicando em "Cadastrar-se" na página de login. Quando desabilitado, apenas administradores podem criar contas pelo fluxo de Convidar Usuário.
 
+!!! note "Estas definições exigem também o direito de gerir utilizadores"
+    Ativar ou desativar o auto-registo e alterar o fornecedor de identidade (se o SSO está ativo, o fornecedor, o inquilino ou domínio, os endpoints, o ID e o segredo de cliente) decidem quem pode iniciar sessão. Exigem a permissão para gerir utilizadores (`admin.users`), além da permissão para gerir definições. Guardar a página sem os alterar não a exige.
+
 #### Configuração de SSO (Single Sign-On)
 
 SSO permite que usuários façam login usando seu provedor de identidade corporativo em vez de uma senha local. O Turbo EA suporta quatro provedores SSO:
@@ -50,10 +53,19 @@ Após salvar, abra uma nova aba do navegador (ou janela anônima) e verifique se
 
 **Notas importantes:**
 - O **Client Secret** é armazenado criptografado no banco de dados e nunca exposto em respostas da API
-- Quando SSO está habilitado, o login com senha local permanece disponível como alternativa
+- Quando o fornecedor de identidade passa para **outro endereço** (outro fornecedor, domínio Okta, emissor ou anfitrião do endpoint de token), introduza novamente o **segredo de cliente**. Um segredo guardado só é enviado para o endereço para o qual foi guardado
+- O início de sessão é recusado quando o fornecedor de identidade indica que o endereço de e-mail **não está verificado**. Um fornecedor que não o comunique, como o Microsoft Entra ID, é aceite
+- Com o SSO ativo, as contas locais continuam a poder iniciar sessão com a sua palavra-passe. Uma conta SSO não pode, e **Esqueceu a senha?** não lhe envia qualquer e-mail
 - Você pode configurar a URI de redirecionamento no seu provedor de identidade como: `https://your-turbo-ea-domain/auth/callback`
 
-**Mapeamento de papéis:**
+### As contas estão associadas a uma única identidade { #sso-account-link }
+
+O primeiro início de sessão SSO associa uma conta à identidade que o fornecedor garantiu. A partir daí só essa identidade abre a conta: outra com o mesmo endereço de e-mail, por exemplo depois de um endereço ter sido atribuído a um novo colega, é recusada com *Esta conta já está associada a outra identidade no seu fornecedor de identidade*, e o registo «Segurança e administração» mostra o motivo `subject_mismatch`.
+
+- **Para uma conta:** em **Admin > Utilizadores**, edite a conta, defina o **Método de autenticação** como **Local** e guarde; depois volte a defini-lo como **SSO** e guarde. O próximo início de sessão SSO volta a associá-la. Confirme primeiro que o endereço ainda pertence à mesma pessoa.
+- **Depois de mudar de fornecedor de identidade**, quando todas as contas são abrangidas: defina `TURBO_EA_SSO_ALLOW_RELINK=true` no ambiente do backend e reinicie-o. Cada conta é então associada de novo pelo seu endereço de e-mail no próximo início de sessão, e cada nova associação é registada como `auth.sso.relinked`. Volte a definir como `false` quando todos tiverem iniciado sessão: enquanto estiver ativo, quem receber um endereço do fornecedor fica com a conta que o detém. O registo do backend apresenta um aviso enquanto estiver ativo.
+
+### Mapeamento de papéis { #role-mapping }
 
 Por predefinição, cada novo utilizador SSO chega com o papel predefinido (ou o do seu convite) e um administrador altera-o à mão em **Administração → Utilizadores**. Se o seu fornecedor de identidade já sabe quem deve ser administrador, membro ou leitor — através da pertença a grupos ou de papéis de aplicação —, o Turbo EA pode lê-lo no token de ID e atribuir o papel por si em cada início de sessão. O bloco **Mapeamento de papéis** fica na secção SSO, abaixo dos campos do fornecedor, e é guardado com o mesmo botão **Salvar**. Como o mapeamento atribui papéis, alterar o nome da declaração ou as linhas do mapeamento requer a permissão para gerir utilizadores, além da permissão para gerir as definições; sem ela, o bloco é só de leitura e apenas os âmbitos adicionais podem ser alterados.
 
@@ -141,6 +153,8 @@ TURBO_EA_PROXY_AUTH_LOGOUT_URL=/oauth2/sign_out
 **Notas de segurança:**
 
 - O segredo compartilhado (ou, no Azure, o token de identidade verificado) é o que torna a identidade confiável — um cabeçalho sozinho pode ser escrito por qualquer um. A lista de domínios permitidos é obrigatória; defina `TURBO_EA_PROXY_AUTH_ALLOW_ANY_DOMAIN=true` apenas se você realmente aceitar qualquer domínio de e-mail.
+- **O proxy tem de definir ou remover ele próprio cada cabeçalho de identidade.** No modo `header`, o cabeçalho de e-mail decide quem inicia sessão e o cabeçalho de função (`X-Forwarded-Groups`) que função obtém, e um cliente pode enviar ambos. Configure o proxy para os substituir em cada pedido e para remover o que não preenche: um e-mail ou um grupo que passe inalterado é tido como verdadeiro.
+- Sem um token de identidade verificado (modo `header`, ou Azure com `VERIFY_ID_TOKEN=false`), a conta é encontrada **apenas pelo endereço de e-mail**. O cabeçalho do sujeito não abre nem associa nenhuma conta; aparece apenas no registo.
 - Uma identidade que não foi verificada criptograficamente pode autenticar usuários existentes, mas nunca cria uma nova conta, e convites pendentes não conferem seu papel por esse caminho.
 - `TURBO_EA_PROXY_AUTH_LOGOUT_URL` é para onde o Turbo EA envia o navegador após **Sair**, para que a sessão do proxy também seja encerrada. Sem ele, o proxy ainda considera o usuário autenticado — ele volta para a página de login e pode entrar de novo com um clique.
 
@@ -179,13 +193,13 @@ Os casos limite, todos escolhidos para que um erro de configuração não o poss
 | `TURBO_EA_PROXY_AUTH_TRUST_PLATFORM_HEADERS` | `false` | Somente Azure: confiar na sanitização de cabeçalhos da plataforma em vez de um segredo. Obrigatório no App Service |
 | `TURBO_EA_PROXY_AUTH_EMAIL_HEADER` | `X-Forwarded-Email` | Modo `header`: cabeçalho do e-mail |
 | `TURBO_EA_PROXY_AUTH_NAME_HEADER` | `X-Forwarded-User` | Modo `header`: cabeçalho do nome de exibição |
-| `TURBO_EA_PROXY_AUTH_SUBJECT_HEADER` | `X-Forwarded-Subject` | Modo `header`: cabeçalho do identificador estável do sujeito |
+| `TURBO_EA_PROXY_AUTH_SUBJECT_HEADER` | `X-Forwarded-Subject` | Modo `header`: cabeçalho do identificador do sujeito, apenas para o registo. A conta é escolhida pelo e-mail |
 | `TURBO_EA_PROXY_AUTH_ALLOWED_DOMAINS` | — | Domínios de e-mail permitidos, separados por vírgula (obrigatório) |
 | `TURBO_EA_PROXY_AUTH_ALLOW_ANY_DOMAIN` | `false` | Aceita explicitamente qualquer domínio de e-mail |
 | `TURBO_EA_PROXY_AUTH_BOOTSTRAP_ADMIN_EMAIL` | — | Recebe o papel de admin no primeiro login |
 | `TURBO_EA_PROXY_AUTH_ROLE_MAP` | — | `VALOR_DIRETÓRIO:chave-de-função,…` — vazio significa que as funções continuam manuais |
 | `TURBO_EA_PROXY_AUTH_ROLE_CLAIM` | `roles` | Reivindicação que transporta a função do diretório (modo Azure) |
-| `TURBO_EA_PROXY_AUTH_ROLE_HEADER` | `X-Forwarded-Groups` | Modo `header`: cabeçalho de funções separadas por vírgulas |
+| `TURBO_EA_PROXY_AUTH_ROLE_HEADER` | `X-Forwarded-Groups` | Modo `header`: cabeçalho de funções separadas por vírgulas. O proxy tem de o definir ou remover |
 | `TURBO_EA_PROXY_AUTH_LOGOUT_URL` | — | Para onde Sair envia o navegador |
 
 **Limitações:** o fluxo OAuth do servidor MCP requer que o SSO regular esteja configurado; a autenticação por proxy sozinha não o cobre.

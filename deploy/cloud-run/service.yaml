@@ -110,6 +110,10 @@ spec:
               value: production
             - name: ALLOWED_ORIGINS
               value: https://ea.example.com
+            # The address in the links of the mails Turbo EA sends, when App
+            # Base URL (Settings > Email) is empty.
+            - name: TURBO_EA_PUBLIC_URL
+              value: https://ea.example.com
             - name: DB_POOL_SIZE
               value: "10"
             - name: DB_MAX_OVERFLOW

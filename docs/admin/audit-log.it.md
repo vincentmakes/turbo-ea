@@ -11,7 +11,7 @@ Le due sono separate di proposito. **Modifiche** è uno strumento di lavoro — 
 
 ## Chi può vederlo
 
-Entrambe le sotto-schede richiedono il permesso **`admin.events`** («Visualizzare la traccia di audit e il flusso di eventi»), che per impostazione predefinita possiede solo il ruolo **Admin**. Per dare accesso in lettura a un responsabile della sicurezza o della conformità senza renderlo amministratore, create un ruolo con `admin.events` in [Utenti e ruoli](users.md#ruoli) e assegnateglielo.
+Entrambe le sotto-schede richiedono il permesso **`admin.events`** («Visualizzare la traccia di audit e il flusso di eventi»), che per impostazione predefinita possiede solo il ruolo **Admin**. Per dare accesso in lettura a un responsabile della sicurezza o della conformità senza renderlo amministratore, create un ruolo con `admin.events` in [Utenti e ruoli](users.md#roles) e assegnateglielo.
 
 ## Modifiche
 
@@ -96,7 +96,8 @@ Il pannello non offre azioni. Le voci non possono essere modificate né eliminat
 | `auth.login.locked` | il quinto tentativo fallito consecutivo blocca l'account per 15 minuti. I dettagli riportano l'ora in cui termina il blocco |
 | `auth.logout` | un utente connesso si disconnette. Una disconnessione senza una sessione valida non registra nulla |
 | `auth.sso.succeeded` | un utente accede tramite un provider SSO. I dettagli riportano il provider, il subject del provider di identità e se l'account è stato creato da questo accesso |
-| `auth.sso.failed` | un accesso SSO viene rifiutato — un dominio non consentito, un indirizzo email mancante, un account locale con la stessa email, un account inattivo. I dettagli riportano il provider e il motivo |
+| `auth.sso.failed` | un accesso SSO viene rifiutato — un dominio non consentito, un indirizzo email mancante, un account locale con la stessa email, un account collegato a un'altra identità, un indirizzo email che il provider segnala come non verificato, un account inattivo. I dettagli riportano il provider e il motivo |
+| `auth.sso.relinked` | un account viene collegato a una nuova identità presso il provider di identità, mentre `TURBO_EA_SSO_ALLOW_RELINK` è attivo (vedi [Gli account sono collegati a una sola identità](sso.md#sso-account-link)). I dettagli riportano il soggetto precedente e quello nuovo |
 | `auth.proxy_session.succeeded` | un utente accede tramite un [reverse proxy](sso.md#autenticazione-tramite-reverse-proxy) attendibile |
 | `auth.proxy_session.failed` | un accesso tramite il reverse proxy viene rifiutato |
 | `auth.register` | un utente crea un account tramite l'auto-registrazione |
@@ -130,11 +131,12 @@ Il pannello non offre azioni. Le voci non possono essere modificate né eliminat
 | `no_email` | Il provider di identità non ha restituito alcun indirizzo e-mail |
 | `no_subject` | Il provider di identità non ha restituito alcun identificativo del soggetto |
 | `local_account` | Un account locale con password usa già quell'e-mail |
+| `subject_mismatch` | L'account è collegato a un'identità diversa presso il provider di identità |
 | `no_account` | Non esiste alcun account e gli account non vengono creati automaticamente |
 | `exchange_failed` | Il provider di identità non ha completato l'accesso |
 | `unauthenticated` | Il proxy inverso non ha autenticato la richiesta |
-| `identity_rejected` | L'identità inoltrata è stata rifiutata (dominio o e-mail non verificata) |
-| `invalid_token` | Il collegamento di invito o di reimpostazione non era valido o è scaduto |
+| `identity_rejected` | L'identità è stata rifiutata (dominio o e-mail non verificata) |
+| `invalid_token` | Il collegamento di invito o di reimpostazione non era valido o è scaduto. La voce nomina l'account quando il collegamento apparteneva a un account |
 
 Una raffica di errori `unknown_user` da un unico indirizzo IP è l'aspetto di un attacco di *password spraying*; una serie di `bad_password` contro un account seguita da `auth.login.locked` è un tentativo di indovinare la password di quell'account.
 

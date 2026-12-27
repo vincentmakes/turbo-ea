@@ -47,7 +47,7 @@ docker compose up -d
 
 Abra **http://localhost:8920** y registre el primer usuario. El primer usuario registrado se promueve automáticamente a **Admin**.
 
-Para cambiar el puerto del host, establezca `HOST_PORT` en `.env` (predeterminado `8920`). La terminación HTTPS directa se trata en el [Paso 5](#paso-5-https-directo-opcional).
+Para cambiar el puerto del host, establezca `HOST_PORT` en `.env` (predeterminado `8920`). La terminación HTTPS directa se trata en el [Paso 5](#step-5-direct-https-optional).
 
 ## Paso 3: Cargar datos de demostración (opcional)
 
@@ -158,7 +158,7 @@ Consulte [Integración MCP](../admin/mcp.md) para la configuración OAuth y los 
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Paso 5: HTTPS directo (opcional)
+## Paso 5: HTTPS directo (opcional) { #step-5-direct-https-optional }
 
 El nginx perimetral integrado puede terminar TLS por sí mismo — útil si no dispone de un proxy inverso externo. Añada a `.env`:
 

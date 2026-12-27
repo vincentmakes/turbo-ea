@@ -701,6 +701,7 @@ Konvertiert zwischen ServiceNow-String-Booleans (`"true"`, `"1"`, `"yes"`) und n
 | **Minimale Berechtigung** | Erstellen Sie ein dediziertes SNOW-Service-Konto mit Nur-Lese-Zugriff auf spezifische Tabellen. Gewähren Sie nur Schreibzugriff bei Verwendung von Push-Synchronisation. |
 | **OAuth 2.0 bevorzugt** | Basic Auth sendet Anmeldedaten bei jedem API-Aufruf. OAuth verwendet kurzlebige Tokens mit Bereichsbeschränkungen. |
 | **Anmeldedaten-Rotation** | Passwörter oder Client-Secrets alle 90 Tage rotieren. |
+| **Verbindung umziehen** | Wird die **Instanz-URL** auf einen anderen Host geändert, werden Passwort oder Client-Geheimnis erneut abgefragt. Gespeicherte Zugangsdaten werden immer nur an die Instanz gesendet, für die sie gespeichert wurden. |
 
 ### Netzwerksicherheit
 

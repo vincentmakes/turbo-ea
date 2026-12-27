@@ -16,6 +16,8 @@ import pytest
 
 from turbo_ea_mcp import server
 
+VIEW_ID = "00000000-0000-4000-8000-000000000071"
+
 
 @pytest.fixture
 def fake_token(monkeypatch):
@@ -2226,8 +2228,8 @@ class _ViewBackend:
         self.calls: list[tuple[str, str, dict | None]] = []
         self.cards = cards or {"items": [{"name": "Sales"}, {"name": "Ops"}], "total": 12}
         self.error = error
-        # What ``GET /bookmarks`` lists: by default an editable ``v-7``.
-        self.views = [{"id": "v-7", "can_edit": True}] if views is None else views
+        # What ``GET /bookmarks`` lists: by default an editable ``VIEW_ID``.
+        self.views = [{"id": VIEW_ID, "can_edit": True}] if views is None else views
         self.patch_error = patch_error
 
     async def post(self, path, json=None):
@@ -2326,7 +2328,7 @@ class TestSaveInventoryView:
     @pytest.mark.asyncio
     async def test_preview_of_an_update_says_would_update(self, fake_token):
         backend = _ViewBackend()
-        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id="v-7")
+        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID)
         assert "would_create" not in out
         assert out["would_update"]["name"] == "Orgs"
         # The view is checked first, then the query is run; nothing written.
@@ -2336,14 +2338,14 @@ class TestSaveInventoryView:
             (
                 "post",
                 "/mutation-batches/B-1/commit",
-                {"summary": {"status": "previewed", "view_id": "v-7", "matches": 12}},
+                {"summary": {"status": "previewed", "view_id": VIEW_ID, "matches": 12}},
             ),
         ]
 
     @pytest.mark.asyncio
     async def test_preview_accepts_a_view_the_caller_owns(self, fake_token):
-        backend = _ViewBackend(views=[{"id": "v-7", "can_edit": False, "is_owner": True}])
-        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id="v-7")
+        backend = _ViewBackend(views=[{"id": VIEW_ID, "can_edit": False, "is_owner": True}])
+        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID)
         assert out["matches"] == 12
 
     @pytest.mark.asyncio
@@ -2352,12 +2354,12 @@ class TestSaveInventoryView:
         [
             ([{"id": "v-1", "can_edit": True}], "view_not_found"),
             ([], "view_not_found"),
-            ([{"id": "v-7", "can_edit": False, "is_owner": False}], "view_not_editable"),
+            ([{"id": VIEW_ID, "can_edit": False, "is_owner": False}], "view_not_editable"),
         ],
     )
     async def test_preview_refuses_a_view_the_caller_cannot_change(self, fake_token, views, code):
         backend = _ViewBackend(views=views)
-        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id="v-7")
+        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID)
         assert out == {"error": code, "hint": _VIEW_HINT, "batch_id": "B-1"}
         # The query is never run, and the batch records the refusal.
         assert backend.calls[1:] == [
@@ -2375,7 +2377,7 @@ class TestSaveInventoryView:
     )
     async def test_commit_maps_a_refused_update(self, fake_token, status, code):
         backend = _ViewBackend(patch_error=_http_error(status, "nope"))
-        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id="v-7", dry_run=False)
+        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID, dry_run=False)
         assert out == {"error": code, "hint": _VIEW_HINT, "batch_id": "B-1"}
         assert backend.calls[-1] == (
             "post",
@@ -2387,7 +2389,7 @@ class TestSaveInventoryView:
     async def test_commit_refused_for_visibility_names_the_argument(self, fake_token):
         backend = _ViewBackend(patch_error=_http_error(403, "Only the owner can change visibility"))
         out = await backend.run(
-            name="Orgs", query=_VIEW_QUERY, view_id="v-7", visibility="public", dry_run=False
+            name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID, visibility="public", dry_run=False
         )
         assert out == {
             "error": "visibility_not_allowed",
@@ -2404,7 +2406,7 @@ class TestSaveInventoryView:
     async def test_commit_404_with_visibility_is_still_view_not_found(self, fake_token):
         backend = _ViewBackend(patch_error=_http_error(404, "gone"))
         out = await backend.run(
-            name="Orgs", query=_VIEW_QUERY, view_id="v-7", visibility="public", dry_run=False
+            name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID, visibility="public", dry_run=False
         )
         assert out == {"error": "view_not_found", "hint": _VIEW_HINT, "batch_id": "B-1"}
 
@@ -2440,7 +2442,7 @@ class TestSaveInventoryView:
 
         backend = _ViewBackend(patch_error=_http_error(500, "boom"))
         with pytest.raises(httpx.HTTPStatusError):
-            await backend.run(name="Orgs", query=_VIEW_QUERY, view_id="v-7", dry_run=False)
+            await backend.run(name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID, dry_run=False)
 
     @pytest.mark.asyncio
     async def test_preview_of_a_rejected_query_returns_the_code(self, fake_token):
@@ -2458,7 +2460,7 @@ class TestSaveInventoryView:
         )
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("view_id", ["", "v-7"])
+    @pytest.mark.parametrize("view_id", ["", VIEW_ID])
     async def test_saving_an_eol_view_without_the_permission_is_explained(
         self, fake_token, view_id
     ):
@@ -2573,19 +2575,19 @@ class TestSaveInventoryView:
     @pytest.mark.asyncio
     async def test_commit_with_view_id_patches_that_view(self, fake_token):
         backend = _ViewBackend()
-        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id="v-7", dry_run=False)
+        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID, dry_run=False)
         # Only name + query (and the card type they imply): no filters, so the
         # owner's stored grouping survives; no visibility, so sharing is kept.
         assert backend.calls[1] == (
             "patch",
-            "/bookmarks/v-7",
+            f"/bookmarks/{VIEW_ID}",
             {"name": "Orgs", "card_type": "Organization", "query": _VIEW_QUERY},
         )
         assert not any(c[:2] == ("post", "/bookmarks") for c in backend.calls)
         assert out["updated"] is True
-        assert out["view_id"] == "v-7"
-        assert out["inventory_url"].endswith("/inventory?view=v-7")
-        assert backend.calls[-1][2] == {"summary": {"view_id": "v-7", "updated": True}}
+        assert out["view_id"] == VIEW_ID
+        assert out["inventory_url"].endswith(f"/inventory?view={VIEW_ID}")
+        assert backend.calls[-1][2] == {"summary": {"view_id": VIEW_ID, "updated": True}}
 
     @pytest.mark.asyncio
     async def test_update_includes_visibility_and_columns_only_when_passed(self, fake_token):
@@ -2593,14 +2595,14 @@ class TestSaveInventoryView:
         await backend.run(
             name="Orgs",
             query=_VIEW_QUERY,
-            view_id="v-7",
+            view_id=VIEW_ID,
             visibility="public",
             columns=["name"],
             dry_run=False,
         )
         assert backend.calls[1] == (
             "patch",
-            "/bookmarks/v-7",
+            f"/bookmarks/{VIEW_ID}",
             {
                 "name": "Orgs",
                 "card_type": "Organization",
@@ -2613,7 +2615,7 @@ class TestSaveInventoryView:
     @pytest.mark.asyncio
     async def test_update_preview_shows_the_patch_body(self, fake_token):
         backend = _ViewBackend()
-        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id="v-7")
+        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id=VIEW_ID)
         assert out["would_update"] == {
             "name": "Orgs",
             "card_type": "Organization",
@@ -2696,8 +2698,12 @@ class TestSaveInventoryView:
     async def test_update_to_an_all_of_sends_name_and_query(self, fake_token):
         backend = _ViewBackend()
         query = {"all_of": [_VIEW_QUERY, {"type": "Organization"}]}
-        await backend.run(name="Orgs", query=query, view_id="v-7", dry_run=False)
-        assert backend.calls[1] == ("patch", "/bookmarks/v-7", {"name": "Orgs", "query": query})
+        await backend.run(name="Orgs", query=query, view_id=VIEW_ID, dry_run=False)
+        assert backend.calls[1] == (
+            "patch",
+            f"/bookmarks/{VIEW_ID}",
+            {"name": "Orgs", "query": query},
+        )
 
     @pytest.mark.asyncio
     async def test_a_rejected_stack_returns_the_code(self, fake_token):

@@ -983,7 +983,6 @@ describe("WebPortalsAdmin — PPM portfolio board", () => {
 
     await selectOption(user, t("webPortals.ppm.defaultGroupBy"), "Business Capability");
     await selectOption(user, t("webPortals.ppm.defaultSubtype"), "Project");
-    await user.click(screen.getByRole("checkbox", { name: new RegExp(t("webPortals.ppm.showCosts")) }));
     await user.click(screen.getByRole("checkbox", { name: new RegExp(t("webPortals.ppm.showPeople")) }));
     await user.click(screen.getByRole("button", { name: /^create$/i }));
 
@@ -1004,6 +1003,38 @@ describe("WebPortalsAdmin — PPM portfolio board", () => {
       },
     });
     expect(lastBody("post").card_config).not.toHaveProperty("toggles");
+  });
+
+  it("publishes budgets only once the switch is turned on, for each new portal", async () => {
+    const { user } = await openNewPortalForm();
+    const costs = () => screen.getByRole("checkbox", { name: new RegExp(t("webPortals.ppm.showCosts")) });
+    const pickPpm = async (name: string) => {
+      await user.type(screen.getByRole("textbox", { name: /^portal name/i }), name);
+      await selectOption(user, /portal type/i, t("webPortals.portalTypePpm"));
+    };
+    await pickPpm("Finance");
+    expect(costs()).not.toBeChecked();
+    await user.click(costs());
+    await user.click(screen.getByRole("button", { name: /^create$/i }));
+    await waitFor(() => expect(mockApi.callsOf("post", "/web-portals")).toHaveLength(1));
+    expect(lastBody("post")).toMatchObject({ card_config: { ppm: { show_costs: true } } });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // The next form does not inherit the choice.
+    await user.click((await screen.findAllByRole("button", { name: /create portal/i }))[0]);
+    await pickPpm("Everyone");
+    expect(costs()).not.toBeChecked();
+  });
+
+  it.each([
+    ["no stored choice", {}, false],
+    ["a stored value that is not true", { show_costs: "true" }, false],
+    ["costs switched on", { show_costs: true }, true],
+  ])("opens a portal with %s as the public board reads it", async (_label, ppm, on) => {
+    const { user } = await renderList([{ ...PPM_PORTAL, card_config: { ppm } }]);
+    await user.click(screen.getByRole("button", { name: t("webPortals.editPortal") }));
+    const box = await screen.findByRole("checkbox", { name: new RegExp(t("webPortals.ppm.showCosts")) });
+    expect((box as HTMLInputElement).checked).toBe(on);
   });
 
   it("offers the Initiative subtypes as a second section and saves a subtype grouping", async () => {

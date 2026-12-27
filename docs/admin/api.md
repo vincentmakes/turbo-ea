@@ -77,10 +77,12 @@ The response contains an `access_token`:
 }
 ```
 
-Tokens are valid for 24 hours by default (`ACCESS_TOKEN_EXPIRE_MINUTES`). Use `POST /api/v1/auth/refresh` to extend a session without re-entering credentials.
+Tokens are valid for 24 hours by default (`ACCESS_TOKEN_EXPIRE_MINUTES`). Use `POST /api/v1/auth/refresh` to extend a session without re-entering credentials. That works for up to 30 days after the sign-in (`SESSION_MAX_AGE_DAYS`); after that, or once the account's password has changed, sign in again.
 
 !!! tip "SSO users"
-    If your organisation uses Single Sign-On, you cannot log in with email/password. Either ask an administrator to create a service account with a local password for automation, or capture the JWT from the browser's session storage after a normal SSO login (development use only).
+    An account that signs in through Single Sign-On has no password here, so `POST /api/v1/auth/login` answers `403` for it. For automation, ask an administrator to create a separate **Local** account with its own password and only the role the script needs; local accounts can still use this endpoint while SSO is on.
+
+    The web app never exposes its token to scripts: the browser keeps it in an `httpOnly` cookie. For a quick test during development you can copy the value of the `access_token` cookie from your browser's developer tools (the cookie storage view) after signing in, and send it as the `Bearer` token. Treat it like a password, because it gives full access to your account until it expires.
 
 ### Using the token
 
@@ -96,6 +98,12 @@ curl https://your-domain.example.com/api/v1/cards \
 The API enforces the **same RBAC rules as the web UI**. Every mutating endpoint checks both the caller's app-level role and any stakeholder roles they hold on the affected card. There are no separate "API permissions" or service-account bypasses — automation scripts run with the permissions of the user whose token they use.
 
 If a request fails with `403 Forbidden`, the token is valid but the user lacks the required permission. See the [Users & Roles](users.md) page for the permission registry.
+
+---
+
+## Archiving and Restoring Cards
+
+A card's `status` changes only through its own two routes: `POST /api/v1/cards/{id}/archive` and `POST /api/v1/cards/{id}/restore`, or `POST /api/v1/cards/bulk-archive` for several cards. They need the permission to archive the card. `PATCH /api/v1/cards/{id}` and the bulk update answer `422` when they are sent a different `status`; sending the current value back is accepted. A script that archived cards with `PATCH` has to use the archive route.
 
 ---
 
@@ -151,7 +159,7 @@ The optional `scope` query parameter chooses what the connection carries:
 | `all` (default) | With the `admin.events` permission, every event on the instance. Without it, only the events addressed to you (for example your own new notifications). |
 | `self` | Only the events addressed to you, whatever your permissions. |
 
-The web app connects with `scope=self`: it needs only your own notifications to refresh the bell and badges. A client that falls too far behind (more than 256 unread events) is disconnected, and so is one that stops reading for 60 seconds (the server gives up on it); reconnect and re-read anything you keep in sync, because events published while you were disconnected are not replayed. Standard SSE clients, such as the browser's `EventSource`, reconnect automatically.
+The web app connects with `scope=self`: it needs only your own notifications to refresh the bell and badges. A client that falls too far behind (more than 256 unread events) is disconnected, and so is one that stops reading for 60 seconds (the server gives up on it); reconnect and re-read anything you keep in sync, because events published while you were disconnected are not replayed. Standard SSE clients, such as the browser's `EventSource`, reconnect automatically. An open connection is also checked against the account every three minutes, and closed when the session has ended or the rights it was opened with are gone.
 
 ---
 

@@ -10,8 +10,12 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from fastapi import HTTPException
 
+from app.api.v1.servicenow import ConnectionUpdate, _merged_credentials
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.models.servicenow import SnowConnection
+from app.services.servicenow_service import decrypt_credentials, encrypt_credentials
 from tests.conftest import (
     auth_headers,
     create_role,
@@ -651,3 +655,164 @@ class TestDefaultValueCoercion:
 
         assert _coerce_default_value("  hardware ", "single_select") == "hardware"
         assert _coerce_default_value(None, "text") is None
+
+
+# ---------------------------------------------------------------------------
+# A moved instance needs its secret entered again
+# ---------------------------------------------------------------------------
+
+
+class TestConnectionSecretAndAddress:
+    OLD = "https://acme.service-now.com"
+    NEW = "https://other.service-now.com"
+
+    async def _connection(self, db, auth_type="basic", **creds):
+        conn = SnowConnection(
+            name="Acme",
+            instance_url=self.OLD,
+            auth_type=auth_type,
+            credentials=encrypt_credentials(creds),
+        )
+        db.add(conn)
+        await db.commit()
+        return conn
+
+    async def _admin(self, db):
+        await create_role(db, key="admin", label="Admin", permissions={"*": True})
+        return auth_headers(await create_user(db, email="admin@test.com", role="admin"))
+
+    async def _patch(self, client, headers, conn, **body):
+        return await client.patch(
+            f"/api/v1/servicenow/connections/{conn.id}", json=body, headers=headers
+        )
+
+    async def _stored(self, db, conn):
+        await db.refresh(conn)
+        return conn.instance_url, decrypt_credentials(conn.credentials)
+
+    @pytest.mark.parametrize("sent", [{}, {"password": ""}, {"password": "--------"}])
+    async def test_another_host_without_the_password_is_refused(self, client, db, sent):
+        headers = await self._admin(db)
+        creds = {"username": "u", "password": "pw-a"}
+        conn = await self._connection(db, **creds)
+        resp = await self._patch(client, headers, conn, name="New", instance_url=self.NEW, **sent)
+        assert resp.status_code == 400, resp.text
+        assert resp.json()["detail"].startswith(
+            "The ServiceNow instance address changed. Enter the password again"
+        )
+        assert await self._stored(db, conn) == (self.OLD, creds)
+        assert conn.name == "Acme"
+
+    async def test_oauth_asks_for_the_client_secret(self, client, db):
+        headers = await self._admin(db)
+        conn = await self._connection(db, "oauth2", client_id="c", client_secret="pw-a")
+        resp = await self._patch(client, headers, conn, instance_url=self.NEW, password="pw-n")
+        assert resp.status_code == 400, resp.text
+        assert "Enter the client secret again" in resp.json()["detail"]
+
+    async def test_another_host_with_the_password_is_saved(self, client, db):
+        headers = await self._admin(db)
+        conn = await self._connection(db, username="u", password="pw-a")
+        resp = await self._patch(client, headers, conn, instance_url=self.NEW, password="pw-n")
+        assert resp.status_code == 200, resp.text
+        assert await self._stored(db, conn) == (self.NEW, {"username": "u", "password": "pw-n"})
+
+    async def test_the_same_host_keeps_the_password(self, client, db):
+        headers = await self._admin(db)
+        conn = await self._connection(db, username="u", password="pw-a")
+        resp = await self._patch(
+            client,
+            headers,
+            conn,
+            instance_url=f"{self.OLD}/",
+            username="v",
+            password="--------",
+        )
+        assert resp.status_code == 200, resp.text
+        assert await self._stored(db, conn) == (self.OLD, {"username": "v", "password": "pw-a"})
+
+    async def test_a_move_keeps_no_secret_of_the_other_auth_type(self, client, db):
+        """Or the next switch back would send it to the new host."""
+        headers = await self._admin(db)
+        conn = await self._connection(db, username="u", password="pw-a", access_token="pw-t")
+        resp = await self._patch(
+            client,
+            headers,
+            conn,
+            auth_type="oauth2",
+            instance_url=self.NEW,
+            client_id="c",
+            client_secret="pw-n",
+        )
+        assert resp.status_code == 200, resp.text
+        assert await self._stored(db, conn) == (
+            self.NEW,
+            {"username": "u", "client_id": "c", "client_secret": "pw-n"},
+        )
+
+    async def test_an_auth_switch_on_the_same_host_keeps_the_stored_secrets(self, client, db):
+        headers = await self._admin(db)
+        conn = await self._connection(db, username="u", password="pw-a")
+        resp = await self._patch(
+            client, headers, conn, auth_type="oauth2", client_id="c", client_secret="pw-n"
+        )
+        assert resp.status_code == 200, resp.text
+        assert (await self._stored(db, conn))[1] == {
+            "username": "u",
+            "password": "pw-a",
+            "client_id": "c",
+            "client_secret": "pw-n",
+        }
+
+    async def test_a_connection_without_a_secret_moves_freely(self, client, db):
+        headers = await self._admin(db)
+        conn = await self._connection(db, username="u")
+        resp = await self._patch(client, headers, conn, instance_url=self.NEW)
+        assert resp.status_code == 200, resp.text
+        assert await self._stored(db, conn) == (self.NEW, {"username": "u"})
+
+    async def test_an_unknown_auth_type_cannot_move_the_stored_password(self, client, db):
+        """``auth_type`` is free text on an edit, so it must not get past the rule."""
+        headers = await self._admin(db)
+        creds = {"username": "u", "password": "pw-a"}
+        conn = await self._connection(db, **creds)
+        resp = await self._patch(client, headers, conn, auth_type="other", instance_url=self.NEW)
+        assert resp.status_code == 400, resp.text
+        assert "Enter the client secret again" in resp.json()["detail"]
+        assert await self._stored(db, conn) == (self.OLD, creds)
+
+    @pytest.mark.parametrize(
+        ("auth_type", "sent", "expected"),
+        [
+            ("basic", {"username": "v", "password": "pw-n"}, {"username": "v", "password": "pw-n"}),
+            (
+                "oauth2",
+                {"client_id": "c", "client_secret": "pw-n"},
+                {"username": "u", "client_id": "c", "client_secret": "pw-n"},
+            ),
+            # Anything that is not basic authentication is entered with a client.
+            (
+                "other",
+                {"client_id": "c", "client_secret": "pw-n"},
+                {"username": "u", "client_id": "c", "client_secret": "pw-n"},
+            ),
+        ],
+    )
+    def test_each_auth_type_reads_its_own_secret(self, auth_type, sent, expected):
+        stored = {"username": "u", "password": "pw-a", "access_token": "pw-t"}
+        before = dict(stored)
+
+        def merge(**body):
+            return _merged_credentials(
+                stored,
+                ConnectionUpdate(**body),
+                auth_type=auth_type,
+                old_url=self.OLD,
+                new_url=self.NEW,
+            )
+
+        assert merge(**sent) == expected
+        with pytest.raises(HTTPException) as exc:
+            merge()
+        assert exc.value.status_code == 400
+        assert stored == before

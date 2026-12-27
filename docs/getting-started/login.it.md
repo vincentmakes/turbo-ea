@@ -31,7 +31,8 @@ Se la vostra organizzazione ha configurato SSO, un pulsante **Accedi con [Provid
 
 - Se il vostro account non esiste ancora in Turbo EA, verrà creato automaticamente al primo login SSO (se l'auto-registrazione è abilitata) o associato a un invito pre-creato
 - Se un amministratore vi ha già invitato tramite email, il vostro login SSO verrà collegato a quell'account e erediterete il ruolo pre-assegnato
-- Gli utenti SSO possono comunque avere una password locale impostata come fallback, se configurato dall'amministratore
+- Se l'accesso indica che l'account è già collegato a un'identità diversa, chieda a un amministratore di [reimpostare il collegamento](../admin/sso.md#sso-account-link)
+- Un account SSO accede solo tramite SSO: non ha una password in Turbo EA, e **Password dimenticata?** non gli invia alcuna email. Se necessario, un amministratore può passare l'account a una password locale
 
 ## Registrazione di nuovi utenti
 

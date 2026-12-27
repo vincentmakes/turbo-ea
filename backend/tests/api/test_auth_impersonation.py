@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.core.security import create_access_token, decode_access_token
 from app.models.event import Event
+from app.services.permission_service import PermissionService
 from tests.conftest import auth_headers, create_role, create_user
 
 
@@ -191,3 +192,73 @@ class TestImpersonationAuditStamp:
         assert event.data is not None
         assert event.data.get("impersonator_user_id") == str(admin.id)
         assert event.data.get("impersonated_role") == "member"
+
+
+SUPPORT_PERMISSIONS = {**MEMBER_PERMISSIONS, "admin.impersonate": True}
+
+
+class TestTheTargetRoleMayNotExceedTheCallers:
+    async def _start(self, client, user, role: str):
+        return await client.post(
+            "/api/v1/auth/impersonate", headers=auth_headers(user), json={"role": role}
+        )
+
+    async def test_a_support_role_may_view_as_a_smaller_role(self, client, db):
+        await create_role(db, key="support", permissions=SUPPORT_PERMISSIONS)
+        await create_role(db, key="member", permissions=MEMBER_PERMISSIONS)
+        await create_role(db, key="viewer", permissions=VIEWER_PERMISSIONS)
+        user = await create_user(db, email="support@test.com", role="support")
+        for role in ("member", "viewer"):
+            resp = await self._start(client, user, role)
+            assert resp.status_code == 200, resp.text
+            assert decode_access_token(resp.json()["access_token"])["impersonated_role"] == role
+
+    async def test_a_role_with_one_more_permission_is_403(self, client, db):
+        await create_role(db, key="support", permissions=SUPPORT_PERMISSIONS)
+        await create_role(
+            db, key="user_manager", permissions={**VIEWER_PERMISSIONS, "admin.users": True}
+        )
+        await create_role(db, key="everything", permissions={"*": True})
+        user = await create_user(db, email="support@test.com", role="support")
+        for role in ("user_manager", "everything"):
+            resp = await self._start(client, user, role)
+            assert resp.status_code == 403
+            assert resp.json()["detail"] == (
+                "This role holds permissions your own role does not have, so you "
+                "cannot view the app as it."
+            )
+            assert "set-cookie" not in resp.headers
+
+    async def test_a_wildcard_caller_may_view_as_any_other_role(self, client, db):
+        await create_role(db, key="admin", permissions={"*": True})
+        await create_role(db, key="user_manager", permissions={"admin.users": True})
+        await create_role(db, key="everything", permissions={"*": True})
+        admin = await create_user(db, email="admin@test.com", role="admin")
+        for role in ("user_manager", "everything"):
+            assert (await self._start(client, admin, role)).status_code == 200
+
+
+class TestImpersonationEndsWithTheRight:
+    async def test_a_demotion_ends_it_at_once(self, client, db):
+        await create_role(db, key="admin", permissions={"*": True})
+        await create_role(db, key="member", permissions=MEMBER_PERMISSIONS)
+        await create_role(db, key="viewer", permissions=VIEWER_PERMISSIONS)
+        user = await create_user(db, email="admin@test.com", role="admin")
+        headers = _impersonating_headers(user, "member")
+        assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 200
+        user.role = "viewer"
+        await db.commit()
+        assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 401
+        # An ordinary session just follows the new role.
+        assert (await client.get("/api/v1/auth/me", headers=auth_headers(user))).status_code == 200
+
+    async def test_losing_the_permission_ends_it(self, client, db):
+        role = await create_role(db, key="support", permissions=SUPPORT_PERMISSIONS)
+        await create_role(db, key="viewer", permissions=VIEWER_PERMISSIONS)
+        user = await create_user(db, email="support@test.com", role="support")
+        headers = _impersonating_headers(user, "viewer")
+        assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 200
+        role.permissions = dict(MEMBER_PERMISSIONS)
+        await db.commit()
+        PermissionService.invalidate_role_cache()
+        assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 401

@@ -96,7 +96,8 @@ The drawer has no actions. Entries cannot be edited or deleted.
 | `auth.login.locked` | The fifth failed attempt in a row locks the account for 15 minutes. The details carry the time the lock ends |
 | `auth.logout` | A signed-in user signs out. A sign-out without a valid session records nothing |
 | `auth.sso.succeeded` | A user signs in through an SSO provider. The details carry the provider, the identity provider's subject and whether the account was created by this sign-in |
-| `auth.sso.failed` | An SSO sign-in is refused — a domain that is not allowed, a missing email address, a local account with the same email, an inactive account. The details carry the provider and the reason |
+| `auth.sso.failed` | An SSO sign-in is refused — a domain that is not allowed, a missing email address, a local account with the same email, an account linked to another identity, an email address the provider reports as unverified, an inactive account. The details carry the provider and the reason |
+| `auth.sso.relinked` | An account is linked to a new identity at the identity provider, while `TURBO_EA_SSO_ALLOW_RELINK` is on (see [Accounts are linked to one identity](sso.md#sso-account-link)). The details carry the former and the new subject |
 | `auth.proxy_session.succeeded` | A user signs in through a trusted [reverse proxy](sso.md#reverse-proxy-authentication) |
 | `auth.proxy_session.failed` | A reverse-proxy sign-in is refused |
 | `auth.register` | A user creates an account through self-registration |
@@ -130,11 +131,12 @@ The drawer has no actions. Entries cannot be edited or deleted.
 | `no_email` | The identity provider returned no email address |
 | `no_subject` | The identity provider returned no subject identifier |
 | `local_account` | A local password account already uses that email |
+| `subject_mismatch` | The account is linked to a different identity at the identity provider |
 | `no_account` | No account exists and accounts are not created automatically |
 | `exchange_failed` | The identity provider did not complete the sign-in |
 | `unauthenticated` | The reverse proxy did not authenticate the request |
-| `identity_rejected` | The forwarded identity was rejected (domain or unverified email) |
-| `invalid_token` | The invitation or reset link was invalid or has expired |
+| `identity_rejected` | The identity was rejected (domain or unverified email) |
+| `invalid_token` | The invitation or reset link was invalid or has expired. The entry names the account when the link belonged to one |
 
 A burst of `unknown_user` failures from one IP address is what password spraying looks like; a run of `bad_password` against one account followed by `auth.login.locked` is a guessing attempt against that account.
 

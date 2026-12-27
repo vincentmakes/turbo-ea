@@ -18,6 +18,8 @@ import pytest
 
 from turbo_ea_mcp import server
 
+CARD_ID = "00000000-0000-4000-8000-0000000000c1"
+
 
 @pytest.fixture
 def fake_token(monkeypatch):
@@ -114,7 +116,7 @@ class TestTransitionCardLifecycle:
     @pytest.mark.asyncio
     async def test_preview_refuses_a_maintained_phase(self, fake_token):
         card = {
-            "id": "c1",
+            "id": CARD_ID,
             "lifecycle": {"endOfLife": "2030-01-01"},
             "lifecycle_maintained": {
                 "ext": "acme-sync",
@@ -131,25 +133,25 @@ class TestTransitionCardLifecycle:
         ):
             out = json.loads(
                 await server.transition_card_lifecycle(
-                    card_id="c1", target="endOfLife", effective_date="2031-01-01"
+                    card_id=CARD_ID, target="endOfLife", effective_date="2031-01-01"
                 )
             )
         patch_mock.assert_not_called()
         assert out["error"] == "lifecycle_maintained"
         assert "(Acme Sync)" in out["message"]
         assert out["phases"] == ["endOfLife"]
-        assert out["card_id"] == "c1"
+        assert out["card_id"] == CARD_ID
         assert out["batch_id"] == "B-1"
         assert "would_transition" not in out
         assert calls[-1] == (
             "/mutation-batches/B-1/commit",
-            {"summary": {"card_id": "c1", "target": "endOfLife", "status": "refused"}},
+            {"summary": {"card_id": CARD_ID, "target": "endOfLife", "status": "refused"}},
         )
 
     @pytest.mark.asyncio
     async def test_commit_refuses_up_front_without_writing(self, fake_token):
         card = {
-            "id": "c1",
+            "id": CARD_ID,
             "lifecycle": {},
             "lifecycle_maintained": {"ext": "acme-sync", "name": "Acme Sync", "phases": ["active"]},
         }
@@ -161,7 +163,9 @@ class TestTransitionCardLifecycle:
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
         ):
             out = json.loads(
-                await server.transition_card_lifecycle(card_id="c1", target="active", dry_run=False)
+                await server.transition_card_lifecycle(
+                    card_id=CARD_ID, target="active", dry_run=False
+                )
             )
         patch_mock.assert_not_called()
         assert out["error"] == "lifecycle_maintained"
@@ -170,7 +174,7 @@ class TestTransitionCardLifecycle:
     @pytest.mark.asyncio
     async def test_an_unmaintained_phase_is_still_written(self, fake_token):
         card = {
-            "id": "c1",
+            "id": CARD_ID,
             "lifecycle": {"endOfLife": "2030-01-01"},
             "lifecycle_maintained": {
                 "ext": "acme-sync",
@@ -179,7 +183,7 @@ class TestTransitionCardLifecycle:
             },
         }
         post, _calls = _batch_post()
-        patch_mock = AsyncMock(return_value={"id": "c1"})
+        patch_mock = AsyncMock(return_value={"id": CARD_ID})
         with (
             patch.object(server.TurboEAClient, "get", AsyncMock(return_value=card)),
             patch.object(server.TurboEAClient, "patch", patch_mock),
@@ -187,7 +191,7 @@ class TestTransitionCardLifecycle:
         ):
             out = json.loads(
                 await server.transition_card_lifecycle(
-                    card_id="c1", target="active", effective_date="2026-01-01", dry_run=False
+                    card_id=CARD_ID, target="active", effective_date="2026-01-01", dry_run=False
                 )
             )
         assert "error" not in out
@@ -199,7 +203,7 @@ class TestTransitionCardLifecycle:
     @pytest.mark.asyncio
     async def test_preview_shows_the_stored_maintained_dates(self, fake_token):
         card = {
-            "id": "c1",
+            "id": CARD_ID,
             "lifecycle": {"plan": "2020-01-01", "endOfLife": "2030-01-01"},
             "lifecycle_maintained": {
                 "ext": "acme-sync",
@@ -215,7 +219,7 @@ class TestTransitionCardLifecycle:
         ):
             out = json.loads(
                 await server.transition_card_lifecycle(
-                    card_id="c1", target="active", effective_date="2026-01-01"
+                    card_id=CARD_ID, target="active", effective_date="2026-01-01"
                 )
             )
         assert out["would_transition"]["lifecycle_after"] == {
@@ -228,7 +232,7 @@ class TestTransitionCardLifecycle:
     @pytest.mark.asyncio
     async def test_preview_shows_the_date_the_backend_will_clamp_to(self, fake_token):
         card = {
-            "id": "c1",
+            "id": CARD_ID,
             "lifecycle": {"active": "2022-01-01", "endOfLife": "2030-01-01"},
             "lifecycle_maintained": {
                 "ext": "acme-sync",
@@ -244,7 +248,7 @@ class TestTransitionCardLifecycle:
         ):
             out = json.loads(
                 await server.transition_card_lifecycle(
-                    card_id="c1", target="phaseOut", effective_date="2035-01-01"
+                    card_id=CARD_ID, target="phaseOut", effective_date="2035-01-01"
                 )
             )
         assert out["would_transition"]["lifecycle_after"]["phaseOut"] == "2030-01-01"
@@ -342,7 +346,9 @@ class TestClampToMaintained:
         post, _calls = _batch_post()
         with (
             patch.object(
-                server.TurboEAClient, "get", AsyncMock(return_value={"id": "c1", "lifecycle": {}})
+                server.TurboEAClient,
+                "get",
+                AsyncMock(return_value={"id": CARD_ID, "lifecycle": {}}),
             ),
             patch.object(
                 server.TurboEAClient,
@@ -353,7 +359,7 @@ class TestClampToMaintained:
         ):
             out = json.loads(
                 await server.transition_card_lifecycle(
-                    card_id="c1", target="endOfLife", dry_run=False
+                    card_id=CARD_ID, target="endOfLife", dry_run=False
                 )
             )
         assert out["error"] == "lifecycle_maintained"
@@ -367,7 +373,9 @@ class TestClampToMaintained:
         post, _calls = _batch_post()
         with (
             patch.object(
-                server.TurboEAClient, "get", AsyncMock(return_value={"id": "c1", "lifecycle": {}})
+                server.TurboEAClient,
+                "get",
+                AsyncMock(return_value={"id": CARD_ID, "lifecycle": {}}),
             ),
             patch.object(
                 server.TurboEAClient,
@@ -377,7 +385,9 @@ class TestClampToMaintained:
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
         ):
             out = json.loads(
-                await server.transition_card_lifecycle(card_id="c1", target="active", dry_run=False)
+                await server.transition_card_lifecycle(
+                    card_id=CARD_ID, target="active", dry_run=False
+                )
             )
         assert out["status"] == "pending"
         assert out["reason"] == "missing_permission"

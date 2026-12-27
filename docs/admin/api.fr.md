@@ -77,10 +77,12 @@ La réponse contient un `access_token` :
 }
 ```
 
-Les jetons sont valides 24 heures par défaut (`ACCESS_TOKEN_EXPIRE_MINUTES`). Utilisez `POST /api/v1/auth/refresh` pour prolonger une session sans ressaisir d'identifiants.
+Les jetons sont valides 24 heures par défaut (`ACCESS_TOKEN_EXPIRE_MINUTES`). Utilisez `POST /api/v1/auth/refresh` pour prolonger une session sans ressaisir d'identifiants. Cela fonctionne jusqu'à 30 jours après la connexion (`SESSION_MAX_AGE_DAYS`) ; ensuite, ou dès que le mot de passe du compte a changé, reconnectez-vous.
 
 !!! tip "Utilisateurs SSO"
-    Si votre organisation utilise l'authentification unique, vous ne pouvez pas vous connecter avec e-mail/mot de passe. Demandez à un administrateur de créer un compte de service avec un mot de passe local pour l'automatisation, ou récupérez le JWT depuis le session storage du navigateur après une connexion SSO normale (à des fins de développement uniquement).
+    Un compte qui se connecte par authentification unique n'a pas de mot de passe ici, si bien que `POST /api/v1/auth/login` lui répond `403`. Pour l'automatisation, demandez à un administrateur de créer un compte **Local** distinct, avec son propre mot de passe et uniquement le rôle dont le script a besoin ; les comptes locaux peuvent toujours utiliser ce point de terminaison lorsque le SSO est activé.
+
+    L'application web n'expose jamais son jeton aux scripts : le navigateur le conserve dans un cookie `httpOnly`. Pour un test rapide pendant le développement, vous pouvez copier, après vous être connecté, la valeur du cookie `access_token` depuis les outils de développement de votre navigateur (la vue de stockage des cookies) et l'envoyer comme jeton `Bearer`. Traitez-le comme un mot de passe, car il donne un accès complet à votre compte jusqu'à son expiration.
 
 ### Utiliser le jeton
 
@@ -96,6 +98,12 @@ curl https://votre-domaine.example.com/api/v1/cards \
 L'API applique **les mêmes règles RBAC que l'interface web**. Chaque endpoint mutateur vérifie à la fois le rôle applicatif de l'appelant et tous les rôles de partie prenante qu'il détient sur la fiche concernée. Il n'existe pas de « permissions API » distinctes ni de contournement par compte de service — les scripts d'automatisation s'exécutent avec les permissions de l'utilisateur dont ils utilisent le jeton.
 
 Si une requête échoue avec `403 Forbidden`, le jeton est valide mais l'utilisateur n'a pas la permission requise. Consultez la page [Utilisateurs et rôles](users.md) pour le registre des permissions.
+
+---
+
+## Archiver et restaurer des fiches { #archiving-and-restoring-cards }
+
+Le `status` d'une fiche ne change que par ses deux routes dédiées : `POST /api/v1/cards/{id}/archive` et `POST /api/v1/cards/{id}/restore`, ou `POST /api/v1/cards/bulk-archive` pour plusieurs fiches. Elles exigent l'autorisation d'archiver la fiche. `PATCH /api/v1/cards/{id}` et la mise à jour groupée répondent `422` lorsqu'on leur envoie un `status` différent ; renvoyer la valeur actuelle est accepté. Un script qui archivait des fiches avec `PATCH` doit utiliser la route d'archivage.
 
 ---
 
@@ -151,7 +159,7 @@ Le paramètre de requête facultatif `scope` choisit ce que transporte la connex
 | `all` (par défaut) | Avec la permission `admin.events`, tous les événements de l'instance. Sans elle, uniquement les événements qui vous sont adressés (par exemple vos propres nouvelles notifications). |
 | `self` | Uniquement les événements qui vous sont adressés, quelles que soient vos permissions. |
 
-L'application web se connecte avec `scope=self` : elle n'a besoin que de vos propres notifications pour rafraîchir la cloche et les badges. Un client qui prend trop de retard (plus de 256 événements non lus) est déconnecté, tout comme celui qui cesse de lire pendant 60 secondes (le serveur l'abandonne) ; reconnectez-vous et relisez tout ce que vous gardez synchronisé, car les événements publiés pendant la déconnexion ne sont pas rejoués. Les clients SSE standard, tels que `EventSource` du navigateur, se reconnectent automatiquement.
+L'application web se connecte avec `scope=self` : elle n'a besoin que de vos propres notifications pour rafraîchir la cloche et les badges. Un client qui prend trop de retard (plus de 256 événements non lus) est déconnecté, tout comme celui qui cesse de lire pendant 60 secondes (le serveur l'abandonne) ; reconnectez-vous et relisez tout ce que vous gardez synchronisé, car les événements publiés pendant la déconnexion ne sont pas rejoués. Les clients SSE standard, tels que `EventSource` du navigateur, se reconnectent automatiquement. Une connexion ouverte est également vérifiée par rapport au compte toutes les trois minutes, et fermée lorsque la session est terminée ou que les droits avec lesquels elle a été ouverte ont disparu.
 
 ---
 

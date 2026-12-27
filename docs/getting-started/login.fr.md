@@ -31,7 +31,8 @@ Si votre organisation a configuré le SSO, un bouton **Se connecter avec [Fourni
 
 - Si votre compte n'existe pas encore dans Turbo EA, il sera créé automatiquement lors de la première connexion SSO (si l'auto-inscription est activée) ou associé à une invitation précréée
 - Si un administrateur vous a déjà invité par e-mail, votre connexion SSO sera liée à ce compte et vous hériterez du rôle pré-attribué
-- Les utilisateurs SSO peuvent toujours avoir un mot de passe local défini comme solution de secours, si configuré par l'administrateur
+- Si la connexion indique que le compte est déjà lié à une autre identité, demandez à un administrateur de [réinitialiser le lien](../admin/sso.md#sso-account-link)
+- Un compte SSO se connecte uniquement par SSO : il n'a pas de mot de passe dans Turbo EA, et **Mot de passe oublié ?** ne lui envoie aucun e-mail. Un administrateur peut au besoin basculer le compte vers un mot de passe local
 
 ## Inscription de nouveaux utilisateurs
 

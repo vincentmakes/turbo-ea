@@ -127,6 +127,7 @@ from app.models.tag import Tag, TagGroup
 from app.models.user import User
 from app.services.card_flags import type_tracks_eol
 from app.services.card_read_scope import CardReadScope
+from app.services.cost_redaction import types_showing_costs
 from app.services.dashboard_query import (
     DashboardQueryError,
     RelationSide,
@@ -992,6 +993,54 @@ async def require_eol_view(db: AsyncSession, user: User, groups: list[list[Resol
         raise CardQueryError("eol_view_required", status=403)
 
 
+def _without_cost_conditions(node: ResolvedNode) -> CardWhere | None:
+    """``node.where`` without its conditions on a cost field; ``None`` when it
+    has none."""
+    where = node.where
+    asked = (where.attributes if where is not None else None) or {}
+    kept = {key: values for key, values in asked.items() if node.field_types[key] != "cost"}
+    if where is None or len(kept) == len(asked):
+        return None
+    return where.model_copy(update={"attributes": kept})
+
+
+def _cost_free_wheres(
+    groups: list[list[ResolvedNode]],
+) -> list[tuple[ResolvedNode, CardWhere]]:
+    """Every node — start cards and hops, on every line — with a condition on
+    a cost field, and what its condition is without it."""
+    out: list[tuple[ResolvedNode, CardWhere]] = []
+    pending = [node for group in groups for node in group]
+    while pending:
+        node = pending.pop()
+        where = _without_cost_conditions(node)
+        if where is not None:
+            out.append((node, where))
+        pending.extend(hop.node for hop in node.hops)
+    return out
+
+
+async def drop_hidden_cost_conditions(
+    db: AsyncSession, user: User, groups: list[list[ResolvedNode]]
+) -> None:
+    """Take every condition on a cost the caller may not see out of ``groups``,
+    in place: a card listed or missing because of it would confirm a guessed
+    amount.
+
+    The condition then narrows nothing, as a cost filter on a web portal does,
+    and the rest of the query still counts. Decided per card type
+    (``types_showing_costs``), at the start card and at every hop. A query
+    without a cost condition asks no permission. The parsed query itself is
+    left as it was."""
+    cost_free = _cost_free_wheres(groups)
+    if not cost_free:
+        return
+    shown = await types_showing_costs(db, user, {node.type for node, _ in cost_free})
+    for node, where in cost_free:
+        if node.type not in shown:
+            node.where = where
+
+
 async def prepare_card_query(
     db: AsyncSession, user: User, query: CardQuerySet
 ) -> PreparedCardQuery:
@@ -1000,12 +1049,14 @@ async def prepare_card_query(
 
     The routes then commit when ``needs_release`` (outbound HTTP follows) and
     ``compile``. A query with an ``eol_status`` condition needs ``eol.view``
-    (``require_eol_view``). Only a condition asking a status other than
+    (``require_eol_view``); one on a cost the caller may not see narrows
+    nothing (``drop_hidden_cost_conditions``). Only a condition asking a status other than
     ``__empty__`` reads the links' pairs and the custom cycles; any other
     query reads nothing more than ``resolve_card_query`` and the permission.
     Never commits."""
     groups = await resolve_card_query(db, query)
     await require_eol_view(db, user, groups)
+    await drop_hidden_cost_conditions(db, user, groups)
     types = eol_condition_types(groups)
     if not types:
         return PreparedCardQuery(groups)

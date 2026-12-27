@@ -8,6 +8,8 @@ and roll back on failure, so the setup rows are committed first.
 
 from __future__ import annotations
 
+import csv
+import io
 import uuid
 
 import pytest
@@ -467,6 +469,26 @@ class TestApply:
             f"{BASE}/{staged.id}/errors.csv", headers=auth_headers(env["viewer"])
         )
         assert resp.status_code == 403
+
+    async def test_the_error_report_holds_no_formulas(self, client, db, env, staged):
+        row = next(r for r in await _staged_records(db, staged.id) if r.source_id == "app-1")
+        row.status = "error"
+        row.source_id = "=1+1"
+        row.card_type_key = None
+        row.error_message = '=HYPERLINK("http://x.test")\nsecond line'
+        await db.commit()
+        resp = await client.get(
+            f"{BASE}/{staged.id}/errors.csv", headers=auth_headers(env["admin"])
+        )
+        assert resp.status_code == 200
+        [_header, cells] = list(csv.reader(io.StringIO(resp.text)))
+        assert cells == [
+            "card",
+            "'=1+1",
+            "",
+            row.action,
+            '\'=HYPERLINK("http://x.test") second line',
+        ]
 
     async def test_a_vanished_user_fails_the_apply(self, client, db, env, staged):
         await migration_api._apply_job(str(staged.id), str(uuid.uuid4()))

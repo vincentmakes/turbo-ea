@@ -149,7 +149,8 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U turboea -d turboea -c \
       SET password_hash = '<paste the hash here>',
           auth_provider = 'local',
           is_active = true,
-          password_setup_token = NULL
+          password_setup_token = NULL,
+          sessions_valid_after = now()
     WHERE lower(email) = lower('admin@example.com');"
 ```
 
@@ -161,6 +162,7 @@ Every clause earns its place, because sign-in checks all of them:
 | `auth_provider = 'local'` | A password never authenticates an account marked as SSO. |
 | `is_active = true` | An inactive account is refused *after* the password check, which looks exactly like a wrong password. |
 | `password_setup_token = NULL` | Retires any outstanding invitation link, so it cannot later overwrite the password you just set. |
+| `sessions_valid_after = now()` | Signs the account out everywhere: a session that started before this moment is refused. |
 
 If the account was also demoted, restore the role in the same statement by adding `role = 'admin'`.
 
@@ -174,10 +176,22 @@ docker compose exec -T db psql -U turboea -d turboea -c \
 Two more things worth knowing:
 
 - **Adjust the connection.** Use your own `POSTGRES_USER` / `POSTGRES_DB` if you changed them. On a managed PostgreSQL service there is no `db` container — connect with `psql` directly instead.
-- **Other sessions stay signed in.** Sessions are JWTs with no server-side revocation, so tokens issued before the reset remain valid until they expire (`ACCESS_TOKEN_EXPIRE_MINUTES`, 24 hours by default). Changing a password does not sign anyone out.
+- **AI tools stay connected.** The statement above ends the account's browser sessions, not its AI tools' connections, which renew themselves. If the account may have been misused, revoke those under [Active connections](mcp.md#active-connections). A password changed in the application ends both on its own (see [How long a session lasts](#how-long-a-session-lasts)).
 
 !!! note "The sanctioned exception to «don't edit the database»"
     Editing the database directly is otherwise a pitfall, and for good reason. This procedure is safe because it updates a few columns on a single `users` row: it changes no schema, so it cannot collide with a future migration, and it is the one state the UI and the API cannot repair by definition — you need access in order to restore access.
+
+## How long a session lasts
+
+A session token is valid for 24 hours (`ACCESS_TOKEN_EXPIRE_MINUTES`). The web app renews it while it is in use, for at most **30 days** after the sign-in (`SESSION_MAX_AGE_DAYS`, at least 1); then the person signs in again. An AI tool's connection has [limits of its own](mcp.md#connection-lifetime).
+
+A session ends before that when:
+
+- the account's **password** is changed or reset, by its owner or by an administrator;
+- the account's **sign-in method** is changed between Local and SSO;
+- the account is **deactivated**, or its time-limited access ends.
+
+The person is then signed out in every browser, and the first three also disconnect their AI tools. The browser in which someone changes their own password stays signed in.
 
 ## Logging and the audit stream
 

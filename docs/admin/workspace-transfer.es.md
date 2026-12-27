@@ -59,6 +59,8 @@ La importación es **idempotente**: el metamodelo y la configuración se emparej
 ### Cómo leer la vista previa
 
 - **«Omitido» significa «ya presente — no se requiere ninguna acción».** En una instalación nueva verá normalmente omisiones para el contenido que se distribuye con Turbo EA (roles de partes interesadas, tipos de recurso, ajustes predeterminados), porque la copia del paquete es idéntica a lo que el destino ya tiene. Expanda una fila de sección (la flecha de la izquierda) para ver el desglose por motivo y cualquier mensaje de conflicto o de fallo.
+- **Omitido por falta de un permiso.** Los roles, los permisos, los usuarios nuevos, las asignaciones de partes interesadas y los portales web requieren [permisos adicionales](#permissions). Lo que no puede importar se cuenta como conflicto, con un mensaje que indica qué permiso falta; el resto del paquete se importa.
+- **Las imágenes se comprueban.** Un logotipo, favicon o logotipo de ficha que no sea realmente una imagen PNG, JPEG, GIF o WebP se omite y se notifica.
 - **Aviso de versión.** La vista previa muestra desde qué versión de Turbo EA se exportó el paquete y advierte cuando difiere de la instancia que importa. La advertencia es solo informativa — la importación se ejecuta igualmente — pero exportar e importar en la misma versión es la vía más segura.
 - **Las referencias siguen a las tarjetas.** Las tarjetas, relaciones y etiquetas reciben nuevos identificadores internos en el destino. Todo lo que las referencia — las tarjetas y relaciones dibujadas en un diagrama, las tarjetas vinculadas y los procesos llamados de un flujo de proceso, el alcance y los filtros de un informe guardado, los destinatarios y respuestas de una encuesta, el filtro de etiquetas de un portal o de una vista guardada, el enlace de una tarea — se traduce a los identificadores del destino. Despliegue una sección para ver el desglose **Referencias**. Una entrada contada como *no incluida en el paquete* apunta a una tarjeta archivada o eliminada en el origen y se deja como estaba; marque **Incluir tarjetas archivadas** al exportar para llevar las tarjetas archivadas y todo lo vinculado a ellas.
 - **Paquetes de una versión anterior.** Un paquete exportado antes de Turbo EA 2.158.13 no incluye identificadores internos. Sus diagramas se vuelven a vincular por tipo de tarjeta y nombre, usando las tarjetas vinculadas a cada diagrama para distinguir dos tarjetas con el mismo nombre; una forma que sigue coincidiendo con varias tarjetas se deja sin cambios y se indica en los mensajes. Las demás referencias de un paquete así no se pueden traducir: si puede, vuelva a exportar desde un origen con 2.158.13 o posterior.
@@ -75,9 +77,30 @@ La importación es **idempotente**: el metamodelo y la configuración se emparej
 
 No existe una función integrada de «deshacer importación». Para restablecer una instancia de destino y volver a importar desde cero, reiníciela una vez con `RESET_DB=true` (elimina y vuelve a crear todas las tablas y, a continuación, vuelve a sembrar los datos), y después vuelva a establecer `RESET_DB=false` **antes** del siguiente reinicio para no borrar los datos recién importados.
 
-## Permisos
+## Permisos { #permissions }
 
 La Transferencia de workspace está protegida por dos permisos dedicados, ambos concedidos a los administradores:
 
 - `admin.export_workspace` — exportar el paquete.
 - `admin.import_workspace` — previsualizar y aplicar una importación.
+
+Una importación no hace nada que quien importa no pudiera hacer en la aplicación: lo que decide quién puede hacer qué, o quién puede leer el espacio de trabajo, requiere el permiso de la página donde se configura. Solo cuentan los derechos que se tenían antes de la importación, no los que trae el paquete. Los administradores los tienen todos; para un rol personalizado que puede importar:
+
+| Parte del paquete | Requiere además | Sin él |
+|--------------------|------------|------------|
+| Roles | `admin.roles` | No se crea ni se modifica ningún rol |
+| Permisos por rol sobre tipos de ficha, permisos de roles de partes interesadas | `admin.metamodel` | Se quedan como están en el destino. Un tipo de ficha nuevo no tiene excepciones, un rol de parte interesada nuevo no concede nada y un rol de parte interesada archivado sigue archivado |
+| Usuarios que no existen en el destino | `admin.users` | No se crean. Los usuarios existentes se siguen emparejando |
+| Partes interesadas en fichas | `stakeholders.manage`, o un rol de parte interesada en esa ficha que pueda gestionar sus partes interesadas | La asignación se omite |
+| Asignaciones a un rol de parte interesada archivado o desconocido | `admin.metamodel` | La asignación se omite |
+| Portales web nuevos | `web_portals.manage` | Llegan como borradores cerrados, véase más abajo |
+| Los filtros de partes interesadas de un portal web nuevo | `stakeholders.view` sobre el tipo de ficha del portal | El portal llega sin su preajuste de partes interesadas y sin el filtro de partes interesadas para visitantes, y sin publicar si el preajuste limitaba las fichas que muestra |
+
+Un **borrador cerrado** no está publicado, pide a los visitantes que inicien sesión y tiene desactivados el presupuesto, las personas, los vínculos de los elementos de proceso y el filtro de partes interesadas para visitantes. Antes de publicar uno, ábralo en [Portales web](web-portals.md) y revise lo que muestra: sus campos, partes interesadas y relaciones.
+
+La ejecute quien la ejecute, una importación nunca:
+
+- concede ni retira el acceso administrativo completo;
+- cambia el rol de un usuario que ya existe;
+- cambia ni elimina una asignación de parte interesada ya existente;
+- cambia si un portal existente está publicado, quién puede abrirlo o qué muestra.

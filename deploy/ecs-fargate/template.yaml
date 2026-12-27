@@ -331,6 +331,9 @@ Resources:
             - { Name: POSTGRES_USER, Value: !Ref DbUser }
             - { Name: ENVIRONMENT, Value: production }
             - { Name: ALLOWED_ORIGINS, Value: !If [HasAllowedOrigins, !Ref AllowedOrigins, !Ref PublicUrl] }
+            # The address in the links of the mails Turbo EA sends, when App
+            # Base URL (Settings > Email) is empty.
+            - { Name: TURBO_EA_PUBLIC_URL, Value: !Ref PublicUrl }
             - { Name: DB_POOL_SIZE, Value: "10" }
             - { Name: DB_MAX_OVERFLOW, Value: "5" }
             - { Name: SEED_DEMO, Value: "false" }

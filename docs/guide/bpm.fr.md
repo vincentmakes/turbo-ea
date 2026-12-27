@@ -183,3 +183,5 @@ Trois rapports spécialisés sont disponibles depuis le tableau de bord BPM :
 - **Rapport de risque** -- Vue d'ensemble de l'évaluation des risques, mettant en évidence les processus qui nécessitent une attention
 - **Rapport d'automatisation** -- Analyse des niveaux d'automatisation dans le paysage des processus
 - **Matrice Processus × Organisation** -- Quelles organisations exécutent des étapes dans quels processus, avec filtrage par organisation et exploration des étapes par processus (à partir des liens d'organisations informatifs sur les étapes et sur les pools et couloirs dont les étapes héritent ; les relations entre fiches ne sont pas incluses)
+
+Les coûts des applications et des processus n'apparaissent dans la carte des processus et les matrices que pour les personnes autorisées à les voir (voir [Les coûts dans les rapports](reports.md#costs-in-reports)).

@@ -63,6 +63,21 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+describe("AiAdmin when the settings cannot be read", () => {
+  it.each([
+    ["its own message", new Error("Settings are locked"), "Settings are locked"],
+    ["the translated fallback for a value without one", "offline", "Something went wrong"],
+  ])("shows %s", async (_case, reason, text) => {
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      path === "/settings/ai"
+        ? Promise.reject(reason)
+        : Promise.resolve({ enabled: false, sso_configured: false }),
+    );
+    render(<AiAdmin />);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+});
+
 describe("AiAdmin provider selection", () => {
   it("offers Amazon Bedrock alongside the existing providers", async () => {
     await renderLoaded();
@@ -262,6 +277,58 @@ describe("AiAdmin keeps the other providers working", () => {
     await user.type(screen.getByLabelText("Provider URL"), "/openai/v1/");
 
     expect(screen.getByLabelText("API Version")).toBeDisabled();
+  });
+});
+
+describe("AiAdmin after saving the provider", () => {
+  const KEY_MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+  const KEY_IS_SET = "API key is set. Enter a new value to replace it.";
+
+  /** An OpenAI setup with a stored key; from the save on, `/settings/ai` answers `after`. */
+  async function switchToBedrockAndSave(after: () => Promise<unknown>) {
+    const user = userEvent.setup();
+    await renderLoaded({
+      provider_type: "openai",
+      provider_url: "https://api.openai.com",
+      api_key: KEY_MASK,
+    });
+    expect(screen.getByLabelText("API Key")).toHaveValue(KEY_MASK);
+    await selectProvider("Amazon Bedrock");
+    await user.type(screen.getByLabelText("AWS Region"), "eu-central-1");
+
+    vi.mocked(api.patch).mockImplementation(() => {
+      vi.mocked(api.get).mockImplementation(after);
+      return Promise.resolve({ ok: true });
+    });
+    await user.click(screen.getAllByRole("button", { name: /save/i })[0]);
+  }
+
+  it("empties the key field when the server forgot the stored key", async () => {
+    await switchToBedrockAndSave(() =>
+      Promise.resolve({ ...AI_DEFAULTS, provider_type: "bedrock", api_key: "" }),
+    );
+
+    await waitFor(() => expect(screen.getByLabelText("API Key")).toHaveValue(""));
+    expect(screen.getByText(/Leave empty to use the IAM role/i)).toBeInTheDocument();
+    expect(screen.queryByText(KEY_IS_SET)).not.toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith("/settings/ai");
+  });
+
+  it("keeps the mask when the server kept the key", async () => {
+    await switchToBedrockAndSave(() =>
+      Promise.resolve({ ...AI_DEFAULTS, provider_type: "bedrock", api_key: KEY_MASK }),
+    );
+
+    expect(await screen.findByText("AI settings saved")).toBeInTheDocument();
+    expect(screen.getByLabelText("API Key")).toHaveValue(KEY_MASK);
+  });
+
+  it("still reports the save when reading the settings back fails", async () => {
+    await switchToBedrockAndSave(() => Promise.reject(new Error("Gateway timeout")));
+
+    expect(await screen.findByText("AI settings saved")).toBeInTheDocument();
+    expect(screen.queryByText("Gateway timeout")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("API Key")).toHaveValue(KEY_MASK);
   });
 });
 

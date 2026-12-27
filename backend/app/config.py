@@ -148,6 +148,22 @@ class Settings:
     MCP_SESSION_IDLE_DAYS: int = env_days("MCP_SESSION_IDLE_DAYS", 30, minimum=1)
     MCP_SESSION_MAX_DAYS: int = env_days("MCP_SESSION_MAX_DAYS", 180, minimum=0)
 
+    # How long after a sign-in a browser session may keep renewing itself
+    # (``/auth/refresh``). Past it the person signs in again. At least a day.
+    SESSION_MAX_AGE_DAYS: int = env_days("SESSION_MAX_AGE_DAYS", 30, minimum=1)
+
+    # After a change of identity provider every federated account carries the
+    # former provider's subject id, and a sign-in with another one is refused.
+    # On, an account is linked again by its email address instead (and the
+    # re-link is written to the Security & admin log). For the days of the
+    # change only: while it is on, whoever the provider gives an address to
+    # gets the account that holds it.
+    SSO_ALLOW_RELINK: bool = os.getenv("TURBO_EA_SSO_ALLOW_RELINK", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
 
     ALLOWED_ORIGINS: list[str] = [
@@ -284,8 +300,14 @@ class Settings:
     APP_TITLE: str = "Turbo EA"
 
     # Public base URL used in email links — seeded from the stored email
-    # settings (app_base_url) at startup / on save; empty means localhost.
+    # settings (app_base_url) at startup / on save; empty means the address
+    # below (``services/public_url.py`` holds the order).
     _app_base_url: str = ""
+
+    # The address people open the instance at, the same variable the edge
+    # nginx and the MCP server read. Mail links fall back to it when App Base
+    # URL is empty — never to the request's Host header.
+    PUBLIC_URL: str = os.getenv("TURBO_EA_PUBLIC_URL", "")
 
     # Control-plane ops API (optional — the /api/v1/ops router only accepts
     # requests when this Ed25519 public key (base64 raw 32 bytes) is set.

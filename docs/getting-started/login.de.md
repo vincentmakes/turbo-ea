@@ -31,7 +31,8 @@ Wenn Ihre Organisation SSO konfiguriert hat, erscheint unterhalb des Passwortfor
 
 - Wenn Ihr Konto noch nicht in Turbo EA existiert, wird es bei der ersten SSO-Anmeldung automatisch erstellt (sofern die Selbstregistrierung aktiviert ist) oder mit einer zuvor erstellten Einladung verknüpft
 - Wenn ein Administrator Sie bereits per E-Mail eingeladen hat, wird Ihre SSO-Anmeldung mit diesem Konto verknüpft und Sie erhalten die zugewiesene Rolle
-- SSO-Benutzer können zusätzlich ein lokales Passwort als Fallback haben, sofern dies vom Administrator konfiguriert wurde
+- Meldet die Anmeldung, dass das Konto bereits mit einer anderen Identität verknüpft ist, bitten Sie die Administration, [die Verknüpfung zurückzusetzen](../admin/sso.md#sso-account-link)
+- Ein SSO-Konto meldet sich ausschließlich über SSO an: Es hat in Turbo EA kein Passwort, und **Passwort vergessen?** sendet ihm keine E-Mail. Bei Bedarf kann die Administration das Konto auf ein lokales Passwort umstellen
 
 ## Neue Benutzer registrieren
 

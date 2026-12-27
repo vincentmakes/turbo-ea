@@ -576,7 +576,7 @@ class TestUpdateAdrRegisterFields:
         mocks, calls = _backend()
         with mocks[0], mocks[1]:
             out = await server.update_adr(
-                adr_id="A-1",
+                adr_id=ADR_ID,
                 links=[{"adr_id": "ADR-7", "kind": "consolidates"}],
                 participants=[],
                 valid_until="2027-01-01",
@@ -584,11 +584,11 @@ class TestUpdateAdrRegisterFields:
         assert calls["patch"] == []
         assert calls["post"] == [
             _open("update_adr", True),
-            _close({"adr_id": "A-1", "status": "previewed"}),
+            _close({"adr_id": ADR_ID, "status": "previewed"}),
         ]
         assert _parse(out) == {
             "dry_run": True,
-            "adr_id": "A-1",
+            "adr_id": ADR_ID,
             "would_update": {
                 "links": [{"decision_id": "ADR-7", "kind": "consolidates"}],
                 "participants": [],
@@ -599,28 +599,28 @@ class TestUpdateAdrRegisterFields:
 
     @pytest.mark.asyncio
     async def test_commit_patches_the_fields(self, fake_token):
-        mocks, calls = _backend(write={"id": "A-1"})
+        mocks, calls = _backend(write={"id": ADR_ID})
         with mocks[0], mocks[1]:
             out = await server.update_adr(
-                adr_id="A-1",
+                adr_id=ADR_ID,
                 decision_makers=[{"name": "Board"}],
                 change_summary="tightened",
                 dry_run=False,
             )
         assert calls["patch"] == [
             (
-                "/adr/A-1",
+                f"/adr/{ADR_ID}",
                 {"decision_makers": [{"name": "Board"}], "change_summary": "tightened"},
             )
         ]
-        assert calls["post"] == [_open("update_adr", False), _close({"adr_id": "A-1"})]
-        assert _parse(out) == {"id": "A-1", "batch_id": "B-1"}
+        assert calls["post"] == [_open("update_adr", False), _close({"adr_id": ADR_ID})]
+        assert _parse(out) == {"id": ADR_ID, "batch_id": "B-1"}
 
     @pytest.mark.asyncio
     async def test_a_malformed_person_is_refused_before_any_request(self, fake_token):
         mocks, calls = _backend()
         with mocks[0], mocks[1]:
-            out = await server.update_adr(adr_id="A-1", decision_makers=[{"email": "x"}])
+            out = await server.update_adr(adr_id=ADR_ID, decision_makers=[{"email": "x"}])
         assert calls == {"post": [], "patch": [], "get": []}
         assert _parse(out)["error"] == "invalid_person"
 
@@ -660,26 +660,26 @@ class TestUpdateAdrRegisterFields:
     async def test_the_lock_is_answered_clearly(self, fake_token, detail, error, message):
         mocks, calls = _backend(raises=_http_error(403, detail))
         with mocks[0], mocks[1]:
-            out = await server.update_adr(adr_id="A-1", title="new", dry_run=False)
+            out = await server.update_adr(adr_id=ADR_ID, title="new", dry_run=False)
         assert _parse(out) == {
             "error": error,
             "detail": detail,
             "message": message,
-            "adr_id": "A-1",
+            "adr_id": ADR_ID,
             "batch_id": "B-1",
         }
-        assert calls["post"][-1] == _close({"adr_id": "A-1", "status": "refused", "error": error})
+        assert calls["post"][-1] == _close({"adr_id": ADR_ID, "status": "refused", "error": error})
 
     @pytest.mark.asyncio
     async def test_a_missing_permission_is_forbidden(self, fake_token):
         mocks, _calls = _backend(raises=_http_error(403, "Not enough permissions"))
         with mocks[0], mocks[1]:
-            out = await server.update_adr(adr_id="A-1", title="new", dry_run=False)
+            out = await server.update_adr(adr_id=ADR_ID, title="new", dry_run=False)
         assert _parse(out) == {
             "error": "forbidden",
             "detail": "Not enough permissions",
             "message": "Editing a decision needs the adr.manage permission.",
-            "adr_id": "A-1",
+            "adr_id": ADR_ID,
             "batch_id": "B-1",
         }
 
@@ -687,7 +687,7 @@ class TestUpdateAdrRegisterFields:
     async def test_other_errors_are_raised(self, fake_token):
         mocks, calls = _backend(raises=_http_error(400, {"error": "same_chain"}))
         with mocks[0], mocks[1], pytest.raises(httpx.HTTPStatusError):
-            await server.update_adr(adr_id="A-1", title="new", dry_run=False)
+            await server.update_adr(adr_id=ADR_ID, title="new", dry_run=False)
         assert calls["post"][-1][1]["summary"]["status"] == "errored"
 
 
@@ -1007,12 +1007,15 @@ class TestSignAdrRefused:
 
     @pytest.mark.asyncio
     async def test_a_409_whose_url_contains_403_is_not_a_permission_problem(self, fake_token):
-        request = httpx.Request("POST", "http://backend/api/v1/adr/a403/sign")
+        adr_id = "00000000-0000-4000-8000-000000000403"
+        request = httpx.Request("POST", f"http://backend/api/v1/adr/{adr_id}/sign")
         response = httpx.Response(409, json={"detail": {"error": "chain_closed"}}, request=request)
-        exc = httpx.HTTPStatusError("409 for /adr/a403/sign", request=request, response=response)
+        exc = httpx.HTTPStatusError(
+            f"409 for /adr/{adr_id}/sign", request=request, response=response
+        )
         mocks, _calls = _backend(raises=exc)
         with mocks[0]:
-            data = _parse(await server.sign_adr(adr_id="a403", dry_run=False))
+            data = _parse(await server.sign_adr(adr_id=adr_id, dry_run=False))
         assert data["error"] == "chain_closed"
 
     @pytest.mark.asyncio
@@ -1318,11 +1321,11 @@ class TestLinkedDiagramIds:
     async def test_update_preview_shows_them(self, fake_token):
         mocks, calls = _backend()
         with mocks[0], mocks[1]:
-            out = await server.update_adr(adr_id="A-1", linked_diagram_ids=("d-1",))
+            out = await server.update_adr(adr_id=ADR_ID, linked_diagram_ids=("d-1",))
         assert calls["patch"] == []
         assert _parse(out) == {
             "dry_run": True,
-            "adr_id": "A-1",
+            "adr_id": ADR_ID,
             "would_update": {"linked_diagram_ids": ["d-1"]},
             "batch_id": "B-1",
         }
@@ -1339,25 +1342,25 @@ class TestLinkedDiagramIds:
         ],
     )
     async def test_update_commit_replaces_the_set(self, fake_token, value, body):
-        mocks, calls = _backend(write={"id": "A-1"})
+        mocks, calls = _backend(write={"id": ADR_ID})
         with mocks[0], mocks[1]:
             await server.update_adr(
-                adr_id="A-1", title="t", linked_diagram_ids=value, dry_run=False
+                adr_id=ADR_ID, title="t", linked_diagram_ids=value, dry_run=False
             )
-        assert calls["patch"] == [("/adr/A-1", {"title": "t", **body})]
+        assert calls["patch"] == [(f"/adr/{ADR_ID}", {"title": "t", **body})]
 
     @pytest.mark.asyncio
     async def test_an_unknown_diagram_is_the_backends_404(self, fake_token):
         mocks, _calls = _backend(raises=_http_error(404, "Diagram not found"))
         with mocks[0], mocks[1], pytest.raises(httpx.HTTPStatusError):
-            await server.update_adr(adr_id="A-1", linked_diagram_ids=["d-x"], dry_run=False)
+            await server.update_adr(adr_id=ADR_ID, linked_diagram_ids=["d-x"], dry_run=False)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("tool", ["create_adr", "update_adr"])
     async def test_the_argument_is_declared_and_a_near_miss_is_refused(self, fake_token, tool):
         from mcp.server.fastmcp.exceptions import ToolError
 
-        args = {"title": "t", "sections": []} if tool == "create_adr" else {"adr_id": "A-1"}
+        args = {"title": "t", "sections": []} if tool == "create_adr" else {"adr_id": ADR_ID}
         mocks, calls = _backend()
         with mocks[0], mocks[1]:
             await server.mcp.call_tool(tool, {**args, "linked_diagram_ids": ["d-1"]})

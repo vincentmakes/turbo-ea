@@ -43,6 +43,8 @@ O resultado é exibido ao usuário com:
 
 Provedores comerciais requerem uma chave API, que é armazenada criptografada no banco de dados usando criptografia simétrica Fernet. O Amazon Bedrock é a exceção: autentica-se por padrão com o papel IAM do contentor, portanto não há chave a armazenar nem a rodar.
 
+Uma chave guardada só é enviada para o endereço para o qual foi guardada. Quando alterar o **URL do fornecedor** para outro anfitrião, ou escolher outro fornecedor comercial, introduza novamente a chave. Mudar para um fornecedor que não precisa de chave, como o Ollama, faz esquecer a que estava guardada.
+
 ### Endpoints do Azure Hosted OpenAI
 
 O Azure mostra dois endpoints diferentes consoante a página de onde copia, e o **URL do fornecedor** aceita ambos:

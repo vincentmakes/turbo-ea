@@ -4,6 +4,10 @@ Turbo EA incluye un potente módulo de **informes visuales** que permite analiza
 
 ![Menú de Informes Disponibles](../assets/img/es/09_menu_informes.png)
 
+## Costes en los informes { #costs-in-reports }
+
+Un informe muestra los costes de una ficha solo a quienes pueden verlos en la propia ficha: los usuarios cuyo rol tiene `costs.view` y los titulares de un [rol de parte interesada](../admin/metamodel.md) que muestra costes. Para los demás, los campos de coste de fichas y relaciones se omiten de los informes de Dependencias y Matriz, del mapa de calor de capacidades, del mapa de procesos y de las matrices BPM; un total solo cuenta los costes que puede ver, y filtrar por un coste no tiene efecto.
+
 ## Informe de Portafolio
 
 ![Informe de Portafolio](../assets/img/es/10_informe_portafolio.png)
@@ -21,7 +25,7 @@ Junto a ellas se encuentran un cuadro **Buscar**, los filtros plegables (**Relac
 
 Un uso típico: agrupar por **Criticidad de negocio** y colorear por **Modelo TIME**. Las aplicaciones críticas marcadas como *Migrar* son sus primeras prioridades de modernización, y las aplicaciones administrativas marcadas como *Eliminar* o *Migrar* son sus candidatas a retirada y consolidación. La [Guía para principiantes EA](../beginners-guide/your-first-analysis.md) muestra cómo derivar el Modelo TIME de las valoraciones de idoneidad mediante un cálculo.
 
-### Análisis IA del portafolio
+### Análisis IA del portafolio { #ai-portfolio-insights }
 
 Cuando la IA está configurada y los análisis de portafolio están habilitados por un administrador, el informe de portafolio muestra un botón **Análisis IA**. Al hacer clic, se envía un resumen de la vista actual al proveedor de IA, que devuelve análisis estratégicos sobre riesgos de concentración, oportunidades de modernización, preocupaciones del ciclo de vida y equilibrio del portafolio. El panel de análisis es plegable y puede regenerarse después de cambiar filtros o agrupaciones.
 
@@ -61,9 +65,9 @@ Los campos de coste solo se ofrecen a quienes pueden ver los costes. Un informe 
 
 Los informes de Cartera, Cartera flexible, Mapa de capacidades y Ciclo de vida, el [tablero PPM](ppm.md) y el diálogo de filtros de los portales web ofrecen todos **Añadir filtro**.
 
-### Viaje en el tiempo
+### Viaje en el tiempo { #time-travel }
 
-El control deslizante de la línea de tiempo lleva los mismos instrumentos de transformación que el [Informe de Dependencias](#informe-de-dependencias): marcas en cada fecha en la que una aplicación entra en producción (azul) o se retira (rojo), pastillas que nombran las aplicaciones que cambian mientras el control permanece sobre una marca, flechas que saltan de cambio en cambio, y chips que resumen la transformación al mirar hacia el futuro («+4 se incorporan · −7 se retiran» — incluidos también en las cabeceras de impresión y exportación). Al hacer clic en una marca o en una pastilla se destacan las aplicaciones que cambian en esa fecha: el resto de la vista se atenúa mientras parpadean, y una aplicación ya desaparecida en la fecha seleccionada se muestra solo durante el parpadeo y vuelve a ocultarse después.
+El control deslizante de la línea de tiempo lleva los mismos instrumentos de transformación que el [Informe de Dependencias](#dependencies-report): marcas en cada fecha en la que una aplicación entra en producción (azul) o se retira (rojo), pastillas que nombran las aplicaciones que cambian mientras el control permanece sobre una marca, flechas que saltan de cambio en cambio, y chips que resumen la transformación al mirar hacia el futuro («+4 se incorporan · −7 se retiran» — incluidos también en las cabeceras de impresión y exportación). Al hacer clic en una marca o en una pastilla se destacan las aplicaciones que cambian en esa fecha: el resto de la vista se atenúa mientras parpadean, y una aplicación ya desaparecida en la fecha seleccionada se muestra solo durante el parpadeo y vuelve a ocultarse después.
 
 Las [fechas de ciclo de vida](card-details.md#when-a-relation-applies) propias de una relación también cuentan. Dondequiera que una aplicación se sitúe o filtre por una ficha relacionada —agrupación por organización o capacidad, filtros de relación, color por un valor de relación, la columna de grupo de la tabla—, solo se leen las relaciones vigentes en la fecha seleccionada. Una aplicación que una organización empieza a usar en 2027 aparece bajo esa organización desde 2027, y antes sigue en el informe bajo sus otros grupos. Mientras el informe está agrupado por una ficha relacionada, la línea de tiempo también se marca donde esas relaciones empiezan (azul) o terminan (rojo), contadas como relaciones y no como aplicaciones.
 
@@ -108,7 +112,7 @@ El **Mapa de Capacidades** muestra un **mapa de calor** jerárquico de las capac
 
 **Limitar a capacidades concretas** — De forma predeterminada, el mapa dibuja todas las capacidades. Use el chip de capacidad de la barra de herramientas para abrir un selector y elegir una o varias capacidades; el mapa mostrará entonces solo esas y todo lo que hay debajo. Las subcapacidades se incluyen automáticamente, así que elegir una capacidad de primer nivel le da toda su rama. La **Profundidad de visualización** se cuenta desde las capacidades seleccionadas, por lo que *Nivel 2* siempre significa dos niveles por debajo de lo que está viendo. El alcance se guarda con el informe, de modo que un informe guardado se vuelve a abrir en la misma rama.
 
-**Viaje en el tiempo** — El control deslizante de la línea de tiempo lleva los mismos instrumentos de transformación que el [Informe de Dependencias](#informe-de-dependencias): marcas en cada fecha en la que una aplicación entra en producción (azul) o se retira (rojo), pastillas que nombran las aplicaciones que cambian mientras el control permanece sobre una marca, flechas que saltan de cambio en cambio, y chips que resumen la transformación al mirar hacia el futuro (incluidos también en las cabeceras de impresión y exportación). Al hacer clic en una marca o en una pastilla se destaca el cambio: con **Mostrar aplicaciones** activado, los chips de las aplicaciones que cambian parpadean mientras el resto se atenúa, y una aplicación ya desaparecida en la fecha seleccionada se muestra solo durante el parpadeo; con el interruptor desactivado, el foco recae sobre los bloques de capacidad que contienen las aplicaciones que cambian — azul donde solo se incorporan, rojo donde solo se retiran, morado donde ocurren ambas cosas. Una aplicación figura bajo una capacidad solo mientras la relación que las une está vigente en la fecha seleccionada, según las [fechas de ciclo de vida](card-details.md#when-a-relation-applies) de la propia relación: una aplicación que empieza a dar soporte a una capacidad en 2027 aparece bajo ella desde 2027, y una cuyo vínculo ha terminado la abandona, aunque la aplicación siga en producción. Los recuentos y costes lo siguen —**A partes iguales** reparte el coste de una aplicación solo entre las capacidades a las que da soporte en esa fecha— y un vínculo que empieza o termina se marca en la línea de tiempo como relación, no como aplicación.
+**Viaje en el tiempo** — El control deslizante de la línea de tiempo lleva los mismos instrumentos de transformación que el [Informe de Dependencias](#dependencies-report): marcas en cada fecha en la que una aplicación entra en producción (azul) o se retira (rojo), pastillas que nombran las aplicaciones que cambian mientras el control permanece sobre una marca, flechas que saltan de cambio en cambio, y chips que resumen la transformación al mirar hacia el futuro (incluidos también en las cabeceras de impresión y exportación). Al hacer clic en una marca o en una pastilla se destaca el cambio: con **Mostrar aplicaciones** activado, los chips de las aplicaciones que cambian parpadean mientras el resto se atenúa, y una aplicación ya desaparecida en la fecha seleccionada se muestra solo durante el parpadeo; con el interruptor desactivado, el foco recae sobre los bloques de capacidad que contienen las aplicaciones que cambian — azul donde solo se incorporan, rojo donde solo se retiran, morado donde ocurren ambas cosas. Una aplicación figura bajo una capacidad solo mientras la relación que las une está vigente en la fecha seleccionada, según las [fechas de ciclo de vida](card-details.md#when-a-relation-applies) de la propia relación: una aplicación que empieza a dar soporte a una capacidad en 2027 aparece bajo ella desde 2027, y una cuyo vínculo ha terminado la abandona, aunque la aplicación siga en producción. Los recuentos y costes lo siguen —**A partes iguales** reparte el coste de una aplicación solo entre las capacidades a las que da soporte en esa fecha— y un vínculo que empieza o termina se marca en la línea de tiempo como relación, no como aplicación.
 
 **Atribución del costo total** — Con la métrica **Costo total**, una aplicación que da soporte a varias capacidades cuenta íntegramente en cada una de ellas (**Completa**) o se reparte a partes iguales entre ellas (**A partes iguales**). Las subcapacidades se agregan en sus capacidades padre sin contar dos veces una aplicación. El selector **Atribución** aparece junto a la Métrica del mapa de calor solo para Costo total y se guarda con el informe.
 
@@ -136,14 +140,14 @@ Los componentes se muestran como barras horizontales que abarcan sus fases de ci
 
 **Ordenar** — El menú **Ordenar por** ordena la línea de tiempo y la tabla por igual: por nombre, tipo, subtipo, fase actual, la fecha de una fase (Planificación, Introducción, Activo, Retiro, Fin de vida) o uno de los campos de selección única del tipo de tarjeta, como la criticidad de negocio, que sigue el orden de sus opciones en lugar del alfabético. En la vista de rango de fechas ofrece en su lugar la fecha de inicio, la fecha de fin y el campo de color. La flecha contigua alterna entre ascendente y descendente; las tarjetas sin valor van siempre al final, sea cual sea el sentido. Hacer clic en un encabezado de columna de la tabla ordena del mismo modo. El orden se guarda con el informe, y cualquier orden distinto del nombre aparece en el encabezado de la exportación.
 
-## Informe de Dependencias
+## Informe de Dependencias { #dependencies-report }
 
 ![Informe de Dependencias](../assets/img/es/13_dependencias.png)
 
 El **Informe de Dependencias** visualiza las **conexiones entre componentes** como un grafo de red. Los nodos representan fichas y las aristas representan relaciones. Características:
 
 - **Control de profundidad** — Limite cuántos saltos desde el nodo central se muestran (limitación de profundidad BFS)
-- **Filtrado por tipo** — Muestre solo tipos de fichas específicos y, en la [Layered Dependency View](#layered-dependency-view-vista-de-dependencias-por-capas), oculte tipos de fichas o tipos de relaciones enteros
+- **Filtrado por tipo** — Muestre solo tipos de fichas específicos y, en la [Layered Dependency View](#layered-dependency-view), oculte tipos de fichas o tipos de relaciones enteros
 - **Exploración interactiva** — Haga clic en cualquier nodo para recentrar el grafo en esa ficha
 - **Análisis de impacto** — Comprenda el radio de impacto de los cambios en un componente específico
 - **Viaje en el tiempo** — Una vez centrado en una ficha (o en la vista de tabla), arrastre el control deslizante de la línea de tiempo para ver el panorama tal como está en cualquier fecha. Las fichas que aún no están en producción se ocultan: una ficha entra en el panorama en su fecha **Activo**, de modo que si esa fecha aún está por llegar, o falta por completo, la ficha queda fuera de la vista predeterminada. Las fichas que **se incorporan** entre hoy y una fecha futura son sencillamente parte del panorama en esa fecha: llevan un contorno morado y ninguna etiqueta, porque el viaje en el tiempo muestra el estado tal como será. Las fichas **retiradas** permanecen en el diagrama — atenuadas y con la etiqueta *RETIRADA* — en cualquier fecha posterior a su retirada, de modo que una transformación muestra tanto lo que elimina como lo que deja. El interruptor **Conservar tarjetas retiradas**, en la barra de herramientas, las oculta para mostrar solo las fichas activas en la fecha seleccionada. Su reflejo, **Previsualizar tarjetas planificadas**, muestra las fichas que aún no han comenzado — atenuadas y con la etiqueta *PRÓXIMA* — en cualquier fecha anterior a su inicio, de modo que incluso una vista presente o pasada permite ver lo que viene. La línea de tiempo está marcada con cada fecha en la que las fichas del diagrama mostrado entran en producción (azul) o se retiran (rojo); haga clic en una marca para llevar el control deslizante directamente a ese cambio, o pase de cambio en cambio con las flechas junto al control. Mientras el control deslizante permanece sobre una marca, las fichas que esta cuenta se enumeran como pastillas bajo las marcas, agrupadas tras un **+** las que entran en producción y tras un **−** las que se retiran — cada pastilla lleva el color de su tipo de ficha y, al hacer clic, se resalta solo esa ficha. Cada marca es azul cuando allí solo entran fichas en producción, roja cuando solo se retiran y morada cuando ocurren ambas cosas. Cuando los cambios quedan próximos entre sí, la línea de tiempo los fusiona en una sola marca, dibujada más ancha y etiquetada con el intervalo que abarca; una ficha que entra en producción y se retira dentro de ese intervalo aparece en ambos lados. Las flechas tratan una marca fusionada como una única parada: una pulsación la supera por completo en lugar de recorrer una a una las fechas que abarca. Cuando el control se sitúa sobre una marca fusionada, el panorama es el del **final** de su intervalo — todo lo que abarca ya ha ocurrido — y la fecha junto al control nombra ese intervalo en lugar de un solo día. Al hacer clic —o al saltar con las flechas— también se resaltan las fichas implicadas: el lienzo se atenúa un instante mientras parpadean en el color de la marca, y una ficha retirada oculta por **Conservar tarjetas retiradas** se muestra solo durante el parpadeo. Al mirar hacia el futuro, unas fichas sobre el control resumen la transformación (+4 se incorporan · −7 se retiran). Las relaciones hacia fichas retiradas se muestran con guiones rojos — las dependencias que la transformación rompe — y mientras el control se sitúa sobre una marca, las fichas que se retiran allí permanecen en el diagrama — atenuadas y con la etiqueta *RETIRADA* — incluso con **Conservar tarjetas retiradas** desactivado. Las fichas que permanecen se marcan allí donde cambian sus conexiones: un icono rojo de enlace roto donde una vecina se retira, uno azul donde una vecina entra en producción, y ambos cuando ocurren las dos cosas. La marca los sostiene: al salir de ella desaparecen, de modo que una retirada ya no marca a sus vecinas en todas las fechas posteriores. El control se aplica a todas las vistas y la fecha se guarda con el informe.
@@ -152,7 +156,7 @@ El **Informe de Dependencias** visualiza las **conexiones entre componentes** co
 
 La ficha que sitúe en el centro determina cuánto verá: por eso el selector enumera primero, en cada tipo, las fichas mejor conectadas. Una capacidad suele ser la elección más reveladora, porque es el único tipo de ficha que alcanza en un solo salto los objetivos por encima y las aplicaciones por debajo. El selector enumera **todas las fichas del inventario** — salvo las archivadas — sea cual sea la fecha en la que esté la línea de tiempo: aquí es donde elige qué mirar, y el control deslizante está oculto en esta etapa, así que una ficha ya retirada, o que aún no ha entrado en producción, sigue estando disponible para centrarse en ella. Las fichas que han alcanzado el **final de su vida útil a día de hoy** (no en la fecha de la línea de tiempo) llevan la etiqueta *RETIRADA* con su fecha de fin de vida; el interruptor **Ocultar las de fin de vida útil**, junto a los chips de tipo, las filtra. Una vez centrada una ficha, la lista **Centrar en** de la barra de herramientas permite pasar a otra: esa lista es **alfabética**, porque a esas alturas ya sabe qué ficha busca — los dos órdenes difieren a propósito.
 
-### Layered Dependency View (vista de dependencias por capas)
+### Layered Dependency View (vista de dependencias por capas) { #layered-dependency-view }
 
 ![Layered Dependency View](../assets/img/es/13b_dependencias_c4.png)
 
@@ -211,7 +215,7 @@ Con **Notación** en **Notación ArchiMate** en el menú **Opciones de vista**, 
 
 Un administrador asigna los tipos de ficha, los subtipos y los tipos de relación en la [asignación de ArchiMate®](../admin/metamodel.md#archimate-mapping) del metamodelo. **Crear diagrama** sigue ofreciendo ambas notaciones, sea cual sea la que se muestra en pantalla.
 
-## Informe de Costos
+## Informe de Costos { #cost-report }
 
 ![Informe de Costos](../assets/img/es/34_informe_costos.png)
 
@@ -220,6 +224,8 @@ El **Informe de Costos** proporciona un análisis financiero de su panorama tecn
 - **Vista de mapa de árbol** — Rectángulos anidados dimensionados por costo, con agrupación opcional (por ejemplo, por organización o capacidad)
 - **Vista de gráfico de barras** — Comparación de costos entre componentes
 - **Tipo de tarjeta** — Elija el tipo de tarjeta sobre el que se construye el informe (Aplicación, Componente TI, Proveedor, …).
+
+Solo se listan y cuentan las fichas cuyos costes puede ver. Esto importa cuando a su rol se le deniega **Ver** en un tipo de ficha y un rol de parte interesada abre fichas sueltas de él: una ficha cuyos costes ese rol no muestra queda fuera de la lista, de los grupos y de los totales.
 
 ### Año fiscal
 
@@ -330,7 +336,7 @@ La exportación a Excel genera dos hojas: la cuadrícula tal como aparece en pan
 
 **Limitar cada eje** — Cada eje tiene su propio chip junto a su selector de tipo, de modo que puede pedir *estas capacidades × estas aplicaciones*. Los indicadores sobre la cuadrícula siguen al alcance, así que las cifras siempre describen lo que está viendo. Cambiar el tipo de un eje borra su alcance; al transponer, los dos alcances se intercambian junto con los ejes.
 
-## Informe de Calidad de Datos
+## Informe de Calidad de Datos { #data-quality-report }
 
 ![Informe de Calidad de Datos](../assets/img/es/33_informe_calidad_datos.png)
 
@@ -374,7 +380,7 @@ Guarde cualquier configuración de informe para acceso rápido. Los informes gua
 
 ## Exportar Informes
 
-Todos los informes admiten **Exportar a Excel (.xlsx)** y **Exportar a PowerPoint (.pptx)** desde el menú **⋮** de la barra de título (junto a Imprimir y Copiar enlace); el [Informe de la iniciativa](ppm.md#informe-de-la-iniciativa) solo ofrece PowerPoint.
+Todos los informes admiten **Exportar a Excel (.xlsx)** y **Exportar a PowerPoint (.pptx)** desde el menú **⋮** de la barra de título (junto a Imprimir y Copiar enlace); el [Informe de la iniciativa](ppm.md#initiative-report) solo ofrece PowerPoint.
 
 - **Excel** — Genera una hoja por cada tabla de datos visible, con columnas dimensionadas automáticamente y formato de moneda / número preservado. Cambie a la **vista de tabla** antes de exportar para capturar las filas subyacentes.
 - **PowerPoint** — Crea una presentación cuya primera diapositiva combina el título del informe, la marca de tiempo de generación, el resumen de filtros activos y el gráfico en vivo con calidad de presentación. En los informes con gráficos largos (como los informes de Portafolio, Mapa de Capacidades, Ciclo de Vida y Calidad de Datos), un gráfico que no cabe en una diapositiva continúa en las siguientes, dividido entre filas; las tablas de datos en sí van a la exportación a Excel.

@@ -28,6 +28,9 @@ import pytest
 from turbo_ea_mcp import server
 from turbo_ea_mcp.batches import BatchContext, mutation_batch
 
+BATCH_ID = "00000000-0000-4000-8000-0000000000b7"
+CARD_ID = "00000000-0000-4000-8000-0000000000c1"
+
 
 @pytest.fixture
 def fake_token(monkeypatch):
@@ -230,6 +233,11 @@ class TestMutationBatchWrapper:
 _PNG_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32).decode()
 
 
+def _row_id(i: int) -> str:
+    """The card, risk or decision id of row ``i``."""
+    return f"00000000-0000-4000-8000-{i:012x}"
+
+
 def _tool_call(tool: str, n: int, **kw):
     """Call ``tool`` with ``n`` well-formed rows."""
     if tool == "upsert_relations_bulk":
@@ -240,22 +248,22 @@ def _tool_call(tool: str, n: int, **kw):
         return server.upsert_relations_bulk(operations=rows, **kw)
     if tool == "assign_stakeholders":
         rows = [
-            {"action": "assign", "card_id": f"c{i}", "user_id": "u1", "role": "responsible"}
+            {"action": "assign", "card_id": _row_id(i), "user_id": "u1", "role": "responsible"}
             for i in range(n)
         ]
         return server.assign_stakeholders(operations=rows, **kw)
     if tool == "create_risks":
         return server.create_risks(risks=[{"title": f"r{i}"} for i in range(n)], **kw)
     if tool == "update_risks":
-        rows = [{"risk_id": f"R-{i}", "title": "t"} for i in range(n)]
+        rows = [{"risk_id": _row_id(i), "title": "t"} for i in range(n)]
         return server.update_risks(updates=rows, **kw)
     if tool == "set_card_logos":
         rows = [
-            {"card_id": f"c{i}", "image_base64": _PNG_B64, "mime": "image/png"} for i in range(n)
+            {"card_id": _row_id(i), "image_base64": _PNG_B64, "mime": "image/png"} for i in range(n)
         ]
         return server.set_card_logos(items=rows, **kw)
     if tool == "set_card_tags":
-        rows = [{"card_id": f"c{i}", "tag_ids": ["t1"], "mode": "add"} for i in range(n)]
+        rows = [{"card_id": _row_id(i), "tag_ids": ["t1"], "mode": "add"} for i in range(n)]
         return server.set_card_tags(operations=rows, **kw)
     if tool == "create_tag_groups":
         return server.create_tag_groups(groups=[{"name": f"G{i}"} for i in range(n)], **kw)
@@ -283,7 +291,7 @@ def _tool_call(tool: str, n: int, **kw):
         ]
         return server.set_ppm_dependencies(initiative_id=_PPM_INITIATIVE, add=links, **kw)
     assert tool == "clear_card_logos"
-    return server.clear_card_logos(card_ids=[f"c{i}" for i in range(n)], **kw)
+    return server.clear_card_logos(card_ids=[_row_id(i) for i in range(n)], **kw)
 
 
 _PPM_INITIATIVE = "00000000-0000-4000-8000-0000000000f1"
@@ -579,7 +587,9 @@ class TestEveryBulkToolFollowsTheCycle:
         async def get(path, params=None):
             if path == "/cards":
                 ids = (params or {}).get("ids", "").split(",")
-                return {"items": [{"id": i, "type": "Off" if i != "c0" else "On"} for i in ids]}
+                return {
+                    "items": [{"id": i, "type": "Off" if i != _row_id(0) else "On"} for i in ids]
+                }
             return [{"key": "On", "allow_card_logo": True}, {"key": "Off"}]
 
         with (
@@ -632,10 +642,10 @@ class TestGetChangeHistory:
     async def test_routes_to_events_endpoint_when_batch_id_set(self, fake_token):
         get_mock = AsyncMock(return_value={"batch": {}, "events": []})
         with patch.object(server.TurboEAClient, "get", get_mock):
-            await server.get_change_history(batch_id="b-123")
+            await server.get_change_history(batch_id=BATCH_ID)
         get_mock.assert_awaited_once()
         args, kwargs = get_mock.call_args
-        assert args[0] == "/mutation-batches/b-123/events"
+        assert args[0] == f"/mutation-batches/{BATCH_ID}/events"
 
     @pytest.mark.asyncio
     async def test_routes_to_list_endpoint_otherwise(self, fake_token):
@@ -853,9 +863,9 @@ _BATCH_TOOL_CALLS = {
         for tool in NEW_CYCLE_TOOLS
     },
     "update_cards_bulk": lambda dry_run: server.update_cards_bulk(
-        updates=[{"card_id": "c1", "name": "n"}], dry_run=dry_run
+        updates=[{"card_id": _row_id(0), "name": "n"}], dry_run=dry_run
     ),
-    "archive_cards": lambda dry_run: server.archive_cards(card_ids=["c1"], dry_run=dry_run),
+    "archive_cards": lambda dry_run: server.archive_cards(card_ids=[_row_id(0)], dry_run=dry_run),
     "create_cards_bulk": lambda dry_run: server.create_cards_bulk(
         cards=[{"row_index": 0, "type": "Application", "name": "A"}], dry_run=dry_run
     ),
@@ -863,7 +873,7 @@ _BATCH_TOOL_CALLS = {
         name="D", drawio_xml="<mxGraphModel/>", dry_run=dry_run
     ),
     "update_diagram": lambda dry_run: server.update_diagram(
-        diagram_id="D1", name="n", dry_run=dry_run
+        diagram_id=_row_id(0), name="n", dry_run=dry_run
     ),
     "import_bpmn": lambda dry_run: server.import_bpmn(
         business_process_name="P", bpmn_xml="<bpmn:definitions/>", dry_run=dry_run
@@ -881,10 +891,10 @@ _BATCH_TOOL_CALLS = {
         dry_run=dry_run,
     ),
     "transition_card_lifecycle": lambda dry_run: server.transition_card_lifecycle(
-        card_id="c1", target="approve", dry_run=dry_run
+        card_id=_row_id(0), target="approve", dry_run=dry_run
     ),
     "add_card_comment": lambda dry_run: server.add_card_comment(
-        card_id="c1", body="hi", dry_run=dry_run
+        card_id=_row_id(0), body="hi", dry_run=dry_run
     ),
     "add_ppm_task_comment": lambda dry_run: server.add_ppm_task_comment(
         task_id=_ppm_id("b", 0), content="hi", dry_run=dry_run
@@ -895,7 +905,7 @@ _BATCH_TOOL_CALLS = {
         body="hi",
         dry_run=dry_run,
     ),
-    "sign_adr": lambda dry_run: server.sign_adr(adr_id="a1", dry_run=dry_run),
+    "sign_adr": lambda dry_run: server.sign_adr(adr_id=_row_id(0), dry_run=dry_run),
     "submit_translations": lambda dry_run: server.submit_translations(
         locale="nl", translations={"common": {"actions.save": "Opslaan"}}, dry_run=dry_run
     ),
@@ -909,7 +919,7 @@ _BATCH_TOOL_CALLS = {
     "create_adr": lambda dry_run: server.create_adr(
         title="t", sections=[{"heading": "Context", "body": "b"}], dry_run=dry_run
     ),
-    "update_adr": lambda dry_run: server.update_adr(adr_id="a1", title="t", dry_run=dry_run),
+    "update_adr": lambda dry_run: server.update_adr(adr_id=_row_id(0), title="t", dry_run=dry_run),
     "revise_adr": lambda dry_run: server.revise_adr(
         adr_id="00000000-0000-0000-0000-0000000000a1", dry_run=dry_run
     ),
@@ -1098,10 +1108,10 @@ class TestUnknownArgumentsAreRefused:
 
     @pytest.mark.asyncio
     async def test_a_valid_call_through_the_server_still_runs(self, fake_token):
-        get = AsyncMock(return_value={"id": "c1", "name": "CRM"})
+        get = AsyncMock(return_value={"id": CARD_ID, "name": "CRM"})
         with patch.object(server.TurboEAClient, "get", get):
-            await server.mcp.call_tool("get_card", {"card_id": "c1"})
-        get.assert_awaited_once_with("/cards/c1")
+            await server.mcp.call_tool("get_card", {"card_id": CARD_ID})
+        get.assert_awaited_once_with(f"/cards/{CARD_ID}")
 
     def test_a_tool_registered_under_its_own_name_is_made_strict(self):
         app = server._StrictFastMCP("probe")

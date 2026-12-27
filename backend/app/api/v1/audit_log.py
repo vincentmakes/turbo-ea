@@ -45,6 +45,7 @@ from app.database import get_db
 from app.models.audit_log import AuditLogEntry
 from app.models.user import User
 from app.services import audit_log
+from app.services.csv_export import csv_safe
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/admin/audit-log", tags=["audit-log"])
@@ -68,11 +69,6 @@ CSV_COLUMNS: tuple[str, ...] = (
     "impersonated_role",
     "details",
 )
-
-# A cell starting with one of these is read as a formula by Excel / Sheets.
-# ``subject_email`` on a failed sign-in is whatever the visitor typed, so an
-# exported log must never hand a spreadsheet an attacker-written formula.
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
 class AuditLogEntryOut(BaseModel):
@@ -173,17 +169,6 @@ def count_query(filters: list[Any]):
     for clause in filters:
         query = query.where(clause)
     return query
-
-
-def csv_safe(value: Any) -> str:
-    """Render one CSV cell: ``None`` as empty, a formula-looking string
-    prefixed with ``'`` so a spreadsheet shows it as text."""
-    if value is None:
-        return ""
-    text = value.isoformat() if isinstance(value, datetime) else str(value)
-    if text.startswith(_FORMULA_PREFIXES):
-        return "'" + text
-    return text
 
 
 def entry_row(entry: Any) -> list[str]:

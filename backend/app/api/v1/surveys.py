@@ -591,6 +591,25 @@ def _apply_error_text(exc: BaseException) -> str:
     return UNEXPECTED_APPLY_ERROR
 
 
+async def _apply_rights(db: AsyncSession, user: User, card: Card) -> dict[str, bool]:
+    """What the applier may write on ``card``, as ``apply_response``'s flags.
+
+    ``surveys.manage`` lets someone apply answers, not edit what they could not
+    edit on the card itself, so each kind of answer asks the card page's right.
+    """
+    rights = {
+        "can_edit": ("inventory.edit", "card.edit"),
+        "can_manage_relations": ("relations.manage", "card.manage_relations"),
+        "can_manage_stakeholders": ("stakeholders.manage", "card.manage_stakeholders"),
+    }
+    return {
+        flag: await PermissionService.check_permission(
+            db, user, app_key, card.id, card_key, card_type_key=card.type
+        )
+        for flag, (app_key, card_key) in rights.items()
+    }
+
+
 @router.post("/{survey_id}/apply")
 async def apply_responses(
     survey_id: str,
@@ -599,7 +618,11 @@ async def apply_responses(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Apply selected survey responses to cards (admin only)."""
+    """Apply selected survey responses to cards.
+
+    Needs ``surveys.manage``, and for each answer the right the same change needs
+    on the card; a response the caller may not write is reported in ``errors``.
+    """
     await PermissionService.require_permission(db, user, "surveys.manage")
 
     result = await db.execute(select(Survey).where(Survey.id == uuid.UUID(survey_id)))
@@ -617,9 +640,8 @@ async def apply_responses(
     # of cards must not email each stakeholder inline on the request's
     # transaction, and a response that rolls back must notify nobody.
     pending_notifications: list[dict] = []
-    # A stakeholder answer is a role assignment: ``surveys.manage`` alone does
-    # not grant it, so the applier's stakeholder authority is asked once per card.
-    can_manage_stakeholders: dict[uuid.UUID, bool] = {}
+    # The applier's own rights on each card, asked once per card.
+    rights: dict[uuid.UUID, dict[str, bool]] = {}
 
     # Open the request's audit batch before the per-response savepoints: one
     # created lazily by the first event inside a savepoint that then rolls
@@ -657,15 +679,8 @@ async def apply_responses(
             errors.append({"response_id": rid_str, "error": "Card not found"})
             continue
 
-        if card.id not in can_manage_stakeholders:
-            can_manage_stakeholders[card.id] = await PermissionService.check_permission(
-                db,
-                user,
-                "stakeholders.manage",
-                card.id,
-                "card.manage_stakeholders",
-                card_type_key=card.type,
-            )
+        if card.id not in rights:
+            rights[card.id] = await _apply_rights(db, user, card)
 
         # One savepoint per response: an answer the card refuses (a required
         # field cleared, an unknown option, a malformed list of people) rolls
@@ -684,7 +699,7 @@ async def apply_responses(
                 resp,
                 card,
                 user,
-                can_manage_stakeholders=can_manage_stakeholders[card.id],
+                **rights[card.id],
                 deferred_notifications=mine,
                 skipped_phases=skipped_phases,
             )

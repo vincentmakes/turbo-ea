@@ -18,7 +18,7 @@ The TurboLens dashboard provides an at-a-glance overview of your landscape analy
 | **Vendors** | Number of analyzed technology vendors |
 | **Duplicate Clusters** | Number of identified duplicate groups |
 | **Modernizations** | Number of modernization opportunities found |
-| **Annual Cost** | Total annual cost across all cards |
+| **Annual Cost** | Total annual cost across all cards. Shown only with the `costs.view` permission, as are the cost figures of vendors |
 
 The dashboard also shows:
 
@@ -92,7 +92,7 @@ The Architecture AI is a 5-step guided wizard that generates architecture recomm
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Architecture AI Overview" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-A stepper at the top tracks your progress through the five stages: Requirements, Business Fit, Technical Fit, Solution, and Target Architecture. You can click any previously-reached step to navigate back and review earlier phases — all downstream data is preserved and only cleared when you actively re-submit a phase. Your progress is saved automatically in the browser session, so you can navigate away and return without losing your work. You can also save assessments to the database and resume them later (see [Save & Resume](#save--resume) below). Click **New Assessment** to start a fresh analysis at any time.
+A stepper at the top tracks your progress through the five stages: Requirements, Business Fit, Technical Fit, Solution, and Target Architecture. You can click any previously-reached step to navigate back and review earlier phases — all downstream data is preserved and only cleared when you actively re-submit a phase. Your progress is saved automatically in the browser session, so you can navigate away and return without losing your work. You can also save assessments to the database and resume them later (see [Save & Resume](#save-resume) below). Click **New Assessment** to start a fresh analysis at any time.
 
 ### Step 1: Requirements
 
@@ -198,6 +198,9 @@ After reviewing the target architecture, you can save or commit your work:
 - A progress indicator shows creation status (initiative → cards → relations → ADR)
 - On success, a link opens the new Initiative card
 
+!!! note "Who can open a saved assessment"
+    An assessment describes the whole landscape. It is available to users whose role can view **every** card type; for anyone else the list is empty.
+
 ### Architecture Guardrails
 
 The system automatically enforces architectural integrity:
@@ -235,6 +238,8 @@ All analysis runs are tracked in **TurboLens > History**, showing:
 - Start and completion timestamps
 - Error messages (if any)
 
+The history of a user whose role is denied **View** on a card type is shorter, see [Hidden card types](#hidden-card-types).
+
 ## Permissions
 
 | Permission | Description |
@@ -243,3 +248,12 @@ All analysis runs are tracked in **TurboLens > History**, showing:
 | `turbolens.manage` | Trigger analyses (granted to admin) |
 | `compliance.view` | View compliance findings (granted to admin, bpm_admin, member, viewer) |
 | `compliance.manage` | Trigger compliance scans and update finding status (granted to admin) |
+
+### Hidden card types
+
+TurboLens stores what the AI wrote about your cards. When an administrator has [hidden a card type](../admin/metamodel.md#hiding-a-card-type-from-a-role) from your role, whatever could describe the hidden cards is withheld:
+
+- the dashboard's counts, the compliance scores and the duplicate clusters neither include nor name cards of that type;
+- Architecture AI runs are missing from **History**, and other runs and compliance scans show their type, status and times only;
+- texts the AI wrote from hidden cards are left out: its reasoning, evidence and recommendations, and a duplicate cluster's title;
+- a duplicate cluster you cannot see cannot be changed either.

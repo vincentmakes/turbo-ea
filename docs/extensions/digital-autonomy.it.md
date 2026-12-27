@@ -32,10 +32,10 @@ potremmo davvero fare?*
 2. Assegnate `ext.digital-autonomy.view` in **Admin → Utenti e ruoli** ai ruoli che
    devono vedere il report. Gli amministratori lo hanno già.
 3. Decidete se volete la valutazione **rapida** o quella **completa** — si veda
-   [Valutazione rapida o completa](#valutazione-rapida-o-completa). La versione
+   [Valutazione rapida o completa](#quick-scan-or-full-assessment). La versione
    completa a 22 indicatori è attiva di serie.
 4. Valutate le vostre applicazioni, scheda per scheda oppure
-   [tramite sondaggio](#raccogliere-le-valutazioni-tramite-sondaggio).
+   [tramite sondaggio](#collecting-scores-by-survey).
 
 ## Gli indicatori
 
@@ -114,7 +114,7 @@ Poiché i punteggi sono salvati sulla scheda come qualsiasi altro campo, sono
 disponibili ovunque: nell'inventario, nei filtri, nelle esportazioni e nei vostri
 report.
 
-## Valutazione rapida o completa
+## Valutazione rapida o completa { #quick-scan-or-full-assessment }
 
 L'estensione fornisce **due varianti degli stessi quattro calcoli**: una legge
 tutti i 22 indicatori, l'altra soltanto i nove della valutazione rapida. La coppia
@@ -137,7 +137,7 @@ Si passa dall'una all'altra in **Admin → Metamodello → Calcoli**:
     impostazione. Non attivate mai entrambe le varianti insieme: scrivono negli
     stessi campi.
 
-## Raccogliere le valutazioni tramite sondaggio
+## Raccogliere le valutazioni tramite sondaggio { #collecting-scores-by-survey }
 
 Anziché compilare voi stessi 22 indicatori per ogni applicazione, chiedete a chi
 sa. In **Admin → Sondaggi** usate **Nuovo da modello**:

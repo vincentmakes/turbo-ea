@@ -43,6 +43,8 @@ The result is displayed to the user with:
 
 Commercial providers require an API key, which is stored encrypted in the database using Fernet symmetric encryption. Amazon Bedrock is the exception: it authenticates with the IAM role of the container by default, so there is no key to store or rotate.
 
+A stored key is only ever sent to the address it was saved for. When you change the **Provider URL** to another host, or pick another commercial provider, enter the key again. Switching to a provider that needs no key, such as Ollama, forgets the stored one.
+
 ### Azure Hosted OpenAI endpoints
 
 Azure shows two different endpoints depending on the page you copy from, and the **Provider URL** accepts either:

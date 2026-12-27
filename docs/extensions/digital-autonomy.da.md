@@ -31,10 +31,10 @@ vi rent faktisk gøre?*
 2. Tildel `ext.digital-autonomy.view` under **Admin → Brugere og roller** til de
    roller, der skal kunne se rapporten. Administratorer har den allerede.
 3. Beslut, om I vil bruge den **hurtige** eller den **fulde** vurdering — se
-   [Hurtig eller fuld vurdering](#hurtig-eller-fuld-vurdering). Den fulde version
+   [Hurtig eller fuld vurdering](#quick-scan-or-full-assessment). Den fulde version
    med 22 indikatorer er slået til fra start.
 4. Bedøm jeres applikationer — kort for kort eller
-   [via en undersøgelse](#indsaml-bedommelser-via-undersogelse).
+   [via en undersøgelse](#collecting-scores-by-survey).
 
 ## Indikatorerne
 
@@ -109,7 +109,7 @@ og genberegnes automatisk, hver gang I gemmer.
 Fordi scorerne gemmes på kortet som ethvert andet felt, er de tilgængelige overalt:
 i inventaret, i filtre, i eksporter og i jeres egne rapporter.
 
-## Hurtig eller fuld vurdering
+## Hurtig eller fuld vurdering { #quick-scan-or-full-assessment }
 
 Udvidelsen leverer **to varianter af de samme fire beregninger** — den ene læser
 alle 22 indikatorer, den anden kun de ni fra den hurtige vurdering. Hvilket par der
@@ -130,7 +130,7 @@ Skift under **Admin → Metamodel → Beregninger**:
     det hurtige sæt er aktivt, og rapporten følger samme indstilling. Aktivér
     aldrig begge varianter samtidig — de skriver i de samme felter.
 
-## Indsaml bedømmelser via undersøgelse
+## Indsaml bedømmelser via undersøgelse { #collecting-scores-by-survey }
 
 I stedet for selv at udfylde 22 indikatorer for hver applikation kan I spørge dem,
 der ved besked. Brug **Ny fra skabelon** på **Admin → Undersøgelser**:

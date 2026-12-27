@@ -8,8 +8,13 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from fastapi import HTTPException
 
+from app.api.v1.todos import _create_todo, _list_scope, _require_others_todos
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.models.todo import Todo
+from app.schemas.common import TodoCreate
+from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -237,8 +242,6 @@ class TestTodoOriginAndCreator:
         assert patched.json()["creator_name"] == admin.display_name
 
     async def test_system_todo_origins_derived_from_link(self, client, db, todos_env):
-        from app.models.todo import Todo
-
         admin = todos_env["admin"]
         # One row per producer link shape (see derive_origin in todo_service).
         shapes = {
@@ -282,8 +285,6 @@ class TestTodoOriginAndCreator:
         mirrors to Jira/GitLab must NOT change the todo's origin — the task
         is still Turbo EA work (the is_system mirror carve-out). Only rows
         the bridge *created* (no human creator) are origin "extension"."""
-        from app.models.todo import Todo
-
         admin = todos_env["admin"]
         # A risk todo mirrored to Jira: system link + external stamp + human
         # creator. Origin must stay "risk".
@@ -376,8 +377,6 @@ class TestUpdateTodo:
         """System-generated todos cannot have status manually changed."""
         admin = todos_env["admin"]
         card = todos_env["card"]
-
-        from app.models.todo import Todo
 
         todo = Todo(
             card_id=card.id,
@@ -487,8 +486,6 @@ class TestRecurringTodo:
     async def test_scheduled_todo_cannot_be_completed(self, client, db, todos_env):
         admin = todos_env["admin"]
         card = todos_env["card"]
-        from app.models.todo import Todo
-
         todo = Todo(
             card_id=card.id,
             description="Future review",
@@ -512,8 +509,6 @@ class TestRecurringTodo:
     async def test_promote_scheduled_todo(self, client, db, todos_env):
         admin = todos_env["admin"]
         card = todos_env["card"]
-        from app.models.todo import Todo
-
         todo = Todo(
             card_id=card.id,
             description="Promote me",
@@ -614,3 +609,202 @@ class TestExternalFieldsReadOnly:
         )
         assert resp.status_code == 200
         assert resp.json()["external_url"] is None
+
+
+# ---------------------------------------------------------------
+# GET /todos?mine=false  (no scope at all)
+# ---------------------------------------------------------------
+
+
+class TestListWithoutAScope:
+    @pytest.fixture
+    async def rows(self, client, todos_env):
+        """One card-less todo each: the admin's own and the viewer's own."""
+        for who in ("admin", "viewer"):
+            resp = await client.post(
+                "/api/v1/todos",
+                json={
+                    "description": f"{who} only",
+                    "assigned_to": str(todos_env[who].id),
+                },
+                headers=auth_headers(todos_env[who]),
+            )
+            assert resp.status_code == 201
+        return todos_env
+
+    async def test_viewer_is_refused(self, client, rows):
+        resp = await client.get("/api/v1/todos?mine=false", headers=auth_headers(rows["viewer"]))
+        assert resp.status_code == 403
+        assert resp.json()["detail"] == "Cannot view other users' todos"
+
+    async def test_viewer_is_refused_with_a_status_filter(self, client, rows):
+        resp = await client.get(
+            "/api/v1/todos?mine=false&status=open", headers=auth_headers(rows["viewer"])
+        )
+        assert resp.status_code == 403
+
+    async def test_admin_sees_every_row(self, client, rows):
+        resp = await client.get("/api/v1/todos?mine=false", headers=auth_headers(rows["admin"]))
+        assert resp.status_code == 200
+        assert {t["description"] for t in resp.json()} == {"admin only", "viewer only"}
+
+    async def test_default_call_returns_only_the_callers_own(self, client, rows):
+        for who in ("admin", "viewer"):
+            resp = await client.get("/api/v1/todos", headers=auth_headers(rows[who]))
+            assert resp.status_code == 200
+            assert [t["description"] for t in resp.json()] == [f"{who} only"]
+
+    async def test_a_strict_scope_beside_mine_false_needs_no_permission(self, client, rows):
+        for scope in ("assigned_only", "created_only"):
+            resp = await client.get(
+                f"/api/v1/todos?mine=false&{scope}=true", headers=auth_headers(rows["viewer"])
+            )
+            assert resp.status_code == 200
+            assert [t["description"] for t in resp.json()] == ["viewer only"]
+
+
+# ---------------------------------------------------------------
+# Whose todos a list may show  (admin.todos)
+# ---------------------------------------------------------------
+
+NOT_YOURS = "Cannot view other users' todos"
+
+
+async def _role_user(db, key, permissions):
+    await create_role(db, key=key, label=key, permissions=permissions)
+    return await create_user(db, email=f"{key}@test.com", role=key)
+
+
+class TestRequireOthersTodos:
+    """Called directly, so the role is read from the database and not from the
+    permission cache an earlier check of the same request filled."""
+
+    @pytest.mark.parametrize("permissions", [{"admin.todos": True}, {"*": True}])
+    async def test_the_right_or_the_wildcard_is_enough(self, db, permissions):
+        user = await _role_user(db, "lead", permissions)
+        assert await _require_others_todos(db, user) is None
+
+    @pytest.mark.parametrize(
+        "permissions",
+        [
+            {},
+            {"admin.todos": False},
+            # Every other right together does not stand in for it.
+            {**dict.fromkeys(VIEWER_PERMISSIONS, True), "admin.users": True, "admin.todos": False},
+        ],
+    )
+    async def test_anyone_else_is_refused(self, db, permissions):
+        user = await _role_user(db, "lead", permissions)
+        with pytest.raises(HTTPException) as exc:
+            await _require_others_todos(db, user)
+        assert exc.value.status_code == 403
+        assert exc.value.detail == NOT_YOURS
+
+
+class TestListScope:
+    @pytest.fixture
+    async def people(self, db, todos_env):
+        """Todos named after ``<creator>-<assignee>``."""
+        lead = await _role_user(db, "lead", {"admin.todos": True})
+        people = {"admin": todos_env["admin"], "viewer": todos_env["viewer"], "lead": lead}
+        for creator, assignee in (
+            ("admin", "admin"),
+            ("admin", "viewer"),
+            ("viewer", "admin"),
+            ("viewer", "viewer"),
+            ("lead", None),
+        ):
+            db.add(
+                Todo(
+                    description=f"{creator}-{assignee}",
+                    created_by=people[creator].id,
+                    assigned_to=people[assignee].id if assignee else None,
+                )
+            )
+        await db.flush()
+        return people
+
+    async def _listed(self, client, user, **params):
+        resp = await client.get("/api/v1/todos", params=params, headers=auth_headers(user))
+        assert resp.status_code == 200, resp.text
+        return sorted(t["description"] for t in resp.json())
+
+    async def _scope(self, db, user, **given):
+        args = {"assigned_to": None, "assigned_only": False, "created_only": False, "mine": True}
+        return await _list_scope(db, user, **{**args, **given})
+
+    async def test_each_scope_lists_exactly_its_rows(self, client, people):
+        viewer = people["viewer"]
+        assert await self._listed(client, viewer) == [
+            "admin-viewer",
+            "viewer-admin",
+            "viewer-viewer",
+        ]
+        assert await self._listed(client, viewer, assigned_only=True) == [
+            "admin-viewer",
+            "viewer-viewer",
+        ]
+        assert await self._listed(client, viewer, created_only=True) == [
+            "viewer-admin",
+            "viewer-viewer",
+        ]
+
+    async def test_the_caller_may_name_themself(self, client, people):
+        viewer = people["viewer"]
+        listed = await self._listed(client, viewer, assigned_to=str(viewer.id))
+        assert listed == ["admin-viewer", "viewer-viewer"]
+
+    async def test_another_user_needs_the_right(self, client, people):
+        url = f"/api/v1/todos?assigned_to={people['admin'].id}"
+        # No other scope beside it opens the list either.
+        for query in ("", "&mine=true", "&assigned_only=true", "&created_only=true"):
+            resp = await client.get(url + query, headers=auth_headers(people["viewer"]))
+            assert resp.status_code == 403
+            assert resp.json() == {"detail": NOT_YOURS}
+
+    async def test_the_right_alone_opens_both_lists(self, client, people):
+        lead = people["lead"]
+        for who, rows in (
+            ("viewer", ["admin-viewer", "viewer-viewer"]),
+            ("admin", ["admin-admin", "viewer-admin"]),
+        ):
+            assert await self._listed(client, lead, assigned_to=str(people[who].id)) == rows
+        assert await self._listed(client, lead, mine=False) == [
+            "admin-admin",
+            "admin-viewer",
+            "lead-None",
+            "viewer-admin",
+            "viewer-viewer",
+        ]
+        assert await self._listed(client, lead) == ["lead-None"]
+
+    async def test_the_rule_asks_the_database_for_the_callers_role(self, db, people):
+        """Directly, with nothing cached: both ways to other people's todos."""
+        for given in ({"assigned_to": str(people["admin"].id)}, {"mine": False}):
+            PermissionService._role_cache.clear()
+            with pytest.raises(HTTPException) as exc:
+                await self._scope(db, people["viewer"], **given)
+            assert (exc.value.status_code, exc.value.detail) == (403, NOT_YOURS)
+        PermissionService._role_cache.clear()
+        assert await self._scope(db, people["lead"], mine=False) is None
+
+
+class TestCreatedTodoHidesTheCard:
+    async def test_the_answer_names_no_card_hidden_from_the_caller(self, db, todos_env):
+        """The routes refuse a hidden card first; the shared helper blanks it by
+        itself too, so a caller that forgets the gate still names nothing."""
+        app_type = await create_card_type(
+            db,
+            key="Initiative",
+            label="Initiative",
+            role_permissions={"viewer": {"inventory.view": False}},
+        )
+        card = await create_card(db, card_type=app_type.key, name="Secret Program")
+        for who, expected in (
+            ("viewer", (None, None, None)),
+            ("admin", (str(card.id), "Secret Program", "Initiative")),
+        ):
+            body = TodoCreate(description=who)
+            made = await _create_todo(db, todos_env[who], body, card.id)
+            assert made["description"] == who
+            assert (made["card_id"], made["card_name"], made["card_type"]) == expected

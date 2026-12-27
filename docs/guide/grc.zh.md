@@ -11,7 +11,7 @@ GRC 共有三个标签页：
 
 ![GRC — 治理标签页](../assets/img/zh/52_grc_governance.png)
 
-## 治理
+## 治理 { #governance }
 
 治理标签页分为两个**子标签页**，可通过 `/grc?tab=governance&sub=principles`（默认）和 `/grc?tab=governance&sub=decisions` 进行深链接：
 
@@ -367,7 +367,7 @@ ADR 支持正式签署流程：
 
 嵌入 TOGAF 阶段 G 的**风险登记册**。完整的生命周期、状态工作流、矩阵切换与责任人行为详见[风险登记册指南](risks.md)。要点如下：
 
-## 合规
+## 合规 { #compliance }
 
 ![GRC — 合规登记册](../assets/img/zh/54_grc_compliance.png)
 

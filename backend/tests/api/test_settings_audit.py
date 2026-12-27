@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.audit_log import AuditLogEntry
 from tests.conftest import auth_headers, create_card_type, create_role, create_user
+from tests.seams import isolate_mail_runtime
 
 
 async def _rows(db) -> list[AuditLogEntry]:
@@ -27,6 +28,11 @@ async def _rows(db) -> list[AuditLogEntry]:
         .order_by(AuditLogEntry.created_at)
     )
     return list(result.scalars().all())
+
+
+@pytest.fixture(autouse=True)
+def _mail_runtime(monkeypatch):
+    isolate_mail_runtime(monkeypatch)
 
 
 @pytest.fixture

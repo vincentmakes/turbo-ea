@@ -33,7 +33,7 @@ _SCHEME_ONLY = {"https:", "http:", "data:", "blob:"}
 # A `location { ... }` block of the generated config; blocks never nest there.
 _LOCATION_RE = re.compile(r"^(    location [^\n]*\{)\n(.*?)^    \}", re.M | re.S)
 # The response-level headers every location that speaks add_header must repeat.
-# X-Frame-Options and the CSP are page-level and belong to HTML responses only.
+# The framing headers are pinned per DrawIO location in TestDrawioIsNotFramable.
 _RESPONSE_HEADERS = ("X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy")
 
 
@@ -162,6 +162,67 @@ class TestEveryLocationKeepsTheSecurityHeaders:
         openers = [opener for opener, _ in _LOCATION_RE.findall(_entrypoint())]
         assert sum("/drawio/" in o for o in openers) >= 4, openers
         assert sum("/drawio-embed/" in o for o in openers) >= 2, openers
+
+
+# The openers of the locations that serve DrawIO, by what may frame them.
+_DRAWIO_APP_OPENERS = ("    location = /drawio/index.html {", "    location ^~ /drawio/ {")
+_DRAWIO_EMBED_OPENER = "    location ~ ^/drawio-embed/(?<drawio_embed_path>.*)\\$ {"
+_XFO_LINE = '        add_header X-Frame-Options \\"SAMEORIGIN\\" always;'
+
+
+class TestDrawioIsNotFramable:
+    """Every DrawIO page on the app's own path refuses another site's frame.
+
+    The framing headers used to sit on the exact match ``/drawio/index.html``
+    alone. ``/drawio/`` answers the same page (the frontend's directory index),
+    and ``teams.html``, ``open.html`` and the others are pages too: all fell to
+    the prefix location, which sent neither X-Frame-Options nor a CSP, so any
+    site could frame the editor. Only ``/drawio-embed/`` may be framed from
+    outside, by the origins the operator names.
+    """
+
+    @staticmethod
+    def _drawio_locations() -> list[tuple[str, str]]:
+        return [(o, b) for o, b in _LOCATION_RE.findall(_entrypoint()) if "drawio" in o]
+
+    def test_the_drawio_locations_are_the_known_ones_in_both_server_blocks(self):
+        openers = [opener for opener, _ in self._drawio_locations()]
+        assert openers == [_DRAWIO_EMBED_OPENER, *_DRAWIO_APP_OPENERS] * 2, (
+            "a new DrawIO location needs the framing headers and a place in this list"
+        )
+
+    def test_every_app_location_refuses_a_foreign_frame(self):
+        app = [(o, b) for o, b in self._drawio_locations() if o != _DRAWIO_EMBED_OPENER]
+        assert len(app) == 4
+        for opener, body in app:
+            assert body.splitlines().count(_XFO_LINE) == 1, f"no X-Frame-Options: {opener}"
+            policies = [_directives(p) for p in _CSP_RE.findall(body)]
+            assert [p.get("frame-ancestors") for p in policies] == [["'self'"]], opener
+
+    def test_every_app_location_sends_the_same_policy(self):
+        """A page is under one policy whichever URL reaches it."""
+        policies = [
+            policy
+            for opener, body in self._drawio_locations()
+            if opener != _DRAWIO_EMBED_OPENER
+            for policy in _CSP_RE.findall(body)
+        ]
+        assert len(policies) == 4
+        assert len(set(policies)) == 1, policies
+
+    def test_the_embed_location_is_framed_by_the_operators_origins(self):
+        """X-Frame-Options has no allowlist form, so it would undo the allowance."""
+        embed = [b for o, b in self._drawio_locations() if o == _DRAWIO_EMBED_OPENER]
+        assert len(embed) == 2
+        for body in embed:
+            assert "X-Frame-Options" not in body
+            assert "frame-ancestors ${NGINX_EMBED_FRAME_ANCESTORS}" in body
+
+    def test_the_frontend_nginx_serves_drawio_from_one_location(self):
+        """It sends no security header of its own (they live at the edge), so a
+        second DrawIO path there would need its own edge location."""
+        text = _FRONTEND_NGINX.read_text(encoding="utf-8")
+        assert re.findall(r"^ *location .*drawio.*$", text, re.M) == ["    location ^~ /drawio/ {"]
 
 
 class TestOAuthDiscoveryRouting:

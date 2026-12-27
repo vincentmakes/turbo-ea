@@ -15,6 +15,9 @@ import pytest
 
 from turbo_ea_mcp import logo_fetch, server
 
+CARD_1 = "00000000-0000-4000-8000-0000000000c1"
+CARD_2 = "00000000-0000-4000-8000-0000000000c2"
+
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
 
 
@@ -280,7 +283,7 @@ class TestTheToolRow:
     async def test_a_url_row_previews_with_the_bytes_it_would_upload(self, fake_token, public_dns):
         async def get_router(path, params=None):
             if path == "/cards":
-                return {"items": [{"id": "c1", "type": "Application"}]}
+                return {"items": [{"id": CARD_1, "type": "Application"}]}
             if path == "/metamodel/types":
                 return [{"key": "Application", "allow_card_logo": True}]
             return {}
@@ -292,7 +295,7 @@ class TestTheToolRow:
             out = await server.set_card_logos(
                 items=[
                     {
-                        "card_id": "c1",
+                        "card_id": CARD_1,
                         "image_url": "https://raw.githubusercontent.com/x.png",
                     }
                 ]
@@ -313,8 +316,8 @@ class TestTheToolRow:
             if path == "/cards":
                 return {
                     "items": [
-                        {"id": "c1", "type": "Application"},
-                        {"id": "c2", "type": "Application"},
+                        {"id": CARD_1, "type": "Application"},
+                        {"id": CARD_2, "type": "Application"},
                     ]
                 }
             if path == "/metamodel/types":
@@ -327,16 +330,16 @@ class TestTheToolRow:
         ):
             out = await server.set_card_logos(
                 items=[
-                    {"card_id": "c1", "image_url": "https://evil.test/logo.png"},
+                    {"card_id": CARD_1, "image_url": "https://evil.test/logo.png"},
                     {
-                        "card_id": "c2",
+                        "card_id": CARD_2,
                         "image_url": "https://raw.githubusercontent.com/x.png",
                     },
                 ]
             )
         data = server.json.loads(out)
         assert data["would_set"] == 1
-        bad = next(r for r in data["results"] if r["card_id"] == "c1")
+        bad = next(r for r in data["results"] if r["card_id"] == CARD_1)
         assert bad["status"] == "image_url_not_allowed"
         assert "image_base64" in bad["remedy"]
 
@@ -345,7 +348,7 @@ class TestTheToolRow:
         out = await server.set_card_logos(
             items=[
                 {
-                    "card_id": "c1",
+                    "card_id": CARD_1,
                     "icon_slug": "sap",
                     "image_url": "https://raw.githubusercontent.com/x.png",
                 }
@@ -376,7 +379,7 @@ class TestTheToolRow:
             out = await server.set_card_logos(
                 items=[
                     {
-                        "card_id": "c1",
+                        "card_id": CARD_1,
                         "image_url": "https://raw.githubusercontent.com/x.png",
                     }
                 ],
@@ -384,4 +387,4 @@ class TestTheToolRow:
             )
         data = server.json.loads(out)
         assert data["set"] == 1
-        assert uploads == [("/cards/c1/logo", PNG, "image/png")]
+        assert uploads == [(f"/cards/{CARD_1}/logo", PNG, "image/png")]

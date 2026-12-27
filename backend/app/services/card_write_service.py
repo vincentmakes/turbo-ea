@@ -876,6 +876,23 @@ async def create_card(
     return card
 
 
+def check_status_unchanged(stored: str, updates: dict) -> None:
+    """422 when an edit would move the card's ``status``.
+
+    Archiving and restoring have their own permission, child handling and
+    ``archived_at`` stamp, so no edit payload may do either: the archive and
+    restore routes are the only way. The stored value echoed back is fine.
+    """
+    if "status" in updates and updates["status"] != stored:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "An edit cannot change a card's status. Archive a card with "
+                "POST /cards/{id}/archive and bring it back with POST /cards/{id}/restore."
+            ),
+        )
+
+
 async def update_card(
     db: AsyncSession,
     actor: WriteActor,
@@ -922,6 +939,7 @@ async def update_card(
     # update (defensive: CardUpdate no longer carries it, but drop any stray).
     updates = dict(updates)
     updates.pop("reference", None)
+    check_status_unchanged(card.status, updates)
 
     # Guard: lifecycle phases a licensed extension maintains (SDK 1.22). Only
     # the bridge's maintain/release calls may write the claim or those phases;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 /* ── mocks ─────────────────────────────────────────────────────── */
@@ -40,8 +40,11 @@ vi.mock("@/hooks/useMetamodel", () => ({
     loading: false,
   }),
 }));
-// Drags in the whole cards feature; the viewer only mounts it closed.
-vi.mock("@/components/CardDetailSidePanel", () => ({ default: () => null }));
+// Drags in the whole cards feature; this shows which card it was opened on.
+vi.mock("@/components/CardDetailSidePanel", () => ({
+  default: ({ cardId, open }: { cardId: string | null; open: boolean }) =>
+    open ? <div data-testid="side-panel">{cardId}</div> : null,
+}));
 // jsdom never fires `Image.onload`, so the real composer would hang. Partial:
 // `drawio-shapes` reads the module's pure helpers when it paints the style.
 vi.mock("./cardLogoImage", async (importOriginal) => ({
@@ -295,6 +298,46 @@ describe("DiagramViewer — relation verbs on an ArchiMate diagram", () => {
     expect(obj.getAttribute("label")).toBe("uses");
     expect(obj.querySelector("mxCell")!.getAttribute("style")).toBe(edgeStyle);
     expect(edgeStyle.split(";")).toContain("noLabel=1");
+  });
+});
+
+describe("DiagramViewer — clicks on a card in the frame", () => {
+  const OWN = window.location.origin;
+  const click = (source: unknown, origin: string, data: unknown = JSON.stringify({ event: "cardClicked", cardId: "card-7" })) =>
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data, source: source as Window | null, origin }));
+    });
+
+  beforeEach(async () => {
+    mockGet.mockReset();
+    mockGet.mockResolvedValue(diagram([]));
+    renderViewer();
+    await screen.findByText("Big Landscape");
+  });
+
+  it("opens the card the frame names", async () => {
+    click(iframe()!.contentWindow, OWN);
+    expect(await screen.findByTestId("side-panel")).toHaveTextContent("card-7");
+  });
+
+  it.each([
+    ["another window", () => ({}), "https://attacker.example"],
+    ["another window on this origin", () => ({}), OWN],
+    ["this page's own window", () => window, OWN],
+    ["the frame on another origin", () => iframe()!.contentWindow, "https://attacker.example"],
+  ])("opens nothing for %s", (_name, source, origin) => {
+    click(source(), origin);
+    expect(screen.queryByTestId("side-panel")).toBeNull();
+  });
+
+  it.each([
+    ["text that is not JSON", "not json"],
+    ["another event", JSON.stringify({ event: "init", cardId: "card-7" })],
+    ["a card id that is not text", JSON.stringify({ event: "cardClicked", cardId: 7 })],
+    ["data that is not text", { event: "cardClicked", cardId: "card-7" }],
+  ])("opens nothing for %s from the frame", (_name, data) => {
+    expect(() => click(iframe()!.contentWindow, OWN, data)).not.toThrow();
+    expect(screen.queryByTestId("side-panel")).toBeNull();
   });
 });
 

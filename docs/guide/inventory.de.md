@@ -127,7 +127,7 @@ Das Inventar verwendet eine **AG Grid**-Datentabelle mit leistungsstarken Funkti
    - Wählen Sie den **Typ** der Karte (Anwendung, Prozess, Ziel usw.)
    - Geben Sie den **Namen** der Komponente ein
    - Optional: Fügen Sie eine **Beschreibung** hinzu
-3. Optional: Klicken Sie auf **Mit KI vorschlagen**, um automatisch eine Beschreibung zu generieren (siehe [KI-Beschreibungsvorschläge](#ki-beschreibungsvorschläge) unten)
+3. Optional: Klicken Sie auf **Mit KI vorschlagen**, um automatisch eine Beschreibung zu generieren (siehe [KI-Beschreibungsvorschläge](#ai-description-suggestions) unten)
 4. Klicken Sie auf **ERSTELLEN**
 
 ## Massenbearbeitung { #mass-edit }
@@ -257,6 +257,8 @@ Während Sie aufbauen, filtert das Raster live und der Zähler in der Symbolleis
 
 Die Bedingung erfordert die Berechtigung zum Anzeigen von End-of-Life-Daten (**EOL-Daten anzeigen**, `eol.view`). Ohne sie wird die Bedingung nicht angeboten, und das Öffnen, Vorschauen oder Speichern einer Ansicht, die sie verwendet, wird mit *Diese Ansicht filtert nach dem End-of-Life-Status, den Ihre Rolle nicht sehen darf.* abgelehnt.
 
+**Nach Kosten filtern.** Eine Bedingung auf einem Kostenfeld zählt nur für Personen, deren Rolle die Kosten dieses Kartentyps sehen darf. Für alle anderen schränkt sie nichts ein, und der Rest der Abfrage gilt weiterhin.
+
 **Schritte und Bedingungen ändern.** Klicken Sie auf den Verb-Chip eines Schritts, um sein Menü zu öffnen: **hat kein** macht aus dem Schritt die Anforderung, dass die Karte **keine** solche Beziehung hat, und **Diesen Schritt entfernen** entfernt ihn samt allen folgenden Schritten. Klicken Sie auf einen Bedingungs-Chip, um seine Werte zu ändern, oder auf sein **×**, um ihn zu entfernen.
 
 **Abfragen mit UND und ODER kombinieren.** Eine Ansicht kann mehrere übereinander gestapelte Abfragezeilen enthalten. Jede Zeile ist eine vollständige Abfrage — Startkarte, Beziehungen und Bedingungen — und wird genau wie die einzelne Abfrage oben aufgebaut. Die Zeilen sind in Gruppen geordnet:
@@ -297,7 +299,7 @@ Die Demo-Ansicht *Organizations on applications with components at or near end o
 
 **Eine Ansicht per Link öffnen.** Speichert ein Assistent eine Ansicht, liefert er einen Link der Form `/inventory?view=<view id>`; beim Öffnen wird die gespeicherte Ansicht direkt angewendet. Derselbe Link funktioniert für jede gespeicherte Ansicht, die Sie sehen können.
 
-**OData.** Der OData-Feed einer Abfrageansicht liefert dieselben Karten wie das Inventar: Die Abfrage wird auch auf den Feed angewendet.
+**OData.** Der OData-Feed einer Abfrageansicht liefert dieselben Karten wie das Inventar: Die Abfrage wird auch auf den Feed angewendet. Der Feed ist nach der Sortierung der Ansicht geordnet, wenn diese auf einer integrierten Spalte beruht (etwa Name, Typ oder letzte Änderung), andernfalls nach Name.
 
 Zur Abfragegrammatik, ihren Grenzen und den MCP-Werkzeugen (`query_cards`, `list_inventory_views`, `save_inventory_view`, `list_tag_groups`) siehe [Mehrstufige Kartenabfragen](../admin/mcp.md#multi-hop-card-queries).
 

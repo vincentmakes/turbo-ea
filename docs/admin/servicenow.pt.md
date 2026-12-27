@@ -701,6 +701,7 @@ Converte entre booleanos de string do ServiceNow (`"true"`, `"1"`, `"yes"`) e bo
 | **Menor privilégio** | Crie uma conta de serviço SNOW dedicada com acesso somente leitura a tabelas específicas. Conceda acesso de escrita apenas se usar sincronização push. |
 | **OAuth 2.0 preferido** | Basic Auth envia credenciais em cada chamada API. OAuth usa tokens de curta duração com restrições de escopo. |
 | **Rotação de credenciais** | Rotacione senhas ou client secrets a cada 90 dias. |
+| **Mudar uma ligação** | Alterar o **URL da instância** para outro anfitrião volta a pedir a palavra-passe ou o segredo de cliente. As credenciais guardadas só são enviadas para a instância para a qual foram guardadas. |
 
 ### Segurança de Rede
 

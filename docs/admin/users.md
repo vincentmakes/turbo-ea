@@ -44,8 +44,10 @@ Filter state, visible columns, column widths, the sidebar width and its collapse
 
 **What happens behind the scenes:**
 - A user account is created in the system
-- If no password is set (a "Pending Setup" account), a single-use set-password token is generated. When you tick **Send invitation email** it is delivered as a set-password link; otherwise the user sets their password on first login via the login page's **Forgot password** option — which works even though they never had a password
+- If no password is set (a "Pending Setup" account), a single-use set-password link is generated. It is valid for **7 days**. When you tick **Send invitation email** it is delivered as a set-password link; otherwise the user sets their password on first login via the login page's **Forgot password** option — which works even though they never had a password
 - When SSO is enabled, an SSO invitation record is also created, so if the user logs in via SSO they automatically receive the pre-assigned role
+
+**How long an invitation link works:** seven days. It stops working earlier when the account's email address is changed, or when the account is switched to SSO, deactivated or past its access end date. Sending the invitation again from the user's row, or **Forgot password** on the login page, creates a new link and ends the previous one. **Forgot password** sends nothing to an SSO account, which has no password to reset.
 
 #### Editing a User
 
@@ -53,7 +55,7 @@ Click the **edit icon** on any user row to open the Edit User dialog. You can ch
 
 - **Display Name** and **Email**
 - **Authentication Method** (visible only when SSO is enabled): Switch between "Local" and "SSO". This allows administrators to convert an existing local account to SSO, or vice versa. When switching to SSO, the account will be automatically linked when the user next logs in via their SSO provider
-- **Password** (only for Local users): Set a new password. Leave blank to keep the current password
+- **Password** (only for Local users): Set a new password. Leave blank to keep the current password. A new password signs the user out everywhere, and so does a change of the authentication method (see [How long a session lasts](operations.md#how-long-a-session-lasts))
 - **Role**: Change the user's application-level role
 
 !!! note "You cannot demote or deactivate yourself"
@@ -68,6 +70,8 @@ If a user already has a local account and your organization enables SSO, the use
 3. Change the **Authentication Method** from "Local" to "SSO"
 4. Click **Save Changes**
 5. The user can now log in via SSO. Their account will be automatically linked on first SSO login
+
+An account that is already linked to another identity at the provider is refused as well. See [Accounts are linked to one identity](sso.md#sso-account-link) for how to reset the link.
 
 #### Bulk Operations
 
@@ -128,6 +132,16 @@ One role can be marked as the **Default** role. Every new account starts on it: 
 
 **Comment on architecture decisions** (`adr.comment`) and **Comment on SoAW documents** (`soaw.comment`) let a role post, reply, resolve and reopen threads in the discussion of a decision or a Statement of Architecture Work. Both are on for the Admin, BPM Admin and Member roles and off for Viewer; on an upgraded install, every existing role that could already edit or sign those documents received them. A document's signatories can always comment on it, whatever their role. See [Discussion](../guide/grc.md#decision-discussion).
 
+Some permissions work together, because the change they allow decides who can sign in, what a role may do, or what a card says:
+
+- **Settings** (`admin.settings`): mail delivery (everything except the From address), the identity provider and self-registration also need **Manage users** (`admin.users`).
+- **Workspace import** (`admin.import_workspace`): roles are imported only with `admin.roles`, permissions on card types and stakeholder roles only with `admin.metamodel`, and new users only with `admin.users`; stakeholder assignments and web portals need their own permissions too. See [Workspace Transfer](workspace-transfer.md#permissions).
+- **Surveys** (`surveys.manage`): applying an answer also needs the right to make that change on the card.
+- **PPM** (`ppm.view`, `ppm.manage`): a project's budget and costs also need the right to see the costs of its card (`costs.view`, or a stakeholder role that shows them).
+- **Other users' to-dos** (`admin.todos`): needed to list the to-dos of everyone, in the app and through the API.
+
+**View as role…** in the user menu (`admin.impersonate`) shows the app as another role sees it. A user with full administrative access can pick any role except Admin; anyone else only a role that holds no permission their own role lacks. It ends as soon as the user's own role changes or loses the permission.
+
 The **Manage homepage dashboards** permission (`admin.dashboards`, granted to the Admin role by default) lets a role customize the homepage: edit the widgets and layout of every dashboard, create, duplicate, hide, reorder, reset and delete dashboards, and choose which roles see each one. Seeing a dashboard needs no special permission — each widget on it still requires its own (for example `reports.ea_dashboard` for the Overview charts). See [Customizing dashboards](../guide/dashboard.md#customizing-dashboards).
 
 Permissions apply to the address bar as well as the menu. A page a role cannot open shows an **Access denied** notice with a link back to the dashboard, whether it is reached from the navigation, a bookmark, or a link someone shared — so hiding a menu entry and blocking the page are always the same decision.
@@ -137,7 +151,7 @@ A role's permissions apply to every card type by default. An administrator can n
 
 Click the **toggle icon** in the Actions column to activate or deactivate a user. Deactivated users:
 
-- Cannot log in
+- Cannot log in, and are signed out at once, AI tools included
 - Retain their data (cards, comments, history) for audit purposes
 - Can be reactivated at any time
 

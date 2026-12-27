@@ -204,7 +204,7 @@ Der Versionsverlauf erfordert die Berechtigung zum Bearbeiten von Diagrammen (`d
 
 ### Diagramme mit Karten verknüpfen
 
-Diagramme können von der Registerkarte **Ressourcen** einer Karte aus mit **jeder beliebigen Karte** verknüpft werden (siehe [Karten-Details](card-details.de.md#registerkarte-ressourcen)). Wenn ein Diagramm mit einer **Initiative**-Karte verknüpft ist, erscheint es auch im Modul [EA Delivery](delivery.md) zusammen mit SoAW-Dokumenten.
+Diagramme können von der Registerkarte **Ressourcen** einer Karte aus mit **jeder beliebigen Karte** verknüpft werden (siehe [Karten-Details](card-details.de.md#resources-tab)). Wenn ein Diagramm mit einer **Initiative**-Karte verknüpft ist, erscheint es auch im Modul [EA Delivery](delivery.md) zusammen mit SoAW-Dokumenten.
 
 ### Diagramme mit Entscheidungen verknüpfen {: #linking-diagrams-to-decisions }
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -60,6 +60,45 @@ def _todo_to_dict(t: Todo, read_scope: CardReadScope | None = None) -> dict:
     }
 
 
+async def _require_others_todos(db: AsyncSession, user: User) -> None:
+    if not await PermissionService.has_app_permission(db, user, "admin.todos"):
+        raise HTTPException(403, "Cannot view other users' todos")
+
+
+async def _list_scope(
+    db: AsyncSession,
+    user: User,
+    *,
+    assigned_to: str | None,
+    assigned_only: bool,
+    created_only: bool,
+    mine: bool,
+) -> ColumnElement[bool] | None:
+    """Whose todos ``GET /todos`` returns, as a predicate; ``None`` for everyone's.
+
+    Another user's todos, and everyone's (``mine=false`` with no other scope),
+    need ``admin.todos``.
+    """
+    if assigned_to:
+        target_id = uuid.UUID(assigned_to)
+        if target_id != user.id:
+            await _require_others_todos(db, user)
+        return Todo.assigned_to == target_id
+    if assigned_only:
+        # Strict scope: only todos assigned to the caller (used by the
+        # workspace counter and the dashboard's My Open Todos preview).
+        return Todo.assigned_to == user.id
+    if created_only:
+        # Strict scope: only todos the caller created (used by the
+        # "Created by me" tab on /todos).
+        return Todo.created_by == user.id
+    if mine:
+        # Default: todos assigned to OR created by the caller.
+        return or_(Todo.assigned_to == user.id, Todo.created_by == user.id)
+    await _require_others_todos(db, user)
+    return None
+
+
 @router.get("/todos")
 async def list_all_todos(
     db: AsyncSession = Depends(get_db),
@@ -73,24 +112,16 @@ async def list_all_todos(
     q = select(Todo).order_by(Todo.created_at.desc())
     if status:
         q = q.where(Todo.status == status)
-    if assigned_to:
-        target_id = uuid.UUID(assigned_to)
-        # Only allow querying another user's todos if the caller is an admin
-        if target_id != user.id:
-            if not await PermissionService.has_app_permission(db, user, "admin.todos"):
-                raise HTTPException(403, "Cannot view other users' todos")
-        q = q.where(Todo.assigned_to == target_id)
-    elif assigned_only:
-        # Strict scope: only todos assigned to the caller (used by the
-        # workspace counter and the dashboard's My Open Todos preview).
-        q = q.where(Todo.assigned_to == user.id)
-    elif created_only:
-        # Strict scope: only todos the caller created (used by the
-        # "Created by me" tab on /todos).
-        q = q.where(Todo.created_by == user.id)
-    elif mine:
-        # Default: todos assigned to OR created by the caller.
-        q = q.where((Todo.assigned_to == user.id) | (Todo.created_by == user.id))
+    scope = await _list_scope(
+        db,
+        user,
+        assigned_to=assigned_to,
+        assigned_only=assigned_only,
+        created_only=created_only,
+        mine=mine,
+    )
+    if scope is not None:
+        q = q.where(scope)
 
     q = q.options(selectinload(Todo.card), selectinload(Todo.assignee), selectinload(Todo.creator))
     result = await db.execute(q)
@@ -151,7 +182,7 @@ async def _create_todo(
         # response carries the card/assignee/creator names.
         .execution_options(populate_existing=True)
     )
-    return _todo_to_dict(result.scalar_one())
+    return _todo_to_dict(result.scalar_one(), await CardReadScope.load(db, user))
 
 
 @router.post("/cards/{card_id}/todos", status_code=201)
@@ -161,7 +192,10 @@ async def create_todo(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return await _create_todo(db, user, body, uuid.UUID(card_id))
+    card_uuid = uuid.UUID(card_id)
+    # A card hidden from the caller does not exist for them, to write on either.
+    await require_card_readable(db, user, card_uuid, mode="module")
+    return await _create_todo(db, user, body, card_uuid)
 
 
 @router.post("/todos", status_code=201)
@@ -211,7 +245,7 @@ async def update_todo(
         .execution_options(populate_existing=True)
     )
     todo = result.scalar_one()
-    return _todo_to_dict(todo)
+    return _todo_to_dict(todo, await CardReadScope.load(db, user))
 
 
 @router.post("/todos/{todo_id}/promote")
@@ -252,7 +286,7 @@ async def promote_todo(
         .execution_options(populate_existing=True)
     )
     todo = result.scalar_one()
-    return _todo_to_dict(todo)
+    return _todo_to_dict(todo, await CardReadScope.load(db, user))
 
 
 @router.delete("/todos/{todo_id}", status_code=204)

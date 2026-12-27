@@ -115,6 +115,8 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
         card_fk_columns=("card_id",),
         user_fk_columns=("created_by",),
         asset_columns=(("data", "bytes", "bin"),),
+        # Served to visitors with no account (GET /cards/{id}/logo).
+        image_columns=("data", "mime_type"),
     ),
     EntitySection(
         "Diagrams",

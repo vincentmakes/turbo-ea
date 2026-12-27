@@ -71,7 +71,7 @@ Porteføljen tilbyder de samme handlinger i titellinjen som rapporterne:
 
 - **Udskriv / Gem som PDF** — printerikonet udskriver porteføljen, som den ser ud på skærmen. Fanebjælken, filterværktøjslinjen og pop op-vinduer ved museover udelades, den aktive gruppering, undertype og søgning samt filtrene i sektionen Filtre udskrives som en kompakt parameterlinje, og tidslinjegitteret beskæres ikke længere, så alle kolonner er med på siden. Når hierarkiet eller undergrupperingen er slået til, nævner parameterlinjen også det, med visningsdybden.
 - **Eksportér til PowerPoint (.pptx)** — fra **⋮**-menuen. Det første dias indeholder titlen, tidsstemplet for genereringen og de aktive filtre sammen med porteføljen i præsentationskvalitet; lange porteføljer fortsætter på flere dias og opdeles kun mellem initiativer — aldrig midt i en række, en gruppeoverskrift eller en totallinje.
-- **Eksportér til Excel (.xlsx)** — også fra **⋮**-menuen. Én række pr. initiativ med gruppe, undertype, projektleder, start- og slutdato, de tre sundhedsvurderinger, planlagt og faktisk CapEx/OpEx samt datoen for den seneste statusrapport. Rækkerne følger rækkefølgen på skærmen; mens hierarkiet vises, angiver en kolonne **Overordnet** hvert initiativs overordnede initiativ. Tre kolonner, **Budget fra**, **Omkostninger fra** og **Datoer fra**, angiver, om en rækkes budget, realiserede tal og datoer er dens egne eller summen af initiativerne under den. Når tavlen er grupperet efter en undertype af Initiativ, er det grupperende initiativ **den første række i sin gruppe**, med de tal dets bundlinje viser.
+- **Eksportér til Excel (.xlsx)** — også fra **⋮**-menuen. Én række pr. initiativ med gruppe, undertype, projektleder, start- og slutdato, de tre sundhedsvurderinger, planlagt og faktisk CapEx/OpEx samt datoen for den seneste statusrapport. Rækkerne følger rækkefølgen på skærmen; mens hierarkiet vises, angiver en kolonne **Overordnet** hvert initiativs overordnede initiativ. Tre kolonner, **Budget fra**, **Omkostninger fra** og **Datoer fra**, angiver, om en rækkes budget, realiserede tal og datoer er dens egne eller summen af initiativerne under den. Et tal, du ikke må se, er en tom celle. Når tavlen er grupperet efter en undertype af Initiativ, er det grupperende initiativ **den første række i sin gruppe**, med de tal dets bundlinje viser.
 
 ## Initiativ-detaljevisning
 
@@ -108,6 +108,8 @@ Månedlige statusrapporter sporer projektsundhed over tid. Hver rapport indehold
 ### Budget og omkostninger-fane
 
 ![PPM Budget og omkostninger](../assets/img/da/43_ppm_budget_costs.png)
+
+Denne fane vises for personer, der må se omkostningerne på initiativets kort (se [Tilladelser](#permissions)).
 
 Spor finansielle data med to typer af linjeposter:
 
@@ -324,10 +326,19 @@ Når PPM er aktiveret, viser **Initiative**-kort en **PPM**-fane som den sidste 
 
 Omvendt viser **Card Details**-fanen inden i PPM Initiativ-detaljevisningen standardkortdetaljesektionerne uden PPM-fanen, hvilket undgår cirkulær navigation.
 
-## Tilladelser
+## Tilladelser { #permissions }
 
 | Tilladelse | Beskrivelse |
 |------------|-------------|
 | `ppm.view` | Se PPM-dashboardet, Gantt-diagram og initiativrapporter samt læse initiativkort. Givet til alle roller som standard |
-| `ppm.manage` | Opret og administrer statusrapporter, opgaver, omkostninger, risici og WBS-elementer. Givet til Admin-, BPM Admin- og Member-roller |
+| `ppm.manage` | Oprette og administrere statusrapporter, opgaver, risici og WBS-elementer samt, hvor du må se initiativets omkostninger, dets budget- og omkostningslinjer. Tildelt rollerne Admin, BPM Admin og Medlem |
 | `reports.ppm_dashboard` | Se PPM-portefølje-dashboardet. Givet til alle roller som standard |
+
+**Budget og omkostninger** følger reglen for kortets egne omkostningsfelter: du ser og redigerer dem, når din rolle har `costs.view`, eller når du har en [interessentrolle](../admin/metamodel.md) på initiativet, der viser dets omkostninger. Standardrollen Viewer har ikke `costs.view`. Uden den:
+
+- er fanen **Budget og omkostninger** skjult, og et link til den åbner oversigten;
+- udelades de økonomiske tal på oversigten og omkostningsafsnittet i initiativrapporten;
+- viser porteføljen **—** i stedet for CapEx og OpEx, og totalerne tæller kun de initiativer, hvis omkostninger du må se;
+- vises et tal, der er summeret til et overordnet initiativ, kun, når du må se omkostningerne på alle initiativer under det.
+
+Tidslinje, status, opgaver og risici påvirkes ikke.

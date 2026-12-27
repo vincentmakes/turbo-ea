@@ -45,7 +45,9 @@ O estado do filtro, colunas visíveis, largura das colunas, largura da barra lat
 **O que acontece nos bastidores:**
 - Uma conta de usuário é criada no sistema
 - Um registro de convite SSO também é criado, então se o usuário fizer login via SSO, ele receberá automaticamente o papel pré-atribuído
-- Se nenhuma senha for definida (uma conta «Configuração Pendente»), um token de uso único para configuração de senha é gerado. Se você marcar «Enviar e-mail de convite», ele é entregue como um link para definir a senha; caso contrário, o usuário define a senha no primeiro login pela opção «Esqueci minha senha» na página de login, que funciona mesmo que nunca tenha tido uma senha
+- Se não for definida nenhuma senha (uma conta com «Configuração pendente»), é gerada uma ligação de utilização única para definir a senha. É válida durante **7 dias**. Quando marca **Enviar e-mail de convite**, é entregue como ligação para definir a senha; caso contrário, o utilizador define a senha no primeiro acesso através da opção **Esqueceu a senha?** da página de início de sessão, que funciona mesmo que nunca tenha tido uma senha
+
+**Durante quanto tempo funciona uma ligação de convite:** sete dias. Deixa de funcionar antes quando o endereço de e-mail da conta é alterado, ou quando a conta passa para SSO, é desativada ou ultrapassa a data de fim de acesso. Reenviar o convite a partir da linha do utilizador, ou usar **Esqueceu a senha?** na página de início de sessão, cria uma ligação nova e anula a anterior. **Esqueceu a senha?** não envia nada a uma conta SSO, que não tem senha para repor.
 
 #### Editando um Usuário
 
@@ -53,7 +55,7 @@ Clique no **ícone de edição** em qualquer linha de usuário para abrir o diá
 
 - **Nome de Exibição** e **E-mail**
 - **Método de Autenticação** (visível apenas quando SSO está habilitado): Alternar entre "Local" e "SSO". Isso permite que administradores convertam uma conta local existente para SSO, ou vice-versa. Ao mudar para SSO, a conta será automaticamente vinculada quando o usuário fizer login via seu provedor SSO
-- **Senha** (apenas para usuários Locais): Definir uma nova senha. Deixe em branco para manter a senha atual
+- **Senha** (apenas para usuários Locais): Definir uma nova senha. Deixe em branco para manter a senha atual. Uma senha nova termina a sessão do utilizador em todo o lado, tal como uma alteração do método de autenticação (ver [Quanto tempo dura uma sessão](operations.md#how-long-a-session-lasts))
 - **Papel**: Alterar o papel em nível de aplicação do usuário
 
 !!! note "Você não pode rebaixar nem desativar a si mesmo"
@@ -68,6 +70,8 @@ Se um usuário já possui uma conta local e sua organização habilita SSO, o us
 3. Altere o **Método de Autenticação** de "Local" para "SSO"
 4. Clique em **Salvar Alterações**
 5. O usuário agora pode fazer login via SSO. Sua conta será automaticamente vinculada no primeiro login SSO
+
+Uma conta já associada a outra identidade no fornecedor também é recusada. Consulte [As contas estão associadas a uma única identidade](sso.md#sso-account-link) para saber como repor a associação.
 
 #### Operações em massa
 
@@ -109,7 +113,7 @@ Clique no botão **Exportar** (no canto superior direito) para baixar a lista de
 
 Abaixo da tabela de usuários, uma seção de **Convites Pendentes** mostra todos os convites que ainda não foram aceitos. Cada convite mostra o e-mail, papel pré-atribuído e data do convite. Você pode revogar um convite clicando no ícone de exclusão.
 
-#### Papéis
+#### Papéis { #roles }
 
 ![Gestão de papéis](../assets/img/pt/39_admin_papeis.png)
 
@@ -128,6 +132,16 @@ Um papel pode ser marcado como papel **padrão**. Toda conta nova começa com el
 
 **Comentar decisões de arquitetura** (`adr.comment`) e **Comentar documentos SoAW** (`soaw.comment`) permitem a um papel publicar, responder, resolver e reabrir tópicos na discussão de uma decisão ou de um Statement of Architecture Work. Ambas estão ativadas para os papéis Admin, BPM Admin e Membro e desativadas para Visualizador; numa instalação atualizada, todos os papéis existentes que já podiam editar ou assinar esses documentos receberam-nas. Os signatários de um documento podem sempre comentá-lo, seja qual for o seu papel. Ver [Discussão](../guide/grc.md#decision-discussion).
 
+Algumas permissões funcionam em conjunto, porque a alteração que permitem decide quem pode iniciar sessão, o que uma função pode fazer ou o que diz um cartão:
+
+- **Definições** (`admin.settings`): o envio de correio (tudo exceto o endereço do remetente), o fornecedor de identidade e o auto-registo exigem também **Gerir utilizadores** (`admin.users`).
+- **Importação do espaço de trabalho** (`admin.import_workspace`): as funções só são importadas com `admin.roles`, as permissões sobre tipos de cartão e os papéis de partes interessadas só com `admin.metamodel`, e os novos utilizadores só com `admin.users`; as atribuições de partes interessadas e os portais web também precisam das suas próprias permissões. Ver [Transferência de espaço de trabalho](workspace-transfer.md#permissions).
+- **Pesquisas** (`surveys.manage`): aplicar uma resposta exige também o direito de fazer essa alteração no cartão.
+- **PPM** (`ppm.view`, `ppm.manage`): o orçamento e os custos de um projeto exigem também o direito de ver os custos do seu cartão (`costs.view`, ou um papel de parte interessada que os mostre).
+- **Tarefas de outros utilizadores** (`admin.todos`): necessária para listar as tarefas de todos, na aplicação e através da API.
+
+**Ver como função…** no menu do utilizador (`admin.impersonate`) mostra a aplicação tal como outra função a vê. Um utilizador com acesso administrativo total pode escolher qualquer função exceto Admin; os restantes, apenas uma função que não tenha nenhuma permissão que falte à sua. Termina assim que a função do próprio utilizador muda ou perde a permissão.
+
 A permissão **Gerir os painéis da página inicial** (`admin.dashboards`, concedida por predefinição ao papel Admin) permite a um papel personalizar a página inicial: editar os widgets e o esquema de todos os painéis; criar, duplicar, ocultar, reordenar, repor e eliminar painéis; e escolher que papéis veem cada um. Ver um painel não exige nenhuma permissão especial — cada widget nele continua a exigir a sua (por exemplo, `reports.ea_dashboard` para os gráficos da Visão geral). Ver [Personalizar painéis](../guide/dashboard.md#customizing-dashboards).
 
 As permissões aplicam-se à barra de endereços tanto quanto ao menu. Uma página que uma função não pode abrir mostra o aviso **Acesso negado** com uma ligação de volta ao painel, quer se chegue pela navegação, por um marcador ou por uma ligação partilhada — ocultar uma entrada de menu e bloquear a página são sempre a mesma decisão.
@@ -138,7 +152,7 @@ As permissões de um papel aplicam-se por predefinição a todos os tipos de car
 
 Clique no **ícone de alternância** na coluna de Ações para ativar ou desativar um usuário. Usuários desativados:
 
-- Não podem fazer login
+- Não podem fazer login e a sua sessão é terminada de imediato, ferramentas de IA incluídas
 - Mantêm seus dados (cards, comentários, histórico) para fins de auditoria
 - Podem ser reativados a qualquer momento
 

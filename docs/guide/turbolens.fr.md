@@ -18,7 +18,7 @@ Le tableau de bord TurboLens offre une vue d'ensemble instantanée de l'analyse 
 | **Fournisseurs** | Nombre de fournisseurs technologiques analysés |
 | **Groupes de doublons** | Nombre de groupes de doublons identifiés |
 | **Modernisations** | Nombre d'opportunités de modernisation détectées |
-| **Coût annuel** | Coût annuel total sur l'ensemble des fiches |
+| **Coût annuel** | Coût annuel total sur l'ensemble des fiches Affiché uniquement avec l'autorisation `costs.view`, tout comme les chiffres de coût des fournisseurs |
 
 Le tableau de bord affiche également :
 
@@ -82,7 +82,7 @@ L'évaluation de la modernisation analyse les fiches pour identifier des opportu
 
 Les résultats sont regroupés par priorité afin que vous puissiez vous concentrer en premier sur les opportunités de modernisation les plus impactantes.
 
-## Architecture IA
+## Architecture IA { #architecture-ai }
 
 ![L'assistant Architecture IA, étape 1](../assets/img/fr/76_turbolens_architecte.png)
 
@@ -92,7 +92,7 @@ L'Architecture IA est un assistant guidé en 5 étapes qui génère des recomman
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Aperçu de l'Architecture IA" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Un indicateur de progression en haut suit votre avancement à travers les cinq étapes : Exigences, Adéquation métier, Adéquation technique, Solution et Architecture cible. Vous pouvez cliquer sur n'importe quelle étape précédemment atteinte pour naviguer en arrière et consulter les phases antérieures — toutes les données en aval sont préservées et ne sont effacées que lorsque vous re-soumettez activement une phase. Votre progression est sauvegardée automatiquement dans la session du navigateur, vous pouvez donc naviguer ailleurs et revenir sans perdre votre travail. Vous pouvez également enregistrer les évaluations dans la base de données et les reprendre ultérieurement (voir [Sauvegarder et reprendre](#sauvegarder--reprendre) ci-dessous). Cliquez sur **Nouvelle évaluation** pour démarrer une nouvelle analyse à tout moment.
+Un indicateur de progression en haut suit votre avancement à travers les cinq étapes : Exigences, Adéquation métier, Adéquation technique, Solution et Architecture cible. Vous pouvez cliquer sur n'importe quelle étape précédemment atteinte pour naviguer en arrière et consulter les phases antérieures — toutes les données en aval sont préservées et ne sont effacées que lorsque vous re-soumettez activement une phase. Votre progression est sauvegardée automatiquement dans la session du navigateur, vous pouvez donc naviguer ailleurs et revenir sans perdre votre travail. Vous pouvez également enregistrer les évaluations dans la base de données et les reprendre ultérieurement (voir [Sauvegarder et reprendre](#save-resume) ci-dessous). Cliquez sur **Nouvelle évaluation** pour démarrer une nouvelle analyse à tout moment.
 
 ### Étape 1 : Exigences
 
@@ -165,14 +165,14 @@ La dernière étape génère une cartographie complète des capacités :
 | **Capacités** | Liste des Business Capabilities correspondantes — existantes (vert) et nouvellement proposées (bleu) |
 | **Cartes proposées** | Nouvelles fiches à créer dans votre paysage, affichées avec leurs icônes de type de fiche et leurs sous-types |
 | **Relations proposées** | Connexions entre les fiches proposées et les éléments du paysage existant |
-| **Diagramme de dépendances** | [Layered Dependency View](reports.md#layered-dependency-view-vue-de-dependances-par-couches) interactive affichant les nœuds existants aux côtés des nœuds proposés (bordures en pointillés avec badge vert «NEW»). Déplacez, zoomez et explorez l'architecture visuellement |
+| **Diagramme de dépendances** | [Layered Dependency View](reports.md#layered-dependency-view) interactive affichant les nœuds existants aux côtés des nœuds proposés (bordures en pointillés avec badge vert «NEW»). Déplacez, zoomez et explorez l'architecture visuellement |
 
 À partir de cette étape, vous pouvez cliquer sur **Choisir une autre option** pour revenir en arrière et sélectionner une option de solution différente, ou sur **Recommencer** pour démarrer une évaluation entièrement nouvelle.
 
 !!! warning "Évaluation assistée par IA"
     Cette évaluation utilise l'IA pour générer des recommandations, des options de solution et une architecture cible. Elle doit être réalisée par un professionnel IT qualifié (architecte d'entreprise, architecte de solutions, responsable IT) en collaboration avec les parties prenantes métier. Les résultats générés nécessitent un jugement professionnel et peuvent contenir des inexactitudes. Utilisez les résultats comme point de départ pour des discussions et un approfondissement ultérieurs.
 
-### Sauvegarder et reprendre
+### Sauvegarder et reprendre { #save-resume }
 
 Après avoir examiné l'architecture cible, vous pouvez sauvegarder ou valider votre travail :
 
@@ -197,6 +197,9 @@ Après avoir examiné l'architecture cible, vous pouvez sauvegarder ou valider v
 - **Relations proposées** avec des commutateurs pour inclure ou exclure
 - Un indicateur de progression affiche l'état de création (initiative → fiches → relations → ADR)
 - En cas de succès, un lien ouvre la nouvelle fiche Initiative
+
+!!! note "Qui peut ouvrir une évaluation enregistrée"
+    Une évaluation décrit l'ensemble du paysage. Elle est accessible aux utilisateurs dont le rôle peut afficher **tous** les types de fiches ; pour les autres, la liste est vide.
 
 ### Garde-fous architecturaux
 
@@ -224,7 +227,7 @@ Le scanner de conformité est une analyse TurboLens qui produit des constats de 
 
 Les constats de conformité peuvent aussi être **saisis manuellement** sans qu'un fournisseur IA soit configuré, de sorte que l'onglet Conformité fonctionne dans les déploiements qui n'ont pas de LLM configuré.
 
-## Historique des analyses
+## Historique des analyses { #analysis-history }
 
 ![Historique des analyses TurboLens](../assets/img/fr/77_turbolens_historique.png)
 
@@ -235,5 +238,22 @@ Toutes les exécutions d'analyse sont suivies dans **TurboLens > Historique**, a
 - Horodatages de début et de fin
 - Messages d'erreur (le cas échéant)
 
+L'historique d'un utilisateur dont le rôle se voit refuser **Afficher** sur un type de fiche est plus court, voir [Types de fiches masqués](#hidden-card-types).
+
 ## Permissions
 
+| Autorisation | Description |
+|------------|-------------|
+| `turbolens.view` | Consulter les résultats d'analyse (accordée à admin, bpm_admin, member) |
+| `turbolens.manage` | Déclencher des analyses (accordée à admin) |
+| `compliance.view` | Consulter les constats de conformité (accordée à admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Déclencher des scans de conformité et mettre à jour le statut des constats (accordée à admin) |
+
+### Types de fiches masqués { #hidden-card-types }
+
+TurboLens conserve ce que l'IA a écrit sur vos fiches. Lorsqu'un administrateur a [masqué un type de fiche](../admin/metamodel.md#hiding-a-card-type-from-a-role) pour votre rôle, tout ce qui pourrait décrire les fiches masquées est retenu :
+
+- les compteurs du tableau de bord, les scores de conformité et les grappes de doublons n'incluent ni ne nomment les fiches de ce type ;
+- les exécutions d'Architecture AI sont absentes de l'**Historique**, et les autres exécutions et analyses de conformité n'affichent que leur type, leur statut et leurs horodatages ;
+- les textes que l'IA a rédigés à partir de fiches masquées sont omis : son raisonnement, ses preuves et ses recommandations, ainsi que le titre d'une grappe de doublons ;
+- une grappe de doublons que vous ne pouvez pas voir ne peut pas non plus être modifiée.

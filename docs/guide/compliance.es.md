@@ -82,7 +82,7 @@ Las transiciones están restringidas a usuarios con `compliance.manage`. El moto
 
 `risk_tracked` nunca se establece a mano — se escribe automáticamente cuando haces clic en **Crear riesgo** en un hallazgo, y es limpiado por el motor de retropropagación del Riesgo cuando el Riesgo vinculado se cierra.
 
-## Promover un hallazgo al Registro de riesgos
+## Promover un hallazgo al Registro de riesgos { #promote-a-finding-to-the-risk-register }
 
 Cada tarjeta de hallazgo (manual o detectada por IA) lleva una acción primaria **Crear riesgo**. Hacer clic abre el diálogo compartido de creación de riesgo con título, descripción, categoría, probabilidad, impacto y tarjeta afectada **prerrellenados desde el hallazgo**. Puedes editar cualquier campo antes de enviar, asignar un **propietario** y elegir una **fecha objetivo de resolución**.
 
@@ -106,6 +106,8 @@ La promoción a Riesgo sigue siendo una acción de fila única — la promoción
 ## KPIs de la vista general
 
 La pestaña Cumplimiento también muestra un **KPI global de cumplimiento** en la parte superior y una **heatmap por regulación** compacta. Haz clic en cualquier celda de la heatmap para drillar a la cuadrícula scopeada a esa combinación regulación × estado.
+
+Cuando un tipo de ficha está [oculto para su rol](../admin/metamodel.md#hiding-a-card-type-from-a-role), los hallazgos sobre sus fichas no se listan ni se cuentan en estas cifras, y un escaneo solo muestra su estado y sus horas.
 
 ## Cumplimiento en una sola ficha
 

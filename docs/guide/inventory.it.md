@@ -127,7 +127,7 @@ L'inventario utilizza una tabella dati **AG Grid** con funzionalità avanzate:
    - Selezionate il **Tipo** di card (Application, Process, Objective, ecc.)
    - Inserite il **Nome** del componente
    - Opzionalmente, aggiungete una **Descrizione**
-3. Opzionalmente, cliccate su **Suggerisci con AI** per generare automaticamente una descrizione (vedi [Suggerimenti di descrizione AI](#suggerimenti-di-descrizione-ai) di seguito)
+3. Opzionalmente, cliccate su **Suggerisci con AI** per generare automaticamente una descrizione (vedi [Suggerimenti di descrizione AI](#ai-description-suggestions) di seguito)
 4. Cliccate su **CREA**
 
 ## Modifica di massa { #mass-edit }
@@ -257,6 +257,8 @@ Mentre costruisci, la griglia si filtra in tempo reale e il contatore della barr
 
 La condizione richiede il permesso di visualizzare i dati di fine vita (**Visualizza dati EOL**, `eol.view`). Senza di esso la condizione non viene offerta e l'apertura, l'anteprima o il salvataggio di una vista che la usa vengono rifiutati con *Questa vista filtra per stato di fine vita, che il tuo ruolo non può vedere.*
 
+**Filtrare su un costo.** Una condizione su un campo di costo vale solo per le persone il cui ruolo può vedere i costi di quel tipo di card. Per gli altri non restringe nulla, e il resto della query si applica comunque.
+
 **Modificare salti e condizioni.** Fai clic sul chip del verbo di un salto per aprirne il menu: **non ha** trasforma il salto nel requisito che la card **non** abbia alcuna relazione di quel tipo, e **Rimuovi questo passaggio** lo rimuove insieme a tutti i salti successivi. Fai clic su un chip di condizione per modificarne i valori, o sulla sua **×** per rimuoverlo.
 
 **Combinare query con E e O.** Una vista può contenere più righe di query impilate. Ogni riga è una query completa — card iniziale, relazioni e condizioni — costruita esattamente come la query singola descritta sopra. Le righe sono raggruppate:
@@ -297,7 +299,7 @@ La vista demo *Organizations on applications with components at or near end of l
 
 **Aprire una vista tramite link.** Quando un assistente salva una vista, restituisce un link della forma `/inventory?view=<view id>`; aprendolo si applica direttamente la vista salvata. Lo stesso link funziona per qualsiasi vista salvata che puoi vedere.
 
-**OData.** Il feed OData di una vista di query restituisce le stesse card dell'inventario: la query viene applicata anche al feed.
+**OData.** Il feed OData di una vista di query restituisce le stesse card dell'inventario: la query viene applicata anche al feed. Il feed è ordinato secondo l'ordinamento della vista quando questo usa una colonna predefinita (come nome, tipo o ultima modifica), altrimenti per nome.
 
 Per la grammatica delle query, i suoi limiti e gli strumenti MCP (`query_cards`, `list_inventory_views`, `save_inventory_view`, `list_tag_groups`), vedi [Query di card a più salti](../admin/mcp.md#multi-hop-card-queries).
 

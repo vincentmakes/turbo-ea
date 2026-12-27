@@ -181,7 +181,7 @@ class _StopError(Exception):
 async def test_the_users_pass_records_into_the_runs_shared_id_map(monkeypatch):
     seen: dict[str, Any] = {}
 
-    async def spy(db, bundle, sr, dry_run, id_map=None):
+    async def spy(db, bundle, sr, dry_run, id_map=None, may_create=None):
         seen["id_map"] = id_map
         raise _StopError
 

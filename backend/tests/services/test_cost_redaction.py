@@ -142,6 +142,88 @@ async def test_nothing_to_look_at_is_an_empty_map(db, world):
     assert await cr.card_cost_redaction_map(db, reader, [world["server"]]) == {}
 
 
+async def _queries(db, call):
+    """The result of ``call`` and how many statements it sent, permission
+    caches warm."""
+    await call()
+    seen: list[str] = []
+
+    def record(conn, cursor, statement, *_):
+        seen.append(statement)
+
+    engine = db.bind.sync_engine if hasattr(db.bind, "sync_engine") else db.bind
+    sa_event.listen(engine, "before_cursor_execute", record)
+    try:
+        result = await call()
+    finally:
+        sa_event.remove(engine, "before_cursor_execute", record)
+    return result, len(seen)
+
+
+async def test_a_reader_who_sees_every_cost_is_answered_without_a_query(db, world):
+    finance = world["users"]["finance"]
+    cards = [world["app"], world["other"]]
+    pairs = [("relAppToItc", world["app"].id)]
+    assert await _queries(db, lambda: cr.card_cost_redaction_map(db, finance, cards)) == ({}, 0)
+    assert await _queries(db, lambda: cr.relation_cost_redaction_map(db, finance, pairs)) == ({}, 0)
+    # The counter counts: a reader without cost access does cost a query.
+    reader = world["users"]["reader"]
+    _, sent = await _queries(db, lambda: cr.relation_cost_redaction_map(db, reader, pairs))
+    assert sent > 0
+
+
+# ── relation_cost_redaction_map ─────────────────────────────────────────────
+
+
+async def test_a_relations_costs_follow_the_card_it_starts_from(db, world):
+    reader = world["users"]["reader"]
+    app, other, server = world["app"].id, world["other"].id, world["server"].id
+    await _fund(db, world["app"], reader)
+    pairs = [("relAppToItc", app), ("relAppToItc", other), ("relAppToApp", other)]
+    # `plain` has no cost attribute, `gone` no longer exists
+    pairs += [("plain", other), ("gone", server)]
+    keys = frozenset({"costShare"})
+    assert await cr.relation_cost_redaction_map(db, reader, iter(pairs)) == {
+        ("relAppToItc", other): keys,
+        ("relAppToApp", other): keys,
+    }
+    assert await cr.relation_cost_redaction_map(db, reader, []) == {}
+
+
+# ── types_showing_costs ─────────────────────────────────────────────────────
+
+
+async def test_the_types_whose_costs_a_role_shows(db, world):
+    asked = ["Application", "ITComponent"]
+
+    async def shown(who):
+        return await cr.types_showing_costs(db, world["users"][who], asked)
+
+    assert await shown("admin") == await shown("finance") == frozenset(asked)
+    # A stakeholder role shows one card's costs, never a type's.
+    await _fund(db, world["app"], world["users"]["reader"])
+    assert await shown("reader") == frozenset()
+
+    world["app_type"].role_permissions = {"finance": {"inventory.view": False}}
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+    assert await shown("finance") == frozenset({"ITComponent"})
+
+
+# ── redacted_attributes ─────────────────────────────────────────────────────
+
+
+async def test_the_attributes_of_a_card_without_the_keys_named_for_it(world):
+    app, other = world["app"], world["other"]
+    app.attributes = {"costRun": 1, "tier": "gold"}
+    other.attributes = None
+    redact = {app.id: APP_KEYS, other.id: APP_KEYS}
+    assert cr.redacted_attributes(app, redact) == {"tier": "gold"}
+    assert app.attributes == {"costRun": 1, "tier": "gold"}
+    assert cr.redacted_attributes(app, {}) is app.attributes
+    assert cr.redacted_attributes(other, redact) is None
+
+
 # ── redact_portfolio_costs ──────────────────────────────────────────────────
 
 

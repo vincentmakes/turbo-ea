@@ -10,6 +10,8 @@ what stop a forged proxy header from minting or upgrading an account.
 
 from __future__ import annotations
 
+import os
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -21,6 +23,7 @@ from starlette.requests import Request
 from app.api.v1 import auth
 from app.config import settings
 from app.core.security import decode_access_token
+from app.models.audit_log import AuditLogEntry
 from app.models.role import Role
 from app.models.sso_invitation import SsoInvitation
 from app.models.user import User
@@ -158,27 +161,92 @@ def test_the_expiry_instant_itself_still_gets_a_session(monkeypatch):
     assert auth._issue_session(request(), Response(), user(access_expires_at=instant)).access_token
 
 
+# ── _refuse_aged_session ────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def host_that_changed_its_clocks():
+    """A host in a zone that went to summer time on 29 March 2026."""
+    previous = os.environ.get("TZ")
+    os.environ["TZ"] = "CET-1CEST,M3.5.0,M10.5.0/3"
+    time.tzset()
+    yield
+    if previous is None:
+        del os.environ["TZ"]
+    else:
+        os.environ["TZ"] = previous
+    time.tzset()
+
+
+@pytest.mark.parametrize("minutes_inside, refused", [(30, False), (0, False), (-1, True)])
+def test_the_renewal_limit_is_counted_in_utc(
+    monkeypatch, host_that_changed_its_clocks, minutes_inside, refused
+):
+    """Thirty days are thirty times 24 hours: counted on the host's own clock,
+    they would come out an hour short across the change to summer time."""
+    now = datetime(2026, 4, 10, 12, 0, tzinfo=timezone.utc)
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(now.timestamp(), tz)
+
+    monkeypatch.setattr(auth, "datetime", Frozen)
+    monkeypatch.setattr(settings, "SESSION_MAX_AGE_DAYS", 30)
+    signed_in = now - timedelta(days=30) + timedelta(minutes=minutes_inside)
+    asked = request()
+    asked.state.token_claims = {"auth_time": signed_in.timestamp()}
+    if not refused:
+        auth._refuse_aged_session(asked)
+        return
+    with pytest.raises(HTTPException) as exc:
+        auth._refuse_aged_session(asked)
+    assert (exc.value.status_code, exc.value.detail) == (401, auth.SESSION_TOO_OLD)
+
+
+# ── _require_may_view_as ────────────────────────────────────────────────────
+
+
+async def test_viewing_as_a_role_is_measured_against_the_stored_role(db):
+    """The caller's role is read from the database, not only from the cache."""
+    await create_role(db, key="support", permissions={"inventory.view": True})
+    caller = user(role="support")
+    await auth._require_may_view_as(db, caller, {"inventory.view": True})
+    with pytest.raises(HTTPException) as exc:
+        await auth._require_may_view_as(db, caller, {"admin.users": True})
+    assert (exc.value.status_code, exc.value.detail) == (403, auth.IMPERSONATION_EXCEEDS_ROLE)
+
+
+async def test_a_role_that_is_gone_covers_nothing(db):
+    caller = user(role="gone")
+    with pytest.raises(HTTPException) as exc:
+        await auth._require_may_view_as(db, caller, {"inventory.view": True})
+    assert (exc.value.status_code, exc.value.detail) == (403, auth.IMPERSONATION_EXCEEDS_ROLE)
+
+
 # ── emailed links ───────────────────────────────────────────────────────────
 
 
 def test_the_base_url_prefers_the_configured_one(monkeypatch):
     monkeypatch.setattr(settings, "_app_base_url", "https://ea.corp.example/", raising=False)
-    assert auth._resolve_app_base_url(request()) == "https://ea.corp.example"
+    assert auth.public_base_url() == "https://ea.corp.example"
 
 
 @pytest.mark.parametrize("configured", ["", None])
-def test_the_base_url_falls_back_to_the_request(monkeypatch, configured):
+def test_the_base_url_falls_back_to_the_deployment_never_the_request(monkeypatch, configured):
+    """The resolver takes no request, so no Host header can reach a mailed link."""
     monkeypatch.setattr(settings, "_app_base_url", configured, raising=False)
-    assert auth._resolve_app_base_url(request("https", host="direct.example")) == (
-        "https://direct.example"
-    )
+    monkeypatch.setattr(settings, "PUBLIC_URL", "https://deployed.example", raising=False)
+    assert auth.public_base_url() == "https://deployed.example"
+    assert not hasattr(auth, "_resolve_app_base_url")
 
 
 def test_the_base_url_strips_only_the_trailing_slash(monkeypatch):
     monkeypatch.setattr(settings, "_app_base_url", "https://ea.exampleX/", raising=False)
-    assert auth._resolve_app_base_url(request()) == "https://ea.exampleX"
+    assert auth.public_base_url() == "https://ea.exampleX"
     monkeypatch.setattr(settings, "_app_base_url", "", raising=False)
-    assert auth._resolve_app_base_url(request("http", host="hostX")) == "http://hostX"
+    monkeypatch.setattr(settings, "PUBLIC_URL", "http://hostX/", raising=False)
+    assert auth.public_base_url() == "http://hostX"
 
 
 RESET_HTML = (
@@ -224,7 +292,8 @@ SETUP_HTML = (
     '<div style="padding: 24px; border: 1px solid #e0e0e0">'
     '<p style="color:#333">Hi,</p>'
     '<p style="color:#555">Your Turbo EA account is ready. '
-    "Click the button below to set your password and sign in.</p>"
+    "Click the button below to set your password and sign in. "
+    "This link is valid for 7 days.</p>"
     "<a href='https://ea.example/setup?t=x' style='display: inline-block; "
     "margin-top: 12px; padding: 10px 18px; background: #1976d2; color: white; "
     "text-decoration: none; border-radius: 4px;'>Set password</a>"
@@ -235,7 +304,7 @@ SETUP_HTML = (
 SETUP_TEXT = (
     "Hi,\n\n"
     "Your Turbo EA account is ready.\n"
-    "Open the link below to set your password and sign in:\n\n"
+    "Open the link below to set your password and sign in (valid for 7 days):\n\n"
     "https://ea.example/setup?t=x\n\n"
     "If you didn't expect this email, you can safely ignore it."
 )
@@ -275,6 +344,7 @@ async def provision(db, **overrides):
     args = {
         "email": "fed@example.com",
         "subject_id": "sub-1",
+        "subject_trusted": True,
         "display_name": "Fed User",
         "allow_create": True,
         "honour_invitation": True,
@@ -316,6 +386,158 @@ async def test_a_federated_user_found_by_email_is_linked(db, roles):
     assert linked.role == "viewer"  # linking never takes the invitation's role
     left = (await db.execute(select(SsoInvitation))).scalars().all()
     assert left == []
+
+
+@pytest.fixture
+def no_relink(monkeypatch):
+    monkeypatch.setattr(settings, "SSO_ALLOW_RELINK", False)
+
+
+async def _federated(db, email="fed@example.com", *, subject=None, **kwargs):
+    user = await create_user(db, email=email, **kwargs)
+    user.auth_provider = "sso"
+    user.sso_subject_id = subject
+    await db.flush()
+    return user
+
+
+async def _invitations(db) -> list[tuple[str, str]]:
+    return [
+        (row.email, row.role) for row in (await db.execute(select(SsoInvitation))).scalars().all()
+    ]
+
+
+async def test_an_account_of_another_identity_is_refused_and_unchanged(db, roles, no_relink):
+    existing = await _federated(db, subject="sub-old")
+    db.add(SsoInvitation(email="fed@example.com", role="admin"))
+    await db.flush()
+    with pytest.raises(HTTPException) as exc:
+        await provision(db, subject_id="sub-new")
+    assert exc.value.status_code == 409
+    assert exc.value.detail == auth.SUBJECT_MISMATCH_DETAIL
+    assert auth._provision_reason(exc.value) == "subject_mismatch"
+    await db.refresh(existing)
+    assert existing.sso_subject_id == "sub-old"
+    assert existing.last_login is None
+    assert await _invitations(db) == [("fed@example.com", "admin")]
+
+
+async def test_a_placeholder_of_the_same_address_is_linked(db, roles, no_relink):
+    existing = await _federated(db, subject="proxy:fed@example.com")
+    assert (await provision(db, subject_id="sub-new")).id == existing.id
+    assert existing.sso_subject_id == "sub-new"
+
+
+async def test_a_placeholder_of_another_address_is_not(db, roles, no_relink):
+    await _federated(db, subject="proxy:else@example.com")
+    with pytest.raises(HTTPException) as exc:
+        await provision(db, subject_id="sub-new")
+    assert exc.value.status_code == 409
+
+
+async def test_with_relinking_on_the_account_moves_and_it_is_logged(db, roles, monkeypatch):
+    monkeypatch.setattr(settings, "SSO_ALLOW_RELINK", True)
+    existing = await _federated(db, subject="sub-old")
+    assert (await provision(db, subject_id="sub-new")).id == existing.id
+    assert existing.sso_subject_id == "sub-new"
+    await db.rollback()
+    (row,) = (await db.execute(select(AuditLogEntry))).scalars().all()
+    assert (row.action, row.category, row.outcome) == ("auth.sso.relinked", "auth", "success")
+    assert (row.actor_user_id, row.actor_email) == (existing.id, "fed@example.com")
+    assert row.details == {"changes": {"subject": {"old": "sub-old", "new": "sub-new"}}}
+
+
+async def test_a_first_link_is_not_logged_as_a_relink(db, roles, monkeypatch):
+    monkeypatch.setattr(settings, "SSO_ALLOW_RELINK", True)
+    await _federated(db)
+    await provision(db)
+    assert (await db.execute(select(AuditLogEntry))).scalars().all() == []
+
+
+@pytest.mark.parametrize("subject_trusted", [True, False])
+async def test_an_inactive_account_is_returned_without_being_linked(
+    db, roles, no_relink, subject_trusted
+):
+    existing = await _federated(db)
+    existing.is_active = False
+    db.add(SsoInvitation(email="fed@example.com", role="admin"))
+    await db.flush()
+    assert (await provision(db, subject_trusted=subject_trusted)).id == existing.id
+    assert existing.sso_subject_id is None
+    assert existing.last_login is None
+    assert await _invitations(db) == [("fed@example.com", "admin")]
+
+
+async def test_an_untrusted_subject_never_selects_an_account(db, roles):
+    victim = await _federated(db, "victim@example.com", subject="sub-1", role="admin")
+    own = await _federated(db)
+    assert (await provision(db, subject_trusted=False)).id == own.id
+    assert own.sso_subject_id == "proxy:fed@example.com"
+    await db.refresh(victim)
+    assert victim.sso_subject_id == "sub-1"
+
+
+async def test_an_untrusted_subject_without_an_own_account_is_refused(db, roles):
+    victim = await _federated(db, "victim@example.com", subject="sub-1", role="admin")
+    with pytest.raises(HTTPException) as exc:
+        await provision(db, subject_trusted=False, allow_create=False)
+    assert exc.value.status_code == 403
+    assert auth._provision_reason(exc.value) == "no_account"
+    await db.refresh(victim)
+    assert victim.sso_subject_id == "sub-1"
+
+
+async def test_an_untrusted_sign_in_replaces_a_subject_a_header_once_set(db, roles, no_relink):
+    existing = await _federated(db, subject="from-a-header")
+    assert (await provision(db, subject_trusted=False)).id == existing.id
+    assert existing.sso_subject_id == "proxy:fed@example.com"
+
+
+async def test_an_untrusted_sign_in_never_merges_a_local_account(db, roles):
+    local = await create_user(db, email="fed@example.com")
+    with pytest.raises(HTTPException) as exc:
+        await provision(db, subject_trusted=False)
+    assert exc.value.status_code == 409
+    assert auth._provision_reason(exc.value) == "local_account"
+    await db.refresh(local)
+    assert (local.auth_provider, local.sso_subject_id) == ("local", None)
+
+
+async def test_a_placeholder_left_on_another_account_is_released(db, roles):
+    """The unique column would refuse it to the address's present holder."""
+    renamed = await _federated(db, "renamed@example.com", subject="proxy:fed@example.com")
+    bystander = await _federated(db, "by@example.com", subject="proxy:by@example.com")
+    created = await provision(db, subject_trusted=False)
+    assert (created.email, created.sso_subject_id) == ("fed@example.com", "proxy:fed@example.com")
+    await db.refresh(renamed)
+    await db.refresh(bystander)
+    assert renamed.sso_subject_id is None
+    assert bystander.sso_subject_id == "proxy:by@example.com"
+
+
+async def test_the_present_holder_keeps_its_placeholder(db, roles):
+    """Only another account loses it: a refused sign-in changes nothing, so the
+    holder's own link must not be cleared on the way."""
+    holder = await _federated(db, subject="proxy:fed@example.com")
+    holder.is_active = False
+    await db.flush()
+    await auth._release_placeholder(db, "proxy:fed@example.com", "fed@example.com")
+    await db.refresh(holder)
+    assert holder.sso_subject_id == "proxy:fed@example.com"
+    assert (await provision(db, subject_trusted=False)).id == holder.id
+    await db.refresh(holder)
+    assert holder.sso_subject_id == "proxy:fed@example.com"
+
+
+async def test_the_existed_flag_uses_the_subject_only_when_trusted(db, roles):
+    await _federated(db, "other@example.com", subject="sub-1")
+    exists = auth._federated_user_exists
+    asked = {"subject_id": "sub-1", "email": "fed@example.com"}
+    assert await exists(db, **asked, subject_trusted=True) is True
+    assert await exists(db, **asked, subject_trusted=False) is False
+    asked = {"subject_id": "sub-2", "email": "other@example.com"}
+    assert await exists(db, **asked, subject_trusted=True) is True
+    assert await exists(db, **asked, subject_trusted=False) is True
 
 
 async def test_linking_keeps_an_existing_display_name(db, roles):

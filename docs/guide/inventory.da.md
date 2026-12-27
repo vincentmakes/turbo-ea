@@ -259,6 +259,8 @@ Mens du bygger, filtreres gitteret live, og antallet i værktøjslinjen viser, h
 
 Betingelsen kræver tilladelsen til at se End-of-Life-data (**Vis EOL-data**, `eol.view`). Uden den tilbydes betingelsen ikke, og åbning, forhåndsvisning eller lagring af en visning, der bruger den, afvises med *Denne visning filtrerer på End-of-Life-status, som din rolle ikke kan se.*
 
+**Filtrering på en omkostning.** En betingelse på et omkostningsfelt tæller kun for personer, hvis rolle må se omkostninger på den korttype. For alle andre indsnævrer den intet, og resten af forespørgslen gælder stadig.
+
 **Ændring af led og betingelser.** Klik på et leds verbumschip for at åbne dets menu: **har ingen** gør leddet til et krav om, at kortet **ikke** har nogen sådan relation, og **Fjern dette led** fjerner det sammen med alle efterfølgende led. Klik på en betingelseschip for at ændre dens værdier, eller på dens **×** for at fjerne den.
 
 **Kombinér forespørgsler med OG og ELLER.** En visning kan rumme flere forespørgselslinjer stablet oven på hinanden. Hver linje er en komplet forespørgsel — startkort, relationer og betingelser — bygget præcis som den enkelte forespørgsel ovenfor. Linjerne er grupperet:
@@ -299,7 +301,7 @@ Demovisningen *Organizations on applications with components at or near end of l
 
 **Åbning af en visning via link.** Når en assistent gemmer en visning, returnerer den et link på formen `/inventory?view=<view id>`; når du åbner det, anvendes den gemte visning direkte. Det samme link virker for enhver gemt visning, du kan se.
 
-**OData.** OData-feedet for en forespørgselsvisning returnerer de samme kort som inventaret: Forespørgslen anvendes også på feedet.
+**OData.** OData-feedet for en forespørgselsvisning returnerer de samme kort som inventaret: Forespørgslen anvendes også på feedet. Feedet er sorteret efter visningens sortering, når den bygger på en indbygget kolonne (fx navn, type eller seneste ændring), og ellers efter navn.
 
 Se [Forespørgsler på kort med flere led](../admin/mcp.md#multi-hop-card-queries) for forespørgselsgrammatikken, dens grænser og MCP-værktøjerne (`query_cards`, `list_inventory_views`, `save_inventory_view`, `list_tag_groups`).
 

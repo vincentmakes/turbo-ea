@@ -4,7 +4,7 @@ Cliquer sur n'importe quelle fiche dans l'inventaire ouvre la **vue détaillée*
 
 ![Vue détail de fiche](../assets/img/fr/04_detail_fiche.png)
 
-## En-tête de la fiche
+## En-tête de la fiche { #card-header }
 
 Le haut de la fiche affiche :
 
@@ -19,7 +19,7 @@ Le haut de la fiche affiche :
 
 ![Panneau de détail de la qualité des données](../assets/img/fr/63_fiche_qualite_donnees_detail.png)
 
-Lorsqu'un administrateur active le [mode TurboRPG](../admin/settings.md#turborpg-qualité-des-données-gamifiée) (qualité des données gamifiée), chaque enregistrement qui augmente le score est célébré comme un gain de vie dans un jeu : un **+X%** lumineux quitte la section que vous venez d'enregistrer, file vers le score et le frappe – l'anneau s'illumine et rayonne, son remplissage grandit jusqu'au nouveau score et le chiffre s'incrémente. Dès que vous dépassez l'en-tête, une fine barre de score épinglée sous la barre supérieure garde le score en vue et le gain s'y pose à la place. Cliquez sur le score de la barre — la pastille avec le chevron — pour ouvrir le même détail que celui de l'anneau. L'entrée dans la zone verte (80%) et l'atteinte de 100% sont des paliers avec une courte pluie de confettis. Effacer ou supprimer des données joue l'inverse atténué : un **−X%** rouge quitte le score et retourne vers la section, et la barre se vide et décompte, sans éclat ni confettis. Si la réduction des animations est activée dans votre système d'exploitation, rien ne s'envole ; vous voyez à la place un **+X%** ou **−X%** statique.
+Lorsqu'un administrateur active le [mode TurboRPG](../admin/settings.md#turborpg-gamified-data-quality) (qualité des données gamifiée), chaque enregistrement qui augmente le score est célébré comme un gain de vie dans un jeu : un **+X%** lumineux quitte la section que vous venez d'enregistrer, file vers le score et le frappe – l'anneau s'illumine et rayonne, son remplissage grandit jusqu'au nouveau score et le chiffre s'incrémente. Dès que vous dépassez l'en-tête, une fine barre de score épinglée sous la barre supérieure garde le score en vue et le gain s'y pose à la place. Cliquez sur le score de la barre — la pastille avec le chevron — pour ouvrir le même détail que celui de l'anneau. L'entrée dans la zone verte (80%) et l'atteinte de 100% sont des paliers avec une courte pluie de confettis. Effacer ou supprimer des données joue l'inverse atténué : un **−X%** rouge quitte le score et retourne vers la section, et la barre se vide et décompte, sans éclat ni confettis. Si la réduction des animations est activée dans votre système d'exploitation, rien ne s'envole ; vous voyez à la place un **+X%** ou **−X%** statique.
 - **Menu d'actions** -- Archiver, supprimer et actions d'approbation. Contient aussi une option en un clic **Observer cette fiche** (lorsque le type de fiche définit un rôle Observateur) qui permet à tout utilisateur disposant d'un accès en lecture de suivre la fiche sans passer par l'onglet Parties prenantes.
 
 ### Logo personnalisé
@@ -59,7 +59,7 @@ permet d'apposer des marques sur un paysage fraîchement importé sans ouvrir
 chaque fiche. C'est volontairement fiche par fiche : le logo n'est proposé ni
 au remplissage vers le bas ni à l'édition en masse.
 
-### Workflow d'approbation
+### Workflow d'approbation { #approval-workflow }
 
 Les fiches peuvent passer par un cycle d'approbation :
 
@@ -81,7 +81,7 @@ Une fiche ne peut être approuvée que lorsqu'elle est suffisamment complète po
 
 Lorsqu'il manque quelque chose, l'action **Approuver** du menu du statut d'approbation est désactivée et le menu liste ce qui manque : une relation, un groupe de tags, un champ obligatoire ou un attribut intégré, un rôle de partie prenante obligatoire, ou l'écart entre le score et le minimum. Chaque entrée vous mène à l'endroit où le compléter — le champ en mode édition, la section Description ou Cycle de vie, l'onglet **Parties prenantes**, la boîte de dialogue **Ajouter une relation**, l'éditeur de tags ou le détail de la qualité des données. Un sous-type manquant se choisit depuis la puce de sous-type dans l'en-tête de la fiche. Une fois tout en place, **Approuver** est de nouveau disponible. **Rejeter** et **Remettre en brouillon** ne sont jamais bloqués.
 
-Lorsque le type de fiche a un score minimal et que la fiche est en dessous, le [détail de la qualité des données](#en-tete-de-la-fiche) affiche une ligne supplémentaire indiquant ce qu'exige l'approbation et combien de points manquent encore (par exemple *L'approbation exige 70 % (encore 12 points)*).
+Lorsque le type de fiche a un score minimal et que la fiche est en dessous, le [détail de la qualité des données](#card-header) affiche une ligne supplémentaire indiquant ce qu'exige l'approbation et combien de points manquent encore (par exemple *L'approbation exige 70 % (encore 12 points)*).
 
 Ces exigences ne sont vérifiées qu'au moment de l'approbation. Une fiche approuvée le reste si son score baisse ensuite ou si son administrateur durcit les exigences. Modifier une fiche approuvée la fait toujours passer à **Rompu**, comme décrit ci-dessus, et elle doit alors respecter les exigences pour être de nouveau approuvée.
 
@@ -189,7 +189,7 @@ L'icône **ouvrir dans un nouvel onglet** de la barre d'outils ouvre le [rapport
 
 Appliquez des tags à partir des [groupes de tags](../admin/tags.md) configurés. Selon le mode du groupe, vous pouvez sélectionner un tag (sélection unique) ou plusieurs tags (sélection multiple).
 
-### Onglet Ressources
+### Onglet Ressources { #resources-tab }
 
 L'onglet **Ressources** regroupe tous les documents de support d'une fiche :
 

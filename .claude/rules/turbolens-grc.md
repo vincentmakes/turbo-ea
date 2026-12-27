@@ -93,3 +93,4 @@ The Architecture AI follows a 5-step guided wizard:
 ### Permissions
 - **`turbolens.view`**: View analysis results. Granted to admin, bpm_admin, member roles.
 - **`turbolens.manage`**: Trigger analyses. Granted to admin role.
+- **Stored AI output is card data.** Cost totals follow `costs.view` (`_total_annual_cost`, `_hide_vendor_costs`). A reader who does not read the whole landscape (`_reads_whole_landscape`) gets no saved assessment (empty list / 404) and no Architecture AI run; other runs come without `results` / `error_message` (`CARDLESS_RUN_TYPES`: a new run type is hidden until it is listed there), AI text written from a hidden type is emptied (`_withhold_text`), dashboard counts, compliance scores and clusters neither include nor name hidden cards, and a cluster they cannot see is 404 on update. Guard: `tests/api/test_turbolens_routes.py`.

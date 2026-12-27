@@ -31,10 +31,10 @@ legalmente, ¿cuánto nos afectaría y qué podríamos hacer realmente?*
 2. Conceda `ext.digital-autonomy.view` en **Admin → Usuarios y roles** a los roles
    que deban ver el informe. Los administradores ya lo tienen.
 3. Decida si quiere la evaluación **rápida** o la **completa** — véase
-   [Evaluación rápida o completa](#evaluacion-rapida-o-completa). La versión
+   [Evaluación rápida o completa](#quick-scan-or-full-assessment). La versión
    completa de 22 indicadores viene activada de fábrica.
 4. Puntúe sus aplicaciones, tarjeta a tarjeta o
-   [mediante encuesta](#recoger-puntuaciones-mediante-encuestas).
+   [mediante encuesta](#collecting-scores-by-survey).
 
 ## Los indicadores
 
@@ -113,7 +113,7 @@ Como las puntuaciones se guardan en la tarjeta igual que cualquier otro campo,
 están disponibles en todas partes: el inventario, los filtros, las exportaciones y
 sus propios informes.
 
-## Evaluación rápida o completa
+## Evaluación rápida o completa { #quick-scan-or-full-assessment }
 
 La extensión incluye **dos variantes de los mismos cuatro cálculos**: una lee los
 22 indicadores y otra solo los nueve de la evaluación rápida. El par que esté
@@ -136,7 +136,7 @@ Cambie de modo en **Admin → Metamodelo → Cálculos**:
     configuración. No active nunca ambas variantes a la vez: escriben en los
     mismos campos.
 
-## Recoger puntuaciones mediante encuestas
+## Recoger puntuaciones mediante encuestas { #collecting-scores-by-survey }
 
 En lugar de rellenar 22 indicadores para cada aplicación usted mismo, pregunte a
 quienes lo saben. En **Admin → Encuestas**, use **Nuevo desde plantilla**:

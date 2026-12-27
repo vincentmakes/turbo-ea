@@ -11,11 +11,20 @@ import io
 import pytest
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
+from app.models.app_settings import AppSettings
 from tests.conftest import (
     auth_headers,
     create_role,
     create_user,
 )
+from tests.seams import isolate_mail_runtime
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+
+
+@pytest.fixture(autouse=True)
+def _mail_runtime(monkeypatch):
+    isolate_mail_runtime(monkeypatch)
 
 
 @pytest.fixture
@@ -111,7 +120,7 @@ class TestLogoEndpoints:
         # Upload first
         await client.post(
             "/api/v1/settings/logo",
-            files={"file": ("logo.png", io.BytesIO(b"\x89PNG"), "image/png")},
+            files={"file": ("logo.png", io.BytesIO(PNG_BYTES), "image/png")},
             headers=auth_headers(admin),
         )
         # Delete
@@ -141,7 +150,7 @@ class TestLogoEndpoints:
         admin = ext_settings_env["admin"]
         await client.post(
             "/api/v1/settings/logo",
-            files={"file": ("logo.png", io.BytesIO(b"\x89PNG"), "image/png")},
+            files={"file": ("logo.png", io.BytesIO(PNG_BYTES), "image/png")},
             headers=auth_headers(admin),
         )
         resp = await client.get(
@@ -178,7 +187,7 @@ class TestFaviconEndpoints:
         admin = ext_settings_env["admin"]
         resp = await client.post(
             "/api/v1/settings/favicon",
-            files={"file": ("icon.png", io.BytesIO(b"\x89PNG"), "image/png")},
+            files={"file": ("icon.png", io.BytesIO(PNG_BYTES), "image/png")},
             headers=auth_headers(admin),
         )
         assert resp.status_code == 200
@@ -199,7 +208,7 @@ class TestFaviconEndpoints:
         admin = ext_settings_env["admin"]
         await client.post(
             "/api/v1/settings/favicon",
-            files={"file": ("icon.png", io.BytesIO(b"\x89PNG"), "image/png")},
+            files={"file": ("icon.png", io.BytesIO(PNG_BYTES), "image/png")},
             headers=auth_headers(admin),
         )
         resp = await client.delete(
@@ -225,6 +234,76 @@ class TestFaviconEndpoints:
             headers=auth_headers(member),
         )
         assert resp.status_code == 403
+
+
+class TestUploadedBrandingType:
+    """An upload is what its bytes say, not what the client calls it."""
+
+    async def _upload(self, client, env, name, data, declared):
+        return await client.post(
+            f"/api/v1/settings/{name}",
+            files={"file": ("image.png", io.BytesIO(data), declared)},
+            headers=auth_headers(env["admin"]),
+        )
+
+    @pytest.mark.parametrize("name", ["logo", "favicon"])
+    @pytest.mark.parametrize(
+        "data", [b"<script>1</script>", b"<svg xmlns='x'></svg>", b"\x00\x00\x01\x00ico", b""]
+    )
+    async def test_anything_but_an_image_is_refused(self, client, db, ext_settings_env, name, data):
+        resp = await self._upload(client, ext_settings_env, name, data, "image/png")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Unsupported file type. Allowed: PNG, JPEG, WebP, GIF."
+        served = await client.get(f"/api/v1/settings/{name}", follow_redirects=False)
+        assert served.status_code == 302
+
+    @pytest.mark.parametrize("name", ["logo", "favicon"])
+    @pytest.mark.parametrize("declared", ["image/gif", "image/svg+xml", "text/html"])
+    async def test_the_type_is_read_from_the_bytes(
+        self, client, db, ext_settings_env, name, declared
+    ):
+        resp = await self._upload(client, ext_settings_env, name, PNG_BYTES, declared)
+        assert resp.status_code == 200, resp.text
+        served = await client.get(f"/api/v1/settings/{name}")
+        assert served.content == PNG_BYTES
+        assert served.headers["content-type"] == "image/png"
+
+    @pytest.mark.parametrize(("name", "label"), [("logo", "Logo"), ("favicon", "Favicon")])
+    async def test_the_size_cap(self, client, db, ext_settings_env, name, label):
+        full = PNG_BYTES.ljust(2 * 1024 * 1024, b"\x00")
+        resp = await self._upload(client, ext_settings_env, name, full + b"\x00", "image/png")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == f"{label} must be under 2 MB."
+        resp = await self._upload(client, ext_settings_env, name, full, "image/png")
+        assert resp.status_code == 200
+
+
+class TestServedBrandingType:
+    """The two public image routes serve only a type an upload accepts."""
+
+    async def _get(self, client, db, name, mime):
+        db.add(
+            AppSettings(id="default", **{f"custom_{name}": b"DATA", f"custom_{name}_mime": mime})
+        )
+        await db.flush()
+        return await client.get(f"/api/v1/settings/{name}", follow_redirects=False)
+
+    @pytest.mark.parametrize("name", ["logo", "favicon"])
+    @pytest.mark.parametrize("mime", ["text/html", "image/svg+xml"])
+    async def test_any_other_stored_type_falls_back_to_the_default(self, client, db, name, mime):
+        resp = await self._get(client, db, name, mime)
+        assert resp.status_code == 302
+        assert resp.headers["location"] == f"/{name}.png"
+
+    @pytest.mark.parametrize("name", ["logo", "favicon"])
+    @pytest.mark.parametrize(
+        ("mime", "served"), [("image/webp", "image/webp"), (None, "image/png")]
+    )
+    async def test_an_allowed_type_is_served(self, client, db, name, mime, served):
+        resp = await self._get(client, db, name, mime)
+        assert resp.status_code == 200
+        assert resp.content == b"DATA"
+        assert resp.headers["content-type"] == served
 
 
 # -------------------------------------------------------------------
@@ -593,22 +672,18 @@ class TestSsoRoleMapping:
         assert resp.status_code == 200, resp.text
         assert (await self._get(client, ext_settings_env))["role_map"] == MAP
 
-    async def test_settings_only_may_edit_the_other_fields_and_scopes(
-        self, client, db, ext_settings_env
-    ):
+    async def test_settings_only_may_edit_the_scopes(self, client, db, ext_settings_env):
         await self._patch(client, ext_settings_env, role_claim="groups", role_map=MAP)
         caller = await self._settings_only(db)
         resp = await self._patch_as(
             client,
             caller,
-            client_id="cid-2",
             extra_scopes="groups offline_access",
             role_claim="groups",
             role_map=MAP,
         )
         assert resp.status_code == 200, resp.text
         data = await self._get(client, ext_settings_env)
-        assert data["client_id"] == "cid-2"
         assert data["extra_scopes"] == "groups offline_access"
         assert (data["role_claim"], data["role_map"]) == ("groups", MAP)
 
@@ -744,12 +819,12 @@ class TestEmailTestEndpoint:
             },
             headers=auth_headers(admin),
         )
-        # Update host only, send masked password
+        # Update the port only, send the masked password (another host asks for it)
         await client.patch(
             "/api/v1/settings/email",
             json={
-                "smtp_host": "smtp2.example.com",
-                "smtp_port": 587,
+                "smtp_host": "smtp.example.com",
+                "smtp_port": 465,
                 "smtp_user": "user",
                 "smtp_password": "••••••••",
                 "smtp_from": "noreply@example.com",
@@ -762,7 +837,7 @@ class TestEmailTestEndpoint:
             headers=auth_headers(admin),
         )
         data = resp.json()
-        assert data["smtp_host"] == "smtp2.example.com"
+        assert data["smtp_port"] == 465
         # Password still masked = still stored
         assert data["smtp_password"] == "••••••••"
 

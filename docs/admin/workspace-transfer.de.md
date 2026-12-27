@@ -59,6 +59,8 @@ Der Import ist **idempotent**: Metamodell und Konfiguration werden über den Sch
 ### Die Vorschau lesen
 
 - **Übersprungen bedeutet „bereits vorhanden — keine Aktion nötig“.** Auf einer frischen Installation sehen Sie typischerweise übersprungene Einträge für Inhalte, die mit Turbo EA ausgeliefert werden (Stakeholder-Rollen, Ressourcentypen, Standardeinstellungen), weil die Kopie im Bundle mit dem identisch ist, was das Ziel bereits hat. Klappen Sie eine Sektionszeile auf (der Pfeil links), um die Aufschlüsselung nach Grund sowie etwaige Konflikt- oder Fehlermeldungen zu sehen.
+- **Wegen fehlender Berechtigung ausgelassen.** Rollen, Berechtigungen, neue Benutzer, Stakeholder-Zuweisungen und Webportale erfordern [weitere Berechtigungen](#permissions). Was Sie nicht importieren dürfen, wird als Konflikt gezählt, mit einer Meldung, welche Berechtigung fehlt; der Rest des Pakets wird importiert.
+- **Bilder werden geprüft.** Ein Logo, Favicon oder Kartenlogo, das in Wirklichkeit kein PNG-, JPEG-, GIF- oder WebP-Bild ist, wird ausgelassen und gemeldet.
 - **Versionshinweis.** Die Vorschau zeigt, aus welcher Turbo-EA-Version das Bundle exportiert wurde, und warnt, wenn sie von der importierenden Instanz abweicht. Die Warnung ist rein informativ — der Import läuft trotzdem — aber Export und Import auf derselben Version ist der sicherste Weg.
 - **Verweise folgen den Karten.** Karten, Beziehungen und Tags erhalten auf dem Ziel neue interne IDs. Alles, was auf sie verweist — die auf einem Diagramm gezeichneten Karten und Beziehungen, die verknüpften Karten und aufgerufenen Prozesse eines Prozessablaufs, Umfang und Filter eines gespeicherten Berichts, Ziele und Antworten einer Umfrage, der Tag-Filter eines Portals oder einer gespeicherten Ansicht, der Link einer Aufgabe — wird auf die IDs des Ziels übertragen. Klappen Sie einen Abschnitt auf, um die Aufschlüsselung **Verweise** zu sehen. Ein als *nicht im Paket* gezählter Eintrag verweist auf eine Karte, die in der Quelle archiviert oder gelöscht wurde, und bleibt unverändert; aktivieren Sie beim Export **Archivierte Karten einschließen**, um archivierte Karten und alles, was mit ihnen verknüpft ist, mitzunehmen.
 - **Bundles aus einer früheren Version.** Ein vor Turbo EA 2.158.13 exportiertes Bundle enthält keine internen IDs. Seine Diagramme werden über Kartentyp und Namen neu verknüpft; die mit dem jeweiligen Diagramm verknüpften Karten unterscheiden dabei zwei gleichnamige Karten. Eine Form, die weiterhin zu mehreren Karten passt, bleibt unverändert und wird in den Meldungen genannt. Die übrigen Verweise eines solchen Bundles lassen sich nicht übertragen — exportieren Sie nach Möglichkeit erneut aus einer Quelle mit 2.158.13 oder neuer.
@@ -75,9 +77,30 @@ Der Import ist **idempotent**: Metamodell und Konfiguration werden über den Sch
 
 Es gibt kein eingebautes „Import rückgängig machen“. Um eine Zielinstanz zurückzusetzen und von Grund auf neu zu importieren, starten Sie sie einmal mit `RESET_DB=true` neu (löscht und erstellt alle Tabellen neu und führt anschließend das Seeding erneut aus), und setzen Sie den Wert **vor** dem nächsten Neustart wieder auf `RESET_DB=false`, damit Sie die frisch importierten Daten nicht löschen.
 
-## Berechtigungen
+## Berechtigungen { #permissions }
 
 Der Workspace-Transfer ist durch zwei dedizierte Berechtigungen geschützt, die beide Administratoren erteilt werden:
 
 - `admin.export_workspace` — das Bundle exportieren.
 - `admin.import_workspace` — einen Import in der Vorschau anzeigen und anwenden.
+
+Ein Import tut nichts, was die importierende Person nicht auch in der Anwendung tun könnte: Was darüber entscheidet, wer was tun darf oder wer den Arbeitsbereich lesen darf, erfordert die Berechtigung der Seite, auf der es eingestellt wird. Es zählen nur die Rechte, die vor dem Import bestanden, nicht die, die das Paket mitbringt. Administratoren besitzen alle; für eine eigene Rolle, die importieren darf, gilt:
+
+| Teil des Pakets | Erfordert zusätzlich | Ohne diese |
+|--------------------|------------|------------|
+| Rollen | `admin.roles` | Es wird keine Rolle angelegt oder geändert |
+| Rollenbezogene Berechtigungen auf Kartentypen, Berechtigungen von Stakeholder-Rollen | `admin.metamodel` | Sie bleiben so, wie sie auf dem Ziel sind. Ein neuer Kartentyp hat keine Abweichungen, eine neue Stakeholder-Rolle gewährt nichts, und eine archivierte Stakeholder-Rolle bleibt archiviert |
+| Benutzer, die es auf dem Ziel nicht gibt | `admin.users` | Sie werden nicht angelegt. Vorhandene Benutzer werden weiterhin zugeordnet |
+| Stakeholder auf Karten | `stakeholders.manage` oder eine Stakeholder-Rolle auf dieser Karte, die ihre Stakeholder verwalten darf | Die Zuweisung wird übersprungen |
+| Zuweisungen zu einer archivierten oder unbekannten Stakeholder-Rolle | `admin.metamodel` | Die Zuweisung wird übersprungen |
+| Neue Webportale | `web_portals.manage` | Sie kommen als geschlossene Entwürfe an, siehe unten |
+| Die Stakeholder-Filter eines neuen Webportals | `stakeholders.view` auf dem Kartentyp des Portals | Das Portal kommt ohne seine Stakeholder-Voreinstellung und ohne den Stakeholder-Filter für Besucher an, und unveröffentlicht, wenn die Voreinstellung die angezeigten Karten eingeschränkt hat |
+
+Ein **geschlossener Entwurf** ist nicht veröffentlicht, verlangt von Besuchern eine Anmeldung und hat das Budget, die Personen, die Verknüpfungen von Prozesselementen und den Stakeholder-Filter für Besucher ausgeschaltet. Bevor Sie einen veröffentlichen, öffnen Sie ihn unter [Webportale](web-portals.md) und prüfen Sie, was er zeigt: seine Felder, Stakeholder und Beziehungen.
+
+Unabhängig davon, wer ihn ausführt, gilt: Ein Import
+
+- erteilt oder entzieht niemals den vollen Administratorzugriff;
+- ändert niemals die Rolle eines bereits vorhandenen Benutzers;
+- ändert oder entfernt niemals eine bereits vorhandene Stakeholder-Zuweisung;
+- ändert niemals, ob ein bestehendes Portal veröffentlicht ist, wer es öffnen darf oder was es zeigt.

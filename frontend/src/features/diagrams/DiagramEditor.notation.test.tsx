@@ -181,9 +181,18 @@ function renderEditor() {
   return render(editorTreeForRerender());
 }
 
+/** What DrawIO posts: from its own frame, on its own origin — anything else is ignored. */
+function fromDrawio(msg: Record<string, unknown>): MessageEvent {
+  return new MessageEvent("message", {
+    data: JSON.stringify(msg),
+    source: document.querySelector("iframe")!.contentWindow,
+    origin: window.location.origin,
+  });
+}
+
 function post(msg: Record<string, unknown>) {
   act(() => {
-    window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(msg) }));
+    window.dispatchEvent(fromDrawio(msg));
   });
 }
 
@@ -779,7 +788,7 @@ describe("DiagramEditor notation action — guards, requests and dialogs", () =>
     const viewsBefore = vi.mocked(shapes.applyViewToGraph).mock.calls.length;
     await chooseApply("Apply ArchiMate notation");
     await waitFor(() => expect(shapes.applyDiagramNotation).toHaveBeenCalledTimes(1));
-    expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ action: "status", modified: true }), "*");
+    expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ action: "status", modified: true }), window.location.origin);
     await waitFor(() =>
       expect(vi.mocked(shapes.applyViewToGraph).mock.calls.length).toBeGreaterThan(viewsBefore),
     );
@@ -1151,7 +1160,16 @@ describe("DiagramEditor local draft — every page, only while unsaved (#1526)",
       });
       renderWithViewer();
       expect(await screen.findByText("Diagram not found")).toBeInTheDocument();
-      post({ event: "exit", modified: true, xml: TWO_PAGES });
+      // No frame is drawn, so only the page itself could still post one.
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: JSON.stringify({ event: "exit", modified: true, xml: TWO_PAGES }),
+            source: window,
+            origin: window.location.origin,
+          }),
+        );
+      });
       await act(async () => {
         await Promise.resolve();
       });

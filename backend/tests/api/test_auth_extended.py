@@ -435,7 +435,7 @@ class TestForgotPasswordSetup:
         return sent
 
     async def test_setup_link_for_passwordless_account(self, client, db, monkeypatch):
-        """A local account with a setup token but no password receives a
+        """A local account with a setup token but no password receives a new
         set-password link (not a reset link) via «Forgot password»."""
         sent = self._patch_email(monkeypatch)
         db.add(
@@ -457,7 +457,11 @@ class TestForgotPasswordSetup:
         assert resp.status_code == 200
         assert resp.json() == {"ok": True}
         assert len(sent) == 1
-        assert "set-password?token=existing-setup-token-abc" in sent[0]["html"]
+        # Always a new link: a stranger posting the address must not keep an old
+        # one alive.
+        user = (await db.execute(select(User).where(User.email == "pwless@test.com"))).scalar_one()
+        assert user.password_setup_token not in (None, "existing-setup-token-abc")
+        assert f"set-password?token={user.password_setup_token}'" in sent[0]["html"]
 
     async def test_mints_setup_token_when_missing(self, client, db, monkeypatch):
         """A password-less local account without a token has one minted so it's

@@ -127,7 +127,7 @@ El inventario utiliza una tabla de datos **AG Grid** con funciones avanzadas:
    - Seleccione el **Tipo** de ficha (Aplicación, Proceso, Objetivo, etc.)
    - Ingrese el **Nombre** del componente
    - Opcionalmente, agregue una **Descripción**
-3. Opcionalmente, haga clic en **Sugerir con IA** para generar una descripción automáticamente (consulte [Sugerencias de Descripción con IA](#sugerencias-de-descripcion-con-ia) a continuación)
+3. Opcionalmente, haga clic en **Sugerir con IA** para generar una descripción automáticamente (consulte [Sugerencias de Descripción con IA](#ai-description-suggestions) a continuación)
 4. Haga clic en **CREAR**
 
 ## Edición masiva { #mass-edit }
@@ -257,6 +257,8 @@ Mientras construye, la cuadrícula se filtra en directo y el contador de la barr
 
 La condición requiere el permiso para ver los datos de fin de vida (**Ver datos de EOL**, `eol.view`). Sin él, la condición no se ofrece, y abrir, previsualizar o guardar una vista que la use se rechaza con *Esta vista filtra por el estado de fin de vida, que su rol no puede ver.*
 
+**Filtrar por un coste.** Una condición sobre un campo de coste solo cuenta para las personas cuyo rol puede ver los costes de ese tipo de ficha. Para los demás no restringe nada, y el resto de la consulta se sigue aplicando.
+
 **Cambiar saltos y condiciones.** Haga clic en la pastilla de verbo de un salto para abrir su menú: **no tiene** convierte el salto en el requisito de que la ficha **no** tenga ninguna relación así, y **Quitar este salto** lo elimina junto con todos los saltos posteriores. Haga clic en una pastilla de condición para cambiar sus valores, o en su **×** para quitarla.
 
 **Combinar consultas con Y y O.** Una vista puede contener varias líneas de consulta apiladas. Cada línea es una consulta completa — ficha inicial, relaciones y condiciones — construida exactamente como la consulta única anterior. Las líneas se agrupan:
@@ -297,7 +299,7 @@ La vista de demostración *Organizations on applications with components at or n
 
 **Abrir una vista mediante enlace.** Cuando un asistente guarda una vista, devuelve un enlace con la forma `/inventory?view=<view id>`; al abrirlo se aplica directamente la vista guardada. El mismo enlace funciona para cualquier vista guardada que pueda ver.
 
-**OData.** El feed OData de una vista de consulta devuelve las mismas fichas que el inventario: la consulta también se aplica al feed.
+**OData.** El feed OData de una vista de consulta devuelve las mismas fichas que el inventario: la consulta también se aplica al feed. La fuente se ordena según la ordenación de la vista cuando esta usa una columna integrada (como nombre, tipo o último cambio), y por nombre en caso contrario.
 
 Para la gramática de consultas, sus límites y las herramientas MCP (`query_cards`, `list_inventory_views`, `save_inventory_view`, `list_tag_groups`), consulte [Consultas de fichas de varios saltos](../admin/mcp.md#multi-hop-card-queries).
 

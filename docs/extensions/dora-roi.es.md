@@ -150,7 +150,7 @@ está también disponible como informe guardable en **Informes → Registro DORA
 Seis indicadores — **Register completeness**, **Blocking findings**, **Warnings**,
 **Critical functions**, **Providers**, **Arrangements** — sobre un botón
 **Validate now** y una línea que indica cuántas de las reglas activas de la ABE se
-ejecutaron, con un enlace **Rules not run** (véase [Validación](#validacion)).
+ejecutaron, con un enlace **Rules not run** (véase [Validación](#validation)).
 Debajo, una barra de recuentos enlaza directamente con el inventario para cada
 objeto del registro, y la tabla **Template completeness** muestra filas y
 hallazgos por plantilla.
@@ -165,7 +165,7 @@ tipo de tarjeta y regla. La regla es una de **Missing**, **Missing key value**,
 **Unknown column** o **EBA rule**. Al pulsar un hallazgo, o su acción **Open
 card**, se abre en un panel lateral la tarjeta que hay que corregir; un hallazgo
 sobre los ajustes de presentación ofrece **Open settings** en su lugar. El botón
-**Rules not run** abre la lista descrita en [Validación](#validacion).
+**Rules not run** abre la lista descrita en [Validación](#validation).
 
 ### Registro
 
@@ -257,7 +257,7 @@ etiqueta **Demo Dora**; **Remove demo data** las retira.
 | B_07.01 | Evaluación de los servicios TIC |
 | B_99.01 | Definiciones |
 
-## Validación
+## Validación { #validation }
 
 La validación se ejecuta en cuatro capas: **estructura** (tipos de datos, sumas de
 control de los LEI, fechas, números y los campos obligatorios y clave como

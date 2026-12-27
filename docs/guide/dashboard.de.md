@@ -62,7 +62,7 @@ Unterhalb der Kacheln zeigt das Dashboard «Übersicht»:
 - **Datenqualität nach Kartentyp**: Ein Radar der durchschnittlichen Datenqualität jedes Kartentyps, damit die schwächsten Typen auffallen
 - **Anwendungen nach TIME-Modell**: Ein Ring der Anwendungen nach ihrer TIME-Klassifizierung (Tolerate, Invest, Migrate, Eliminate) — ein Klick auf ein Segment öffnet diese Anwendungen im Inventar
 
-Die letzten beiden kamen mit Version 2.232.0. Eine bestehende Installation behält die Übersicht, die sie hat: Fügen Sie sie über **Widget hinzufügen** hinzu oder verwenden Sie **Auf Standard zurücksetzen** (siehe [Dashboards verwalten](#dashboards-verwalten)). Anwendungen nach TIME-Modell entfällt, wenn der Kartentyp Anwendung oder sein Feld TIME-Modell nicht mehr existiert.
+Die letzten beiden kamen mit Version 2.232.0. Eine bestehende Installation behält die Übersicht, die sie hat: Fügen Sie sie über **Widget hinzufügen** hinzu oder verwenden Sie **Auf Standard zurücksetzen** (siehe [Dashboards verwalten](#managing-dashboards)). Anwendungen nach TIME-Modell entfällt, wenn der Kartentyp Anwendung oder sein Feld TIME-Modell nicht mehr existiert.
 
 **Letzte Aktivitäten** listet auch, was mit Entscheidungen und Statements of Architecture Work geschieht — eine Entscheidung erstellt oder mit einer Karte verknüpft, Unterschriften angefordert, unterzeichnet, zurückgerufen oder abgelehnt, ein Kommentar gepostet —, und zwar für Leser, die sie öffnen dürfen: Entscheidungsereignisse erfordern `adr.view`, SoAW-Ereignisse `soaw.view`. Prüfungsereignisse werden ab Version 2.200.0 aufbewahrt; frühere wurden nie gespeichert.
 
@@ -162,11 +162,11 @@ Ein Diagramm gruppiert Karten nach einer **Dimension** und misst jede Gruppe mit
 
 Das Dimensionsmenü ist gruppiert: **Karte**, **Daten**, **Felder**, **Verknüpfte Karten** und **Zustand**.
 
-#### Kennzahlen
+#### Kennzahlen { #measures }
 
 Die Messgröße ist **Anzahl der Karten**, die **Summe** bzw. der **Durchschnitt** eines Zahlen-, Kosten- oder Prozentfelds oder einer dieser Kennzahlen: die **Beziehungen eines Typs** an jeder Karte (wie viele IT-Komponenten eine Anwendung nutzt) oder ihr **Datenqualitäts**-Score. **Anteil** zeigt je Gruppe die eingegrenzte Anzahl als Prozentsatz der ungefilterten. Angeboten werden nur Kartentypen, die Sie lesen können, und Kostenfelder nur Benutzern, die Kosten sehen dürfen; Kosten zählen nur die Karten, die im aktuellen Geschäftsjahr live sind, und das Diagramm nennt dieses Jahr. Budget oder Ist-Kosten einer Initiative zählen, sofern sie PPM-Positionen hat, nur mit den Positionen dieses Jahres.
 
-#### Filter
+#### Filter { #filters }
 
 Neben einem Genehmigungsstatus und einer Lebenszyklusphase kann ein Diagramm oder KPI auf Karten eingegrenzt werden, die **verwaist** sind (überhaupt keine Beziehung), **veraltet** (seit 90 Tagen nicht aktualisiert), **ohne Stakeholder**, mit **fehlendem** Lebensende oder die eine Beziehung eines bestimmten Typs **haben** oder **nicht haben** — mit denselben Definitionen wie die Filter des Inventars und der Datenqualitätsbericht.
 
@@ -223,7 +223,7 @@ Vorgefertigte Diagramme stehen in der Familie **Diagramme** des Katalogs, jeweil
 
 Aktivieren Sie den Klick-Durchgriff, damit Leser das [Inventar](inventory.md) oder den Bericht hinter einem Balken oder Segment öffnen können (Balken-, Säulen-, gestapelte Säulen-, gestapelte Balken-, Linien-, Flächen-, Kreis-, Ring- und Treemap-Diagramme, die Kartenknoten eines Sankey und die Blasen eines Blasendiagramms und die Einzelkarten-Punkte einer Karte). **Werte im Diagramm anzeigen** gibt den Wert auf jedem Balken, jeder Säule, Kachel oder Zelle aus (Balken-, Säulen-, gestapelte Säulen-, gestapelte Balken-, Treemap- und Heatmap-Diagramme). Eine Vorschau im Dialog zeigt das Diagramm so, wie es erscheinen wird.
 
-### Dashboards verwalten
+### Dashboards verwalten { #managing-dashboards }
 
 Das Menü **⋮** neben den Tabs wirkt auf das aktuelle Dashboard:
 

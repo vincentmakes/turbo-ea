@@ -155,7 +155,7 @@ Sechs Kacheln — **Register completeness**, **Blocking findings**, **Warnings**
 **Critical functions**, **Providers**, **Arrangements** — über der Schaltfläche
 **Validate now** und einer Zeile, die angibt, wie viele der aktiven EBA-Regeln
 ausgeführt wurden, mit einem Link **Rules not run** (siehe
-[Validierung](#validierung)). Darunter verlinkt eine Zählleiste direkt ins
+[Validierung](#validation)). Darunter verlinkt eine Zählleiste direkt ins
 Inventar für jedes Registerobjekt, und die Tabelle **Template completeness**
 zeigt Zeilen und Befunde je Meldebogen.
 
@@ -170,7 +170,7 @@ reference**, **Unknown column** oder **EBA rule**. Ein Klick auf einen Befund
 oder auf seine Aktion **Open card** öffnet die zu korrigierende Karte in einem
 Seitenbereich; ein Befund zu den Einreichungseinstellungen bietet stattdessen
 **Open settings**. Die Schaltfläche **Rules not run** öffnet die unter
-[Validierung](#validierung) beschriebene Liste.
+[Validierung](#validation) beschriebene Liste.
 
 ### Register
 
@@ -264,7 +264,7 @@ mit **Demo Dora** getaggt; **Remove demo data** entfernt sie wieder.
 | B_07.01 | Bewertung der IKT-Dienstleistungen |
 | B_99.01 | Definitionen |
 
-## Validierung
+## Validierung { #validation }
 
 Die Validierung läuft in vier Schichten: **Struktur** (Datentypen,
 LEI-Prüfsummen, Datumsangaben, Zahlen sowie Pflicht- und Schlüsselfelder als

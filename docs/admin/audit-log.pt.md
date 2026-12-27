@@ -11,7 +11,7 @@ As duas são separadas de propósito. **Alterações** é uma ferramenta de trab
 
 ## Quem pode ver
 
-As duas subabas exigem a permissão **`admin.events`** («Ver a trilha de auditoria e o fluxo de eventos»), que por padrão só o papel **Admin** possui. Para dar acesso de leitura a um responsável de segurança ou conformidade sem torná-lo administrador, crie um papel com `admin.events` em [Usuários e Papéis](users.md#papeis) e atribua-o a ele.
+As duas subabas exigem a permissão **`admin.events`** («Ver a trilha de auditoria e o fluxo de eventos»), que por padrão só o papel **Admin** possui. Para dar acesso de leitura a um responsável de segurança ou conformidade sem torná-lo administrador, crie um papel com `admin.events` em [Usuários e Papéis](users.md#roles) e atribua-o a ele.
 
 ## Alterações
 
@@ -96,7 +96,8 @@ O painel não oferece ações. As entradas não podem ser editadas nem excluída
 | `auth.login.locked` | a quinta tentativa com falha seguida bloqueia a conta por 15 minutos. Os detalhes trazem a hora em que o bloqueio termina |
 | `auth.logout` | um usuário conectado sai. Uma saída sem sessão válida não registra nada |
 | `auth.sso.succeeded` | um usuário entra por um provedor SSO. Os detalhes trazem o provedor, o sujeito do provedor de identidade e se a conta foi criada por essa entrada |
-| `auth.sso.failed` | uma entrada por SSO é recusada — um domínio não permitido, um endereço de e-mail ausente, uma conta local com o mesmo e-mail, uma conta inativa. Os detalhes trazem o provedor e o motivo |
+| `auth.sso.failed` | uma entrada por SSO é recusada — um domínio não permitido, um endereço de e-mail ausente, uma conta local com o mesmo e-mail, uma conta associada a outra identidade, um endereço de e-mail que o fornecedor indica como não verificado, uma conta inativa. Os detalhes trazem o provedor e o motivo |
+| `auth.sso.relinked` | uma conta é associada a uma nova identidade no fornecedor de identidade, enquanto `TURBO_EA_SSO_ALLOW_RELINK` está ativo (ver [As contas estão associadas a uma única identidade](sso.md#sso-account-link)). Os detalhes trazem o titular anterior e o novo |
 | `auth.proxy_session.succeeded` | um usuário entra por um [proxy reverso](sso.md#autenticacao-por-proxy-reverso) confiável |
 | `auth.proxy_session.failed` | uma entrada pelo proxy reverso é recusada |
 | `auth.register` | um usuário cria uma conta pelo autocadastro |
@@ -130,11 +131,12 @@ O painel não oferece ações. As entradas não podem ser editadas nem excluída
 | `no_email` | O provedor de identidade não devolveu nenhum endereço de e-mail |
 | `no_subject` | O provedor de identidade não devolveu nenhum identificador de sujeito |
 | `local_account` | Uma conta local com palavra-passe já usa esse e-mail |
+| `subject_mismatch` | A conta está associada a outra identidade no fornecedor de identidade |
 | `no_account` | Não existe nenhuma conta e as contas não são criadas automaticamente |
 | `exchange_failed` | O provedor de identidade não concluiu o início de sessão |
 | `unauthenticated` | O proxy reverso não autenticou o pedido |
-| `identity_rejected` | A identidade encaminhada foi rejeitada (domínio ou e-mail não verificado) |
-| `invalid_token` | A ligação de convite ou de reposição era inválida ou expirou |
+| `identity_rejected` | A identidade foi rejeitada (domínio ou e-mail não verificado) |
+| `invalid_token` | A ligação de convite ou de reposição era inválida ou expirou. A entrada indica a conta quando a ligação pertencia a uma |
 
 Uma rajada de falhas `unknown_user` vindas de um mesmo endereço IP é a cara de um ataque de *password spraying*; uma sequência de `bad_password` contra uma conta seguida de `auth.login.locked` é uma tentativa de adivinhar a senha dessa conta.
 

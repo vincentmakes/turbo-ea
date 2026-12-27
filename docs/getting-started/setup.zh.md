@@ -47,7 +47,7 @@ docker compose up -d
 
 打开 **http://localhost:8920** 并注册第一个用户。第一个注册的用户会自动晋升为 **Admin**。
 
-要更改主机端口，请在 `.env` 中设置 `HOST_PORT`（默认 `8920`）。直接 HTTPS 终止在 [第 5 步](#第-5-步直接-https可选) 中介绍。
+要更改主机端口，请在 `.env` 中设置 `HOST_PORT`（默认 `8920`）。直接 HTTPS 终止在 [第 5 步](#step-5-direct-https-optional) 中介绍。
 
 ## 第 3 步：加载演示数据（可选）
 
@@ -155,7 +155,7 @@ docker compose --profile mcp up -d
 docker compose --profile ai --profile mcp up -d
 ```
 
-## 第 5 步：直接 HTTPS（可选）
+## 第 5 步：直接 HTTPS（可选） { #step-5-direct-https-optional }
 
 捆绑的边缘 nginx 可以自行终止 TLS — 在没有外部反向代理时很有用。添加到 `.env`：
 

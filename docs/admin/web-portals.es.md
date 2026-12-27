@@ -34,7 +34,7 @@ tipo de tarjeta queda bloqueado. Los filtros de **subtipos** y **etiquetas** sig
 aplicándose, que es como se publica un único programa en lugar de toda la cartera.
 
 Los visitantes ven el mismo tablero que su equipo dentro de Turbo EA: el cronograma
-trimestral, los indicadores de plazo/coste/alcance, las barras de CapEx y OpEx, la
+trimestral, los indicadores de plazo/coste/alcance, las barras de CapEx y OpEx (cuando las publica), la
 agrupación por cualquier tipo de tarjeta relacionado y la vista emergente del informe
 de estado al pasar el ratón sobre la fecha de **Último informe**. Al hacer clic en una
 iniciativa se entra en Turbo EA tras el inicio de sesión habitual; una vez dentro,
@@ -44,9 +44,15 @@ Tres interruptores controlan lo que revela el tablero publicado:
 
 | Interruptor | Por defecto | Publica |
 |-------------|-------------|---------|
-| **Mostrar presupuesto y gasto real** | Activado | Las barras de CapEx y OpEx y la cifra de presupuesto total |
+| **Mostrar presupuesto y gasto real** | **Desactivado** | Las barras de CapEx y OpEx y la cifra de presupuesto total. Desactivado de forma predeterminada porque el tablero está abierto a cualquiera que tenga el enlace |
 | **Mostrar comentarios de los informes de estado** | Activado | Resumen, logros y próximos pasos en la vista emergente. La fecha del informe y los indicadores de estado siempre se muestran |
 | **Mostrar nombres de los jefes de proyecto** | **Desactivado** | Los nombres de jefes de proyecto y autores de informes. Desactivado por defecto porque los nombres son datos personales |
+
+!!! warning "Portales guardados antes de la versión 2.249.1"
+    El interruptor de presupuesto estaba antes activado de forma predeterminada. Un portal
+    guardado con él activado sigue publicando CapEx, OpEx y el presupuesto total: abra el
+    portal aquí y desactívelo si no era la intención. Un portal creado mediante la API sin
+    este ajuste deja de mostrar presupuestos tras la actualización.
 
 El tablero también se abre con una agrupación y un subtipo que usted elige:
 

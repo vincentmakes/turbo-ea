@@ -701,6 +701,7 @@ Konverterer mellem ServiceNow streng-booleans (`"true"`, `"1"`, `"yes"`) og nati
 | **Mindst privilegium** | Opret en dedikeret SNOW-servicekonto med skrivebeskyttet adgang til specifikke tabeller. Tildel kun skriveadgang, hvis du bruger push-synkronisering. |
 | **OAuth 2.0 foretrukket** | Basic Auth sender legitimationsoplysninger ved hvert API-kald. OAuth bruger kortlivede tokens med scope-begrænsninger. |
 | **Legitimationsoplysningsrotation** | Rotér adgangskoder eller client secrets hver 90. dag. |
+| **Flytning af en forbindelse** | Ændres **instans-URL'en** til en anden vært, skal adgangskoden eller klienthemmeligheden angives igen. Gemte loginoplysninger sendes kun til den instans, de blev gemt til. |
 
 ### Netværkssikkerhed
 

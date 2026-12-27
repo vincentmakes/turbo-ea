@@ -4,6 +4,10 @@ Turbo EA enthält ein leistungsstarkes **visuelles Berichtsmodul**, das die Anal
 
 ![Verfügbare Berichte - Menü](../assets/img/de/09_berichte_menu.png)
 
+## Kosten in Berichten { #costs-in-reports }
+
+Ein Bericht zeigt die Kosten einer Karte nur Personen, die sie auf der Karte selbst sehen dürfen: Benutzern, deren Rolle `costs.view` besitzt, und den Inhabern einer [Stakeholder-Rolle](../admin/metamodel.md), die Kosten anzeigt. Für alle anderen werden die Kostenfelder von Karten und Beziehungen aus den Abhängigkeits- und Matrixberichten, der Capability-Heatmap, der Prozesslandkarte und den BPM-Matrizen ausgelassen; eine Summe zählt nur die Kosten, die Sie sehen dürfen, und das Filtern nach Kosten bleibt wirkungslos.
+
 ## Portfoliobericht
 
 ![Portfoliobericht](../assets/img/de/10_bericht_portfolio.png)
@@ -21,7 +25,7 @@ Daneben befinden sich ein Feld **Suchen**, die einklappbaren Filter (**Verknüpf
 
 Ein typischer Einsatz: nach **Geschäftskritikalität** gruppieren und nach **TIME-Modell** einfärben. Geschäftskritische Anwendungen mit *Migrieren* sind Ihre ersten Modernisierungsprioritäten, administrative Anwendungen mit *Eliminieren* oder *Migrieren* Ihre Kandidaten für Stilllegung und Konsolidierung. Das [EA-Einsteigerhandbuch](../beginners-guide/your-first-analysis.md) zeigt, wie Sie das TIME-Modell mit einer Berechnung aus den Eignungsbewertungen ableiten.
 
-### KI-Portfolio-Erkenntnisse
+### KI-Portfolio-Erkenntnisse { #ai-portfolio-insights }
 
 Wenn KI konfiguriert und Portfolio-Erkenntnisse von einem Administrator aktiviert sind, zeigt der Portfoliobericht eine Schaltfläche **KI-Erkenntnisse**. Ein Klick sendet eine Zusammenfassung der aktuellen Ansicht an den KI-Anbieter, der strategische Erkenntnisse über Konzentrationsrisiken, Modernisierungsmöglichkeiten, Lebenszyklus-Bedenken und Portfolio-Ausgewogenheit liefert. Das Erkenntnispanel ist zusammenklappbar und kann nach Änderung von Filtern oder Gruppierung neu generiert werden.
 
@@ -61,9 +65,9 @@ Kostenfelder werden nur Personen angeboten, die Kosten sehen dürfen. Ein gespei
 
 Der Portfolio-, der Flexible-Portfolio-, der Fähigkeitenkarten- und der Lebenszyklus-Bericht, das [PPM-Board](ppm.md) und der Filterdialog der Web-Portale bieten alle **Filter hinzufügen**.
 
-### Zeitreise
+### Zeitreise { #time-travel }
 
-Der Zeitleistenregler trägt dieselben Transformationsinstrumente wie der [Abhängigkeitsbericht](#abhangigkeitsbericht): Markierungen an jedem Datum, an dem eine Anwendung live geht (blau) oder ausscheidet (rot), Chips, die die sich ändernden Anwendungen benennen, solange der Regler auf einer Markierung steht, Pfeiltasten, die von Änderung zu Änderung springen, und Chips, die beim Blick nach vorn die Transformation zusammenfassen („+4 kommen hinzu · −7 scheiden aus“ — auch in den Kopfzeilen von Druck und Export enthalten). Ein Klick auf eine Markierung oder einen Chip hebt die Anwendungen hervor, die sich dort ändern — der Rest der Ansicht wird abgeblendet, während sie pulsieren, und eine Anwendung, die zum gewählten Datum bereits verschwunden ist, wird nur für die Dauer des Pulsierens eingeblendet und danach wieder ausgeblendet.
+Der Zeitleistenregler trägt dieselben Transformationsinstrumente wie der [Abhängigkeitsbericht](#dependencies-report): Markierungen an jedem Datum, an dem eine Anwendung live geht (blau) oder ausscheidet (rot), Chips, die die sich ändernden Anwendungen benennen, solange der Regler auf einer Markierung steht, Pfeiltasten, die von Änderung zu Änderung springen, und Chips, die beim Blick nach vorn die Transformation zusammenfassen („+4 kommen hinzu · −7 scheiden aus“ — auch in den Kopfzeilen von Druck und Export enthalten). Ein Klick auf eine Markierung oder einen Chip hebt die Anwendungen hervor, die sich dort ändern — der Rest der Ansicht wird abgeblendet, während sie pulsieren, und eine Anwendung, die zum gewählten Datum bereits verschwunden ist, wird nur für die Dauer des Pulsierens eingeblendet und danach wieder ausgeblendet.
 
 Auch die eigenen [Lebenszyklus-Daten](card-details.md#when-a-relation-applies) einer Beziehung zählen. Überall, wo eine Anwendung nach einer verbundenen Karte eingeordnet oder gefiltert wird – Gruppierung nach Organisation oder Capability, Beziehungsfilter, Färbung nach einem Beziehungswert, die Gruppenspalte der Tabelle –, werden nur die zum gewählten Datum geltenden Beziehungen gelesen. Eine Anwendung, die eine Organisation ab 2027 nutzt, steht ab 2027 unter dieser Organisation und davor weiter unter ihren anderen Gruppen im Bericht. Solange der Bericht nach einer verbundenen Karte gruppiert ist, ist die Zeitleiste außerdem dort markiert, wo diese Beziehungen beginnen (blau) oder enden (rot), gezählt als Beziehungen statt als Anwendungen.
 
@@ -108,7 +112,7 @@ Die **Fähigkeitskarte** zeigt eine hierarchische **Heatmap** der Geschäftsfäh
 
 **Auf bestimmte Fähigkeiten eingrenzen** — Standardmäßig zeigt die Karte alle Fähigkeiten. Über den Fähigkeits-Chip in der Symbolleiste öffnen Sie eine Auswahl und wählen eine oder mehrere Fähigkeiten aus; die Karte zeigt dann nur diese und alles darunter. Unterfähigkeiten werden automatisch einbezogen — die Auswahl einer obersten Fähigkeit liefert also ihren gesamten Zweig. Die **Anzeigetiefe** zählt ab den ausgewählten Fähigkeiten, *Ebene 2* bedeutet also stets zwei Stufen unterhalb dessen, was Sie gerade betrachten. Der Bereich wird mit dem Bericht gespeichert, sodass ein gespeicherter Bericht wieder im selben Zweig öffnet.
 
-**Zeitreise** — Der Zeitleistenregler trägt dieselben Transformationsinstrumente wie der [Abhängigkeitsbericht](#abhangigkeitsbericht): Markierungen an jedem Datum, an dem eine Anwendung live geht (blau) oder ausscheidet (rot), Chips, die die sich ändernden Anwendungen benennen, solange der Regler auf einer Markierung steht, Pfeiltasten, die von Änderung zu Änderung springen, und Chips, die beim Blick nach vorn die Transformation zusammenfassen (auch in den Kopfzeilen von Druck und Export enthalten). Ein Klick auf eine Markierung oder einen Chip hebt die Änderung hervor: Bei eingeschaltetem **Anwendungen anzeigen** pulsieren die Chips der sich ändernden Anwendungen, während der Rest abgeblendet wird, und eine Anwendung, die zum gewählten Datum bereits verschwunden ist, wird nur für die Dauer des Pulsierens eingeblendet; ist der Schalter aus, fällt das Schlaglicht auf die Fähigkeitsblöcke, die die sich ändernden Anwendungen enthalten — blau, wo Anwendungen nur hinzukommen, rot, wo sie nur ausscheiden, violett, wo beides geschieht. Eine Anwendung steht nur dann unter einer Capability, wenn die Beziehung zwischen beiden zum gewählten Datum nach ihren eigenen [Lebenszyklus-Daten](card-details.md#when-a-relation-applies) gilt: Eine Anwendung, die eine Capability ab 2027 unterstützt, erscheint ab 2027 darunter, und eine, deren Verbindung beendet ist, verlässt sie, obwohl die Anwendung selbst noch live ist. Zahlen und Kosten folgen – **Gleichmäßig aufteilen** verteilt die Kosten einer Anwendung nur auf die Capabilities, die sie zu diesem Datum unterstützt –, und eine beginnende oder endende Verbindung wird in der Zeitleiste als Beziehung markiert, nicht als Anwendung.
+**Zeitreise** — Der Zeitleistenregler trägt dieselben Transformationsinstrumente wie der [Abhängigkeitsbericht](#dependencies-report): Markierungen an jedem Datum, an dem eine Anwendung live geht (blau) oder ausscheidet (rot), Chips, die die sich ändernden Anwendungen benennen, solange der Regler auf einer Markierung steht, Pfeiltasten, die von Änderung zu Änderung springen, und Chips, die beim Blick nach vorn die Transformation zusammenfassen (auch in den Kopfzeilen von Druck und Export enthalten). Ein Klick auf eine Markierung oder einen Chip hebt die Änderung hervor: Bei eingeschaltetem **Anwendungen anzeigen** pulsieren die Chips der sich ändernden Anwendungen, während der Rest abgeblendet wird, und eine Anwendung, die zum gewählten Datum bereits verschwunden ist, wird nur für die Dauer des Pulsierens eingeblendet; ist der Schalter aus, fällt das Schlaglicht auf die Fähigkeitsblöcke, die die sich ändernden Anwendungen enthalten — blau, wo Anwendungen nur hinzukommen, rot, wo sie nur ausscheiden, violett, wo beides geschieht. Eine Anwendung steht nur dann unter einer Capability, wenn die Beziehung zwischen beiden zum gewählten Datum nach ihren eigenen [Lebenszyklus-Daten](card-details.md#when-a-relation-applies) gilt: Eine Anwendung, die eine Capability ab 2027 unterstützt, erscheint ab 2027 darunter, und eine, deren Verbindung beendet ist, verlässt sie, obwohl die Anwendung selbst noch live ist. Zahlen und Kosten folgen – **Gleichmäßig aufteilen** verteilt die Kosten einer Anwendung nur auf die Capabilities, die sie zu diesem Datum unterstützt –, und eine beginnende oder endende Verbindung wird in der Zeitleiste als Beziehung markiert, nicht als Anwendung.
 
 **Zuordnung der Gesamtkosten** — Mit der Metrik **Gesamtkosten** zählt eine Anwendung, die mehrere Fähigkeiten unterstützt, bei jeder davon in voller Höhe (**Vollständig**) oder wird gleichmäßig auf sie aufgeteilt (**Gleichmäßig aufteilen**). Unterfähigkeiten werden in ihre übergeordneten Fähigkeiten aufgerollt, ohne eine Anwendung doppelt zu zählen. Das Auswahlfeld **Zuordnung** erscheint neben der Heatmap-Metrik nur für Gesamtkosten und wird mit dem Bericht gespeichert.
 
@@ -136,14 +140,14 @@ Komponenten werden als horizontale Balken dargestellt, die ihre Lebenszyklusphas
 
 **Sortieren** — Das Menü **Sortieren nach** ordnet Zeitachse und Tabelle gleichermaßen: nach Name, Typ, Untertyp, aktueller Phase, einem Phasendatum (Planung, Einführung, Aktiv, Auslauf, End of Life) oder einem Einfachauswahlfeld des Kartentyps wie der Geschäftskritikalität, das der Reihenfolge seiner Optionen folgt statt dem Alphabet. In der Datumsbereichsansicht stehen stattdessen Start- und Enddatum sowie das Farbfeld zur Wahl. Der Pfeil daneben wechselt zwischen aufsteigend und absteigend; Karten ohne Wert stehen immer am Ende, gleich in welcher Richtung. Ein Klick auf eine Spaltenüberschrift der Tabelle sortiert auf dieselbe Weise. Die Sortierung wird mit dem Bericht gespeichert, und jede Sortierung außer nach Name erscheint im Exportkopf.
 
-## Abhängigkeitsbericht
+## Abhängigkeitsbericht { #dependencies-report }
 
 ![Abhängigkeitsbericht](../assets/img/de/13_abhaengigkeiten.png)
 
 Der **Abhängigkeitsbericht** visualisiert **Verbindungen zwischen Komponenten** als Netzwerkgraph. Knoten repräsentieren Karten und Kanten repräsentieren Beziehungen. Funktionen:
 
 - **Tiefensteuerung** — Begrenzen Sie, wie viele Sprünge vom Zentralknoten angezeigt werden (BFS-Tiefenbegrenzung)
-- **Typfilterung** — Nur bestimmte Kartentypen anzeigen und in der [Layered Dependency View](#layered-dependency-view-geschichtete-abhangigkeitsansicht) ganze Kartentypen oder Beziehungstypen ausblenden
+- **Typfilterung** — Nur bestimmte Kartentypen anzeigen und in der [Layered Dependency View](#layered-dependency-view) ganze Kartentypen oder Beziehungstypen ausblenden
 - **Interaktive Erkundung** — Klicken Sie auf einen beliebigen Knoten, um den Graph auf diese Karte zu zentrieren
 - **Auswirkungsanalyse** — Den Wirkungsradius von Änderungen an einer bestimmten Komponente verstehen
 - **Zeitreise** — Sobald Sie eine Karte zentriert haben (oder zur Tabellenansicht gewechselt sind), ziehen Sie den Zeitleistenregler, um die Landschaft zu einem beliebigen Datum zu sehen. Karten, die noch nicht live sind, werden ausgeblendet — eine Karte tritt an ihrem **Aktiv**-Datum in die Landschaft ein; liegt dieses Datum noch in der Zukunft oder fehlt es ganz, bleibt die Karte in der Standardansicht verborgen. Karten, die zwischen heute und einem zukünftigen Datum **hinzukommen**, sind an diesem Datum schlicht Teil der Landschaft — sie tragen nur einen violetten Rahmen und keine Kennzeichnung, denn die Zeitreise zeigt den Zustand, wie er sein wird. **Ausgemusterte** Karten bleiben zu jedem Datum nach ihrer Ausmusterung abgeblendet und mit *AUSGEMUSTERT* gekennzeichnet im Diagramm — so zeigt eine Transformation, was sie entfernt und was sie belässt. Der Schalter **Ausgemusterte Karten beibehalten** in der Werkzeugleiste blendet sie aus, sodass nur die zum gewählten Datum aktiven Karten zu sehen sind. Sein Gegenstück **Geplante Karten einblenden** zeigt Karten, die noch nicht begonnen haben — abgeblendet und mit *KOMMEND* gekennzeichnet — zu jedem Datum vor ihrem Start, sodass auch die Gegenwarts- oder Vergangenheitsansicht zeigt, was kommt. Die Zeitleiste ist mit jedem Datum markiert, an dem Karten des angezeigten Diagramms live gehen (blau) oder ausscheiden (rot); ein Klick auf eine Markierung springt direkt zu dieser Änderung, und mit den Pfeilen neben dem Regler springen Sie von Änderung zu Änderung. Solange der Regler auf einer Markierung steht, werden die gezählten Karten als Chips unterhalb der Markierungen benannt, gruppiert hinter einem **+** für die Karten, die live gehen, und einem **−** für die ausscheidenden — jeder Chip trägt die Farbe seines Kartentyps, und ein Klick hebt genau diese eine Karte hervor. Jede Markierung ist blau, wenn dort nur Karten live gehen, rot, wenn nur ausgeschieden wird, und violett, wenn beides geschieht. Liegen Änderungen dicht beieinander, fasst die Zeitleiste sie zu einer Markierung zusammen — breiter gezeichnet und mit dem abgedeckten Zeitraum beschriftet; eine Karte, die darin live geht und wieder ausscheidet, wird auf beiden Seiten genannt. Die Pfeile behandeln eine zusammengefasste Markierung als einen einzigen Halt: Ein Druck springt über alles hinweg, was sie abdeckt, statt die dahinterliegenden Daten einzeln abzuschreiten. Steht der Regler auf einer zusammengefassten Markierung, zeigt die Landschaft den Stand am **Ende** ihres Zeitraums — alles, was sie abdeckt, ist eingetreten — und die Datumsangabe neben dem Regler nennt diesen Zeitraum statt eines einzelnen Tages. Ein Klick — und ebenso ein Sprung mit den Pfeilen — hebt zugleich die beteiligten Karten hervor: Die Zeichenfläche wird kurz abgeblendet, während sie in der Farbe der Markierung pulsieren; eine ausscheidende Karte, die durch **Ausgemusterte Karten beibehalten** ausgeblendet ist, wird nur für die Dauer des Pulsierens eingeblendet. Beim Blick nach vorn fassen Chips über dem Regler die Transformation zusammen (+4 kommen hinzu · −7 scheiden aus). Beziehungen zu ausgemusterten Karten werden rot gestrichelt dargestellt — die Abhängigkeiten, die die Transformation kappt — und solange der Regler auf einer Markierung steht, bleiben die dort ausgemusterten Karten im Diagramm — abgeblendet und mit *AUSGEMUSTERT* gekennzeichnet — selbst wenn **Ausgemusterte Karten beibehalten** aus ist. Die verbleibenden Karten werden dort gekennzeichnet, wo sich ihre Verbindungen ändern: ein rotes Symbol für eine gekappte Verbindung, wenn dort ein Nachbar ausgemustert wird, ein blaues, wenn dort einer live geht, und beide, wenn beides geschieht. Die Markierung trägt sie: Verlässt man sie, verschwinden sie, sodass eine einzelne Ausmusterung ihre Nachbarn nicht mehr zu jedem späteren Datum kennzeichnet. Der Regler wirkt auf alle Ansichten, und das Datum wird mit dem Bericht gespeichert.
@@ -152,7 +156,7 @@ Der **Abhängigkeitsbericht** visualisiert **Verbindungen zwischen Komponenten**
 
 Welche Karte Sie ins Zentrum stellen, entscheidet, wie viel Sie sehen — die Auswahl listet deshalb je Typ die am besten vernetzten Karten zuerst. Eine Fähigkeit ist meist die aufschlussreichste Wahl: Sie ist der einzige Kartentyp, der in einem Schritt sowohl die darüberliegenden Ziele als auch die darunterliegenden Anwendungen erreicht. Die Auswahl listet **jede Karte des Bestands** — archivierte ausgenommen — unabhängig davon, auf welchem Datum die Zeitleiste steht: hier wählen Sie aus, was Sie ansehen möchten, und der Regler ist in diesem Schritt ausgeblendet. Eine bereits ausgeschiedene Karte oder eine noch nicht gestartete lässt sich also weiterhin ins Zentrum stellen. Karten, die **zum heutigen Tag** (nicht zum Datum der Zeitleiste) ihr End-of-Life erreicht haben, tragen die Markierung *AUSGESCHIEDEN* samt End-of-Life-Datum; der Schalter **End-of-Life ausblenden** neben den Typ-Chips blendet sie aus. Sobald Sie eine Karte ins Zentrum gestellt haben, wechseln Sie über das Auswahlfeld **Zentrieren auf** in der Werkzeugleiste zu einer anderen: diese Liste ist **alphabetisch**, denn dann kennen Sie die gesuchte Karte bereits — die beiden Sortierungen unterscheiden sich mit Absicht.
 
-### Layered Dependency View (geschichtete Abhängigkeitsansicht)
+### Layered Dependency View (geschichtete Abhängigkeitsansicht) { #layered-dependency-view }
 
 ![Layered Dependency View](../assets/img/de/13b_abhaengigkeiten_c4.png)
 
@@ -211,7 +215,7 @@ Ist im Menü **Ansichtsoptionen** die **Notation** auf **ArchiMate-Notation** ge
 
 Ein Administrator ordnet Kartentypen, Untertypen und Beziehungstypen in der [ArchiMate®-Zuordnung](../admin/metamodel.md#archimate-mapping) des Metamodells zu. **Diagramm erstellen** bietet weiterhin beide Notationen an, ganz gleich, welche auf dem Bildschirm zu sehen ist.
 
-## Kostenbericht
+## Kostenbericht { #cost-report }
 
 ![Kostenbericht](../assets/img/de/34_bericht_kosten.png)
 
@@ -220,6 +224,8 @@ Der **Kostenbericht** bietet eine finanzielle Analyse Ihrer Technologielandschaf
 - **Treemap-Ansicht** — Verschachtelte Rechtecke, nach Kosten dimensioniert, mit optionaler Gruppierung (z.B. nach Organisation oder Fähigkeit)
 - **Balkendiagramm-Ansicht** — Kostenvergleich über Komponenten hinweg
 - **Kartentyp** — Wählen Sie, um welchen Kartentyp der Bericht aufgebaut wird (Anwendung, IT-Komponente, Anbieter, …).
+
+Aufgelistet und gezählt werden nur Karten, deren Kosten Sie sehen dürfen. Das ist von Bedeutung, wenn Ihrer Rolle **Anzeigen** für einen Kartentyp verweigert ist und eine Stakeholder-Rolle einzelne Karten davon öffnet: Eine Karte, deren Kosten diese Rolle nicht anzeigt, fehlt in der Liste, in den Gruppen und in den Summen.
 
 ### Geschäftsjahr
 
@@ -330,7 +336,7 @@ Der Excel-Export erzeugt zwei Blätter: das Raster wie auf dem Bildschirm und ei
 
 **Beide Achsen eingrenzen** — Jede Achse hat ihren eigenen Chip neben ihrer Typ-Auswahl, sodass Sie *diese Fähigkeiten × diese Anwendungen* abfragen können. Die Kennzahlen über dem Raster folgen der Eingrenzung, sodass die Zahlen immer das Gezeigte beschreiben. Ein Wechsel des Kartentyps einer Achse löscht deren Eingrenzung; beim Transponieren tauschen die beiden Eingrenzungen mit den Achsen.
 
-## Datenqualitätsbericht
+## Datenqualitätsbericht { #data-quality-report }
 
 ![Datenqualitätsbericht](../assets/img/de/33_bericht_datenqualitaet.png)
 
@@ -374,7 +380,7 @@ Speichern Sie jede Berichtskonfiguration für schnellen späteren Zugriff. Gespe
 
 ## Berichte exportieren
 
-Jeder Bericht unterstützt **Als Excel exportieren (.xlsx)** und **Als PowerPoint exportieren (.pptx)** über das **⋮**-Menü in der Titelleiste (neben Drucken und Link kopieren); der [Initiativbericht](ppm.md#initiativbericht) bietet nur PowerPoint.
+Jeder Bericht unterstützt **Als Excel exportieren (.xlsx)** und **Als PowerPoint exportieren (.pptx)** über das **⋮**-Menü in der Titelleiste (neben Drucken und Link kopieren); der [Initiativbericht](ppm.md#initiative-report) bietet nur PowerPoint.
 
 - **Excel** — Erzeugt ein Arbeitsblatt pro aktuell angezeigter Datentabelle, mit automatisch dimensionierten Spalten sowie erhaltener Währungs- und Zahlenformatierung. Wechseln Sie vor dem Export zur **Tabellenansicht**, um die zugrunde liegenden Zeilen zu erfassen.
 - **PowerPoint** — Erstellt eine Präsentation, deren erste Folie Berichtstitel, Erstellungszeitpunkt, aktiven Filterüberblick und das Live-Diagramm in Präsentationsqualität kombiniert. Bei Berichten mit langen Diagrammen (etwa Portfoliobericht, Fähigkeitskarte, Lebenszyklus-Bericht und Datenqualitätsbericht) wird ein Diagramm, das nicht auf eine Folie passt, auf weiteren Folien fortgesetzt, zwischen Zeilen aufgeteilt; die Datentabellen selbst gehen in den Excel-Export.

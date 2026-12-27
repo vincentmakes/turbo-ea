@@ -82,7 +82,7 @@ Transições são restritas a usuários com `compliance.manage`. O motor impõe 
 
 `risk_tracked` nunca é setado à mão — é escrito automaticamente quando você clica em **Criar risco** numa descoberta, e limpo pelo motor de retro-propagação do Risco quando o Risco vinculado fecha.
 
-## Promover uma descoberta ao Registro de Riscos
+## Promover uma descoberta ao Registro de Riscos { #promote-a-finding-to-the-risk-register }
 
 Cada card de descoberta (manual ou detectada por IA) carrega uma ação primária **Criar risco**. Clicar abre o diálogo compartilhado de criação de risco com título, descrição, categoria, probabilidade, impacto e card afetado **pré-preenchidos a partir da descoberta**. Você pode editar qualquer campo antes de enviar, atribuir um **proprietário** e escolher uma **data alvo de resolução**.
 
@@ -106,6 +106,8 @@ A promoção a Risco continua sendo uma ação de linha única — a promoção 
 ## KPIs da visão geral
 
 A aba Conformidade também mostra um **KPI geral de conformidade** no topo da página e uma **heatmap por regulamentação** compacta. Clique em qualquer célula da heatmap para drillar na grade escopada a essa combinação regulamentação × status.
+
+Quando um tipo de cartão está [oculto para a sua função](../admin/metamodel.md#hiding-a-card-type-from-a-role), as constatações sobre os seus cartões não são listadas nem contadas nestes números, e uma varredura mostra apenas o estado e as horas.
 
 ## Conformidade num único card
 

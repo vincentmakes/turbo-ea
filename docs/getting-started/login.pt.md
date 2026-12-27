@@ -31,7 +31,8 @@ Se sua organização configurou SSO, um botão **Entrar com [Provedor]** aparece
 
 - Se sua conta ainda não existe no Turbo EA, ela será criada automaticamente no primeiro login SSO (se o auto-registro estiver habilitado) ou vinculada a um convite pré-criado
 - Se um administrador já convidou você por e-mail, seu login SSO será vinculado a essa conta e você herdará o papel pré-atribuído
-- Usuários SSO ainda podem ter uma senha local definida como alternativa, se configurado pelo administrador
+- Se o início de sessão indicar que a conta já está associada a outra identidade, peça a um administrador que [reponha a associação](../admin/sso.md#sso-account-link)
+- Uma conta SSO inicia sessão apenas através de SSO: não tem palavra-passe no Turbo EA, e **Esqueceu a senha?** não lhe envia qualquer e-mail. Se necessário, um administrador pode mudar a conta para uma palavra-passe local
 
 ## Registrando Novos Usuários
 

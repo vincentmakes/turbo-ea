@@ -17,7 +17,7 @@ Cliquez sur **+ Nouveau groupe de tags** et configurez :
 | **Nom** | Nom affiché sur le détail de la fiche, les filtres d'inventaire et les rapports. |
 | **Description** | Texte libre optionnel, visible uniquement par les administrateurs. |
 | **Mode** | **Sélection unique** — un tag par fiche. **Sélection multiple** — plusieurs tags par fiche. |
-| **Obligatoire** | Lorsqu'il est coché, le groupe participe à la barrière d'approbation et au score de qualité de chaque type de fiche auquel il s'applique. Voir [Groupes de tags obligatoires](#groupes-de-tags-obligatoires) ci-dessous. |
+| **Obligatoire** | Lorsqu'il est coché, le groupe participe à la barrière d'approbation et au score de qualité de chaque type de fiche auquel il s'applique. Voir [Groupes de tags obligatoires](#mandatory-tag-groups) ci-dessous. |
 | **Restreindre aux types** | Liste facultative de types de fiches autorisés. Vide signifie que le groupe est disponible pour tous les types ; sinon, seuls les types listés voient le groupe dans le détail, les filtres et les portails. |
 
 ### Gérer les tags
@@ -42,7 +42,7 @@ Définir **Restreindre aux types** sur un groupe de tags limite sa portée parto
 
 L'interface d'administration affiche les types ciblés sous forme de petits chips sur chaque groupe de tags, pour voir la portée d'un coup d'œil.
 
-## Groupes de tags obligatoires
+## Groupes de tags obligatoires { #mandatory-tag-groups }
 
 Marquer un groupe de tags comme **Obligatoire** en fait une exigence de gouvernance : chaque fiche à laquelle le groupe s'applique doit porter au moins un tag du groupe.
 

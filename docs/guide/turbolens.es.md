@@ -18,7 +18,7 @@ El panel de control de TurboLens proporciona una visión general de un vistazo d
 | **Proveedores** | Número de proveedores tecnológicos analizados |
 | **Grupos de Duplicados** | Número de grupos de duplicados identificados |
 | **Modernizaciones** | Número de oportunidades de modernización encontradas |
-| **Coste Anual** | Coste anual total en todas las tarjetas |
+| **Coste Anual** | Coste anual total en todas las tarjetas Solo se muestra con el permiso `costs.view`, al igual que las cifras de coste de los proveedores |
 
 El panel de control también muestra:
 
@@ -82,7 +82,7 @@ La evaluación de modernización evalúa las tarjetas en busca de oportunidades 
 
 Los resultados se agrupan por prioridad para que pueda centrarse primero en las oportunidades de modernización de mayor impacto.
 
-## IA de Arquitectura
+## IA de Arquitectura { #architecture-ai }
 
 ![El asistente de Arquitectura IA, paso 1](../assets/img/es/76_turbolens_arquitecto.png)
 
@@ -92,7 +92,7 @@ La IA de Arquitectura es un asistente guiado de 5 pasos que genera recomendacion
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Descripción general de la IA de Arquitectura" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Un indicador de progreso en la parte superior rastrea su avance a través de las cinco etapas: Requisitos, Adecuación al Negocio, Adecuación Técnica, Solución y Arquitectura Objetivo. Puede hacer clic en cualquier paso previamente alcanzado para navegar hacia atrás y revisar fases anteriores — todos los datos posteriores se preservan y solo se eliminan cuando vuelve a enviar activamente una fase. Su progreso se guarda automáticamente en la sesión del navegador, por lo que puede navegar a otro lugar y regresar sin perder su trabajo. También puede guardar evaluaciones en la base de datos y retomarlas más tarde (consulte [Guardar y retomar](#guardar-y-retomar) a continuación). Haga clic en **Nueva Evaluación** para comenzar un análisis nuevo en cualquier momento.
+Un indicador de progreso en la parte superior rastrea su avance a través de las cinco etapas: Requisitos, Adecuación al Negocio, Adecuación Técnica, Solución y Arquitectura Objetivo. Puede hacer clic en cualquier paso previamente alcanzado para navegar hacia atrás y revisar fases anteriores — todos los datos posteriores se preservan y solo se eliminan cuando vuelve a enviar activamente una fase. Su progreso se guarda automáticamente en la sesión del navegador, por lo que puede navegar a otro lugar y regresar sin perder su trabajo. También puede guardar evaluaciones en la base de datos y retomarlas más tarde (consulte [Guardar y retomar](#save-resume) a continuación). Haga clic en **Nueva Evaluación** para comenzar un análisis nuevo en cualquier momento.
 
 ### Paso 1: Requirements
 
@@ -165,14 +165,14 @@ El paso final genera un mapeo de capacidades completo:
 | **Capabilities** | Lista de Business Capabilities coincidentes — las existentes (en verde) y las nuevas propuestas (en azul) |
 | **Proposed Cards** | Nuevas tarjetas que se crearán en su paisaje, mostradas con sus iconos de tipo de tarjeta y subtipos |
 | **Proposed Relations** | Conexiones entre las tarjetas propuestas y los elementos del paisaje existente |
-| **Dependency Diagram** | [Layered Dependency View](reports.md#layered-dependency-view-vista-de-dependencias-por-capas) interactiva que muestra los nodos existentes junto con los nodos propuestos (bordes discontinuos con insignia verde «NEW»). Desplácese, amplíe y explore la arquitectura visualmente |
+| **Dependency Diagram** | [Layered Dependency View](reports.md#layered-dependency-view) interactiva que muestra los nodos existentes junto con los nodos propuestos (bordes discontinuos con insignia verde «NEW»). Desplácese, amplíe y explore la arquitectura visualmente |
 
 Desde este paso, puede hacer clic en **Choose Different** para volver y seleccionar una opción de solución diferente, o en **Start Over** para comenzar una evaluación completamente nueva.
 
 !!! warning "Evaluación asistida por IA"
     Esta evaluación utiliza IA para generar recomendaciones, opciones de solución y una arquitectura objetivo. Debe ser realizada por un profesional de TI cualificado (arquitecto empresarial, arquitecto de soluciones, líder de TI) en colaboración con las partes interesadas del negocio. Los resultados generados requieren criterio profesional y pueden contener imprecisiones. Utilice los resultados como punto de partida para discusiones y refinamientos posteriores.
 
-### Guardar y retomar
+### Guardar y retomar { #save-resume }
 
 Después de revisar la arquitectura objetivo, puede guardar o confirmar su trabajo:
 
@@ -197,6 +197,9 @@ Después de revisar la arquitectura objetivo, puede guardar o confirmar su traba
 - **Relaciones propuestas** con interruptores para incluir o excluir
 - Un indicador de progreso muestra el estado de creación (iniciativa → tarjetas → relaciones → ADR)
 - En caso de éxito, un enlace abre la nueva tarjeta de Iniciativa
+
+!!! note "Quién puede abrir una evaluación guardada"
+    Una evaluación describe todo el panorama. Está disponible para los usuarios cuyo rol puede ver **todos** los tipos de ficha; para los demás, la lista está vacía.
 
 ### Salvaguardas arquitectónicas
 
@@ -224,7 +227,7 @@ El escáner de cumplimiento es un análisis TurboLens que produce hallazgos de c
 
 Los hallazgos de cumplimiento también pueden ser **redactados manualmente** sin un proveedor IA configurado, de modo que la pestaña Cumplimiento funcione en despliegues que no tienen un LLM configurado.
 
-## Historial de Análisis
+## Historial de Análisis { #analysis-history }
 
 ![Historial de análisis de TurboLens](../assets/img/es/77_turbolens_historial.png)
 
@@ -235,5 +238,22 @@ Todas las ejecuciones de análisis se rastrean en **TurboLens > History**, mostr
 - Marcas de tiempo de inicio y finalización
 - Mensajes de error (si los hubiera)
 
+El historial de un usuario a cuyo rol se le deniega **Ver** en un tipo de ficha es más corto, véase [Tipos de ficha ocultos](#hidden-card-types).
+
 ## Permisos
 
+| Permiso | Descripción |
+|------------|-------------|
+| `turbolens.view` | Ver los resultados de los análisis (concedido a admin, bpm_admin, member) |
+| `turbolens.manage` | Lanzar análisis (concedido a admin) |
+| `compliance.view` | Ver los hallazgos de cumplimiento (concedido a admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Lanzar escaneos de cumplimiento y actualizar el estado de los hallazgos (concedido a admin) |
+
+### Tipos de ficha ocultos { #hidden-card-types }
+
+TurboLens guarda lo que la IA escribió sobre sus fichas. Cuando un administrador ha [ocultado un tipo de ficha](../admin/metamodel.md#hiding-a-card-type-from-a-role) para su rol, se retiene todo lo que pudiera describir las fichas ocultas:
+
+- los recuentos del panel, las puntuaciones de cumplimiento y los grupos de duplicados no incluyen ni nombran fichas de ese tipo;
+- las ejecuciones de Architecture AI no aparecen en el **Historial**, y las demás ejecuciones y escaneos de cumplimiento solo muestran su tipo, estado y horas;
+- se omiten los textos que la IA escribió a partir de fichas ocultas: su razonamiento, sus evidencias y recomendaciones, y el título de un grupo de duplicados;
+- un grupo de duplicados que no puede ver tampoco se puede modificar.

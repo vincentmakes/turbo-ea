@@ -9,6 +9,7 @@ import uuid
 
 import pytest
 
+from app.api.v1.users import _build_invite_email
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from tests.conftest import (
     LONG_ROLE_KEY,
@@ -17,6 +18,36 @@ from tests.conftest import (
     create_user,
     stored_role,
 )
+
+
+@pytest.mark.parametrize(
+    "setup_token, sso_enabled, body, link",
+    [
+        (
+            "t",
+            False,
+            "Click the button below to set your password and get started. "
+            "The link is valid for 7 days.",
+            "/auth/set-password?token=t",
+        ),
+        ("t", True, "Click the button below to sign in.", "/"),
+        (
+            None,
+            False,
+            "A password has been set for your account. Click the button below to sign in.",
+            "/",
+        ),
+    ],
+    ids=["set-a-password", "single-sign-on", "password-already-set"],
+)
+def test_what_an_invitation_email_says(setup_token, sso_enabled, body, link):
+    assert _build_invite_email(
+        app_title="Acme EA", setup_token=setup_token, sso_enabled=sso_enabled
+    ) == (
+        "You've been invited to Acme EA",
+        f"You have been invited to join Acme EA. {body}",
+        link,
+    )
 
 
 @pytest.fixture

@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.services.ppm_portfolio_service import build_group_map
 from tests.conftest import (
     auth_headers,
     create_budget_line,
@@ -377,6 +378,44 @@ class TestPpmGanttEveryGroup:
 
         admin_items = await self._by_name(client, ppm_env["admin"])
         assert [g["name"] for g in admin_items["Init"]["groups"]] == ["CRM", "Secret"]
+
+    async def test_an_archived_group_card_is_no_group(self, client, db, ppm_env):
+        """The board stops naming a card once it is archived; the initiative stays,
+        under its other groups or ungrouped."""
+        await self._rel_types(db)
+        crm = await create_card(db, card_type="Application", name="CRM")
+        retired = await create_card(db, card_type="Application", name="Retired", status="ARCHIVED")
+        init = await create_card(db, card_type="Initiative", name="Init")
+        only = await create_card(db, card_type="Initiative", name="OnlyRetired")
+        for source, target in ((init, crm), (init, retired), (only, retired)):
+            await create_relation(
+                db, type_key="relInitToApp", source_id=source.id, target_id=target.id
+            )
+
+        items = await self._by_name(client, ppm_env["admin"])
+        assert set(items) == {"Init", "OnlyRetired"}
+        assert items["Init"]["groups"] == [{"id": str(crm.id), "name": "CRM"}]
+        assert items["OnlyRetired"]["groups"] == []
+        assert items["OnlyRetired"]["group_id"] is None
+        assert items["OnlyRetired"]["group_name"] is None
+
+    async def test_a_card_of_a_hidden_type_is_no_group(self, client, db, ppm_env):
+        from sqlalchemy import select
+
+        from app.models.card_type import CardType
+
+        await self._rel_types(db)
+        crm = await create_card(db, card_type="Application", name="CRM")
+        init = await create_card(db, card_type="Initiative", name="Init")
+        await create_relation(db, type_key="relInitToApp", source_id=init.id, target_id=crm.id)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.is_hidden = True
+        await db.flush()
+
+        items = await self._by_name(client, ppm_env["admin"])
+        assert set(items) == {"Init"}
+        assert items["Init"]["groups"] == []
+        assert items["Init"]["group_id"] is None
 
 
 class TestPpmGanttParent:
@@ -775,7 +814,10 @@ class TestPpmGanttRollup:
         await create_role(db, key="member", label="Member", permissions=MEMBER_PERMISSIONS)
         member = await create_user(db, email="member@test.com", role="member")
         await create_stakeholder_role_def(
-            db, card_type_key="Initiative", key="responsible", permissions={"card.view": True}
+            db,
+            card_type_key="Initiative",
+            key="responsible",
+            permissions={"card.view": True, "card.view_costs": True},
         )
         program = await create_card(db, card_type="Initiative", name="Program")
         seen = await create_card(db, card_type="Initiative", name="Seen", parent_id=program.id)
@@ -858,6 +900,32 @@ class TestPpmGroupOptions:
         # Should not include Initiative itself
         assert "Initiative" not in type_keys
 
+    async def test_an_option_carries_its_card_types_look_and_names(self, client, db, ppm_env):
+        await create_card_type(
+            db,
+            key="Platform",
+            label="Platform",
+            icon="layers",
+            color="#123456",
+            translations={"de": "Plattform"},
+        )
+        await create_relation_type(
+            db, key="relInitToPlatform", source_type_key="Initiative", target_type_key="Platform"
+        )
+        resp = await client.get(
+            "/api/v1/reports/ppm/group-options",
+            headers=auth_headers(ppm_env["admin"]),
+        )
+        assert resp.json() == [
+            {
+                "type_key": "Platform",
+                "type_label": "Platform",
+                "translations": {"de": "Plattform"},
+                "icon": "layers",
+                "color": "#123456",
+            }
+        ]
+
     async def test_returns_sorted_options(self, client, db, ppm_env):
         """Options should be sorted alphabetically by type_label."""
         await create_relation_type(
@@ -916,6 +984,49 @@ class TestPpmGroupOptions:
         )
         assert resp.status_code == 200
         assert resp.json() == []
+
+    async def test_hidden_card_type_excluded(self, client, db, ppm_env):
+        """A hidden card type is not offered, though its relation type is visible."""
+        await create_card_type(db, key="Platform", label="Platform", is_hidden=True)
+        for key in ("Platform", "Organization"):
+            await create_relation_type(
+                db, key=f"relInitTo{key}", source_type_key="Initiative", target_type_key=key
+            )
+        resp = await client.get(
+            "/api/v1/reports/ppm/group-options",
+            headers=auth_headers(ppm_env["admin"]),
+        )
+        assert resp.status_code == 200
+        assert [o["type_key"] for o in resp.json()] == ["Organization"]
+
+
+class TestGroupMap:
+    async def test_names_are_read_for_the_group_cards_only(self, db, ppm_env, monkeypatch):
+        """Grouping a board costs as much as its groups, not as much as the
+        landscape: no other card's name is loaded to be thrown away."""
+        await create_relation_type(
+            db, key="relInitToOrg", source_type_key="Initiative", target_type_key="Organization"
+        )
+        initiative = await create_card(db, card_type="Initiative", name="Migration")
+        group = await create_card(db, card_type="Organization", name="Finance")
+        await create_card(db, card_type="Organization", name="Unrelated organization")
+        await create_card(db, card_type="Application", name="Unrelated application")
+        await create_relation(
+            db, type_key="relInitToOrg", source_id=initiative.id, target_id=group.id
+        )
+
+        names_read = []
+        execute = db.execute
+
+        async def recording_execute(*args, **kwargs):
+            frozen = (await execute(*args, **kwargs)).freeze()
+            names_read.extend(row.name for row in frozen() if "name" in row._fields)
+            return frozen()
+
+        monkeypatch.setattr(db, "execute", recording_execute)
+        groups = await build_group_map(db, [initiative.id], "Organization")
+        assert groups == {initiative.id: [(group.id, "Finance")]}
+        assert names_read == ["Finance"]
 
 
 # ---------------------------------------------------------------------------

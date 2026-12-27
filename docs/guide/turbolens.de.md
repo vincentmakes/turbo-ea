@@ -18,7 +18,7 @@ Das TurboLens-Dashboard bietet einen schnellen Überblick über Ihre Landschafts
 | **Hersteller** | Anzahl der analysierten Technologiehersteller |
 | **Duplikat-Cluster** | Anzahl der identifizierten Duplikatgruppen |
 | **Modernisierungen** | Anzahl der gefundenen Modernisierungsmöglichkeiten |
-| **Jährliche Kosten** | Gesamte jährliche Kosten aller Karten |
+| **Jährliche Kosten** | Gesamte jährliche Kosten aller Karten Wird nur mit der Berechtigung `costs.view` angezeigt, ebenso wie die Kostenzahlen der Anbieter |
 
 Das Dashboard zeigt außerdem:
 
@@ -82,7 +82,7 @@ Die Modernisierungsbewertung evaluiert Karten hinsichtlich Upgrade-Möglichkeite
 
 Die Ergebnisse werden nach Priorität gruppiert, damit Sie sich auf die wirkungsvollsten Modernisierungsmöglichkeiten konzentrieren können.
 
-## Architektur-KI
+## Architektur-KI { #architecture-ai }
 
 ![Der Architektur-KI-Assistent, Schritt 1](../assets/img/de/76_turbolens_architekt.png)
 
@@ -92,7 +92,7 @@ Die Architektur-KI ist ein geführter 5-Schritte-Assistent, der Architekturempfe
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Architektur-KI Übersicht" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Ein Fortschrittsanzeiger oben verfolgt Ihren Fortschritt durch die fünf Phasen: Anforderungen, Business Fit, Technical Fit, Lösung und Zielarchitektur. Sie können auf jeden bereits erreichten Schritt klicken, um frühere Phasen zu überprüfen — alle nachgelagerten Daten bleiben erhalten und werden erst zurückgesetzt, wenn Sie eine Phase erneut absenden. Ihr Fortschritt wird automatisch in der Browser-Sitzung gespeichert, sodass Sie die Seite verlassen und zurückkehren können, ohne Ihre Arbeit zu verlieren. Sie können Bewertungen auch in der Datenbank speichern und später fortsetzen (siehe [Speichern & Fortsetzen](#speichern--fortsetzen) weiter unten). Klicken Sie auf **Neue Bewertung**, um jederzeit eine neue Analyse zu starten.
+Ein Fortschrittsanzeiger oben verfolgt Ihren Fortschritt durch die fünf Phasen: Anforderungen, Business Fit, Technical Fit, Lösung und Zielarchitektur. Sie können auf jeden bereits erreichten Schritt klicken, um frühere Phasen zu überprüfen — alle nachgelagerten Daten bleiben erhalten und werden erst zurückgesetzt, wenn Sie eine Phase erneut absenden. Ihr Fortschritt wird automatisch in der Browser-Sitzung gespeichert, sodass Sie die Seite verlassen und zurückkehren können, ohne Ihre Arbeit zu verlieren. Sie können Bewertungen auch in der Datenbank speichern und später fortsetzen (siehe [Speichern & Fortsetzen](#save-resume) weiter unten). Klicken Sie auf **Neue Bewertung**, um jederzeit eine neue Analyse zu starten.
 
 ### Schritt 1: Anforderungen
 
@@ -165,14 +165,14 @@ Der letzte Schritt generiert ein umfassendes Capability-Mapping:
 | **Capabilities** | Liste der zugeordneten Business Capabilities — bestehende (grün) und neu vorgeschlagene (blau) |
 | **Vorgeschlagene Karten** | Neue Karten, die in Ihrer Landschaft erstellt werden sollen, dargestellt mit Kartentyp-Icons und Subtypen |
 | **Vorgeschlagene Beziehungen** | Verbindungen zwischen vorgeschlagenen Karten und bestehenden Landschaftselementen |
-| **Abhängigkeitsdiagramm** | Interaktive [Layered Dependency View](reports.md#layered-dependency-view-geschichtete-abhangigkeitsansicht) mit bestehenden Knoten neben vorgeschlagenen Knoten (gestrichelte Rahmen mit grünem «NEU»-Badge). Schwenken, zoomen und die Architektur visuell erkunden |
+| **Abhängigkeitsdiagramm** | Interaktive [Layered Dependency View](reports.md#layered-dependency-view) mit bestehenden Knoten neben vorgeschlagenen Knoten (gestrichelte Rahmen mit grünem «NEU»-Badge). Schwenken, zoomen und die Architektur visuell erkunden |
 
 In diesem Schritt können Sie auf **Andere Auswahl** klicken, um zurückzugehen und eine andere Lösungsoption zu wählen, oder auf **Neu starten**, um eine völlig neue Bewertung zu beginnen.
 
 !!! warning "KI-gestützte Bewertung"
     Diese Bewertung nutzt KI zur Generierung von Empfehlungen, Lösungsoptionen und einer Zielarchitektur. Sie sollte von einem qualifizierten IT-Experten (Enterprise Architect, Solution Architect, IT-Leiter) in Zusammenarbeit mit den Fachabteilungen durchgeführt werden. Die generierten Ergebnisse erfordern fachliche Beurteilung und können Ungenauigkeiten enthalten. Verwenden Sie die Ergebnisse als Ausgangspunkt für weitere Diskussionen und Verfeinerungen.
 
-### Speichern & Fortsetzen
+### Speichern & Fortsetzen { #save-resume }
 
 Nach der Überprüfung der Zielarchitektur können Sie Ihre Arbeit speichern oder übernehmen:
 
@@ -197,6 +197,9 @@ Nach der Überprüfung der Zielarchitektur können Sie Ihre Arbeit speichern ode
 - **Vorgeschlagene Beziehungen** mit Schaltern zum Ein-/Ausschließen
 - Eine Fortschrittsanzeige zeigt den Erstellungsstatus (Initiative → Karten → Beziehungen → ADR)
 - Bei Erfolg öffnet ein Link die neue Initiativkarte
+
+!!! note "Wer eine gespeicherte Bewertung öffnen kann"
+    Eine Bewertung beschreibt die gesamte Landschaft. Sie steht Benutzern zur Verfügung, deren Rolle **jeden** Kartentyp anzeigen darf; für alle anderen ist die Liste leer.
 
 ### Architektur-Leitplanken
 
@@ -224,7 +227,7 @@ Der Compliance-Scanner ist eine TurboLens-Analyse, die Compliance-Befunde gegen 
 
 Compliance-Befunde können auch **manuell erfasst** werden, ohne dass ein KI-Provider konfiguriert sein muss, sodass der Compliance-Reiter auch in Bereitstellungen ohne LLM funktioniert.
 
-## Analyseverlauf
+## Analyseverlauf { #analysis-history }
 
 ![TurboLens-Analysehistorie](../assets/img/de/77_turbolens_historie.png)
 
@@ -235,5 +238,22 @@ Alle Analyseläufe werden unter **TurboLens > Verlauf** nachverfolgt und zeigen:
 - Start- und Abschlusszeitstempel
 - Fehlermeldungen (falls vorhanden)
 
+Der Verlauf eines Benutzers, dessen Rolle **Anzeigen** für einen Kartentyp verweigert ist, ist kürzer, siehe [Ausgeblendete Kartentypen](#hidden-card-types).
+
 ## Berechtigungen
 
+| Berechtigung | Beschreibung |
+|------------|-------------|
+| `turbolens.view` | Analyseergebnisse ansehen (gewährt an admin, bpm_admin, member) |
+| `turbolens.manage` | Analysen auslösen (gewährt an admin) |
+| `compliance.view` | Compliance-Befunde ansehen (gewährt an admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Compliance-Scans auslösen und den Status von Befunden aktualisieren (gewährt an admin) |
+
+### Ausgeblendete Kartentypen { #hidden-card-types }
+
+TurboLens speichert, was die KI über Ihre Karten geschrieben hat. Wenn eine Administratorin oder ein Administrator [einen Kartentyp für Ihre Rolle ausgeblendet](../admin/metamodel.md#hiding-a-card-type-from-a-role) hat, wird alles zurückgehalten, was die ausgeblendeten Karten beschreiben könnte:
+
+- die Kennzahlen des Dashboards, die Compliance-Werte und die Duplikat-Cluster enthalten und nennen keine Karten dieses Typs;
+- Läufe der Architecture AI fehlen im **Verlauf**, und andere Läufe und Compliance-Scans zeigen nur Typ, Status und Zeitpunkte;
+- Texte, die die KI aus ausgeblendeten Karten verfasst hat, werden ausgelassen: ihre Begründungen, Belege und Empfehlungen sowie der Titel eines Duplikat-Clusters;
+- ein Duplikat-Cluster, den Sie nicht sehen können, lässt sich auch nicht ändern.

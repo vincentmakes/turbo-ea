@@ -90,9 +90,9 @@ Esto sobrevive limpiamente a años de rotación de propietarios — la respuesta
 - **Completar el ciclo abierto** — `risks.manage` **o** el usuario actualmente asignado a ese ciclo. Así un Viewer asignado a una revisión de control puede cerrar su propio ciclo sin escalar.
 - **Saltar un ciclo / Activar ahora** — siempre requieren `risks.manage`. Saltar avanza la recurrencia sin afirmar que el trabajo se hizo; activar adelanta un ciclo programado y es una acción de planificación.
 
-### Promoción desde un hallazgo de cumplimiento de TurboLens
+### Promoción desde un hallazgo de cumplimiento de TurboLens { #promoting-from-a-turbolens-compliance-finding }
 
-Cuando hace clic en **Crear riesgo** en un hallazgo no conforme (véase [TurboLens](turbolens.md#promote-a-finding-to-the-risk-register)), el nuevo riesgo también recibe una **tarea de mitigación de un solo uso** inicializada desde el texto de remediación del hallazgo — así el análisis de brechas se convierte directamente en trabajo asignado y accionable.
+Cuando hace clic en **Crear riesgo** en un hallazgo no conforme (véase [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), el nuevo riesgo también recibe una **tarea de mitigación de un solo uso** inicializada desde el texto de remediación del hallazgo — así el análisis de brechas se convierte directamente en trabajo asignado y accionable.
 
 ### Exportación {: #export }
 
@@ -129,7 +129,7 @@ Como cualquier otro filtro de la barra lateral, estos acotan la página entera: 
 
 ## Propagación Riesgo ↔ Hallazgo
 
-Si un Riesgo fue [promovido desde un hallazgo de TurboLens](turbolens.md#promote-a-finding-to-the-risk-register), los cambios de estado fluyen en **ambos sentidos**:
+Si un Riesgo fue [promovido desde un hallazgo de TurboLens](compliance.md#promote-a-finding-to-the-risk-register), los cambios de estado fluyen en **ambos sentidos**:
 
 - El hallazgo lleva un enlace de retorno **Abrir riesgo R-000123** desde el momento en que se promueve (la acción es idempotente — pulsar de nuevo navega al riesgo existente en lugar de crear un duplicado).
 - Cuando el Riesgo alcanza `mitigated` / `monitoring` / `closed` / `accepted` (o se elimina), el motor de retro-propagación transiciona automáticamente cada hallazgo de cumplimiento vinculado al valor correspondiente (`mitigated` / `verified` / `accepted` / `in_review`). La justificación de aceptación capturada en el Riesgo se refleja en la nota de revisión del hallazgo para que la pista de auditoría se mantenga consistente.

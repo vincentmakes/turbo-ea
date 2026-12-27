@@ -62,7 +62,7 @@ Sous les tuiles, le tableau de bord « Vue d’ensemble » affiche :
 - **Qualité des données par type de fiche** : un radar de la qualité moyenne des données de chaque type de fiche, pour repérer les types les plus faibles
 - **Applications par modèle TIME** : un anneau des applications selon leur classification TIME (Tolerate, Invest, Migrate, Eliminate) — cliquez sur une portion pour ouvrir ces applications dans l’inventaire
 
-Les deux derniers sont arrivés avec la version 2.232.0. Une installation existante conserve la vue d’ensemble qu’elle a : ajoutez-les depuis **Ajouter un widget**, ou utilisez **Réinitialiser par défaut** (voir [Gérer les tableaux de bord](#gérer-les-tableaux-de-bord)). Applications par modèle TIME est omis lorsque le type de fiche Application ou son champ Modèle TIME n’existe plus.
+Les deux derniers sont arrivés avec la version 2.232.0. Une installation existante conserve la vue d’ensemble qu’elle a : ajoutez-les depuis **Ajouter un widget**, ou utilisez **Réinitialiser par défaut** (voir [Gérer les tableaux de bord](#managing-dashboards)). Applications par modèle TIME est omis lorsque le type de fiche Application ou son champ Modèle TIME n’existe plus.
 
 L'**Activité récente** répertorie aussi ce qui arrive aux décisions et aux Statements of Architecture Work — une décision créée ou liée à une fiche, des signatures demandées, signées, rappelées ou rejetées, un commentaire publié — pour les lecteurs autorisés à les ouvrir : les événements de décision exigent `adr.view` et ceux des SoAW `soaw.view`. Les événements de revue sont conservés à partir de la version 2.200.0 ; les précédents n'ont jamais été stockés.
 
@@ -162,11 +162,11 @@ Un graphique regroupe les fiches selon une **dimension** et mesure chaque groupe
 
 Le menu des dimensions est groupé : **Fiche**, **Dates**, **Champs**, **Fiches liées** et **Santé**.
 
-#### Indicateurs
+#### Indicateurs { #measures }
 
 La mesure est le **Nombre de fiches**, la **Somme** ou la **Moyenne** d’un champ numérique, de coût ou de pourcentage, ou de l’un de ces indicateurs : les **relations d’un type** sur chaque fiche (combien de composants IT une application utilise) ou son score de **qualité des données**. **Part** affiche, pour chaque groupe, le nombre restreint en pourcentage du nombre non filtré. Seuls les types de fiche que vous pouvez lire sont proposés, et les champs de coût uniquement aux utilisateurs autorisés à voir les coûts ; un coût ne compte que les fiches actives pendant l’exercice fiscal en cours, et le graphique nomme cet exercice. Le budget ou le coût réel d'une initiative ne compte que ses lignes PPM de cet exercice lorsqu'elle en possède.
 
-#### Filtres
+#### Filtres { #filters }
 
 Outre un statut d’approbation et une phase du cycle de vie, un graphique ou un KPI peut être restreint aux fiches **orphelines** (aucune relation), **obsolètes** (non mises à jour depuis 90 jours), **sans parties prenantes**, avec une fin de vie **manquante**, ou qui **ont** ou **n’ont pas** une relation d’un type donné — avec les mêmes définitions que les filtres de l’Inventaire et le rapport de qualité des données.
 
@@ -223,7 +223,7 @@ Des graphiques prêts à l’emploi figurent dans la famille **Graphiques** du c
 
 Activez le clic pour permettre aux lecteurs d’ouvrir l’[Inventaire](inventory.md) ou le rapport derrière une barre ou une portion (graphiques en barres, colonnes, colonnes empilées, barres empilées, courbe, aires, secteurs, anneau et treemap, ainsi que les nœuds de fiche d’un diagramme de Sankey et les bulles d’un graphique à bulles et les points à fiche unique d’une mappemonde). **Afficher les valeurs sur le graphique** inscrit la valeur sur chaque barre, colonne, tuile ou cellule (graphiques en barres, colonnes, colonnes empilées, barres empilées, treemap et carte de chaleur). Un aperçu dans la boîte de dialogue montre le graphique tel qu’il apparaîtra.
 
-### Gérer les tableaux de bord
+### Gérer les tableaux de bord { #managing-dashboards }
 
 Le menu **⋮** à côté des onglets agit sur le tableau de bord actuel :
 

@@ -59,6 +59,8 @@ Import er **idempotent**: metamodel og konfiguration matches efter nøgle, kort 
 ### Sådan læses forhåndsvisningen
 
 - **Sprunget over betyder »allerede til stede — ingen handling nødvendig«.** På en frisk installation vil du typisk se oversprungne poster for indhold, der leveres med Turbo EA (interessentroller, ressourcetyper, standardindstillinger), fordi bundtets kopi er identisk med det, målet allerede har. Udvid en sektionsrække (pilen til venstre) for at se opdelingen pr. årsag samt eventuelle konflikt- eller fejlmeddelelser.
+- **Udeladt på grund af manglende tilladelse.** Roller, tilladelser, nye brugere, interessenttildelinger og webportaler kræver [yderligere tilladelser](#permissions). Det, du ikke må importere, tælles som en konflikt med en besked om, hvilken tilladelse der mangler; resten af pakken importeres.
+- **Billeder kontrolleres.** Et logo, favicon eller kortlogo, der i virkeligheden ikke er et PNG-, JPEG-, GIF- eller WebP-billede, udelades og rapporteres.
 - **Versionsadvisering.** Forhåndsvisningen viser, hvilken Turbo EA-version bundtet blev eksporteret fra, og advarer, når den afviger fra den importerende instans. Advarslen er kun vejledende — importen kører stadig — men at eksportere og importere på samme version er den sikreste vej.
 - **Referencer følger kortene.** Kort, relationer og tags får nye interne id'er på målet. Alt, der henviser til dem — kort og relationer tegnet på et diagram, et procesforløbs tilknyttede kort og kaldte processer, en gemt rapports omfang og filtre, en undersøgelses målgruppe og svar, tagfilteret på en portal eller gemt visning, en opgaves link — oversættes til målets id'er. Fold en sektion ud for at se opdelingen **Referencer**. En post talt som *ikke i pakken* peger på et kort, der blev arkiveret eller slettet i kilden, og efterlades uændret; markér **Inkludér arkiverede kort** ved eksport for at tage arkiverede kort og alt, der er knyttet til dem, med.
 - **Bundter fra en tidligere version.** Et bundt eksporteret før Turbo EA 2.158.13 indeholder ingen interne id'er. Dets diagrammer genforbindes efter korttype og navn, og de kort, hvert diagram er knyttet til, bruges til at skelne mellem to kort med samme navn; en figur, der stadig matcher flere kort, efterlades uændret og nævnes i meddelelserne. De øvrige referencer i et sådant bundt kan ikke oversættes, så eksportér om muligt igen fra en kilde med 2.158.13 eller nyere.
@@ -75,9 +77,30 @@ Import er **idempotent**: metamodel og konfiguration matches efter nøgle, kort 
 
 Der findes ingen indbygget »fortryd import«. For at nulstille en målinstans og importere forfra skal du genstarte den én gang med `RESET_DB=true` (dropper og genopretter alle tabeller og seeder derefter igen) og derefter sætte den tilbage til `RESET_DB=false` **før** næste genstart, så du ikke sletter de netop importerede data.
 
-## Tilladelser
+## Tilladelser { #permissions }
 
 Overførsel af arbejdsområde er bevogtet af to dedikerede tilladelser, begge tildelt administratorer:
 
 - `admin.export_workspace` — eksportér bundtet.
 - `admin.import_workspace` — forhåndsvis og anvend en import.
+
+En import gør intet, som den, der importerer, ikke selv kunne gøre i applikationen: det, der afgør, hvem der må hvad, eller hvem der må læse arbejdsområdet, kræver tilladelsen til den side, hvor det indstilles. Kun de rettigheder, man havde før importen, tæller, ikke dem, pakken medbringer. Administratorer har dem alle; for en brugerdefineret rolle, der kan importere, gælder:
+
+| Del af pakken | Kræver også | Uden den |
+|--------------------|------------|------------|
+| Roller | `admin.roles` | Ingen rolle oprettes eller ændres |
+| Rolletilladelser på korttyper, tilladelser for interessentroller | `admin.metamodel` | De forbliver, som de er på målet. En ny korttype har ingen undtagelser, en ny interessentrolle giver ingenting, og en arkiveret interessentrolle forbliver arkiveret |
+| Brugere, som målet ikke har | `admin.users` | De oprettes ikke. Eksisterende brugere matches stadig |
+| Interessenter på kort | `stakeholders.manage` eller en interessentrolle på det kort, der må administrere dets interessenter | Tildelingen springes over |
+| Tildelinger til en arkiveret eller ukendt interessentrolle | `admin.metamodel` | Tildelingen springes over |
+| Nye webportaler | `web_portals.manage` | De ankommer som lukkede kladder, se nedenfor |
+| Interessentfiltrene på en ny webportal | `stakeholders.view` på portalens korttype | Portalen ankommer uden sin interessentforudindstilling og uden interessentfilteret for besøgende, og ikke offentliggjort, hvis forudindstillingen begrænsede de viste kort |
+
+En **lukket kladde** er ikke offentliggjort, beder besøgende om at logge ind og har budgettet, personerne, links fra proceselementer og interessentfilteret for besøgende slået fra. Før du offentliggør en, skal du åbne den under [Webportaler](web-portals.md) og gennemgå, hvad den viser: felter, interessenter og relationer.
+
+Uanset hvem der kører den, vil en import aldrig:
+
+- give eller fjerne fuld administrativ adgang;
+- ændre rollen for en bruger, der allerede findes;
+- ændre eller fjerne en eksisterende interessenttildeling;
+- ændre, om en eksisterende portal er offentliggjort, hvem der må åbne den, eller hvad den viser.

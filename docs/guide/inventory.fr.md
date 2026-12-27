@@ -127,7 +127,7 @@ L'inventaire utilise un tableau de données **AG Grid** avec des fonctionnalité
    - Sélectionnez le **Type** de fiche (Application, Processus, Objectif, etc.)
    - Entrez le **Nom** du composant
    - Optionnellement, ajoutez une **Description**
-3. Optionnellement, cliquez sur **Suggérer avec l'IA** pour générer automatiquement une description (voir [Suggestions de description par IA](#suggestions-de-description-par-ia) ci-dessous)
+3. Optionnellement, cliquez sur **Suggérer avec l'IA** pour générer automatiquement une description (voir [Suggestions de description par IA](#ai-description-suggestions) ci-dessous)
 4. Cliquez sur **CREER**
 
 ## Édition en masse { #mass-edit }
@@ -257,6 +257,8 @@ Pendant la construction, la grille se filtre en direct et le compteur de la barr
 
 La condition exige la permission de consulter les données de fin de vie (**Consulter les données de fin de vie**, `eol.view`). Sans elle, la condition n’est pas proposée, et l’ouverture, l’aperçu ou l’enregistrement d’une vue qui l’utilise sont refusés avec le message *Cette vue filtre sur le statut de fin de vie, que votre rôle ne peut pas consulter.*
 
+**Filtrer sur un coût.** Une condition portant sur un champ de coût ne compte que pour les personnes dont le rôle peut voir les coûts de ce type de fiche. Pour les autres, elle ne restreint rien, et le reste de la requête s'applique toujours.
+
 **Modifier les sauts et les conditions.** Cliquez sur la pastille de verbe d'un saut pour ouvrir son menu : **n'a aucune** transforme le saut en exigence que la fiche n'ait **aucune** relation de ce type, et **Supprimer ce saut** le supprime avec tous les sauts qui le suivent. Cliquez sur une pastille de condition pour modifier ses valeurs, ou sur son **×** pour la supprimer.
 
 **Combiner des requêtes avec ET et OU.** Une vue peut contenir plusieurs lignes de requête empilées. Chaque ligne est une requête complète — fiche de départ, relations et conditions — construite exactement comme la requête unique ci-dessus. Les lignes sont regroupées :
@@ -297,7 +299,7 @@ La vue de démonstration *Organizations on applications with components at or ne
 
 **Ouvrir une vue par lien.** Lorsqu'un assistant enregistre une vue, il renvoie un lien de la forme `/inventory?view=<view id>` ; l'ouvrir applique directement la vue enregistrée. Le même lien fonctionne pour toute vue enregistrée que vous pouvez voir.
 
-**OData.** Le flux OData d'une vue de requête renvoie les mêmes fiches que l'inventaire : la requête est également appliquée au flux.
+**OData.** Le flux OData d'une vue de requête renvoie les mêmes fiches que l'inventaire : la requête est également appliquée au flux. Le flux est ordonné selon le tri de la vue lorsqu'il porte sur une colonne intégrée (comme le nom, le type ou la dernière modification), et par nom sinon.
 
 Pour la grammaire des requêtes, ses limites et les outils MCP (`query_cards`, `list_inventory_views`, `save_inventory_view`, `list_tag_groups`), voir [Requêtes de fiches à plusieurs sauts](../admin/mcp.md#multi-hop-card-queries).
 

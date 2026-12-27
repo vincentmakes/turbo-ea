@@ -8,6 +8,9 @@ Fanen **Godkendelse** i Indstillinger giver administratorer mulighed for at konf
 
 - **Tillad selvregistrering**: Når aktiveret, kan nye brugere oprette konti ved at klikke på "Tilmeld dig" på loginsiden. Når deaktiveret, kan kun administratorer oprette konti via Inviter bruger-flowet.
 
+!!! note "Disse indstillinger kræver også retten til at administrere brugere"
+    At slå selvregistrering til eller fra og at ændre identitetsudbyderen (om SSO er slået til, udbyder, lejer eller domæne, endpoints, klient-id og hemmelighed) afgør, hvem der kan logge ind. Det kræver tilladelsen til at administrere brugere (`admin.users`) ud over tilladelsen til at administrere indstillinger. At gemme siden uden at ændre dem kræver den ikke.
+
 #### SSO (Single Sign-On)-konfiguration
 
 SSO giver brugere mulighed for at logge på ved hjælp af deres virksomheds identitetsudbyder i stedet for en lokal adgangskode. Turbo EA understøtter fire SSO-udbydere:
@@ -50,10 +53,19 @@ Efter at have gemt, åbn en ny browser-fane (eller inkognito-vindue), og verific
 
 **Vigtige bemærkninger:**
 - **Klienthemmeligheden** gemmes krypteret i databasen og eksponeres aldrig i API-responser
-- Når SSO er aktiveret, forbliver lokalt adgangskodelogin tilgængeligt som fallback
+- Når identitetsudbyderen flytter til **en anden adresse** (en anden udbyder, et andet Okta-domæne, en anden udsteder eller vært for token-endpointet), skal du indtaste **klienthemmeligheden** igen. En gemt hemmelighed sendes kun til den adresse, den blev gemt til
+- Login afvises, når identitetsudbyderen siger, at e-mailadressen **ikke er bekræftet**. En udbyder, der ikke oplyser det, fx Microsoft Entra ID, accepteres
+- Når SSO er aktiveret, kan lokale konti stadig logge ind med deres adgangskode. En SSO-konto kan ikke, og **Glemt adgangskode?** sender den ingen e-mail
 - Du kan konfigurere redirect-URI'en i din identitetsudbyder som: `https://your-turbo-ea-domain/auth/callback`
 
-**Rolletilknytning:**
+### Konti er knyttet til én identitet { #sso-account-link }
+
+Det første SSO-login knytter en konto til den identitet, udbyderen har indestået for. Fra da af kan kun den identitet åbne kontoen: en anden med samme e-mailadresse, fx efter at en adresse er givet til en ny kollega, afvises med *Denne konto er allerede knyttet til en anden identitet hos din identitetsudbyder*, og loggen «Sikkerhed og administration» viser årsagen `subject_mismatch`.
+
+- **For én konto:** rediger kontoen under **Admin > Brugere**, sæt **Godkendelsesmetode** til **Lokal** og gem, og sæt den derefter tilbage til **SSO** og gem. Næste SSO-login knytter den igen. Kontrollér først, at adressen stadig tilhører den samme person.
+- **Efter et skift af identitetsudbyder**, når alle konti er berørt: sæt `TURBO_EA_SSO_ALLOW_RELINK=true` i backendens miljø, og genstart den. Hver konto knyttes så igen via sin e-mailadresse ved næste login, og hver ny tilknytning registreres som `auth.sso.relinked`. Sæt den tilbage til `false`, når alle har logget ind: så længe den er slået til, får den, udbyderen giver en adresse, den konto, der har adressen. Backendens log viser en advarsel, så længe den er slået til.
+
+### Rolletilknytning { #role-mapping }
 
 Som standard ankommer hver ny SSO-bruger med standardrollen (eller rollen fra sin invitation), og en administrator ændrer den manuelt under **Administration → Brugere**. Hvis din identitetsudbyder allerede ved, hvem der skal være administrator, medlem eller læser — via gruppemedlemskab eller app-roller — kan Turbo EA læse det fra ID-tokenet og selv tildele rollen ved hvert login. Blokken **Rolletilknytning** ligger i SSO-sektionen under udbyderfelterne og gemmes med den samme knap **Gem**. Da tilknytningen uddeler roller, kræver ændring af claim-navnet eller tilknytningsrækkerne tilladelsen til at administrere brugere ud over tilladelsen til at administrere indstillinger; uden den er blokken skrivebeskyttet, og kun de ekstra scopes kan ændres.
 
@@ -141,6 +153,8 @@ TURBO_EA_PROXY_AUTH_LOGOUT_URL=/oauth2/sign_out
 **Sikkerhedsbemærkninger:**
 
 - Den delte hemmelighed (eller, på Azure, det verificerede identitetstoken) er det, der gør identiteten troværdig — en header alene kan skrives af hvem som helst. Domæne-allowlisten er påkrævet; sæt kun `TURBO_EA_PROXY_AUTH_ALLOW_ANY_DOMAIN=true`, hvis du reelt accepterer ethvert e-maildomæne.
+- **Proxyen skal selv sætte eller fjerne hver identitetsheader.** I `header`-tilstand afgør e-mail-headeren, hvem der logger ind, og rolle-headeren (`X-Forwarded-Groups`), hvilken rolle vedkommende får, og en klient kan sende begge. Konfigurér proxyen til at overskrive dem ved hver anmodning og til at fjerne en, den ikke udfylder: en e-mail eller gruppe, der slipper uændret igennem, bliver troet.
+- Uden et verificeret identitetstoken (`header`-tilstand eller Azure med `VERIFY_ID_TOKEN=false`) findes kontoen **udelukkende ud fra e-mailadressen**. Subjekt-headeren hverken åbner eller tilknytter en konto; den optræder kun i loggen.
 - En identitet, der ikke er kryptografisk verificeret, kan logge eksisterende brugere på, men opretter aldrig en ny konto, og afventende invitationer tildeler ikke deres rolle ad denne vej.
 - `TURBO_EA_PROXY_AUTH_LOGOUT_URL` er der, hvor Turbo EA sender browseren hen efter **Log ud**, så proxy-sessionen også afsluttes. Uden den betragter proxyen stadig brugeren som logget på — de lander tilbage på loginsiden og kan komme ind igen med ét klik.
 
@@ -179,13 +193,13 @@ Grænsetilfældene, alle valgt så en konfigurationsfejl ikke kan lukke jer ude:
 | `TURBO_EA_PROXY_AUTH_TRUST_PLATFORM_HEADERS` | `false` | Kun Azure: stol på platformens header-sanering i stedet for en hemmelighed. Påkrævet på App Service |
 | `TURBO_EA_PROXY_AUTH_EMAIL_HEADER` | `X-Forwarded-Email` | `header`-tilstand: e-mail-header |
 | `TURBO_EA_PROXY_AUTH_NAME_HEADER` | `X-Forwarded-User` | `header`-tilstand: header med visningsnavn |
-| `TURBO_EA_PROXY_AUTH_SUBJECT_HEADER` | `X-Forwarded-Subject` | `header`-tilstand: header med stabilt subjekt-id |
+| `TURBO_EA_PROXY_AUTH_SUBJECT_HEADER` | `X-Forwarded-Subject` | `header`-tilstand: header med subjekt-id, kun til loggen. Kontoen vælges ud fra e-mail |
 | `TURBO_EA_PROXY_AUTH_ALLOWED_DOMAINS` | — | Kommaseparerede tilladte e-maildomæner (påkrævet) |
 | `TURBO_EA_PROXY_AUTH_ALLOW_ANY_DOMAIN` | `false` | Acceptér eksplicit ethvert e-maildomæne |
 | `TURBO_EA_PROXY_AUTH_BOOTSTRAP_ADMIN_EMAIL` | — | Tildeles admin-rollen ved første login |
 | `TURBO_EA_PROXY_AUTH_ROLE_MAP` | — | `KATALOGVÆRDI:rollenøgle,…` — tom betyder, at roller forbliver manuelle |
 | `TURBO_EA_PROXY_AUTH_ROLE_CLAIM` | `roles` | Claim, der bærer katalogrollen (Azure-tilstand) |
-| `TURBO_EA_PROXY_AUTH_ROLE_HEADER` | `X-Forwarded-Groups` | `header`-tilstand: kommasepareret rolle-header |
+| `TURBO_EA_PROXY_AUTH_ROLE_HEADER` | `X-Forwarded-Groups` | `header`-tilstand: kommasepareret rolle-header. Proxyen skal sætte eller fjerne den |
 | `TURBO_EA_PROXY_AUTH_LOGOUT_URL` | — | Hvor Log ud sender browseren hen |
 
 **Begrænsninger:** MCP-serverens OAuth-flow kræver, at almindelig SSO er konfigureret; proxy-godkendelse alene dækker det ikke.

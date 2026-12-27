@@ -16,6 +16,7 @@ import pytest
 from app.models.process_element import ProcessElement
 from app.services.process_map_service import (
     BpmPortalConfig,
+    linked_app_payloads,
     load_flow_coverage,
     to_public_flow,
     total_app_cost,
@@ -81,6 +82,61 @@ class TestTotalAppCost:
         assert total_app_cost([]) == 0
 
 
+def _linked(**overrides) -> tuple[SimpleNamespace, SimpleNamespace]:
+    """An application and its relation to a process, as ``proc_apps`` holds them."""
+    card = {
+        "id": uuid.uuid4(),
+        "name": "CRM",
+        "subtype": "saas",
+        "attributes": {"costTotalAnnual": 100, "tier": "gold"},
+        "lifecycle": {"active": "2024-01-01"},
+    }
+    app = SimpleNamespace(**{**card, **overrides})
+    rel = SimpleNamespace(
+        type="relProcessToApp", source_id=uuid.uuid4(), attributes={"relCost": 5, "note": "n"}
+    )
+    return app, rel
+
+
+class TestLinkedAppPayloads:
+    def test_the_whole_entry(self):
+        app, rel = _linked()
+        assert linked_app_payloads([(app, rel)], {}, {}) == (
+            [
+                {
+                    "id": str(app.id),
+                    "name": "CRM",
+                    "subtype": "saas",
+                    "attributes": {"costTotalAnnual": 100, "tier": "gold"},
+                    "lifecycle": {"active": "2024-01-01"},
+                    "rel_attributes": {"relCost": 5, "note": "n"},
+                }
+            ],
+            100,
+        )
+
+    def test_withheld_costs_leave_the_entry_and_the_sum(self):
+        (app, rel), (other, other_rel) = _linked(), _linked(name="ERP")
+        [entry, second], total = linked_app_payloads(
+            [(app, rel), (other, other_rel)],
+            {app.id: frozenset({"costTotalAnnual"})},
+            {(rel.type, rel.source_id): frozenset({"relCost"})},
+        )
+        assert entry["attributes"] == {"tier": "gold"}
+        assert entry["rel_attributes"] == {"note": "n"}
+        assert second["attributes"] == {"costTotalAnnual": 100, "tier": "gold"}
+        assert second["rel_attributes"] == {"relCost": 5, "note": "n"}
+        assert total == 100
+
+    def test_unset_bags_are_empty_objects(self):
+        app, rel = _linked(attributes=None, lifecycle=None, subtype=None)
+        rel.attributes = None
+        [entry], total = linked_app_payloads([(app, rel)], {}, {})
+        assert (entry["attributes"], entry["lifecycle"], entry["rel_attributes"]) == ({}, {}, {})
+        assert entry["subtype"] is None
+        assert total == 0
+
+
 @pytest.fixture
 async def process_map_env(db):
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
@@ -124,6 +180,30 @@ class TestProcessMapEndpoint:
         assert item["name"] == "Order to Cash"
         assert item["app_count"] == 3
         assert item["total_cost"] == 350
+
+    async def test_a_linked_application_as_the_map_lists_it(self, client, db, process_map_env):
+        app = await create_card(
+            db, name="CRM", subtype="saas", lifecycle={"active": "2024-01-01"}, attributes={}
+        )
+        await create_relation(
+            db,
+            type_key="relProcessToApp",
+            source_id=process_map_env["process"].id,
+            target_id=app.id,
+        )
+        resp = await client.get(
+            "/api/v1/reports/bpm/process-map",
+            headers=auth_headers(process_map_env["admin"]),
+        )
+        (item,) = resp.json()["items"]
+        assert {a["name"]: a for a in item["apps"]}["CRM"] == {
+            "id": str(app.id),
+            "name": "CRM",
+            "subtype": "saas",
+            "attributes": {},
+            "lifecycle": {"active": "2024-01-01"},
+            "rel_attributes": {},
+        }
 
     async def test_an_application_pointing_at_the_process_is_on_the_map(
         self, client, db, process_map_env

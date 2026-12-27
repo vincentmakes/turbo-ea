@@ -32,7 +32,7 @@ Um idioma novo começa desativado: os usuários não o veem até você o oferece
 
 Ofereça um idioma aos seus usuários com o respetivo interruptor. Os usuários poderão então escolhê-lo no menu de idioma, como qualquer idioma integrado. Os textos que ainda faltam aparecem em inglês.
 
-## Instalar um idioma a partir da biblioteca da comunidade
+## Instalar um idioma a partir da biblioteca da comunidade { #installing-a-language-from-the-community-library }
 
 Outros usuários do Turbo EA compartilham suas traduções na [biblioteca de idiomas da comunidade](https://github.com/vincentmakes/turbo-ea-translations). Abaixo dos seus próprios idiomas, o bloco **Idiomas da comunidade** lista os idiomas que ela contém, cada um com seu nome nativo e seu código, a parte da interface que traduz e a versão do Turbo EA com que seu pacote foi criado.
 
@@ -99,7 +99,7 @@ Um assistente de IA conectado por meio da [integração MCP](mcp.md) pode traduz
 
 Peça ao assistente, por exemplo: *«Traduza os textos ausentes do nosso idioma personalizado neerlandês, começando pelos nomes do metamodelo.»* O assistente trabalha com as suas próprias permissões, e cada alteração que faz fica registrada no registro de auditoria.
 
-## O arquivo de pacote de idioma
+## O arquivo de pacote de idioma { #the-language-pack-file }
 
 Um pacote de idioma é um arquivo JSON como este:
 

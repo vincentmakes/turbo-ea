@@ -16,6 +16,12 @@ from tests.conftest import (
     create_role,
     create_user,
 )
+from tests.seams import isolate_mail_runtime
+
+
+@pytest.fixture(autouse=True)
+def _mail_runtime(monkeypatch):
+    isolate_mail_runtime(monkeypatch)
 
 
 @pytest.fixture

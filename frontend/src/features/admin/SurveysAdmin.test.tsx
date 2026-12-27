@@ -64,6 +64,23 @@ describe("SurveysAdmin — extension survey templates", () => {
   });
 });
 
+describe("SurveysAdmin — loading", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetExtensionHost();
+  });
+
+  it.each([
+    ["its own message", new Error("Surveys are unavailable"), "Surveys are unavailable"],
+    ["the translated fallback for a value without one", "offline", "Something went wrong"],
+  ])("shows %s when the surveys cannot be read", async (_case, reason, text) => {
+    vi.mocked(api.get).mockRejectedValue(reason);
+    render(<SurveysAdmin />);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/surveys");
+  });
+});
+
 describe("SurveysAdmin — delete (#1257)", () => {
   const SURVEYS = [
     {

@@ -259,6 +259,8 @@ While you build, the grid filters live and the toolbar count shows how many card
 
 The condition needs the permission to view end-of-life data (**View EOL data**, `eol.view`). Without it the condition is not offered, and opening, previewing or saving a view that uses it is refused with *This view filters on end-of-life status, which your role cannot see.*
 
+**Filtering on a cost.** A condition on a cost field counts only for people whose role may see costs on that card type. For anyone else it narrows nothing, and the rest of the query still applies.
+
 **Changing hops and conditions.** Click a hop's verb chip for its menu: **has no** turns the hop into a requirement that the card has **no** such relation, and **Remove this hop** removes it together with every hop after it. Click a condition chip to change its values, or its **×** to remove it.
 
 **Combining queries with AND and OR.** A view can hold several query lines stacked on top of each other. Each line is a complete query — start card, relations and conditions — built exactly like the single query above. Lines are grouped:
@@ -299,7 +301,7 @@ The demo view *Organizations on applications with components at or near end of l
 
 **Opening a view by link.** When an assistant saves a view it returns a link of the form `/inventory?view=<view id>`; opening it applies the saved view directly. The same link works for any saved view you can see.
 
-**OData.** A query view's OData feed returns the same cards as the inventory: the query is applied to the feed as well.
+**OData.** A query view's OData feed returns the same cards as the inventory: the query is applied to the feed as well. The feed is ordered by the view's sort when that is a built-in column (such as name, type or last change), and by name otherwise.
 
 For the query grammar, its limits and the MCP tools (`query_cards`, `list_inventory_views`, `save_inventory_view`, `list_tag_groups`), see [Multi-hop card queries](../admin/mcp.md#multi-hop-card-queries).
 

@@ -14,7 +14,7 @@ TURBO_EA_TAG=2.23.1
 
 基础用法见[锁定版本](../getting-started/setup.md)，完整的标签树和预发布渠道策略见[版本发布](../reference/releases.md)。
 
-## 托管 PostgreSQL
+## 托管 PostgreSQL { #managed-postgresql }
 
 在能够使用托管 PostgreSQL 服务的企业环境中——Azure Database for PostgreSQL、Amazon RDS / Aurora、Google Cloud SQL 或同类产品——让 Turbo EA 直接使用该服务是推荐的配置。自带的 `db` 容器只是一个零依赖的默认选项，并非必需：通过 `POSTGRES_*` 变量把后端指向你的实例，并跳过自带服务即可（见[使用现有 PostgreSQL](../getting-started/setup.md)）。
 
@@ -28,7 +28,7 @@ TURBO_EA_TAG=2.23.1
 
 三件**不会**改变的事：后端在启动时仍会自行执行 Alembic 迁移（本页的升级模型完全相同）；`backend_data` 卷仍需要单独备份（文件附件和扩展不存放在 PostgreSQL 中）；`SECRET_KEY` 的保管责任仍在你。自带镜像搭载 PostgreSQL 18——你的服务商提供的任何较新的主版本都可以。
 
-### 检查连接上限
+### 检查连接上限 { #check-the-connection-limit }
 
 切换前唯一值得确认的设置就是连接上限。后端以单个进程运行，最多打开 **`DB_POOL_SIZE + DB_MAX_OVERFLOW` 个连接（默认为 30）**。自带的 `db` 容器允许 100 个连接，因此默认安装中从不会出现该问题；入门级托管套餐则常把数据库限制得更低，此时 PostgreSQL 会返回 `too many connections for database "turboea"`。
 
@@ -52,7 +52,7 @@ DB_POOL_TIMEOUT=30
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## 升级如何工作：Alembic 迁移
+## 升级如何工作：Alembic 迁移 { #how-upgrades-work-alembic-migrations }
 
 数据库模式的兼容性由 [Alembic](https://alembic.sqlalchemy.org/) 自动处理。后端在启动时执行 `alembic upgrade head`，因此当前模式与新版本之间所有待执行的迁移都会——按顺序——在应用开始提供服务之前完成。
 
@@ -71,7 +71,7 @@ SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY 
 !!! warning "切勿用旧版后端运行新版模式"
     Alembic 在启动时只向前迁移。旧代码面对更新的模式属于未定义行为——这是回滚的关键约束（见下文）。
 
-## 升级流程
+## 升级流程 { #the-upgrade-procedure }
 
 1. **阅读变更日志。** 查看当前版本与目标版本之间的 `CHANGELOG.md` 条目。不兼容的变更会提升主版本号。
 2. **备份**数据库和数据卷（见下文）。
@@ -112,7 +112,7 @@ docker compose exec db pg_dump -U turboea turboea > backup-$(date +%F).sql
 - **定期测试恢复。** 从未被恢复过的备份只是一种希望，而不是一个方案。
 - **归档的卡片是软删除的**，在永久清除前有 30 天的窗口——这是针对数据失误的安全网，与基础设施恢复是两回事。
 
-## 回滚与恢复
+## 回滚与恢复 { #rollback-and-recovery }
 
 在生产环境中，模式迁移实际上是**只进不退的**：虽然 Alembic 技术上支持降级，但携带数据的迁移并不总能无损逆转，而且应用从不自动执行降级。可靠的回滚策略是：
 
@@ -149,7 +149,8 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U turboea -d turboea -c \
       SET password_hash = '<在此粘贴哈希值>',
           auth_provider = 'local',
           is_active = true,
-          password_setup_token = NULL
+          password_setup_token = NULL,
+          sessions_valid_after = now()
     WHERE lower(email) = lower('admin@example.com');"
 ```
 
@@ -161,6 +162,7 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U turboea -d turboea -c \
 | `auth_provider = 'local'` | 密码永远无法认证标记为 SSO 的账户。 |
 | `is_active = true` | 未激活的账户是在密码校验*之后*被拒绝的，看上去与密码错误一模一样。 |
 | `password_setup_token = NULL` | 作废尚未使用的邀请链接，使其日后无法覆盖你刚刚设置的密码。 |
+| `sessions_valid_after = now()` | 在所有地方注销该账户：在此时刻之前开始的会话会被拒绝。 |
 
 如果该账户同时被降级，可在同一条语句中加上 `role = 'admin'` 来恢复角色。
 
@@ -174,10 +176,22 @@ docker compose exec -T db psql -U turboea -d turboea -c \
 另有两点值得了解：
 
 - **调整连接参数。** 若你改过 `POSTGRES_USER` / `POSTGRES_DB`，请换成自己的值。使用托管 PostgreSQL 服务时并没有 `db` 容器——请直接用 `psql` 连接。
-- **其他会话仍保持登录。** 会话是 JWT，服务端没有吊销机制，因此重置之前签发的令牌在过期前依然有效（`ACCESS_TOKEN_EXPIRE_MINUTES`，默认 24 小时）。修改密码不会让任何人退出登录。
+- **AI 工具保持连接。** 上述语句结束的是账户的浏览器会话，而不是其 AI 工具的连接，这些连接会自行续期。如果账户可能已被滥用，请在[活动连接](mcp.md#active-connections)中撤销它们。在应用内更改密码会自动结束两者（参见[会话持续多久](#how-long-a-session-lasts)）。
 
 !!! note "这是「不要直接编辑数据库」的唯一许可例外"
     直接编辑数据库在其他场合都是一个坑，这是有道理的。此处的做法之所以安全，是因为它只更新 `users` 表中某一行的少数几列：不改动任何模式，因而不会与未来的迁移冲突；而且从定义上讲，这正是界面和 API 无法自行修复的唯一状态——你需要访问权限才能恢复访问权限。
+
+## 会话持续多久 { #how-long-a-session-lasts }
+
+会话令牌的有效期为 24 小时（`ACCESS_TOKEN_EXPIRE_MINUTES`）。Web 应用在使用期间会为其续期，自登录起最长 **30 天**（`SESSION_MAX_AGE_DAYS`，至少为 1）；之后需要重新登录。AI 工具的连接有[其自身的期限](mcp.md#connection-lifetime)。
+
+出现以下情况时，会话会提前结束：
+
+- 账户的**密码**被本人或管理员更改或重置；
+- 账户的**登录方式**在本地与 SSO 之间切换；
+- 账户被**停用**，或其限时访问到期。
+
+此时该用户会在所有浏览器中被注销，前三种情况还会断开其 AI 工具的连接。用户在某个浏览器中更改自己的密码时，该浏览器保持登录状态。
 
 ## 日志与审计流 { #logging-and-the-audit-stream }
 

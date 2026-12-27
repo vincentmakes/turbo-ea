@@ -141,6 +141,13 @@ run "defaults" {
   }
 
   assert {
+    condition = {
+      for e in [for c in jsondecode(aws_ecs_task_definition.this.container_definitions) : c.environment if c.name == "backend"][0] : e.name => e.value
+    }["TURBO_EA_PUBLIC_URL"] == "https://ea.example.com"
+    error_message = "the backend knows the public address, for the links in the mails it sends"
+  }
+
+  assert {
     condition     = sum([for c in jsondecode(aws_ecs_task_definition.this.container_definitions) : c.cpu]) <= 2048 && sum([for c in jsondecode(aws_ecs_task_definition.this.container_definitions) : c.memory]) <= 4096
     error_message = "container sizes must fit the task size"
   }

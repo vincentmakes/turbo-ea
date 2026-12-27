@@ -82,7 +82,7 @@ new → in_review → mitigated → verified
 
 `risk_tracked` wird nie manuell gesetzt — es wird automatisch geschrieben, wenn du **Risiko erstellen** auf einem Befund klickst, und vom Risiko-Rückpropagations-Engine geleert, wenn das verknüpfte Risiko schließt.
 
-## Befund ins Risikoregister überführen
+## Befund ins Risikoregister überführen { #promote-a-finding-to-the-risk-register }
 
 Jede Befund-Karte (manuell oder KI-erkannt) trägt eine **Risiko erstellen**-Primäraktion. Klick darauf öffnet den geteilten Risiko-Erstellungs-Dialog mit Titel, Beschreibung, Kategorie, Wahrscheinlichkeit, Impact und betroffener Karte **aus dem Befund vorbefüllt**. Du kannst jedes Feld vor dem Absenden bearbeiten, einen **Eigentümer** zuweisen und ein **Zielauflösungsdatum** wählen.
 
@@ -106,6 +106,8 @@ Die Überführung in ein Risiko bleibt eine Einzelzeilen-Aktion — Bulk-Promoti
 ## Übersichts-KPIs
 
 Der Compliance-Reiter zeigt zudem oben auf der Seite einen **Gesamt-Compliance-KPI** und eine kompakte **Pro-Regulierungs-Heatmap**. Klick auf eine Zelle der Heatmap, um in die Tabelle zu drillen, gescoped auf diese Regulierung × Status-Kombination.
+
+Wenn ein Kartentyp [für Ihre Rolle ausgeblendet](../admin/metamodel.md#hiding-a-card-type-from-a-role) ist, werden Befunde zu seinen Karten in diesen Kennzahlen weder aufgelistet noch mitgezählt, und ein Scan zeigt nur Status und Zeitpunkte.
 
 ## Compliance auf einer einzelnen Karte
 

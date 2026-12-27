@@ -56,7 +56,7 @@ Cada tipo de ficha — incluindo os integrados — tem uma cor personalizável, 
 - O texto exibido sobre as cores do tipo (chips, formas de diagrama) alterna automaticamente entre preto e branco para manter a legibilidade, tanto no modo claro quanto no escuro.
 - O seletor mostra uma **pré-visualização ao vivo** ao lado da paleta: o nome do tipo, o chip, o ícone do cartão, o subtipo, a pílula de ID do cartão e um nó da vista de dependências, renderizados uma vez no modo claro e outra no modo escuro, atualizando-se durante a escolha.
 
-#### Campos
+#### Campos { #fields }
 
 Campos definem os atributos personalizados disponíveis nos cards deste tipo. Cada campo possui:
 
@@ -100,7 +100,7 @@ O **número é sempre gerado automaticamente**; você só controla o **prefixo**
 
 Os IDs são **globalmente únicos, somente leitura e nunca reutilizados ou alterados**. A sequência numérica é mantida **por prefixo em todo o workspace**, portanto dois tipos que partilham um prefixo formam uma única série contínua e sem colisões. Assim que um cartão deste tipo tem um ID, todo o formato — prefixo, início e dígitos mín. — fica bloqueado (os campos ficam somente leitura); ainda pode desativar a geração. Salvar nunca atribui IDs aos cartões existentes; use o botão dedicado **Gerar IDs** para preencher o backlog sob demanda (com barra de progresso e confirmação).
 
-#### Pontuação de qualidade dos dados
+#### Pontuação de qualidade dos dados { #data-quality-scoring }
 
 A pontuação de **qualidade dos dados** de um card mede de forma ponderada o quão completo ele está. Cada fator que contribui — cada campo e cinco fatores integrados — é gerido em um único lugar: a aba **Qualidade dos dados** do editor de tipo de card. (O editor é organizado em abas — Geral, Relações, Papéis das partes interessadas e Qualidade dos dados — as traduções estão disponíveis no ícone do cabeçalho.)
 
@@ -119,7 +119,7 @@ O painel lista os cinco **fatores integrados** — **Descrição**, **Ciclo de v
 
 Uma barra de **composição da pontuação**, abaixo dos [requisitos de aprovação](#approval-requirements), mostra a parcela de cada fator na pontuação máxima possível, para ver rapidamente quais fatores dominam. No layout do card da aba **Principal**, cada campo — e as seções integradas Descrição, Ciclo de vida e Relações — mostra um pequeno selo com o seu nível atual, para ver a ponderação sem sair dessa aba.
 
-Os usuários veem o resultado fator por fator no próprio card: passar o cursor pelo anel de qualidade dos dados lista os itens que mais aumentariam a pontuação, e um clique abre o detalhamento completo (veja [Detalhe do Card](../guide/card-details.md#cabecalho-do-card)).
+Os usuários veem o resultado fator por fator no próprio card: passar o cursor pelo anel de qualidade dos dados lista os itens que mais aumentariam a pontuação, e um clique abre o detalhamento completo (veja [Detalhe do Card](../guide/card-details.md#card-header)).
 
 Alterar qualquer importância recalcula imediatamente a pontuação de todos os cards existentes desse tipo. Os campos novos são *Normal* por padrão, portanto contam para a pontuação assim que você os adiciona.
 
@@ -127,16 +127,16 @@ Alterar qualquer importância recalcula imediatamente a pontuação de todos os 
 
 Um card só pode ser aprovado depois de as suas **relações obrigatórias** e os seus **grupos de tags obrigatórios** estarem preenchidos. Podem ser ativadas mais duas regras por tipo de card, no bloco **Requisitos de aprovação** no topo da aba **Qualidade dos dados** do editor do tipo de card. Ambas estão **desativadas por omissão**. Cada alteração é guardada assim que é feita — um interruptor quando o ativa ou desativa, a pontuação mínima quando sai do campo ou prime Enter —, pelo que não há nenhum botão **Salvar** para premir.
 
-- **Os campos obrigatórios têm de estar preenchidos** — um card não pode ser aprovado enquanto algum dos seus campos obrigatórios estiver vazio. Obrigatório refere-se à definição **Obrigatório** do campo (ver [Campos](#campos)); os campos ocultos para o subtipo do card, os campos sim/não e os campos só de leitura nunca contam. Os [atributos integrados obrigatórios](#required-built-in-attributes) e os [papéis de partes interessadas obrigatórios](#required-stakeholder-roles) também contam. Um campo obrigatório ou atributo integrado vazio, ou um papel obrigatório que ninguém detém, já fixa a pontuação de qualidade dos dados do card em **0**, pelo que também falha qualquer pontuação mínima descrita abaixo.
+- **Os campos obrigatórios têm de estar preenchidos** — um card não pode ser aprovado enquanto algum dos seus campos obrigatórios estiver vazio. Obrigatório refere-se à definição **Obrigatório** do campo (ver [Campos](#fields)); os campos ocultos para o subtipo do card, os campos sim/não e os campos só de leitura nunca contam. Os [atributos integrados obrigatórios](#required-built-in-attributes) e os [papéis de partes interessadas obrigatórios](#required-stakeholder-roles) também contam. Um campo obrigatório ou atributo integrado vazio, ou um papel obrigatório que ninguém detém, já fixa a pontuação de qualidade dos dados do card em **0**, pelo que também falha qualquer pontuação mínima descrita abaixo.
 - **Qualidade dos dados mínima** — um card não pode ser aprovado enquanto a sua pontuação estiver abaixo da percentagem definida em **Pontuação mínima** (1–100), o campo que aparece quando o interruptor está ativo. A comparação usa a pontuação tal como os utilizadores a veem no card, arredondada à percentagem inteira: com um mínimo de 70, um card que mostra 70% passa e um que mostra 69% não.
 
 As regras aplicam-se **apenas no momento em que um card é aprovado**:
 
 - Os cards já aprovados continuam aprovados. Ativar uma regra, subir o mínimo ou uma pontuação que desça mais tarde não revoga nenhuma aprovação. Editar um card aprovado continua a mudá-lo para **Quebrado**, como antes, e ele tem então de cumprir as regras para voltar a ser aprovado.
 - **Rejeitar** e **Redefinir para rascunho** nunca são bloqueados.
-- A mesma verificação aplica-se em todo o lado onde um card pode ser aprovado: a ação **Aprovar** no card, a aprovação de vários cards com a [Edição em massa](../guide/inventory.md#mass-edit), a criação de cards em lote através da API e o [servidor MCP](mcp.md). Quando falta algo, os utilizadores veem a ação **Aprovar** desativada com uma lista do que falta, e cada entrada leva-os ao sítio onde se preenche (ver [Fluxo de aprovação](../guide/card-details.md#fluxo-de-aprovacao)).
+- A mesma verificação aplica-se em todo o lado onde um card pode ser aprovado: a ação **Aprovar** no card, a aprovação de vários cards com a [Edição em massa](../guide/inventory.md#mass-edit), a criação de cards em lote através da API e o [servidor MCP](mcp.md). Quando falta algo, os utilizadores veem a ação **Aprovar** desativada com uma lista do que falta, e cada entrada leva-os ao sítio onde se preenche (ver [Fluxo de aprovação](../guide/card-details.md#approval-workflow)).
 
-**Escolher entre as duas regras.** Use os **campos obrigatórios**, os [atributos integrados obrigatórios](#required-built-in-attributes) e os [papéis de partes interessadas obrigatórios](#required-stakeholder-roles) para as poucas coisas que têm de ser conhecidas antes de alguém aprovar — um responsável, uma descrição, uma criticidade de negócio, um tipo de alojamento. Use uma **pontuação mínima** quando o que importa é que o card esteja completo no geral, sem insistir num campo em particular. Podem ser combinadas. Um mínimo só faz sentido se todos os cards do tipo o puderem atingir: um elemento que não se aplica a alguns cards não deve contar contra eles. Dê-lhe a importância *Ignorar* (ver [Pontuação de qualidade dos dados](#pontuacao-de-qualidade-dos-dados)), oculte o campo para os subtipos a que não se aplica, ou marque uma relação obrigatória como não exigida para um subtipo (ver [Subtipos](#subtipos-sub-modelos)).
+**Escolher entre as duas regras.** Use os **campos obrigatórios**, os [atributos integrados obrigatórios](#required-built-in-attributes) e os [papéis de partes interessadas obrigatórios](#required-stakeholder-roles) para as poucas coisas que têm de ser conhecidas antes de alguém aprovar — um responsável, uma descrição, uma criticidade de negócio, um tipo de alojamento. Use uma **pontuação mínima** quando o que importa é que o card esteja completo no geral, sem insistir num campo em particular. Podem ser combinadas. Um mínimo só faz sentido se todos os cards do tipo o puderem atingir: um elemento que não se aplica a alguns cards não deve contar contra eles. Dê-lhe a importância *Ignorar* (ver [Pontuação de qualidade dos dados](#data-quality-scoring)), oculte o campo para os subtipos a que não se aplica, ou marque uma relação obrigatória como não exigida para um subtipo (ver [Subtipos](#subtypes-sub-templates)).
 
 !!! warning "Não torne obrigatório um campo que ninguém pode preencher à mão"
     Um campo que não é só de leitura, mas que só é definido por uma extensão instalada ou pelo módulo PPM, não pode ser preenchido a partir do card. Se um campo assim estiver marcado como **Obrigatório** enquanto **Os campos obrigatórios têm de estar preenchidos** estiver ativo, os cards cujo campo ainda esteja vazio não podem ser aprovados até que a extensão ou o PPM o preencha. Deixe esses campos opcionais.
@@ -151,7 +151,7 @@ Descrição, Ciclo de vida e Subtipo estão integrados em todos os cards em vez 
 | **Ciclo de vida** | Aba **Principal**, layout do card, na seção **Ciclo de vida** |
 | **Subtipo** | Aba **Principal**, sob o título **Subtipos**, acima da lista de subtipos |
 
-A linha de um atributo obrigatório tem o mesmo ponto que um campo obrigatório. Passe o cursor sobre a linha, ou coloque nela o foco do teclado, e clique no seu botão **Editar** para abrir **Editar atributo integrado**. Tal como a [caixa de diálogo do editor de campos](#campos), mostra a **Chave**, o **Rótulo** e o **Tipo** do atributo, mas estes são só de leitura: só **Obrigatório** pode ser alterado. Clique em **Guardar** para aplicar a alteração, ou em **Cancelar** para deixar o atributo como estava. Os três estão desativados por omissão.
+A linha de um atributo obrigatório tem o mesmo ponto que um campo obrigatório. Passe o cursor sobre a linha, ou coloque nela o foco do teclado, e clique no seu botão **Editar** para abrir **Editar atributo integrado**. Tal como a [caixa de diálogo do editor de campos](#fields), mostra a **Chave**, o **Rótulo** e o **Tipo** do atributo, mas estes são só de leitura: só **Obrigatório** pode ser alterado. Clique em **Guardar** para aplicar a alteração, ou em **Cancelar** para deixar o atributo como estava. Os três estão desativados por omissão.
 
 Um atributo integrado obrigatório comporta-se como um campo obrigatório:
 
@@ -174,7 +174,7 @@ Ao contrário de um campo obrigatório, um atributo integrado obrigatório já p
 
 Guardar uma alteração volta a pontuar de imediato os cards existentes do tipo. Os cards já aprovados continuam aprovados.
 
-#### Subtipos (Sub-modelos)
+#### Subtipos (Sub-modelos) { #subtypes-sub-templates }
 
 Os subtipos atuam como **sub-modelos** dentro de um tipo de card. Cada subtipo pode controlar quais campos são visíveis para cards desse subtipo, enquanto todos os campos permanecem definidos ao nível do tipo de card.
 
@@ -209,7 +209,7 @@ Dê a um papel uma **descrição** para dizer o que ele significa na sua organiz
 
 Cada papel tem também um interruptor **Conta para a qualidade dos dados**. A pontuação de qualidade tem uma única posição para partes interessadas, satisfeita assim que alguém é atribuído ao card num papel com este interruptor ativo. Desative-o para papéis puramente passivos — o **Observador** integrado vem desativado, para que observar um card nunca equivalha a ser responsável por ele. Um tipo cujos papéis estejam todos desativados não contribui com posição alguma. Alterar o interruptor volta a pontuar de imediato todos os cards do tipo.
 
-As permissões de um papel também determinam se os seus titulares veem os **campos de custo** de um cartão. Os utilizadores cujo papel da aplicação possui `costs.view` veem os custos em todos os cartões. Para todos os outros, marque **card.view_costs** num papel de parte interessada: os seus titulares passam então a ver os custos dos cartões em que detêm esse papel e podem alterá-los se o papel também puder editar. Os papéis integrados são fornecidos com ela ativada, exceto **Observador**: qualquer pessoa que possa ver um cartão pode tornar-se o seu Observador com **Observar este cartão**, pelo que tudo o que o papel Observador permite fica aberto a todos, e o editor de papéis assinala-o nesse papel. Um papel que criar começa com ela desativada. Tenha presente quem pode atribuir um papel: um utilizador que possa gerir as partes interessadas (a permissão `stakeholders.manage`, ou um papel de parte interessada com **card.manage_stakeholders**) pode atribuir a qualquer pessoa, incluindo a si próprio, um papel que mostre os custos. Quando os custos tiverem de permanecer fechados para esses utilizadores, retire-lhes essa permissão ou desmarque **card.view_costs** nos papéis que podem atribuir.
+As permissões de um papel também determinam se os seus titulares veem os **campos de custo** de um cartão. Os utilizadores cujo papel da aplicação possui `costs.view` veem os custos em todos os cartões. Para todos os outros, marque **card.view_costs** num papel de parte interessada: os seus titulares passam então a ver os custos dos cartões em que detêm esse papel e podem alterá-los se o papel também puder editar. Os papéis integrados são fornecidos com ela ativada, exceto **Observador**: qualquer pessoa que possa ver um cartão pode tornar-se o seu Observador com **Observar este cartão**, pelo que tudo o que o papel Observador permite fica aberto a todos, e o editor de papéis assinala-o nesse papel. Um papel que criar começa com ela desativada. Tenha presente quem pode atribuir um papel: um utilizador que possa gerir as partes interessadas (a permissão `stakeholders.manage`, ou um papel de parte interessada com **card.manage_stakeholders**) pode atribuir a qualquer pessoa, incluindo a si próprio, um papel que mostre os custos. Quando os custos tiverem de permanecer fechados para esses utilizadores, retire-lhes essa permissão ou desmarque **card.view_costs** nos papéis que podem atribuir. A mesma regra decide que custos aparecem nos [relatórios](../guide/reports.md#costs-in-reports), no [PPM](../guide/ppm.md#permissions) e nos números do TurboLens.
 
 Os papéis podem ser removidos de duas formas:
 
@@ -472,7 +472,7 @@ Por exemplo, um princípio «Comprar SaaS» faria com que a IA sinalize aplicaç
 
 A aba **Grafo do Metamodelo** mostra um diagrama visual SVG de todos os tipos de card e seus tipos de relacionamento. Esta é uma visualização somente leitura que ajuda você a entender as conexões no seu metamodelo de forma rápida.
 
-## Regulações de Conformidade
+## Regulações de Conformidade { #compliance-regulations }
 
 A aba **Regulações de Conformidade** gerencia os frameworks regulatórios contra os quais o [scanner de Conformidade do GRC](../guide/grc.md#compliance) executa. Seis frameworks vêm habilitados por padrão:
 
@@ -502,7 +502,7 @@ A aba mostra um campo de texto por fase e uma linha de abas de idioma (primeiro 
 
 Os usuários veem a ajuda de uma fase como um ícone de informação ao lado da fase na linha do tempo do ciclo de vida de cada card, que continua visível enquanto o ciclo de vida é editado. Os textos valem para todos os tipos de card. O salvamento é registrado no **Registo de segurança e administração**.
 
-## Editor de Layout de Card
+## Editor de Layout de Card { #card-layout-editor }
 
 Para cada tipo de card, a seção **Layout** no painel do tipo controla como a página de detalhe do card é estruturada:
 

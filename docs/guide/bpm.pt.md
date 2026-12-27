@@ -183,3 +183,5 @@ Três relatórios especializados estão disponíveis a partir do Painel BPM:
 - **Relatório de Risco** — Visão geral da avaliação de risco, destacando processos que precisam de atenção
 - **Relatório de Automação** — Análise dos níveis de automação em todo o cenário de processos
 - **Matriz Processo × Organização** — Quais organizações executam etapas em quais processos, com filtragem por organização e detalhamento de etapas por processo (com base nos vínculos informativos de organizações nas etapas e nos pools e raias dos quais as etapas herdam; as relações entre cards não são incluídas)
+
+Os custos das aplicações e dos processos aparecem no mapa de processos e nas matrizes apenas para quem os pode ver (ver [Custos nos relatórios](reports.md#costs-in-reports)).

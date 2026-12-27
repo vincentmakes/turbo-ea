@@ -31,7 +31,8 @@ Hvis din organisation har konfigureret SSO, vises en **Log på med [udbyder]**-k
 
 - Hvis din konto endnu ikke findes i Turbo EA, oprettes den automatisk ved første SSO-login (hvis selvregistrering er aktiveret) eller matches med en på forhånd oprettet invitation
 - Hvis en administrator allerede har inviteret dig via e-mail, knyttes dit SSO-login til den konto, og du arver den på forhånd tildelte rolle
-- SSO-brugere kan stadig have en lokal adgangskode angivet som fallback, hvis administratoren har konfigureret det
+- Hvis login melder, at kontoen allerede er knyttet til en anden identitet, så bed en administrator om at [nulstille tilknytningen](../admin/sso.md#sso-account-link)
+- En SSO-konto logger kun ind via SSO: den har ingen adgangskode i Turbo EA, og **Glemt adgangskode?** sender den ingen e-mail. En administrator kan om nødvendigt skifte kontoen til en lokal adgangskode
 
 ## Registrering af nye brugere
 

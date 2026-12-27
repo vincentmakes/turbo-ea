@@ -103,6 +103,15 @@ const NEIGHBOURS = [
   { id: "r2", type: "rel", source_id: "id-A", target_id: "x2", source: { id: "id-A", name: "A", type: "Application" }, target: { id: "x2", name: "Y", type: "Mystery" } },
 ];
 
+/** What DrawIO posts: from its own frame, on its own origin — anything else is ignored. */
+function fromDrawio(msg: Record<string, unknown>): MessageEvent {
+  return new MessageEvent("message", {
+    data: JSON.stringify(msg),
+    source: document.querySelector("iframe")!.contentWindow,
+    origin: window.location.origin,
+  });
+}
+
 function renderEditor() {
   return render(
     <MemoryRouter initialEntries={["/diagrams/d1/edit"]}>
@@ -142,7 +151,7 @@ describe("DiagramEditor colours", () => {
     await screen.findByText("Landscape");
     const msg = { event: "edgeConnected", edgeCellId: "e1", sourceType: "Application", targetType: "Application", ...colours };
     act(() => {
-      window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(msg) }));
+      window.dispatchEvent(fromDrawio(msg));
     });
     const endpoints = JSON.parse((await screen.findByTestId("rel-endpoints")).textContent!);
     expect(endpoints).toMatchObject({ sourceColor: source, targetColor: target });

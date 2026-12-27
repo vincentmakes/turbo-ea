@@ -132,6 +132,10 @@ backend:
   # trusting community extension publishers on the page (default true).
   # EXTENSION_COMMUNITY_URL: the community extension catalogue's index.json
   # (unset uses the built-in default; an empty value switches it off).
+  # SESSION_MAX_AGE_DAYS: how many days a browser session may keep renewing
+  # itself after the sign-in (default 30).
+  # TURBO_EA_SSO_ALLOW_RELINK: "true" links SSO accounts again by email, for
+  # the days of a change of identity provider only (see docs/admin/sso.md).
   extraEnv: []
   #  - name: SMTP_HOST
   #    value: smtp.example.com

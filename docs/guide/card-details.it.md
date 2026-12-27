@@ -4,7 +4,7 @@ Cliccando su qualsiasi card nell'inventario si apre la **vista dettagliata** dov
 
 ![Vista dettaglio card](../assets/img/it/04_dettaglio_scheda.png)
 
-## Intestazione della card
+## Intestazione della card { #card-header }
 
 La parte superiore della card mostra:
 
@@ -19,7 +19,7 @@ La parte superiore della card mostra:
 
 ![Pannello con il dettaglio della qualità dei dati](../assets/img/it/63_scheda_qualita_dati_dettaglio.png)
 
-Quando un amministratore attiva la [modalità TurboRPG](../admin/settings.md#turborpg-qualità-dei-dati-gamificata) (qualità dei dati gamificata), ogni salvataggio che aumenta il punteggio viene celebrato come un guadagno di salute in un gioco: un **+X%** luminoso lascia la sezione appena salvata, vola fino al punteggio e lo colpisce — l'anello lampeggia e si illumina, il suo riempimento cresce fino al nuovo punteggio e il numero conta in crescendo. Una volta scorsa l'intestazione, una sottile barra del punteggio fissata sotto la barra superiore mantiene il punteggio in vista e il guadagno atterra su di essa. Fate clic sul punteggio della barra — il chip con il chevron — per aprire lo stesso dettaglio dell'anello. Il raggiungimento della fascia verde (80%) e del 100% sono traguardi con una breve pioggia di coriandoli. Cancellare o rimuovere dati riproduce l'inverso attenuato: un **−X%** rosso vola via dal punteggio tornando alla sezione, e la barra si svuota e conta alla rovescia, senza lampi né coriandoli. Con la riduzione del movimento attiva nel sistema operativo nulla vola; vedete invece un **+X%** o **−X%** statico.
+Quando un amministratore attiva la [modalità TurboRPG](../admin/settings.md#turborpg-gamified-data-quality) (qualità dei dati gamificata), ogni salvataggio che aumenta il punteggio viene celebrato come un guadagno di salute in un gioco: un **+X%** luminoso lascia la sezione appena salvata, vola fino al punteggio e lo colpisce — l'anello lampeggia e si illumina, il suo riempimento cresce fino al nuovo punteggio e il numero conta in crescendo. Una volta scorsa l'intestazione, una sottile barra del punteggio fissata sotto la barra superiore mantiene il punteggio in vista e il guadagno atterra su di essa. Fate clic sul punteggio della barra — il chip con il chevron — per aprire lo stesso dettaglio dell'anello. Il raggiungimento della fascia verde (80%) e del 100% sono traguardi con una breve pioggia di coriandoli. Cancellare o rimuovere dati riproduce l'inverso attenuato: un **−X%** rosso vola via dal punteggio tornando alla sezione, e la barra si svuota e conta alla rovescia, senza lampi né coriandoli. Con la riduzione del movimento attiva nel sistema operativo nulla vola; vedete invece un **+X%** o **−X%** statico.
 - **Menu azioni** — Archiviazione, eliminazione e azioni di approvazione. Include anche un'azione con un clic **Osserva questa scheda** (quando il tipo di scheda definisce un ruolo Osservatore) che consente a qualsiasi utente con permessi di lettura di seguire la scheda senza passare dalla scheda Stakeholder.
 
 ### Logo personalizzato
@@ -59,7 +59,7 @@ i marchi a un panorama appena importato senza aprire ogni scheda. È una scheda
 alla volta di proposito: il logo non viene offerto né al riempimento verso il
 basso né alla modifica di massa.
 
-### Workflow di approvazione
+### Workflow di approvazione { #approval-workflow }
 
 Le card possono attraversare un ciclo di approvazione:
 
@@ -81,7 +81,7 @@ Una card può essere approvata solo quando è sufficientemente completa per il s
 
 Quando manca qualcosa, l'azione **Approva** nel menu dello stato di approvazione è disattivata e il menu elenca ciò che manca: una relazione, un gruppo di tag, un campo obbligatorio o un attributo integrato, un ruolo stakeholder obbligatorio, oppure di quanto il punteggio è sotto il minimo. Ogni voce vi porta dove si compila — il campo in modalità di modifica, la sezione Descrizione o Ciclo di vita, la scheda **Stakeholder**, la finestra **Aggiungi relazione**, l'editor dei tag o il dettaglio della qualità dei dati. Un sottotipo mancante si sceglie dal chip del sottotipo nell'intestazione della card. Quando tutto è a posto, **Approva** torna disponibile. **Rifiuta** e **Ripristina a bozza** non sono mai bloccati.
 
-Quando il tipo di card ha un punteggio minimo e la card è al di sotto, il [dettaglio della qualità dei dati](#intestazione-della-card) mostra una riga in più che indica cosa richiede l'approvazione e quanti punti mancano ancora (ad esempio *L'approvazione richiede 70% (mancano 12 punti)*).
+Quando il tipo di card ha un punteggio minimo e la card è al di sotto, il [dettaglio della qualità dei dati](#card-header) mostra una riga in più che indica cosa richiede l'approvazione e quanti punti mancano ancora (ad esempio *L'approvazione richiede 70% (mancano 12 punti)*).
 
 Questi requisiti vengono verificati solo al momento dell'approvazione. Una card approvata resta approvata se il suo punteggio in seguito scende o se l'amministratore rende i requisiti più severi. Modificare una card approvata la porta comunque a **Interrotto**, come descritto sopra, e la card deve allora soddisfare i requisiti per essere approvata di nuovo.
 
@@ -262,7 +262,7 @@ Dove un ruolo ha una **descrizione**, accanto al suo nome compare un'icona infor
 
 Scegli uno stakeholder tramite l'**autocomplete ricercabile** — inizia a digitare e il menu a tendina filtra sia per nome che per e-mail (l'e-mail appare come riga secondaria, così due utenti con lo stesso nome possono essere distinti a colpo d'occhio).
 
-Se l'e-mail che digiti non corrisponde a un utente esistente, alla fine del menu a tendina appare un'opzione **«Invita «email» come nuovo utente»**. Selezionandola si espande un mini-modulo inline proprio dentro il selettore — modifica facoltativamente il nome visualizzato e invia. Il nuovo utente riceve il **ruolo predefinito** impostato in [Utenti e ruoli](../admin/users.md#ruoli). Il nuovo utente viene invitato tramite l'e-mail di invito standard **e** assegnato al ruolo di stakeholder scelto sulla card in un'unica azione, così non devi mai lasciare la card per onboardare un collaboratore.
+Se l'e-mail che digiti non corrisponde a un utente esistente, alla fine del menu a tendina appare un'opzione **«Invita «email» come nuovo utente»**. Selezionandola si espande un mini-modulo inline proprio dentro il selettore — modifica facoltativamente il nome visualizzato e invia. Il nuovo utente riceve il **ruolo predefinito** impostato in [Utenti e ruoli](../admin/users.md#roles). Il nuovo utente viene invitato tramite l'e-mail di invito standard **e** assegnato al ruolo di stakeholder scelto sulla card in un'unica azione, così non devi mai lasciare la card per onboardare un collaboratore.
 
 Il percorso di invito richiede il permesso **`users.invite`**, una forma delegata di `admin.users` che gli admin possono concedere a membri di fiducia. Una salvaguardia anti-escalation di privilegi impedisce ai non-admin di invitare utenti in qualsiasi altro ruolo: senza `admin.users`, un utente invitato può ricevere solo il ruolo predefinito, Member o Viewer.
 

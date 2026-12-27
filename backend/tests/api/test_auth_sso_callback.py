@@ -11,9 +11,11 @@ import pytest
 from sqlalchemy import select
 
 import app.services.sso_service as sso
+from app.config import settings
 from app.core.permissions import MEMBER_PERMISSIONS
+from app.models.audit_log import AuditLogEntry
 from app.models.user import User
-from tests.conftest import LONG_ROLE_KEY, create_role, create_user, stored_role
+from tests.conftest import LONG_ROLE_KEY, auth_headers, create_role, create_user, stored_role
 
 CALLBACK = "/api/v1/auth/sso/callback"
 BODY = {"code": "authz-code", "redirect_uri": "http://test/auth/callback"}
@@ -568,3 +570,86 @@ class TestSsoConfigEndpoint:
         resp = await client.get("/api/v1/auth/sso/config")
         assert "EA-Admins" not in resp.text and "groups" not in resp.text
         assert "role_claim" not in resp.json() and "role_map" not in resp.json()
+
+
+class TestTheEmailFallback:
+    """An account found by its address alone is opened only by an address the
+    provider does not disown, and only while no other identity holds it."""
+
+    async def test_an_unverified_address_is_403_and_changes_nothing(
+        self, client, db, env, monkeypatch
+    ):
+        existing = await create_user(db, email="v@acme.com", role="admin")
+        existing.auth_provider = "sso"
+        await db.commit()
+        user_id = existing.id
+        _exchange(
+            monkeypatch,
+            {"sub": "s-1", "email": "v@acme.com", "email_verified": False},
+            provider="google",
+        )
+        resp = await client.post(CALLBACK, json=BODY)
+        assert resp.status_code == 403
+        assert resp.json()["detail"] == (
+            "Your email address is not verified with the identity provider."
+        )
+        await db.rollback()
+        (row,) = (await db.execute(select(AuditLogEntry))).scalars().all()
+        assert (row.action, row.subject_email) == ("auth.sso.failed", "v@acme.com")
+        assert row.details == {
+            "reason": "identity_rejected",
+            "context": {"provider": "google"},
+        }
+        assert await db.scalar(select(User.sso_subject_id).where(User.id == user_id)) is None
+
+    @pytest.mark.parametrize("claim", [{}, {"email_verified": True}, {"email_verified": None}])
+    async def test_a_verified_or_unstated_address_is_accepted(
+        self, client, db, env, monkeypatch, claim
+    ):
+        _exchange(monkeypatch, {"oid": "o-1", "email": "ok@acme.com", **claim})
+        assert (await client.post(CALLBACK, json=BODY)).status_code == 200
+
+    async def test_another_identity_with_the_address_is_409(self, client, db, env, monkeypatch):
+        from app.models.sso_invitation import SsoInvitation
+
+        monkeypatch.setattr(settings, "SSO_ALLOW_RELINK", False)
+        existing = await create_user(db, email="r@acme.com", role="admin")
+        existing.auth_provider, existing.sso_subject_id = "sso", "first-oid"
+        db.add(SsoInvitation(email="r@acme.com", role="admin"))
+        await db.commit()
+        user_id = existing.id
+        _exchange(monkeypatch, {"oid": "second-oid", "email": "r@acme.com"})
+
+        resp = await client.post(CALLBACK, json=BODY)
+
+        assert resp.status_code == 409
+        assert "Ask an administrator to reset the link" in resp.json()["detail"]
+        await db.rollback()
+        (row,) = (await db.execute(select(AuditLogEntry))).scalars().all()
+        assert row.details == {
+            "reason": "subject_mismatch",
+            "context": {"provider": "microsoft"},
+        }
+        stored = await db.scalar(select(User.sso_subject_id).where(User.id == user_id))
+        assert stored == "first-oid"
+        assert await db.scalar(select(SsoInvitation.role)) == "admin"
+
+    async def test_the_administrators_reset_lets_the_new_identity_in(
+        self, client, db, env, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "SSO_ALLOW_RELINK", False)
+        admin = await create_user(db, email="root@acme.com", role="admin")
+        existing = await create_user(db, email="r@acme.com", role="member")
+        existing.auth_provider, existing.sso_subject_id = "sso", "first-oid"
+        await db.commit()
+        for provider in ("local", "sso"):
+            resp = await client.patch(
+                f"/api/v1/users/{existing.id}",
+                json={"auth_provider": provider},
+                headers=auth_headers(admin),
+            )
+            assert resp.status_code == 200
+        _exchange(monkeypatch, {"oid": "second-oid", "email": "r@acme.com"})
+        assert (await client.post(CALLBACK, json=BODY)).status_code == 200
+        await db.refresh(existing)
+        assert existing.sso_subject_id == "second-oid"
