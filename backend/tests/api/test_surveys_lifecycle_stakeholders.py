@@ -18,12 +18,13 @@ Covers:
 from __future__ import annotations
 
 import uuid
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.api.v1.surveys import UNEXPECTED_APPLY_ERROR
+from app.api.v1.surveys import UNEXPECTED_APPLY_ERROR, _apply_rights
 from app.models.audit_log import AuditLogEntry
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -1140,3 +1141,47 @@ class TestApplyNeedsTheCardsOwnRight:
         sid, rid = await self._case(client, env, provider, "attribute")
         result = await _apply(client, applier, sid, [rid])
         assert [e["error"] for e in result["errors"]] == [NEEDS_EDIT]
+
+    @pytest.mark.parametrize(
+        ("right", "flag"),
+        [
+            (None, None),
+            ("inventory.edit", "can_edit"),
+            ("relations.manage", "can_manage_relations"),
+            ("stakeholders.manage", "can_manage_stakeholders"),
+        ],
+    )
+    async def test_each_role_right_gives_its_own_flag(self, db, env, right, flag):
+        applier = await self._applier(db, *([right] if right else []))
+        assert await _apply_rights(db, applier, env["card"]) == {
+            name: name == flag
+            for name in ("can_edit", "can_manage_relations", "can_manage_stakeholders")
+        }
+
+    @pytest.mark.parametrize(
+        ("right", "flag"),
+        [
+            ("card.edit", "can_edit"),
+            ("card.manage_relations", "can_manage_relations"),
+            ("card.manage_stakeholders", "can_manage_stakeholders"),
+        ],
+    )
+    async def test_each_card_right_gives_its_own_flag(self, db, env, right, flag):
+        applier = await self._applier(db)
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="steward", label="S", permissions={right: True}
+        )
+        db.add(Stakeholder(card_id=env["card"].id, user_id=applier.id, role="steward"))
+        await db.flush()
+        assert await _apply_rights(db, applier, env["card"]) == {
+            name: name == flag
+            for name in ("can_edit", "can_manage_relations", "can_manage_stakeholders")
+        }
+
+    async def test_the_loaded_cards_type_is_not_queried_again(self, db, env, monkeypatch):
+        """An apply runs over hundreds of cards; each is already in hand."""
+        lookup = AsyncMock(return_value="Application")
+        monkeypatch.setattr(PermissionService, "_card_type_key", lookup)
+        applier = await self._applier(db, "inventory.edit")
+        assert (await _apply_rights(db, applier, env["card"]))["can_edit"] is True
+        assert lookup.await_count == 0

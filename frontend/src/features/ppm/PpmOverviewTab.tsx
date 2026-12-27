@@ -36,6 +36,23 @@ interface Props {
   rollup: PpmRollupOut | null;
 }
 
+// Stryker disable all: the panels' padding and the KPI row's static grid; jsdom lays nothing out, so no test can observe them
+/** One panel of the overview. */
+const PANEL_SX = { p: 2.5 };
+/**
+ * The three money KPIs. auto-fit rather than a breakpoint: their Paper is
+ * half-width at md, so its width is not monotonic with the viewport and an
+ * { xs, md } rule would be wrong in the 900-1100px band.
+ */
+const KPI_GRID_SX = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(112px, 1fr))",
+  columnGap: 3,
+  rowGap: 1.5,
+  mb: 2.5,
+};
+// Stryker restore all
+
 /** The "beneath this initiative" block under the Financials bars. */
 const BENEATH_SX = { mt: 2, pt: 1.5, borderTop: 1, borderColor: "divider" };
 
@@ -65,18 +82,7 @@ function Financials({
       <Typography variant="subtitle1" fontWeight={600} mb={2}>
         {t("financials")}
       </Typography>
-      {/* auto-fit rather than a breakpoint: this Paper is half-width at md,
-          so its width is not monotonic with the viewport and an { xs, md }
-          rule would be wrong in the 900-1100px band. */}
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(112px, 1fr))",
-          columnGap: 3,
-          rowGap: 1.5,
-          mb: 2.5,
-        }}
-      >
+      <Box sx={KPI_GRID_SX}>
         <Box>
           <Typography variant="caption" color="text.secondary">
             {t("totalBudget")}
@@ -210,7 +216,7 @@ export default function PpmOverviewTab({
       }}
     >
       {/* Health Summary */}
-      <Paper sx={{ p: 2.5 }}>
+      <Paper sx={PANEL_SX}>
         <Typography variant="subtitle1" fontWeight={600} mb={2}>
           {t("healthSummary")}
         </Typography>
@@ -237,7 +243,7 @@ export default function PpmOverviewTab({
       </Paper>
 
       {/* Completion KPI */}
-      <Paper sx={{ p: 2.5 }}>
+      <Paper sx={PANEL_SX}>
         <Typography variant="subtitle1" fontWeight={600} mb={2}>
           {t("completion")}
         </Typography>
@@ -265,7 +271,7 @@ export default function PpmOverviewTab({
 
       {/* Financials — KPIs + Budget Bars combined */}
       {(totals || showBeneath) && (
-        <Paper sx={{ p: 2.5 }}>
+        <Paper sx={PANEL_SX}>
           {totals && (
             <Financials totals={totals} count={rollup?.descendant_count} amount={kpiAmount} />
           )}
@@ -297,7 +303,7 @@ export default function PpmOverviewTab({
       )}
 
       {/* Timeline + Status */}
-      <Paper sx={{ p: 2.5 }}>
+      <Paper sx={PANEL_SX}>
         <Typography variant="subtitle1" fontWeight={600} mb={1}>
           {t("timeline")}
         </Typography>

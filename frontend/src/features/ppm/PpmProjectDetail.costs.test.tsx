@@ -26,7 +26,9 @@ vi.mock("./PpmCostTab", () => ({
 }));
 vi.mock("./PpmRiskTab", () => ({ default: () => <div data-testid="risk-tab" /> }));
 vi.mock("./PpmTaskBoard", () => ({ default: () => <div data-testid="task-tab" /> }));
-vi.mock("./PpmGanttTab", () => ({ default: () => <div data-testid="gantt-tab" /> }));
+vi.mock("./PpmGanttTab", () => ({
+  default: (p: { card?: { id: string } }) => <div data-testid="gantt-tab">{p.card?.id}</div>,
+}));
 vi.mock("@/features/cards/CardDetailContent", () => ({
   default: (p: { autoFieldKeys: string[] }) => (
     <div data-testid="details-tab">{p.autoFieldKeys.join(",")}</div>
@@ -68,6 +70,8 @@ async function open(search = "") {
 }
 
 const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
+/** The tab contents on screen, by their stub's test id. */
+const contents = () => screen.getAllByTestId(/-tab$/).map((el) => el.dataset.testid);
 const selected = () => screen.getByRole("tab", { selected: true }).textContent;
 
 beforeEach(() => {
@@ -131,8 +135,35 @@ describe("PpmProjectDetail — costs the reader may not see", () => {
     ]) {
       await user.click(screen.getByRole("tab", { name }));
       expect(await screen.findByTestId(testId)).toBeInTheDocument();
+      expect(contents()).toEqual([testId]);
       expect(selected()).toBe(name);
     }
+  });
+
+  it("shows only the overview, or only the costs, when that is the tab open", async () => {
+    const user = userEvent.setup();
+    await open();
+    expect(contents()).toEqual(["overview-tab"]);
+    await user.click(screen.getByRole("tab", { name: "Budget & Costs" }));
+    expect(await screen.findByTestId("cost-tab")).toBeInTheDocument();
+    expect(contents()).toEqual(["cost-tab"]);
+  });
+
+  it("hands the initiative to the Gantt, whose range follows its dates", async () => {
+    await open("?tab=gantt");
+    expect(screen.getByTestId("gantt-tab")).toHaveTextContent(/^i1$/);
+  });
+
+  it.each([
+    ["both cost fields", [{ id: "b1" }], [{ id: "c1" }], "costBudget,costActual"],
+    ["only the budget", [{ id: "b1" }], [], "costBudget"],
+    ["only the actual cost", [], [{ id: "c1" }], "costActual"],
+    ["neither cost field", [], [], ""],
+  ])("marks %s of the card as fed by the lines there are", async (_what, budgets, costs, keys) => {
+    mockApi.on("get", `${BASE}/budgets`, budgets);
+    mockApi.on("get", `${BASE}/costs`, costs);
+    await open("?tab=details");
+    expect(screen.getByTestId("details-tab").textContent).toBe(keys);
   });
 
   it("marks no cost field of the card as fed by lines nobody showed", async () => {

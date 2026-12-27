@@ -1295,6 +1295,11 @@ describe("PpmProjectReport — costs the reader may not see", () => {
     within(screen.getByRole("group", { name: "Sections" }))
       .getAllByRole("button")
       .map((chip) => chip.textContent);
+  /** The overview's cards: each one's glyph and title. */
+  const overviewCards = () =>
+    [...section("overview")!.querySelectorAll(".ppm-report-cards .MuiPaper-root")].map(
+      (card) => card.firstElementChild!.textContent,
+    );
 
   it.each([[["costs"]], [["budgets"]], [["costs", "budgets"]]])(
     "shows the report without any money when %s are refused",
@@ -1307,6 +1312,12 @@ describe("PpmProjectReport — costs the reader may not see", () => {
       expect(chips().join()).not.toContain("Budget & Costs");
       for (const text of MONEY) expect(screen.queryByText(text)).not.toBeInTheDocument();
       expect(screen.queryByTestId("report-beneath")).not.toBeInTheDocument();
+      // Nothing beneath and no figures: no card stands in for the Financials.
+      expect(overviewCards()).toEqual([
+        "monitor_heartHealth Summary",
+        "eventTimeline",
+        "notesDescription",
+      ]);
       expect(within(section("overview")!).getByText("42%")).toBeInTheDocument();
       expect(section("risks")).not.toBeNull();
     },
@@ -1323,6 +1334,7 @@ describe("PpmProjectReport — costs the reader may not see", () => {
     renderPage();
     await loaded();
     expect(screen.getAllByText(BENEATH)).toHaveLength(1);
+    expect(overviewCards()).toContain(`account_tree${BENEATH}`);
     const block = screen.getByTestId("report-beneath");
     expect(block).toHaveTextContent(/^From 2024-01-01 to 2027-12-31$/);
   });
@@ -1336,7 +1348,7 @@ describe("PpmProjectReport — costs the reader may not see", () => {
     });
     renderPage();
     await loaded();
-    expect(screen.getByText("Financials")).toBeInTheDocument();
+    expect(overviewCards()).toContain("account_balance_walletFinancials");
     const block = screen.getByTestId("report-beneath");
     expect(block.children).toHaveLength(2);
     expect(block.children[0]).toHaveTextContent(BENEATH);

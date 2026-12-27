@@ -680,7 +680,7 @@ function OverviewSection({ data }: { data: ReportData }) {
             title={
               costed
                 ? t("financials")
-                : t("beneathThisInitiative", { count: rollup?.descendant_count })
+                : t("beneathThisInitiative", { count: rollup!.descendant_count })
             }
           >
             {costed && <MoneyBars data={costed} />}

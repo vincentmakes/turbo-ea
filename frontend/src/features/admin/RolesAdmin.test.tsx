@@ -334,6 +334,35 @@ describe("RolesAdmin", () => {
 // or renamed here from staying invisible over there until a page reload.
 // ---------------------------------------------------------------------------
 
+describe("RolesAdmin load errors", () => {
+  const CASES: [string, unknown, string][] = [
+    ["its own message", new Error("Database is down"), "Database is down"],
+    ["the translated fallback for a value without one", "offline", "Failed to load roles"],
+  ];
+
+  /** Reject the request for `failing`; every other path answers as usual. */
+  function failOn(failing: string, reason: unknown) {
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      path === failing ? Promise.reject(reason) : answer(path),
+    );
+  }
+
+  it.each(CASES)("shows %s when the list cannot be read", async (_case, reason, text) => {
+    failOn("/roles?include_archived=false", reason);
+    renderRoles();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it.each(CASES)("shows %s in the panel when a role cannot be read", async (_case, reason, text) => {
+    failOn("/roles/member", reason);
+    const user = userEvent.setup();
+    renderRoles();
+    await user.click(await screen.findByText("Member"));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+});
+
 describe("RolesAdmin onRolesChanged", () => {
   it("does not fire on mount", async () => {
     const onRolesChanged = vi.fn();

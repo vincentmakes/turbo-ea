@@ -700,6 +700,39 @@ class TestWhatABundleMayNotDecide:
         public = await client.get("/api/v1/web-portals/public/costs")
         assert public.status_code == (200 if portal[2] else 404)
 
+    async def test_the_report_counts_every_assignment_held_back(self, client, db, env):
+        """One the importer may not make stops none of those after it."""
+        app_type = await db.scalar(select(CardType).where(CardType.key == "Application"))
+        app_type.role_permissions = {"importer": {"inventory.view": False}}
+        await create_card_type(db, key="Provider", label="Provider")
+        await create_card(db, card_type="Provider", name="Acme")
+        importer = await self._importer(db, **{"stakeholders.manage": True})
+        rows = [
+            {
+                "id": str(uuid.uuid4()),
+                "role": role,
+                "card_id__ref": name,
+                "card_id__type": type_key,
+                "user_id__email": "importer@test.com",
+            }
+            for type_key, name, role in (
+                ("Application", "Salesforce", "responsible"),
+                ("Provider", "Acme", "made-up"),
+                ("Provider", "Acme", "responsible"),
+            )
+        ]
+        preview, result = await self._import(
+            client, importer, _hand_made_bundle({"Stakeholders": rows}, {})
+        )
+        assert preview == result
+        [report] = [s for s in result if s["sheet"] == "Stakeholders"]
+        assert (report["created"], report["conflict"]) == (1, 2)
+        assert report["errors"] == [
+            "Stakeholders: 'made-up' is not an active stakeholder role of 'Provider' — row skipped",
+            self.STAKEHOLDERS_HELD_BACK,
+        ]
+        assert (await db.execute(select(Stakeholder.role))).scalars().all() == ["responsible"]
+
     async def test_an_admin_imports_both_as_they_are(self, client, db, env):
         await self._importer(db)
         preview, result = await self._import(client, env["admin"], self._access_bundle())

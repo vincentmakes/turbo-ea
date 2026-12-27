@@ -23,7 +23,7 @@ import { screen, within, waitFor, fireEvent } from "@testing-library/react";
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 
 import { mockApi } from "@/test/apiMock";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import { makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
 import type { CardType, FieldDef, RequiredBuiltin, SectionConfig, SectionDef } from "@/types";
 import CardLayoutEditor, { sectionDeleteBlock } from "./CardLayoutEditor";
@@ -146,7 +146,13 @@ function setup(
     />
   );
   const utils = renderWithProviders(element(cardType));
-  return { ...utils, ...cb, rerenderWith: (type: CardType) => utils.rerender(element(type)) };
+  // Wrapped like the first render: a bare element would sit elsewhere in the
+  // tree, so React would mount a new editor instead of updating this one.
+  return {
+    ...utils,
+    ...cb,
+    rerenderWith: (type: CardType) => utils.rerender(wrapWithProviders(element(type))),
+  };
 }
 
 /* ------------------------------------------------------------------------- */
@@ -465,6 +471,28 @@ describe("CardLayoutEditor — section switches", () => {
     await user.click(hidden);
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
     expect(lastPatch().section_config?.eol).toEqual({ hidden: false });
+  });
+});
+
+describe("CardLayoutEditor — a refreshed card type", () => {
+  it("shows the new layout in the open editor, and the next save builds on it", async () => {
+    const { user, rerenderWith } = setup();
+    // Folded by hand, and still folded afterwards: the same editor was updated.
+    await user.click(within(sectionRoot("Lifecycle")).getByRole("button", { name: "expand_less" }));
+    const fresh = {
+      ...SAVED_CONFIG,
+      __order: ["custom:0", "description", "eol", "lifecycle", "hierarchy", "relations"],
+      relations: { defaultExpanded: false },
+    } as unknown as Record<string, SectionConfig>;
+    rerenderWith({ ...TYPE, section_config: fresh });
+
+    expect(within(sectionRoot("Lifecycle")).getByRole("button", { name: "expand_more" })).toBeInTheDocument();
+    expect(sectionHeaders()[0]).toBe("Details");
+    await user.click(
+      within(sectionRoot("Lifecycle")).getByRole("checkbox", { name: "Hidden from card detail" }),
+    );
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(lastPatch().section_config).toEqual({ ...fresh, lifecycle: { hidden: true } });
   });
 });
 

@@ -1490,9 +1490,7 @@ async def test_an_import_neither_grants_nor_removes_full_access(db):
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
     await create_role(db, key="helper", label="Helper", permissions={"admin.roles": True})
     sr = section()
-    await applier._apply_roles(
-        db, bundle(schema.SHEET_ROLES, ROLE_ROWS), sr, False, may_set_permissions=True
-    )
+    await config(schema.SHEET_ROLES)(db, bundle(schema.SHEET_ROLES, ROLE_ROWS), sr, False)
     assert await _role_permissions(db) == {
         "admin": {"*": True},
         "helper": {"inventory.view": True},
@@ -1510,11 +1508,10 @@ async def test_roles_are_left_out_without_the_right_to_manage_them(db):
     held = {"admin.import_workspace": True}
     await create_role(db, key="helper", label="Helper", permissions=held)
     sr = section()
-    await applier._apply_roles(
-        db, bundle(schema.SHEET_ROLES, ROLE_ROWS), sr, False, may_set_permissions=False
-    )
+    sr.conflict = 2  # what was counted before is added to, never replaced
+    await applier._refuse_roles(db, bundle(schema.SHEET_ROLES, ROLE_ROWS), sr, False)
     assert await _role_permissions(db) == {"helper": held}
-    assert counts(sr) == (0, 0, 0, 3, 0)
+    assert counts(sr) == (0, 0, 0, 5, 0)
     assert sr.errors == [
         "Roles: importing roles needs the permission to manage roles (admin.roles) "
         "— 3 row(s) skipped"
@@ -1523,10 +1520,21 @@ async def test_roles_are_left_out_without_the_right_to_manage_them(db):
 
 async def test_a_bundle_without_roles_reports_nothing_about_them(db):
     sr = section()
-    await applier._apply_roles(
-        db, bundle(schema.SHEET_ROLES, []), sr, False, may_set_permissions=False
-    )
+    await applier._refuse_roles(db, bundle(schema.SHEET_ROLES, []), sr, False)
     assert (counts(sr), sr.errors) == ((0, 0, 0, 0, 0), [])
+
+
+@pytest.mark.parametrize("may", [True, False])
+async def test_only_the_right_to_manage_roles_opens_the_roles_sheet(db, may):
+    held = {"admin.metamodel": True, "admin.roles": may}
+    await create_role(db, key="helper", label="Helper", permissions=held)
+    user = await create_user(db, email="helper@test.com", role="helper")
+    rows = [{"key": "fresh", "label": "Fresh", "permissions": '{"inventory.view": true}'}]
+    result = await applier.apply_bundle(db, bundle(schema.SHEET_ROLES, rows), user)
+    [sr] = [s for s in result.sections if s.sheet == schema.SHEET_ROLES]
+    assert counts(sr) == ((1, 0, 0, 0, 0) if may else (0, 0, 0, 1, 0))
+    stored = await _role_permissions(db)
+    assert stored == {"helper": held} | ({"fresh": {"inventory.view": True}} if may else {})
 
 
 def test_settle_image_reads_the_type_from_the_bytes():
@@ -1608,6 +1616,22 @@ async def test_the_stakeholder_right_is_the_one_the_card_page_asks(db):
     assert [right.covers(c.id, c.type) for c in cards] == [True, False, False, False]
 
 
+async def test_the_card_right_is_asked_on_the_type_read_with_the_card(db, monkeypatch):
+    env = await _stakeholder_env(db, {})
+    asked = []
+
+    async def has_card_permission(db, user, card_id, permission, **kwargs):
+        asked.append((user, card_id, permission, kwargs))
+        return False
+
+    monkeypatch.setattr(rights.PermissionService, "has_card_permission", has_card_permission)
+    assert await rights._stakeholder_right(db, env.user) == NOWHERE
+    assert sorted(asked, key=lambda call: call[1]) == [
+        (env.user, card.id, "card.manage_stakeholders", {"type_key": "Application"})
+        for card in sorted((env.mine, env.watched), key=lambda card: card.id)
+    ]
+
+
 async def test_a_type_closed_to_the_role_is_closed_to_the_import(db):
     env = await _stakeholder_env(db, {"stakeholders.manage": True})
     right = (await rights.import_rights(db, env.user, None)).stakeholders
@@ -1633,6 +1657,7 @@ async def test_the_stakeholder_gate_lets_through_what_the_card_page_would(db):
         return gate.admit({"card_id": card.id, "user_id": user_id, "role": role}, current, sr)
 
     assert admit(env.mine, other, "observer") is True
+    assert admit(env.mine, other, "steward") is True
     assert admit(env.other, env.user.id, "steward") is False
     assert admit(env.watched, env.user.id, "steward") is False
     # Already held, by its id or by what it says: no change, nothing to refuse.
@@ -1649,6 +1674,66 @@ async def test_the_stakeholder_gate_lets_through_what_the_card_page_would(db):
         "Stakeholders: 'made-up' is not an active stakeholder role of 'Application' — row skipped",
         NEEDS_STAKEHOLDERS.format(2),
     ]
+
+
+async def test_the_stakeholder_gate_refuses_a_card_of_a_type_closed_to_the_role(db):
+    env = await _stakeholder_env(db, {"stakeholders.manage": True})
+    held = await rights.import_rights(db, env.user, None)
+    gate = await rights.section_gate(db, "Stakeholders", held)
+    sr = section()
+    # Both types offer the role (``Closed`` through the built-in default).
+    rows = [
+        {"card_id": env.other.id, "user_id": env.user.id, "role": "observer"},
+        {"card_id": env.closed.id, "user_id": env.user.id, "role": "observer"},
+    ]
+    assert [gate.admit(row, None, sr) for row in rows] == [True, False]
+    gate.report(sr)
+    assert counts(sr) == (0, 0, 0, 1, 0)
+    assert sr.errors == [NEEDS_STAKEHOLDERS.format(1)]
+
+
+def test_the_stakeholder_gate_refuses_a_card_it_does_not_know():
+    roles = {"Application": {"observer"}}
+    gate = rights.StakeholderGate(EVERYWHERE, {}, set(), roles)
+    sr = section()
+    row = {"card_id": uuid.uuid4(), "user_id": uuid.uuid4(), "role": "observer"}
+    assert gate.admit(row, None, sr) is False
+    assert counts(sr) == (0, 0, 0, 1, 0)
+
+
+async def test_a_row_the_gate_stops_does_not_stop_the_rows_after_it(db):
+    env = await _stakeholder_env(db, {})
+    other = await create_user(db, email="other@test.com", role="helper")
+
+    def row(card, email, role):
+        return {
+            "id": str(uuid.uuid4()),
+            "role": role,
+            "card_id__ref": card.name,
+            "card_id__type": card.type,
+            "user_id__email": email,
+        }
+
+    rows = [
+        row(env.other, other.email, "observer"),  # not a card the importer may staff
+        row(env.watched, env.user.email, "observer"),  # held already, under another id
+        row(env.mine, other.email, "gone"),  # not a role the card's page offers
+        row(env.mine, other.email, "observer"),
+    ]
+    result = await applier.apply_bundle(db, bundle("Stakeholders", rows), env.user)
+    [sr] = [s for s in result.sections if s.sheet == "Stakeholders"]
+    assert counts(sr) == (1, 0, 1, 2, 0)
+    assert sr.skip_reasons == {"already_present": 1}
+    assert sr.errors == [
+        "Stakeholders: 'gone' is not an active stakeholder role of 'Application' — row skipped",
+        NEEDS_STAKEHOLDERS.format(1),
+    ]
+    stored = await db.execute(select(Stakeholder.card_id, Stakeholder.user_id, Stakeholder.role))
+    assert {tuple(r) for r in stored.all()} == {
+        (env.mine.id, env.user.id, "steward"),
+        (env.watched.id, env.user.id, "observer"),
+        (env.mine.id, other.id, "observer"),
+    }
 
 
 @pytest.mark.parametrize(
@@ -1810,6 +1895,25 @@ async def test_the_portal_gate_asks_the_right_on_the_portals_own_type(db):
     ]
 
 
+def test_the_portal_gate_adds_both_reports_to_what_the_section_counted():
+    gate = rights.PortalGate(False, NO_TYPE)
+    sr = section()
+    sr.conflict = 4
+    row = {
+        "card_type": "Application",
+        "is_published": True,
+        "access_mode": "public",
+        "filters": {"card_filters": dict(PRESET)},
+    }
+    assert gate.admit(copy.deepcopy(row), None, sr) is True
+    # Without a preset there is no filter to drop: this one is only closed.
+    assert gate.admit({**row, "filters": {}}, None, sr) is True
+    assert (gate.closed, gate.unfiltered) == (2, 1)
+    gate.report(sr)
+    assert counts(sr) == (0, 0, 0, 7, 0)
+    assert len(sr.errors) == 2
+
+
 GRANTS = "an import never grants full access (*), it was left out"
 UNREADABLE = "its permissions are not a permission map, they were left out"
 
@@ -1827,6 +1931,40 @@ UNREADABLE = "its permissions are not a permission map, they were left out"
 )
 def test_type_cells(incoming, kept, problem):
     assert applier._type_cells(incoming, {"stored": {}}) == (kept, problem)
+
+
+def test_withheld_permissions_add_to_what_the_section_counted():
+    sr = section()
+    sr.conflict = 1
+    applier._report_withheld(sr, "CardTypes", 2)
+    assert counts(sr) == (0, 0, 0, 3, 0)
+    applier._report_withheld(sr, "CardTypes", 0)
+    assert counts(sr) == (0, 0, 0, 3, 0)
+    assert len(sr.errors) == 1
+
+
+@pytest.mark.parametrize(
+    ("stored", "incoming", "kept", "withheld"),
+    [
+        # Restoring an archived role is held back ...
+        (True, {"label": "L", "is_archived": False}, {"label": "L"}, True),
+        # ... a row that says it stays archived, or says nothing, is not.
+        (True, {"label": "L", "is_archived": True}, {"label": "L", "is_archived": True}, False),
+        (True, {"label": "L"}, {"label": "L"}, False),
+        # Nothing to restore on an active role, or on one that is new here.
+        (False, {"is_archived": False}, {"is_archived": False}, False),
+        (None, {"is_archived": False}, {"is_archived": False}, False),
+    ],
+)
+def test_only_restoring_an_archived_role_is_withheld(stored, incoming, kept, withheld):
+    current = (
+        None
+        if stored is None
+        else StakeholderRoleDefinition(key="r", permissions={}, is_archived=stored)
+    )
+    row = dict(incoming)  # edited in place, see test_close_portal
+    assert applier._withhold_permissions(row, current) is withheld
+    assert row == kept
 
 
 CELLS = {"viewer": {"inventory.edit": True}}
@@ -1873,6 +2011,17 @@ async def test_type_permissions_never_carry_full_access(db):
     assert (await card_type(db, "New")).role_permissions == CELLS
     assert sr.errors == [f"CardTypes: type 'New': {GRANTS}"]
     assert counts(sr) == (1, 0, 0, 0, 0)
+
+
+async def test_unreadable_type_permissions_leave_the_stored_ones(db):
+    await create_card_type(db, key="Old", label="Old", role_permissions=STORED_CELLS)
+    rows = [{"key": "Old", "label": "Old 2", "role_permissions": '["*"]'}]
+    sr = section()
+    await applier._apply_card_types(db, bundle(schema.SHEET_CARD_TYPES, rows), sr, False)
+    ct = await card_type(db, "Old")
+    assert (ct.label, ct.role_permissions) == ("Old 2", STORED_CELLS)
+    assert sr.errors == [f"CardTypes: type 'Old': {UNREADABLE}"]
+    assert counts(sr) == (0, 1, 0, 0, 0)
 
 
 STEWARD = {"card.view": True, "card.edit": True}
@@ -1994,12 +2143,13 @@ async def test_users_are_matched_but_not_created_without_the_right(db):
         {"email": ""},
     ]
     sr = section()
+    sr.conflict = 3  # what was counted before is added to, never replaced
     await applier._apply_users(
         db, bundle(schema.SHEET_USERS, rows), sr, False, id_map=ids, may_create=False
     )
     users = (await db.execute(select(User.email, User.role))).all()
     assert [tuple(u) for u in users] == [("known@test.com", "viewer")]
-    assert counts(sr) == (0, 0, 1, 2, 1)
+    assert counts(sr) == (0, 0, 1, 5, 1)
     assert sr.skip_reasons == {"user_exists": 1}
     assert sr.errors == [
         "Users: creating users needs the permission to manage users (admin.users) "

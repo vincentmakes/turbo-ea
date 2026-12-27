@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.services.ppm_portfolio_service import build_group_map
 from tests.conftest import (
     auth_headers,
     create_budget_line,
@@ -899,6 +900,32 @@ class TestPpmGroupOptions:
         # Should not include Initiative itself
         assert "Initiative" not in type_keys
 
+    async def test_an_option_carries_its_card_types_look_and_names(self, client, db, ppm_env):
+        await create_card_type(
+            db,
+            key="Platform",
+            label="Platform",
+            icon="layers",
+            color="#123456",
+            translations={"de": "Plattform"},
+        )
+        await create_relation_type(
+            db, key="relInitToPlatform", source_type_key="Initiative", target_type_key="Platform"
+        )
+        resp = await client.get(
+            "/api/v1/reports/ppm/group-options",
+            headers=auth_headers(ppm_env["admin"]),
+        )
+        assert resp.json() == [
+            {
+                "type_key": "Platform",
+                "type_label": "Platform",
+                "translations": {"de": "Plattform"},
+                "icon": "layers",
+                "color": "#123456",
+            }
+        ]
+
     async def test_returns_sorted_options(self, client, db, ppm_env):
         """Options should be sorted alphabetically by type_label."""
         await create_relation_type(
@@ -971,6 +998,35 @@ class TestPpmGroupOptions:
         )
         assert resp.status_code == 200
         assert [o["type_key"] for o in resp.json()] == ["Organization"]
+
+
+class TestGroupMap:
+    async def test_names_are_read_for_the_group_cards_only(self, db, ppm_env, monkeypatch):
+        """Grouping a board costs as much as its groups, not as much as the
+        landscape: no other card's name is loaded to be thrown away."""
+        await create_relation_type(
+            db, key="relInitToOrg", source_type_key="Initiative", target_type_key="Organization"
+        )
+        initiative = await create_card(db, card_type="Initiative", name="Migration")
+        group = await create_card(db, card_type="Organization", name="Finance")
+        await create_card(db, card_type="Organization", name="Unrelated organization")
+        await create_card(db, card_type="Application", name="Unrelated application")
+        await create_relation(
+            db, type_key="relInitToOrg", source_id=initiative.id, target_id=group.id
+        )
+
+        names_read = []
+        execute = db.execute
+
+        async def recording_execute(*args, **kwargs):
+            frozen = (await execute(*args, **kwargs)).freeze()
+            names_read.extend(row.name for row in frozen() if "name" in row._fields)
+            return frozen()
+
+        monkeypatch.setattr(db, "execute", recording_execute)
+        groups = await build_group_map(db, [initiative.id], "Organization")
+        assert groups == {initiative.id: [(group.id, "Finance")]}
+        assert names_read == ["Finance"]
 
 
 # ---------------------------------------------------------------------------

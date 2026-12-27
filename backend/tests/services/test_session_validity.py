@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from app import main
 from app.config import settings
+from app.models.mcp_session import McpSession
 from app.models.user import SETUP_LINK_TTL, User
 from app.services import session_validity as sv
 from app.services.workspace_io.exporter import USER_SHEET_COLUMNS
@@ -75,6 +77,29 @@ def test_which_role_may_be_viewed_as(own, target, allowed):
 )
 def test_when_a_viewed_role_still_counts(claims, role, permissions, holds):
     assert sv.impersonation_holds(claims, role, permissions) is holds
+
+
+async def test_ending_the_sessions_stamps_the_cut_off_and_the_connections(monkeypatch):
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(STAMP, tz)
+
+    earlier = NOW - timedelta(days=1)
+    live = McpSession()
+    ended = McpSession(revoked_at=earlier, revoked_reason="revoked_by_user")
+
+    class Session:
+        async def scalars(self, _query):
+            return [live, ended]
+
+    monkeypatch.setattr(sv, "datetime", Frozen)
+    person = User(id=uuid.uuid4())
+    await sv.end_sessions(Session(), person)
+    # A naive time would never equal this one.
+    assert person.sessions_valid_after == NOW
+    assert (live.revoked_at, live.revoked_reason) == (NOW, "sessions_ended")
+    assert (ended.revoked_at, ended.revoked_reason) == (earlier, "revoked_by_user")
 
 
 def test_a_setup_link_starts_its_week_when_it_is_set():

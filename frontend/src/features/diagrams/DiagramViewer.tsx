@@ -171,6 +171,7 @@ export default function DiagramViewer() {
   }, [user?.permissions]);
 
   /* ---------- Listen for card clicks from the lightbox ---------- */
+  // Stryker disable next-line ArrayDeclaration: a constant dependency list runs the effect once, exactly like []
   useEffect(() => listenForCardClicks(iframeRef, setSelectedCardId), []);
 
   /* ---------- Load diagram, then draw each card's logo into its XML ----------

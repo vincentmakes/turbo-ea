@@ -402,8 +402,8 @@ async def _run_sections(
         *(
             (
                 sec.sheet,
-                functools.partial(_apply_roles, may_set_permissions=rights.roles)
-                if sec.sheet == schema.SHEET_ROLES
+                _refuse_roles
+                if sec.sheet == schema.SHEET_ROLES and not rights.roles
                 else _make_config_applier(sec, may_set_permissions=rights.metamodel),
             )
             for sec in schema.CONFIG_SECTIONS
@@ -456,7 +456,7 @@ async def _run_sections(
         for ent in wanted_entity_sections:
             sr = SectionResult(sheet=ent.sheet)
             result.sections.append(sr)
-            gate = await section_gate(db, ent.sheet, rights) if bundle.rows(ent.sheet) else None
+            gate = await section_gate(db, ent.sheet, rights)
             await apply_entity_section(
                 db, ent, bundle, sr, ent_resolver, email_to_id, remap_ctx, matched, gate
             )
@@ -1153,31 +1153,19 @@ def _report_withheld(sr: SectionResult, sheet: str, rows: int) -> None:
         )
 
 
-async def _apply_roles(
-    db,
-    bundle: WorkspaceBundle,
-    sr: SectionResult,
-    dry_run: bool,
-    *,
-    may_set_permissions: bool,
-) -> None:
-    """The Roles sheet, for an importer who may edit roles on this instance.
+async def _refuse_roles(db, bundle: WorkspaceBundle, sr: SectionResult, dry_run: bool) -> None:
+    """The Roles sheet, for an importer who may not edit roles on this instance.
 
     ``admin.import_workspace`` alone must not decide what a role may do: without
     ``admin.roles`` every row is left out and reported, and the import goes on.
     """
     rows = bundle.rows(schema.SHEET_ROLES)
-    if not rows:
-        return
-    if not may_set_permissions:
+    if rows:
         sr.conflict += len(rows)
         sr.errors.append(
             f"{schema.SHEET_ROLES}: importing roles needs the permission to manage roles "
             f"(admin.roles) — {len(rows)} row(s) skipped"
         )
-        return
-    [sec] = [s for s in schema.CONFIG_SECTIONS if s.sheet == schema.SHEET_ROLES]
-    await _make_config_applier(sec)(db, bundle, sr, dry_run)
 
 
 def _withhold_permissions(data: dict[str, Any], current: StakeholderRoleDefinition | None) -> bool:

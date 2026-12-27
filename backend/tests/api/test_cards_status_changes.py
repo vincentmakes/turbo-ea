@@ -24,6 +24,10 @@ from tests.conftest import (
 )
 
 BULK = "/api/v1/cards/bulk"
+STATUS_REFUSED = (
+    "An edit cannot change a card's status. Archive a card with "
+    "POST /cards/{id}/archive and bring it back with POST /cards/{id}/restore."
+)
 
 
 @pytest.fixture
@@ -61,9 +65,7 @@ async def _stored(db, card):
 
 def _names_the_routes(resp):
     assert resp.status_code == 422, resp.text
-    detail = resp.json()["detail"]
-    assert "/cards/{id}/archive" in detail
-    assert "/cards/{id}/restore" in detail
+    assert resp.json()["detail"] == STATUS_REFUSED
 
 
 class TestPatch:
@@ -166,3 +168,4 @@ class TestCheckStatusUnchanged:
         with pytest.raises(HTTPException) as exc:
             card_write_service.check_status_unchanged("ACTIVE", {"status": value})
         assert exc.value.status_code == 422
+        assert exc.value.detail == STATUS_REFUSED

@@ -9,9 +9,16 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const _meta = import.meta as any;
 
+/** The DrawIO address for `env`: the bundled one, unless `VITE_DRAWIO_URL` names
+ *  another. A production build has no `env` at all: Vite fills in the literal
+ *  `import.meta.env` only, never one read through a variable. */
+export function drawioBaseUrl(env: { VITE_DRAWIO_URL?: string } | undefined): string {
+  return env?.VITE_DRAWIO_URL || "/drawio/index.html";
+}
+
 /** The DrawIO build the editor and the viewer load: the bundled one, or the
  *  address a development setup names in `VITE_DRAWIO_URL`. */
-export const DRAWIO_BASE_URL: string = _meta.env?.VITE_DRAWIO_URL || "/drawio/index.html";
+export const DRAWIO_BASE_URL: string = drawioBaseUrl(_meta.env);
 
 /** The origin DrawIO posts from, and the only one messages to it are for. */
 export function drawioOrigin(baseUrl: string = DRAWIO_BASE_URL): string {
