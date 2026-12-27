@@ -165,6 +165,9 @@ function ConnectionsTab() {
   const [connections, setConnections] = useState<SnowConnection[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Set by the loader only: a failed load says nothing about whether a list is
+  // empty, while `error` also carries the failure of a later action.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<SnowConnection | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
@@ -176,8 +179,10 @@ function ConnectionsTab() {
       const res = await api.get<SnowConnection[]>("/servicenow/connections");
       setConnections(res);
       setError("");
+      setLoadFailed(false);
     } catch (e) {
       setError(errorText(e));
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -226,14 +231,16 @@ function ConnectionsTab() {
       </Box>
 
       {connections.length === 0 ? (
-        <Card variant="outlined">
-          <CardContent sx={{ textAlign: "center", py: 6 }}>
-            <MaterialSymbol icon="cloud_off" size={48} color={theme.palette.action.disabled} />
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
-              {t("servicenow.connections.noConnections")}
-            </Typography>
-          </CardContent>
-        </Card>
+        !loadFailed && (
+          <Card variant="outlined">
+            <CardContent sx={{ textAlign: "center", py: 6 }}>
+              <MaterialSymbol icon="cloud_off" size={48} color={theme.palette.action.disabled} />
+              <Typography color="text.secondary" sx={{ mt: 1 }}>
+                {t("servicenow.connections.noConnections")}
+              </Typography>
+            </CardContent>
+          </Card>
+        )
       ) : (
         <Stack spacing={2}>
           {connections.map((conn) => (
@@ -520,6 +527,8 @@ function MappingsTab() {
   if (loading) return <LinearProgress />;
 
   if (connections.length === 0) {
+    // A load that failed says nothing about whether a connection exists.
+    if (error) return <Alert severity="error">{error}</Alert>;
     return (
       <Alert severity="info">
         {t("servicenow.mappings.noConnectionsHint")}
@@ -1098,6 +1107,7 @@ function SyncDashboardTab() {
   const [runs, setRuns] = useState<SnowSyncRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [selectedRun, setSelectedRun] = useState<SnowSyncRun | null>(null);
   const [stagedRecords, setStagedRecords] = useState<SnowStagedRecord[]>([]);
@@ -1115,8 +1125,10 @@ function SyncDashboardTab() {
       setMappings(maps);
       setRuns(syncRuns);
       setError("");
+      setLoadFailed(false);
     } catch (e) {
       setError(errorText(e));
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -1161,7 +1173,7 @@ function SyncDashboardTab() {
       {/* Active mappings with sync triggers */}
       <Typography fontWeight={600} sx={{ mb: 1.5 }}>{t("servicenow.sync.activeMappings")}</Typography>
       {mappings.filter((m) => m.is_active).length === 0 ? (
-        <Alert severity="info" sx={{ mb: 3 }}>{t("servicenow.sync.noActiveMappings")}</Alert>
+        !loadFailed && <Alert severity="info" sx={{ mb: 3 }}>{t("servicenow.sync.noActiveMappings")}</Alert>
       ) : (
         <Stack spacing={1.5} sx={{ mb: 3 }}>
           {mappings.filter((m) => m.is_active).map((mapping) => {
@@ -1211,7 +1223,7 @@ function SyncDashboardTab() {
       {/* Sync Run History */}
       <Typography fontWeight={600} sx={{ mb: 1.5 }}>{t("servicenow.sync.history")}</Typography>
       {runs.length === 0 ? (
-        <Typography color="text.secondary" variant="body2">{t("servicenow.sync.noRuns")}</Typography>
+        !loadFailed && <Typography color="text.secondary" variant="body2">{t("servicenow.sync.noRuns")}</Typography>
       ) : (
         <TableContainer component={Paper} variant="outlined">
           <Table size="small">
