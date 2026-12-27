@@ -143,7 +143,7 @@ Das Modell wird beim ersten Start automatisch heruntergeladen (einige Minuten, j
 
 ### MCP-Server
 
-Der MCP-Server ermöglicht KI-Tools — Claude Desktop, Cursor, GitHub Copilot und anderen — den Zugriff auf Ihre EA-Daten über das [Model Context Protocol](https://modelcontextprotocol.io/) mit benutzerspezifischer RBAC. Read-only.
+Der MCP-Server ermöglicht KI-Tools — Claude Desktop, Cursor, GitHub Copilot und anderen — Ihre EA-Daten über das [Model Context Protocol](https://modelcontextprotocol.io/) mit benutzerspezifischer RBAC zu lesen, zu erstellen und zu pflegen.
 
 ```bash
 docker compose --profile mcp up -d

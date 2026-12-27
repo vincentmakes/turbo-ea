@@ -63,7 +63,7 @@ class ConnectionCreate(BaseModel):
 class ConnectionUpdate(BaseModel):
     name: str | None = None
     instance_url: str | None = None
-    auth_type: str | None = None
+    auth_type: str | None = Field(None, pattern=r"^(basic|oauth2)$")
     username: str | None = None
     password: str | None = None
     client_id: str | None = None

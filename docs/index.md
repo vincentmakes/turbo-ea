@@ -39,5 +39,5 @@ This guide is for **everyone who uses Turbo EA** — enterprise architects, IT m
 | **ADR** | Architecture Decision Record — captures a decision's context, alternatives, and consequences, with status workflow and card linking |
 | **Risk Register** | Landscape-level TOGAF Phase G risk register, separate from initiative-level PPM risks. Owner assignment auto-creates a Todo |
 | **Web Portal** | Public, slug-based, read-only view of part of the EA landscape — shareable without a login |
-| **MCP Server** | Read-only AI tool access via the Model Context Protocol — query EA data from Claude Desktop, Cursor, GitHub Copilot, and other MCP clients |
+| **MCP Server** | AI tool access via the Model Context Protocol — read, create, and maintain EA data from Claude Desktop, Cursor, GitHub Copilot, and other MCP clients, within each user's permissions |
 | **RBAC** | Role-Based Access Control — app-level roles plus per-card stakeholder roles with 50+ granular permissions |

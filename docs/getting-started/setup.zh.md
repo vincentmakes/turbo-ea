@@ -141,7 +141,7 @@ docker compose --profile ai up -d
 
 ### MCP 服务器
 
-MCP 服务器允许 AI 工具 — Claude Desktop、Cursor、GitHub Copilot 等 — 通过 [Model Context Protocol](https://modelcontextprotocol.io/) 查询您的 EA 数据，并按用户进行 RBAC 控制。只读。
+MCP 服务器允许 AI 工具 — Claude Desktop、Cursor、GitHub Copilot 等 — 通过 [Model Context Protocol](https://modelcontextprotocol.io/) 读取、创建和维护您的 EA 数据，并按用户进行 RBAC 控制。
 
 ```bash
 docker compose --profile mcp up -d

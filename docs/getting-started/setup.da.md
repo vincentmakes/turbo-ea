@@ -143,7 +143,7 @@ Modellen downloades automatisk ved første opstart (et par minutter, afhængigt 
 
 ### MCP-server
 
-MCP-serveren lader AI-værktøjer — Claude Desktop, Cursor, GitHub Copilot og andre — forespørge dine EA-data via [Model Context Protocol](https://modelcontextprotocol.io/) med RBAC pr. bruger. Den er skrivebeskyttet.
+MCP-serveren lader AI-værktøjer — Claude Desktop, Cursor, GitHub Copilot og andre — læse, oprette og vedligeholde dine EA-data via [Model Context Protocol](https://modelcontextprotocol.io/) med RBAC pr. bruger.
 
 ```bash
 docker compose --profile mcp up -d

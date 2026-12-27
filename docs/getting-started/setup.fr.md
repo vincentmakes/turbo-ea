@@ -144,7 +144,7 @@ Le modèle est téléchargé automatiquement au premier démarrage (quelques min
 
 ### Serveur MCP
 
-Le serveur MCP permet aux outils IA — Claude Desktop, Cursor, GitHub Copilot, et d'autres — d'interroger vos données EA via le [Model Context Protocol](https://modelcontextprotocol.io/) avec un RBAC par utilisateur. Lecture seule.
+Le serveur MCP permet aux outils IA — Claude Desktop, Cursor, GitHub Copilot, et d'autres — de consulter, créer et maintenir vos données EA via le [Model Context Protocol](https://modelcontextprotocol.io/) avec un RBAC par utilisateur.
 
 ```bash
 docker compose --profile mcp up -d

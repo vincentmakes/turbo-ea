@@ -39,5 +39,5 @@ Ce guide s'adresse à **toutes les personnes utilisant Turbo EA** -- architectes
 | **ADR** | Architecture Decision Record -- capture le contexte, les alternatives et les conséquences d'une décision, avec workflow de statut et liaison aux fiches |
 | **Registre des risques** | Registre des risques au niveau du paysage (TOGAF Phase G), distinct des risques au niveau initiative du PPM. L'affectation d'un propriétaire crée automatiquement une tâche |
 | **Portail Web** | Vue publique, basée sur un slug et en lecture seule, d'une partie du paysage EA -- partageable sans connexion |
-| **Serveur MCP** | Accès IA en lecture seule via le Model Context Protocol -- interrogez vos données EA depuis Claude Desktop, Cursor, GitHub Copilot et d'autres clients MCP |
+| **Serveur MCP** | Accès des outils IA via le Model Context Protocol -- consultez, créez et maintenez vos données EA depuis Claude Desktop, Cursor, GitHub Copilot et d'autres clients MCP, dans la limite des permissions de chaque utilisateur |
 | **RBAC** | Contrôle d'accès basé sur les rôles -- rôles au niveau application plus rôles de partie prenante par fiche, avec plus de 50 permissions granulaires |
