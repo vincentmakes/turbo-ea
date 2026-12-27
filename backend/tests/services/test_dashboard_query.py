@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.models.stakeholder import Stakeholder
+from app.services import dashboard_query
 from app.services.card_read_scope import CardReadScope
 from app.services.dashboard_query import (
     OTHER_KEY,
@@ -62,6 +63,7 @@ from app.services.dashboard_query import (
     tidy_number,
     value_key,
 )
+from tests.clock import pin_clock
 from tests.conftest import (
     create_card,
     create_card_type,
@@ -1489,8 +1491,9 @@ class TestMeasures:
             {"key": "ITComponent", "value": 60},
         ]
 
-    async def test_age_days(self, db, landscape):
+    async def test_age_days(self, db, landscape, monkeypatch):
         now = datetime.now(timezone.utc)
+        pin_clock(monkeypatch, now.date(), dashboard_query)
         for name, days in (("a1", 10), ("a2", 20), ("it", 33)):
             landscape[name].created_at = now - timedelta(days=days)
         await db.flush()
@@ -1578,8 +1581,9 @@ class TestFlagsAndShares:
 
 
 class TestPhaseMonths:
-    async def test_the_active_month_in_an_eighteen_month_window(self, db, landscape):
+    async def test_the_active_month_in_an_eighteen_month_window(self, db, landscape, monkeypatch):
         today = datetime.now(timezone.utc).date()
+        pin_clock(monkeypatch, today, dashboard_query)
         result = await _run(db, group_by="phase_month:active")
         assert [r["key"] for r in result["rows"]] == phase_months(today)
         active = date.fromisoformat(landscape["a1"].lifecycle["active"])

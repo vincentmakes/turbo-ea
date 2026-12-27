@@ -4,16 +4,27 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import select
 
 from app.models.kpi_snapshot import KpiSnapshot
+from app.services import kpi_snapshot_service
 from app.services.kpi_snapshot_service import (
     capture_snapshot,
     compute_current_kpis,
     compute_trend_block,
     get_comparison_snapshot,
 )
+from tests.clock import pin_clock
 from tests.conftest import create_card, create_card_type
+
+TODAY = datetime.now(timezone.utc).date()
+
+
+@pytest.fixture(autouse=True)
+def _pin_the_day(monkeypatch):
+    """Snapshot ages are counted from ``TODAY``, never from a later read."""
+    pin_clock(monkeypatch, TODAY, kpi_snapshot_service)
 
 
 async def test_compute_current_kpis(db):
@@ -70,10 +81,9 @@ async def test_capture_snapshot_idempotent(db):
 
 
 async def test_get_comparison_snapshot_picks_closest(db):
-    today = datetime.now(timezone.utc).date()
     db.add(
         KpiSnapshot(
-            snapshot_date=today - timedelta(days=29),
+            snapshot_date=TODAY - timedelta(days=29),
             total_cards=10,
             avg_data_quality=50.0,
             approved_count=2,
@@ -82,7 +92,7 @@ async def test_get_comparison_snapshot_picks_closest(db):
     )
     db.add(
         KpiSnapshot(
-            snapshot_date=today - timedelta(days=33),
+            snapshot_date=TODAY - timedelta(days=33),
             total_cards=8,
             avg_data_quality=45.0,
             approved_count=1,
@@ -94,7 +104,7 @@ async def test_get_comparison_snapshot_picks_closest(db):
     snap = await get_comparison_snapshot(db, days_ago=30)
     assert snap is not None
     # 29 days ago is closer to 30 than 33 days ago.
-    assert snap.snapshot_date == today - timedelta(days=29)
+    assert snap.snapshot_date == TODAY - timedelta(days=29)
 
 
 async def test_get_comparison_snapshot_returns_none_when_empty(db):
@@ -105,10 +115,9 @@ async def test_get_comparison_snapshot_returns_none_when_empty(db):
 
 async def test_get_comparison_snapshot_includes_today(db):
     """Today's startup baseline is a valid comparison (min_days=0)."""
-    today = datetime.now(timezone.utc).date()
     db.add(
         KpiSnapshot(
-            snapshot_date=today,
+            snapshot_date=TODAY,
             total_cards=10,
             avg_data_quality=50.0,
             approved_count=2,
@@ -119,15 +128,14 @@ async def test_get_comparison_snapshot_includes_today(db):
 
     snap = await get_comparison_snapshot(db, days_ago=30)
     assert snap is not None
-    assert snap.snapshot_date == today
+    assert snap.snapshot_date == TODAY
 
 
 async def test_get_comparison_snapshot_falls_back_to_oldest_available(db):
     """On a fresh install with only recent snapshots, return the oldest one."""
-    today = datetime.now(timezone.utc).date()
     db.add(
         KpiSnapshot(
-            snapshot_date=today - timedelta(days=3),
+            snapshot_date=TODAY - timedelta(days=3),
             total_cards=10,
             avg_data_quality=50.0,
             approved_count=2,
@@ -138,7 +146,7 @@ async def test_get_comparison_snapshot_falls_back_to_oldest_available(db):
 
     snap = await get_comparison_snapshot(db, days_ago=30)
     assert snap is not None
-    assert snap.snapshot_date == today - timedelta(days=3)
+    assert snap.snapshot_date == TODAY - timedelta(days=3)
 
 
 def test_compute_trend_block_no_previous():
@@ -167,7 +175,7 @@ def test_compute_trend_block_handles_zero_previous():
         "broken_count": 1,
     }
     snapshot = KpiSnapshot(
-        snapshot_date=datetime.now(timezone.utc).date() - timedelta(days=30),
+        snapshot_date=TODAY - timedelta(days=30),
         total_cards=0,
         avg_data_quality=0.0,
         approved_count=0,
@@ -192,7 +200,7 @@ def test_compute_trend_block_calculates_signed_delta():
         "broken_count": 1,
     }
     snapshot = KpiSnapshot(
-        snapshot_date=datetime.now(timezone.utc).date() - timedelta(days=30),
+        snapshot_date=TODAY - timedelta(days=30),
         total_cards=10,
         avg_data_quality=60.0,
         approved_count=4,
@@ -219,7 +227,7 @@ def test_compute_trend_block_uses_actual_snapshot_age():
         "broken_count": 1,
     }
     snapshot = KpiSnapshot(
-        snapshot_date=datetime.now(timezone.utc).date() - timedelta(days=5),
+        snapshot_date=TODAY - timedelta(days=5),
         total_cards=8,
         avg_data_quality=65.0,
         approved_count=2,

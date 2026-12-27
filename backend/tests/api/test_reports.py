@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.clock import pin_clock
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -201,11 +202,12 @@ class TestDashboard:
             assert trends[key]["delta_abs"] is None
             assert trends[key]["current"] is not None
 
-    async def test_dashboard_trends_with_snapshot(self, client, db, reports_env):
+    async def test_dashboard_trends_with_snapshot(self, client, db, reports_env, monkeypatch):
         """A 30-day-old snapshot drives a real delta_pct in the response."""
         from datetime import datetime, timedelta, timezone
 
         from app.models.kpi_snapshot import KpiSnapshot
+        from app.services import kpi_snapshot_service
 
         admin = reports_env["admin"]
         # Two ACTIVE cards now: total_cards = 2, avg_data_quality = 60.
@@ -224,7 +226,9 @@ class TestDashboard:
             user_id=admin.id,
             data_quality=40.0,
         )
-        baseline_date = datetime.now(timezone.utc).date() - timedelta(days=30)
+        today = datetime.now(timezone.utc).date()
+        pin_clock(monkeypatch, today, kpi_snapshot_service)
+        baseline_date = today - timedelta(days=30)
         db.add(
             KpiSnapshot(
                 snapshot_date=baseline_date,
