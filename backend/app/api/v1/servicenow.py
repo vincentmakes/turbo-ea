@@ -307,7 +307,7 @@ async def _persist_field_mappings(
     card_type = ct_result.scalar_one_or_none()
     fields_schema = card_type.fields_schema if card_type else []
 
-    for fm_in in field_mappings:
+    for position, fm_in in enumerate(field_mappings):
         if not fm_in.turbo_field:
             continue
         default_value = _coerce_default_value(
@@ -326,6 +326,7 @@ async def _persist_field_mappings(
                 transform_config=fm_in.transform_config,
                 default_value=default_value,
                 is_identity=fm_in.is_identity,
+                position=position,
             )
         )
 

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Recurring to-dos, risk mitigation tasks, the year in a TurboLens modernization assessment and the file name of the cards CSV export now use the UTC date, like the rest of the application. Only servers whose time zone is not UTC are concerned: around midnight these were off by one day.
+- The field rows of a ServiceNow mapping come back, and are applied, in the order they were saved. Only instances that sync with ServiceNow are concerned: the order could change between two reads, and when two rows filled the same card field, which one won could change with it.
 
 ## [2.249.3] - 2026-12-27
 

@@ -327,6 +327,12 @@ class TestFieldTransformerMappings:
         result = FieldTransformer.apply_mappings({"u_env": "staging"}, [fm], "snow_to_turbo")
         assert result == {"attributes": {"environment": "staging"}}
 
+    def test_the_last_of_two_rows_for_one_target_wins(self):
+        a, b = self._make_fm("u_a", "description"), self._make_fm("u_b", "description")
+        record = {"u_a": "A", "u_b": "B"}
+        assert FieldTransformer.apply_mappings(record, [a, b]) == {"description": "B"}
+        assert FieldTransformer.apply_mappings(record, [b, a]) == {"description": "A"}
+
     def test_list_default_written_verbatim(self):
         """A list-typed default (multiple_select) is written as a list, not stringified."""
         fm = self._make_fm("u_tags", "attributes.tags", default_value=["a", "b"])

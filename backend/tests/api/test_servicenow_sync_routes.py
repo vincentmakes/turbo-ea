@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 import app.api.v1.servicenow as snow_api
 import app.services.servicenow_service as snow
@@ -354,6 +354,74 @@ class TestMappings:
         assert again["field_mappings"] == body["field_mappings"]
         rows = (await db.execute(select(SnowFieldMapping))).scalars().all()
         assert {r.snow_field for r in rows} == {"u_name", ""}
+
+    async def test_the_field_rows_come_back_in_the_order_they_were_saved(self, client, db, env):
+        def body(*fields):
+            return [
+                {"turbo_field": f, "snow_field": f"u_{f}" if f != "noop" else ""} for f in fields
+            ]
+
+        def order(resp):
+            assert resp.status_code == 200, resp.text
+            return [fm["turbo_field"] for fm in resp.json()["field_mappings"]]
+
+        headers = env["headers"]
+        # A row with neither a source nor a default is dropped and leaves a gap.
+        first = ["name", "alias", "noop", "subtype", "description", "external_id", "color"]
+        saved = [f for f in first if f != "noop"]
+        created = await client.post(
+            f"{BASE}/mappings",
+            json={
+                "connection_id": env["conn_id"],
+                "card_type_key": "Application",
+                "snow_table": "cmdb_ci",
+                "field_mappings": body(*first),
+            },
+            headers=headers,
+        )
+        assert order(created) == saved
+        url = f"{BASE}/mappings/{created.json()['id']}"
+        assert order(await client.get(url, headers=headers)) == saved
+        rows = (
+            await db.execute(
+                select(SnowFieldMapping.turbo_field, SnowFieldMapping.position).where(
+                    SnowFieldMapping.mapping_id == uuid.UUID(created.json()["id"])
+                )
+            )
+        ).all()
+        assert {field: position for field, position in rows} == {
+            f: i for i, f in enumerate(first) if f != "noop"
+        }
+
+        again = ["external_id", "name", "color", "description", "alias", "subtype"]
+        patched = await client.patch(url, json={"field_mappings": body(*again)}, headers=headers)
+        assert order(patched) == again
+        assert order(await client.get(url, headers=headers)) == again
+
+    async def test_the_position_decides_the_order_not_the_insertion(self, client, db, env):
+        mid = env["mapping_id"]
+        await db.execute(delete(SnowFieldMapping))
+        # Inserted last place first; the two rows sharing a place go by id.
+        for n, (field, position) in enumerate(
+            [("d", 3), ("c", 2), ("tie-b", 1), ("tie-a", 1), ("a", 0)]
+        ):
+            db.add(
+                SnowFieldMapping(
+                    id=uuid.UUID(int=50 - n),
+                    mapping_id=uuid.UUID(mid),
+                    turbo_field=field,
+                    snow_field=field,
+                    position=position,
+                )
+            )
+            await db.flush()
+        db.expire_all()
+        expected = ["a", "tie-a", "tie-b", "c", "d"]
+        one = (await client.get(f"{BASE}/mappings/{mid}", headers=env["headers"])).json()
+        assert [fm["turbo_field"] for fm in one["field_mappings"]] == expected
+        assert "position" not in one["field_mappings"][0]
+        (listed,) = (await client.get(f"{BASE}/mappings", headers=env["headers"])).json()
+        assert [fm["turbo_field"] for fm in listed["field_mappings"]] == expected
 
     async def test_patch_without_a_field_list_keeps_it(self, client, db, env):
         mid = env["mapping_id"]

@@ -786,7 +786,9 @@ class SyncEngine:
 
         # Load field mappings
         fm_result = await self.db.execute(
-            select(SnowFieldMapping).where(SnowFieldMapping.mapping_id == mapping.id)
+            select(SnowFieldMapping)
+            .where(SnowFieldMapping.mapping_id == mapping.id)
+            .order_by(SnowFieldMapping.position, SnowFieldMapping.id)
         )
         field_mappings = fm_result.scalars().all()
 
