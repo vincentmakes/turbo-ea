@@ -368,8 +368,9 @@ export default function ExtensionsAdmin() {
       clearTimeout(pollRef.current);
       pollRef.current = null;
     }
+  },
   // Stryker disable next-line ArrayDeclaration: pollRequest is identity-stable, so the deps only satisfy the lint rule
-  }, [pollRequest]);
+  [pollRequest]);
 
   const clearClaimPoll = useCallback(() => {
     if (claimPollRef.current) {

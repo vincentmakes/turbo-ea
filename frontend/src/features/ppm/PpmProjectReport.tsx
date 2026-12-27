@@ -227,8 +227,9 @@ export default function PpmProjectReport() {
       } catch (e) {
         if (!isCurrent()) return;
         if (e instanceof ApiError && e.status === 403) setError(t("common:errors.forbidden"));
-        // Stryker disable next-line StringLiteral: equivalent: an empty error falls back to the same "common:errors.notFound" text where it is rendered
-        else if (e instanceof ApiError && e.status === 404) setError(t("common:errors.notFound"));
+        else if (e instanceof ApiError && e.status === 404)
+          // Stryker disable next-line StringLiteral,CallExpression: equivalent: an empty error, or none set, falls back to the same "common:errors.notFound" text where it is rendered
+          setError(t("common:errors.notFound"));
         else setError(e instanceof Error ? e.message : String(e));
       } finally {
         if (isCurrent()) setLoading(false);

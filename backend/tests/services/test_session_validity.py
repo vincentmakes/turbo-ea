@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import runpy
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
+import yaml
 
-from app import main
+from app import config, main
 from app.config import settings
 from app.models.mcp_session import McpSession
 from app.models.user import SETUP_LINK_TTL, User
@@ -134,3 +137,27 @@ def test_relinking_is_off_and_said_in_the_log_when_on(monkeypatch, caplog):
         "linked to another identity when the email address matches. Switch it off "
         "once everyone has signed in through the new identity provider."
     )
+
+
+@pytest.mark.parametrize(
+    "value, on",
+    [(None, False), ("", False), ("false", False), ("0", False)]
+    + [(v, True) for v in ("1", "true", "TRUE", "yes")],
+)
+def test_the_verified_email_switch_is_read_from_the_environment(monkeypatch, value, on):
+    name = "TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL"
+    if value is None:
+        monkeypatch.delenv(name, raising=False)
+    else:
+        monkeypatch.setenv(name, value)
+    # A fresh copy of the module: the running settings stay as they are.
+    fresh = runpy.run_path(config.__file__)["settings"]
+    assert fresh.SSO_REQUIRE_VERIFIED_EMAIL is on
+    assert fresh.SSO_ALLOW_RELINK is settings.SSO_ALLOW_RELINK
+
+
+def test_compose_hands_the_verified_email_switch_to_the_backend():
+    compose = Path(__file__).resolve().parents[3] / "docker-compose.yml"
+    backend = yaml.safe_load(compose.read_text(encoding="utf-8"))["services"]["backend"]
+    name = "TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL"
+    assert backend["environment"][name] == f"${{{name}:-false}}"

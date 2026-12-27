@@ -160,8 +160,9 @@ export default function PpmRiskGrid({
     prefsRef.current = merged;
     setPrefs(merged);
     saveRiskGridPrefs(merged);
-    // Stryker disable next-line ArrayDeclaration: any constant dependency list keeps the callback stable; it reads the latest prefs through prefsRef
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: any constant dependency list keeps the callback stable; it reads the latest prefs through prefsRef
+  []);
   const visibleColumns = useMemo(() => new Set(prefs.visibleColumns), [prefs.visibleColumns]);
 
   // ── Filters ──────────────────────────────────────────────────────────
@@ -271,8 +272,9 @@ export default function PpmRiskGrid({
   const handleDragStopped = useCallback(() => {
     columnOrder.syncFromGrid();
     columnFreeze.syncFrozenFromGrid();
-    // Stryker disable next-line ArrayDeclaration: syncFromGrid and syncFrozenFromGrid are stable callbacks (deps [gridRef]) that read state through refs, so a stale closure calls the same functions
-  }, [columnOrder, columnFreeze]);
+  },
+  // Stryker disable next-line ArrayDeclaration: syncFromGrid and syncFrozenFromGrid are stable callbacks (deps [gridRef]) that read state through refs, so a stale closure calls the same functions
+  [columnOrder, columnFreeze]);
 
   const onSortChanged = useCallback(() => {
     const api = gridRef.current?.api;
@@ -282,8 +284,9 @@ export default function PpmRiskGrid({
       .filter((c) => c.sort === "asc" || c.sort === "desc")
       .map((c) => ({ colId: c.colId, sort: c.sort as "asc" | "desc" }));
     persist({ sortModel });
-    // Stryker disable next-line ArrayDeclaration: persist never changes identity (its own dependency list is empty), so [] memoises the same callback
-  }, [persist]);
+  },
+  // Stryker disable next-line ArrayDeclaration: persist never changes identity (its own dependency list is empty), so [] memoises the same callback
+  [persist]);
 
   // ── Columns ──────────────────────────────────────────────────────────
   const columnDefs = useMemo<ColDef<Row>[]>(

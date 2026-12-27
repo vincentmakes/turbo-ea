@@ -572,21 +572,18 @@ def test_verification_without_a_token_fails_closed(cfg, monkeypatch):
     )
 
 
-@pytest.mark.parametrize("value, refused", [(False, True), (True, False), ("false", False)])
-def test_an_unverified_email_claim_is_refused(cfg, monkeypatch, value, refused):
-    """Only a literal False refuses; the claim is passed on as found."""
+@pytest.mark.parametrize("value", [False, True, "false"])
+def test_the_email_verified_claim_is_passed_on_as_found(cfg, monkeypatch, value):
+    """The route decides on it: only there is a linked account known."""
     cfg(PROXY_AUTH_MODE="azure_easyauth", PROXY_AUTH_VERIFY_ID_TOKEN=True)
+    monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
     monkeypatch.setattr(
         sso_service,
         "verify_id_token",
         lambda *a: {"email": "v@example.com", "email_verified": value},
     )
     req = request(**{pas.AZURE_ID_TOKEN_HEADER: "tok"})
-    if refused:
-        err = raises(403, pas.resolve_identity, req)
-        assert err.detail == "Your email address is not verified with the identity provider."
-    else:
-        assert pas.resolve_identity(req).email_verified == value
+    assert pas.resolve_identity(req).email_verified is value
 
 
 def test_azure_without_any_principal_has_no_email(cfg):

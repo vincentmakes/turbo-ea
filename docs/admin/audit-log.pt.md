@@ -96,7 +96,7 @@ O painel não oferece ações. As entradas não podem ser editadas nem excluída
 | `auth.login.locked` | a quinta tentativa com falha seguida bloqueia a conta por 15 minutos. Os detalhes trazem a hora em que o bloqueio termina |
 | `auth.logout` | um usuário conectado sai. Uma saída sem sessão válida não registra nada |
 | `auth.sso.succeeded` | um usuário entra por um provedor SSO. Os detalhes trazem o provedor, o sujeito do provedor de identidade e se a conta foi criada por essa entrada |
-| `auth.sso.failed` | uma entrada por SSO é recusada — um domínio não permitido, um endereço de e-mail ausente, uma conta local com o mesmo e-mail, uma conta associada a outra identidade, um endereço de e-mail que o fornecedor indica como não verificado, uma conta inativa. Os detalhes trazem o provedor e o motivo |
+| `auth.sso.failed` | uma entrada por SSO é recusada — um domínio não permitido, um endereço de e-mail ausente, uma conta local com o mesmo e-mail, uma conta associada a outra identidade, um endereço de e-mail que o fornecedor indica como não verificado enquanto `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` está ativo, uma conta inativa. Os detalhes trazem o provedor e o motivo |
 | `auth.sso.relinked` | uma conta é associada a uma nova identidade no fornecedor de identidade, enquanto `TURBO_EA_SSO_ALLOW_RELINK` está ativo (ver [As contas estão associadas a uma única identidade](sso.md#sso-account-link)). Os detalhes trazem o titular anterior e o novo |
 | `auth.proxy_session.succeeded` | um usuário entra por um [proxy reverso](sso.md#autenticacao-por-proxy-reverso) confiável |
 | `auth.proxy_session.failed` | uma entrada pelo proxy reverso é recusada |

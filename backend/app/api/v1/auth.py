@@ -230,6 +230,18 @@ async def _federated_user_exists(
     return await db.scalar(select(User.id).where(match)) is not None
 
 
+async def _unverified_email_refused(
+    db: AsyncSession, email_verified: object, *, subject_id: str, subject_trusted: bool
+) -> bool:
+    """Whether a federated sign-in is refused because its address is not verified
+    (``sso_service.unverified_email_refused``). An identity already linked to an
+    account is exempt: its trusted subject selects the account, not the email."""
+    if not sso_service.unverified_email_refused(email_verified):
+        return False
+    linked = await db.scalar(select(User.id).where(User.sso_subject_id == subject_id))
+    return not subject_trusted or linked is None
+
+
 # ---------------------------------------------------------------------------
 # Standard auth endpoints
 # ---------------------------------------------------------------------------
@@ -1172,12 +1184,13 @@ async def sso_callback(
 
     email = email.lower().strip()
 
-    # Microsoft Entra sends no such claim; only an explicit "no" is a refusal.
-    if claims.get("email_verified") is False:
+    if await _unverified_email_refused(
+        db, claims.get("email_verified"), subject_id=sso_subject_id, subject_trusted=True
+    ):
         await _fail(
             db,
             403,
-            "Your email address is not verified with the identity provider.",
+            sso_service.UNVERIFIED_EMAIL_DETAIL,
             action=_SSO_FAILED,
             subject_email=email,
             details={"reason": "identity_rejected", "context": {"provider": provider}},
@@ -1319,6 +1332,20 @@ async def proxy_session(
             details={
                 "reason": "unauthenticated" if exc.status_code == 401 else "identity_rejected"
             },
+        )
+
+    if await _unverified_email_refused(
+        db,
+        identity.email_verified,
+        subject_id=identity.subject_id,
+        subject_trusted=identity.verified,
+    ):
+        await _fail(
+            db,
+            403,
+            sso_service.UNVERIFIED_EMAIL_DETAIL,
+            action=_PROXY_FAILED,
+            details={"reason": "identity_rejected"},
         )
 
     # An unverified header may sign in an existing user but must never create one.
