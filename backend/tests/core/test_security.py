@@ -104,6 +104,71 @@ class TestCreateAccessToken:
         assert acting["role"] == "admin"
 
 
+class TestTheWholeAccessToken:
+    """Every claim with its exact value, issued at a frozen instant that has a
+    fraction of a second. The signature is checked, the expiry is not: the
+    instant is in the past."""
+
+    ISSUED = 1_700_000_000.25
+    USER = uuid.UUID("11111111-2222-3333-4444-555555555555")
+
+    @pytest.fixture(autouse=True)
+    def _frozen_clock(self, monkeypatch):
+        issued = self.ISSUED
+
+        class Frozen(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.fromtimestamp(issued, tz)
+
+        monkeypatch.setattr(security, "datetime", Frozen)
+        monkeypatch.setattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 90)
+
+    def _claims(self, *args, **kwargs) -> dict:
+        token = create_access_token(self.USER, *args, **kwargs)
+        assert jwt.get_unverified_header(token) == {"alg": "HS256", "typ": "JWT"}
+        return jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=["HS256"],
+            audience="turbo-ea",
+            options={"verify_exp": False},
+        )
+
+    def _expected(self, **changes) -> dict:
+        return {
+            "sub": "11111111-2222-3333-4444-555555555555",
+            "role": "member",
+            "iat": 1_700_000_000.25,
+            "exp": 1_700_005_400.25,
+            "auth_time": 1_700_000_000.25,
+            "iss": "turbo-ea",
+            "aud": "turbo-ea",
+            **changes,
+        }
+
+    def test_a_new_sign_in(self):
+        assert self._claims() == self._expected()
+
+    @pytest.mark.parametrize("signed_in_at", [1_600_000_000.5, 0.0])
+    def test_a_renewed_token_keeps_the_time_of_the_sign_in(self, signed_in_at):
+        claims = self._claims("viewer", signed_in_at=signed_in_at)
+        assert claims == self._expected(role="viewer", auth_time=signed_in_at)
+
+    def test_a_shorter_life(self):
+        claims = self._claims(expires=timedelta(seconds=1.5))
+        assert claims == self._expected(exp=1_700_000_001.75)
+
+    def test_viewing_as_a_role(self):
+        claims = self._claims("admin", impersonated_role="viewer")
+        assert claims == self._expected(role="admin", impersonated_role="viewer")
+
+    def test_a_connections_token(self):
+        connection = uuid.UUID("66666666-7777-8888-9999-000000000000")
+        claims = self._claims(mcp_session_id=connection)
+        assert claims == self._expected(msid="66666666-7777-8888-9999-000000000000")
+
+
 # ---------------------------------------------------------------------------
 # JWT — decode_access_token
 # ---------------------------------------------------------------------------

@@ -854,6 +854,13 @@ class TestAuthoriseStream:
         token = create_access_token(admin.id, admin.role, impersonated_role="viewer")
         assert await events._authorise_stream(token) == (str(admin.id), False)
 
+    async def test_an_account_whose_role_is_gone_streams_only_its_own(self, db, events_env):
+        from app.api.v1 import events
+
+        orphan = await create_user(db, email="orphan@test.com", role="gone")
+        token = create_access_token(orphan.id, orphan.role)
+        assert await events._authorise_stream(token) == (str(orphan.id), False)
+
     async def test_an_expired_token(self, events_env):
         from datetime import timedelta
 

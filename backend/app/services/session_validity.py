@@ -79,11 +79,10 @@ def impersonation_holds(
 
 async def end_sessions(db: AsyncSession, user: User) -> None:
     """Refuse every token issued to ``user`` until now, and end their AI tools'
-    connections, which could otherwise renew themselves past the cut-off."""
+    connections, which could otherwise renew themselves past the cut-off. One
+    that had already ended keeps its time and reason (``revoke``)."""
     now = datetime.now(timezone.utc)
     user.sessions_valid_after = now
-    connections = await db.scalars(
-        select(McpSession).where(McpSession.user_id == user.id, McpSession.revoked_at.is_(None))
-    )
+    connections = await db.scalars(select(McpSession).where(McpSession.user_id == user.id))
     for connection in connections:
         mcp_session_service.revoke(connection, REASON_SESSIONS_ENDED, now)

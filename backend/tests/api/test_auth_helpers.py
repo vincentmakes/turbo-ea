@@ -10,6 +10,8 @@ what stop a forged proxy header from minting or upgrading an account.
 
 from __future__ import annotations
 
+import os
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -157,6 +159,69 @@ def test_the_expiry_instant_itself_still_gets_a_session(monkeypatch):
 
     monkeypatch.setattr(auth, "datetime", Frozen)
     assert auth._issue_session(request(), Response(), user(access_expires_at=instant)).access_token
+
+
+# ── _refuse_aged_session ────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def host_that_changed_its_clocks():
+    """A host in a zone that went to summer time on 29 March 2026."""
+    previous = os.environ.get("TZ")
+    os.environ["TZ"] = "CET-1CEST,M3.5.0,M10.5.0/3"
+    time.tzset()
+    yield
+    if previous is None:
+        del os.environ["TZ"]
+    else:
+        os.environ["TZ"] = previous
+    time.tzset()
+
+
+@pytest.mark.parametrize("minutes_inside, refused", [(30, False), (0, False), (-1, True)])
+def test_the_renewal_limit_is_counted_in_utc(
+    monkeypatch, host_that_changed_its_clocks, minutes_inside, refused
+):
+    """Thirty days are thirty times 24 hours: counted on the host's own clock,
+    they would come out an hour short across the change to summer time."""
+    now = datetime(2026, 4, 10, 12, 0, tzinfo=timezone.utc)
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(now.timestamp(), tz)
+
+    monkeypatch.setattr(auth, "datetime", Frozen)
+    monkeypatch.setattr(settings, "SESSION_MAX_AGE_DAYS", 30)
+    signed_in = now - timedelta(days=30) + timedelta(minutes=minutes_inside)
+    asked = request()
+    asked.state.token_claims = {"auth_time": signed_in.timestamp()}
+    if not refused:
+        auth._refuse_aged_session(asked)
+        return
+    with pytest.raises(HTTPException) as exc:
+        auth._refuse_aged_session(asked)
+    assert (exc.value.status_code, exc.value.detail) == (401, auth.SESSION_TOO_OLD)
+
+
+# ── _require_may_view_as ────────────────────────────────────────────────────
+
+
+async def test_viewing_as_a_role_is_measured_against_the_stored_role(db):
+    """The caller's role is read from the database, not only from the cache."""
+    await create_role(db, key="support", permissions={"inventory.view": True})
+    caller = user(role="support")
+    await auth._require_may_view_as(db, caller, {"inventory.view": True})
+    with pytest.raises(HTTPException) as exc:
+        await auth._require_may_view_as(db, caller, {"admin.users": True})
+    assert (exc.value.status_code, exc.value.detail) == (403, auth.IMPERSONATION_EXCEEDS_ROLE)
+
+
+async def test_a_role_that_is_gone_covers_nothing(db):
+    caller = user(role="gone")
+    with pytest.raises(HTTPException) as exc:
+        await auth._require_may_view_as(db, caller, {"inventory.view": True})
+    assert (exc.value.status_code, exc.value.detail) == (403, auth.IMPERSONATION_EXCEEDS_ROLE)
 
 
 # ── emailed links ───────────────────────────────────────────────────────────
@@ -448,6 +513,20 @@ async def test_a_placeholder_left_on_another_account_is_released(db, roles):
     await db.refresh(bystander)
     assert renamed.sso_subject_id is None
     assert bystander.sso_subject_id == "proxy:by@example.com"
+
+
+async def test_the_present_holder_keeps_its_placeholder(db, roles):
+    """Only another account loses it: a refused sign-in changes nothing, so the
+    holder's own link must not be cleared on the way."""
+    holder = await _federated(db, subject="proxy:fed@example.com")
+    holder.is_active = False
+    await db.flush()
+    await auth._release_placeholder(db, "proxy:fed@example.com", "fed@example.com")
+    await db.refresh(holder)
+    assert holder.sso_subject_id == "proxy:fed@example.com"
+    assert (await provision(db, subject_trusted=False)).id == holder.id
+    await db.refresh(holder)
+    assert holder.sso_subject_id == "proxy:fed@example.com"
 
 
 async def test_the_existed_flag_uses_the_subject_only_when_trusted(db, roles):
