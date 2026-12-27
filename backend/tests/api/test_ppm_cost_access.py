@@ -9,10 +9,14 @@ from datetime import date
 import pytest
 from sqlalchemy import select
 
+from app.api.v1.ppm import _withhold_rollup_costs
+from app.api.v1.ppm_reports import _shown_totals
 from app.core.permissions import BPM_ADMIN_PERMISSIONS, MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.card_type import CardType
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
 from app.models.stakeholder import Stakeholder
+from app.schemas.ppm import PpmRollupOut
+from app.services.card_read_scope import CardReadScope
 from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
@@ -228,6 +232,33 @@ class TestRollup:
         await _deny_view(db, "planner")
         assert (await self._rollup(client, env, "sponsor"))["capex_planned"] == 1100
 
+    async def test_an_initiative_elsewhere_withholds_nothing(self, db, client, env):
+        await create_card(db, card_type="Initiative", name="Elsewhere")
+        assert (await self._rollup(client, env, "sponsor"))["capex_planned"] == 1100
+
+    async def test_a_reader_without_inventory_view_is_asked_for_every_cost_beneath(
+        self, db, client, env
+    ):
+        """``ppm.view`` alone reads the initiatives beneath, so their costs
+        count towards what the reader must be allowed to see."""
+        await create_role(db, key="board", permissions={"ppm.view": True})
+        reader = await create_user(db, email="board@test.com", role="board")
+        db.add(
+            Stakeholder(card_id=env["program"].id, user_id=reader.id, role="responsible"),
+        )
+        await db.flush()
+        body = await self._rollup(client, {**env, "board": reader}, "board")
+        assert body["descendant_count"] == 2
+        assert {name: body[name] for name in QUARTET} == NO_MONEY
+
+    async def test_the_role_is_read_when_it_is_not_cached(self, db, env):
+        rollup = PpmRollupOut(descendant_count=2, capex_planned=1100)
+        PermissionService.invalidate_role_cache()
+        shown = await _withhold_rollup_costs(
+            db, env["admin"], env["program"], CardReadScope.everything(), rollup
+        )
+        assert shown is rollup
+
 
 class TestBoard:
     async def _rows(self, client, env, who):
@@ -294,6 +325,16 @@ class TestBoard:
             body = await _get(client, env, who, f"{BOARD}/dashboard")
             assert (body["total_budget"], body["total_actual"]) == expected, who
             assert body["total_initiatives"] == 3
+
+    async def test_the_totals_read_the_role_when_it_is_not_cached(self, db, env):
+        ids = [env["mine"].id, env["other"].id]
+        for who, expected in (
+            ("admin", (1100, 440)),
+            ("owner", (100, 40)),
+            ("viewer", (None,) * 2),
+        ):
+            PermissionService.invalidate_role_cache()
+            assert await _shown_totals(db, env[who], ids) == expected, who
 
     async def test_an_empty_board_has_zero_totals_for_whoever_sees_costs(self, db, client, env):
         for key in ("program", "mine", "other"):

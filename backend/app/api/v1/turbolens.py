@@ -227,7 +227,7 @@ async def _total_annual_cost(
         return 0
     result = await db.execute(
         select(func.sum(cast(Card.attributes["costTotalAnnual"].as_string(), SAFloat))).where(
-            *active, Card.type.in_(shown), Card.attributes["costTotalAnnual"].isnot(None)
+            *active, Card.type.in_(shown)
         )
     )
     return result.scalar() or 0
@@ -554,7 +554,7 @@ async def _cluster_for_reader(
     db: AsyncSession, user: User, cluster: TurboLensDuplicateCluster
 ) -> DuplicateClusterOut | None:
     """One cluster as the reader may see it, ``None`` when they may not."""
-    out = DuplicateClusterOut.model_validate(cluster, from_attributes=True)
+    out = DuplicateClusterOut.model_validate(cluster)
     return next(iter(await _readable_clusters(db, user, [out])), None)
 
 
@@ -563,9 +563,7 @@ async def _clusters_for_reader(db: AsyncSession, user: User) -> list[DuplicateCl
     result = await db.execute(
         select(TurboLensDuplicateCluster).order_by(TurboLensDuplicateCluster.analysed_at.desc())
     )
-    clusters = [
-        DuplicateClusterOut.model_validate(c, from_attributes=True) for c in result.scalars().all()
-    ]
+    clusters = [DuplicateClusterOut.model_validate(c) for c in result.scalars().all()]
     return await _readable_clusters(db, user, clusters)
 
 
@@ -861,7 +859,7 @@ def _run_for_restricted_reader(run: TurboLensAnalysisRun) -> TurboLensAnalysisRu
     """A run as a reader with a hidden card type gets it: that it ran, when
     and how it ended. ``results`` count cards of every type, and an
     ``error_message`` is the raw exception, which can quote a stored row."""
-    out = TurboLensAnalysisRunOut.model_validate(run, from_attributes=True)
+    out = TurboLensAnalysisRunOut.model_validate(run)
     out.results = None
     out.error_message = None
     return out
@@ -872,7 +870,7 @@ async def _run_for_reader(
 ) -> TurboLensAnalysisRunOut:
     """``run`` in full, or its status alone (``_run_for_restricted_reader``)."""
     if await _reads_whole_landscape(db, user):
-        return TurboLensAnalysisRunOut.model_validate(run, from_attributes=True)
+        return TurboLensAnalysisRunOut.model_validate(run)
     return _run_for_restricted_reader(run)
 
 
@@ -892,9 +890,8 @@ async def _assessment_or_404(
     in the model's prose, so there is no version of it a restricted reader
     could be given.
     """
-    assessment = None
-    if await _reads_whole_landscape(db, user):
-        assessment = await db.get(TurboLensAssessment, uuid.UUID(assessment_id))
+    readable = await _reads_whole_landscape(db, user)
+    assessment = await db.get(TurboLensAssessment, uuid.UUID(assessment_id)) if readable else None
     if not assessment:
         raise HTTPException(404, "Assessment not found")
     return assessment
@@ -2090,10 +2087,7 @@ async def _visible_runs(db: AsyncSession, user: User) -> list[TurboLensAnalysisR
     newest = select(TurboLensAnalysisRun).order_by(TurboLensAnalysisRun.started_at.desc())
     if await _reads_whole_landscape(db, user):
         rows = await db.execute(newest.limit(100))
-        return [
-            TurboLensAnalysisRunOut.model_validate(r, from_attributes=True)
-            for r in rows.scalars().all()
-        ]
+        return [TurboLensAnalysisRunOut.model_validate(r) for r in rows.scalars().all()]
     rows = await db.execute(
         newest.where(TurboLensAnalysisRun.analysis_type.in_(CARDLESS_RUN_TYPES)).limit(100)
     )

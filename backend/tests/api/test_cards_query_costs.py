@@ -16,6 +16,14 @@ from sqlalchemy import select
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.bookmark import Bookmark
 from app.models.stakeholder import Stakeholder
+from app.services.card_query import (
+    CardWhere,
+    ResolvedNode,
+    _without_cost_conditions,
+    drop_hidden_cost_conditions,
+    parse_card_query,
+    prepare_card_query,
+)
 from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
@@ -183,6 +191,43 @@ class TestTheCardList:
         PermissionService.invalidate_type_permission_cache()
         shown = await types_showing_costs(db, finance, {"Application", "Organization"})
         assert shown == {"Organization"}
+
+
+class TestTheHelpers:
+    TYPES = {COST: "cost", "tier": "text"}
+
+    def _node(self, where: CardWhere | None) -> ResolvedNode:
+        return ResolvedNode("Application", where, self.TYPES)
+
+    def test_a_condition_without_its_cost_part(self):
+        node = self._node(CardWhere(subtype=["saas"], attributes={COST: ["1"], "tier": ["gold"]}))
+        assert _without_cost_conditions(node) == CardWhere(
+            subtype=["saas"], attributes={"tier": ["gold"]}
+        )
+
+    @pytest.mark.parametrize(
+        "where",
+        [None, CardWhere(subtype=["saas"]), CardWhere(attributes={"tier": ["gold"]})],
+        ids=["no condition", "no field", "another field"],
+    )
+    def test_nothing_to_take_out(self, where):
+        assert _without_cost_conditions(self._node(where)) is None
+
+    async def test_the_role_is_read_when_it_is_not_cached(self, db, env):
+        """Straight into the helpers: on a route the permission check has
+        already cached the reader's role."""
+        asked = CardWhere(attributes={COST: ["50000"], "tier": ["gold"]})
+        kept = CardWhere(attributes={"tier": ["gold"]})
+        for who, expected in (("admin", asked), ("viewer", kept)):
+            node = self._node(asked)
+            PermissionService.invalidate_role_cache()
+            await drop_hidden_cost_conditions(db, env[who], [[node]])
+            assert node.where == expected, who
+
+            query = parse_card_query(json.dumps(apps(**{COST: ["50000"], "tier": ["gold"]})))
+            PermissionService.invalidate_role_cache()
+            prepared = await prepare_card_query(db, env[who], query)
+            assert [[n.where for n in group] for group in prepared.groups] == [[expected]], who
 
 
 class TestTheOtherSurfaces:

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from app.api.v1.reports import _askable_attr_filters
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
+from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -563,6 +565,15 @@ class TestMatrixRedactsCosts:
             assert len(asked["intersections"]) == 2
         # B's relation is the one without a share
         assert set((await self._cells(client, graph_env, "admin", empty))[0]) == {"B"}
+
+    async def test_the_role_is_read_when_it_is_not_cached(self, db, graph_env):
+        share, note = ("relAppToITC", "costShare"), ("relAppToITC", "note")
+        filters = {share: ("cost", {"777"}), note: ("text", {"a"})}
+        axes = {"Application", "ITComponent"}
+        for who, expected in (("admin", filters), ("viewer", {note: ("text", {"a"})})):
+            PermissionService.invalidate_role_cache()
+            asked = await _askable_attr_filters(db, graph_env["users"][who], filters, axes)
+            assert asked == expected, who
 
     async def test_the_other_filters_still_narrow(self, client, graph_env):
         cells, _ = await self._cells(
