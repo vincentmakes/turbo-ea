@@ -32,6 +32,7 @@ from app.services import (
     directory_roles,
     lifecycle_phase_help,
     mcp_switch,
+    sso_service,
 )
 from app.services.ai_service import DEFAULT_AZURE_API_VERSION, KEYED_PROVIDERS
 from app.services.app_identity import DEFAULT_APP_TITLE
@@ -124,6 +125,9 @@ class SsoSettingsPayload(BaseModel):
     role_claim: str | None = None
     role_map: list[SsoRoleMapRow] | None = None
     extra_scopes: str | None = None
+    # Applied only when sent, like the role mapping: an older client that does not
+    # know the switch cannot turn it off. An explicit ``null`` reads as off.
+    require_verified_email: bool | None = None
 
 
 DEFAULT_CURRENCY = "USD"
@@ -528,6 +532,12 @@ def _sso_identity_changed(old: Mapping[str, Any], new: Mapping[str, Any]) -> boo
         old.get(field, defaults[field]) != new.get(field, defaults[field])
         for field in SSO_IDENTITY_FIELDS
     )
+
+
+def _verified_email_rule_changed(old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+    """Whether a save turns the verified-email rule on or off. A key never stored is off."""
+    key = "require_verified_email"
+    return (old.get(key) is True) != (new.get(key) is True)
 
 
 async def _require_sign_in_authority(db: AsyncSession, user: User, what: str) -> None:
@@ -2021,6 +2031,9 @@ async def get_sso_settings(
         "role_claim": directory_roles.role_claim(sso),
         "role_map": directory_roles.normalise_role_map(sso.get("role_map")),
         "extra_scopes": sso.get("extra_scopes") or "",
+        "require_verified_email": sso.get("require_verified_email") is True,
+        # On whatever is stored: the environment variable is set.
+        "require_verified_email_forced": sso_service.verified_email_forced(),
     }
 
 
@@ -2115,7 +2128,7 @@ async def update_sso_settings(
     old = dict(general.get("sso", {}))
     sso = dict(old)
 
-    payload = body.model_dump(exclude=set(SSO_ROLE_MAPPING_FIELDS))
+    payload = body.model_dump(exclude={*SSO_ROLE_MAPPING_FIELDS, "require_verified_email"})
 
     # Validate provider
     valid_providers = {"microsoft", "google", "okta", "oidc"}
@@ -2130,6 +2143,8 @@ async def update_sso_settings(
         payload["client_secret"] = encrypt_value(payload["client_secret"])
 
     sso.update(payload)
+    if "require_verified_email" in body.model_fields_set:
+        _set_sso_key(sso, "require_verified_email", bool(body.require_verified_email))
     await _apply_sso_role_mapping(db, body, old, sso)
     # Mapping a directory group onto a role hands that role out at every sign-in,
     # so changing the claim or the map is user management too: a custom role with
@@ -2140,6 +2155,8 @@ async def update_sso_settings(
     # sign-in is believed.
     if _sso_identity_changed(old, sso):
         await _require_sign_in_authority(db, user, "the identity provider")
+    if _verified_email_rule_changed(old, sso):
+        await _require_sign_in_authority(db, user, "the verified email address requirement")
     if needs_secret_again(
         stored=bool(old.get("client_secret")),
         old=_sso_secret_places(old),

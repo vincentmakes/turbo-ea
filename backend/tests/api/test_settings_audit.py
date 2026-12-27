@@ -361,6 +361,28 @@ class TestEachKindOfSetting:
 SSO_OKTA = {"enabled": True, "provider": "okta", "domain": "dev-1.okta.com", "client_id": "c"}
 
 
+class TestVerifiedEmailSwitch:
+    async def test_each_change_is_recorded_with_old_and_new(self, client, db, env):
+        for value in (False, True, True, False):
+            resp = await client.patch(
+                "/api/v1/settings/sso",
+                json={**SSO_OKTA, "require_verified_email": value},
+                headers=env["h"],
+            )
+            assert resp.status_code == 200, resp.text
+
+        # Off over a switch never set, and a value sent again, record nothing.
+        first, switched_on, switched_off = await _rows(db)
+        assert "require_verified_email" not in first.details["changes"]
+        _setting(switched_on, "sso", env)
+        assert switched_on.details == {
+            "changes": {"require_verified_email": {"old": None, "new": True}}
+        }
+        assert switched_off.details == {
+            "changes": {"require_verified_email": {"old": True, "new": False}}
+        }
+
+
 class TestSsoRoleMapping:
     """The role map is recorded as a flat list of ``"value → Role label"``: a list
     of objects is not a flat value, and a role is named by its label."""

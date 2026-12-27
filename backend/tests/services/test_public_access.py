@@ -2,7 +2,7 @@
 
 ``public_access`` is where a divergence becomes a security bug, so each check
 is pinned on its own: the email comes from the verified claims, an explicit
-``email_verified: false`` is refused only while the switch is on, Google's
+``email_verified: false`` is refused only while the rule is on, Google's
 hosted domain is enforced only for Google, the allowlist folds case, and the
 session cookie carries exactly the attributes its resource kind needs (CHIPS
 for the framed diagram, Lax for a portal). No database: ``sso_service`` is
@@ -94,9 +94,19 @@ class TestResolveSsoVisitorEmail:
         assert err.status_code == 403
         assert err.detail == "Your email address is not verified with the identity provider."
 
-    @pytest.mark.parametrize("verified", [True, None, "false", 0])
+    @pytest.mark.parametrize("claim", [False, "false"])
+    async def test_the_stored_switch_refuses_an_unverified_email(self, monkeypatch, claim):
+        claims = {"email": "a@example.com", "email_verified": claim}
+        err = await _refused(monkeypatch, claims, sso={"require_verified_email": True})
+        assert err.status_code == 403
+        assert err.detail == "Your email address is not verified with the identity provider."
+
+        email, _ = await _resolve(monkeypatch, claims, sso={"require_verified_email": False})
+        assert email == "a@example.com"
+
+    @pytest.mark.parametrize("verified", [True, None, "true", 0])
     async def test_only_an_explicit_false_is_refused(self, monkeypatch, verified):
-        # Many providers omit the claim, and a non-boolean is not an explicit false.
+        # Many providers omit the claim; only false, as a boolean or as text, counts.
         monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
         claims = {"email": "a@example.com", "email_verified": verified}
         email, _ = await _resolve(monkeypatch, claims)

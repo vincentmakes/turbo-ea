@@ -231,12 +231,18 @@ async def _federated_user_exists(
 
 
 async def _unverified_email_refused(
-    db: AsyncSession, email_verified: object, *, subject_id: str, subject_trusted: bool
+    db: AsyncSession,
+    email_verified: object,
+    sso: dict,
+    *,
+    subject_id: str,
+    subject_trusted: bool,
 ) -> bool:
     """Whether a federated sign-in is refused because its address is not verified
-    (``sso_service.unverified_email_refused``). An identity already linked to an
-    account is exempt: its trusted subject selects the account, not the email."""
-    if not sso_service.unverified_email_refused(email_verified):
+    (``sso_service.unverified_email_refused``, ``sso`` being the stored SSO
+    settings). An identity already linked to an account is exempt: its trusted
+    subject selects the account, not the email. An untrusted one never is."""
+    if not sso_service.unverified_email_refused(email_verified, sso):
         return False
     linked = await db.scalar(select(User.id).where(User.sso_subject_id == subject_id))
     return not subject_trusted or linked is None
@@ -1185,7 +1191,7 @@ async def sso_callback(
     email = email.lower().strip()
 
     if await _unverified_email_refused(
-        db, claims.get("email_verified"), subject_id=sso_subject_id, subject_trusted=True
+        db, claims.get("email_verified"), sso, subject_id=sso_subject_id, subject_trusted=True
     ):
         await _fail(
             db,
@@ -1337,6 +1343,7 @@ async def proxy_session(
     if await _unverified_email_refused(
         db,
         identity.email_verified,
+        await sso_service.get_sso_config(db),
         subject_id=identity.subject_id,
         subject_trusted=identity.verified,
     ):

@@ -167,7 +167,8 @@ class Settings:
     # On, a sign-in (SSO, proxy, published page) with ``email_verified: false``
     # is refused, unless its identity is already linked to an account. Off by
     # default: authentik says false for every user, Keycloak for those an
-    # administrator created. Read by ``sso_service.unverified_email_refused``.
+    # administrator created. Forces on the switch an administrator has in the
+    # authentication settings. Read by ``sso_service.verified_email_forced``.
     SSO_REQUIRE_VERIFIED_EMAIL: bool = os.getenv(
         "TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL", ""
     ).lower() in ("1", "true", "yes")

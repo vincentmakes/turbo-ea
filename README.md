@@ -590,7 +590,7 @@ npm run build         # TypeScript check + production build
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | JWT token lifetime (24h default) |
 | `SESSION_MAX_AGE_DAYS` | `30` | A browser session renews itself while it is used, for at most this many days after the sign-in (at least 1) |
 | `TURBO_EA_SSO_ALLOW_RELINK` | `false` | Link SSO accounts again by email address at their next sign-in. Only for the days of a change of identity provider |
-| `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` | `false` | Refuse a sign-in whose identity provider reports the email address as not verified, unless the identity is already linked to an account |
+| `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` | `false` | Force on **Require a verified email address** (Admin > Settings > Authentication): refuse a sign-in whose identity provider reports the email address as not verified, unless the identity is already linked to an account |
 | `PORTAL_TOKEN_EXPIRE_MINUTES` | `480` | How long a visitor stays signed in to a portal or diagram published with SSO sign-in (8h default) |
 | `HOST_PORT` | `8920` | Public HTTP port exposed on the host by the bundled edge nginx. Set `80` for direct HTTPS deployments with redirect support. |
 | `TLS_HOST_PORT` | `9443` | Public HTTPS port exposed on the host when direct TLS is enabled. Set `443` for standard HTTPS deployments. |
