@@ -341,14 +341,18 @@ class TestLifecycleSql:
 
     async def test_matches_python_for_every_shape(self, db):
         got = await self._parity(db, Card)
-        expected = {f"c{i}": current_lifecycle_phase(lc) for i, lc in enumerate(LIFECYCLES)}
+        expected = {
+            f"c{i}": current_lifecycle_phase(lc, today=TODAY) for i, lc in enumerate(LIFECYCLES)
+        }
         assert got == expected
         # The matrix reaches every phase and "no phase".
         assert set(expected.values()) == {*LIFECYCLE_PHASES[:-1], None}
 
     async def test_matches_python_on_an_alias(self, db):
         got = await self._parity(db, aliased(Card))
-        expected = {f"c{i}": current_lifecycle_phase(lc) for i, lc in enumerate(LIFECYCLES)}
+        expected = {
+            f"c{i}": current_lifecycle_phase(lc, today=TODAY) for i, lc in enumerate(LIFECYCLES)
+        }
         assert got == expected
 
     async def test_today_defaults_to_the_utc_clock(self, db):
@@ -374,10 +378,10 @@ class TestLifecycleSql:
         expected = {
             f"c{i}"
             for i, lc in enumerate(LIFECYCLES)
-            if (current_lifecycle_phase(lc) or "none") == phase
+            if (current_lifecycle_phase(lc, today=TODAY) or "none") == phase
         }
         assert expected
-        got = await _names(db, _q("Application", where={"lifecycle_phase": [phase]}))
+        got = await _names_on(db, _q("Application", where={"lifecycle_phase": [phase]}), TODAY)
         assert got == expected
 
     async def test_an_explicit_today_reaches_the_start_card_and_every_hop(self, db, land):

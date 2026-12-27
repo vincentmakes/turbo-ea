@@ -10,11 +10,12 @@ whether it locks by its final signature or by being recorded.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
 
+from app.api.v1 import adr as adr_api
 from app.core.permissions import (
     BPM_ADMIN_PERMISSIONS,
     MEMBER_PERMISSIONS,
@@ -23,17 +24,26 @@ from app.core.permissions import (
 from app.models.audit_log import AuditLogEntry
 from app.models.event import Event
 from app.models.notification import Notification
+from app.services import decision_standing
+from tests.clock import pin_clock
 from tests.conftest import auth_headers, create_role, create_user
 
 URL = "/api/v1/adr"
 
 
-def _today() -> date:
-    return datetime.now(timezone.utc).date()
+TODAY = datetime.now(timezone.utc).date()
+
+
+@pytest.fixture(autouse=True)
+def _pin_the_day(monkeypatch):
+    """One day for the whole file: the register, the save checks and the
+    signature all read ``TODAY``, so no test straddles midnight UTC."""
+    monkeypatch.setattr(decision_standing, "_today_utc", lambda: TODAY)
+    pin_clock(monkeypatch, TODAY, adr_api)
 
 
 def _days(n: int) -> str:
-    return (_today() + timedelta(days=n)).isoformat()
+    return (TODAY + timedelta(days=n)).isoformat()
 
 
 @pytest.fixture

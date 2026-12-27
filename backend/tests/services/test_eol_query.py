@@ -35,6 +35,7 @@ from app.services.eol_query import (
     load_eol_pair_statuses,
     manual_eol_status_sql,
 )
+from tests.clock import pin_clock
 from tests.conftest import create_card, create_card_type
 
 TODAY = datetime.now(timezone.utc).date()
@@ -266,6 +267,12 @@ LIFECYCLES: list = [
 
 
 class TestManualTwin:
+    @pytest.fixture(autouse=True)
+    def _pin_the_python_twin(self, monkeypatch):
+        """The Python twin takes no ``today``: give it the SQL side's ``TODAY``,
+        whatever the hour the run reaches it."""
+        pin_clock(monkeypatch, TODAY, eol_service)
+
     async def _parity(self, db, card) -> dict[str, str]:
         await create_card_type(db, key="Application")
         for i, lifecycle in enumerate(LIFECYCLES):

@@ -19,9 +19,11 @@ from app.models.audit_log import AuditLogEntry
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.dashboard import Dashboard, DashboardKpiSnapshot
+from app.services import dashboard_kpi_service, dashboard_query, kpi_snapshot_service
 from app.services.dashboard_defaults import DEFAULT_DASHBOARDS
 from app.services.dashboard_service import seed_dashboards
 from app.services.permission_service import PermissionService
+from tests.clock import pin_clock
 from tests.conftest import (
     auth_headers,
     create_budget_line,
@@ -50,6 +52,14 @@ VIEWS_WIDGET = {
     "config": {"filter": "shared", "query_only": True},
     "layout": {"x": 0, "y": 6, "w": 6, "h": 6},
 }
+
+
+@pytest.fixture(autouse=True)
+def _pin_the_day(monkeypatch):
+    """``TODAY`` is read when the file loads; the app must answer the same day
+    even when the run crosses midnight UTC."""
+    monkeypatch.setattr(dashboard_kpi_service, "_today", lambda: TODAY)
+    pin_clock(monkeypatch, TODAY, dashboard_query, kpi_snapshot_service)
 
 
 @pytest.fixture
