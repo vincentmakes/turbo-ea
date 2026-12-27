@@ -320,8 +320,11 @@ class TestTheTokenEndpoint:
     async def test_a_code_is_put_off_and_can_be_used_later(self, wire):
         body = _code()
         assert_paused(await oauth._handle_code_exchange(body))
+        # Free again, and as the flag it is: not merely something falsy.
+        assert oauth.store.codes["code"].used is False
         # The same code again, as a client that waits does.
         assert_paused(await oauth._handle_code_exchange(body))
+        assert oauth.store.codes["code"].used is False
 
         wire.reply = httpx.Response(
             201,
@@ -357,6 +360,7 @@ class TestTheTokenEndpoint:
         mcp_status.return_value = OFF
         body = _code()
         assert_paused(await oauth._handle_code_exchange(body))
+        assert oauth.store.codes["code"].used is False
 
         monkeypatch.setattr(oauth, "_mcp_status_cache", None)
         mcp_status.return_value = {"enabled": True}
