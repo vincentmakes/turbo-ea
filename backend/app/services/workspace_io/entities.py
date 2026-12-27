@@ -452,7 +452,8 @@ def settle_image(section: EntitySection, kwargs: dict[str, Any]) -> str | None:
     if section.image_columns is None:
         return None
     data_col, type_col = section.image_columns
-    mime = sniff_raster_image(kwargs.get(data_col) or b"")
+    data = kwargs.get(data_col)
+    mime = sniff_raster_image(data) if data else None
     if mime is None:
         return f"the file {NOT_AN_IMAGE}"
     kwargs[type_col] = mime

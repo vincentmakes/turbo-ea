@@ -104,7 +104,7 @@ async def _stakeholder_right(db: AsyncSession, user: User) -> StakeholderRight:
     # Only a card the importer already is a stakeholder of can give the right.
     own = await db.execute(
         select(Stakeholder.card_id, Card.type)
-        .join(Card, Card.id == Stakeholder.card_id)
+        .join(Stakeholder.card)
         .where(Stakeholder.user_id == user.id)
         .distinct()
     )
@@ -139,7 +139,7 @@ class StakeholderGate:
         right: StakeholderRight,
         card_types: dict[Any, str],
         held: set[tuple[Any, Any, Any]],
-        roles: dict[str, set[Any]] | None,
+        roles: dict[Any, set[Any]] | None,
     ) -> None:
         self.right = right
         self.card_types = card_types  # card id → type key
@@ -158,7 +158,7 @@ class StakeholderGate:
         if not self.right.covers(card_id, type_key):
             self.refused += 1
             return False
-        if self.roles is not None and role not in self.roles.get(type_key or "", set()):
+        if self.roles is not None and role not in self.roles.get(type_key, set()):
             sr.conflict += 1
             sr.errors.append(
                 f"{SHEET_STAKEHOLDERS}: {role!r} is not an active stakeholder role of "
