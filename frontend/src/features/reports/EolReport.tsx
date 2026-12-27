@@ -305,8 +305,9 @@ export default function EolReport() {
       .get<EolReportData>("/reports/eol")
       .then(setData)
       .catch((err) => setLoadError(err instanceof Error ? err.message : t("common:errors.generic")));
-    // Stryker disable next-line ArrayDeclaration: fetched once, on mount, by design
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- fetched once, on mount
+  },
+  // Stryker disable next-line ArrayDeclaration: fetched once, on mount, by design
+  []); // eslint-disable-line react-hooks/exhaustive-deps -- fetched once, on mount
 
   // The type filter offers the types the report actually holds — whichever
   // types track End of Life (each type's End of Life section toggle).
