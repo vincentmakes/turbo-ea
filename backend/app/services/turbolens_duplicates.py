@@ -292,7 +292,7 @@ async def assess_modernization(
     principles = await load_active_principles(db)
     principles_block = format_principles_block_advisory(principles)
 
-    year = datetime.now().year
+    year = datetime.now(timezone.utc).year
     modern_context = {
         "Interface": f"Focus on: Event-driven architecture, API modernization (REST\u2192GraphQL, gRPC), AsyncAPI, Service Mesh. In {year} the trend is replacing synchronous integrations with event-driven patterns.",  # noqa: E501
         "Application": f"Focus on: Cloud-native migration, microservices, SaaS replacement, low-code/no-code platforms. In {year}: AI-native apps, composable architecture.",  # noqa: E501

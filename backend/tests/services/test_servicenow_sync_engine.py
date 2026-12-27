@@ -312,6 +312,33 @@ class TestPullApply:
         assert all(e.data["source"] == "servicenow_sync" for e in events)
         assert all(e.user_id == env["admin"].id for e in events)
 
+    async def test_the_later_of_two_rows_for_one_field_wins(self, db, env, monkeypatch):
+        """Staged records are applied from the stored rows: by position, then id,
+        whatever order the rows were inserted in. The row in the last position
+        has the lowest id, so sorting by id alone gives another winner."""
+        for field, value, position, row_id in [
+            ("attributes.team", "last", 9, 10),
+            ("attributes.team", "first", 8, 20),
+            ("attributes.tie", "high id", 7, 40),
+            ("attributes.tie", "low id", 7, 30),
+        ]:
+            db.add(
+                SnowFieldMapping(
+                    id=uuid.UUID(int=row_id),
+                    mapping_id=env["mapping"].id,
+                    turbo_field=field,
+                    default_value=value,
+                    position=position,
+                )
+            )
+            await db.flush()
+        engine, _ = _engine(db, monkeypatch, snow_table_handler(records=[_rec(S1, "Billing")]))
+        run = await engine.pull_sync(env["mapping"], env["fms"], user_id=env["admin"].id)
+        assert run.stats == {**PULL_ZERO, "fetched": 1, "created": 1}
+        (card,) = (await db.execute(select(Card))).scalars()
+        assert card.attributes["team"] == "last"
+        assert card.attributes["tie"] == "high id"
+
     async def test_update_applies_the_diff_and_records_the_change(self, db, env, monkeypatch):
         card = await _card(
             db,

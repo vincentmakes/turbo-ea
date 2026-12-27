@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.todo import Todo
 from app.services import notification_service
+from app.services.lifecycle import _utc_today
 from app.services.recurrence import compute_next_due, is_within_lead_window
 
 logger = logging.getLogger(__name__)
@@ -74,7 +75,7 @@ async def roll_forward(
     """
     if not is_recurring(todo):
         return None
-    today = today or date.today()
+    today = today or _utc_today()
     base_due = todo.due_date or today
     next_due = compute_next_due(base_due, todo.recurrence_unit, todo.recurrence_interval)
     if next_due is None:
@@ -116,7 +117,7 @@ async def promote_scheduled_todos(
     and fires the ``todo_assigned`` notification. Returns the count promoted.
     Does not commit — the caller owns the transaction.
     """
-    today = today or date.today()
+    today = today or _utc_today()
     result = await db.execute(
         select(Todo).where(
             Todo.status == "scheduled",

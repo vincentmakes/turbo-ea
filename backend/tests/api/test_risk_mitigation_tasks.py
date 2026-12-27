@@ -17,6 +17,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
+from app.api.v1 import risk_mitigation_tasks as tasks_api
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.risk import Risk
 from app.models.risk_mitigation_task import (
@@ -24,7 +25,9 @@ from app.models.risk_mitigation_task import (
     RiskMitigationTaskOccurrence,
 )
 from app.models.todo import Todo
+from app.services import lifecycle, risk_mitigation_task_service
 from tests.conftest import auth_headers, create_role, create_user
+from tests.split_clock import patch_clock
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -991,3 +994,29 @@ async def test_risk_delete_cascades_to_mitigation_tasks(client, db, env):
         await db.execute(select(RiskMitigationTask).where(RiskMitigationTask.id == task_id))
     ).scalar_one_or_none()
     assert remaining is None
+
+
+async def test_a_new_lead_time_opens_the_task_on_the_utc_date(client, db, env, monkeypatch):
+    """10 March in UTC, 11 March on the machine: a window that opens on the 11th
+    is still closed, one that opens on the 10th is open."""
+    patch_clock(monkeypatch, tasks_api, lifecycle, risk_mitigation_task_service)
+    headers = auth_headers(env["admin"])
+    created = await client.post(
+        _api(env["risk"]),
+        json={
+            "title": "Review",
+            "owner_id": str(env["admin"].id),
+            "due_date": "2026-03-20",
+            "recurrence_unit": "months",
+            "recurrence_interval": 1,
+            "lead_time_days": 3,
+        },
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["occurrences"][0]["status"] == "scheduled"
+    url = f"/api/v1/mitigation-tasks/{created.json()['id']}"
+    for lead, status in ((9, "scheduled"), (10, "open")):
+        resp = await client.patch(url, json={"lead_time_days": lead}, headers=headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["occurrences"][0]["status"] == status

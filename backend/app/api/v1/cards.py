@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
@@ -3574,7 +3574,7 @@ async def export_csv(
     await _audit_cards_export(db, user, "csv", [type] if type else [], len(sheets))
     await db.commit()
     output.seek(0)
-    stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M")
     base = f"cards_{type}" if type else "cards"
     filename = f"{base}_{stamp}.csv"
     return StreamingResponse(

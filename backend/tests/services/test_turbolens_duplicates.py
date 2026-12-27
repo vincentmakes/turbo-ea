@@ -4,6 +4,7 @@ database with ``call_ai`` scripted (``fake_call_ai``)."""
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from app.models.ea_principle import EAPrinciple
 from app.models.relation import Relation
 from app.models.turbolens import TurboLensDuplicateCluster, TurboLensModernization
+from app.services import turbolens_duplicates
 from app.services.turbolens_duplicates import (
     _load_cards_by_type,
     _merge_overlapping_clusters,
@@ -18,6 +20,7 @@ from app.services.turbolens_duplicates import (
     detect_duplicates,
 )
 from tests.conftest import create_card, create_card_type, create_relation_type
+from tests.split_clock import split_datetime
 
 
 @pytest.fixture
@@ -231,3 +234,18 @@ class TestAssessModernization:
         fake_call_ai.queue([])
         await assess_modernization(db, "ITComponent")
         assert "Cloud PaaS" in fake_call_ai.calls[0][0]
+
+    async def test_the_year_in_the_prompt_is_the_utc_year(
+        self, db, landscape, fake_call_ai, monkeypatch
+    ):
+        # New Year's Eve in UTC, already the new year on the machine's clock.
+        clock = split_datetime(
+            datetime(2025, 12, 31, 23, 30, tzinfo=timezone.utc), datetime(2026, 1, 1, 0, 30)
+        )
+        monkeypatch.setattr(turbolens_duplicates, "datetime", clock)
+        fake_call_ai.queue([])
+        await assess_modernization(db, "Application")
+        prompt = fake_call_ai.calls[0][0]
+        assert "performing modernization assessment in 2025." in prompt
+        assert "In 2025: AI-native apps" in prompt
+        assert "2026" not in prompt
