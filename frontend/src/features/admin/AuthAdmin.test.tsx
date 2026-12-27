@@ -886,7 +886,7 @@ describe("AuthAdmin verified email address", () => {
     expect(screen.getByLabelText("SSO is disabled")).not.toBeChecked();
     expect(toggle).not.toBeChecked();
     expect(toggle).toBeEnabled();
-    expect(toggle).toHaveAccessibleDescription(/Refuses a first sign-in/);
+    expect(toggle).toHaveAccessibleDescription(/^Only needed when people can register themselves/);
     expect(toggle).toHaveAccessibleDescription(
       /already signed in keep access, except behind a sign-in proxy whose tokens are not verified/,
     );
