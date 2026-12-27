@@ -10,6 +10,7 @@ import io
 
 import pytest
 
+from app.config import settings as app_config
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.app_settings import AppSettings
 from tests.conftest import (
@@ -726,6 +727,70 @@ class TestSsoRoleMapping:
         )
         resp = await client.get("/api/v1/settings/sso/status")
         assert resp.json() == {"enabled": True}
+
+
+class TestVerifiedEmailSwitch:
+    """``require_verified_email`` of the SSO settings, and the environment variable
+    that forces it on."""
+
+    async def _patch(self, client, env, **fields):
+        return await client.patch(
+            SSO_URL, json={**OKTA, **fields}, headers=auth_headers(env["admin"])
+        )
+
+    async def _get(self, client, env) -> tuple[object, object]:
+        resp = await client.get(SSO_URL, headers=auth_headers(env["admin"]))
+        assert resp.status_code == 200
+        data = resp.json()
+        return data["require_verified_email"], data["require_verified_email_forced"]
+
+    async def test_off_by_default(self, client, db, ext_settings_env):
+        assert await self._get(client, ext_settings_env) == (False, False)
+
+    async def test_saved_kept_when_omitted_and_switched_off(self, client, db, ext_settings_env):
+        for sent, stored in (
+            ({"require_verified_email": True}, True),
+            ({"client_id": "cid-2"}, True),
+            ({"require_verified_email": False}, False),
+            ({}, False),
+        ):
+            resp = await self._patch(client, ext_settings_env, **sent)
+            assert resp.status_code == 200, resp.text
+            assert await self._get(client, ext_settings_env) == (stored, False)
+
+    async def test_an_explicit_null_is_off(self, client, db, ext_settings_env):
+        await self._patch(client, ext_settings_env, require_verified_email=True)
+        resp = await self._patch(client, ext_settings_env, require_verified_email=None)
+        assert resp.status_code == 200, resp.text
+        assert await self._get(client, ext_settings_env) == (False, False)
+
+    async def test_a_value_that_is_no_boolean_is_422(self, client, db, ext_settings_env):
+        await self._patch(client, ext_settings_env, require_verified_email=True)
+        resp = await self._patch(client, ext_settings_env, require_verified_email="sometimes")
+        assert resp.status_code == 422
+        assert await self._get(client, ext_settings_env) == (True, False)
+
+    async def test_forced_by_the_environment_the_stored_value_is_still_kept(
+        self, client, db, ext_settings_env, monkeypatch
+    ):
+        monkeypatch.setattr(app_config, "SSO_REQUIRE_VERIFIED_EMAIL", True)
+        assert await self._get(client, ext_settings_env) == (False, True)
+        for value in (True, False):
+            resp = await self._patch(client, ext_settings_env, require_verified_email=value)
+            assert resp.status_code == 200, resp.text
+            assert await self._get(client, ext_settings_env) == (value, True)
+
+    async def test_no_public_or_boot_payload_carries_it(self, client, db, ext_settings_env):
+        await self._patch(client, ext_settings_env, require_verified_email=True)
+        member = auth_headers(ext_settings_env["member"])
+        for path, headers in (
+            ("/api/v1/settings/sso/status", {}),
+            ("/api/v1/auth/sso/config", {}),
+            ("/api/v1/settings/bootstrap", member),
+        ):
+            resp = await client.get(path, headers=headers)
+            assert resp.status_code == 200, resp.text
+            assert "verified_email" not in resp.text, path
 
 
 # -------------------------------------------------------------------

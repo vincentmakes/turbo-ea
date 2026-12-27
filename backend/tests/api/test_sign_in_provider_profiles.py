@@ -8,8 +8,9 @@ over ``tests/idp_claims.py``, what the providers send by default.
 
 * ``TestDefault…`` leaves the product's settings alone. A refusal there is a
   lockout, whatever the change that caused it meant to do.
-* ``TestStrict…`` turns the verified-email switch on. What it expects follows
-  from the profile's own claim, never from a list of providers.
+* ``TestStrict…`` turns the verified-email rule on, by the environment variable
+  and by the switch in the settings. What it expects follows from the profile's
+  own claim, never from a list of providers.
 
 Only the code exchange is replaced (``sso_service.exchange_code_for_claims``, or
 ``verify_id_token`` behind a proxy): what the product does with the claims is real.
@@ -30,6 +31,7 @@ from tests.api import test_diagrams_publish as diagrams
 from tests.api import test_web_portals_access as portals
 from tests.conftest import create_role, stored_role
 from tests.idp_claims import DOMAIN, PROFILES, IdpProfile
+from tests.seams import ai_settings
 
 # The harness of the existing sign-in tests: roles, a proxy that verifies its
 # token, a published portal's and diagram's administrator.
@@ -52,10 +54,22 @@ PROXY_PROFILES = (*_microsoft, *(_microsoft[-1].stating(value) for value in (Fal
 every_proxy_profile = pytest.mark.parametrize("profile", PROXY_PROFILES, ids=lambda p: p.key)
 
 
-@pytest.fixture
-def verified_email_required(monkeypatch):
-    """The verified-email rule, switched on. The one place that says how."""
-    monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
+STORED_SWITCH = {"require_verified_email": True}
+
+
+@pytest.fixture(params=["environment", "stored"])
+async def verified_email_required(request, db, monkeypatch) -> dict:
+    """The verified-email rule, switched on. The one place that says how.
+
+    Returns what the exchange's SSO block must carry: the code exchange is faked,
+    so the stored switch reaches the callback and the published pages through it.
+    Proxy sign-in reads the database.
+    """
+    if request.param == "environment":
+        monkeypatch.setattr(settings, "SSO_REQUIRE_VERIFIED_EMAIL", True)
+        return {}
+    await ai_settings(db, general={"sso": dict(STORED_SWITCH)})
+    return STORED_SWITCH
 
 
 def _status_when_required(profile: IdpProfile) -> int:
@@ -67,17 +81,17 @@ def _expect(resp, status: int, profile: IdpProfile, step: str) -> None:
     assert resp.status_code == status, f"{profile.key} / {step}: {resp.status_code} {resp.text}"
 
 
-def _provider_answers(monkeypatch, profile: IdpProfile) -> None:
+def _provider_answers(monkeypatch, profile: IdpProfile, stored: dict | None = None) -> None:
     callback._exchange(
         monkeypatch,
         profile.claims(EMAIL, SUBJECT, NAME),
         provider=profile.provider,
-        sso_cfg=dict(profile.sso_config),
+        sso_cfg={**profile.sso_config, **(stored or {})},
     )
 
 
-async def _sso_sign_in(client, monkeypatch, profile: IdpProfile):
-    _provider_answers(monkeypatch, profile)
+async def _sso_sign_in(client, monkeypatch, profile: IdpProfile, stored: dict | None = None):
+    _provider_answers(monkeypatch, profile, stored)
     return await client.post(callback.CALLBACK, json=callback.BODY)
 
 
@@ -87,20 +101,24 @@ async def _proxy_sign_in(client, token_claims: dict, profile: IdpProfile):
     return await client.post(proxy.ENDPOINT, headers=proxy.TOKEN_HEADERS)
 
 
-async def _open_portal(client, db, admin, monkeypatch, profile: IdpProfile):
+async def _open_portal(
+    client, db, admin, monkeypatch, profile: IdpProfile, stored: dict | None = None
+):
     await portals._set_sso_config(db)
     created = await portals._create_portal(
         client, admin, access_mode="sso", allowed_email_domains=[DOMAIN]
     )
     assert created.status_code == 201, created.text
-    _provider_answers(monkeypatch, profile)
+    _provider_answers(monkeypatch, profile, stored)
     return await client.post("/api/v1/web-portals/public/catalog/sso/callback", json=callback.BODY)
 
 
-async def _open_diagram(client, admin, monkeypatch, profile: IdpProfile):
+async def _open_diagram(
+    client, admin, monkeypatch, profile: IdpProfile, stored: dict | None = None
+):
     diagram_id = await diagrams._make_diagram(client, admin)
     published = await diagrams.TestSsoGate()._publish_sso(client, admin, diagram_id, [DOMAIN])
-    _provider_answers(monkeypatch, profile)
+    _provider_answers(monkeypatch, profile, stored)
     return await client.post(
         f"/api/v1/diagrams/public/{published['public_slug']}/sso/callback", json=callback.BODY
     )
@@ -193,7 +211,7 @@ class TestStrictSso:
     ):
         await db.commit()
 
-        resp = await _sso_sign_in(client, monkeypatch, profile)
+        resp = await _sso_sign_in(client, monkeypatch, profile, verified_email_required)
 
         status = _status_when_required(profile)
         _expect(resp, status, profile, "strict first sign-in")
@@ -204,7 +222,7 @@ class TestStrictSso:
     ):
         user = await callback._sso_user(db, EMAIL, "admin", SUBJECT)
 
-        resp = await _sso_sign_in(client, monkeypatch, profile)
+        resp = await _sso_sign_in(client, monkeypatch, profile, verified_email_required)
 
         _expect(resp, 200, profile, "strict linked identity")
         assert _signed_in_as(resp) == str(user.id)
@@ -213,9 +231,20 @@ class TestStrictSso:
         self, client, db, portals_env, monkeypatch, verified_email_required, profile
     ):
         """A visitor has no account, so no link can exempt them."""
-        resp = await _open_portal(client, db, portals_env["admin"], monkeypatch, profile)
+        resp = await _open_portal(
+            client, db, portals_env["admin"], monkeypatch, profile, verified_email_required
+        )
 
         _expect(resp, _status_when_required(profile), profile, "strict portal visitor")
+
+    async def test_diagram_visitor(
+        self, client, db, publish_env, monkeypatch, verified_email_required, profile
+    ):
+        resp = await _open_diagram(
+            client, publish_env["admin"], monkeypatch, profile, verified_email_required
+        )
+
+        _expect(resp, _status_when_required(profile), profile, "strict diagram visitor")
 
 
 @every_proxy_profile

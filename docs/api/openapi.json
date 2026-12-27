@@ -18287,6 +18287,17 @@
             "title": "Provider",
             "type": "string"
           },
+          "require_verified_email": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Verified Email"
+          },
           "role_claim": {
             "anyOf": [
               {
