@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.250.0] - 2026-12-26
+## [2.250.0] - 2026-12-27
 
 ### Security
 - **Switching MCP off now stops AI tools.** Only instances that run the MCP server with single sign-on, and have the switch in **Settings > AI** off or never set it, are concerned. Before this, the switch was stored and shown but had no effect, so AI tools could still connect and work. Each person still had to sign in through SSO and reached only what their own permissions allow.
