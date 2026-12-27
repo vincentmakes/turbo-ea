@@ -351,9 +351,9 @@ class Settings:
     ).lower() in ("1", "true", "yes")
 
     # Extension write-bridge guardrails (SDK 1.5). Mirrors the MCP_* write
-    # guardrails: a kill switch that pauses all extension writes without a
-    # restart (reads keep working), a per-batch write cap, and an in-process
-    # per-extension rate cap on batches.
+    # guardrails: a kill switch that pauses all extension writes (reads keep
+    # working), a per-batch write cap, and an in-process per-extension rate cap
+    # on batches. Read once at start, so a change needs a restart.
     EXTENSION_WRITES_ENABLED: bool = os.getenv("EXTENSION_WRITES_ENABLED", "true").lower() in (
         "1",
         "true",
