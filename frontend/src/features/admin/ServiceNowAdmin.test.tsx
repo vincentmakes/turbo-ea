@@ -248,6 +248,37 @@ describe("ServiceNowAdmin connections", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("GET /servicenow/connections failed");
   });
 
+  it("shows only the error when the first load fails, and the empty state once a load succeeds", async () => {
+    mockApi.fail("get", "/servicenow/connections", 500);
+    const { user } = renderWithProviders(<ServiceNowAdmin />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("GET /servicenow/connections failed");
+    expect(screen.queryByText(T("servicenow.connections.noConnections"))).not.toBeInTheDocument();
+
+    // Saving a connection reloads the list, which now answers empty.
+    mockApi.on("get", "/servicenow/connections", []);
+    await user.click(screen.getByRole("button", { name: named(T("servicenow.connections.addConnection")) }));
+    const dialog = await screen.findByRole("dialog");
+    setValue(within(dialog).getByLabelText(T("common:labels.name")), "New");
+    setValue(within(dialog).getByLabelText(T("servicenow.connections.dialog.instanceUrl")), "https://new.service-now.com");
+    await user.click(within(dialog).getByRole("button", { name: T("common:actions.create") }));
+    expect(await screen.findByText(T("servicenow.connections.noConnections"))).toBeInTheDocument();
+    expect(screen.queryByText("GET /servicenow/connections failed")).not.toBeInTheDocument();
+  });
+
+  it("keeps the empty state when creating the first connection fails", async () => {
+    connections = [];
+    mockApi.fail("post", "/servicenow/connections", 400);
+    const { user } = renderWithProviders(<ServiceNowAdmin />);
+    await screen.findByText(T("servicenow.connections.noConnections"));
+    await user.click(screen.getByRole("button", { name: named(T("servicenow.connections.addConnection")) }));
+    const dialog = await screen.findByRole("dialog");
+    setValue(within(dialog).getByLabelText(T("common:labels.name")), "New");
+    setValue(within(dialog).getByLabelText(T("servicenow.connections.dialog.instanceUrl")), "https://new.service-now.com");
+    await user.click(within(dialog).getByRole("button", { name: T("common:actions.create") }));
+    expect(await within(dialog).findByText("POST /servicenow/connections failed")).toBeInTheDocument();
+    expect(screen.getByText(T("servicenow.connections.noConnections"))).toBeInTheDocument();
+  });
+
   it("creates a basic-auth connection and reloads the list", async () => {
     const { user } = renderWithProviders(<ServiceNowAdmin />);
     await screen.findByText("Prod SNOW");
@@ -431,6 +462,40 @@ describe("ServiceNowAdmin mappings", () => {
     const second = renderWithProviders(<ServiceNowAdmin />);
     await openTab(second.user, "servicenow.tabs.mappings");
     expect(await screen.findByText(T("servicenow.mappings.noMappings"))).toBeInTheDocument();
+  });
+
+  it.each(["/servicenow/connections", "/servicenow/mappings"])(
+    "shows the error, not the hint to create a connection, when the first load of %s fails",
+    async (path) => {
+      const { user } = renderWithProviders(<ServiceNowAdmin />);
+      // The Connections tab has loaded; only the Mappings tab's own load fails.
+      await screen.findByText("Prod SNOW");
+      mockApi.fail("get", path, 500);
+      await openTab(user, "servicenow.tabs.mappings");
+
+      expect(await screen.findByText(`GET ${path} failed`)).toBeInTheDocument();
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent(`GET ${path} failed`);
+      expect(alert).toHaveClass("MuiAlert-colorError");
+      expect(screen.queryByText(T("servicenow.mappings.noConnectionsHint"))).not.toBeInTheDocument();
+      expect(screen.queryByText(T("servicenow.mappings.noMappings"))).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows the hint as information when there is no connection, and neither message when there is one", async () => {
+    connections = [];
+    const { user, unmount } = renderWithProviders(<ServiceNowAdmin />);
+    await openTab(user, "servicenow.tabs.mappings");
+    const hint = await screen.findByText(T("servicenow.mappings.noConnectionsHint"));
+    expect(hint.closest(".MuiAlert-root")).toHaveClass("MuiAlert-colorInfo");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    unmount();
+
+    connections = [CONN_PROD];
+    const second = renderWithProviders(<ServiceNowAdmin />);
+    await openTab(second.user, "servicenow.tabs.mappings");
+    expect(await screen.findByText("cmdb_ci_business_app")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("toggles a mapping's activity with a PATCH", async () => {
@@ -724,6 +789,60 @@ describe("ServiceNowAdmin sync dashboard", () => {
     const { user } = renderWithProviders(<ServiceNowAdmin />);
     await openTab(user, "servicenow.tabs.syncDashboard");
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it.each(["/servicenow/mappings", "/servicenow/sync/runs?limit=50"])(
+    "shows the error, not the empty messages, when the first load of %s fails, also once it is dismissed",
+    async (path) => {
+      mockApi.fail("get", path, 500);
+      const { user } = renderWithProviders(<ServiceNowAdmin />);
+      await openTab(user, "servicenow.tabs.syncDashboard");
+      expect(await screen.findByText(`GET ${path} failed`)).toBeInTheDocument();
+      expect(screen.queryByText(T("servicenow.sync.noActiveMappings"))).not.toBeInTheDocument();
+      expect(screen.queryByText(T("servicenow.sync.noRuns"))).not.toBeInTheDocument();
+
+      await user.click(within(screen.getByRole("alert")).getByRole("button"));
+      await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+      expect(screen.queryByText(T("servicenow.sync.noActiveMappings"))).not.toBeInTheDocument();
+      expect(screen.queryByText(T("servicenow.sync.noRuns"))).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps the no-active-mappings message when opening a run's staged records fails", async () => {
+    mappings = [MAP_OFF];
+    mockApi.fail("get", "/servicenow/sync/runs/r1/staged", 500);
+    const { user } = renderWithProviders(<ServiceNowAdmin />);
+    await openTab(user, "servicenow.tabs.syncDashboard");
+    await screen.findByText(T("servicenow.sync.noActiveMappings"));
+    await user.click(within(screen.getByText("completed").closest("tr")!).getByRole("button", { name: T("servicenow.sync.viewStaged") }));
+    expect(await screen.findByText("GET /servicenow/sync/runs/r1/staged failed")).toBeInTheDocument();
+    expect(screen.getByText(T("servicenow.sync.noActiveMappings"))).toBeInTheDocument();
+  });
+
+  it("keeps the no-runs message when a sync fails, and drops it only while the runs could not be reloaded", async () => {
+    let runs: () => SnowSyncRun[] = () => [];
+    mockApi.on("get", "/servicenow/sync/runs?limit=50", () => runs());
+    mockApi.fail("post", "/servicenow/sync/push/m2", 500);
+    const { user } = renderWithProviders(<ServiceNowAdmin />);
+    await openTab(user, "servicenow.tabs.syncDashboard");
+    await screen.findByText(T("servicenow.sync.noRuns"));
+
+    await user.click(within(card(/cmdb_ci_server/)).getByRole("button", { name: named(T("servicenow.sync.push")) }));
+    expect(await screen.findByText("POST /servicenow/sync/push/m2 failed")).toBeInTheDocument();
+    expect(screen.getByText(T("servicenow.sync.noRuns"))).toBeInTheDocument();
+
+    // The sync ran, so there is a run now: the reload that failed cannot deny it.
+    runs = () => {
+      throw new Error("Bad gateway");
+    };
+    await user.click(within(card(/cmdb_ci_business_app/)).getByRole("button", { name: named(T("servicenow.sync.pull")) }));
+    expect(await screen.findByText("Bad gateway")).toBeInTheDocument();
+    expect(screen.queryByText(T("servicenow.sync.noRuns"))).not.toBeInTheDocument();
+
+    runs = () => [];
+    await user.click(within(card(/cmdb_ci_business_app/)).getByRole("button", { name: named(T("servicenow.sync.pull")) }));
+    expect(await screen.findByText(T("servicenow.sync.noRuns"))).toBeInTheDocument();
+    expect(screen.queryByText("Bad gateway")).not.toBeInTheDocument();
   });
 
   it("runs a pull and a push against the mapping's endpoint and reloads", async () => {

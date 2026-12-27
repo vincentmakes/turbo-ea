@@ -39,5 +39,5 @@ Dieses Handbuch richtet sich an **alle Nutzer von Turbo EA** — Enterprise-Arch
 | **ADR** | Architecture Decision Record — erfasst Kontext, Alternativen und Konsequenzen einer Entscheidung, mit Status-Workflow und Karten-Verknüpfung |
 | **Risikoregister** | Landschaftsweites TOGAF-Phase-G-Risikoregister, getrennt von initiativenbezogenen PPM-Risiken. Eigentümerzuweisung erstellt automatisch eine Aufgabe |
 | **Web-Portal** | Öffentliche, slug-basierte, schreibgeschützte Ansicht eines Teils der EA-Landschaft — ohne Login teilbar |
-| **MCP-Server** | Read-only-KI-Tool-Zugriff über das Model Context Protocol — EA-Daten aus Claude Desktop, Cursor, GitHub Copilot und anderen MCP-Clients abfragen |
+| **MCP-Server** | KI-Tool-Zugriff über das Model Context Protocol — EA-Daten aus Claude Desktop, Cursor, GitHub Copilot und anderen MCP-Clients lesen, erstellen und pflegen, im Rahmen der Berechtigungen des jeweiligen Benutzers |
 | **RBAC** | Role-Based Access Control — App-weite Rollen plus kartenspezifische Stakeholder-Rollen mit über 50 granularen Berechtigungen |

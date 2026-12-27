@@ -142,7 +142,7 @@ The model is downloaded automatically on first startup (a few minutes, depending
 
 ### MCP server
 
-The MCP server lets AI tools — Claude Desktop, Cursor, GitHub Copilot, and others — query your EA data over the [Model Context Protocol](https://modelcontextprotocol.io/) with per-user RBAC. It's read-only.
+The MCP server lets AI tools — Claude Desktop, Cursor, GitHub Copilot, and others — read, create, and maintain your EA data over the [Model Context Protocol](https://modelcontextprotocol.io/) with per-user RBAC.
 
 ```bash
 docker compose --profile mcp up -d

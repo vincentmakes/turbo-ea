@@ -6329,6 +6329,7 @@
           "auth_type": {
             "anyOf": [
               {
+                "pattern": "^(basic|oauth2)$",
                 "type": "string"
               },
               {

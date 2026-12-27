@@ -39,5 +39,5 @@
 | **ADR** | 架构决策记录 —— 捕获决策的背景、备选方案与后果，含状态工作流和 card 链接 |
 | **风险登记册** | EA 全景级别的 TOGAF 阶段 G 风险登记册，独立于 PPM 的倡议级风险。指派负责人会自动创建一项待办事项 |
 | **网页门户** | 基于 slug 的公开只读视图，展示 EA 全景的一部分 —— 无需登录即可分享 |
-| **MCP 服务器** | 通过 Model Context Protocol 提供的只读 AI 工具访问 —— 可从 Claude Desktop、Cursor、GitHub Copilot 等 MCP 客户端查询 EA 数据 |
+| **MCP 服务器** | 通过 Model Context Protocol 提供的 AI 工具访问 —— 可从 Claude Desktop、Cursor、GitHub Copilot 等 MCP 客户端读取、创建和维护 EA 数据，并以每个用户的权限为限 |
 | **RBAC** | 基于角色的访问控制 —— 应用级角色加上每张 card 的干系人角色，包含 50 多项细粒度权限 |

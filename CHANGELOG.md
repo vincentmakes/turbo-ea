@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - While MCP is off, a person who connects an AI tool sees a page saying that an administrator switched it off, and a connected tool is told that its connection is paused.
 - MCP can be switched off even when single sign-on is not configured; switching it on still needs it. A text under the switch says what off does, and **Active connections** shows when the connections are paused. They can still be revoked.
 - **After upgrading, check the switch in Settings > AI.** The upgrade switches MCP on where the switch was never set and at least one AI tool connection is active; switch it off if that is not intended. A saved setting stays as it is, so AI tools stop working where it was saved as off. A switch that was never set stays off, and has to be switched on by hand if AI tools should work, when the MCP server runs without the backend's `SECRET_KEY`, when you upgrade from a version before 2.219.0, or when every connection had ended before the upgrade.
+
+## [2.249.3] - 2026-12-27
+
+### Fixed
+- Editing a ServiceNow connection accepts only Basic or OAuth 2.0 as the sign-in method, as creating one already did. Only scripts that call the API are concerned: another value was saved, and the connection then stopped signing in; it is now refused with 422.
+- When a tab of the ServiceNow settings cannot load, administrators see only the error; **Connections**, **Mappings** and **Sync Dashboard** no longer claim that there are no connections, active mappings or sync runs.
+- The user manual no longer calls the MCP server read-only: AI tools can also create and maintain data, within each user's permissions.
+
 ## [2.249.2] - 2026-12-27
 
 ### Fixed
