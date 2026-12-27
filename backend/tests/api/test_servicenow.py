@@ -264,6 +264,8 @@ class TestGetConnection:
 
 
 class TestUpdateConnection:
+    CREDS = {"client_id": "c", "client_secret": "pw-a"}
+
     async def test_update_connection_name(self, client, db, snow_env):
         """Admin can update connection name via PATCH."""
         admin = snow_env["admin"]
@@ -348,6 +350,70 @@ class TestUpdateConnection:
             headers=auth_headers(admin),
         )
         assert resp.status_code == 400
+
+    async def _oauth_connection(self, db):
+        """OAuth, so that a stored ``basic`` can only come from the edit under test."""
+        conn = SnowConnection(
+            name="Acme",
+            instance_url="https://acme.service-now.com",
+            auth_type="oauth2",
+            credentials=encrypt_credentials(self.CREDS),
+        )
+        db.add(conn)
+        await db.commit()
+        return conn
+
+    @pytest.mark.parametrize("auth_type", ["token", "", "Basic", "basic2", "xoauth2"])
+    async def test_an_unknown_auth_type_is_refused(self, client, db, snow_env, auth_type):
+        """The edit takes the same two sign-in methods as the creation."""
+        conn = await self._oauth_connection(db)
+        resp = await client.patch(
+            f"/api/v1/servicenow/connections/{conn.id}",
+            json={"name": "New", "auth_type": auth_type, "client_secret": "pw-n"},
+            headers=auth_headers(snow_env["admin"]),
+        )
+        assert resp.status_code == 422, resp.text
+        assert [e["loc"] for e in resp.json()["detail"]] == [["body", "auth_type"]]
+        await db.refresh(conn)
+        assert conn.auth_type == "oauth2"
+        assert conn.name == "Acme"
+        assert decrypt_credentials(conn.credentials) == self.CREDS
+
+    @pytest.mark.parametrize(
+        ("body", "stored"),
+        [
+            ({"auth_type": "basic"}, "basic"),
+            ({"auth_type": "oauth2"}, "oauth2"),
+            ({"auth_type": None}, "oauth2"),
+            ({}, "oauth2"),
+        ],
+    )
+    async def test_a_known_or_omitted_auth_type_is_saved(self, client, db, snow_env, body, stored):
+        conn = await self._oauth_connection(db)
+        resp = await client.patch(
+            f"/api/v1/servicenow/connections/{conn.id}",
+            json={"name": "New", **body},
+            headers=auth_headers(snow_env["admin"]),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["auth_type"] == stored
+        await db.refresh(conn)
+        assert conn.auth_type == stored
+        assert conn.name == "New"
+        assert decrypt_credentials(conn.credentials) == self.CREDS
+
+    async def test_viewer_cannot_update_connection(self, client, db, snow_env):
+        """Viewer role lacks servicenow.manage permission for an edit."""
+        conn = await self._oauth_connection(db)
+        resp = await client.patch(
+            f"/api/v1/servicenow/connections/{conn.id}",
+            json={"name": "New", "auth_type": "basic"},
+            headers=auth_headers(snow_env["viewer"]),
+        )
+        assert resp.status_code == 403
+        await db.refresh(conn)
+        assert conn.name == "Acme"
+        assert conn.auth_type == "oauth2"
 
 
 # ---------------------------------------------------------------
@@ -772,11 +838,11 @@ class TestConnectionSecretAndAddress:
         assert await self._stored(db, conn) == (self.NEW, {"username": "u"})
 
     async def test_an_unknown_auth_type_cannot_move_the_stored_password(self, client, db):
-        """``auth_type`` is free text on an edit, so it must not get past the rule."""
+        """An edit took any text before 2.249.2, so a stored row can still hold one."""
         headers = await self._admin(db)
         creds = {"username": "u", "password": "pw-a"}
-        conn = await self._connection(db, **creds)
-        resp = await self._patch(client, headers, conn, auth_type="other", instance_url=self.NEW)
+        conn = await self._connection(db, "other", **creds)
+        resp = await self._patch(client, headers, conn, instance_url=self.NEW)
         assert resp.status_code == 400, resp.text
         assert "Enter the client secret again" in resp.json()["detail"]
         assert await self._stored(db, conn) == (self.OLD, creds)
