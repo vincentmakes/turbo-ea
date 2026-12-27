@@ -93,13 +93,40 @@ Dette kræves for OAuth-flowet, der autentificerer brugere, når de forbinder fr
 
 1. Gå til **Indstillinger** i admin-området og vælg fanebladet **AI**.
 2. Rul til afsnittet **MCP Integration (AI Tool Access)**.
-3. Slå kontakten til for at **aktivere** MCP.
+3. Slå kontakten til for at **aktivere** MCP, og klik på **Gem**.
 4. UI'et vil vise MCP-server-URL'en og opsætningsinstruktioner til at dele med dit team.
 
 ![Afsnittet MCP-integration på fanen AI](../assets/img/da/95b_admin_settings_mcp.png)
 
 !!! warning
-    Kontakten er deaktiveret, hvis SSO ikke er konfigureret. Opsæt SSO først.
+    MCP kan ikke slås til, så længe SSO ikke er konfigureret. Opsæt SSO først. Det kan altid slås fra.
+
+### Sådan slås MCP fra { #switching-mcp-off }
+
+Slå kontakten fra, og klik på **Gem** for at stoppe alle AI-værktøjer på én gang. Det **sætter** forbindelserne **på pause** og afslutter dem ikke: Når MCP slås til igen, genoptages de samme forbindelser, og ingen skal logge ind igen.
+
+Mens MCP er slået fra:
+
+- **En person, der forbinder et AI-værktøj**, ser en side med titlen *MCP er slået fra af en administrator* i stedet for godkendelsessiden.
+- **Et AI-værktøj, der allerede er forbundet**, får én sætning som svar på sine forespørgsler: MCP er slået fra af en administrator, og forbindelsen er sat på pause, ikke afsluttet. Hvert værktøj viser dette på sin egen måde; nogle viser kun en midlertidig fejl.
+- **Forbindelsens frister løber videre.** En forbindelse slutter stadig efter sin tid uden brug (`MCP_SESSION_IDLE_DAYS`, 30 dage som standard) eller ved sin maksimale alder (`MCP_SESSION_MAX_DAYS`, 180 dage som standard). En forbindelse kan ikke forny sig under en pause, så en pause, der er længere end tiden uden brug, afslutter den, og personen logger ind igen fra AI-værktøjet.
+- **Aktive forbindelser** viser stadig forbindelserne med en bemærkning om, at de er sat på pause, og du kan stadig tilbagekalde dem.
+
+Personer, der bruger Turbo EA i browseren, påvirkes ikke. Det gør en MCP-server, som nogen kører på sin egen computer i [stdio-tilstand](#lokal-test-stdio-tilstand), heller ikke: Den logger ind med den pågældendes e-mail og adgangskode og har ingen forbindelse at sætte på pause.
+
+#### Opgradering til 2.250.0 { #mcp-switch-upgrade }
+
+Før 2.250.0 blev kontakten gemt og vist, men havde ingen virkning, så AI-værktøjer virkede, selv når MCP var slået fra. Opgraderingen slår MCP til, hvis kontakten aldrig er blevet indstillet, og mindst én forbindelse fra et AI-værktøj er aktiv på det tidspunkt. I alle andre tilfælde lader den kontakten være, som den er.
+
+Åbn efter opgraderingen **Indstillinger > AI**, og kontrollér, at kontakten står, hvor du vil have den. Det er især vigtigt i disse tilfælde:
+
+- **Kontakten er aldrig blevet indstillet, og MCP skal være slået fra.** Hvis en forbindelse var aktiv, har opgraderingen slået MCP til. Slå det fra.
+- **Kontakten blev gemt som slået fra, mens AI-værktøjer var i brug.** Den forbliver slået fra, og de værktøjer er nu sat på pause. Slå den til, hvis de skal virke.
+- **MCP-serveren kører uden backendens `SECRET_KEY`.** Dens forbindelser registreres ikke i databasen, så opgraderingen kan ikke se dem. Hvis kontakten aldrig er blevet indstillet, forbliver MCP slået fra, indtil du slår det til.
+- **Du opgraderer fra en version før 2.219.0.** Forbindelser blev dengang ikke gemt i databasen, så det samme gælder.
+- **Alle forbindelser var udløbet eller tilbagekaldt før opgraderingen.** Det samme gælder.
+
+Hvis MCP-serveren opgraderes før backend, kan AI-værktøjer få at vide, at MCP er slået fra, indtil backend også er opgraderet. Ingen forbindelse afsluttes af den grund.
 
 ### Aktive forbindelser { #active-connections }
 
@@ -638,6 +665,8 @@ En forbindelse bliver ved med at virke uden nyt login, så længe den bruges min
 - når et opdateringstoken, der allerede er erstattet, fremvises igen;
 - når instansens `SECRET_KEY` ændres.
 
+Når MCP slås fra, afsluttes en forbindelse ikke, men de 30 og 180 dage løber videre, mens den er på pause. Se [Sådan slås MCP fra](#switching-mcp-off).
+
 ---
 
 ## Fejlfinding
@@ -645,6 +674,7 @@ En forbindelse bliver ved med at virke uden nyt login, så længe den bruges min
 | Problem | Løsning |
 |-------|----------|
 | MCP-kontakten er deaktiveret i indstillinger | SSO skal konfigureres først. Gå til fanebladet Indstillinger > Autentificering og opsæt en SSO-udbyder. |
+| Et AI-værktøj, eller den side det åbner i browseren, siger, at MCP er slået fra, eller at forbindelsen er sat på pause | En administrator har slået MCP fra, eller kontakten er aldrig blevet slået til. Gå til **Indstillinger > AI**, slå den til, og klik på **Gem**; eksisterende forbindelser genoptages uden nyt login. Efter en opgradering til 2.250.0 eller nyere, se [Opgradering til 2.250.0](#mcp-switch-upgrade). |
 | "host not found" i Nginx-logs | MCP-tjenesten kører ikke. Start den med `docker compose --profile mcp up -d`. Nginx-konfigurationen håndterer dette elegant (502-svar, intet nedbrud). |
 | OAuth-callback fejler | Bekræft, at du har tilføjet `https://your-domain.example.com/mcp/oauth/callback` som en redirect-URI i din SSO-app-registrering. |
 | Browseren viser *Dette login kan ikke fortsætte* (startet i en anden browser, ikke godkendt eller udløbet) | Browseren blokerer cookies for Turbo EA-adressen, login blev fuldført i en anden browser eller profil end den, der viste godkendelsessiden, eller det tog mere end 10 minutter. Start forbindelsen igen fra AI-værktøjet, og fuldfør den i den samme browser. Hvis du ikke selv har startet den, så luk siden. |

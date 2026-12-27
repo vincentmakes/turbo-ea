@@ -93,13 +93,40 @@ Dies ist erforderlich für den OAuth-Ablauf, der Benutzer authentifiziert, wenn 
 
 1. Gehen Sie zu **Einstellungen** im Administrationsbereich und wählen Sie den Reiter **AI**.
 2. Scrollen Sie zum Abschnitt **MCP-Integration (AI-Werkzeugzugriff)**.
-3. Schalten Sie den Schalter auf **aktiviert**.
+3. Schalten Sie den Schalter auf **aktiviert** und klicken Sie auf **Speichern**.
 4. Die Oberfläche zeigt die MCP-Server-URL und Einrichtungsanweisungen zum Teilen mit Ihrem Team.
 
 ![Abschnitt MCP-Integration auf der Registerkarte KI](../assets/img/de/95b_admin_einstellungen_mcp.png)
 
 !!! warning
-    Der Schalter ist deaktiviert, wenn SSO nicht konfiguriert ist. Richten Sie zuerst SSO ein.
+    MCP kann nicht eingeschaltet werden, solange SSO nicht konfiguriert ist. Richten Sie zuerst SSO ein. Ausschalten lässt es sich jederzeit.
+
+### MCP ausschalten { #switching-mcp-off }
+
+Schalten Sie den Schalter aus und klicken Sie auf **Speichern**, um alle KI-Werkzeuge auf einmal anzuhalten. Dadurch werden die Verbindungen **pausiert**, nicht beendet: Wird MCP wieder eingeschaltet, laufen dieselben Verbindungen weiter, und niemand muss sich erneut anmelden.
+
+Solange MCP ausgeschaltet ist:
+
+- **Wer ein KI-Werkzeug verbindet**, sieht anstelle der Genehmigungsseite eine Seite mit dem Titel *MCP wurde von einem Administrator ausgeschaltet*.
+- **Ein bereits verbundenes KI-Werkzeug** erhält auf seine Anfragen einen Satz als Antwort: MCP wurde von einem Administrator ausgeschaltet, und die Verbindung ist pausiert, nicht beendet. Jedes Werkzeug zeigt dies auf seine eigene Weise an; manche zeigen nur einen vorübergehenden Fehler.
+- **Die Fristen einer Verbindung laufen weiter.** Eine Verbindung endet weiterhin nach ihrer Zeit ohne Nutzung (`MCP_SESSION_IDLE_DAYS`, standardmäßig 30 Tage) oder mit Erreichen ihres Höchstalters (`MCP_SESSION_MAX_DAYS`, standardmäßig 180 Tage). Während einer Pause kann sich eine Verbindung nicht erneuern. Eine Pause, die länger dauert als die Zeit ohne Nutzung, beendet sie daher, und die Person meldet sich erneut aus dem KI-Werkzeug an.
+- **Aktive Verbindungen** listet die Verbindungen weiterhin auf, mit dem Hinweis, dass sie pausiert sind, und Sie können sie weiterhin widerrufen.
+
+Personen, die Turbo EA im Browser nutzen, sind nicht betroffen. Ebenso wenig ein MCP-Server, den jemand auf dem eigenen Rechner im [Stdio-Modus](#lokales-testen-stdio-modus) betreibt: Er meldet sich mit E-Mail-Adresse und Passwort dieser Person an und hat keine Verbindung, die pausiert werden könnte.
+
+#### Upgrade auf 2.250.0 { #mcp-switch-upgrade }
+
+Vor 2.250.0 wurde der Schalter gespeichert und angezeigt, hatte aber keine Wirkung, sodass KI-Werkzeuge auch bei ausgeschaltetem MCP funktionierten. Das Upgrade schaltet MCP ein, wenn der Schalter nie gesetzt wurde und zu diesem Zeitpunkt mindestens eine Verbindung eines KI-Werkzeugs aktiv ist. In allen anderen Fällen lässt es den Schalter unverändert.
+
+Öffnen Sie nach dem Upgrade **Einstellungen > KI** und prüfen Sie, ob der Schalter so steht, wie Sie es möchten. Das ist vor allem in diesen Fällen wichtig:
+
+- **Der Schalter wurde nie gesetzt, und MCP soll ausgeschaltet sein.** War eine Verbindung aktiv, hat das Upgrade MCP eingeschaltet. Schalten Sie es aus.
+- **Der Schalter wurde als ausgeschaltet gespeichert, während KI-Werkzeuge in Gebrauch waren.** Er bleibt ausgeschaltet, und diese Werkzeuge sind jetzt pausiert. Schalten Sie ihn ein, wenn sie funktionieren sollen.
+- **Der MCP-Server läuft ohne den `SECRET_KEY` des Backends.** Seine Verbindungen werden nicht in der Datenbank erfasst, sodass das Upgrade sie nicht sehen kann. Wurde der Schalter nie gesetzt, bleibt MCP ausgeschaltet, bis Sie es einschalten.
+- **Sie führen das Upgrade von einer Version vor 2.219.0 durch.** Damals wurden Verbindungen nicht in der Datenbank gespeichert, daher gilt dasselbe.
+- **Alle Verbindungen waren vor dem Upgrade abgelaufen oder widerrufen.** Es gilt dasselbe.
+
+Wird der MCP-Server vor dem Backend aktualisiert, kann KI-Werkzeugen gemeldet werden, dass MCP ausgeschaltet ist, bis auch das Backend aktualisiert ist. Deswegen endet keine Verbindung.
 
 ### Aktive Verbindungen { #active-connections }
 
@@ -638,6 +665,8 @@ Eine Verbindung funktioniert ohne erneute Anmeldung weiter, solange sie mindeste
 - wenn ein bereits ersetztes Erneuerungstoken erneut vorgelegt wird;
 - wenn sich der `SECRET_KEY` der Instanz ändert.
 
+Das Ausschalten von MCP beendet eine Verbindung nicht, aber die 30 und 180 Tage laufen während der Pause weiter. Siehe [MCP ausschalten](#switching-mcp-off).
+
 ---
 
 ## Fehlerbehebung
@@ -645,6 +674,7 @@ Eine Verbindung funktioniert ohne erneute Anmeldung weiter, solange sie mindeste
 | Problem | Lösung |
 |---------|--------|
 | MCP-Schalter ist in den Einstellungen deaktiviert | SSO muss zuerst konfiguriert werden. Gehen Sie zu Einstellungen > Reiter Authentifizierung und richten Sie einen SSO-Anbieter ein. |
+| Ein KI-Werkzeug oder die Seite, die es im Browser öffnet, meldet, dass MCP ausgeschaltet oder die Verbindung pausiert ist | Ein Administrator hat MCP ausgeschaltet, oder der Schalter wurde nie eingeschaltet. Gehen Sie zu **Einstellungen > KI**, schalten Sie ihn ein und klicken Sie auf **Speichern**; bestehende Verbindungen laufen ohne neue Anmeldung weiter. Nach einem Upgrade auf 2.250.0 oder höher siehe [Upgrade auf 2.250.0](#mcp-switch-upgrade). |
 | «host not found» in den Nginx-Logs | Der MCP-Dienst läuft nicht. Starten Sie ihn mit `docker compose --profile mcp up -d`. Die Nginx-Konfiguration behandelt dies problemlos (502-Antwort, kein Absturz). |
 | OAuth-Callback schlägt fehl | Überprüfen Sie, dass Sie `https://ihre-domain.beispiel.de/mcp/oauth/callback` als Weiterleitungs-URI in Ihrer SSO-App-Registrierung hinzugefügt haben. |
 | Der Browser zeigt *Diese Anmeldung kann nicht fortgesetzt werden* (in einem anderen Browser gestartet, nicht genehmigt oder abgelaufen) | Der Browser blockiert Cookies für die Turbo-EA-Adresse, die Anmeldung wurde in einem anderen Browser oder Profil abgeschlossen als dem, das die Genehmigungsseite angezeigt hat, oder sie hat länger als 10 Minuten gedauert. Starten Sie die Verbindung erneut aus dem KI-Werkzeug und schließen Sie sie im selben Browser ab. Wenn Sie sie nicht selbst gestartet haben, schließen Sie die Seite. |

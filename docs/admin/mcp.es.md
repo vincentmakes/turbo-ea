@@ -93,13 +93,40 @@ Esto es necesario para el flujo OAuth que autentica a los usuarios cuando se con
 
 1. Vaya a **Configuración** en el área de administración y seleccione la pestaña **IA**.
 2. Desplácese hasta la sección **Integración MCP (Acceso a herramientas IA)**.
-3. Active el interruptor para **habilitar** MCP.
+3. Active el interruptor para **habilitar** MCP y haga clic en **Guardar**.
 4. La interfaz mostrará la URL del servidor MCP e instrucciones de configuración para compartir con su equipo.
 
 ![Sección Integración MCP de la pestaña IA](../assets/img/es/95b_admin_config_mcp.png)
 
 !!! warning
-    El interruptor está deshabilitado si SSO no está configurado. Configure SSO primero.
+    MCP no se puede activar mientras SSO no esté configurado. Configure SSO primero. Siempre se puede desactivar.
+
+### Desactivar MCP { #switching-mcp-off }
+
+Desactive el interruptor y haga clic en **Guardar** para detener todas las herramientas de IA a la vez. Esto **pausa** las conexiones y no las termina: cuando se vuelve a activar MCP, las mismas conexiones se reanudan y nadie tiene que iniciar sesión de nuevo.
+
+Mientras MCP está desactivado:
+
+- **Una persona que conecta una herramienta de IA** ve una página titulada *Un administrador ha desactivado MCP* en lugar de la página de aprobación.
+- **Una herramienta de IA que ya está conectada** recibe una frase como respuesta a sus solicitudes: un administrador ha desactivado MCP, y la conexión está en pausa, no terminada. Cada herramienta lo muestra a su manera; algunas solo muestran un error temporal.
+- **Los límites de una conexión siguen corriendo.** Una conexión sigue terminando tras su tiempo sin uso (`MCP_SESSION_IDLE_DAYS`, 30 días de forma predeterminada) o al alcanzar su antigüedad máxima (`MCP_SESSION_MAX_DAYS`, 180 días de forma predeterminada). Una conexión no puede renovarse durante una pausa, así que una pausa más larga que el tiempo sin uso la termina, y la persona vuelve a iniciar sesión desde la herramienta de IA.
+- **Conexiones activas** sigue listando las conexiones, con una nota de que están en pausa, y puede seguir revocándolas.
+
+Las personas que usan Turbo EA en el navegador no se ven afectadas. Tampoco un servidor MCP que alguien ejecute en su propio equipo en [modo stdio](#prueba-local-modo-stdio): inicia sesión con el correo electrónico y la contraseña de esa persona y no tiene ninguna conexión que pausar.
+
+#### Actualización a 2.250.0 { #mcp-switch-upgrade }
+
+Antes de la 2.250.0, el interruptor se guardaba y se mostraba pero no tenía efecto, por lo que las herramientas de IA funcionaban incluso con MCP desactivado. La actualización activa MCP cuando el interruptor nunca se ha configurado y en ese momento hay al menos una conexión de una herramienta de IA activa. En todos los demás casos deja el interruptor como está.
+
+Después de actualizar, abra **Configuración > IA** y compruebe que el interruptor está como usted quiere. Esto importa sobre todo en estos casos:
+
+- **El interruptor nunca se configuró y MCP debe estar desactivado.** Si había una conexión activa, la actualización activó MCP. Desactívelo.
+- **El interruptor se guardó como desactivado mientras se usaban herramientas de IA.** Permanece desactivado, y esas herramientas están ahora en pausa. Actívelo si deben funcionar.
+- **El servidor MCP se ejecuta sin el `SECRET_KEY` del backend.** Sus conexiones no se registran en la base de datos, así que la actualización no puede verlas. Si el interruptor nunca se configuró, MCP permanece desactivado hasta que usted lo active.
+- **Actualiza desde una versión anterior a la 2.219.0.** Entonces las conexiones no se almacenaban en la base de datos, así que se aplica lo mismo.
+- **Todas las conexiones habían caducado o se habían revocado antes de la actualización.** Se aplica lo mismo.
+
+Si el servidor MCP se actualiza antes que el backend, es posible que se indique a las herramientas de IA que MCP está desactivado hasta que también se actualice el backend. Ninguna conexión termina por este motivo.
 
 ### Conexiones activas { #active-connections }
 
@@ -638,6 +665,8 @@ Una conexión sigue funcionando, sin volver a iniciar sesión, mientras se use a
 - cuando se presenta de nuevo un token de actualización que ya fue reemplazado;
 - cuando cambia el `SECRET_KEY` de la instancia.
 
+Desactivar MCP no termina una conexión, pero los 30 y los 180 días siguen corriendo mientras está en pausa. Consulte [Desactivar MCP](#switching-mcp-off).
+
 ---
 
 ## Solución de problemas
@@ -645,6 +674,7 @@ Una conexión sigue funcionando, sin volver a iniciar sesión, mientras se use a
 | Problema | Solución |
 |----------|----------|
 | El interruptor MCP está deshabilitado en la configuración | SSO debe estar configurado primero. Vaya a Configuración > pestaña Autenticación y configure un proveedor SSO. |
+| Una herramienta de IA, o la página que abre en el navegador, indica que MCP está desactivado o que la conexión está en pausa | Un administrador ha desactivado MCP, o el interruptor nunca se ha activado. Vaya a **Configuración > IA**, actívelo y haga clic en **Guardar**; las conexiones existentes se reanudan sin un nuevo inicio de sesión. Tras una actualización a la 2.250.0 o posterior, consulte [Actualización a 2.250.0](#mcp-switch-upgrade). |
 | «host not found» en los registros de Nginx | El servicio MCP no está en ejecución. Inícielo con `docker compose --profile mcp up -d`. La configuración de Nginx maneja esto de forma elegante (respuesta 502, sin caída). |
 | La devolución de llamada OAuth falla | Verifique que agregó `https://su-dominio.ejemplo.com/mcp/oauth/callback` como URI de redirección en el registro de su aplicación SSO. |
 | El navegador muestra *Este inicio de sesión no puede continuar* (iniciado en otro navegador, no aprobado o caducado) | El navegador bloquea las cookies para la dirección de Turbo EA, el inicio de sesión se completó en un navegador o perfil distinto del que mostró la página de aprobación, o tardó más de 10 minutos. Inicie de nuevo la conexión desde la herramienta de IA y complétela en el mismo navegador. Si no la inició usted, cierre la página. |

@@ -93,13 +93,40 @@ Isso é necessário para o fluxo OAuth que autentica os usuários quando se cone
 
 1. Vá para **Configurações** na área de administração e selecione a aba **AI**.
 2. Role até a seção **Integração MCP (Acesso a ferramentas de IA)**.
-3. Ative o interruptor para **habilitar** o MCP.
+3. Ative o interruptor para **habilitar** o MCP e clique em **Salvar**.
 4. A interface mostrará a URL do servidor MCP e instruções de configuração para compartilhar com sua equipe.
 
 ![Seção Integração MCP da aba IA](../assets/img/pt/95b_admin_config_mcp.png)
 
 !!! warning
-    O interruptor fica desabilitado se o SSO não estiver configurado. Configure o SSO primeiro.
+    O MCP não pode ser ativado enquanto o SSO não estiver configurado. Configure o SSO primeiro. Pode sempre ser desativado.
+
+### Desativar o MCP { #switching-mcp-off }
+
+Desligue o interruptor e clique em **Salvar** para parar todas as ferramentas de IA de uma vez. Isto **coloca em pausa** as ligações e não as termina: quando o MCP for novamente ativado, as mesmas ligações são retomadas e ninguém precisa de iniciar sessão outra vez.
+
+Enquanto o MCP está desativado:
+
+- **Uma pessoa que liga uma ferramenta de IA** vê uma página com o título *O MCP foi desativado por um administrador* em vez da página de aprovação.
+- **Uma ferramenta de IA que já está ligada** recebe uma frase em resposta aos seus pedidos: o MCP foi desativado por um administrador, e a ligação está em pausa, não terminada. Cada ferramenta mostra isto à sua maneira; algumas mostram apenas um erro temporário.
+- **Os limites de uma ligação continuam a contar.** Uma ligação continua a terminar após o seu tempo sem utilização (`MCP_SESSION_IDLE_DAYS`, 30 dias por predefinição) ou na sua idade máxima (`MCP_SESSION_MAX_DAYS`, 180 dias por predefinição). Uma ligação não pode renovar-se durante uma pausa, pelo que uma pausa mais longa do que o tempo sem utilização a termina, e a pessoa volta a iniciar sessão a partir da ferramenta de IA.
+- **Ligações ativas** continua a listar as ligações, com uma nota de que estão em pausa, e pode continuar a revogá-las.
+
+As pessoas que utilizam o Turbo EA no navegador não são afetadas. O mesmo se aplica a um servidor MCP que alguém execute no seu próprio computador em [modo stdio](#teste-local-modo-stdio): inicia sessão com o e-mail e a palavra-passe dessa pessoa e não tem nenhuma ligação para colocar em pausa.
+
+#### Atualizar para 2.250.0 { #mcp-switch-upgrade }
+
+Antes da 2.250.0, o interruptor era guardado e mostrado, mas não tinha efeito, pelo que as ferramentas de IA funcionavam mesmo com o MCP desativado. A atualização ativa o MCP quando o interruptor nunca foi definido e, nesse momento, há pelo menos uma ligação de uma ferramenta de IA ativa. Em todos os outros casos, deixa o interruptor como está.
+
+Depois de atualizar, abra **Configurações > IA** e verifique se o interruptor está como pretende. Isto é especialmente importante nestes casos:
+
+- **O interruptor nunca foi definido e o MCP deve estar desativado.** Se havia uma ligação ativa, a atualização ativou o MCP. Desative-o.
+- **O interruptor foi guardado como desativado enquanto ferramentas de IA estavam a ser utilizadas.** Permanece desativado, e essas ferramentas estão agora em pausa. Ative-o se devem funcionar.
+- **O servidor MCP é executado sem o `SECRET_KEY` do backend.** As suas ligações não são registadas na base de dados, pelo que a atualização não as consegue ver. Se o interruptor nunca foi definido, o MCP permanece desativado até que o ative.
+- **Atualiza a partir de uma versão anterior à 2.219.0.** Nessa altura as ligações não eram guardadas na base de dados, pelo que se aplica o mesmo.
+- **Todas as ligações tinham expirado ou sido revogadas antes da atualização.** Aplica-se o mesmo.
+
+Se o servidor MCP for atualizado antes do backend, as ferramentas de IA podem ser informadas de que o MCP está desativado até que o backend também seja atualizado. Nenhuma ligação termina por causa disto.
 
 ### Ligações ativas { #active-connections }
 
@@ -638,6 +665,8 @@ Uma ligação continua a funcionar, sem novo início de sessão, enquanto for us
 - quando um token de atualização que já foi substituído é apresentado de novo;
 - quando o `SECRET_KEY` da instância muda.
 
+Desativar o MCP não termina uma ligação, mas os 30 e os 180 dias continuam a contar enquanto está em pausa. Consulte [Desativar o MCP](#switching-mcp-off).
+
 ---
 
 ## Solução de problemas
@@ -645,6 +674,7 @@ Uma ligação continua a funcionar, sem novo início de sessão, enquanto for us
 | Problema | Solução |
 |----------|---------|
 | O interruptor MCP está desabilitado nas configurações | O SSO deve ser configurado primeiro. Vá para Configurações > aba Autenticação e configure um provedor SSO. |
+| Uma ferramenta de IA, ou a página que abre no navegador, indica que o MCP está desativado ou que a ligação está em pausa | Um administrador desativou o MCP, ou o interruptor nunca foi ativado. Vá para **Configurações > IA**, ative-o e clique em **Salvar**; as ligações existentes são retomadas sem um novo início de sessão. Após uma atualização para a 2.250.0 ou posterior, consulte [Atualizar para 2.250.0](#mcp-switch-upgrade). |
 | «host not found» nos logs do Nginx | O serviço MCP não está em execução. Inicie-o com `docker compose --profile mcp up -d`. A configuração do Nginx lida com isso de forma elegante (resposta 502, sem queda). |
 | O callback OAuth falha | Verifique se adicionou `https://seu-dominio.exemplo.com/mcp/oauth/callback` como URI de redirecionamento no registro do aplicativo SSO. |
 | O navegador mostra *Este início de sessão não pode continuar* (iniciado noutro navegador, não aprovado ou expirado) | O navegador bloqueia os cookies para o endereço do Turbo EA, o início de sessão foi concluído num navegador ou perfil diferente daquele que mostrou a página de aprovação, ou demorou mais de 10 minutos. Inicie novamente a conexão a partir da ferramenta de IA e conclua-a no mesmo navegador. Se não foi você que a iniciou, feche a página. |
