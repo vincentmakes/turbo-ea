@@ -96,7 +96,7 @@ Le panneau ne propose aucune action. Les entrées ne peuvent être ni modifiées
 | `auth.login.locked` | la cinquième tentative échouée d'affilée verrouille le compte pendant 15 minutes. Les détails indiquent l'heure de fin du verrouillage |
 | `auth.logout` | un utilisateur connecté se déconnecte. Une déconnexion sans session valide n'enregistre rien |
 | `auth.sso.succeeded` | un utilisateur se connecte via un fournisseur SSO. Les détails indiquent le fournisseur, le sujet du fournisseur d'identité et si le compte a été créé par cette connexion |
-| `auth.sso.failed` | une connexion SSO est refusée — domaine non autorisé, adresse e-mail manquante, compte local avec le même e-mail, compte lié à une autre identité, adresse e-mail que le fournisseur signale comme non vérifiée, compte inactif. Les détails indiquent le fournisseur et le motif |
+| `auth.sso.failed` | une connexion SSO est refusée — domaine non autorisé, adresse e-mail manquante, compte local avec le même e-mail, compte lié à une autre identité, adresse e-mail que le fournisseur signale comme non vérifiée alors que `TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL` est activé, compte inactif. Les détails indiquent le fournisseur et le motif |
 | `auth.sso.relinked` | un compte est lié à une nouvelle identité chez le fournisseur d'identité, alors que `TURBO_EA_SSO_ALLOW_RELINK` est activé (voir [Les comptes sont liés à une seule identité](sso.md#sso-account-link)). Les détails indiquent l'ancien sujet et le nouveau |
 | `auth.proxy_session.succeeded` | un utilisateur se connecte via un [proxy inverse](sso.md#authentification-par-proxy-inverse) de confiance |
 | `auth.proxy_session.failed` | une connexion via le proxy inverse est refusée |
