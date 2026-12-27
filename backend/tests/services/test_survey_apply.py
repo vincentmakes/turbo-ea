@@ -582,3 +582,9 @@ async def test_rollback_folds_legacy_attr_changes_into_a_restored_attributes_dic
     result = await _apply_restore_card_fields(db, op)
     assert result == {**op, "status": "ok"}
     assert card.attributes == {"snapshot": 2, "legacy": "old"}
+
+
+async def test_apply_response_has_no_default_rights():
+    """A caller that forgets the applier's rights fails instead of writing."""
+    with pytest.raises(TypeError, match="can_edit.*can_manage_relations.*can_manage_stakeholders"):
+        await sa.apply_response(None, None, None, None, None)

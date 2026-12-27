@@ -10,7 +10,9 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from fastapi import HTTPException
 
+from app.api.v1.servicenow import ConnectionUpdate, _merged_credentials
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.servicenow import SnowConnection
 from app.services.servicenow_service import decrypt_credentials, encrypt_credentials
@@ -768,3 +770,49 @@ class TestConnectionSecretAndAddress:
         resp = await self._patch(client, headers, conn, instance_url=self.NEW)
         assert resp.status_code == 200, resp.text
         assert await self._stored(db, conn) == (self.NEW, {"username": "u"})
+
+    async def test_an_unknown_auth_type_cannot_move_the_stored_password(self, client, db):
+        """``auth_type`` is free text on an edit, so it must not get past the rule."""
+        headers = await self._admin(db)
+        creds = {"username": "u", "password": "pw-a"}
+        conn = await self._connection(db, **creds)
+        resp = await self._patch(client, headers, conn, auth_type="other", instance_url=self.NEW)
+        assert resp.status_code == 400, resp.text
+        assert "Enter the client secret again" in resp.json()["detail"]
+        assert await self._stored(db, conn) == (self.OLD, creds)
+
+    @pytest.mark.parametrize(
+        ("auth_type", "sent", "expected"),
+        [
+            ("basic", {"username": "v", "password": "pw-n"}, {"username": "v", "password": "pw-n"}),
+            (
+                "oauth2",
+                {"client_id": "c", "client_secret": "pw-n"},
+                {"username": "u", "client_id": "c", "client_secret": "pw-n"},
+            ),
+            # Anything that is not basic authentication is entered with a client.
+            (
+                "other",
+                {"client_id": "c", "client_secret": "pw-n"},
+                {"username": "u", "client_id": "c", "client_secret": "pw-n"},
+            ),
+        ],
+    )
+    def test_each_auth_type_reads_its_own_secret(self, auth_type, sent, expected):
+        stored = {"username": "u", "password": "pw-a", "access_token": "pw-t"}
+        before = dict(stored)
+
+        def merge(**body):
+            return _merged_credentials(
+                stored,
+                ConnectionUpdate(**body),
+                auth_type=auth_type,
+                old_url=self.OLD,
+                new_url=self.NEW,
+            )
+
+        assert merge(**sent) == expected
+        with pytest.raises(HTTPException) as exc:
+            merge()
+        assert exc.value.status_code == 400
+        assert stored == before

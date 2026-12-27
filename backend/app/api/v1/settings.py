@@ -552,8 +552,8 @@ def _email_oauth_places(cfg: Mapping[str, Any]) -> set[str]:
 def _email_token_places(cfg: Mapping[str, Any], provider: str) -> set[str]:
     """The SMTP host, when it is given the access token that ``provider``'s stored
     credential buys: with SMTP over OAuth the server receives that token."""
-    google = cfg.get("oauth_provider") == "google"
-    if cfg.get("method") != METHOD_SMTP_OAUTH or google != (provider == "google"):
+    configured = "google" if cfg.get("oauth_provider") == "google" else "microsoft"
+    if cfg.get("method") != METHOD_SMTP_OAUTH or provider != configured:
         return set()
     return {address_host(cfg.get("smtp_host"))}
 
@@ -606,7 +606,7 @@ def _sso_secret_places(sso: Mapping[str, Any]) -> set[str]:
     return {address_host(sso.get("issuer_url")), address_host(sso.get("token_endpoint"))}
 
 
-def _ai_key_places(provider_type: str, provider_url: str) -> set[str]:
+def _ai_key_places(provider_type: str | None, provider_url: str | None) -> set[str]:
     """The host the AI key is sent to. Bedrock keeps a region in the URL slot
     and only ever talks to AWS."""
     if provider_type == "bedrock":
@@ -627,7 +627,7 @@ def _kept_ai_key(prev: Mapping[str, Any], provider_type: str, provider_url: str)
     key = prev.get("apiKey", "")
     if not needs_secret_again(
         stored=bool(key),
-        old=_ai_key_places(prev.get("providerType", "ollama"), prev.get("providerUrl", "")),
+        old=_ai_key_places(prev.get("providerType"), prev.get("providerUrl")),
         new=_ai_key_places(provider_type, provider_url),
         sent=[],
     ):

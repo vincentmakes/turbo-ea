@@ -10,6 +10,7 @@ entered for: a save that moves the address has to carry the secret again.
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.api.v1.settings import (
@@ -17,6 +18,8 @@ from app.api.v1.settings import (
     _email_oauth_places,
     _email_sign_in_changed,
     _email_token_places,
+    _kept_ai_key,
+    _require_sign_in_authority,
     _sso_identity_changed,
     _sso_secret_places,
 )
@@ -593,3 +596,57 @@ def test_email_oauth_places():
     assert _email_oauth_places(
         {"oauth_tenant_id": "t", "oauth_token_endpoint": " https://idp.example/x "}
     ) == {"idp.example"}
+
+
+@pytest.mark.parametrize(
+    ("permissions", "allowed"),
+    [
+        ({"admin.settings": True}, False),
+        ({"admin.users": False}, False),
+        ({"admin.users": True}, True),
+        ({"*": True}, True),
+    ],
+)
+async def test_sign_in_authority_is_the_right_to_manage_users(db, permissions, allowed):
+    """Asked directly, so the role comes from the database and not from the
+    permission cache an earlier check of the same request filled."""
+    await create_role(db, key="r", label="R", permissions=permissions)
+    user = await create_user(db, email="r@test.com", role="r")
+    if allowed:
+        assert await _require_sign_in_authority(db, user, "the test") is None
+        return
+    with pytest.raises(HTTPException) as exc:
+        await _require_sign_in_authority(db, user, "the test")
+    assert exc.value.status_code == 403
+    assert exc.value.detail == (
+        "Changing the test decides who can sign in, so it also needs the "
+        "permission to manage users (admin.users)."
+    )
+
+
+class TestKeptAiKey:
+    """What a save without a new key keeps, from the stored block alone."""
+
+    @pytest.mark.parametrize("provider", ["openai", "ollama", "bedrock"])
+    @pytest.mark.parametrize("prev", [{}, {"providerUrl": "https://a.example"}])
+    def test_no_stored_key_is_an_empty_one(self, provider, prev):
+        assert _kept_ai_key(prev, provider, "https://b.example") == ""
+
+    def test_a_block_without_a_provider_goes_by_its_address(self):
+        prev = {"apiKey": "enc:a", "providerUrl": "https://a.example/v1"}
+        assert _kept_ai_key(prev, "openai", "https://a.example/v2") == "enc:a"
+        with pytest.raises(HTTPException) as exc:
+            _kept_ai_key(prev, "openai", "https://b.example")
+        assert exc.value.status_code == 400
+        assert exc.value.detail == f"The AI provider address changed. Enter the API key {REENTER}"
+
+    def test_a_block_without_an_address_was_on_the_deployments(self, monkeypatch):
+        monkeypatch.setattr(app_config, "AI_PROVIDER_URL", "http://from-env:11434")
+        prev = {"apiKey": "enc:a"}
+        assert _kept_ai_key(prev, "openai", "http://from-env:11434/v1") == "enc:a"
+        assert _kept_ai_key(prev, "ollama", "http://other:11434") == ""
+
+    async def test_the_first_save_without_a_key_stores_an_empty_one(self, client, db, env):
+        resp = await client.patch(AI, json={**LLM, "api_key": ""}, headers=env["admin"])
+        assert resp.status_code == 200, resp.text
+        assert (await _ai_block(db))["apiKey"] == ""

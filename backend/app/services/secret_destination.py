@@ -32,7 +32,7 @@ def address_host(address: Any) -> str:
     try:
         host = urlsplit(text if "://" in text else f"//{text}").hostname
     except ValueError:
-        host = None
+        return text
     return host or text
 
 

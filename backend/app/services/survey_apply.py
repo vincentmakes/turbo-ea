@@ -473,9 +473,9 @@ async def apply_response(
     card: Card,
     actor: User,
     *,
-    can_edit: bool = True,
-    can_manage_relations: bool = True,
-    can_manage_stakeholders: bool = True,
+    can_edit: bool,
+    can_manage_relations: bool,
+    can_manage_stakeholders: bool,
     deferred_notifications: list[dict] | None = None,
     skipped_phases: list[str] | None = None,
 ) -> bool:
