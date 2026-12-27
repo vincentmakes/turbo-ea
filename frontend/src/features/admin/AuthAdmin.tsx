@@ -114,13 +114,20 @@ export default function AuthAdmin() {
   const [ssoRoleClaim, setSsoRoleClaim] = useState("");
   const [roleMapRows, setRoleMapRows] = useState<RoleMapRow[]>([]);
   const [ssoExtraScopes, setSsoExtraScopes] = useState("");
+  // Undefined until the settings have loaded, so that saving after a failed load
+  // cannot switch the rule off.
+  const [requireVerifiedEmail, setRequireVerifiedEmail] = useState<boolean>();
+  const [verifiedEmailForced, setVerifiedEmailForced] = useState(false);
   const [savingSso, setSavingSso] = useState(false);
 
   // A role map hands out roles at every sign-in, so changing it is user
   // management: the API asks for admin.users on top of admin.settings. Without
-  // it the claim and rows are read-only; the extra scopes stay editable.
+  // it the claim and rows are read-only; the extra scopes stay editable. The
+  // verified-email rule decides who can sign in and needs the same permission.
   const { user: currentUser } = useAuthContext();
-  const canEditRoleMap = hasPermission(currentUser?.permissions, "admin.users");
+  const canManageUsers = hasPermission(currentUser?.permissions, "admin.users");
+  const canEditVerifiedEmail =
+    canManageUsers && !verifiedEmailForced && requireVerifiedEmail !== undefined;
 
   // Stable React keys for role-map rows, so reordering moves each row's own
   // input state with it instead of leaving it at the old index.
@@ -156,6 +163,8 @@ export default function AuthAdmin() {
           })),
         );
         setSsoExtraScopes(ssoData.extra_scopes ?? "");
+        setRequireVerifiedEmail(ssoData.require_verified_email ?? false);
+        setVerifiedEmailForced(ssoData.require_verified_email_forced ?? false);
         setRegistrationEnabled(regData.enabled);
       })
       .catch((e) => setError(errorText(e)))
@@ -196,10 +205,12 @@ export default function AuthAdmin() {
         token_endpoint: ssoTokenEndpoint,
         jwks_uri: ssoJwksUri,
         // Omitted when read-only, so the stored claim and map are kept as they are.
-        ...(canEditRoleMap
+        ...(canManageUsers
           ? { role_claim: ssoRoleClaim.trim(), role_map: roleMapPayload(roleMapRows) }
           : {}),
         extra_scopes: ssoExtraScopes.trim(),
+        // Omitted when it cannot be changed here, so the stored value is kept.
+        ...(canEditVerifiedEmail ? { require_verified_email: requireVerifiedEmail } : {}),
       });
       setSnack(t("settings.sso.savedSuccess"));
     } catch (e) {
@@ -505,7 +516,7 @@ export default function AuthAdmin() {
                   </Alert>
                 )}
 
-                {!canEditRoleMap && (
+                {!canManageUsers && (
                   <Alert severity="info" sx={{ mb: 2 }} data-testid="sso-role-map-read-only">
                     <Typography variant="body2">
                       {t("settings.sso.roleMap.readOnlyHint")}
@@ -516,7 +527,7 @@ export default function AuthAdmin() {
                 <TextField
                   label={t("settings.sso.roleMap.claim")}
                   fullWidth
-                  disabled={!canEditRoleMap}
+                  disabled={!canManageUsers}
                   value={ssoRoleClaim}
                   onChange={(e) => setSsoRoleClaim(e.target.value)}
                   placeholder="groups"
@@ -546,13 +557,13 @@ export default function AuthAdmin() {
                       <TextField
                         size="small"
                         label={t("settings.sso.roleMap.value")}
-                        disabled={!canEditRoleMap}
+                        disabled={!canManageUsers}
                         value={row.value}
                         onChange={(e) => updateRoleMapRow(idx, { value: e.target.value })}
                         placeholder="ea-admins"
                         sx={{ flex: 1 }}
                       />
-                      <FormControl size="small" sx={{ flex: 1 }} disabled={!canEditRoleMap}>
+                      <FormControl size="small" sx={{ flex: 1 }} disabled={!canManageUsers}>
                         <InputLabel id={labelId}>{t("settings.sso.roleMap.role")}</InputLabel>
                         <Select
                           labelId={labelId}
@@ -584,7 +595,7 @@ export default function AuthAdmin() {
                       <IconButton
                         size="small"
                         aria-label={t("settings.sso.roleMap.moveUp")}
-                        disabled={!canEditRoleMap || idx === 0}
+                        disabled={!canManageUsers || idx === 0}
                         onClick={() => moveRoleMapRow(idx, -1)}
                       >
                         <MaterialSymbol icon="arrow_upward" size={18} />
@@ -592,7 +603,7 @@ export default function AuthAdmin() {
                       <IconButton
                         size="small"
                         aria-label={t("settings.sso.roleMap.moveDown")}
-                        disabled={!canEditRoleMap || idx === roleMapRows.length - 1}
+                        disabled={!canManageUsers || idx === roleMapRows.length - 1}
                         onClick={() => moveRoleMapRow(idx, 1)}
                       >
                         <MaterialSymbol icon="arrow_downward" size={18} />
@@ -600,7 +611,7 @@ export default function AuthAdmin() {
                       <IconButton
                         size="small"
                         aria-label={t("settings.sso.roleMap.remove")}
-                        disabled={!canEditRoleMap}
+                        disabled={!canManageUsers}
                         onClick={() => removeRoleMapRow(idx)}
                       >
                         <MaterialSymbol icon="close" size={18} />
@@ -612,7 +623,7 @@ export default function AuthAdmin() {
                   size="small"
                   startIcon={<MaterialSymbol icon="add" size={18} />}
                   sx={{ textTransform: "none", mb: 2 }}
-                  disabled={!canEditRoleMap}
+                  disabled={!canManageUsers}
                   onClick={addRoleMapRow}
                 >
                   {t("settings.sso.roleMap.add")}
@@ -631,6 +642,25 @@ export default function AuthAdmin() {
             )}
           </>
         )}
+
+        {/* Outside the SSO fields: proxy sign-in follows it with SSO off. */}
+        <Divider sx={{ my: 2 }} />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={verifiedEmailForced || requireVerifiedEmail === true}
+              onChange={(e) => setRequireVerifiedEmail(e.target.checked)}
+              disabled={!canEditVerifiedEmail}
+              slotProps={{ input: { "aria-describedby": "verified-email-help" } }}
+            />
+          }
+          label={t("settings.sso.verifiedEmail.label")}
+        />
+        <FormHelperText id="verified-email-help" component="div" sx={{ mt: 0, mb: 2 }}>
+          {t("settings.sso.verifiedEmail.helper")}
+          {verifiedEmailForced && <Box>{t("settings.sso.verifiedEmail.forced")}</Box>}
+          {!canManageUsers && <Box>{t("settings.sso.verifiedEmail.readOnlyHint")}</Box>}
+        </FormHelperText>
 
         <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
           <Button

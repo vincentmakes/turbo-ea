@@ -215,6 +215,7 @@ describe("AuthAdmin SSO", () => {
       role_claim: "",
       role_map: [],
       extra_scopes: "",
+      require_verified_email: false,
     });
     expect(await screen.findByText("SSO settings saved")).toBeInTheDocument();
   });
@@ -307,6 +308,8 @@ describe("AuthAdmin — what the first pass missed", () => {
       extra_scopes: "",
     });
     expect(await screen.findByText("SSO settings saved")).toBeInTheDocument();
+    // Nothing was loaded, so the save must not switch a stored rule off.
+    expect(mockApi.callsOf("patch", SSO)[0].body).not.toHaveProperty("require_verified_email");
     // The load error is cleared by the save: the redirect hint, the role-mapping
     // rules, the multi-tenant warning ("organizations") and the snackbar remain.
     expect(screen.queryByText(`GET ${SSO} failed`)).not.toBeInTheDocument();
@@ -660,6 +663,7 @@ describe("AuthAdmin SSO role mapping", () => {
         { value: "ea-architects", role: "admin" },
       ],
       extra_scopes: "groups offline_access",
+      require_verified_email: false,
     });
   });
 
@@ -859,5 +863,80 @@ describe("AuthAdmin SSO role mapping", () => {
     await pickRole(user, roleCombos()[0], "Viewer");
     expect(roleCombos()[0]).toHaveTextContent("Viewer");
     expect(screen.queryByText(/This role is archived or no longer exists/)).not.toBeInTheDocument();
+  });
+});
+
+describe("AuthAdmin verified email address", () => {
+  const LABEL = "Require a verified email address";
+  const FORCED = /Set by the server configuration \(TURBO_EA_SSO_REQUIRE_VERIFIED_EMAIL\)/;
+  const READ_ONLY = /Changing this needs the permission to manage users/;
+
+  async function save(user: UserEvent): Promise<Record<string, unknown>> {
+    mockApi.on("patch", SSO, {});
+    await user.click(screen.getByRole("button", { name: /Save$/ }));
+    await waitFor(() => expect(mockApi.callsOf("patch", SSO)).toHaveLength(1));
+    return mockApi.callsOf("patch", SSO)[0].body as Record<string, unknown>;
+  }
+
+  it("is offered with SSO off, off by default, and saved with the form", async () => {
+    const user = await renderPage();
+    const toggle = screen.getByLabelText(LABEL);
+    expect(screen.getByLabelText("SSO is disabled")).not.toBeChecked();
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeEnabled();
+    expect(toggle).toHaveAccessibleDescription(/Refuses a first sign-in/);
+    expect(toggle).toHaveAccessibleDescription(
+      /already signed in keep access, except behind a sign-in proxy whose tokens are not verified/,
+    );
+    expect(screen.queryByText(FORCED)).not.toBeInTheDocument();
+    expect(screen.queryByText(READ_ONLY)).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(await save(user)).toMatchObject({ enabled: false, require_verified_email: true });
+  });
+
+  it("shows a stored switch and turns it off", async () => {
+    mockApi.on("get", SSO, { ...SSO_OKTA, require_verified_email: true });
+    const user = await renderPage();
+    expect(screen.getByLabelText(LABEL)).toBeChecked();
+
+    await user.click(screen.getByLabelText(LABEL));
+    expect((await save(user)).require_verified_email).toBe(false);
+  });
+
+  it("is on and locked while the server configuration forces it, and is not sent", async () => {
+    mockApi.on("get", SSO, {
+      ...SSO_OFF,
+      require_verified_email: false,
+      require_verified_email_forced: true,
+    });
+    const user = await renderPage();
+    expect(screen.getByLabelText(LABEL)).toBeChecked();
+    expect(screen.getByLabelText(LABEL)).toBeDisabled();
+    expect(screen.getByLabelText(LABEL)).toHaveAccessibleDescription(FORCED);
+    expect(screen.queryByText(READ_ONLY)).not.toBeInTheDocument();
+
+    expect(await save(user)).not.toHaveProperty("require_verified_email");
+  });
+
+  it("is locked without the permission to manage users, and is not sent", async () => {
+    mockUser.permissions = { "admin.settings": true };
+    mockApi.on("get", SSO, { ...SSO_OFF, require_verified_email: true });
+    const user = await renderPage();
+    expect(screen.getByLabelText(LABEL)).toBeChecked();
+    expect(screen.getByLabelText(LABEL)).toBeDisabled();
+    expect(screen.getByLabelText(LABEL)).toHaveAccessibleDescription(READ_ONLY);
+    expect(screen.queryByText(FORCED)).not.toBeInTheDocument();
+
+    expect(await save(user)).not.toHaveProperty("require_verified_email");
+  });
+
+  it("is locked when the settings could not be loaded", async () => {
+    mockApi.fail("get", SSO);
+    await renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(`GET ${SSO} failed`);
+    expect(screen.getByLabelText(LABEL)).toBeDisabled();
+    expect(screen.getByLabelText(LABEL)).not.toBeChecked();
   });
 });
