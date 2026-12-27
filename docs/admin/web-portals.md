@@ -219,7 +219,7 @@ Each portal has an **access mode** that controls who can open it:
 
 - Visitors sign in through your identity provider, but are **never provisioned as Turbo EA users** — no account is created, no role is assigned, and no license is consumed.
 - **Transparent sign-in.** A visitor who already has an active session with your identity provider is signed in **automatically, with no prompt** — they just see the portal. Only when interaction is required (no active session yet) do they get a one-click **Sign in** button.
-- The visitor gets a short-lived, per-portal session. Nothing is shown until sign-in completes.
+- The visitor gets a short-lived, per-portal session: 8 hours by default, set in minutes with the `PORTAL_TOKEN_EXPIRE_MINUTES` environment variable of the backend. Nothing is shown until sign-in completes.
 - Optionally set an **Allowed email domains** list to restrict access to specific domains (e.g. `company.com`). Leave it empty to allow any user your identity provider authenticates.
 
 !!! note

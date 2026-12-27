@@ -124,8 +124,9 @@ backend:
   # back to the socket peer, i.e. the nginx pod.
   trustProxyHeaders: true
   #
-  # Extra environment for SMTP_*, TURBO_EA_PROXY_AUTH_*, NVD_API_KEY,
-  # EXTENSION_*, … — the same names as docker-compose.yml. For example
+  # Extra environment for SMTP_*, EMAIL_*, TURBO_EA_PROXY_AUTH_*,
+  # EXTENSION_*, … — the same names as the backend service in
+  # docker-compose.yml. For example
   # EXTENSION_LOCAL_PUBLIC_KEYS: public keys allowed to sign self-built
   # `local-*` extensions (see docs/admin/extension-authoring.md).
   # EXTENSION_IN_APP_PUBLISHER_TRUST: "false" stops administrators from

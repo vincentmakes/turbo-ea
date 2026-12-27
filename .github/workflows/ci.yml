@@ -133,6 +133,10 @@ jobs:
               - 'nginx/**'
               - 'frontend/nginx.conf'
               - 'docker-compose.yml'
+              # test_compose_env_passthrough.py compares the variables the MCP
+              # server reads with the compose file and .env.example.
+              - '.env.example'
+              - 'mcp-server/turbo_ea_mcp/**'
             docs:
               - 'docs/**'
               - 'mkdocs.yml'
