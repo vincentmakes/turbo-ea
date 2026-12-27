@@ -137,7 +137,7 @@ Chaque portail possède un **mode d'accès** qui détermine qui peut l'ouvrir :
 Le **mode SSO** réutilise l'authentification unique déjà configurée sous **Admin > Paramètres > Authentification** et protège les portails **sans** gérer d'utilisateurs supplémentaires :
 
 - Les visiteurs se connectent via votre fournisseur d'identité, mais ne sont **jamais créés comme utilisateurs Turbo EA** — aucun compte, aucun rôle, aucune licence.
-- Le visiteur obtient une session éphémère, propre au portail. Rien n'est affiché avant la connexion.
+- Le visiteur obtient une session éphémère, propre au portail : 8 heures par défaut, durée réglable en minutes avec la variable d'environnement `PORTAL_TOKEN_EXPIRE_MINUTES` du backend. Rien n'est affiché avant la connexion.
 - Vous pouvez éventuellement définir une liste de **domaines de messagerie autorisés** pour restreindre l'accès à certains domaines (par ex. `entreprise.com`). Laissez vide pour autoriser tout utilisateur authentifié par votre fournisseur d'identité.
 
 !!! note

@@ -70,6 +70,7 @@ MCP_PUBLIC_URL=https://your-domain.example.com/mcp
 | `MCP_PORT` | `8001` | MCP 容器的内部端口（很少需要更改） |
 | `SECRET_KEY` | *（无）* | 设置为后端的值。它用于签名 OAuth 客户端 ID、封装 MCP 服务器发放的访问令牌，并向后端证明续期请求来自本实例自己的 MCP 服务器。设置后，已注册的客户端和已登录的连接在重启后仍然有效并会自动续期。未设置时，登录仍可进行，但连接不会获得刷新令牌，会在访问令牌过期时（1 小时）结束，且无法在重启后保留；服务器在启动时记录一条警告。Docker Compose、Helm chart 和云模板会自动传入 |
 | `MCP_ALLOWED_ORIGINS` | *（空）* | 以逗号分隔的额外来源（Origin），MCP 端点会接受来自这些来源的浏览器请求。不带 `Origin` 请求头的请求始终会被接受 |
+| `MCP_OAUTH_ALLOWED_REDIRECT_URIS` | *（空）* | 以逗号分隔的重定向地址，OAuth 客户端无需先自行注册即可使用，要求完全匹配。仅无法注册的客户端需要；常见的 AI 工具会自行注册 |
 | `MCP_ALLOWED_HOSTS` | *（空）* | 以逗号分隔的额外主机名，MCP 端点除接受 `TURBO_EA_PUBLIC_URL` 和 `MCP_PUBLIC_URL` 的主机外，还会在 `Host` 请求头中接受这些主机名。仅当代理转发了不同的主机名时才需要；参见[位于会更改主机名的代理之后](#proxy-host-name) |
 
 **后端**服务（而非 MCP 容器）上的两个设置决定连接的有效期。两者均为可选；Docker Compose 会从 `.env` 传入：
@@ -592,7 +593,7 @@ BPMN 图与在 Web 界面中绘制的图走相同的审批工作流，每次一�
 - **变更批次。** 每次 MCP 写入调用——无论是预览还是提交——都是审计日志中的一个变更批次，在任何写入发生之前打开；调用期间发出的每个事件都会被标记上批次 id，每个写入工具都会返回该 `batch_id`。管理员（或 `get_change_history` 工具）可以凭一个 id 重建某次提交的完整逐事件差异，而 `rollback_batch` 可以将其撤销——包括删除由 `create_diagram` 创建的图表，除非此后有人已将其发布。图表更新会被报告为不可撤销，因为之前的画布不会被保留。在决策或 SoAW 上发表的评论同样不可撤销：它可能已经被人阅读，因此应改为在讨论中将其删除。流程图的各个步骤同样如此：`rollback_batch` 会将提交或批准报告为不可撤销，且不做任何更改——待审批的修订由审批人驳回，已发布的修订则被撤回，两者都在 Web 界面中完成。由 `import_bpmn` 保存的草稿不可撤销，因为它不记录任何事件；应在「草稿」子标签页中将其删除。由 `link_process_flow_elements` 设置的步骤链接同样不记录任何事件；如需更改，请重新设置。PPM 行同样不可回滚：PPM 工具保存的内容无法用 `rollback_batch` 回滚；请重新保存旧值，或在 Web 应用中删除该行。PPM 模块关闭时，PPM 工具还会拒绝每一次调用。超过 `MCP_BATCH_CONFIRMATION_THRESHOLD` 行的提交必须回传先前演练返回的一次性 `confirm_token`。后端在提交的批次打开时、任何写入发生之前校验它：它必须来自同一用户在 15 分钟内对同一工具执行的演练，并且只能授权一次提交。`start_ai_translation` 的令牌还与其预览的语言、`mode` 和 `include_manual` 绑定，因此某一语言的预览无法为另一种语言启动任务。所有批量写入工具都遵循这一「预览 → 确认」流程：`create_cards_bulk`, `update_cards_bulk`, `archive_cards`, `upsert_relations_bulk`, `assign_stakeholders`, `create_risks`, `update_risks`, `set_card_logos`, `clear_card_logos`、`set_card_tags`、`create_tag_groups`、`link_process_flow_elements`、`save_ppm_work_packages`、`save_ppm_tasks`、`save_ppm_status_reports`、`save_ppm_risks`、`set_ppm_dependencies`，以及 `start_ai_translation`（按任务将发送的字符串数计算）。`submit_translations` 是唯一的例外：它的批次与其他批次一样会被记录，但无论大小都不需要令牌。 `set_card_tags` 为卡片添加或移除的标签，与其他卡片更改一样可以回滚，但 `create_tag_groups` 创建的标签组和标签属于管理记录，而非卡片更改：请在**管理 → 标签**中删除。使用 `call_extension_write` 对扩展发起的调用同样无法回滚：扩展将记录保存在自己的表中，因此请在扩展中撤销。
 - **不提供硬删除。** 该工具集刻意省略了永久删除卡片的功能。`archive_cards` 和 `transition_card_lifecycle` 可以归档卡片，但归档是可恢复的软删除（30 天恢复期），且两个工具都会先预览。添加任何执行不可逆变更的工具（硬删除、强制清除）都需要经过明确的设计评审。
 
-MCP 容器上的防护栏环境变量：
+MCP 容器上的防护栏环境变量只在容器启动时读取一次。使用 Docker Compose 时，请在 `.env` 中设置它们，并用 `docker compose --profile mcp up -d` 重新创建容器。使用 Helm chart 时，请在 values 中设置 `mcp.writesEnabled`、`mcp.allowExtensionDestructive` 和 `mcp.logoFetch`，表中的其他变量则通过 `mcp.extraEnv` 设置，然后运行 `helm upgrade`。
 
 | 变量 | 默认 | 作用 |
 |------|------|------|

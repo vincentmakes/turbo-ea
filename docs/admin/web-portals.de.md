@@ -136,7 +136,7 @@ Jedes Portal hat einen **Zugriffsmodus**, der steuert, wer es öffnen darf:
 Der **SSO-Modus** nutzt das bereits unter **Admin > Einstellungen > Authentifizierung** konfigurierte Single Sign-On und schützt Portale, **ohne** zusätzliche Benutzer zu verwalten:
 
 - Besucher melden sich über Ihren Identitätsanbieter an, werden aber **nie als Turbo-EA-Benutzer angelegt** — kein Konto, keine Rolle, keine Lizenz.
-- Der Besucher erhält eine kurzlebige, portalspezifische Sitzung. Vor der Anmeldung wird nichts angezeigt.
+- Der Besucher erhält eine kurzlebige, portalspezifische Sitzung: standardmäßig 8 Stunden, einstellbar in Minuten über die Umgebungsvariable `PORTAL_TOKEN_EXPIRE_MINUTES` des Backends. Vor der Anmeldung wird nichts angezeigt.
 - Optional können Sie mit **Erlaubte E-Mail-Domänen** den Zugriff auf bestimmte Domänen beschränken (z. B. `firma.com`). Leer lassen, um jeden vom Identitätsanbieter authentifizierten Benutzer zuzulassen.
 
 !!! note

@@ -135,7 +135,7 @@ Ogni portale ha una **modalità di accesso** che controlla chi può aprirlo:
 La **modalità SSO** riutilizza il Single Sign-On già configurato in **Admin > Impostazioni > Autenticazione** e protegge i portali **senza** gestire utenti aggiuntivi:
 
 - I visitatori accedono tramite il tuo provider di identità, ma **non vengono mai creati come utenti Turbo EA**: nessun account, nessun ruolo, nessuna licenza.
-- Il visitatore ottiene una sessione temporanea, specifica del portale. Nulla viene mostrato prima dell'accesso.
+- Il visitatore ottiene una sessione temporanea, specifica del portale: 8 ore per impostazione predefinita, regolabili in minuti con la variabile d'ambiente `PORTAL_TOKEN_EXPIRE_MINUTES` del backend. Nulla viene mostrato prima dell'accesso.
 - Facoltativamente, imposta un elenco di **domini email consentiti** per limitare l'accesso a domini specifici (es. `azienda.com`). Lascia vuoto per consentire qualsiasi utente autenticato dal tuo provider di identità.
 
 !!! note

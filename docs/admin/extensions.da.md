@@ -375,7 +375,7 @@ De fleste udvidelser arbejder kun med deres egne data. En udvidelse, der integre
 
 Grants er en del af det signerede bundle: de fastlægges ved pakningen og er synlige før installation. De gælder kun, mens udvidelsen er installeret, aktiveret og licenseret — deaktivering eller en udløbet licens tilbagekalder adgangen med det samme, uden genstart. Enhver ændring foretaget af en udvidelse registreres i **Admin → Auditlog** under oprindelsen **Udvidelse**, og en todo, der spejles fra et eksternt system, viser en chip med link til det eksterne element.
 
-Hver ændring en udvidelse foretager, vises i **Admin → Auditlog** som en `ext:<nøgle>`-batch med felt-for-felt-forskelle og kan rulles tilbage derfra som enhver anden batch. Operatører har det sidste ord: miljøvariablen `EXTENSION_WRITES_ENABLED=false` sætter øjeblikkeligt alle udvidelsers skrivninger på pause (læsninger fortsætter, ingen genstart), og `EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` begrænser, hvor meget en enkelt udvidelse kan ændre pr. batch og pr. minut.
+Hver ændring en udvidelse foretager, vises i **Admin → Auditlog** som en `ext:<nøgle>`-batch med felt-for-felt-forskelle og kan rulles tilbage derfra som enhver anden batch. Operatører har det sidste ord: miljøvariablen `EXTENSION_WRITES_ENABLED=false` sætter alle udvidelsers skrivninger på pause (læsninger fortsætter), når backenden er startet igen — med Docker Compose skal du sætte den i `.env` og køre `docker compose up -d` — og `EXTENSION_MAX_WRITES_PER_BATCH` / `EXTENSION_MAX_BATCHES_PER_MINUTE` begrænser, hvor meget en enkelt udvidelse kan ændre pr. batch og pr. minut.
 
 ## Hvor udvidelsessider vises
 
