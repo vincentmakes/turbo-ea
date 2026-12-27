@@ -314,18 +314,17 @@ class TestPullApply:
 
     async def test_the_later_of_two_rows_for_one_field_wins(self, db, env, monkeypatch):
         """Staged records are applied from the stored rows: by position, then id,
-        whatever order the rows were inserted in."""
-        for n, (field, value, position) in enumerate(
-            [
-                ("attributes.team", "last", 9),
-                ("attributes.team", "first", 8),
-                ("attributes.tie", "high id", 7),
-                ("attributes.tie", "low id", 7),
-            ]
-        ):
+        whatever order the rows were inserted in. The row in the last position
+        has the lowest id, so sorting by id alone gives another winner."""
+        for field, value, position, row_id in [
+            ("attributes.team", "last", 9, 10),
+            ("attributes.team", "first", 8, 20),
+            ("attributes.tie", "high id", 7, 40),
+            ("attributes.tie", "low id", 7, 30),
+        ]:
             db.add(
                 SnowFieldMapping(
-                    id=uuid.UUID(int=50 - n),
+                    id=uuid.UUID(int=row_id),
                     mapping_id=env["mapping"].id,
                     turbo_field=field,
                     default_value=value,

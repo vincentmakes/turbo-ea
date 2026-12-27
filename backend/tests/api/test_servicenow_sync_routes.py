@@ -401,13 +401,18 @@ class TestMappings:
     async def test_the_position_decides_the_order_not_the_insertion(self, client, db, env):
         mid = env["mapping_id"]
         await db.execute(delete(SnowFieldMapping))
-        # Inserted last place first; the two rows sharing a place go by id.
-        for n, (field, position) in enumerate(
-            [("d", 3), ("c", 2), ("tie-b", 1), ("tie-a", 1), ("a", 0)]
-        ):
+        # Inserted last place first; the two rows sharing a place go by id. The
+        # ids run against the places, so sorting by id alone gives another order.
+        for field, position, row_id in [
+            ("d", 3, 10),
+            ("c", 2, 20),
+            ("tie-b", 1, 40),
+            ("tie-a", 1, 30),
+            ("a", 0, 50),
+        ]:
             db.add(
                 SnowFieldMapping(
-                    id=uuid.UUID(int=50 - n),
+                    id=uuid.UUID(int=row_id),
                     mapping_id=uuid.UUID(mid),
                     turbo_field=field,
                     snow_field=field,
