@@ -10,6 +10,7 @@ import uuid
 
 import pytest
 
+from app.api.v1 import cards as cards_api
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from tests.conftest import (
     auth_headers,
@@ -18,6 +19,7 @@ from tests.conftest import (
     create_role,
     create_user,
 )
+from tests.split_clock import patch_clock
 
 # ---------------------------------------------------------------------------
 # Shared fixture: roles + users + a hierarchical card type
@@ -755,6 +757,19 @@ class TestExportCsv:
         assert re.search(r"filename=cards(?:_[^_]+)?_\d{4}-\d{2}-\d{2}_\d{4}\.csv", disposition), (
             f"unexpected filename in Content-Disposition: {disposition}"
         )
+
+    async def test_the_file_name_carries_the_utc_time(self, client, db, env, monkeypatch):
+        """23:30 UTC on 10 March; the machine's own clock already reads 11 March."""
+        patch_clock(monkeypatch, cards_api)
+        for query, prefix in (("", "cards"), ("?type=Application", "cards_Application")):
+            response = await client.get(
+                f"/api/v1/cards/export/csv{query}", headers=auth_headers(env["admin"])
+            )
+            assert response.status_code == 200
+            assert (
+                response.headers["Content-Disposition"]
+                == f"attachment; filename={prefix}_2026-03-10_2330.csv"
+            )
 
     async def test_export_csv_with_type_filter(self, client, db, env):
         """CSV export with type filter only includes cards of that type."""

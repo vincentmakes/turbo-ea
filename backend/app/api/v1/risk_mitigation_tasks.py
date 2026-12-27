@@ -40,6 +40,7 @@ from app.schemas.risk_mitigation_task import (
     MitigationTaskUpdate,
     OccurrenceCompleteRequest,
 )
+from app.services.lifecycle import _utc_today
 from app.services.permission_service import PermissionService
 from app.services.risk_mitigation_task_service import (
     RECURRENCE_UNITS,
@@ -266,13 +267,11 @@ async def update_mitigation_task(
     # the user to wait for the next daily promotion run. Common cases:
     # shortening the lead time, or pulling the due date forward.
     if "lead_time_days" in data or "due_date" in data:
-        from datetime import date as _date
-
         active = await current_active_occurrence(db, task.id)
         if (
             active is not None
             and active.status == "scheduled"
-            and is_within_lead_window(active.due_date, task.lead_time_days, _date.today())
+            and is_within_lead_window(active.due_date, task.lead_time_days, _utc_today())
         ):
             await promote_single_occurrence(
                 db,

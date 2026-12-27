@@ -7,8 +7,10 @@ from datetime import date, timedelta
 import pytest
 
 from app.models.todo import Todo
+from app.services import lifecycle
 from app.services import todo_recurrence_service as svc
 from tests.conftest import create_card, create_card_type, create_role, create_user
+from tests.split_clock import patch_clock
 
 
 @pytest.fixture
@@ -129,3 +131,34 @@ class TestPromoteScheduledTodos:
         await db.refresh(todo)
         assert count == 0
         assert todo.status == "scheduled"
+
+
+class TestTodayIsTheUtcDate:
+    """Without an explicit ``today`` both passes read the UTC date: 10 March on
+    a machine whose own clock already says 11 March (``tests/split_clock.py``)."""
+
+    @pytest.fixture(autouse=True)
+    def _clock(self, monkeypatch):
+        patch_clock(monkeypatch, svc, lifecycle)
+
+    async def test_the_next_todo_waits_until_its_window_opens_in_utc(self, db, env):
+        # Next due 15 March; the window opens 11 March with lead 4, 10 March with 5.
+        for lead, status in ((4, "scheduled"), (5, "open")):
+            todo = await _make_recurring_todo(
+                db, env, due=date(2026, 3, 10), unit="days", interval=5, lead=lead
+            )
+            nxt = await svc.roll_forward(db, todo=todo, actor_id=env["user"].id)
+            assert (nxt.due_date, nxt.status) == (date(2026, 3, 15), status)
+
+    async def test_a_todo_without_a_due_date_repeats_from_the_utc_date(self, db, env):
+        todo = await _make_recurring_todo(db, env, due=None, unit="days", interval=5)
+        nxt = await svc.roll_forward(db, todo=todo, actor_id=env["user"].id)
+        assert nxt.due_date == date(2026, 3, 15)
+
+    async def test_the_daily_pass_opens_what_is_due_in_utc(self, db, env):
+        tomorrow = await _make_recurring_todo(
+            db, env, due=date(2026, 3, 15), lead=4, status="scheduled"
+        )
+        now = await _make_recurring_todo(db, env, due=date(2026, 3, 15), lead=5, status="scheduled")
+        assert await svc.promote_scheduled_todos(db) == 1
+        assert (tomorrow.status, now.status) == ("scheduled", "open")
