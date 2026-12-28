@@ -1153,6 +1153,123 @@ class TestMutmutRunAndCollect:
         assert "1 test(s) to collect again" in out
         assert "1 function(s) gained a test in mutmut's map; 1 survived or untested" in out
 
+    def relinking_shard(self, suite_repo, monkeypatch, cached, collected, y_meta, x_meta=None):
+        """Shard 1/2, whose scope is ``x.py``, with ``y.py`` scored in its
+        cache on an earlier visit (``y_meta``). ``plain`` is linked only to its
+        own new test, so ``test_method`` is collected again and gains the
+        links ``collected`` on top of ``plain``'s. Returns mutmut's calls."""
+        (suite_repo / "backend" / "app" / "y.py").write_text(
+            "def f():\n    return 1\n\n\ndef g():\n    return 2\n"
+        )
+        gained = ["tests/test_x.py::test_method"]
+        stats = self.collecting(
+            {
+                "cached": {"app.x.x_plain": ["tests/test_new.py::test_plain"], **cached},
+                "collected": {"app.x.x_plain": gained, **collected},
+            },
+            x_meta or {"app.x.x_plain__mutmut_1": 0, "app.x.x_plain__mutmut_2": 1},
+        )
+
+        def generate(directory):
+            stats(directory)
+            verdicts = directory / "mutants" / "app" / "y.py.meta"
+            if not verdicts.is_file():
+                verdicts.write_text(json.dumps({"exit_code_by_key": y_meta}))
+
+        calls = []
+        self.fake_mutmut(monkeypatch, calls, on_generate=generate)
+        assert mutmut_scope.shard_files("backend", "1/2", suite_repo) == ["app/x.py"]
+        assert mutmut_scope.run("backend", None, 2, suite_repo, shard="1/2", budget=5) == 0
+        assert self.generated(calls) == [True, True, False]
+        return calls
+
+    @staticmethod
+    def cached_verdicts(suite_repo, rel):
+        path = suite_repo / "backend" / "mutants" / "app" / f"{rel}.meta"
+        return json.loads(path.read_text())["exit_code_by_key"]
+
+    def test_a_shard_reopens_the_survivors_of_a_function_out_of_scope_that_gained_a_test(
+        self, suite_repo, monkeypatch, capsys
+    ):
+        """A test collected again is linked to every function it runs. Once in
+        the map a link is never gained again, so ``f`` would keep a survivor
+        that test never ran against (nightly run 96, ``ai_suggest.py``)."""
+        calls = self.relinking_shard(
+            suite_repo,
+            monkeypatch,
+            cached={
+                "app.y.x_f": ["tests/test_y.py::test_f"],
+                "app.y.x_g": ["tests/test_y.py::test_g"],
+            },
+            collected={"app.y.x_f": ["tests/test_x.py::test_method"]},
+            y_meta={
+                "app.y.x_f__mutmut_1": 0,
+                "app.y.x_f__mutmut_2": 1,
+                "app.y.x_f__mutmut_3": 33,
+                "app.y.x_g__mutmut_1": 0,
+            },
+        )
+        # ``f``'s kill stands, and so does the survivor of ``g``, which gained nothing
+        assert self.cached_verdicts(suite_repo, "y.py") == {
+            "app.y.x_f__mutmut_1": None,
+            "app.y.x_f__mutmut_2": 1,
+            "app.y.x_f__mutmut_3": None,
+            "app.y.x_g__mutmut_1": 0,
+        }
+        # reopened, not tested: tonight's run names the shard's own file only
+        assert calls[-1][0] == ("run", "--max-children", "2", "app.x.x_plain__mutmut_1")
+        assert (
+            "2 function(s) gained a test in mutmut's map; 3 survived or untested mutant(s) of "
+            "theirs reopened, 2 of them in files outside tonight's scope."
+            in capsys.readouterr().out
+        )
+        # the night its file is dealt here, they are
+        assert mutmut_scope.run("backend", None, 2, suite_repo, shard="1/1") == 0
+        assert {"app.y.x_f__mutmut_1", "app.y.x_f__mutmut_3"} <= set(calls[-1][0])
+        assert not {"app.y.x_f__mutmut_2", "app.y.x_g__mutmut_1"} & set(calls[-1][0])
+
+    @pytest.mark.parametrize(
+        ("cached", "collected"),
+        [
+            (["tests/test_y.py::test_f"], []),
+            (["tests/test_x.py::test_method"], ["tests/test_x.py::test_method"]),
+            # the rule compares two readings of the map; it does not act on a first one
+            (None, ["tests/test_x.py::test_method"]),
+        ],
+        ids=["not run by the test", "linked to it already", "absent from the map before"],
+    )
+    def test_a_function_out_of_scope_that_gained_no_test_keeps_its_survivors(
+        self, suite_repo, monkeypatch, capsys, cached, collected
+    ):
+        y_meta = {"app.y.x_f__mutmut_1": 0, "app.y.x_f__mutmut_2": 1}
+        self.relinking_shard(
+            suite_repo,
+            monkeypatch,
+            cached={} if cached is None else {"app.y.x_f": cached},
+            collected={"app.y.x_f": collected} if collected else {},
+            y_meta=y_meta,
+        )
+        assert self.cached_verdicts(suite_repo, "y.py") == y_meta
+        out = capsys.readouterr().out
+        assert "1 function(s) gained a test in mutmut's map; 1 survived or untested" in out
+
+    def test_a_function_in_scope_that_gained_a_test_on_the_side_is_tested_again(
+        self, suite_repo, monkeypatch
+    ):
+        """``method`` lacked no test worth collecting for it, yet the one
+        collected for ``plain`` turned out to run it."""
+        x_meta = {"app.x.x_plain__mutmut_1": 1, "app.x.xǁThingǁmethod__mutmut_1": 0}
+        calls = self.relinking_shard(
+            suite_repo,
+            monkeypatch,
+            cached={"app.x.xǁThingǁmethod": ["tests/test_x.py::test_method"]},
+            collected={"app.x.xǁThingǁmethod": ["tests/test_new.py::test_plain"]},
+            y_meta={},
+            x_meta={**x_meta, "app.x.x_plain__mutmut_2": 0},
+        )
+        assert calls[-1][0][3:] == ("app.x.x_plain__mutmut_2", "app.x.xǁThingǁmethod__mutmut_*")
+        assert self.cached_verdicts(suite_repo, "x.py")["app.x.x_plain__mutmut_1"] == 1
+
     def test_a_survivor_stays_one_when_collecting_again_links_nothing_new(
         self, suite_repo, monkeypatch, capsys
     ):
