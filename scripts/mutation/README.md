@@ -204,9 +204,19 @@ Each of these was found the hard way while wiring it up; keep them.
   module with `pytestmark = pytest.mark.source_scan` (or one test with the
   decorator) and `backend/tests/mutation_plugin.py` deselects it whenever
   mutmut runs pytest. A missed one stops the stats pass, which runs with
-  `-x`, and the log names it. The plugin keys on `MUTANT_UNDER_TEST` being
-  *set*: mutmut runs its clean test with it set to an empty string, and that
-  clean test is the whole suite (see below).
+  `-x`; the shard names it in an `::error::` annotation and in its harness
+  file, like a test the clean test failed on. The plugin keys on
+  `MUTANT_UNDER_TEST` being *set*: mutmut runs its clean test with it set to
+  an empty string, and that clean test is the whole suite (see below).
+  **The marker leaves a test out after pytest has imported its module, so the
+  reading belongs inside the test** (or a fixture, or a `functools.cache`d
+  function), never at the module's top level to build a `parametrize` list.
+  Nightly run 95 lost all six backend shards in ten minutes to one module that
+  parsed every file of `app/` on import: 0.26 GiB on the real tree, and past
+  the 3 GiB cap on mutmut's copy, which is 44 times the size.
+  `test_no_source_scan_reads_app_while_its_module_is_imported`
+  (`tests/core/test_conftest_mutation.py`) fails such a module on the pull
+  request, where the mutation job has no memory cap and passed.
 - **Decorated functions are never mutated.** mutmut skips any function with
   a decorator other than a bare `@staticmethod` / `@classmethod`, which
   includes every FastAPI route handler. The PR job lists changed functions

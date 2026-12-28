@@ -103,6 +103,7 @@ import sys
 import threading
 import time
 import tomllib
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -137,6 +138,9 @@ _NOTHING_MATCHES = "Filtered for specific mutants, but nothing matches"
 # A name no mutant has. mutmut generates the mutants, loads its stats, then
 # stops on _NOTHING_MATCHES before running a single test.
 _GENERATE_ONLY = "mutmut_scope.generate_only__mutmut_0"
+# Where a run can fail before any verdict, as the annotations name it.
+_CLEAN_TEST = "mutmut's clean test"
+_STATS_PASS = "mutmut's test collection"
 # Beside mutmut's own files in the cached mutants/: what the tests were when
 # the cached verdicts were last brought up to date.
 TESTS_DIGEST = "mutmut-tests-digest.json"
@@ -593,16 +597,25 @@ def generate_only(directory: Path, max_children: int) -> subprocess.CompletedPro
     return mutmut(directory, "run", "--max-children", str(max_children), _GENERATE_ONLY)
 
 
-def generate(directory: Path, max_children: int) -> int:
+def generate(
+    directory: Path,
+    max_children: int,
+    on_failure: Callable[[subprocess.CompletedProcess], object] | None = None,
+) -> int:
     """``generate_only``, read: 0 when mutmut stopped where it should, on
-    finding nothing to test, else its exit code with its output printed. It
-    collects the stats of the tests it takes for new on the way, so a test
-    failing on unmutated code stops it."""
+    finding nothing to test, else its exit code with its output printed and
+    handed to ``on_failure``. It collects the tests and the stats of those it
+    takes for new on the way, so a test module that cannot be imported, or a
+    test failing on unmutated code, stops it."""
     generated = generate_only(directory, max_children)
     # mutmut's assertion lands on stderr when its output is captured
-    stopped = _NOTHING_MATCHES in generated.stdout + generated.stderr
-    if generated.returncode != 0 and not stopped:
-        print(generated.stdout, generated.stderr, sep="\n")
+    output = f"{generated.stdout}\n{generated.stderr}"
+    if generated.returncode != 0 and _NOTHING_MATCHES not in output:
+        print(output)
+        if on_failure is not None:
+            on_failure(
+                subprocess.CompletedProcess(generated.args, generated.returncode, output, "")
+            )
         return generated.returncode
     return 0
 
@@ -1021,9 +1034,13 @@ def run(
         print(f"No {suite} function to mutate in this scope.")
         return 0
     shadow_root.build(SUITE_DIRS[suite], repo)
+
+    def name_the_tests(result: subprocess.CompletedProcess) -> None:
+        report_harness_failure(suite, shard, result, harness_path, _STATS_PASS)
+
     if changed is not None or not files:
         started = time.monotonic()
-        failed = generate(directory, max_children)
+        failed = generate(directory, max_children, name_the_tests)
         if failed:
             return failed
         if changed is not None:
@@ -1060,7 +1077,7 @@ def run(
             if relinked:
                 # Collected now, not by the run below: only a function the map
                 # then links to a test it lacked is worth testing again.
-                failed = generate(directory, max_children)
+                failed = generate(directory, max_children, name_the_tests)
                 if failed:
                     return failed
                 now = linked_tests(directory)
@@ -1092,12 +1109,16 @@ def report_harness_failure(
     shard: str | None,
     result: subprocess.CompletedProcess,
     harness_path: Path | None,
+    phrase: str = _CLEAN_TEST,
 ) -> list[dict]:
     """Name the tests mutmut's clean test failed on, when its run exited non-zero.
 
     The budget stop already reads as 0 (``mutmut``), so a non-zero exit here is
     mutmut giving up before any verdict: the clean test (the whole suite, no
-    mutant applied) failed, and pytest's short summary names the tests.
+    mutant applied) failed, and pytest's short summary names the tests. The
+    same goes for the pass before it (``_STATS_PASS``), where mutmut collects
+    the tests: nightly run 95 lost every backend shard to a test module that
+    could not be imported there, and no annotation said which.
     """
     found = harness.pytest_failures(result.stdout)
     if not found:
@@ -1110,12 +1131,10 @@ def report_harness_failure(
             }
         ]
     where = f"{suite} shard {shard}" if shard else suite
-    print(
-        f"::error::{where}: mutmut's clean test failed on unmutated code; this run measured nothing"
-    )
+    print(f"::error::{where}: {phrase} failed on unmutated code; this run measured nothing")
     entries = [harness.entry(suite, shard, None, f["kind"], f["test"], f["message"]) for f in found]
     for e in entries:
-        harness.annotate(e, "mutmut's clean test")
+        harness.annotate(e, phrase)
     if harness_path is not None:
         harness.append(harness_path, entries)
     return entries
