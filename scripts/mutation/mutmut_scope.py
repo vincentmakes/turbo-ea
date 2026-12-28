@@ -56,7 +56,10 @@ existing tests already run — is linked only to tests that are new as well:
 to none ("no tests" on every mutant), or to the few its pull request added
 (survivors the older tests kill).
 Its callers' tests and its module's are made to look new so mutmut collects
-them again; once per version of the function's code.
+them again; once per version of the function's code. A test collected again is
+linked to every function it runs, so a shard then reopens the survivors of
+every function its map already held that gained a test, in its whole cache and
+not only in scope.
 
 A ``run`` that mutmut ends non-zero outside the budget is its clean test (the
 whole suite, no mutant applied) failing: the tests pytest's short summary
@@ -1082,10 +1085,24 @@ def run(
                     return failed
                 now = linked_tests(directory)
                 gained = {f for f in relinked if now.get(f, set()) - linked.get(f, set())}
+                # A test collected again is linked to every function it runs,
+                # in scope or not. The map keeps that link, so a function that
+                # gained one tonight never gains it again, and its survivors
+                # would come back as they are when its file is dealt here
+                # (nightly run 96, ``ai_suggest.py``: 18 survivors where the
+                # shards that tested the same 25 tests had 4). One the map did
+                # not hold before has no survivor to reopen, only "no tests"
+                # verdicts, and ``linked_no_tests`` resets those when its file
+                # is in scope.
+                gained |= {f for f, tests in now.items() if f in linked and tests - linked[f]}
                 reset = reset_verdicts(directory, in_scope, gained, _REOPENABLE)
+                # Reopened in the cache only: never named, so no test time.
+                elsewhere = sorted(set(mutable_files(suite, repo)) - set(in_scope))
+                outside = reset_verdicts(directory, elsewhere, gained, _REOPENABLE)
                 print(
                     f"{len(gained)} function(s) gained a test in mutmut's map; "
-                    f"{reset} survived or untested mutant(s) of theirs reopened."
+                    f"{reset + outside} survived or untested mutant(s) of theirs reopened, "
+                    f"{outside} of them in files outside tonight's scope."
                 )
             patterns = unchecked_patterns(directory, in_scope)
             if not patterns:

@@ -297,12 +297,22 @@ Each of these was found the hard way while wiring it up; keep them.
   functions the map now links to a test it lacked: only those, because most
   of a module's tests do not run a given function, and re-testing every
   survivor whose function was looked at would be some 13,000 of the slowest
-  mutants. Each function is tried once per version of its code (mutmut's own
-  hash, kept in `mutants/mutmut-relinked.json`), so one whose callers' tests
-  do not reach it costs one extra collection, not one a night. The first
-  night a shard runs this it looks at every function with a survivor: on
-  shard 6's state of 2026-12-17 that was 199 functions and 3,582 of 20,205
-  tests to collect again, about ten minutes of test time.
+  mutants. That covers every file in the shard's cache, not only its scope: a
+  test collected again is linked to every function it runs, and the map never
+  gains the same link twice, so a function in another shard's file would
+  otherwise keep survivors those tests never ran against. Nightly run 96
+  reported `ai_suggest.py` falling from 88.6% to 69.1% that way. A function
+  that gains links only as such a side effect counts if the map already held
+  it, and mutants reopened out of scope wait, untested, until the shard is
+  next dealt the file. The rule acts when a link set grows, so it does not
+  repair a verdict that was already out of date: shard 4's survivors for
+  `ai_suggest.py` stay until its code or one of its tests changes. Each
+  function is tried once per version of its code (mutmut's own hash, kept in
+  `mutants/mutmut-relinked.json`), so one whose callers' tests do not reach
+  it costs one extra collection, not one a night.
+  The first night a shard runs this it looks at every function with a
+  survivor: on shard 6's state of 2026-12-17 that was 199 functions and 3,582
+  of 20,205 tests to collect again, about ten minutes of test time.
 - **`TEST_DB_REQUIRED=1`.** `backend/tests/conftest.py` skips every database
   test when Postgres is unreachable. Under mutmut that reads as "nothing kills
   anything" and still exits 0, so the mutation jobs turn the skip into a
