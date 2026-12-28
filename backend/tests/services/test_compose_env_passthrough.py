@@ -14,6 +14,7 @@ an empty number crashes ``int("")`` at start and an empty switch reads as off.
 from __future__ import annotations
 
 import ast
+import functools
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -300,10 +301,16 @@ def _nginx_entrypoint() -> str:
     return body.split("\nEOF\n", 1)[0]
 
 
-_SCRIPT = _nginx_entrypoint()
-SERVICES = [
-    pytest.param(service, id=service.name)
-    for service in (
+SERVICE_NAMES = ("backend", "mcp-server", "nginx")
+
+
+@functools.cache
+def _services() -> dict[str, Service]:
+    """Read on first use, never while pytest imports this module: a mutation run
+    imports it before it leaves these tests out, and its ``app/`` is mutmut's
+    copy, many times the size (``test_conftest_mutation.py`` holds that)."""
+    script = _nginx_entrypoint()
+    services = (
         Service(
             "backend",
             collect(_tree(ROOT / "backend" / "app")),
@@ -318,15 +325,20 @@ SERVICES = [
             MCP_COMPUTED_NAMES,
             MCP_OWN_DEFAULT,
         ),
-        Service("nginx", collect_shell(_SCRIPT), NGINX_NOT_PASSED, {}, {}, _SCRIPT),
+        Service("nginx", collect_shell(script), NGINX_NOT_PASSED, {}, {}, script),
     )
-]
+    assert tuple(service.name for service in services) == SERVICE_NAMES
+    return {service.name: service for service in services}
+
+
+@pytest.fixture(params=SERVICE_NAMES)
+def service(request: pytest.FixtureRequest) -> Service:
+    return _services()[request.param]
 
 
 # ── The guard ──────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("service", SERVICES)
 def test_every_variable_the_code_reads_is_passed(service: Service):
     passed = compose_environment(service.name)
     missing = {
@@ -341,7 +353,6 @@ def test_every_variable_the_code_reads_is_passed(service: Service):
     )
 
 
-@pytest.mark.parametrize("service", SERVICES)
 def test_no_variable_name_escapes_the_collector(service: Service):
     unknown = {
         f"{where} reads {key.split(': ', 1)[1]}"
@@ -354,7 +365,6 @@ def test_no_variable_name_escapes_the_collector(service: Service):
     )
 
 
-@pytest.mark.parametrize("service", SERVICES)
 def test_every_passed_variable_is_read(service: Service):
     """The reverse: NVD_API_KEY was passed for a scanner removed long before."""
     unread = {
@@ -365,7 +375,6 @@ def test_every_passed_variable_is_read(service: Service):
     assert not unread, f"docker-compose.yml passes `{service.name}` variables nothing reads"
 
 
-@pytest.mark.parametrize("service", SERVICES)
 def test_no_exemption_is_stale(service: Service):
     passed = compose_environment(service.name)
     names = service.collected.names
@@ -406,7 +415,6 @@ def _default_mismatches(collected: Collected, passed: Mapping[str, Passed]) -> l
     return found
 
 
-@pytest.mark.parametrize("service", SERVICES)
 def test_compose_repeats_the_codes_defaults(service: Service):
     passed = {
         name: given
@@ -418,7 +426,7 @@ def test_compose_repeats_the_codes_defaults(service: Service):
 
 def test_a_number_or_switch_never_arrives_empty():
     """Also where compose has a default of its own (TRUST_PROXY_HEADERS)."""
-    for service in (param.values[0] for param in SERVICES):
+    for service in _services().values():
         passed = compose_environment(service.name)
         for read in service.collected.reads:
             if read.kind in _KINDS and read.name in passed:

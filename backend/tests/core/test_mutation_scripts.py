@@ -1318,6 +1318,67 @@ class TestMutmutRunAndCollect:
         assert entry["message"] == "mutmut exited 1 before any verdict; see the step log"
         assert "::error::backend shard 1/1: failed on unmutated code" in capsys.readouterr().out
 
+    # Nightly run 95, shard 1: mutmut's own collection of the tests, before any
+    # clean test. pytest's output is on stdout, mutmut's last word on stderr.
+    COLLECTION_ERROR = subprocess.CompletedProcess(
+        [],
+        1,
+        "tests/services/test_card_flags.py: 60\n"
+        "ERROR tests/services/test_compose_env_passthrough.py - MemoryError\n"
+        "!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n",
+        "Failed to collect list of tests\n",
+    )
+
+    @pytest.mark.parametrize(
+        "changed", [None, {"backend/app/x.py": [[8, 8]]}], ids=["nightly-shard", "pull-request"]
+    )
+    def test_a_module_that_cannot_be_collected_is_named_and_still_fails(
+        self, suite_repo, monkeypatch, capsys, changed
+    ):
+        calls = []
+        self.fake_mutmut(monkeypatch, calls, generate=self.COLLECTION_ERROR)
+        out = suite_repo / "harness.json"
+        shard = None if changed else "1/1"
+        code = mutmut_scope.run("backend", changed, 2, suite_repo, shard=shard, harness_path=out)
+        assert code == 1
+        assert len(calls) == 1  # nothing was tested after it
+        where = "backend shard 1/1" if shard else "backend"
+        printed = capsys.readouterr().out
+        assert "Failed to collect list of tests" in printed
+        assert (
+            f"::error::{where}: mutmut's test collection failed on unmutated code; "
+            "this run measured nothing"
+        ) in printed
+        assert (
+            f"::error::{where}: failed on unmutated code in mutmut's test collection: "
+            "tests/services/test_compose_env_passthrough.py — MemoryError"
+        ) in printed
+        [entry] = json.loads(out.read_text())
+        assert (entry["kind"], entry["test"], entry["message"], entry["shard"]) == (
+            "error",
+            "tests/services/test_compose_env_passthrough.py",
+            "MemoryError",
+            shard,
+        )
+
+    def test_a_collection_that_dies_without_naming_a_test_is_reported_too(
+        self, suite_repo, monkeypatch, capsys
+    ):
+        failed = subprocess.CompletedProcess([], 2, "SyntaxError", "")
+        self.fake_mutmut(monkeypatch, [], generate=failed)
+        out = suite_repo / "harness.json"
+        assert mutmut_scope.run("backend", None, 2, suite_repo, shard="1/1", harness_path=out) == 2
+        [entry] = json.loads(out.read_text())
+        assert (entry["kind"], entry["test"]) == ("error", "")
+        assert entry["message"] == "mutmut exited 2 before any verdict; see the step log"
+        assert "failed on unmutated code in mutmut's test collection" in capsys.readouterr().out
+
+    def test_generating_that_stops_where_it_should_names_nothing(self, suite_repo, monkeypatch):
+        self.fake_mutmut(monkeypatch, [], meta={"app.x.x_plain__mutmut_1": 1})
+        out = suite_repo / "harness.json"
+        assert mutmut_scope.run("backend", None, 2, suite_repo, shard="1/1", harness_path=out) == 0
+        assert not out.exists()
+
     def test_a_budget_stop_writes_no_harness_file(self, tmp_path, monkeypatch):
         stand_in = "import time; print('started', flush=True); time.sleep(60)"
         monkeypatch.setattr(mutmut_scope, "MUTMUT", [sys.executable, "-c", stand_in])
