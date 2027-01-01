@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - "Select all" in a grouped table of architecture decisions no longer counts and exports the first decision of each group twice.
+- The fill handle in the Inventory's grid edit mode stays on its cell while you scroll, instead of floating over other rows or the header.
+- Names in relation columns and chips in tag columns of the Inventory are centred in their row instead of sitting at its top edge.
+- "Reset widths" also resets a frozen Name column in the tables where that column fills the spare room.
 
 ## [2.250.3] - 2027-01-01
 

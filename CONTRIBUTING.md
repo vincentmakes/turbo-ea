@@ -160,7 +160,8 @@ npm run lint
 npm run build
 
 # Browser smoke suite (if you changed the diagram editor, the BPMN modeler,
-# the PPM Gantt, the dependency view or the metamodel graph). Needs a backend
+# the PPM Gantt, the dependency view, the metamodel graph or a shared grid hook
+# in frontend/src/components/grid). Needs a backend
 # with the demo data on :8000 — `SEED_DEMO=true make dev-backend` in another
 # terminal — and fetches the DrawIO build the image ships on first run.
 make e2e

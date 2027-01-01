@@ -1,8 +1,8 @@
 /**
  * The browser smoke suite (`e2e/`): the widgets jsdom cannot host — the DrawIO
- * diagram editor, the BPMN modeler, the PPM Gantt, the Layered Dependency View
- * and the metamodel graph — driven in a real Chromium against a backend seeded
- * with the demo data.
+ * diagram editor, the BPMN modeler, the PPM Gantt, the Layered Dependency
+ * View, the metamodel graph and the grid customizations — driven in a real
+ * Chromium against a backend seeded with the demo data.
  *
  * Targets `vite preview` on :4173 (started here unless `E2E_BASE_URL` points
  * at a running stack, e.g. a Docker one on :8920); the preview proxies `/api`
