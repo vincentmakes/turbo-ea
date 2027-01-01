@@ -1123,6 +1123,9 @@ control's `<label>` it never activates or focuses the field.
   a required field MUI appends the asterisk after the label's children, so it
   reads "Label (i) *".
 - **Grids** use AG Grid's native `headerTooltip` on the column with the same text.
+  A grid tooltip wraps at 300px (MUI's tooltip width) and renders `"\n"` as a
+  line break, so join the parts of a tooltip with `"\n"`. Both come from the
+  grid themes; do not style `.ag-tooltip` in a page.
 - **Help beside a control and notes beside a value** (a report toolbar's question
   mark, a mark on a table row) are `HelpTip`s too; a note mark passes `icon`
   (`"info"`, `"link"`) and keeps its own `testId`. `HelpTip` stops the click, so

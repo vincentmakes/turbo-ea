@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - "Reset widths" also resets a frozen Name column in the tables where that column fills the spare room.
 - The first time you open a card type in the Inventory, all its field, relation and stakeholder columns now show. Before, only the basic columns sometimes appeared, and the Inventory then remembered that; stakeholder columns were always left out.
 - In Arabic, frozen columns and the selection checkboxes now stay at the right edge of a table, where a row starts, instead of the left.
+- The filter menus, "no rows" messages and screen-reader labels inside every table now appear in your language, including languages added by an administrator, and follow a language switch without a reload.
+- Long help texts on table column headers wrap into a readable box instead of stretching over the page's toolbar, and tooltips with several parts show each part on its own line.
 
 ## [2.250.3] - 2027-01-01
 

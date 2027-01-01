@@ -74,7 +74,7 @@ La colonne **Alias** affiche l'autre nom d'une fiche -- celui, interne, sous leq
 
 Chaque catégorie dispose d'une case à cocher **Tout sélectionner** pour activer ou désactiver rapidement toutes les colonnes du groupe. Un champ de recherche en haut permet de trouver des colonnes spécifiques par nom. Le badge sur chaque en-tête de section indique combien de colonnes de ce groupe sont actuellement visibles.
 
-Lorsqu'un type de fiche est sélectionné pour la première fois, **toutes les colonnes d'attributs et de relations sont activées par défaut**. Vous pouvez ensuite décocher les colonnes dont vous n'avez pas besoin. Un bouton **Réinitialiser** en bas de l'onglet « Colonnes » restaure la sélection de colonnes par défaut.
+Lorsqu'un type de fiche est sélectionné pour la première fois, **toutes les colonnes d'attributs, de relations et de parties prenantes sont activées par défaut**. Vous pouvez ensuite décocher les colonnes dont vous n'avez pas besoin. Un bouton **Réinitialiser** en bas de l'onglet « Colonnes » restaure la sélection de colonnes par défaut.
 
 Un **point indicateur de modification** apparaît sur l'en-tête de l'onglet « Colonnes » lorsque la sélection de colonnes diffère des valeurs par défaut. Le même indicateur apparaît sur l'onglet **Filtres** lorsque des filtres sont actifs, permettant de voir d'un coup d'œil quels paramètres ont été modifiés.
 
@@ -108,7 +108,7 @@ L'inventaire utilise un tableau de données **AG Grid** avec des fonctionnalité
 - **Affichage hiérarchique** -- Les relations parent/enfant sont affichées sous forme de chemins de navigation
 - **Configuration des colonnes** -- Afficher, masquer et réorganiser les colonnes
 - **Voir le texte complet** -- Lorsqu'une colonne est trop étroite pour un nom, un chemin, un alias, une description ou une autre valeur textuelle, survolez la cellule pour en afficher l'intégralité dans une infobulle. Élargissez la colonne si vous en avez besoin à l'écran : sa largeur est mémorisée (voir ci-dessus)
-- **Figer une colonne** -- Survolez l'en-tête d'une colonne et cliquez sur l'icône d'épingle pour figer cette colonne sur le bord gauche, afin qu'elle reste visible lors du défilement horizontal. Cliquez à nouveau sur l'épingle pour la libérer. Chaque colonne porte également cette épingle dans l'onglet **Colonnes** du panneau de filtres, ce qui permet de figer une colonne sans chercher son en-tête. Les colonnes figées sont mémorisées par tableau, et le même contrôle est disponible dans tous les tableaux de Turbo EA (Registre des risques, Décisions, Constats de conformité, Utilisateurs, Ressources, Journal d'audit, Gestion des risques PPM). Les largeurs de colonnes mémorisées, **Réinitialiser** → **Réinitialiser les largeurs** et le texte complet au survol fonctionnent de la même façon sur chaque tableau de données.
+- **Figer une colonne** -- Survolez l'en-tête d'une colonne et cliquez sur l'icône d'épingle pour figer cette colonne sur le bord gauche (le bord droit en arabe), afin qu'elle reste visible lors du défilement horizontal. Cliquez à nouveau sur l'épingle pour la libérer. Chaque colonne porte également cette épingle dans l'onglet **Colonnes** du panneau de filtres, ce qui permet de figer une colonne sans chercher son en-tête. Les colonnes figées sont mémorisées par tableau, et le même contrôle est disponible dans tous les tableaux de Turbo EA (Registre des risques, Décisions, Constats de conformité, Utilisateurs, Ressources, Journal d'audit, Gestion des risques PPM). Les largeurs de colonnes mémorisées, **Réinitialiser** → **Réinitialiser les largeurs** et le texte complet au survol fonctionnent de la même façon sur chaque tableau de données.
 - **Réorganiser les colonnes** -- Faites glisser un en-tête de colonne pour la déplacer, ou ouvrez la section **Ordre des colonnes** en haut de l'onglet **Colonnes** et faites glisser une ligne par sa poignée. Cette liste *est* l'ordre du tableau : les deux concordent donc toujours, et les colonnes figées sont regroupées en tête parce qu'elles s'affichent toujours au début — libérez-y l'épingle d'une colonne si vous souhaitez la sortir de ce groupe. La poignée fonctionne aussi au clavier (Espace pour saisir une colonne, flèches pour la déplacer, Espace pour la déposer) et au toucher, l'ordre peut donc être modifié sur un téléphone. Votre ordre de colonnes est mémorisé par tableau, dans tous les tableaux de données de Turbo EA.
 
 ### Barre d'outils
@@ -132,7 +132,7 @@ L'inventaire utilise un tableau de données **AG Grid** avec des fonctionnalité
 
 ## Édition en masse { #mass-edit }
 
-Cochez deux lignes ou plus à l'aide des cases de la colonne de gauche, puis cliquez sur **Édition en masse** dans la barre de sélection. La boîte de dialogue applique une seule modification à chaque fiche sélectionnée.
+Cochez deux lignes ou plus à l'aide des cases de la première colonne, puis cliquez sur **Édition en masse** dans la barre de sélection. La boîte de dialogue applique une seule modification à chaque fiche sélectionnée.
 
 La liste déroulante **Champ** regroupe les éléments modifiables :
 

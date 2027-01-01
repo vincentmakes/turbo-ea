@@ -275,6 +275,10 @@ import type {
 // `useColumnFreeze` also takes an optional `enableRtl`, the value the grid
 // passes to `<AgGridReact enableRtl>`: frozen columns and the checkboxes then
 // sit at the right in a right-to-left grid. Left out, they stay at the left.
+// AG Grid's own texts (filter menus, overlays, screen-reader labels) follow the
+// interface language in an extension's grid too, unless the grid passes its own
+// `getLocaleText`, and with core's grid themes its tooltips wrap at 300px and
+// render "\n" as a line break.
 export const UI_SDK_VERSION = "1.49";
 
 /**
