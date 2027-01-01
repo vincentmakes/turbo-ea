@@ -288,8 +288,9 @@ export default function AdrGrid({
         enableClickSelection: false,
         headerCheckbox: true,
         selectAll: "filtered" as const,
+        isRowSelectable: grouping.isRowSelectable,
       }),
-    [],
+    [grouping.isRowSelectable],
   );
 
   const columnDefs = useMemo<ColDef<ArchitectureDecision>[]>(

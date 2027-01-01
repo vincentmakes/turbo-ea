@@ -12,9 +12,9 @@
  *      button, keyboard nav) and only adds two extra elements: a "freeze"
  *      pin shown while hovering an unfrozen column, and an "unfreeze" pin
  *      shown permanently on a frozen one. Which of the two is visible is
- *      decided purely in CSS by whether the header cell sits inside AG Grid's
- *      `.ag-pinned-left-header` container, so there is no state to keep in
- *      sync with the grid.
+ *      decided purely in CSS by whether the header cell sits inside the
+ *      header row's pinned section (`PINNED_LEFT_HEADER` below), so there is
+ *      no state to keep in sync with the grid.
  *   2. A capture-phase click listener on the grid's wrapper element turns a
  *      click on either pin into `setColumnsPinned()`. Capture phase (plus
  *      swallowing the preceding `mousedown`) is what stops the same click
@@ -59,6 +59,23 @@ export const FREEZE_TOGGLE_CLASS = "tea-freeze";
  */
 const CONTROLS_COLUMN_SELECTOR =
   '[col-id^="ag-Grid-SelectionColumn"], [col-id^="ag-Grid-ControlsColumn"]';
+
+/**
+ * Where AG Grid 37 draws pinned columns. There is one row element per row
+ * (header row included), and inside it the pinned cells sit in their own
+ * sticky section, `.ag-grid-pinned-left-cells` / `-right-cells`, beside the
+ * `.ag-grid-scrolling-cells`. The separate pinned header and body containers
+ * of AG Grid 35 and earlier (`.ag-pinned-left-header`,
+ * `.ag-pinned-left-cols-container`) no longer exist, so the same class names
+ * the section in the header and in every body row: `.ag-header` / `.ag-row`
+ * is what tells the two apart.
+ */
+export const PINNED_LEFT_HEADER = ".ag-header .ag-grid-pinned-left-cells";
+export const PINNED_RIGHT_HEADER = ".ag-header .ag-grid-pinned-right-cells";
+export const PINNED_LEFT_ROW_CELLS = ".ag-row .ag-grid-pinned-left-cells";
+/** The box inside a pinned section; in the header it draws the divider. */
+export const PINNED_SECTION_WRAPPER = ".ag-grid-container-wrapper";
+
 /** Shown on hover over a column that is not frozen. */
 const FREEZE_ACTION_CLASS = "tea-freeze-do";
 /** Shown permanently on a frozen column. */
@@ -104,7 +121,7 @@ export function buildFreezeHeaderTemplate(freezeLabel: string, unfreezeLabel: st
  * Visibility rules, in order:
  *  - both pins hidden by default;
  *  - hovering a header cell reveals the "freeze" pin;
- *  - a header cell inside the pinned container always shows the "unfreeze"
+ *  - a header cell inside the pinned section always shows the "unfreeze"
  *    pin (filled, in the primary colour) and never the "freeze" one — the
  *    hover rule is out-specificity'd rather than `!important`-ed;
  *  - without hover (touch), the pin is always visible.
@@ -130,13 +147,13 @@ export const columnFreezeSx: SxProps<Theme> = {
     opacity: 0.85,
   },
   [`& .ag-header-cell:hover .${FREEZE_ACTION_CLASS}`]: { display: "inline-flex" },
-  [`& .ag-pinned-left-header .${UNFREEZE_ACTION_CLASS}, & .ag-pinned-right-header .${UNFREEZE_ACTION_CLASS}`]:
+  [`& ${PINNED_LEFT_HEADER} .${UNFREEZE_ACTION_CLASS}, & ${PINNED_RIGHT_HEADER} .${UNFREEZE_ACTION_CLASS}`]:
     { display: "inline-flex" },
-  [`& .ag-pinned-left-header .ag-header-cell:hover .${FREEZE_ACTION_CLASS}, & .ag-pinned-right-header .ag-header-cell:hover .${FREEZE_ACTION_CLASS}`]:
+  [`& ${PINNED_LEFT_HEADER} .ag-header-cell:hover .${FREEZE_ACTION_CLASS}, & ${PINNED_RIGHT_HEADER} .ag-header-cell:hover .${FREEZE_ACTION_CLASS}`]:
     { display: "none" },
   "@media (hover: none)": {
     [`& .ag-header-cell .${FREEZE_ACTION_CLASS}`]: { display: "inline-flex" },
-    [`& .ag-pinned-left-header .ag-header-cell .${FREEZE_ACTION_CLASS}, & .ag-pinned-right-header .ag-header-cell .${FREEZE_ACTION_CLASS}`]:
+    [`& ${PINNED_LEFT_HEADER} .ag-header-cell .${FREEZE_ACTION_CLASS}, & ${PINNED_RIGHT_HEADER} .ag-header-cell .${FREEZE_ACTION_CLASS}`]:
       { display: "none" },
   },
   // Touch: a 16px glyph with 2px margins is far below the ~44px target Apple
@@ -163,11 +180,17 @@ export const columnFreezeSx: SxProps<Theme> = {
   // user has frozen nothing that would still draw AG Grid's pinned-region
   // divider after the checkboxes, which reads as a frozen column that isn't
   // one — so drop the divider while the pinned region holds nothing else.
-  [`& .ag-pinned-left-header:not(:has(.ag-header-cell:not(${CONTROLS_COLUMN_SELECTOR})))`]: {
-    borderRight: "none",
-  },
-  [`& .ag-pinned-left-cols-container:not(:has(.ag-cell:not(${CONTROLS_COLUMN_SELECTOR}))) .ag-cell.ag-cell-last-left-pinned`]:
-    { borderRight: "none" },
+  // AG Grid 37 draws it twice, as a `border-right` in both directions: on the
+  // section's inner wrapper in the header, and on the last pinned cell of
+  // each body row. Both rules ask whether the section holds any other column,
+  // never whether the checkbox cell is the last pinned one: right to left it
+  // always is, with a frozen column beside it too, and the frozen column
+  // would lose its divider. `borderInline` and not `borderRight`: the app's RTL
+  // stylesheet mirrors a physical side to the left, where there is no divider.
+  [`& ${PINNED_LEFT_HEADER}:not(:has(.ag-header-cell:not(${CONTROLS_COLUMN_SELECTOR}))) ${PINNED_SECTION_WRAPPER}`]:
+    { borderInline: "none" },
+  [`& ${PINNED_LEFT_ROW_CELLS}:not(:has(.ag-cell:not(${CONTROLS_COLUMN_SELECTOR}))) .ag-cell.ag-cell-last-left-pinned`]:
+    { borderInline: "none" },
 };
 
 /**

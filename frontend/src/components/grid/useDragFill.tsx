@@ -64,8 +64,10 @@ import {
   cloneFillValue,
   fillRowIndices,
   findCellElement,
+  gridViewportOf,
   isCellEditableAt,
   rowIndexAtPoint,
+  visibleBodyBand,
 } from "./dragFill";
 
 export type { FillFailure, FillOutcome };
@@ -188,7 +190,7 @@ export function useDragFill<TData = unknown>(
   // ---- Geometry ----------------------------------------------------------
 
   const viewportOf = useCallback((): HTMLElement | null => {
-    return optionsRef.current.containerRef.current?.querySelector(".ag-body-viewport") ?? null;
+    return gridViewportOf(optionsRef.current.containerRef.current);
   }, []);
 
   /** The anchor's current display index, or -1 when it no longer resolves. */
@@ -246,11 +248,11 @@ export function useDragFill<TData = unknown>(
 
     const viewport = viewportOf();
     const cellRect = cell.getBoundingClientRect();
-    // A cell scrolled out of the body viewport must not leave the handle
+    // A cell scrolled out of the visible body must not leave the handle
     // floating over the header or the horizontal scrollbar.
     if (viewport) {
-      const vp = viewport.getBoundingClientRect();
-      if (cellRect.bottom < vp.top || cellRect.top > vp.bottom) return hide();
+      const body = visibleBodyBand(viewport);
+      if (cellRect.bottom < body.top || cellRect.top > body.bottom) return hide();
     }
 
     const box = container.getBoundingClientRect();
@@ -330,10 +332,11 @@ export function useDragFill<TData = unknown>(
         top = Math.min(top, rect.top);
         bottom = Math.max(bottom, rect.bottom);
       }
-      const viewport = viewportOf()?.getBoundingClientRect();
+      const viewport = viewportOf();
       if (viewport) {
-        top = Math.max(top, viewport.top);
-        bottom = Math.min(bottom, viewport.bottom);
+        const body = visibleBodyBand(viewport);
+        top = Math.max(top, body.top);
+        bottom = Math.min(bottom, body.bottom);
       }
       marquee.style.display = bottom > top ? "block" : "none";
       marquee.style.left = `${anchorRect.left - box.left}px`;
@@ -386,8 +389,8 @@ export function useDragFill<TData = unknown>(
     const drag = dragRef.current;
     const viewport = viewportOf();
     if (!drag || !viewport) return;
-    const rect = viewport.getBoundingClientRect();
-    const step = autoScrollStep(drag.clientY, rect.top, rect.bottom, AUTOSCROLL_EDGE_PX);
+    const body = visibleBodyBand(viewport);
+    const step = autoScrollStep(drag.clientY, body.top, body.bottom, AUTOSCROLL_EDGE_PX);
     if (step !== 0) {
       viewport.scrollTop += step;
       // Re-resolve at the unchanged pointer position: the rows moved, the

@@ -1,6 +1,15 @@
 declare const __APP_VERSION__: string;
 
 /**
+ * The one flag the app reads off Vite's `import.meta.env`: true under the dev
+ * server and Vitest, a literal `false` in a production build, so the branch it
+ * guards is dropped (`lib/agGridSetup.ts`).
+ */
+interface ImportMeta {
+  readonly env: { readonly DEV: boolean };
+}
+
+/**
  * `bpmn-js-color-picker` ships no type declarations. It exports a single didi
  * module descriptor, which is exactly what `Modeler`'s `additionalModules`
  * expects — declaring it as `ModuleDeclaration` keeps the call site fully

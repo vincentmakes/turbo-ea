@@ -17,6 +17,14 @@ export const FILL_HANDLE_CLASS = "tea-fill-handle";
 /** The marquee outlining the range while dragging. */
 export const FILL_MARQUEE_CLASS = "tea-fill-marquee";
 
+/**
+ * AG Grid 37's scroll container: one element scrolls the grid both ways, with
+ * the header (and the pinned top rows) inside it.
+ */
+export const GRID_VIEWPORT_SELECTOR = ".ag-grid-viewport";
+/** The header and pinned top rows, stuck to the top of that container. */
+export const GRID_TOP_ROWS_SELECTOR = ".ag-grid-pinned-top-rows";
+
 /** How close to a viewport edge the pointer must get before auto-scroll kicks in. */
 export const AUTOSCROLL_EDGE_PX = 48;
 /** Ceiling on a single auto-scroll frame, so a pinned finger stays controllable. */
@@ -58,17 +66,38 @@ export function fillDirection(anchorIndex: number, targetIndex: number): FillDir
   return targetIndex < anchorIndex ? "up" : "down";
 }
 
+/** The element that scrolls the grid, or null before it has rendered. */
+export function gridViewportOf(container: HTMLElement | null): HTMLElement | null {
+  return container?.querySelector<HTMLElement>(GRID_VIEWPORT_SELECTOR) ?? null;
+}
+
+/**
+ * The on-screen band the body rows are visible in, in viewport coordinates.
+ *
+ * Not the scroll container's own rect: the header is stuck over its top, so a
+ * row scrolled up under the header still lies inside that rect, and a visible
+ * horizontal scrollbar takes its bottom edge (`clientHeight` leaves it out).
+ */
+export function visibleBodyBand(viewport: HTMLElement): { top: number; bottom: number } {
+  const viewportTop = viewport.getBoundingClientRect().top + viewport.clientTop;
+  const topRows = viewport.querySelector(GRID_TOP_ROWS_SELECTOR);
+  return {
+    top: topRows ? topRows.getBoundingClientRect().bottom : viewportTop,
+    bottom: viewportTop + viewport.clientHeight,
+  };
+}
+
 /**
  * The `.ag-cell` element for one (rowIndex, colId), or null when that row is
  * virtualised away or the column is scrolled out horizontally.
  *
- * AG Grid renders a *separate* `.ag-row` per region — left-pinned, centre,
- * right-pinned — and all of them carry the **same** `row-index`. Column freeze
- * is mandatory on every grid in this app, so the pinned regions are always
- * populated and a naive `[row-index="N"] [col-id="X"]` would routinely find
- * the wrong region's row and return null for a column that is on screen.
- * Hence: walk every row carrying the index and return the one that actually
- * holds the column.
+ * In AG Grid 37 one `.ag-row` holds a row's pinned and scrolling cells alike.
+ * Up to 35 there was one per region — left-pinned, centre, right-pinned — all
+ * carrying the **same** `row-index`, and a naive
+ * `[row-index="N"] [col-id="X"]` found the wrong region's row. Walking every
+ * element that carries the index is kept because it costs nothing and does
+ * not depend on how many there are: a pinned top or bottom row, or a cell
+ * spanning rows, is still an element of its own.
  */
 export function findCellElement(
   container: HTMLElement,

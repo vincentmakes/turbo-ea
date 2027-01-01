@@ -41,6 +41,29 @@ import {
   type TreeInfo,
 } from "./rowGrouping";
 
+/**
+ * The element the sticky bars are portaled into: AG Grid's layer of scrolled
+ * rows. Its top edge is `rowTop` 0 and it grows to the full content height, so
+ * a group's `rowTop` is the bar's offset as it stands.
+ */
+export const STICKY_HOST_PARENT = ".ag-grid-scrolling-rows";
+
+/**
+ * Where a bar sits inside the one box that scrolls, in AG Grid's own numbers.
+ * The header row and any pinned top rows scroll in the same viewport as the
+ * rows and are themselves stuck to its top, so a bar pins under them; the
+ * viewport's width is what the real full-width row takes as well
+ * (`.ag-full-width-anchor`).
+ *
+ * These are PRIVATE custom properties. Nothing public carries the same values
+ * in CSS, and reading them from the DOM would mean scroll- or resize-driven
+ * JS again (see `StickyGroupHeader` for why that was given up).
+ * `agGridInternals.sourceScan.test.ts` fails when an AG Grid bump drops one.
+ */
+export const STICKY_BAR_TOP =
+  "calc(var(--ag-internal-header-rows-height, 0px) + var(--ag-internal-top-rows-height, 0px))";
+export const STICKY_BAR_WIDTH = "var(--ag-internal-grid-viewport-width, 100%)";
+
 /** A group header's geometry plus the pixel span of its rows — the sticky
  * range its bar is allowed to pin within. */
 interface StickyGroupAnchor extends GroupHeaderAnchor {
@@ -60,6 +83,7 @@ interface StickyGroupAnchor extends GroupHeaderAnchor {
  *     <AgGridReact
  *       rowData={grouping.rowData}
  *       {...grouping.gridProps}
+ *       rowSelection={{ mode: "multiRow", isRowSelectable: grouping.isRowSelectable }}
  *       getRowId={(p) => grouping.groupRowId(p.data)}
  *       onFilterChanged={grouping.handleFilterChanged}   // or chain into yours
  *       onModelUpdated={grouping.handleModelUpdated}     // or chain into yours
@@ -239,18 +263,26 @@ const rowGroupingSx = {
  *
  * AG Grid Community has no `groupRowsSticky` (Enterprise only) and positions
  * its rows absolutely, so a row itself cannot be sticky. Instead, one bar per
- * group is PORTALED INTO the grid's own `.ag-full-width-container` — the
- * absolutely-positioned, full-content-height layer that already holds the
- * real full-width group rows and uses the same `rowTop` coordinates as the
- * anchors. Each bar sits in an absolute wrapper spanning its group's rows and
- * pins with native `position: sticky; top: 0`, so the browser compositor
- * does ALL the positioning: pinning, hand-off between groups (the next
+ * group is PORTALED INTO the grid's own `.ag-grid-scrolling-rows` — the
+ * full-content-height layer that holds every row, the real full-width group
+ * rows included, and whose top edge is `rowTop` 0, the anchors' coordinates.
+ * Each bar sits in an absolute wrapper spanning its group's rows and pins with
+ * native `position: sticky`, so the browser compositor does ALL the
+ * positioning: pinning, hand-off between groups (the next
  * wrapper's bottom pushes the previous bar out), elastic rubber-band
  * overscroll, and momentum flings. Earlier versions were a JS overlay driven
  * by scroll events, which was structurally one frame behind the compositor —
  * a 1px bump at every group boundary, and a stuck duplicate header after
  * iOS/macOS rubber-band overscroll, where the settle produces no usable
  * scroll event at all.
+ *
+ * Since AG Grid 36 one element, `.ag-grid-viewport`, scrolls both ways and
+ * holds the header too (before it, full-width rows had a container of their
+ * own that only scrolled vertically, with the header outside it). That is why
+ * a bar pins at the header's height rather than at 0 (`STICKY_BAR_TOP`), and
+ * why it also pins to the leading edge at the viewport's width: otherwise it
+ * would slide away sideways with the columns. AG Grid does exactly the same
+ * to a real full-width row's content.
  *
  * Living inside the grid element also means the Theming API's `--ag-*`
  * variables resolve here natively (they are scoped to the grid's own element
@@ -321,15 +353,16 @@ function StickyGroupHeader<T extends { id: string }>({
     // The probe's parent is the wrapper Box the pages render both the grid
     // and this component into (see `rowGroupingSx`).
     const wrap = anchorRef.current?.parentElement;
-    const container = wrap?.querySelector<HTMLElement>(".ag-full-width-container");
+    const container = wrap?.querySelector<HTMLElement>(STICKY_HOST_PARENT);
     if (!container) return;
     const el = document.createElement("div");
     el.className = "tea-group-sticky-host";
-    // Later sibling of the real rows in the same container, so it paints
-    // above them without any z-index games; pointer events stay off so the
-    // member rows underneath keep hover/click, and only the bars themselves
-    // opt back in.
-    el.style.cssText = "position:absolute;inset:0;pointer-events:none;";
+    // Sibling of `.ag-grid-scrolling-container`, which isolates the rows
+    // (pinned cells sit at z-index 3 in there) as one layer: z-index 1 puts
+    // the bars above all of it and still under the header, whose sticky box is
+    // at 2. Pointer events stay off so the member rows underneath keep
+    // hover/click, and only the bars themselves opt back in.
+    el.style.cssText = "position:absolute;inset:0;z-index:1;pointer-events:none;";
     container.appendChild(el);
     setHost(el);
     return () => {
@@ -451,8 +484,6 @@ function StickyGroupHeader<T extends { id: string }>({
             >
               <Box
                 style={{
-                  position: "sticky",
-                  top: 0,
                   height: `${a.height}px`,
                   // Forces the bar onto its own compositor layer so WebKit
                   // updates its stuck position on the compositor thread —
@@ -462,6 +493,12 @@ function StickyGroupHeader<T extends { id: string }>({
                   transform: "translateZ(0)",
                 }}
                 sx={{
+                  position: "sticky",
+                  top: STICKY_BAR_TOP,
+                  // Logical, so it is the right edge when the grid runs right
+                  // to left.
+                  insetInlineStart: 0,
+                  width: STICKY_BAR_WIDTH,
                   pointerEvents: "auto",
                   // Paint EXACTLY what a real group header row paints, so bar
                   // and row are indistinguishable when they overlap at rest:
@@ -900,6 +937,15 @@ export function useRowGrouping<T extends { id: string }>(
     }
   }, [gridRef, treeInfo]);
 
+  // A group header is not a record: "select all" and Ctrl+A must pass it over.
+  // For the page's own `rowSelection` object and deliberately not in
+  // `gridProps`: AG Grid reads the grid-level `isRowSelectable` only while
+  // `rowSelection` is the old string form, and ignores it beside an object.
+  const isRowSelectable = useCallback(
+    (node: IRowNode) => !isGroupRow(node.data as GroupedRow<T> | undefined),
+    [isGroupRow],
+  );
+
   // Stable spreadable grid props. postSortRows re-glues each group header
   // above its members after every sort — headers are member clones, so AG
   // Grid sorts them among the leaves.
@@ -919,7 +965,6 @@ export function useRowGrouping<T extends { id: string }>(
           );
         }
       },
-      isRowSelectable: (node: IRowNode) => !(node.data as GroupedRow<T> | undefined)?.__group,
       context,
     }),
     [context],
@@ -941,6 +986,8 @@ export function useRowGrouping<T extends { id: string }>(
     isGroupRow,
     groupRowId,
     gridProps,
+    /** Put into the grid's `rowSelection` object, on a grid with row selection. */
+    isRowSelectable,
     handleFilterChanged,
     handleModelUpdated,
     /** Tree layer: a row's depth / crumb / collapse state (undefined when off). */

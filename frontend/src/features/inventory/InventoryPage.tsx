@@ -3581,7 +3581,7 @@ export default function InventoryPage() {
 
   const handleSelectionChanged = useCallback((event: SelectionChangedEvent) => {
     const rows = event.api.getSelectedRows() as InventoryRow[];
-    // Group header rows are unselectable (isRowSelectable), the filter is
+    // Group header rows are unselectable (rowSelection.isRowSelectable), the filter is
     // belt-and-braces so a header id can never reach the mass-edit endpoints.
     setSelectedIds(rows.filter((r) => !r.__group).map((r) => r.id));
   }, []);
@@ -3792,7 +3792,16 @@ export default function InventoryPage() {
     }),
     [columnFreeze.headerComponentParams],
   );
-  const rowSelection = useMemo(() => ({ mode: "multiRow" as const, enableClickSelection: false, headerCheckbox: true, selectAll: "filtered" as const }), []);
+  const rowSelection = useMemo(
+    () => ({
+      mode: "multiRow" as const,
+      enableClickSelection: false,
+      headerCheckbox: true,
+      selectAll: "filtered" as const,
+      isRowSelectable: grouping.isRowSelectable,
+    }),
+    [grouping.isRowSelectable],
+  );
   // Header row ids are namespaced by the grouping hook so switching the
   // group-by can never hand AG Grid a stale row under a reused id.
   const getRowId = useCallback(
