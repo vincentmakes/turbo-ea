@@ -667,6 +667,8 @@ function readOnlyNamesCell({
         display: "flex",
         alignItems: "center",
         gap: 0.5,
+        // The cell is a plain block: without the height the names sit at its top.
+        height: "100%",
         overflow: "hidden",
       }}
     >
@@ -797,6 +799,9 @@ function ChipListCell({ items }: { items: { key: string; label: string; color?: 
       sx={{
         display: "flex",
         flexWrap: "wrap",
+        // Both: the rows of chips are centred in the cell as one block.
+        height: "100%",
+        alignContent: "center",
         gap: 0.25,
         rowGap: "2px",
         alignItems: "center",
@@ -4907,6 +4912,10 @@ export default function InventoryPage() {
         headerName: t("columns.tags"),
         width: 200,
         sortable: false,
+        // A list of objects AG Grid would infer a data type for, then warn in
+        // the console that edit mode gives it no parser. The editor commits a
+        // TagRef[] itself, so there is no text to parse.
+        cellDataType: false,
         hide: !selectedColumns.has("core_tags"),
         editable: gridEditMode,
         cellEditor: TagsCellEditor,

@@ -242,6 +242,18 @@ describe("AuditLogChangesTab — load", () => {
     await waitFor(() => expect(mockApi.callsOf("get", LIST_PATH)).toHaveLength(2));
   });
 
+  it("keeps the refresh button's tooltip working while it is disabled", async () => {
+    // MUI says so itself when a tooltip's child is a disabled button.
+    const warned = vi.spyOn(console, "error").mockImplementation(() => {});
+    renderPage();
+    const refresh = screen.getByRole("button", { name: t("admin:auditLog.refresh") });
+    expect(refresh).toBeDisabled();
+    expect(warned.mock.calls.flat().join(" ")).not.toContain("Tooltip");
+    warned.mockRestore();
+    await loaded();
+    expect(refresh).toBeEnabled();
+  });
+
   it("builds the seven columns, sorted by time, with the stub's row id", async () => {
     renderPage();
     await loaded();

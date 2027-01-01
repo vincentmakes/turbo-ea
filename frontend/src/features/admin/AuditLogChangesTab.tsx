@@ -565,9 +565,17 @@ export default function AuditLogChangesTab() {
           </Typography>
         </Box>
         <Tooltip title={t("auditLog.refresh")}>
-          <IconButton size="small" onClick={load} disabled={loading}>
-            <MaterialSymbol icon="refresh" />
-          </IconButton>
+          {/* A disabled button fires no events for the tooltip to listen to. */}
+          <span>
+            <IconButton
+              size="small"
+              onClick={load}
+              disabled={loading}
+              aria-label={t("auditLog.refresh")}
+            >
+              <MaterialSymbol icon="refresh" />
+            </IconButton>
+          </span>
         </Tooltip>
       </Stack>
 

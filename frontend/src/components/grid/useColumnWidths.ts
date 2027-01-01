@@ -135,11 +135,11 @@ export function useColumnWidths<TData = unknown>(
   const offersRef = useRef(offers);
   offersRef.current = offers;
 
-  // The colDef's own `width` / `flex` for every column `applyWidths` has seen,
+  // The colDef's own sizing for every column `applyWidths` has seen,
   // so `resetWidths` can put a stored one back: by the time it runs, the
   // grid's colDef is still the stamped one. (A colDef with neither `colId`
   // nor `field` lands under `""`, which no stored width names.)
-  const ownSizingRef = useRef(new Map<string, Pick<ColDef, "width" | "flex">>());
+  const ownSizingRef = useRef(new Map<string, Pick<ColDef, "width" | "flex" | "minWidth">>());
 
   // Entries `applyWidths` found to be only their column's own default during
   // this render; the layout effect below prunes them. A page may call
@@ -185,7 +185,8 @@ export function useColumnWidths<TData = unknown>(
       }
       for (const id of defaultWidthIds(cols, effective)) defaultIdsRef.current.add(id);
       for (const col of cols) {
-        ownSizingRef.current.set(colIdOf(col), { width: col.width, flex: col.flex });
+        const { width, flex, minWidth } = col;
+        ownSizingRef.current.set(colIdOf(col), { width, flex, minWidth });
       }
       return stampWidths(cols, effective);
     },
@@ -253,9 +254,13 @@ export function useColumnWidths<TData = unknown>(
       for (const colId of Object.keys(stored)) {
         if (!api.getColumn(colId)) continue;
         const own = ownSizingRef.current.get(colId);
+        const width = own?.width ?? api.getGridOption("defaultColDef")?.width ?? AG_DEFAULT_WIDTH;
         state.push({
           colId,
-          width: own?.width ?? api.getGridOption("defaultColDef")?.width ?? AG_DEFAULT_WIDTH,
+          // AG Grid ignores a width below the column's minimum instead of
+          // raising it, and a frozen column does not flex: a flexing Name
+          // column, frozen, would keep the width it was being reset from.
+          width: Math.max(width, own?.minWidth ?? 0),
           flex: own?.flex ?? null,
         });
       }

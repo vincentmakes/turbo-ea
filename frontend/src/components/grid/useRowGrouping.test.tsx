@@ -5,7 +5,7 @@
  * rowGroupingTree.integration.test.tsx.
  */
 import { describe, it, expect, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import type { RefObject } from "react";
 import type { AgGridReact } from "ag-grid-react";
 import type { IRowNode } from "ag-grid-community";
@@ -120,6 +120,21 @@ describe("useRowGrouping — tree layer", () => {
     expect(hook.result.current.treeActive).toBe(true);
     expect(hook.result.current.getTreeInfo("c1")!.depth).toBe(1);
     expect(hook.result.current.stickyHeader).toBeNull();
+  });
+
+  it("keys the sticky bar apart from the grid it is a sibling of", () => {
+    // Every page keys its grid "ltr" or "rtl", to remount it on a flip.
+    const { hook } = setup({ tree: null, groupBy: "tier" });
+    const warned = vi.spyOn(console, "error").mockImplementation(() => {});
+    const grid = <div key="ltr" />;
+    const bar = <div key={hook.result.current.stickyHeader!.key} />;
+    render(
+      <>
+        {[grid, bar]}
+      </>,
+    );
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
   });
 
   it("lays out each group as a tree with an axis", () => {

@@ -2157,7 +2157,8 @@ describe("InventoryPage column definitions", () => {
 
     const tags = gridStub.colDef("core_tags");
     mount(tags.cellRenderer({ value: ERP.tags }));
-    expect(screen.getByText("On-Prem")).toBeInTheDocument();
+    // As tall as the cell, or the chips stick to its top edge.
+    expect(screen.getByTitle("On-Prem")).toHaveStyle({ height: "100%", alignContent: "center" });
     expect(tags.cellRenderer({ value: undefined })).toBeTruthy();
     const row = { ...ERP, tags: [] };
     expect(tags.valueSetter({ data: row, newValue: [CLOUD] })).toBe(true);
@@ -2165,6 +2166,8 @@ describe("InventoryPage column definitions", () => {
     expect(tags.valueSetter({ data: row, newValue: undefined })).toBe(true);
     expect(row.tags).toEqual([]);
     expect(tags.filterValueGetter({ data: ERP })).toBe("On-Prem");
+    // No inferred data type: AG Grid would warn that the list has no parser.
+    expect(tags.cellDataType).toBe(false);
   });
 
   it("renders the status cells when archived cards are shown", async () => {
@@ -3100,6 +3103,8 @@ describe("InventoryPage column definitions", () => {
     );
     const names = within(readOnly.container).getByText("PostgreSQL");
     expect(names).not.toHaveAttribute("title");
+    // As tall as the cell, or the names stick to its top edge.
+    expect(names.parentElement).toHaveStyle({ height: "100%", alignItems: "center" });
     expectTitleOnlyWhenCut(names, "PostgreSQL");
     readOnly.unmount();
 

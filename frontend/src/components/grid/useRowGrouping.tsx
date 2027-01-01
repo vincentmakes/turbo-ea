@@ -1002,9 +1002,11 @@ export function useRowGrouping<T extends { id: string }>(
     /** Render inside the grid wrapper, after `<AgGridReact>`. */
     stickyHeader: activeAxis ? (
       // Keyed like the grid itself: a writing-direction flip remounts the grid
-      // and mints a new api, so the bar has to start over too.
+      // and mints a new api, so the bar has to start over too. Not the grid's
+      // own "ltr"/"rtl": the two are siblings, and React drops or doubles
+      // siblings that share a key.
       <StickyGroupHeader
-        key={isRtl ? "rtl" : "ltr"}
+        key={isRtl ? "bar-rtl" : "bar-ltr"}
         gridRef={gridRef}
         heads={heads}
         context={context}
