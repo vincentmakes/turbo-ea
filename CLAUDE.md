@@ -204,7 +204,7 @@ Every feature or UI change updates the user manual (`docs/`, MkDocs Material, En
 └─────────────────────────────┘  └─────────────────────────────┘
 ```
 
-**DrawIO** is self-hosted inside the frontend Docker image (cloned at build time from `jgraph/drawio` v32.7.10) and served under `/drawio/` by Nginx.
+**DrawIO** is self-hosted inside the frontend Docker image (cloned at build time from `jgraph/drawio` v33.0.9) and served under `/drawio/` by Nginx.
 
 ---
 
