@@ -76,6 +76,10 @@ describeSourceScan("AG Grid internals the grid customizations depend on", () => 
       "row-index",
       "col-id",
     ],
+    "tooltips (lib/agGridSetup.ts): their width and line breaks": [
+      "ag-tooltip",
+      "ag-internal-tooltip-max-width",
+    ],
   };
 
   for (const [user, names] of Object.entries(users)) {

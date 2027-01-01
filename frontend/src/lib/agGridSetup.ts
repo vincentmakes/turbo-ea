@@ -30,6 +30,7 @@ import {
   AllCommunityModule,
   ModuleRegistry,
   colorSchemeDark,
+  createPart,
   enableDevValidations,
   provideGlobalGridOptions,
   themeQuartz,
@@ -182,5 +183,25 @@ provideGlobalGridOptions({
   },
 });
 
-export const gridThemeLight = themeQuartz;
-export const gridThemeDark = themeQuartz.withPart(colorSchemeDark);
+/**
+ * Tooltips (`headerTooltip`, a cell's tooltip): a readable width and real line
+ * breaks. AG Grid 37 lets one grow to the width of the grid, so a help text
+ * became a single line over the page's toolbar, and it folds the "\n" a
+ * tooltip built from several parts is joined with. AG Grid has no parameter
+ * for either.
+ *
+ * A theme part, because a tooltip is drawn in <body> (`popupParent`), where no
+ * wrapper `sx` reaches it; the part travels with both themes to every grid.
+ * 300px is MUI's own tooltip width. The rest of the `min()` is AG Grid's, which
+ * keeps a tooltip on a small screen; the class is doubled because AG Grid adds
+ * its own rule in an order we do not control.
+ */
+const tooltipPart = createPart({
+  css: `.ag-tooltip.ag-tooltip {
+    max-width: min(300px, 100%, calc(100vw - 30px), var(--ag-internal-tooltip-max-width, 100%));
+    white-space: pre-line;
+  }`,
+});
+
+export const gridThemeLight = themeQuartz.withPart(tooltipPart);
+export const gridThemeDark = gridThemeLight.withPart(colorSchemeDark);
