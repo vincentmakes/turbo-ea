@@ -348,6 +348,10 @@ describe("column widths against the real AG Grid", () => {
     act(() => h.api.setColumnWidths([{ key: "note", newWidth: 280 }], true, "uiColumnResized"));
     act(() => h.api.setColumnWidths([{ key: "name", newWidth: 410 }], true, "uiColumnResized"));
     await waitFor(() => expect(h.widths()).toEqual({ owner: 333, note: 280, name: 410 }));
+    // The fixture's state shows the widths before AgGridReact hands the grid the
+    // defs stamped with them. Nobody can click Reset in that gap, and defs landing
+    // after the reset would put their widths back: wait for the grid to hold them.
+    await landed(h);
     if (rebuilt) await rebuildAndLand(h);
     expect(widthOf(h.api, "owner")).toBe(333);
 
