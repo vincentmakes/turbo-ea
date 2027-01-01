@@ -804,7 +804,15 @@ describe("InventoryPage group by", () => {
   it("offers the cards for selection, and no group header", async () => {
     renderInventory("/inventory?type=Application&group_by=subtype");
     await waitForRows(6);
-    const { isRowSelectable } = gridStub.lastProps().rowSelection;
+    const { isRowSelectable, ...selection } = gridStub.lastProps().rowSelection;
+    // With the tick boxes only, one of them for every card the filters leave:
+    // a click on a row opens the card.
+    expect(selection).toEqual({
+      mode: "multiRow",
+      enableClickSelection: false,
+      headerCheckbox: true,
+      selectAll: "filtered",
+    });
     const selectable = (gridStub.rows() as any[]).filter((data) => isRowSelectable({ data }));
     expect(selectable.map((r) => r.id).sort()).toEqual([ERP.id, CRM.id, HR.id].sort());
   });
@@ -3415,6 +3423,38 @@ describe("InventoryPage grid handlers", () => {
       gridStub.fire("dragStopped");
     });
     await waitFor(() => expect(prefs().columnState[0].width).toBe(260));
+  });
+
+  it("stores a freeze like any other after a switch to a right-to-left language", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("ar");
+      });
+      await waitFor(() => expect(gridStub.lastProps().enableRtl).toBe(true));
+      const resized = {
+        source: "uiColumnResized",
+        finished: true,
+        columns: [{ getColId: () => "core_name", getActualWidth: () => 300 }],
+      };
+      for (const [event, width, payload] of [
+        ["sortChanged", 301, {}],
+        ["columnResized", 302, resized],
+      ] as const) {
+        gridStub.api().applyColumnState({ state: [{ colId: "core_name", pinned: "right", width }] });
+        act(() => {
+          gridStub.fire(event, payload);
+        });
+        await waitFor(() =>
+          expect(prefs().columnState).toEqual([{ colId: "core_name", pinned: "left", width }]),
+        );
+      }
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
   });
 
   it("tracks column filters and clears them from the toolbar", async () => {

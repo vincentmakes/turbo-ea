@@ -491,9 +491,50 @@ describe("dragFill edges", () => {
   });
 });
 
+// Both on a fresh load of the module: its constants are built while the file
+// loads, which for the copy imported above happened outside any test. And
+// because one test here loads it again, the mutation run tries a changed
+// constant against these tests alone, whatever the ones above assert.
 describe("class names", () => {
-  // Read from a fresh load of the module: the constants are built while the
-  // file loads, which for the copy imported above happened outside any test.
+  it("finds AG Grid's scroll container, header and column sections by its own class names", async () => {
+    const box = (el: Element, left: number, top: number, right: number, bottom: number) => {
+      el.getBoundingClientRect = () =>
+        ({ left, top, right, bottom, width: right - left, height: bottom - top }) as DOMRect;
+    };
+    const container = document.createElement("div");
+    container.innerHTML = `
+      <div class="ag-grid-viewport">
+        <div class="ag-grid-pinned-top-rows">
+          <div class="ag-grid-pinned-left-cells"></div>
+          <div class="ag-grid-scrolling-cells"></div>
+          <div class="ag-grid-pinned-right-cells"></div>
+        </div>
+        <div class="ag-row">
+          <div class="ag-grid-pinned-left-cells"><div class="ag-cell" id="frozen"></div></div>
+          <div class="ag-grid-scrolling-cells"><div class="ag-cell" id="free"></div></div>
+        </div>
+      </div>`;
+    const el = (selector: string) => container.querySelector<HTMLElement>(selector)!;
+    const viewport = el(".ag-grid-viewport");
+    box(viewport, 0, 0, 900, 500);
+    Object.defineProperty(viewport, "clientWidth", { value: 900 });
+    Object.defineProperty(viewport, "clientHeight", { value: 485 });
+    box(el(".ag-grid-pinned-top-rows"), 0, 0, 900, 50);
+    box(el(".ag-grid-pinned-top-rows .ag-grid-pinned-left-cells"), 0, 0, 200, 50);
+    box(el(".ag-grid-pinned-top-rows .ag-grid-pinned-right-cells"), 820, 0, 900, 50);
+
+    vi.resetModules();
+    try {
+      const fresh = await import("./dragFill");
+      expect(fresh.gridViewportOf(container)).toBe(viewport);
+      expect(fresh.visibleBodyBand(viewport)).toEqual({ top: 50, bottom: 485 });
+      expect(fresh.visibleColumnBand(viewport, el("#free"))).toEqual({ left: 200, right: 820 });
+      expect(fresh.visibleColumnBand(viewport, el("#frozen"))).toEqual({ left: 0, right: 900 });
+    } finally {
+      vi.resetModules();
+    }
+  });
+
   it("are three distinct CSS class names, since they become selectors", async () => {
     vi.resetModules();
     try {

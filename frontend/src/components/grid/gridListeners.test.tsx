@@ -101,4 +101,8 @@ describe("listeners on a grid that is torn down", () => {
       ["bodyScroll", b],
     ]);
   });
+
+  it("has nothing to do on an api without listeners, as a page test's stand-in may be", () => {
+    expect(() => removeGridListeners({} as GridApi, [["modelUpdated", vi.fn()]])).not.toThrow();
+  });
 });

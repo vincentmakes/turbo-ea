@@ -14,7 +14,7 @@
  * verified against real Chromium in development (see the harness referenced
  * in the hook's docblock history).
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { useRef } from "react";
 import { AgGridReact } from "ag-grid-react";
@@ -293,5 +293,34 @@ describe("sticky group headers + AG Grid", () => {
     expect(host()).not.toBeNull();
     unmount();
     expect(document.querySelector(".tea-group-sticky-host")).toBeNull();
+  });
+
+  it("stops listening to a grid that stays once it is no longer grouped", async () => {
+    // Every listener put on the api and not yet taken off.
+    let listening: { event: string; handler: unknown }[] = [];
+    const watch = (api: GridApi) => {
+      const { addEventListener, removeEventListener } = api;
+      vi.spyOn(api, "addEventListener").mockImplementation((event, handler) => {
+        listening.push({ event, handler });
+        addEventListener.call(api, event, handler);
+      });
+      vi.spyOn(api, "removeEventListener").mockImplementation((event, handler) => {
+        listening = listening.filter((l) => l.event !== event || l.handler !== handler);
+        removeEventListener.call(api, event, handler);
+      });
+    };
+    const { container, rerender } = render(
+      <GroupedGrid groupBy="tier" selectable onApi={watch} />,
+    );
+    await waitFor(() =>
+      expect(container.querySelectorAll(".tea-group-sticky-range")).toHaveLength(2),
+    );
+    expect(listening.map((l) => l.event)).toEqual(
+      expect.arrayContaining(["selectionChanged", "modelUpdated", "firstDataRendered"]),
+    );
+
+    rerender(<GroupedGrid groupBy={null} selectable onApi={watch} />);
+    await waitFor(() => expect(container.querySelector(".tea-group-sticky-probe")).toBeNull());
+    await waitFor(() => expect(listening).toEqual([]));
   });
 });

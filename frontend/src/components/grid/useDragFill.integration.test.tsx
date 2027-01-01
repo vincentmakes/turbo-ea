@@ -49,10 +49,13 @@ function TestGrid({
   options,
   rows = ROWS,
   columnDefs = COLUMNS,
+  mount = 0,
 }: {
   options: Options;
   rows?: Row[];
   columnDefs?: ColDef<Row>[];
+  /** Another number gives the page a new grid, and so a new api. */
+  mount?: number;
 }) {
   const gridRef = useRef<AgGridReact<Row>>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -69,6 +72,9 @@ function TestGrid({
         style={{ height: 400, width: 800, position: "relative" }}
       >
         <AgGridReact<Row>
+          // Every page remounts its grid on a writing-direction flip.
+          key={`${hookState.isRtl ? "rtl" : "ltr"}-${mount}`}
+          enableRtl={hookState.isRtl}
           ref={gridRef}
           rowData={rows}
           getRowId={(p) => p.data.id}
@@ -95,14 +101,30 @@ async function renderGrid(
   const utils = render(
     <TestGrid options={{ onFill, ...options }} rows={rows} columnDefs={columnDefs} />,
   );
-  // Every row, not the first: AG Grid fills them over several frames, and a
-  // preview painted in between finds no cell to tint in the later ones.
+  await rowsDrawn(utils.container);
+  /** Give the page a new grid: another writing direction, or just another mount. */
+  const remount = async ({ isRtl = hookState.isRtl, mount = 0 }) => {
+    const gone = gridApi!;
+    hookState.isRtl = isRtl;
+    utils.rerender(
+      <TestGrid options={{ onFill, ...options }} rows={rows} columnDefs={columnDefs} mount={mount} />,
+    );
+    await waitFor(() => expect(gridApi).not.toBe(gone));
+    await rowsDrawn(utils.container);
+  };
+  return { ...utils, onFill, remount };
+}
+
+/**
+ * Every row, not the first: AG Grid fills them over several frames, and a
+ * preview painted in between finds no cell to tint in the later ones.
+ */
+async function rowsDrawn(container: HTMLElement) {
   await waitFor(() => {
-    const cells = utils.container.querySelectorAll('.ag-cell[col-id="value"]');
+    const cells = container.querySelectorAll('.ag-cell[col-id="value"]');
     expect(cells.length).toBeGreaterThan(0);
     expect(cells).toHaveLength(gridApi!.getDisplayedRowCount());
   });
-  return { ...utils, onFill };
 }
 
 /**
@@ -137,10 +159,23 @@ function fillButton(count: number): HTMLElement {
   return screen.getByRole("button", { name: new RegExp(`Fill ${count} rows?$`) });
 }
 
-/** Focus a cell the way a click does, then let the rAF reposition run. */
+/**
+ * Focus a cell the way a click does, then let the rAF reposition run. AG Grid
+ * announces the focus on a timer of its own, which on a busy machine fires
+ * after the next frame: a press before that finds no cell to fill from.
+ */
 async function focusCell(rowIndex: number, colId: string) {
+  const api = gridApi!;
   await act(async () => {
-    gridApi!.setFocusedCell(rowIndex, colId);
+    const announced = new Promise<void>((resolve) => {
+      const heard = () => {
+        api.removeEventListener("cellFocused", heard);
+        resolve();
+      };
+      api.addEventListener("cellFocused", heard);
+    });
+    api.setFocusedCell(rowIndex, colId);
+    await announced;
   });
   await act(async () => {
     await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
@@ -679,6 +714,67 @@ describe("where the handle, the outline and auto-scroll stop", () => {
     await waitFor(() => expect(handleOf().style.display).toBe(display));
   });
 
+  // Browsers report fractions of a pixel, so a corner up to one pixel out still
+  // counts as on screen; the handle itself stays on the edge.
+  it.each([
+    ["the scrollbar", BODY_BOTTOM - ROW + 1, 0, { left: "115px", top: `${BODY_BOTTOM - 5}px` }],
+    ["the trailing edge", HEADER_BOTTOM, 81, { left: "195px", top: "85px" }],
+    ["the leading edge", HEADER_BOTTOM, -121, { left: "-5px", top: "85px" }],
+  ])("stays, on the edge, with its corner one pixel past %s", async (_where, top, sideways, at) => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(0, "value");
+    await waitForHandle();
+    layOut(container, top, sideways);
+    await focusCell(0, "value");
+    await waitFor(() => expect(handleOf().style).toMatchObject({ display: "block", ...at }));
+  });
+
+  it("places the handle and the outline from the wrapper's corner, wherever that is", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    const wrapper = container.querySelector<HTMLElement>(".ag-theme-quartz")!;
+    wrapper.getBoundingClientRect = () => ({ left: 7, top: 30 }) as DOMRect;
+    await focusCell(1, "value");
+    const handle = await waitForHandle();
+    expect(handle.style).toMatchObject({ left: "108px", top: "95px" });
+    const outline = await (await hoverFrom(container, 1, 3))(() => {});
+    expect(outline).toMatchObject({ left: "13px", width: "100px", top: "60px", height: "120px" });
+  });
+
+  /** Every event that can move the anchor cell, or the edges it is cut off at. */
+  it.each([
+    "modelUpdated",
+    "bodyScroll",
+    "virtualColumnsChanged",
+    "columnResized",
+    "columnMoved",
+    "columnPinned",
+    "gridSizeChanged",
+  ])("follows its cell on %s", async (event) => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    const listen = vi.spyOn(gridApi!, "addEventListener");
+    await focusCell(1, "value");
+    await waitForHandle();
+    layOut(container, HEADER_BOTTOM + ROW, 30);
+    // Sent to its listeners alone: in the real grid these events come in
+    // bunches, and one that was forgotten would hide behind its neighbours.
+    const listeners = listen.mock.calls.filter(([name]) => name === event);
+    act(() => listeners.forEach(([, listener]) => (listener as () => void)()));
+    await waitFor(() => expect(handleOf().style).toMatchObject({ left: "145px", top: "165px" }));
+  });
+
+  it("follows its cell when the window is resized", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    await waitForHandle();
+    layOut(container, HEADER_BOTTOM + ROW, 30);
+    fireEvent(window, new Event("resize"));
+    await waitFor(() => expect(handleOf().style).toMatchObject({ left: "145px", top: "165px" }));
+  });
+
   // The regression: the subscriptions were made in a mount effect, before the
   // React wrapper had an api, so until a first fill nothing moved the handle.
   it("follows the grid's scroll before any fill was ever made", async () => {
@@ -775,6 +871,48 @@ describe("where the handle, the outline and auto-scroll stop", () => {
       return { from, display, top, height, left, width };
     };
   }
+
+  /** Press the handle and hover `row`, leaving the button down. */
+  async function pressAndHover(container: HTMLElement, row: number) {
+    await act(async () => {
+      fireEvent.pointerDown(handleOf(), { pointerId: 1, clientX: 10, clientY: 60 });
+    });
+    const hover = async (to: number) => {
+      pointAtRow(container, to);
+      await act(async () => {
+        fireEvent.pointerMove(handleOf(), { pointerId: 1, clientX: 10, clientY: 100 });
+      });
+    };
+    await hover(row);
+    const marquee = container.querySelector<HTMLElement>(`.${FILL_MARQUEE_CLASS}`)!;
+    expect(marquee.style.display).toBe("block");
+    return { marquee, hover };
+  }
+
+  it("takes the outline away when the drag comes back to the source row", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    await waitForHandle();
+    const { marquee, hover } = await pressAndHover(container, 3);
+    await hover(1);
+    expect(marquee.style.display).toBe("none");
+  });
+
+  it.each([
+    ["up against the header", HEADER_BOTTOM - 2 * ROW, 0],
+    ["under the header", HEADER_BOTTOM - 3 * ROW, 0],
+    ["up against the trailing edge", HEADER_BOTTOM, 180],
+  ])("draws no outline for a range scrolled out, %s", async (_where, top, sideways) => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(0, "value");
+    await waitForHandle();
+    const { marquee, hover } = await pressAndHover(container, 1);
+    layOut(container, top, sideways);
+    await hover(1);
+    expect(marquee.style.display).toBe("none");
+  });
 
   it("outlines exactly the source cell and the rows covered", async () => {
     const { container } = await renderGrid();
@@ -896,5 +1034,84 @@ describe("where the handle, the outline and auto-scroll stop", () => {
     await act(async () => {
       fireEvent.pointerCancel(handle, { pointerId: 1 });
     });
+  });
+
+  // -------------------------------------------------------------------------
+  // A page that swaps its grid for a new one
+  // -------------------------------------------------------------------------
+
+  it("drops a running drag when the writing direction flips", async () => {
+    const { container, remount } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(0, "value");
+    await waitForHandle();
+    const { marquee } = await pressAndHover(container, 2);
+    expect(screen.getByText("2 rows")).toBeTruthy();
+    await remount({ isRtl: true });
+    expect(marquee.style.display).toBe("none");
+    expect(screen.queryByText("2 rows")).toBeNull();
+  });
+
+  it("uses the new leading side everywhere after the writing direction flips", async () => {
+    const { container, remount } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    await waitForHandle();
+    await remount({ isRtl: true });
+
+    // On focus …
+    const viewport = layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    await waitFor(() => expect(handleOf().style).toMatchObject({ left: "15px", top: "125px" }));
+    // … on scroll …
+    layOut(container, HEADER_BOTTOM - 20);
+    viewport.scrollTop = 20;
+    fireEvent.scroll(viewport);
+    await waitFor(() => expect(handleOf().style.top).toBe("105px"));
+    expect(handleOf().style.left).toBe("15px");
+    // … and when a drag ends.
+    await act(async () => {
+      fireEvent.pointerDown(handleOf(), { pointerId: 1, clientX: 10, clientY: 60 });
+    });
+    layOut(container, HEADER_BOTTOM);
+    await act(async () => {
+      fireEvent.pointerCancel(handleOf(), { pointerId: 1 });
+    });
+    await waitFor(() => expect(handleOf().style.top).toBe("125px"));
+    expect(handleOf().style.left).toBe("15px");
+  });
+
+  it("leaves no listener behind, on a grid that stays or on the window", async () => {
+    type Listener = [event: unknown, handler: unknown];
+    const left = (added: Listener[], removed: Listener[]) =>
+      added.filter(([e, h]) => !removed.some(([re, rh]) => re === e && rh === h));
+    const resizes = (calls: unknown[][]) =>
+      calls.filter(([type]) => type === "resize").map(([type, handler]) => [type, handler] as Listener);
+    const onWindow = vi.spyOn(window, "addEventListener");
+    const offWindow = vi.spyOn(window, "removeEventListener");
+    try {
+      const { remount, unmount } = await renderGrid();
+      const first = gridApi!;
+      const on = vi.spyOn(first, "addEventListener");
+      const off = vi.spyOn(first, "removeEventListener");
+      await focusCell(1, "value");
+      expect(on).toHaveBeenCalledWith("bodyScroll", expect.any(Function));
+      // React may take the page's hooks down before the grid: then it still listens.
+      vi.spyOn(first, "isDestroyed").mockReturnValue(false);
+      off.mockImplementation(() => {});
+
+      // A new grid in the same writing direction is only noticed on focus.
+      await remount({ mount: 1 });
+      await focusCell(1, "value");
+      await waitFor(() => expect(left(on.mock.calls, off.mock.calls)).toEqual([]));
+
+      unmount();
+      const added = resizes(onWindow.mock.calls);
+      expect(added.length).toBeGreaterThan(1);
+      expect(left(added, resizes(offWindow.mock.calls))).toEqual([]);
+    } finally {
+      onWindow.mockRestore();
+      offWindow.mockRestore();
+    }
   });
 });

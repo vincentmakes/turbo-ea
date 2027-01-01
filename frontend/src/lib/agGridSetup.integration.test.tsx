@@ -12,7 +12,7 @@ import i18n from "@/i18n";
 import { labelledGrids } from "./agGridSetup";
 
 const nextFrames = () =>
-  new Promise((resolve) =>
+  new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))),
   );
 
@@ -194,6 +194,34 @@ describe("AG Grid's own texts", () => {
     api.setGridOption("activeOverlay", "agNoRowsOverlay");
     await act(() => i18n.changeLanguage("en"));
     expect(api.getGridOption("activeOverlay")).toBe("agNoRowsOverlay");
+  });
+
+  it("switch without building a filter that nobody has used", async () => {
+    const Unused = vi.fn(PlainFilter);
+    await renderGrid({ columnDefs: [{ field: "name" }, { field: "kind", filter: Unused }] });
+    await act(() => i18n.changeLanguage("xx"));
+    await act(nextFrames);
+    expect(Unused).not.toHaveBeenCalled();
+  });
+
+  it("switch without drawing an overlay over rows that are there", async () => {
+    const { api } = await renderGrid();
+    const setOption = vi.spyOn(api, "setGridOption");
+    await act(() => i18n.changeLanguage("xx"));
+    expect(setOption.mock.calls.filter(([option]) => option === "activeOverlay")).toEqual([]);
+  });
+
+  it("follow a switch on every grid of the page, not just the last one drawn", async () => {
+    const grids = [await renderGrid(), await renderGrid()];
+    for (const { api } of grids) {
+      await api.setColumnFilterModel("name", { filterType: "text", type: "blank" });
+      api.onFilterChanged();
+    }
+    await act(() => i18n.changeLanguage("xx"));
+    for (const { container } of grids) {
+      await waitFor(() => expect(container.textContent).toContain("[nothing]"));
+    }
+    expect([...labelledGrids]).toEqual(grids.map(({ api }) => api));
   });
 
   it("leave a grid that is gone alone, and forget it", async () => {

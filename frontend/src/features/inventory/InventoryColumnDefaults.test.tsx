@@ -62,6 +62,9 @@ vi.mock("./InventoryFilterSidebar", async () => {
         >
           Apply view
         </button>
+        <button onClick={() => onSelectedColumnsChange(new Set(), { fromView: true })}>
+          Apply view without columns
+        </button>
       </>
     ),
   };
@@ -237,6 +240,17 @@ describe("InventoryPage default columns on a cold load", () => {
     await waitFor(() => expect(stored()).toEqual(new Set(CORE_COLUMN_KEYS)));
   });
 
+  it("saves nothing while the metamodel knows only some of the selected types", async () => {
+    localStorage.setItem(
+      LS_KEY,
+      JSON.stringify({ filters: { types: ["Application", "Ghost"], search: "" } }),
+    );
+    open("/inventory").loadMetamodel();
+    await waitFor(() => expect(shown()).toContain("core_tags"));
+    await answerRoles();
+    expect(stored()).toEqual(new Set());
+  });
+
   it("never touches the columns a returning user has saved", async () => {
     const mine = ["core_type", "core_name", "meta_created_at"];
     localStorage.setItem(LS_KEY, JSON.stringify({ columns: mine, coreTagsMerged: true }));
@@ -296,5 +310,37 @@ describe("InventoryPage default columns and the user's own choices", () => {
     await waitFor(() => expect(stored()).toEqual(new Set()));
     await answerRoles();
     await waitFor(() => expect(stored()).toEqual(ALL));
+  });
+
+  it("still gives the type its defaults after a view that names no column", async () => {
+    const { loadMetamodel } = open("/inventory?type=Application");
+    await userEvent.click(screen.getByText("Apply view without columns"));
+    loadMetamodel();
+    await answerRoles();
+    await waitFor(() => expect(stored()).toEqual(ALL));
+  });
+
+  it("keeps a returning user's columns when they tick one and then pick a type", async () => {
+    localStorage.setItem(
+      LS_KEY,
+      JSON.stringify({ columns: ["core_type", "core_name", "core_path"], coreTagsMerged: true }),
+    );
+    open("/inventory").loadMetamodel();
+    await userEvent.click(screen.getByText("Pick column"));
+    await userEvent.click(screen.getByText("Type Application"));
+    await answerRoles();
+
+    await waitFor(() => expect(columns().map(idOf)).toContain("stakeholder_owner"));
+    expect(stored()).toEqual(new Set(["core_type", "core_name", "core_path", "meta_created_at"]));
+  });
+
+  it("keeps the first type's complete defaults when another type is picked", async () => {
+    open("/inventory?type=Application").loadMetamodel();
+    await answerRoles();
+    await waitFor(() => expect(stored()).toEqual(ALL));
+
+    await userEvent.click(screen.getByText("Type Plain"));
+    await waitFor(() => expect(columns().map(idOf)).not.toContain("attr_vendor"));
+    expect(stored()).toEqual(ALL);
   });
 });

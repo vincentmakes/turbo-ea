@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import type { GridApi } from "ag-grid-community";
 import i18n from "@/i18n";
-import { gridLocaleText, keepSelectionColumnPinned } from "./agGridSetup";
+import { focusFilterValueInput, gridLocaleText, keepSelectionColumnPinned } from "./agGridSetup";
 
 const col = (id: string) => ({ getColId: () => id });
 
@@ -90,6 +91,75 @@ describe("gridLocaleText", () => {
         defaultValue: "Page ${page} of ${total}",
       }),
     ).toBe("[${total} pages, page ${page}]");
+  });
+});
+
+describe("focusFilterValueInput", () => {
+  it("does not scroll the page to the popup it puts the caret in", async () => {
+    const eGui = document.createElement("div");
+    eGui.innerHTML = '<div class="ag-filter-from"><input /></div>';
+    const focus = vi.spyOn(eGui.querySelector("input")!, "focus");
+    focusFilterValueInput({ eGui });
+    await vi.waitFor(() => expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]));
+  });
+});
+
+// What the module sets up while it loads. The copy imported above did that
+// outside any test, and the tests below load it again: the mutation run then
+// tries a change to one of these against the tests that load it, and no other.
+describe("loading the module", () => {
+  afterEach(() => {
+    vi.doUnmock("ag-grid-community");
+    vi.resetModules();
+  });
+
+  it("recognises the tokens of a template AG Grid fills in itself", async () => {
+    vi.resetModules();
+    const { default: freshI18n } = await import("@/i18n");
+    const fresh = await import("./agGridSetup");
+    freshI18n.addResources("en", "common", {
+      "agGrid.paginationPageSummary": "[{{total}} pages, page {{page}}]",
+    });
+    expect(
+      fresh.gridLocaleText({
+        key: "paginationPageSummary",
+        defaultValue: "Page ${page} of ${total}",
+      }),
+    ).toBe("[${total} pages, page ${page}]");
+  });
+
+  it("labels the live grids again on a language switch, one without columns too", async () => {
+    vi.resetModules();
+    const { default: freshI18n } = await import("@/i18n");
+    const { labelledGrids } = await import("./agGridSetup");
+    const redrawRows = vi.fn();
+    labelledGrids.add({
+      isDestroyed: () => false,
+      getFilterModel: () => ({}),
+      getColumns: () => null, // what AG Grid answers before it has any
+      getDisplayedRowCount: () => 1,
+      redrawRows,
+    } as unknown as GridApi);
+    await freshI18n.changeLanguage("xx");
+    expect(redrawRows).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives both themes tooltips of a readable width that keep their line breaks", async () => {
+    const createPart = vi.fn((part: { css?: string }) => part);
+    const withPart = vi.fn((_part: unknown) => ({ withPart }));
+    vi.resetModules();
+    vi.doMock("ag-grid-community", async (original) => ({
+      ...(await original<typeof import("ag-grid-community")>()),
+      createPart,
+      themeQuartz: { withPart },
+    }));
+    await import("./agGridSetup");
+    const css = createPart.mock.calls[0][0].css;
+    expect(css).toMatch(/^\.ag-tooltip\.ag-tooltip \{/);
+    expect(css).toMatch(/max-width: min\(300px,/);
+    expect(css).toMatch(/white-space: pre-line;/);
+    // The light theme, which the dark one is made from, starts with it.
+    expect(withPart.mock.calls[0][0]).toBe(createPart.mock.results[0].value);
   });
 });
 
