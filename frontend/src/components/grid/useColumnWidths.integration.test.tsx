@@ -56,7 +56,14 @@ interface Handle {
   published: () => ColumnWidths[];
 }
 
-function Grid({ withHook, onReady }: { withHook: boolean; onReady: (h: Handle) => void }) {
+interface GridProps {
+  withHook: boolean;
+  /** Columns pinned the way `useColumnFreeze`'s `applyFrozen` pins them. */
+  frozen?: string[];
+  onReady: (h: Handle) => void;
+}
+
+function Grid({ withHook, frozen = [], onReady }: GridProps) {
   const gridRef = useRef<AgGridReact<Row>>(null);
   const [nonce, setNonce] = useState(0);
   const [widths, setWidths] = useState<ColumnWidths>({});
@@ -87,7 +94,12 @@ function Grid({ withHook, onReady }: { withHook: boolean; onReady: (h: Handle) =
   const renderedRef = useRef(build);
   renderedRef.current = build;
   // `nonce` only forces a new array identity, like an unrelated dependency.
-  const cols = COLS.map((c) => ({ ...c, headerName: `${c.colId}${nonce % 1}`, context: build }));
+  const cols = COLS.map((c) => ({
+    ...c,
+    headerName: `${c.colId}${nonce % 1}`,
+    context: build,
+    pinned: frozen.includes(c.colId!) ? ("left" as const) : null,
+  }));
   return (
     <div className="ag-theme-quartz" style={{ height: 300, width: 800 }}>
       <AgGridReact<Row>
@@ -114,9 +126,12 @@ function Grid({ withHook, onReady }: { withHook: boolean; onReady: (h: Handle) =
   );
 }
 
-async function mount(withHook: boolean): Promise<Handle & { container: HTMLElement }> {
+async function mount(
+  withHook: boolean,
+  props: Pick<GridProps, "frozen"> = {},
+): Promise<Handle & { container: HTMLElement }> {
   let handle: Handle | null = null;
-  const { container } = render(<Grid withHook={withHook} onReady={(h) => (handle = h)} />);
+  const { container } = render(<Grid withHook={withHook} {...props} onReady={(h) => (handle = h)} />);
   await waitFor(() => expect(handle).not.toBeNull());
   return { ...handle!, container };
 }
@@ -325,5 +340,27 @@ describe("column widths against the real AG Grid", () => {
     // `undefined`, which AG Grid does not re-apply.
     expect(widthOf(h.api, "note")).toBe(200);
     expect(h.api.getColumn("name")!.getFlex()).toBe(1);
+  });
+
+  it.each([false, true])("reset puts a frozen column back too (rebuilt in between: %s)", async (rebuilt) => {
+    const h = await mount(true, { frozen: ["owner", "note", "name"] });
+    act(() => h.api.setColumnWidths([{ key: "owner", newWidth: 333 }], true, "uiColumnResized"));
+    act(() => h.api.setColumnWidths([{ key: "note", newWidth: 280 }], true, "uiColumnResized"));
+    act(() => h.api.setColumnWidths([{ key: "name", newWidth: 410 }], true, "uiColumnResized"));
+    await waitFor(() => expect(h.widths()).toEqual({ owner: 333, note: 280, name: 410 }));
+    // The fixture's state shows the widths before AgGridReact hands the grid the
+    // defs stamped with them. Nobody can click Reset in that gap, and defs landing
+    // after the reset would put their widths back: wait for the grid to hold them.
+    await landed(h);
+    if (rebuilt) await rebuildAndLand(h);
+    expect(widthOf(h.api, "owner")).toBe(333);
+
+    act(() => h.reset());
+    await waitFor(() => expect(h.widths()).toEqual({}));
+    await landed(h);
+    expect(widthOf(h.api, "owner")).toBe(120);
+    expect(widthOf(h.api, "note")).toBe(200);
+    // Frozen it cannot flex, so it is back at its minimum, not below.
+    expect(widthOf(h.api, "name")).toBe(220);
   });
 });

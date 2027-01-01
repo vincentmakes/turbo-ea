@@ -272,7 +272,7 @@ transition, the bug has nothing to act on. Extensions inherit this through core'
 
 | Use | Component |
 | --- | --- |
-| Inventory, large data tables, sort/filter | AG Grid (`ag-theme-quartz`) |
+| Inventory, large data tables, sort/filter | AG Grid (`gridThemeLight` / `gridThemeDark` from `lib/agGridSetup.ts`) |
 | Small lists (≤ 30 rows), simple layouts | MUI `<Table>` |
 
 For MUI tables, table headers use `bgcolor: "action.hover"` for subtle distinction.
@@ -302,13 +302,27 @@ renders pinned columns but ships no UI to pin one, so the affordance lives in
 each grid in three lines:
 
 ```tsx
-const columnFreeze = useColumnFreeze(gridRef, { frozen, onFrozenChange });
+const columnFreeze = useColumnFreeze(gridRef, { frozen, onFrozenChange, enableRtl: isRtl });
 const defaultColDef = useMemo(() => ({ …, headerComponentParams: columnFreeze.headerComponentParams }), [columnFreeze.headerComponentParams]);
 <Box ref={columnFreeze.containerRef} sx={{ …, ...columnFreeze.sx }}>
-  <AgGridReact … selectionColumnDef={columnFreeze.selectionColumnDef} />   // grids with row selection
+  <AgGridReact … enableRtl={isRtl} selectionColumnDef={columnFreeze.selectionColumnDef} />   // grids with row selection
 ```
 
-`selectionColumnDef` pins the checkbox column. Without it a frozen column renders to the *left* of the checkboxes — AG Grid draws the entire pinned region ahead of everything unpinned, and the selection column's `lockPosition: "left"` only orders it within its own region.
+`selectionColumnDef` pins the checkbox column. Without it a frozen column renders *before* the checkboxes — AG Grid draws the entire pinned region ahead of everything unpinned, and the selection column's own `lockPosition` only orders it within its region.
+
+The leading edge is the side a row starts at: the left, and the **right in
+Arabic**. AG Grid pins to a physical side, so the hook needs the grid's
+direction (`enableRtl`, the same value the grid gets). From the edge inwards the
+order is always checkboxes, frozen columns, the rest. A stored preference holds
+column ids and never a side; a saved `getColumnState()` snapshot goes through
+`storedColumnState(state, isRtl)`, where `"left"` stands for the leading edge.
+
+A selector that reaches into AG Grid's own elements is never written in a page:
+the names are private, a major version renames them without an error, and the
+grid hooks export the ones they depend on (`.claude/rules/frontend-grids.md`).
+On a grid that groups rows *and* has row selection, hand
+`grouping.isRowSelectable` to the `rowSelection` object, so "select all" passes
+the group headers over.
 
 The hook feeds the *stock* header component a template with two extra pins
 (freeze on hover, unfreeze while frozen) — never hand-roll a `headerComponent`
@@ -494,7 +508,7 @@ rules the module exists to hold, each of which has a cheap way to get wrong:
   clear of each other by construction, not by spread order.
 - **A hook never claims a `gridProps` key another hook already owns.**
   `useRowGrouping`'s `gridProps` own `postSortRows`, `isFullWidthRow`,
-  `fullWidthCellRenderer`, `isRowSelectable` and `context`, and its
+  `fullWidthCellRenderer` and `context`, and its
   `handleModelUpdated` / `handleFilterChanged` are chained by each page inside
   its own `onModelUpdated` / `onFilterChanged`; a second hook returning one of
   those keys would silently win in a later spread and break grouping.
@@ -1109,6 +1123,9 @@ control's `<label>` it never activates or focuses the field.
   a required field MUI appends the asterisk after the label's children, so it
   reads "Label (i) *".
 - **Grids** use AG Grid's native `headerTooltip` on the column with the same text.
+  A grid tooltip wraps at 300px (MUI's tooltip width) and renders `"\n"` as a
+  line break, so join the parts of a tooltip with `"\n"`. Both come from the
+  grid themes; do not style `.ag-tooltip` in a page.
 - **Help beside a control and notes beside a value** (a report toolbar's question
   mark, a mark on a table row) are `HelpTip`s too; a note mark passes `icon`
   (`"info"`, `"link"`) and keeps its own `testId`. `HelpTip` stops the click, so

@@ -74,7 +74,7 @@ The **Alias** column shows a card's other name — the internal one your organis
 
 Each category has a **Select all** checkbox to quickly toggle all columns in that group. A search field at the top lets you find specific columns by name. The badge on each section header shows how many columns from that group are currently visible.
 
-When a card type is first selected, **all attribute and relation columns are enabled by default**. You can then uncheck columns you don't need. A **Reset** button at the bottom of the Columns tab restores the default column selection.
+When a card type is first selected, **all attribute, relation and stakeholder columns are enabled by default**. You can then uncheck columns you don't need. A **Reset** button at the bottom of the Columns tab restores the default column selection.
 
 A **change indicator dot** appears on the Columns tab header when the column selection differs from the defaults. The same indicator appears on the **Filters** tab when any filters are active, making it easy to see at a glance which settings have been modified.
 
@@ -110,7 +110,7 @@ The inventory uses an **AG Grid** data table with powerful features:
 - **Open in new tab** — Ctrl/Cmd-click a name to open the card in a new browser tab; main-nav links also support this
 - **Column configuration** — Show, hide, and reorder columns (including the always-on default columns)
 - **See the full text** — When a column is too narrow for a name, path, alias, description or other text value, hover the cell to see the whole of it in a tooltip. Widen the column if you need it on screen: its width is remembered (see above)
-- **Freeze a column** — Hover a column header and click the pin icon to freeze that column to the left edge, so it stays in view while you scroll sideways. Click the pin again to release it. Every column also carries a pin in the **Columns** tab of the filter panel, so you can freeze one without hunting for its header. Your frozen columns are remembered per table, and the same control is available on every data table in Turbo EA (Risk Register, Decisions, Compliance findings, Users, Resources, Audit log, PPM Risk Management). Remembered column widths, **Reset** → **Reset widths** and the full text on hover work the same way on every data table too.
+- **Freeze a column** — Hover a column header and click the pin icon to freeze that column to the left edge (the right edge in Arabic), so it stays in view while you scroll sideways. Click the pin again to release it. Every column also carries a pin in the **Columns** tab of the filter panel, so you can freeze one without hunting for its header. Your frozen columns are remembered per table, and the same control is available on every data table in Turbo EA (Risk Register, Decisions, Compliance findings, Users, Resources, Audit log, PPM Risk Management). Remembered column widths, **Reset** → **Reset widths** and the full text on hover work the same way on every data table too.
 - **Reorder columns** — Drag a column header to move it, or open the **Column order** section at the top of the **Columns** tab and drag a row by its handle. That list *is* the table's order, so the two always agree, and frozen columns are grouped first because they always render at the leading edge — release a column's pin there if you want to move it out of that group. The handle also works with the keyboard (Space to pick a column up, arrow keys to move it, Space to drop it) and by touch, so the order can be changed on a phone. Your column order is remembered per table, on every data table in Turbo EA.
 
 ### Toolbar
@@ -134,7 +134,7 @@ The inventory uses an **AG Grid** data table with powerful features:
 
 ## Mass Edit { #mass-edit }
 
-Tick two or more rows using the checkboxes in the left-hand column, then click **Mass Edit** in the selection toolbar. The dialog applies a single change to every selected card.
+Tick two or more rows using the checkboxes in the first column, then click **Mass Edit** in the selection toolbar. The dialog applies a single change to every selected card.
 
 The **Field** dropdown groups what you can change:
 

@@ -1266,7 +1266,7 @@ export const DOC_PAGES: PageDef[] = [
     waitFor: ".ag-row",
     actions: [
       { type: "wait", ms: 800 },
-      { type: "click", selector: ".ag-center-cols-container .ag-row" },
+      { type: "click", selector: ".ag-grid-scrolling-container .ag-row" },
       { type: "waitFor", selector: ".MuiDrawer-paper" },
       { type: "wait", ms: 600 },
     ],

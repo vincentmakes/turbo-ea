@@ -348,7 +348,7 @@ function HelloPage() {
 
 window.TurboEA.register("local-hello", {
   key: "local-hello",
-  sdkVersion: "1.48",
+  sdkVersion: "1.49",
   routes: [
     {
       id: "hello",
@@ -406,13 +406,13 @@ Use these instead of bundling your own copies, so your UI shares the app's singl
 - **Cards:** `CardPicker`, `CardMultiPicker`, `CardScopeDialog`, `CardScopeFilter`, `useCardScope`, `applyScope`, `dedupeScopeRoots`, `CardDetailSidePanel`, `CreateCardDialog`.
 - **Card fields:** `FieldValue` and `FieldEditor` (one card field shown and edited as on the card page), and the rules a form checks around them: `isWriteLockedField`, `isEnforcedRequiredField`, `isEmptyAttrValue`, `requiredFieldState`, `missingRequiredFields`, `isValidUrl`.
 - **Reports:** `ReportShell`, `useSavedReport`, `SaveReportDialog`, `FilterSelect`, `MetricCard`, `ReportLegend`, `UserMultiSelect`, `useThumbnailCapture`, `FilterSectionHeader`, `FilterCheckboxList`, `ColumnFreezeToggle`, `ColumnsResetMenu`, `buildGanttArrowPath`.
-- **Loaded on demand** (each returns a promise): `loadAgGrid` (the data grid with the app's grid hooks), `loadECharts` (charts), `loadTimeline` (the time-travel slider and its helpers), `loadDependencyView` (the Layered Dependency View), `loadReportExport` (Excel and PowerPoint report export), `loadSpreadsheet` (Excel read and write).
+- **Loaded on demand** (each returns a promise): `loadAgGrid` (the data grid, AG Grid 37, with the app's grid hooks; do not style or query AG Grid's own `.ag-*` containers, their names change between versions; a grid that sets `enableRtl` passes the same value to `useColumnFreeze`, so that frozen columns sit at the right in Arabic; AG Grid's own texts (filter menus, overlays, screen-reader labels) follow the interface language in an extension's grid too, unless the grid passes its own `getLocaleText`, and with core's grid themes its tooltips wrap at 300px and render `"\n"` as a line break), `loadECharts` (charts), `loadTimeline` (the time-travel slider and its helpers), `loadDependencyView` (the Layered Dependency View), `loadReportExport` (Excel and PowerPoint report export), `loadSpreadsheet` (Excel read and write).
 
 The comments above `initExtensionHost` in `frontend/src/lib/extensionHost.tsx` describe each entry and the version that added it.
 
 ### The UI SDK version
 
-`sdkVersion` in the plugin is the UI SDK version you built against (`1.48` at the time of writing; the app's value is `uiSdkVersion` on the SDK object). Only the major version is checked: a plugin with a different major version is not registered, so none of its pages or panels appear. Minor versions only add things; check that an entry exists before using one that is newer than the oldest Turbo EA you support.
+`sdkVersion` in the plugin is the UI SDK version you built against (`1.49` at the time of writing; the app's value is `uiSdkVersion` on the SDK object). Only the major version is checked: a plugin with a different major version is not registered, so none of its pages or panels appear. Minor versions only add things; check that an entry exists before using one that is newer than the oldest Turbo EA you support.
 
 ### Two ways to write the UI
 

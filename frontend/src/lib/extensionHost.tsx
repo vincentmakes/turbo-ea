@@ -265,7 +265,21 @@ import type {
 // around them: `isWriteLockedField`, `isEnforcedRequiredField`,
 // `isEmptyAttrValue`, `requiredFieldState`, `missingRequiredFields` and
 // `isValidUrl`.
-export const UI_SDK_VERSION = "1.48";
+// SDK 1.49 — BEHAVIOUR CHANGE: `loadAgGrid()` resolves AG Grid 37 (it was 35).
+// Its entries and core's grid hooks keep their contract, but AG Grid 36
+// rebuilt the grid's DOM: an extension whose own CSS or `querySelector` names
+// `.ag-body-viewport`, `.ag-center-cols-container`, `.ag-pinned-left-header`,
+// `.ag-pinned-left-cols-container`, `.ag-header-viewport` or
+// `.ag-full-width-container` finds nothing, and a grid option passed as a prop
+// falls back to its default once the prop is no longer passed.
+// `useColumnFreeze` also takes an optional `enableRtl`, the value the grid
+// passes to `<AgGridReact enableRtl>`: frozen columns and the checkboxes then
+// sit at the right in a right-to-left grid. Left out, they stay at the left.
+// AG Grid's own texts (filter menus, overlays, screen-reader labels) follow the
+// interface language in an extension's grid too, unless the grid passes its own
+// `getLocaleText`, and with core's grid themes its tooltips wrap at 300px and
+// render "\n" as a line break.
+export const UI_SDK_VERSION = "1.49";
 
 /**
  * Core nav groups an extension route may request placement into (instead of the

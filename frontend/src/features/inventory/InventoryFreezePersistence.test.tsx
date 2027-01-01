@@ -8,8 +8,9 @@
  * same localStorage.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import i18n from "@/i18n";
 import InventoryPage from "./InventoryPage";
 
 vi.mock("@/api/client", () => ({
@@ -124,12 +125,12 @@ function seedPrefs(extra: Record<string, unknown> = {}) {
 
 const nameHeader = (c: HTMLElement) => c.querySelector('.ag-header-cell[col-id="core_name"]');
 const pinnedName = (c: HTMLElement) =>
-  c.querySelector('.ag-pinned-left-header [col-id="core_name"]');
+  c.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="core_name"]');
 
 const header = (c: HTMLElement, colId: string) =>
   c.querySelector(`.ag-header-cell[col-id="${colId}"]`);
 const pinnedHeader = (c: HTMLElement, colId: string) =>
-  c.querySelector(`.ag-pinned-left-header [col-id="${colId}"]`);
+  c.querySelector(`.ag-header .ag-grid-pinned-left-cells [col-id="${colId}"]`);
 
 async function freeze(container: HTMLElement, colId: string) {
   const cell = await waitFor(() => {
@@ -241,6 +242,48 @@ describe("Inventory — a frozen column survives a reload", () => {
       const prefs = JSON.parse(localStorage.getItem("turboea_inventory") ?? "{}");
       expect(prefs.frozenColumns).toEqual(["core_name"]);
     });
+  });
+
+  it("keeps the same columns frozen, on the new leading edge, across a language switch", async () => {
+    const pinnedOn = (c: HTMLElement, side: string) =>
+      [...c.querySelectorAll(`.ag-header .ag-grid-pinned-${side}-cells .ag-header-cell`)]
+        .map((el) => el.getAttribute("col-id")!)
+        .filter((id) => !id.startsWith("ag-Grid-"));
+    const stored = () => JSON.parse(localStorage.getItem("turboea_inventory") ?? "{}");
+
+    const { container } = mountPage();
+    await freeze(container, "core_name");
+    await waitFor(() => expect(stored().frozenColumns).toEqual(["core_name"]));
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("ar");
+      });
+      await waitFor(() => expect(pinnedOn(container, "right")).toEqual(["core_name"]));
+      expect(pinnedOn(container, "left")).toEqual([]);
+      expect(stored().frozenColumns).toEqual(["core_name"]);
+
+      // A freeze made in Arabic is stored like any other: a saved view takes
+      // this layout, and its reader may use a left-to-right language.
+      const type = header(container, "core_type") as HTMLElement;
+      const pin = await waitFor(() => {
+        const el = type.querySelector<HTMLElement>(".tea-freeze-do");
+        expect(el).not.toBeNull();
+        return el!;
+      });
+      pin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      await waitFor(() => expect(pinnedOn(container, "right").sort()).toEqual(["core_name", "core_type"]));
+      await waitFor(() => expect([...stored().frozenColumns].sort()).toEqual(["core_name", "core_type"]));
+      const pinned = (stored().columnState as { colId: string; pinned: string | null }[]).filter(
+        (c) => c.pinned,
+      );
+      expect(new Set(pinned.map((c) => c.pinned))).toEqual(new Set(["left"]));
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+    await waitFor(() => expect(pinnedOn(container, "left").sort()).toEqual(["core_name", "core_type"]));
+    expect(pinnedOn(container, "right")).toEqual([]);
   });
 
   it("drops AG Grid's own columns from a legacy columnState seed", async () => {

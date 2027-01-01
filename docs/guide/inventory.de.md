@@ -74,7 +74,7 @@ Die Spalte **Alias** zeigt den zweiten Namen einer Karte — den internen, unter
 
 Jede Kategorie hat ein Kontrollkästchen **Alle auswählen**, um alle Spalten in dieser Gruppe schnell umzuschalten. Ein Suchfeld oben ermöglicht es, bestimmte Spalten nach Namen zu finden. Das Badge in jeder Abschnittsüberschrift zeigt an, wie viele Spalten aus dieser Gruppe derzeit sichtbar sind.
 
-Wenn ein Kartentyp zum ersten Mal ausgewählt wird, werden **alle Attribut- und Beziehungsspalten standardmäßig aktiviert**. Sie können dann nicht benötigte Spalten abwählen. Eine Schaltfläche **Zurücksetzen** am unteren Rand der Registerkarte «Spalten» stellt die Standard-Spaltenauswahl wieder her.
+Wenn ein Kartentyp zum ersten Mal ausgewählt wird, werden **alle Attribut-, Beziehungs- und Stakeholder-Spalten standardmäßig aktiviert**. Sie können dann nicht benötigte Spalten abwählen. Eine Schaltfläche **Zurücksetzen** am unteren Rand der Registerkarte «Spalten» stellt die Standard-Spaltenauswahl wieder her.
 
 Ein **Änderungsindikator-Punkt** erscheint auf der Überschrift der Registerkarte «Spalten», wenn die Spaltenauswahl von den Standardeinstellungen abweicht. Der gleiche Indikator erscheint auf der Registerkarte **Filter**, wenn Filter aktiv sind, sodass Sie auf einen Blick erkennen können, welche Einstellungen geändert wurden.
 
@@ -108,7 +108,7 @@ Das Inventar verwendet eine **AG Grid**-Datentabelle mit leistungsstarken Funkti
 - **Hierarchieanzeige** — Eltern-/Kind-Beziehungen werden als Brotkrumenpfade dargestellt
 - **Spaltenkonfiguration** — Spalten ein-/ausblenden und neu anordnen
 - **Den vollen Text sehen** — Ist eine Spalte für einen Namen, Pfad, Alias, eine Beschreibung oder einen anderen Textwert zu schmal, zeigt ein Tooltip beim Überfahren der Zelle den gesamten Text. Verbreitern Sie die Spalte, wenn Sie ihn auf dem Bildschirm brauchen: Ihre Breite wird gemerkt (siehe oben)
-- **Spalte fixieren** — Fahren Sie mit der Maus über eine Spaltenüberschrift und klicken Sie auf das Pin-Symbol, um die Spalte am linken Rand zu fixieren, sodass sie beim seitlichen Scrollen sichtbar bleibt. Ein erneuter Klick auf den Pin löst sie wieder. Jede Spalte trägt denselben Pin auch im Tab **Spalten** des Filterbereichs, sodass Sie eine Spalte fixieren können, ohne ihre Überschrift zu suchen. Fixierte Spalten werden pro Tabelle gespeichert, und dasselbe Bedienelement steht in jeder Datentabelle von Turbo EA zur Verfügung (Risikoregister, Entscheidungen, Compliance-Befunde, Benutzer, Ressourcen, Audit-Log, PPM-Risikomanagement). Gemerkte Spaltenbreiten, **Zurücksetzen** → **Breiten zurücksetzen** und der vollständige Text beim Darüberfahren funktionieren auch in jeder Datentabelle genauso.
+- **Spalte fixieren** — Fahren Sie mit der Maus über eine Spaltenüberschrift und klicken Sie auf das Pin-Symbol, um die Spalte am linken Rand (im Arabischen am rechten Rand) zu fixieren, sodass sie beim seitlichen Scrollen sichtbar bleibt. Ein erneuter Klick auf den Pin löst sie wieder. Jede Spalte trägt denselben Pin auch im Tab **Spalten** des Filterbereichs, sodass Sie eine Spalte fixieren können, ohne ihre Überschrift zu suchen. Fixierte Spalten werden pro Tabelle gespeichert, und dasselbe Bedienelement steht in jeder Datentabelle von Turbo EA zur Verfügung (Risikoregister, Entscheidungen, Compliance-Befunde, Benutzer, Ressourcen, Audit-Log, PPM-Risikomanagement). Gemerkte Spaltenbreiten, **Zurücksetzen** → **Breiten zurücksetzen** und der vollständige Text beim Darüberfahren funktionieren auch in jeder Datentabelle genauso.
 - **Spalten neu anordnen** — Ziehen Sie eine Spaltenüberschrift, um die Spalte zu verschieben, oder öffnen Sie den Abschnitt **Spaltenreihenfolge** oben im Tab **Spalten** und ziehen Sie eine Zeile an ihrem Griff. Diese Liste *ist* die Reihenfolge der Tabelle, beide stimmen also immer überein, und fixierte Spalten stehen als eigene Gruppe voran, weil sie stets am Anfang angezeigt werden — lösen Sie dort den Pin einer Spalte, wenn Sie sie aus dieser Gruppe herausbewegen möchten. Der Griff funktioniert auch mit der Tastatur (Leertaste zum Aufnehmen, Pfeiltasten zum Verschieben, Leertaste zum Ablegen) und per Touch, sodass sich die Reihenfolge auch am Smartphone ändern lässt. Ihre Spaltenreihenfolge wird pro Tabelle gespeichert, in jeder Datentabelle von Turbo EA.
 
 ### Werkzeugleiste
@@ -132,7 +132,7 @@ Das Inventar verwendet eine **AG Grid**-Datentabelle mit leistungsstarken Funkti
 
 ## Massenbearbeitung { #mass-edit }
 
-Wählen Sie über die Kontrollkästchen in der linken Spalte zwei oder mehr Zeilen aus und klicken Sie dann in der Auswahlleiste auf **Massenbearbeitung**. Der Dialog wendet eine Änderung auf jede ausgewählte Karte an.
+Wählen Sie über die Kontrollkästchen in der ersten Spalte zwei oder mehr Zeilen aus und klicken Sie dann in der Auswahlleiste auf **Massenbearbeitung**. Der Dialog wendet eine Änderung auf jede ausgewählte Karte an.
 
 Das Dropdown **Feld** gruppiert die Änderungsmöglichkeiten:
 

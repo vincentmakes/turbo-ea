@@ -219,6 +219,7 @@ export default function SecurityLogAdmin() {
   const [frozenColumns, setFrozenColumns] = useState<string[]>(initialPrefs.frozenColumns);
   const [columnOrderIds, setColumnOrderIds] = useState<string[]>(initialPrefs.columnOrder);
   const columnFreeze = useColumnFreeze<SecurityLogEntry>(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: setFrozenColumns,
   });

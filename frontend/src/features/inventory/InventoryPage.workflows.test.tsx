@@ -801,6 +801,22 @@ describe("InventoryPage group by", () => {
     expect(prefs().groupBy).toBeNull();
   });
 
+  it("offers the cards for selection, and no group header", async () => {
+    renderInventory("/inventory?type=Application&group_by=subtype");
+    await waitForRows(6);
+    const { isRowSelectable, ...selection } = gridStub.lastProps().rowSelection;
+    // With the tick boxes only, one of them for every card the filters leave:
+    // a click on a row opens the card.
+    expect(selection).toEqual({
+      mode: "multiRow",
+      enableClickSelection: false,
+      headerCheckbox: true,
+      selectAll: "filtered",
+    });
+    const selectable = (gridStub.rows() as any[]).filter((data) => isRowSelectable({ data }));
+    expect(selectable.map((r) => r.id).sort()).toEqual([ERP.id, CRM.id, HR.id].sort());
+  });
+
   it("lands with only the deep-linked group expanded", async () => {
     renderInventory("/inventory?type=Application&group_by=subtype&expand_group=microservice");
     // 3 headers, but only the microservice member is in the row model.
@@ -2149,7 +2165,8 @@ describe("InventoryPage column definitions", () => {
 
     const tags = gridStub.colDef("core_tags");
     mount(tags.cellRenderer({ value: ERP.tags }));
-    expect(screen.getByText("On-Prem")).toBeInTheDocument();
+    // As tall as the cell, or the chips stick to its top edge.
+    expect(screen.getByTitle("On-Prem")).toHaveStyle({ height: "100%", alignContent: "center" });
     expect(tags.cellRenderer({ value: undefined })).toBeTruthy();
     const row = { ...ERP, tags: [] };
     expect(tags.valueSetter({ data: row, newValue: [CLOUD] })).toBe(true);
@@ -2157,6 +2174,8 @@ describe("InventoryPage column definitions", () => {
     expect(tags.valueSetter({ data: row, newValue: undefined })).toBe(true);
     expect(row.tags).toEqual([]);
     expect(tags.filterValueGetter({ data: ERP })).toBe("On-Prem");
+    // No inferred data type: AG Grid would warn that the list has no parser.
+    expect(tags.cellDataType).toBe(false);
   });
 
   it("renders the status cells when archived cards are shown", async () => {
@@ -3092,6 +3111,8 @@ describe("InventoryPage column definitions", () => {
     );
     const names = within(readOnly.container).getByText("PostgreSQL");
     expect(names).not.toHaveAttribute("title");
+    // As tall as the cell, or the names stick to its top edge.
+    expect(names.parentElement).toHaveStyle({ height: "100%", alignItems: "center" });
     expectTitleOnlyWhenCut(names, "PostgreSQL");
     readOnly.unmount();
 
@@ -3402,6 +3423,38 @@ describe("InventoryPage grid handlers", () => {
       gridStub.fire("dragStopped");
     });
     await waitFor(() => expect(prefs().columnState[0].width).toBe(260));
+  });
+
+  it("stores a freeze like any other after a switch to a right-to-left language", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("ar");
+      });
+      await waitFor(() => expect(gridStub.lastProps().enableRtl).toBe(true));
+      const resized = {
+        source: "uiColumnResized",
+        finished: true,
+        columns: [{ getColId: () => "core_name", getActualWidth: () => 300 }],
+      };
+      for (const [event, width, payload] of [
+        ["sortChanged", 301, {}],
+        ["columnResized", 302, resized],
+      ] as const) {
+        gridStub.api().applyColumnState({ state: [{ colId: "core_name", pinned: "right", width }] });
+        act(() => {
+          gridStub.fire(event, payload);
+        });
+        await waitFor(() =>
+          expect(prefs().columnState).toEqual([{ colId: "core_name", pinned: "left", width }]),
+        );
+      }
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
   });
 
   it("tracks column filters and clears them from the toolbar", async () => {

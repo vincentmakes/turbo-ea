@@ -172,6 +172,7 @@ export default function CustomEolProductsGrid() {
 
   // ── Freeze, order ────────────────────────────────────────────────────
   const columnFreeze = useColumnFreeze<Row>(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: setFrozenColumns,
   });
@@ -320,7 +321,7 @@ export default function CustomEolProductsGrid() {
         filterValueGetter: (p) => (p.data ? statusLabel(p.data.status) : ""),
         // A status is a severity: sort by how bad it is, not by its name.
         comparator: compareEolStatuses,
-        tooltipValueGetter: (p) => {
+        tooltip: (p) => {
           const counts = p.data?.statusCounts ?? {};
           const parts = EOL_STATUSES.filter((s) => counts[s]).map((s) =>
             t("eol.custom.statusCountItem", { status: statusLabel(s), count: counts[s] }),

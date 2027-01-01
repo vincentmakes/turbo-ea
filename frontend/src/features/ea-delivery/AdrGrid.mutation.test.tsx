@@ -567,6 +567,17 @@ describe("AdrGrid group-by", () => {
     ]);
   });
 
+  it("offers the decisions for selection, and no group header", () => {
+    localStorage.setItem(ADR_GRID_LS_KEY, JSON.stringify({ groupBy: "status" }));
+    renderGrid();
+    // Read off `rowSelection`: AG Grid ignores a grid-level isRowSelectable
+    // beside it, and "select all" then put the headers into the export.
+    const { isRowSelectable } = gridStub.lastProps().rowSelection;
+    const selectable = gridStub.rows().filter((data: any) => isRowSelectable({ data }));
+    expect(headers()).toHaveLength(2);
+    expect(selectable.map((r: any) => r.reference_number)).toEqual(["ADR-001", "ADR-002"]);
+  });
+
   it("groups a recorded decision under its own Recorded header", () => {
     localStorage.setItem(ADR_GRID_LS_KEY, JSON.stringify({ groupBy: "status" }));
     renderGrid({

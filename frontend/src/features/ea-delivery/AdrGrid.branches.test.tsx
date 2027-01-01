@@ -20,11 +20,11 @@ vi.mock("@/hooks/useIsRtl", () => import("@/test/hooks").then((m) => m.useIsRtlM
 
 import i18n from "@/i18n";
 import AdrGrid from "./AdrGrid";
-import { ADR_GRID_LS_KEY, loadAdrGridPrefs } from "./adrGridPrefs";
+import { ADR_GRID_LS_KEY, loadAdrGridPrefs, updateAdrGridPrefs } from "./adrGridPrefs";
 import { gridStub } from "@/test/agGridStub";
 import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { hookState } from "@/test/hooks";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
 import { registerExtension, resetExtensionHost, UI_SDK_VERSION } from "@/lib/extensionHost";
 import type { ArchitectureDecision, CardType } from "@/types";
@@ -93,7 +93,7 @@ interface Handlers {
 
 function renderGrid(
   props: Partial<React.ComponentProps<typeof AdrGrid>> = {},
-): Handlers & ReturnType<typeof renderWithProviders> {
+): Handlers & ReturnType<typeof renderWithProviders> & { renderAgain: () => void } {
   const handlers: Handlers = {
     onEdit: vi.fn(),
     onPreview: vi.fn(),
@@ -102,7 +102,7 @@ function renderGrid(
     onExport: vi.fn(),
     onFrozenColumnsChange: vi.fn(),
   };
-  const ui = (
+  const ui = () => (
     <AdrGrid
       adrs={[DRAFT, SIGNED]}
       metamodelTypes={TYPES}
@@ -114,14 +114,16 @@ function renderGrid(
       {...props}
     />
   );
-  const result = renderWithProviders(ui, {
+  const providers = {
     route: "/grc",
     routes: [
       { path: "/grc" },
       { path: "/ea-delivery/adr/:id", element: <div data-testid="adr-page" /> },
     ],
-  });
-  return { ...handlers, ...result };
+  };
+  const result = renderWithProviders(ui(), providers);
+  const renderAgain = () => result.rerender(wrapWithProviders(ui(), providers));
+  return { ...handlers, ...result, renderAgain };
 }
 
 /** Render whatever a column's `cellRenderer` returns for one row. */
@@ -373,6 +375,40 @@ describe("AdrGrid persisted layout and filters", () => {
       gridStub.fire("sortChanged");
     });
     expect(loadAdrGridPrefs()?.columnState).toEqual([{ colId: "title", sort: "desc" }]);
+  });
+
+  it("stores a freeze made right to left like any other, on a drag and on a sort", () => {
+    hookState.isRtl = true;
+    renderGrid();
+    act(() => {
+      gridStub.fire("gridReady");
+    });
+    for (const event of ["dragStopped", "sortChanged"]) {
+      updateAdrGridPrefs({ columnState: [] });
+      act(() => {
+        gridStub.api().applyColumnState({ state: [{ colId: "title", pinned: "right" }] });
+        gridStub.fire(event);
+      });
+      expect(loadAdrGridPrefs()?.columnState).toEqual([{ colId: "title", pinned: "left" }]);
+    }
+  });
+
+  it("does so too once the interface turns right to left with the grid open", () => {
+    const { renderAgain } = renderGrid();
+    act(() => {
+      gridStub.fire("gridReady");
+    });
+    hookState.isRtl = true;
+    renderAgain();
+    expect(gridStub.lastProps().enableRtl).toBe(true);
+    for (const event of ["dragStopped", "sortChanged"]) {
+      updateAdrGridPrefs({ columnState: [] });
+      act(() => {
+        gridStub.api().applyColumnState({ state: [{ colId: "title", pinned: "right" }] });
+        gridStub.fire(event);
+      });
+      expect(loadAdrGridPrefs()?.columnState).toEqual([{ colId: "title", pinned: "left" }]);
+    }
   });
 
   it("picks a group-by axis, persists it, and groups the rows", async () => {

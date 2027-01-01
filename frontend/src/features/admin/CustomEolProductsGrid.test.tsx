@@ -185,8 +185,8 @@ describe("rows", () => {
     const chip = render(<>{status.cellRenderer({ data: row("acme-erp") })}</>);
     expect(chip.container).toHaveTextContent("End of Life");
     expect(render(<>{status.cellRenderer({})}</>).container).toBeEmptyDOMElement();
-    expect(status.tooltipValueGetter({ data: row("acme-erp") })).toBe("End of Life: 1 · Supported: 1");
-    expect(status.tooltipValueGetter({ data: row("bare") })).toBe("No cycle yet");
+    expect(status.tooltip({ data: row("acme-erp") })).toBe("End of Life: 1 · Supported: 1");
+    expect(status.tooltip({ data: row("bare") })).toBe("No cycle yet");
     expect(status.filterValueGetter({ data: row("fine") })).toBe("Supported");
     expect(status.filterValueGetter({})).toBe("");
     expect(gridStub.colDef("updated").filterValueGetter({ data: row("acme-erp") })).toBe("2024-06-03");
@@ -267,6 +267,7 @@ describe("rows", () => {
     expect(gridStub.cellValue("description", row("bare"))).toBe("");
     // No always-on tooltip repeating the cell: a plain cell shows its cut
     // text on hover through the grid wrapper's delegate (#1514).
+    expect(gridStub.colDef("description").tooltip).toBeUndefined();
     expect(gridStub.colDef("description").tooltipValueGetter).toBeUndefined();
     expect(gridStub.colDef("description").tooltipField).toBeUndefined();
     expect(gridStub.colDef("description").cellRenderer).toBeUndefined();

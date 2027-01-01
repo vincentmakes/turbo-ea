@@ -36,8 +36,8 @@ function renderHeader(info: Partial<GroupInfo>, displayedNodes: number, selected
     getGroupMemberNodes: () => nodes,
     selectable: true,
   };
-  render(<GroupHeaderRow data={data} api={api} context={context} />);
-  return { context };
+  const { unmount } = render(<GroupHeaderRow data={data} api={api} context={context} />);
+  return { context, api, unmount };
 }
 
 const countText = () => screen.getByText(/^\d+(\/\d+)?$/).textContent;
@@ -78,5 +78,14 @@ describe("GroupHeaderRow count label", () => {
     const box = screen.getByRole("checkbox") as HTMLInputElement;
     expect(box).not.toBeChecked();
     expect(box.getAttribute("data-indeterminate")).toBe("true");
+  });
+
+  it("stops listening to the grid when the header row goes", () => {
+    // AG Grid drops a header that scrolled out of view while the grid stays.
+    const { api, unmount } = renderHeader({}, 10);
+    const added = vi.mocked(api.addEventListener).mock.calls;
+    expect(added.map(([event]) => event)).toEqual(["selectionChanged", "modelUpdated"]);
+    unmount();
+    expect(vi.mocked(api.removeEventListener).mock.calls).toEqual(added);
   });
 });

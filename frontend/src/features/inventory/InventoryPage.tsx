@@ -295,7 +295,7 @@ import { sideKey } from "@/lib/relationSort";
 import { buildRelationIndex } from "./relationIndex";
 import { APPROVAL_STATUS_COLORS, STATUS_CHIP_COLORS, STATUS_COLORS } from "@/theme/tokens";
 import TagPicker from "@/components/TagPicker";
-import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { storedColumnState, useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isInternalColId, isOrderableColumn } from "@/components/grid/columnOrder";
 import {
@@ -667,6 +667,8 @@ function readOnlyNamesCell({
         display: "flex",
         alignItems: "center",
         gap: 0.5,
+        // The cell is a plain block: without the height the names sit at its top.
+        height: "100%",
         overflow: "hidden",
       }}
     >
@@ -797,6 +799,9 @@ function ChipListCell({ items }: { items: { key: string; label: string; color?: 
       sx={{
         display: "flex",
         flexWrap: "wrap",
+        // Both: the rows of chips are centred in the cell as one block.
+        height: "100%",
+        alignContent: "center",
         gap: 0.25,
         rowGap: "2px",
         alignItems: "center",
@@ -1616,9 +1621,25 @@ export default function InventoryPage() {
     }
     return new Set(LOCKED_COLUMN_KEYS);
   });
-  // Track whether the user has explicitly set columns (vs auto-populated defaults)
-  const [columnsInitialized, setColumnsInitialized] = useState(
-    () => !!(savedPrefsRef.current?.columns && savedPrefsRef.current.columns.length > 0),
+  // Where the selection above comes from, which decides whether the defaults
+  // may replace it and whether it is saved:
+  //   "provisional" — placeholder or half-loaded defaults: replaced, never saved
+  //   "picked"      — ticked with no type selected: saved, and replaced by the
+  //                   defaults of the first type the user selects
+  //   "settled"     — restored, chosen, or complete defaults: kept and saved
+  const [columnsOrigin, setColumnsOrigin] = useState<"provisional" | "picked" | "settled">(() =>
+    savedPrefsRef.current?.columns && savedPrefsRef.current.columns.length > 0
+      ? "settled"
+      : "provisional",
+  );
+  const handleSelectedColumnsChange = useCallback(
+    (cols: Set<string>, { fromView = false }: { fromView?: boolean } = {}) => {
+      setSelectedColumns(cols);
+      if (cols.size === 0) return;
+      const keep = fromView || filtersRef.current.types.length > 0;
+      setColumnsOrigin((prev) => (keep || prev === "settled" ? "settled" : "picked"));
+    },
+    [],
   );
 
   // --- Column layout (sort; order / width / pinning for saved views) ----------
@@ -1686,7 +1707,8 @@ export default function InventoryPage() {
   const applyColumnLayout = useCallback((layout: ColumnLayoutItem[] | null) => {
     restorePendingRef.current = true;
     setColumnState(layout ?? undefined);
-    // A view carries its freezes inside the layout's `pinned`; hand them to
+    // A view carries its freezes inside the layout's `pinned`, where "left" is
+    // the leading edge in every language (`storedColumnState`); hand them to
     // `frozenColumns`, which is what actually drives the grid.
     setFrozenColumns(
       (layout ?? [])
@@ -1718,6 +1740,7 @@ export default function InventoryPage() {
   // carries `pinned` from the first render, with no restore window to miss —
   // the same shape every other grid uses.
   const columnFreeze = useColumnFreeze(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: setFrozenColumns,
   });
@@ -2391,21 +2414,30 @@ export default function InventoryPage() {
     return cols;
   }, [typeConfig, commonFields, relationSides, stakeholderRoles]);
 
-  // Auto-populate columns with all-checked defaults when type changes (and not yet initialized)
+  // The defaults are complete once the metamodel knows every selected type and
+  // a single type's stakeholder roles have answered. `defaultColumns` cannot
+  // tell by itself: it always holds the core keys.
+  const defaultColumnsComplete =
+    filters.types.every((key) => types.some((t) => t.key === key)) &&
+    (!selectedType || stakeholderRolesState === "ready");
+
+  // Auto-populate columns with all-checked defaults when a type is selected and
+  // the user has no selection of their own. They are shown as they load, but
+  // settle (and so are saved) only when complete.
   useEffect(() => {
     if (filters.types.length === 0) return;
-    if (columnsInitialized) return;
-    if (defaultColumns.size > 0) {
-      setSelectedColumns(defaultColumns);
-      setColumnsInitialized(true);
-    }
-  }, [filters.types, defaultColumns, columnsInitialized]);
+    if (columnsOrigin === "settled") return;
+    setSelectedColumns(defaultColumns);
+    setColumnsOrigin(defaultColumnsComplete ? "settled" : "provisional");
+  }, [filters.types, defaultColumns, defaultColumnsComplete, columnsOrigin]);
 
   // Persist filters, columns, and sort to localStorage on change
   useEffect(() => {
     savePrefs({
       filters,
-      columns: Array.from(selectedColumns),
+      // None while they are provisional: a saved set counts as the user's own
+      // on the next visit, so an incomplete one would stick.
+      columns: columnsOrigin === "provisional" ? [] : Array.from(selectedColumns),
       columnState,
       columnOrder,
       frozenColumns,
@@ -2424,6 +2456,7 @@ export default function InventoryPage() {
     queryStripCollapsed,
     filters,
     selectedColumns,
+    columnsOrigin,
     sortModel,
     columnState,
     columnOrder,
@@ -2620,7 +2653,7 @@ export default function InventoryPage() {
         const viewColumns = splitViewColumns(bm.columns).columns;
         if (viewColumns.length > 0) {
           setSelectedColumns(new Set(viewColumns));
-          setColumnsInitialized(true);
+          setColumnsOrigin("settled");
         }
         // Any `via:` entry of its layout for a step it does not switch on is
         // dropped by the effect after `applyColumnFilters`, which runs with
@@ -3581,7 +3614,7 @@ export default function InventoryPage() {
 
   const handleSelectionChanged = useCallback((event: SelectionChangedEvent) => {
     const rows = event.api.getSelectedRows() as InventoryRow[];
-    // Group header rows are unselectable (isRowSelectable), the filter is
+    // Group header rows are unselectable (rowSelection.isRowSelectable), the filter is
     // belt-and-braces so a header id can never reach the mass-edit endpoints.
     setSelectedIds(rows.filter((r) => !r.__group).map((r) => r.id));
   }, []);
@@ -3602,8 +3635,8 @@ export default function InventoryPage() {
     // what saved views persist + restore — so fold the new sort into it here.
     // Without this, a sort-only change (no drag/pin) never reaches the saved
     // view and sorting wouldn't survive reopening it.
-    setColumnState(colState as unknown as ColumnLayoutItem[]);
-  }, []);
+    setColumnState(storedColumnState(colState, isRtl) as unknown as ColumnLayoutItem[]);
+  }, [isRtl]);
 
   // Capture order/width/pinning whenever the user drags or pins a column.
   // onDragStopped covers both column moves and resizes (one event at drag end).
@@ -3613,12 +3646,14 @@ export default function InventoryPage() {
     const api = gridRef.current?.api;
     if (!api) return;
     restorePendingRef.current = false;
-    setColumnState(api.getColumnState() as unknown as ColumnLayoutItem[]);
+    setColumnState(
+      storedColumnState(api.getColumnState(), isRtl) as unknown as ColumnLayoutItem[],
+    );
     // The same drag can have moved the column or pinned it; both own their
     // own pref now, so read them back rather than leaving them to the layout.
     gridColumnOrder.syncFromGrid();
     columnFreeze.syncFrozenFromGrid();
-  }, [gridColumnOrder, columnFreeze]);
+  }, [gridColumnOrder, columnFreeze, isRtl]);
 
   // A finished user resize (header-edge drag or double-click auto-size) is
   // recorded into `columnWidths` by the hook, and refreshes the snapshot so
@@ -3628,9 +3663,11 @@ export default function InventoryPage() {
     (event: ColumnResizedEvent) => {
       gridColumnWidths.onColumnResized(event);
       if (!isUserResize(event)) return;
-      setColumnState(event.api.getColumnState() as unknown as ColumnLayoutItem[]);
+      setColumnState(
+        storedColumnState(event.api.getColumnState(), isRtl) as unknown as ColumnLayoutItem[],
+      );
     },
-    [gridColumnWidths],
+    [gridColumnWidths, isRtl],
   );
 
   const handleGridReady = useCallback((_event: GridReadyEvent) => {
@@ -3792,7 +3829,16 @@ export default function InventoryPage() {
     }),
     [columnFreeze.headerComponentParams],
   );
-  const rowSelection = useMemo(() => ({ mode: "multiRow" as const, enableClickSelection: false, headerCheckbox: true, selectAll: "filtered" as const }), []);
+  const rowSelection = useMemo(
+    () => ({
+      mode: "multiRow" as const,
+      enableClickSelection: false,
+      headerCheckbox: true,
+      selectAll: "filtered" as const,
+      isRowSelectable: grouping.isRowSelectable,
+    }),
+    [grouping.isRowSelectable],
+  );
   // Header row ids are namespaced by the grouping hook so switching the
   // group-by can never hand AG Grid a stale row under a reused id.
   const getRowId = useCallback(
@@ -4898,6 +4944,10 @@ export default function InventoryPage() {
         headerName: t("columns.tags"),
         width: 200,
         sortable: false,
+        // A list of objects AG Grid would infer a data type for, then warn in
+        // the console that edit mode gives it no parser. The editor commits a
+        // TagRef[] itself, so there is no text to parse.
+        cellDataType: false,
         hide: !selectedColumns.has("core_tags"),
         editable: gridEditMode,
         cellEditor: TagsCellEditor,
@@ -5796,7 +5846,7 @@ export default function InventoryPage() {
             canOdataBookmarks={canOdataBookmarks}
             currentUserId={user?.id}
             selectedColumns={selectedColumns}
-            onSelectedColumnsChange={setSelectedColumns}
+            onSelectedColumnsChange={handleSelectedColumnsChange}
             defaultColumns={defaultColumns}
             onResetColumns={handleResetColumns}
             frozenColumns={columnFreeze.frozenColumns}
@@ -5857,7 +5907,7 @@ export default function InventoryPage() {
           canOdataBookmarks={canOdataBookmarks}
           currentUserId={user?.id}
           selectedColumns={selectedColumns}
-          onSelectedColumnsChange={setSelectedColumns}
+          onSelectedColumnsChange={handleSelectedColumnsChange}
           defaultColumns={defaultColumns}
           onResetColumns={handleResetColumns}
           frozenColumns={columnFreeze.frozenColumns}
@@ -6273,7 +6323,7 @@ export default function InventoryPage() {
             // looks settled while it is still showing the previous query's rows.
             loading={loading || searchPending}
             rowSelection={rowSelection}
-            // Keeps the checkbox column left of every frozen column.
+            // Keeps the checkbox column ahead of every frozen column.
             selectionColumnDef={columnFreeze.selectionColumnDef}
             onSelectionChanged={handleSelectionChanged}
             onCellValueChanged={handleCellEdit}

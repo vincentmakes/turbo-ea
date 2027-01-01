@@ -74,7 +74,7 @@ La colonna **Alias** mostra l'altro nome della card — quello interno con cui l
 
 Ogni categoria ha una casella di controllo **Seleziona tutto** per attivare o disattivare rapidamente tutte le colonne di quel gruppo. Un campo di ricerca in alto consente di trovare colonne specifiche per nome. Il badge su ogni intestazione di sezione mostra quante colonne di quel gruppo sono attualmente visibili.
 
-Quando un tipo di scheda viene selezionato per la prima volta, **tutte le colonne di attributi e relazioni sono abilitate per impostazione predefinita**. È possibile deselezionare le colonne non necessarie. Un pulsante **Ripristina** in fondo alla scheda «Colonne» ripristina la selezione predefinita delle colonne.
+Quando un tipo di scheda viene selezionato per la prima volta, **tutte le colonne di attributi, relazioni e stakeholder sono abilitate per impostazione predefinita**. È possibile deselezionare le colonne non necessarie. Un pulsante **Ripristina** in fondo alla scheda «Colonne» ripristina la selezione predefinita delle colonne.
 
 Un **punto indicatore di modifica** appare sull'intestazione della scheda «Colonne» quando la selezione delle colonne differisce dai valori predefiniti. Lo stesso indicatore appare sulla scheda **Filtri** quando sono attivi dei filtri, rendendo facile vedere a colpo d'occhio quali impostazioni sono state modificate.
 
@@ -108,7 +108,7 @@ L'inventario utilizza una tabella dati **AG Grid** con funzionalità avanzate:
 - **Visualizzazione gerarchica** — Le relazioni genitore/figlio sono mostrate come percorsi breadcrumb
 - **Configurazione colonne** — Mostrate, nascondete e riordinate le colonne
 - **Vedere il testo completo** — Quando una colonna è troppo stretta per un nome, un percorso, un alias, una descrizione o un altro valore testuale, passa il mouse sulla cella per vederlo per intero in un tooltip. Allarga la colonna se ti serve a schermo: la sua larghezza viene ricordata (vedi sopra)
-- **Blocca una colonna** — Passate il mouse sull'intestazione di una colonna e cliccate sull'icona a puntina per bloccare quella colonna sul bordo sinistro, così resta visibile mentre scorrete lateralmente. Cliccate di nuovo sulla puntina per sbloccarla. Ogni colonna porta la stessa puntina anche nella scheda **Colonne** del pannello dei filtri, così potete bloccare una colonna senza cercarne l'intestazione. Le colonne bloccate vengono ricordate per ogni tabella e lo stesso comando è disponibile in tutte le tabelle dati di Turbo EA (Registro dei rischi, Decisioni, Rilievi di conformità, Utenti, Risorse, Log di audit, Gestione dei rischi PPM). Anche le larghezze delle colonne ricordate, **Ripristina** → **Reimposta larghezze** e il testo completo al passaggio del mouse funzionano allo stesso modo su ogni tabella di dati.
+- **Blocca una colonna** — Passate il mouse sull'intestazione di una colonna e cliccate sull'icona a puntina per bloccare quella colonna sul bordo sinistro (quello destro in arabo), così resta visibile mentre scorrete lateralmente. Cliccate di nuovo sulla puntina per sbloccarla. Ogni colonna porta la stessa puntina anche nella scheda **Colonne** del pannello dei filtri, così potete bloccare una colonna senza cercarne l'intestazione. Le colonne bloccate vengono ricordate per ogni tabella e lo stesso comando è disponibile in tutte le tabelle dati di Turbo EA (Registro dei rischi, Decisioni, Rilievi di conformità, Utenti, Risorse, Log di audit, Gestione dei rischi PPM). Anche le larghezze delle colonne ricordate, **Ripristina** → **Reimposta larghezze** e il testo completo al passaggio del mouse funzionano allo stesso modo su ogni tabella di dati.
 - **Riordinare le colonne** — Trascinate l'intestazione di una colonna per spostarla, oppure aprite la sezione **Ordine delle colonne** in cima alla scheda **Colonne** e trascinate una riga dalla sua maniglia. Quell'elenco *è* l'ordine della tabella, quindi i due coincidono sempre, e le colonne bloccate sono raggruppate in testa perché vengono sempre mostrate all'inizio: sbloccate lì la puntina di una colonna se volete spostarla fuori da quel gruppo. La maniglia funziona anche da tastiera (barra spaziatrice per prendere una colonna, frecce per spostarla, barra spaziatrice per rilasciarla) e al tocco, quindi l'ordine si può cambiare anche da telefono. L'ordine delle colonne viene ricordato per ogni tabella, in tutte le tabelle dati di Turbo EA.
 
 ### Barra degli strumenti
@@ -132,7 +132,7 @@ L'inventario utilizza una tabella dati **AG Grid** con funzionalità avanzate:
 
 ## Modifica di massa { #mass-edit }
 
-Selezionate due o più righe con le caselle nella colonna di sinistra, quindi fate clic su **Modifica di massa** nella barra di selezione. La finestra applica una singola modifica a ogni scheda selezionata.
+Selezionate due o più righe con le caselle nella prima colonna, quindi fate clic su **Modifica di massa** nella barra di selezione. La finestra applica una singola modifica a ogni scheda selezionata.
 
 Il menu a discesa **Campo** raggruppa ciò che è possibile modificare:
 

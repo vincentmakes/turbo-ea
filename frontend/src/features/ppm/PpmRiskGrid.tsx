@@ -255,6 +255,7 @@ export default function PpmRiskGrid({
 
   // ── Freeze, order ────────────────────────────────────────────────────
   const columnFreeze = useColumnFreeze<Row>(gridRef, {
+    enableRtl: isRtl,
     frozen: prefs.frozenColumns,
     onFrozenChange: (frozenColumns) => persist({ frozenColumns }),
   });
@@ -608,7 +609,7 @@ export default function PpmRiskGrid({
           <AgGridReact<Row>
             ref={gridRef}
             theme={mode === "dark" ? gridThemeDark : gridThemeLight}
-            // Not "ltr"/"rtl": the sticky group bar beside it is keyed so.
+            // Differs from the sticky group bar's beside it: siblings may not share a key.
             // Stryker disable next-line StringLiteral: the key only has to change with the direction and differ from the bar's; "" still does both, so the remount is the same
             key={isRtl ? "grid-rtl" : "grid-ltr"}
             enableRtl={isRtl}

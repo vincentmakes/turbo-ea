@@ -6,9 +6,13 @@ import {
   fillDirection,
   fillRowIndices,
   findCellElement,
+  gridViewportOf,
   isCellEditableAt,
   rowIndexAtPoint,
   runWithConcurrency,
+  isRowRendered,
+  visibleBodyBand,
+  visibleColumnBand,
 } from "./dragFill";
 
 // ---------------------------------------------------------------------------
@@ -56,36 +60,44 @@ describe("fillDirection", () => {
 // ---------------------------------------------------------------------------
 
 describe("findCellElement", () => {
-  /**
-   * AG Grid renders one row element per region, all sharing a `row-index`.
-   * Column freeze is mandatory app-wide, so the pinned region is always
-   * present — this is the case a naive selector gets wrong.
-   */
+  /** AG Grid 37's rows: one element each, pinned and scrolling sections inside. */
   function buildGrid(): HTMLElement {
+    const row = (index: number) => `
+      <div class="ag-row" row-index="${index}">
+        <div class="ag-grid-pinned-left-cells"><div class="ag-grid-container-wrapper">
+          <div class="ag-cell" col-id="core_name"></div>
+        </div></div>
+        <div class="ag-grid-scrolling-cells"><div class="ag-cell" col-id="attr_cost"></div></div>
+      </div>`;
     const container = document.createElement("div");
-    container.innerHTML = `
-      <div class="ag-pinned-left-cols-container">
-        <div class="ag-row" row-index="0"><div class="ag-cell" col-id="core_name"></div></div>
-        <div class="ag-row" row-index="1"><div class="ag-cell" col-id="core_name"></div></div>
-      </div>
-      <div class="ag-center-cols-container">
-        <div class="ag-row" row-index="0"><div class="ag-cell" col-id="attr_cost"></div></div>
-        <div class="ag-row" row-index="1"><div class="ag-cell" col-id="attr_cost"></div></div>
-      </div>
-    `;
+    container.innerHTML = row(0) + row(1);
     return container;
   }
 
-  it("finds a centre-region cell even though the pinned row shares its row-index", () => {
+  it("finds a scrolling cell of the row asked for", () => {
     const cell = findCellElement(buildGrid(), 1, "attr_cost");
     expect(cell).not.toBeNull();
     expect(cell?.getAttribute("col-id")).toBe("attr_cost");
-    expect(cell?.parentElement?.parentElement?.className).toContain("ag-center-cols-container");
+    expect(cell?.closest("[row-index]")?.getAttribute("row-index")).toBe("1");
+    expect(cell?.parentElement?.className).toBe("ag-grid-scrolling-cells");
   });
 
-  it("finds a pinned-region cell", () => {
+  it("finds a pinned cell", () => {
     const cell = findCellElement(buildGrid(), 0, "core_name");
-    expect(cell?.parentElement?.parentElement?.className).toContain("ag-pinned-left");
+    expect(cell?.closest("[row-index]")?.getAttribute("row-index")).toBe("0");
+    expect(cell?.closest(".ag-grid-pinned-left-cells")).not.toBeNull();
+  });
+
+  it("looks past an element that shares the row-index but not the column", () => {
+    // What every row was up to AG Grid 35 (one element per region), and what a
+    // pinned top row still is beside the body row with the same index.
+    const container = document.createElement("div");
+    container.innerHTML = `
+      <div class="ag-row" row-index="1"><div class="ag-cell" col-id="core_name"></div></div>
+      <div class="ag-row" row-index="1"><div class="ag-cell" col-id="attr_cost"></div></div>`;
+    expect(findCellElement(container, 1, "attr_cost")).toBe(
+      container.querySelector('[col-id="attr_cost"]'),
+    );
   });
 
   it("returns null for a virtualised row", () => {
@@ -94,6 +106,103 @@ describe("findCellElement", () => {
 
   it("returns null for a column scrolled out of view", () => {
     expect(findCellElement(buildGrid(), 0, "attr_missing")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The scroll container and the band the rows show in
+// ---------------------------------------------------------------------------
+
+describe("gridViewportOf / visibleBodyBand", () => {
+  const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+
+  /** A 500px viewport at y=100 with a 2px border and a 15px scrollbar below. */
+  function buildViewport({ topRows }: { topRows: boolean }) {
+    const container = document.createElement("div");
+    container.innerHTML = `
+      <div class="ag-root"><div class="ag-grid-viewport">
+        ${topRows ? '<div class="ag-grid-pinned-top-rows"></div>' : ""}
+      </div></div>`;
+    const viewport = container.querySelector<HTMLElement>(".ag-grid-viewport")!;
+    viewport.getBoundingClientRect = rect(100, 600);
+    Object.defineProperty(viewport, "clientTop", { value: 2 });
+    Object.defineProperty(viewport, "clientHeight", { value: 481 });
+    const top = container.querySelector(".ag-grid-pinned-top-rows");
+    if (top) top.getBoundingClientRect = rect(102, 151);
+    return { container, viewport };
+  }
+
+  it("finds the one element that scrolls, and nothing before the grid is there", () => {
+    const { container, viewport } = buildViewport({ topRows: true });
+    expect(gridViewportOf(container)).toBe(viewport);
+    expect(gridViewportOf(document.createElement("div"))).toBeNull();
+    expect(gridViewportOf(null)).toBeNull();
+  });
+
+  it("starts under the stuck header and stops above the scrollbar", () => {
+    const { viewport } = buildViewport({ topRows: true });
+    expect(visibleBodyBand(viewport)).toEqual({ top: 151, bottom: 583 });
+  });
+
+  it("starts at the viewport's own inner edge when there is no header", () => {
+    const { viewport } = buildViewport({ topRows: false });
+    expect(visibleBodyBand(viewport)).toEqual({ top: 102, bottom: 583 });
+  });
+});
+
+describe("visibleColumnBand", () => {
+  const sides = (left: number, right: number) => () =>
+    ({ left, right, width: right - left }) as DOMRect;
+
+  /** A viewport 900px wide at x=100, 200px frozen at its left, 80 at its right. */
+  function build(pinnedRight = sides(922, 1002)) {
+    const viewport = document.createElement("div");
+    viewport.innerHTML = `
+      <div class="ag-grid-pinned-top-rows">
+        <div class="ag-grid-pinned-left-cells"></div>
+        <div class="ag-grid-pinned-right-cells"></div>
+      </div>
+      <div class="ag-row">
+        <div class="ag-grid-pinned-left-cells"><div class="ag-cell" id="frozen"></div></div>
+        <div class="ag-grid-scrolling-cells"><div class="ag-cell" id="free"></div></div>
+      </div>`;
+    viewport.getBoundingClientRect = sides(100, 1004);
+    Object.defineProperty(viewport, "clientLeft", { value: 2 });
+    Object.defineProperty(viewport, "clientWidth", { value: 900 });
+    const pin = (side: string) =>
+      viewport.querySelector(`.ag-grid-pinned-top-rows .ag-grid-pinned-${side}-cells`)!;
+    pin("left").getBoundingClientRect = sides(102, 302);
+    pin("right").getBoundingClientRect = pinnedRight;
+    const cell = (id: string) => viewport.querySelector<HTMLElement>(`#${id}`)!;
+    return { viewport, cell, pin };
+  }
+
+  it("ends where the frozen columns begin, for a cell that scrolls under them", () => {
+    const { viewport, cell } = build();
+    expect(visibleColumnBand(viewport, cell("free"))).toEqual({ left: 302, right: 922 });
+  });
+
+  it("is the whole width for a frozen cell", () => {
+    const { viewport, cell } = build();
+    expect(visibleColumnBand(viewport, cell("frozen"))).toEqual({ left: 102, right: 1002 });
+  });
+
+  it("takes no notice of a frozen section that holds nothing, or is not there", () => {
+    const empty = build(sides(0, 0));
+    empty.pin("left").getBoundingClientRect = sides(0, 0);
+    expect(visibleColumnBand(empty.viewport, empty.cell("free"))).toEqual({ left: 102, right: 1002 });
+    empty.pin("left").remove();
+    empty.pin("right").remove();
+    expect(visibleColumnBand(empty.viewport, empty.cell("free"))).toEqual({ left: 102, right: 1002 });
+  });
+});
+
+describe("isRowRendered", () => {
+  it("tells a row in the DOM from one virtualised away, whatever it holds", () => {
+    const container = document.createElement("div");
+    container.innerHTML = '<div row-index="3"></div>';
+    expect(isRowRendered(container, 3)).toBe(true);
+    expect(isRowRendered(container, 4)).toBe(false);
   });
 });
 
@@ -382,9 +491,50 @@ describe("dragFill edges", () => {
   });
 });
 
+// Both on a fresh load of the module: its constants are built while the file
+// loads, which for the copy imported above happened outside any test. And
+// because one test here loads it again, the mutation run tries a changed
+// constant against these tests alone, whatever the ones above assert.
 describe("class names", () => {
-  // Read from a fresh load of the module: the constants are built while the
-  // file loads, which for the copy imported above happened outside any test.
+  it("finds AG Grid's scroll container, header and column sections by its own class names", async () => {
+    const box = (el: Element, left: number, top: number, right: number, bottom: number) => {
+      el.getBoundingClientRect = () =>
+        ({ left, top, right, bottom, width: right - left, height: bottom - top }) as DOMRect;
+    };
+    const container = document.createElement("div");
+    container.innerHTML = `
+      <div class="ag-grid-viewport">
+        <div class="ag-grid-pinned-top-rows">
+          <div class="ag-grid-pinned-left-cells"></div>
+          <div class="ag-grid-scrolling-cells"></div>
+          <div class="ag-grid-pinned-right-cells"></div>
+        </div>
+        <div class="ag-row">
+          <div class="ag-grid-pinned-left-cells"><div class="ag-cell" id="frozen"></div></div>
+          <div class="ag-grid-scrolling-cells"><div class="ag-cell" id="free"></div></div>
+        </div>
+      </div>`;
+    const el = (selector: string) => container.querySelector<HTMLElement>(selector)!;
+    const viewport = el(".ag-grid-viewport");
+    box(viewport, 0, 0, 900, 500);
+    Object.defineProperty(viewport, "clientWidth", { value: 900 });
+    Object.defineProperty(viewport, "clientHeight", { value: 485 });
+    box(el(".ag-grid-pinned-top-rows"), 0, 0, 900, 50);
+    box(el(".ag-grid-pinned-top-rows .ag-grid-pinned-left-cells"), 0, 0, 200, 50);
+    box(el(".ag-grid-pinned-top-rows .ag-grid-pinned-right-cells"), 820, 0, 900, 50);
+
+    vi.resetModules();
+    try {
+      const fresh = await import("./dragFill");
+      expect(fresh.gridViewportOf(container)).toBe(viewport);
+      expect(fresh.visibleBodyBand(viewport)).toEqual({ top: 50, bottom: 485 });
+      expect(fresh.visibleColumnBand(viewport, el("#free"))).toEqual({ left: 200, right: 820 });
+      expect(fresh.visibleColumnBand(viewport, el("#frozen"))).toEqual({ left: 0, right: 900 });
+    } finally {
+      vi.resetModules();
+    }
+  });
+
   it("are three distinct CSS class names, since they become selectors", async () => {
     vi.resetModules();
     try {

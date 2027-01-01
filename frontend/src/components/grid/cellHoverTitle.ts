@@ -3,9 +3,9 @@
  * there is no `TruncatedText` to carry the rule (#1514).
  *
  * One delegated `mouseover` listener on the grid wrapper finds the cell under
- * the pointer and its value element — in AG Grid 35 the `.ag-cell` itself
- * when it has no cell wrapper (it then carries `ag-cell-value`), otherwise the
- * `.ag-cell-value` span inside `.ag-cell-wrapper`. When that element holds
+ * the pointer and its value element — in AG Grid 37, as in 35, the `.ag-cell`
+ * itself when it has no cell wrapper (it then carries `ag-cell-value`),
+ * otherwise the `.ag-cell-value` span inside `.ag-cell-wrapper`. When that element holds
  * only text and the text is cut (`isCutOff`, the same rule as
  * `titleWhenTruncated`), it gets a native `title` with the text; when it is
  * not cut, a title this delegate set earlier is removed. Its own titles are

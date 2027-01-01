@@ -9,6 +9,8 @@
  * other grid has. This scan parses each source file and fails when one renders
  * `<AgGridReact>` as JSX without calling `useColumnFreeze(…)`. A type argument
  * such as `useRef<AgGridReact<Row>>` is not a grid, and a comment is not a call.
+ * The call also passes `enableRtl`, the direction the grid runs in: without it
+ * frozen columns sit at the left in Arabic, where a row ends.
  */
 import fs from "node:fs";
 
@@ -21,11 +23,19 @@ import { SRC, parse, rel, walkSources } from "@/test/sourceScanners";
 /** Grids that may skip the hook, with the reason. Keep it empty. */
 const NO_FREEZE_OK: Record<string, string> = {};
 
-/** Anti-rot floor: eight grids today; a parse bug that finds none must not pass vacuously. */
+/** Anti-rot floor: ten grids today; a parse bug that finds none must not pass vacuously. */
 const MIN_GRIDS = 6;
 
-/** Whether `sf` renders `<AgGridReact>` and whether it calls `useColumnFreeze`. */
-function gridUsage(sf: ts.SourceFile): { rendersGrid: boolean; callsFreeze: boolean } {
+interface GridUsage {
+  rendersGrid: boolean;
+  callsFreeze: boolean;
+  /** Every call passes an `enableRtl` option (true when there is no call). */
+  passesDirection: boolean;
+}
+
+/** Whether `sf` renders `<AgGridReact>`, and whether and how it calls `useColumnFreeze`. */
+function gridUsage(sf: ts.SourceFile): GridUsage {
+  let passesDirection = true;
   let rendersGrid = false;
   let callsFreeze = false;
   const visit = (node: ts.Node): void => {
@@ -41,11 +51,16 @@ function gridUsage(sf: ts.SourceFile): { rendersGrid: boolean; callsFreeze: bool
       node.expression.text === "useColumnFreeze"
     ) {
       callsFreeze = true;
+      const options = node.arguments[1];
+      passesDirection &&=
+        options !== undefined &&
+        ts.isObjectLiteralExpression(options) &&
+        options.properties.some((prop) => prop.name?.getText(sf) === "enableRtl");
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return { rendersGrid, callsFreeze };
+  return { rendersGrid, callsFreeze, passesDirection };
 }
 
 describe("gridUsage", () => {
@@ -53,11 +68,21 @@ describe("gridUsage", () => {
     const sf = parse(
       "x.tsx",
       [
-        "const f = useColumnFreeze<Row>(gridRef, opts);",
+        "const f = useColumnFreeze<Row>(gridRef, { enableRtl: isRtl });",
         "const g = <AgGridReact<Row> rowData={rows} />;",
       ].join("\n"),
     );
-    expect(gridUsage(sf)).toEqual({ rendersGrid: true, callsFreeze: true });
+    expect(gridUsage(sf)).toEqual({
+      rendersGrid: true,
+      callsFreeze: true,
+      passesDirection: true,
+    });
+  });
+
+  it("sees a call that leaves the direction out", () => {
+    for (const call of ["useColumnFreeze(ref)", "useColumnFreeze(ref, { frozen })"]) {
+      expect(gridUsage(parse("x.tsx", call)).passesDirection).toBe(false);
+    }
   });
 
   it("does not take a type argument for a grid, or a comment for a call", () => {
@@ -69,8 +94,8 @@ describe("gridUsage", () => {
         "const g = <AgGridReact rowData={rows}></AgGridReact>;",
       ].join("\n"),
     );
-    expect(gridUsage(sf)).toEqual({ rendersGrid: true, callsFreeze: false });
-    expect(gridUsage(parse("y.tsx", "const ref = useRef<AgGridReact<Row>>(null);"))).toEqual({
+    expect(gridUsage(sf)).toMatchObject({ rendersGrid: true, callsFreeze: false });
+    expect(gridUsage(parse("y.tsx", "const ref = useRef<AgGridReact<Row>>(null);"))).toMatchObject({
       rendersGrid: false,
       callsFreeze: false,
     });
@@ -78,9 +103,9 @@ describe("gridUsage", () => {
 });
 
 describeSourceScan("every AG Grid wires useColumnFreeze", () => {
-  let cached: Map<string, { rendersGrid: boolean; callsFreeze: boolean }> | undefined;
+  let cached: Map<string, GridUsage> | undefined;
   /** Files that render a grid, keyed by `src/…` path. */
-  const grids = (): Map<string, { rendersGrid: boolean; callsFreeze: boolean }> => {
+  const grids = (): Map<string, GridUsage> => {
     if (!cached) {
       cached = new Map();
       for (const file of walkSources(SRC)) {
@@ -106,6 +131,15 @@ describeSourceScan("every AG Grid wires useColumnFreeze", () => {
       "Wire column freeze with useColumnFreeze (src/components/grid/useColumnFreeze.ts): " +
         "headerComponentParams on defaultColDef, containerRef + sx on the wrapper, applyFrozen on " +
         "the column defs. .claude/rules/frontend-grids.md.",
+    ).toEqual([]);
+  });
+
+  itSourceScan("every call passes the grid's direction", () => {
+    const missing = [...grids()].filter(([, usage]) => !usage.passesDirection).map(([file]) => file);
+    expect(
+      missing,
+      "Pass `enableRtl: isRtl` to useColumnFreeze, the same value as <AgGridReact enableRtl>, or " +
+        "frozen columns and the checkboxes sit at the end of the row in Arabic.",
     ).toEqual([]);
   });
 

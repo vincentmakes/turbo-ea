@@ -1,6 +1,6 @@
 /**
- * The row-selection checkboxes must stay at the far left of a grid whatever
- * the user freezes.
+ * The row-selection checkboxes must stay at the edge a row starts at, left or
+ * (right to left) right, whatever the user freezes.
  *
  * The threat is AG Grid's own viewport guard: since v33 it auto-unpins columns
  * once the pinned region would leave the centre viewport under 50px, and
@@ -17,8 +17,8 @@
  * exercising anything, which is worse than no test at all.
  *
  * So these tests pin the two things that actually decide the outcome, against
- * a real grid: the live selection column carries `pinned: "left"` (which puts
- * it ahead of the pinned region) *and* `lockPinned` (which is what makes
+ * a real grid: the live selection column carries `pinned` (which puts it at the
+ * outer edge of the pinned region) *and* `lockPinned` (which is what makes
  * `getPinnedColumnsOverflowingViewport` skip it outright, before the
  * `processUnpinnedColumns` veto is even consulted). The visual behaviour on a
  * narrow viewport still needs a manual pass — see the PR checklist.
@@ -38,13 +38,14 @@ interface Row {
 
 let api: GridApi<Row> | null = null;
 
-function FreezableGrid() {
+function FreezableGrid({ rtl = false }: { rtl?: boolean }) {
   const gridRef = useRef<AgGridReact<Row>>(null);
-  const freeze = useColumnFreeze<Row>(gridRef);
+  const freeze = useColumnFreeze<Row>(gridRef, { enableRtl: rtl });
   return (
     <div ref={freeze.containerRef} className="ag-theme-quartz" style={{ height: 400, width: 600 }}>
       <AgGridReact<Row>
         ref={gridRef}
+        enableRtl={rtl}
         onGridReady={(e) => {
           api = e.api;
         }}
@@ -74,7 +75,7 @@ function selectionColumn() {
   return col!;
 }
 
-async function freezeNameColumn(container: HTMLElement) {
+async function freezeNameColumn(container: HTMLElement, side = "left") {
   const header = await waitFor(() => {
     const el = container.querySelector('.ag-header-cell[col-id="name"]');
     expect(el).not.toBeNull();
@@ -84,7 +85,7 @@ async function freezeNameColumn(container: HTMLElement) {
   pin.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   pin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   await waitFor(() =>
-    expect(container.querySelector('.ag-pinned-left-header [col-id="name"]')).not.toBeNull(),
+    expect(container.querySelector(`.ag-header .ag-grid-pinned-${side}-cells [col-id="name"]`)).not.toBeNull(),
   );
 }
 
@@ -99,7 +100,14 @@ describe("the row-selection column cannot lose its pin", () => {
     // does `if (colDef.lockPinned) { hasLockedPinned = true; continue; }`, so a
     // locked column is never added to the list it unpins.
     expect(col.getColDef().lockPinned).toBe(true);
-    expect(container.querySelector(".ag-pinned-left-header")).not.toBeNull();
+    // And it is drawn in the pinned section of the header row, not just listed.
+    await waitFor(() =>
+      expect(
+        container.querySelector(
+          '.ag-header .ag-grid-pinned-left-cells [col-id^="ag-Grid-SelectionColumn"]',
+        ),
+      ).not.toBeNull(),
+    );
   });
 
   it("stays first in the pinned region once a data column is frozen", async () => {
@@ -107,12 +115,28 @@ describe("the row-selection column cannot lose its pin", () => {
     await freezeNameColumn(container);
 
     const pinnedIds = [
-      ...container.querySelectorAll(".ag-pinned-left-header .ag-header-cell"),
+      ...container.querySelectorAll(".ag-header .ag-grid-pinned-left-cells .ag-header-cell"),
     ].map((el) => el.getAttribute("col-id"));
 
     expect(pinnedIds[0]).toContain("ag-Grid-SelectionColumn");
     expect(pinnedIds[1]).toBe("name");
     expect(selectionColumn().getPinned()).toBe("left");
+  });
+
+  it("sits at the far right, locked, in a right-to-left grid, with the frozen column inside it", async () => {
+    const { container } = render(<FreezableGrid rtl />);
+    await freezeNameColumn(container, "right");
+
+    const col = selectionColumn();
+    expect(col.getPinned()).toBe("right");
+    expect(col.getColDef().lockPinned).toBe(true);
+    const name = api!.getColumn("name")!;
+    expect(name.getPinned()).toBe("right");
+    // Right to left AG Grid counts a column's offset from the section's right
+    // edge, so 0 is the outermost place (measured in a browser).
+    expect(col.getLeft()).toBe(0);
+    expect(name.getLeft()).toBe(col.getActualWidth());
+    expect(container.querySelector(".ag-header .ag-grid-pinned-left-cells .ag-header-cell")).toBeNull();
   });
 
   it("is exempt from the global unpin veto as well", () => {

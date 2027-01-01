@@ -100,7 +100,7 @@ async function freezeName(container: HTMLElement) {
   pin.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   pin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   await waitFor(() =>
-    expect(container.querySelector('.ag-pinned-left-header [col-id="name"]')).not.toBeNull(),
+    expect(container.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="name"]')).not.toBeNull(),
   );
 }
 
@@ -116,7 +116,7 @@ describe("a frozen column survives a reload", () => {
     first.unmount();
     const second = render(<SnapshotGrid />);
     await waitFor(() =>
-      expect(second.container.querySelector('.ag-pinned-left-header [col-id="name"]')).not.toBeNull(),
+      expect(second.container.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="name"]')).not.toBeNull(),
     );
   });
 
@@ -129,7 +129,7 @@ describe("a frozen column survives a reload", () => {
     first.unmount();
     const second = render(<ListGrid />);
     await waitFor(() =>
-      expect(second.container.querySelector('.ag-pinned-left-header [col-id="name"]')).not.toBeNull(),
+      expect(second.container.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="name"]')).not.toBeNull(),
     );
   });
 
@@ -138,7 +138,7 @@ describe("a frozen column survives a reload", () => {
     await freezeName(first.container);
 
     const pinned = first.container.querySelector(
-      '.ag-pinned-left-header [col-id="name"] .tea-freeze-undo',
+      '.ag-header .ag-grid-pinned-left-cells [col-id="name"] .tea-freeze-undo',
     ) as HTMLElement;
     pinned.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     pinned.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -149,6 +149,6 @@ describe("a frozen column survives a reload", () => {
     await waitFor(() =>
       expect(second.container.querySelector('.ag-header-cell[col-id="name"]')).not.toBeNull(),
     );
-    expect(second.container.querySelector('.ag-pinned-left-header [col-id="name"]')).toBeNull();
+    expect(second.container.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="name"]')).toBeNull();
   });
 });

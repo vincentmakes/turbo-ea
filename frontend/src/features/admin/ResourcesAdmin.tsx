@@ -303,6 +303,7 @@ export default function ResourcesAdmin() {
   const [frozenColumns, setFrozenColumns] = useState<string[]>(initialPrefs.frozenColumns);
   // Per-column freeze toggles in the header, persisted with the other prefs.
   const columnFreeze = useColumnFreeze<RepositoryResource>(gridApiRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: setFrozenColumns,
   });
@@ -1027,7 +1028,7 @@ export default function ResourcesAdmin() {
               // Ids come from two tables — the kind prefix keeps them unique.
               getRowId={(p) => rowKey(p.data)}
               rowSelection={rowSelection}
-              // Keeps the checkbox column left of every frozen column.
+              // Keeps the checkbox column ahead of every frozen column.
               selectionColumnDef={columnFreeze.selectionColumnDef}
               onGridReady={(e) => {
                 gridApiRef.current = e.api;

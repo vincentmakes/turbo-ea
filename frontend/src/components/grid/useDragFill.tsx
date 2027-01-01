@@ -64,14 +64,21 @@ import {
   cloneFillValue,
   fillRowIndices,
   findCellElement,
+  gridViewportOf,
   isCellEditableAt,
+  isRowRendered,
   rowIndexAtPoint,
+  visibleBodyBand,
+  visibleColumnBand,
 } from "./dragFill";
+import { removeGridListeners, type GridEventName } from "./gridListeners";
 
 export type { FillFailure, FillOutcome };
 
 /** Side of the handle square, in px, on a fine pointer. */
 const HANDLE_PX = 10;
+/** Sub-pixel slack when asking whether the handle's corner is on screen. */
+const CORNER_TOLERANCE_PX = 1;
 /** Most rows one gesture may cover, so a runaway drag can't queue thousands of writes. */
 const DEFAULT_MAX_ROWS = 500;
 
@@ -188,7 +195,7 @@ export function useDragFill<TData = unknown>(
   // ---- Geometry ----------------------------------------------------------
 
   const viewportOf = useCallback((): HTMLElement | null => {
-    return optionsRef.current.containerRef.current?.querySelector(".ag-body-viewport") ?? null;
+    return gridViewportOf(optionsRef.current.containerRef.current);
   }, []);
 
   /** The anchor's current display index, or -1 when it no longer resolves. */
@@ -242,25 +249,41 @@ export function useDragFill<TData = unknown>(
     if (index < 0 || !anchorIsFillable(api, anchor, index)) return hide();
 
     const cell = findCellElement(container, index, anchor.colId);
-    if (!cell) return hide();
+    if (!cell) {
+      // Auto-scroll has virtualised the anchor row away: stay at the edge.
+      if (!dragRef.current) hide();
+      return;
+    }
 
     const viewport = viewportOf();
     const cellRect = cell.getBoundingClientRect();
-    // A cell scrolled out of the body viewport must not leave the handle
-    // floating over the header or the horizontal scrollbar.
-    if (viewport) {
-      const vp = viewport.getBoundingClientRect();
-      if (cellRect.bottom < vp.top || cellRect.top > vp.bottom) return hide();
-    }
-
-    const box = container.getBoundingClientRect();
     // Measured rects are already mirrored by AG Grid's own `enableRtl`, so the
     // trailing corner is a plain left/right pick — a logical inset here would
     // mirror a second time. (§3.11 records the same trap for drag handles.)
-    const x = isRtl ? cellRect.left - box.left : cellRect.right - box.left;
+    let x = isRtl ? cellRect.left : cellRect.right;
+    let y = cellRect.bottom;
+    // The handle shows exactly while its corner does: a cell part-way under
+    // the header, the horizontal scrollbar or a frozen column must not leave
+    // it floating over them.
+    if (viewport) {
+      const body = visibleBodyBand(viewport);
+      const column = visibleColumnBand(viewport, cell);
+      const outside =
+        (cellRect.top < body.top && y <= body.top) ||
+        y > body.bottom + CORNER_TOLERANCE_PX ||
+        x < column.left - CORNER_TOLERANCE_PX ||
+        x > column.right + CORNER_TOLERANCE_PX;
+      if (outside && !dragRef.current) return hide();
+      // Mid-drag it holds the pointer and carries the row count, so it waits
+      // at the edge its cell scrolled out over.
+      y = Math.min(Math.max(y, body.top), body.bottom);
+      x = Math.min(Math.max(x, column.left), column.right);
+    }
+
+    const box = container.getBoundingClientRect();
     handle.style.display = "block";
-    handle.style.left = `${x - HANDLE_PX / 2}px`;
-    handle.style.top = `${cellRect.bottom - box.top - HANDLE_PX / 2}px`;
+    handle.style.left = `${x - box.left - HANDLE_PX / 2}px`;
+    handle.style.top = `${y - box.top - HANDLE_PX / 2}px`;
   }, [anchorIndexOf, anchorIsFillable, isRtl, viewportOf]);
 
   const scheduleReposition = useCallback(() => {
@@ -313,31 +336,35 @@ export function useDragFill<TData = unknown>(
       }
 
       if (!marquee) return;
-      const anchorCell = findCellElement(container, anchorIndex, colId);
-      if (!anchorCell || indices.length === 0) {
+      // Only a rendered row has a box. One that has none, the anchor's included
+      // once a long drag has scrolled it away, lies beyond the visible body, so
+      // on that side the outline runs to the body's edge.
+      const rows = [anchorIndex, ...indices].sort((a, b) => a - b);
+      const cells = rows.map((index) => findCellElement(container, index, colId));
+      const first = cells.find((cell) => cell !== null);
+      if (!first || indices.length === 0) {
         marquee.style.display = "none";
         return;
       }
       const box = container.getBoundingClientRect();
-      const anchorRect = anchorCell.getBoundingClientRect();
-      // Rows off the rendered window have no rect; fall back to the furthest
-      // one that does, so the outline still shows the direction and reach.
-      let top = anchorRect.top;
-      let bottom = anchorRect.bottom;
-      for (const index of indices) {
-        const rect = findCellElement(container, index, colId)?.getBoundingClientRect();
-        if (!rect) continue;
-        top = Math.min(top, rect.top);
-        bottom = Math.max(bottom, rect.bottom);
-      }
-      const viewport = viewportOf()?.getBoundingClientRect();
+      const rects = cells.flatMap((cell) => (cell ? [cell.getBoundingClientRect()] : []));
+      let { left, right } = rects[0];
+      let top = Math.min(...rects.map((rect) => rect.top));
+      let bottom = Math.max(...rects.map((rect) => rect.bottom));
+      const viewport = viewportOf();
       if (viewport) {
-        top = Math.max(top, viewport.top);
-        bottom = Math.min(bottom, viewport.bottom);
+        const body = visibleBodyBand(viewport);
+        const column = visibleColumnBand(viewport, first);
+        top = isRowRendered(container, rows[0]) ? Math.max(top, body.top) : body.top;
+        bottom = isRowRendered(container, rows[rows.length - 1])
+          ? Math.min(bottom, body.bottom)
+          : body.bottom;
+        left = Math.max(left, column.left);
+        right = Math.min(right, column.right);
       }
-      marquee.style.display = bottom > top ? "block" : "none";
-      marquee.style.left = `${anchorRect.left - box.left}px`;
-      marquee.style.width = `${anchorRect.width}px`;
+      marquee.style.display = bottom > top && right > left ? "block" : "none";
+      marquee.style.left = `${left - box.left}px`;
+      marquee.style.width = `${right - left}px`;
       marquee.style.top = `${top - box.top}px`;
       marquee.style.height = `${bottom - top}px`;
     },
@@ -386,8 +413,8 @@ export function useDragFill<TData = unknown>(
     const drag = dragRef.current;
     const viewport = viewportOf();
     if (!drag || !viewport) return;
-    const rect = viewport.getBoundingClientRect();
-    const step = autoScrollStep(drag.clientY, rect.top, rect.bottom, AUTOSCROLL_EDGE_PX);
+    const body = visibleBodyBand(viewport);
+    const step = autoScrollStep(drag.clientY, body.top, body.bottom, AUTOSCROLL_EDGE_PX);
     if (step !== 0) {
       viewport.scrollTop += step;
       // Re-resolve at the unchanged pointer position: the rows moved, the
@@ -411,6 +438,8 @@ export function useDragFill<TData = unknown>(
       stopAutoScroll();
       clearPreview();
       setDragCount(0);
+      // The drag may have parked the handle at an edge its cell went past.
+      scheduleReposition();
       const handle = handleRef.current;
       if (handle) {
         handle.style.pointerEvents = "";
@@ -471,7 +500,7 @@ export function useDragFill<TData = unknown>(
         },
       });
     },
-    [anchorIndexOf, clearPreview, rowIdOf, stopAutoScroll],
+    [anchorIndexOf, clearPreview, rowIdOf, scheduleReposition, stopAutoScroll],
   );
 
   const onHandlePointerDown = useCallback(
@@ -584,10 +613,62 @@ export function useDragFill<TData = unknown>(
 
   // ---- Grid subscriptions -------------------------------------------------
 
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+  const unsubscribe = useCallback(() => {
+    unsubscribeRef.current?.();
+    unsubscribeRef.current = null;
+  }, []);
+
+  /**
+   * Follow the grid's scroll, layout and edit events, so the handle stays on
+   * its cell. Called from the first `cellFocused`, which brings the api with
+   * it: a mount effect runs before the React wrapper has one to give, and an
+   * effect that finds none subscribes to nothing. Before a cell is focused
+   * there is no handle to move.
+   *
+   * Through the api event bus rather than `gridProps`: a page may already own
+   * `onModelUpdated` (useRowGrouping does), and a duplicate key in a later
+   * spread would silently replace it.
+   */
+  const subscribe = useCallback(
+    (api: GridApi<TData>) => {
+      unsubscribe();
+      editingRef.current = false;
+      const onEditStart = () => {
+        editingRef.current = true;
+        scheduleReposition();
+      };
+      const onEditStop = () => {
+        editingRef.current = false;
+        scheduleReposition();
+      };
+      const subscriptions: [GridEventName, () => void][] = [
+        ["modelUpdated", scheduleReposition],
+        ["bodyScroll", scheduleReposition],
+        ["virtualColumnsChanged", scheduleReposition],
+        ["columnResized", scheduleReposition],
+        ["columnMoved", scheduleReposition],
+        ["columnPinned", scheduleReposition],
+        ["gridSizeChanged", scheduleReposition],
+        ["cellEditingStarted", onEditStart],
+        ["cellEditingStopped", onEditStop],
+      ];
+      for (const [event, handler] of subscriptions) api.addEventListener?.(event, handler);
+      window.addEventListener("resize", scheduleReposition);
+
+      unsubscribeRef.current = () => {
+        window.removeEventListener("resize", scheduleReposition);
+        removeGridListeners(api, subscriptions);
+      };
+    },
+    [scheduleReposition, unsubscribe],
+  );
+
   const onCellFocused = useCallback(
     (event: CellFocusedEvent) => {
       const api = (event.api as GridApi<TData> | undefined) ?? apiOf(gridRef.current);
       if (!api) return;
+      if (apiRef.current !== api) subscribe(api);
       apiRef.current = api;
       const colId =
         typeof event.column === "string" ? event.column : event.column?.getColId?.();
@@ -600,67 +681,19 @@ export function useDragFill<TData = unknown>(
       anchorRef.current = { rowId: rowIdOf(node, event.rowIndex), colId };
       scheduleReposition();
     },
-    [gridRef, rowIdOf, scheduleReposition],
+    [gridRef, rowIdOf, scheduleReposition, subscribe],
   );
 
   // A writing-direction flip remounts the grid and mints a new api, so the
-  // anchor captured against the old one is meaningless.
+  // anchor captured against the old one is meaningless, and so are the
+  // subscriptions; the next focused cell brings the new api.
   useEffect(() => {
     anchorRef.current = null;
     apiRef.current = null;
     if (dragRef.current) endDrag(false);
     scheduleReposition();
-  }, [isRtl, endDrag, scheduleReposition]);
-
-  // Subscribe through the api event bus rather than `gridProps`: a page may
-  // already own `onModelUpdated` (useRowGrouping does), and a duplicate key in
-  // a later spread would silently replace it. Mirrors the teardown guard
-  // useRowGrouping uses for a grid destroyed before cleanup runs.
-  useEffect(() => {
-    let api = apiRef.current;
-    if (!api) {
-      api = apiOf(gridRef.current);
-      if (api) apiRef.current = api;
-    }
-    if (!api?.addEventListener) return;
-
-    const onEditStart = () => {
-      editingRef.current = true;
-      scheduleReposition();
-    };
-    const onEditStop = () => {
-      editingRef.current = false;
-      scheduleReposition();
-    };
-    // AG Grid types `addEventListener` against a closed union of event names,
-    // so borrow that union rather than widening to `string`.
-    type GridEventName = Parameters<GridApi<TData>["addEventListener"]>[0];
-    const subscriptions: [GridEventName, () => void][] = [
-      ["modelUpdated", scheduleReposition],
-      ["bodyScroll", scheduleReposition],
-      ["virtualColumnsChanged", scheduleReposition],
-      ["columnResized", scheduleReposition],
-      ["columnMoved", scheduleReposition],
-      ["columnPinned", scheduleReposition],
-      ["gridSizeChanged", scheduleReposition],
-      ["cellEditingStarted", onEditStart],
-      ["cellEditingStopped", onEditStop],
-    ];
-    for (const [event, handler] of subscriptions) api.addEventListener(event, handler);
-
-    const onWindowResize = scheduleReposition;
-    window.addEventListener("resize", onWindowResize);
-
-    return () => {
-      window.removeEventListener("resize", onWindowResize);
-      try {
-        for (const [event, handler] of subscriptions) api.removeEventListener?.(event, handler);
-      } catch {
-        // The grid was destroyed before cleanup ran (route change, RTL flip);
-        // its listeners went with it.
-      }
-    };
-  }, [gridRef, scheduleReposition, pending]);
+    return unsubscribe;
+  }, [isRtl, endDrag, scheduleReposition, unsubscribe]);
 
   // The handle is bound to *cell focus*, so nothing can be positioned before
   // the user clicks a cell; this only covers a re-render flipping `enabled`.

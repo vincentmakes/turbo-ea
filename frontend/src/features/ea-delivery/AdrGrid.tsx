@@ -19,7 +19,7 @@ import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import OriginChip from "@/components/OriginChip";
-import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { storedColumnState, useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { compareSortKeys, displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { useColumnWidths } from "@/components/grid/useColumnWidths";
@@ -190,6 +190,7 @@ export default function AdrGrid({
     onOrderChange: onColumnOrderChange,
   });
   const columnFreeze = useColumnFreeze(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns ?? [],
     onFrozenChange: (next) => onFrozenColumnsChange?.(next),
   });
@@ -288,8 +289,9 @@ export default function AdrGrid({
         enableClickSelection: false,
         headerCheckbox: true,
         selectAll: "filtered" as const,
+        isRowSelectable: grouping.isRowSelectable,
       }),
-    [],
+    [grouping.isRowSelectable],
   );
 
   const columnDefs = useMemo<ColDef<ArchitectureDecision>[]>(
@@ -654,14 +656,14 @@ export default function AdrGrid({
     const api = gridRef.current?.api;
     if (!api) return;
     restorePendingRef.current = false;
-    const state = api.getColumnState();
+    const state = storedColumnState(api.getColumnState(), isRtl);
     columnStateRef.current = state;
     updateAdrGridPrefs({ columnState: state });
     // The same drag can have moved the column or pinned it; both own their
     // own pref now, so read them back rather than leaving them to the layout.
     gridColumnOrder.syncFromGrid();
     columnFreeze.syncFrozenFromGrid();
-  }, [gridColumnOrder, columnFreeze]);
+  }, [gridColumnOrder, columnFreeze, isRtl]);
 
   // Sort lives inside getColumnState(); persist it too, but a sort-only
   // change doesn't end the restore window (matches the Inventory grid).
@@ -669,10 +671,10 @@ export default function AdrGrid({
     if (applyingLayoutRef.current) return;
     const api = gridRef.current?.api;
     if (!api) return;
-    const state = api.getColumnState();
+    const state = storedColumnState(api.getColumnState(), isRtl);
     columnStateRef.current = state;
     updateAdrGridPrefs({ columnState: state });
-  }, []);
+  }, [isRtl]);
 
   // Restore the saved column layout. Keyed on `columnDefs` so it re-applies
   // when the column set changes — extension columns register after the grid
@@ -911,7 +913,7 @@ export default function AdrGrid({
             loading={loading}
             onRowClicked={onRowClicked}
             rowSelection={rowSelection}
-            // Keeps the checkbox column left of every frozen column.
+            // Keeps the checkbox column ahead of every frozen column.
             selectionColumnDef={columnFreeze.selectionColumnDef}
             onSelectionChanged={onSelectionChanged}
             onGridReady={() => setGridReady(true)}
