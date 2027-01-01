@@ -71,6 +71,7 @@ import {
   visibleBodyBand,
   visibleColumnBand,
 } from "./dragFill";
+import { removeGridListeners, type GridEventName } from "./gridListeners";
 
 export type { FillFailure, FillOutcome };
 
@@ -641,9 +642,6 @@ export function useDragFill<TData = unknown>(
         editingRef.current = false;
         scheduleReposition();
       };
-      // AG Grid types `addEventListener` against a closed union of event
-      // names, so borrow that union rather than widening to `string`.
-      type GridEventName = Parameters<GridApi<TData>["addEventListener"]>[0];
       const subscriptions: [GridEventName, () => void][] = [
         ["modelUpdated", scheduleReposition],
         ["bodyScroll", scheduleReposition],
@@ -660,12 +658,7 @@ export function useDragFill<TData = unknown>(
 
       unsubscribeRef.current = () => {
         window.removeEventListener("resize", scheduleReposition);
-        try {
-          for (const [event, handler] of subscriptions) api.removeEventListener?.(event, handler);
-        } catch {
-          // The grid was destroyed before cleanup ran (route change, RTL
-          // flip); its listeners went with it.
-        }
+        removeGridListeners(api, subscriptions);
       };
     },
     [scheduleReposition, unsubscribe],

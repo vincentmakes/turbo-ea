@@ -24,6 +24,7 @@ import Typography from "@mui/material/Typography";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useIsRtl } from "@/hooks/useIsRtl";
 import { readableTextColor } from "@/lib/color";
+import { removeGridListeners } from "./gridListeners";
 import {
   buildGroupedRows,
   buildTreeLayout,
@@ -148,15 +149,11 @@ export function GroupHeaderRow({ data, api, context }: GroupHeaderRowProps) {
     compute();
     api.addEventListener("selectionChanged", compute);
     api.addEventListener("modelUpdated", compute);
-    return () => {
-      // The grid may already be destroyed when the row unmounts.
-      try {
-        api.removeEventListener("selectionChanged", compute);
-        api.removeEventListener("modelUpdated", compute);
-      } catch {
-        // ignore
-      }
-    };
+    return () =>
+      removeGridListeners(api, [
+        ["selectionChanged", compute],
+        ["modelUpdated", compute],
+      ]);
   }, [api, context, info]);
 
   const handleToggle = useCallback(() => {
@@ -417,14 +414,11 @@ function StickyGroupHeader<T extends { id: string }>({
     rebuildAnchors();
     api.addEventListener("modelUpdated", rebuildAnchors);
     api.addEventListener("firstDataRendered", rebuildAnchors);
-    return () => {
-      try {
-        api.removeEventListener("modelUpdated", rebuildAnchors);
-        api.removeEventListener("firstDataRendered", rebuildAnchors);
-      } catch {
-        // The grid may already be destroyed.
-      }
-    };
+    return () =>
+      removeGridListeners(api, [
+        ["modelUpdated", rebuildAnchors],
+        ["firstDataRendered", rebuildAnchors],
+      ]);
   }, [api, rebuildAnchors]);
 
   const stickyContext = useMemo<GroupRowContext>(

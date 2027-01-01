@@ -4,7 +4,7 @@
  *
  * Since AG Grid 33 module registration is mandatory. We register
  * AllCommunityModule (tree-shaking individual feature modules is not worth
- * the churn for seven grids that collectively use most of Community).
+ * the churn for ten grids that collectively use most of Community).
  *
  * AG Grid 37 draws the grid with ONE native scroll container
  * (`.ag-grid-viewport`, header inside it) and one element per row, pinned
