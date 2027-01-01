@@ -296,31 +296,23 @@ describe("sticky group headers + AG Grid", () => {
   });
 
   it("stops listening to a grid that stays once it is no longer grouped", async () => {
-    // Every listener put on the api and not yet taken off.
-    let listening: { event: string; handler: unknown }[] = [];
-    const watch = (api: GridApi) => {
-      const { addEventListener, removeEventListener } = api;
-      vi.spyOn(api, "addEventListener").mockImplementation((event, handler) => {
-        listening.push({ event, handler });
-        addEventListener.call(api, event, handler);
-      });
-      vi.spyOn(api, "removeEventListener").mockImplementation((event, handler) => {
-        listening = listening.filter((l) => l.event !== event || l.handler !== handler);
-        removeEventListener.call(api, event, handler);
-      });
-    };
-    const { container, rerender } = render(
-      <GroupedGrid groupBy="tier" selectable onApi={watch} />,
-    );
-    await waitFor(() =>
-      expect(container.querySelectorAll(".tea-group-sticky-range")).toHaveLength(2),
-    );
-    expect(listening.map((l) => l.event)).toEqual(
-      expect.arrayContaining(["selectionChanged", "modelUpdated", "firstDataRendered"]),
-    );
+    // Only the removals are watched: the hook subscribes as soon as it has the
+    // api, which may be before the grid reports ready and hands it to this test.
+    let api: GridApi | null = null;
+    const onApi = (a: GridApi) => (api = a);
+    const { container, rerender } = render(<GroupedGrid groupBy="tier" selectable onApi={onApi} />);
+    await waitFor(() => {
+      expect(container.querySelectorAll(".tea-group-sticky-range")).toHaveLength(2);
+      expect(api).not.toBeNull();
+    });
+    const removed = vi.spyOn(api!, "removeEventListener");
 
-    rerender(<GroupedGrid groupBy={null} selectable onApi={watch} />);
+    rerender(<GroupedGrid groupBy={null} selectable onApi={onApi} />);
     await waitFor(() => expect(container.querySelector(".tea-group-sticky-probe")).toBeNull());
-    await waitFor(() => expect(listening).toEqual([]));
+    await waitFor(() => {
+      expect(removed).toHaveBeenCalledWith("selectionChanged", expect.any(Function));
+      expect(removed).toHaveBeenCalledWith("modelUpdated", expect.any(Function));
+      expect(removed).toHaveBeenCalledWith("firstDataRendered", expect.any(Function));
+    });
   });
 });
