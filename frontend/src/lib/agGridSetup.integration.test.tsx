@@ -1,13 +1,15 @@
 /**
  * The app-wide AG Grid defaults against the *real* grid: where the caret goes
- * when a column filter opens, and how the development checks report.
+ * when a column filter opens, which language its texts are in, and how the
+ * development checks report.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, waitFor } from "@testing-library/react";
 import { AgGridReact } from "ag-grid-react";
 import type { AgGridReactProps } from "ag-grid-react";
 import type { GridApi } from "ag-grid-community";
-import "./agGridSetup";
+import i18n from "@/i18n";
+import { labelledGrids } from "./agGridSetup";
 
 const nextFrames = () =>
   new Promise((resolve) =>
@@ -21,7 +23,7 @@ function PlainFilter() {
 
 async function renderGrid(props: Partial<AgGridReactProps> = {}) {
   let api: GridApi | null = null;
-  const { container } = render(
+  const { container, unmount } = render(
     <div style={{ height: 300, width: 600 }}>
       <AgGridReact
         rowData={[{ name: "NexaCore ERP", cost: 12, due: "2026-01-01", kind: "a" }]}
@@ -37,7 +39,7 @@ async function renderGrid(props: Partial<AgGridReactProps> = {}) {
     </div>,
   );
   await waitFor(() => expect(container.querySelector(".ag-row .ag-cell")).not.toBeNull());
-  return { container, api: api as unknown as GridApi };
+  return { container, unmount, api: api as unknown as GridApi };
 }
 
 /** Opens the column's filter the way its header button does. */
@@ -91,6 +93,120 @@ describe("opening a column filter", () => {
     const popup = await openFilter(api, "name");
     expect(onFilterOpened).toHaveBeenCalledTimes(1);
     expect(document.activeElement).not.toBe(popup.querySelector(".ag-filter-from input"));
+  });
+});
+
+describe("AG Grid's own texts", () => {
+  // A language of the test's own, so nothing here depends on a translation.
+  beforeEach(() => {
+    i18n.addResources("xx", "common", {
+      "agGrid.contains": "[contains]",
+      "agGrid.notContains": "[lacks]",
+      "agGrid.orCondition": "[or]",
+      "agGrid.filterOoo": "[type here]",
+      "agGrid.ariaFilterValueForColumn": "[value for {{value}}]",
+      "agGrid.ariaRowToggleSelection": "[pick the row]",
+      "agGrid.noMatchingRows": "[nothing]",
+    });
+  });
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage("en"));
+    i18n.removeResourceBundle("xx", "common");
+  });
+
+  /** The operators a filter's first drop-down offers. */
+  async function operators(popup: HTMLElement): Promise<string[]> {
+    popup
+      .querySelector(".ag-filter-select .ag-picker-field-wrapper")!
+      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    const items = await waitFor(() => {
+      const found = [...document.querySelectorAll(".ag-select-list .ag-list-item")];
+      expect(found.length).toBeGreaterThan(1);
+      return found;
+    });
+    return items.map((item) => item.textContent!.trim());
+  }
+
+  it("come in the interface language in a filter popup", async () => {
+    await i18n.changeLanguage("xx");
+    const { api } = await renderGrid();
+    const popup = await openFilter(api, "name");
+    const value = popup.querySelector<HTMLInputElement>(".ag-filter-from input")!;
+    expect(value.placeholder).toBe("[type here]");
+    expect(value.getAttribute("aria-label")).toBe("[value for Name]");
+    // The third has no translation: English, not a key.
+    expect((await operators(popup)).slice(0, 3)).toEqual(["[contains]", "[lacks]", "Equals"]);
+  });
+
+  it("follow a language switch, in a popup opened before it and on the rows", async () => {
+    const onFilterChanged = vi.fn();
+    const { api, container } = await renderGrid({
+      rowSelection: { mode: "multiRow" },
+      onFilterChanged: () => onFilterChanged(api.getFilterModel()),
+      rowData: [{ name: "NexaCore ERP" }, { name: "Other" }],
+    });
+    const model = { name: { filterType: "text", type: "notContains", filter: "Oth" } };
+    api.setFilterModel(model);
+    await waitFor(() => expect(api.getDisplayedRowCount()).toBe(1));
+    expect((await openFilter(api, "name")).textContent).toContain("Does not contain");
+    api.hideColumnFilter();
+    onFilterChanged.mockClear();
+
+    await act(() => i18n.changeLanguage("xx"));
+
+    const popup = await openFilter(api, "name");
+    expect(popup.textContent).toContain("[lacks]");
+    // Read as AG Grid writes it: jsdom does not turn `innerText` into text nodes.
+    const or = popup.querySelector<HTMLElement>(".ag-filter-condition-operator-or .ag-label")!;
+    expect(or.innerText).toBe("[or]");
+    expect(popup.textContent).not.toContain("Does not contain");
+    await waitFor(() =>
+      expect(
+        container.querySelector(".ag-row .ag-selection-checkbox input")?.getAttribute("aria-label"),
+      ).toContain("[pick the row]"),
+    );
+    // The filter itself is untouched, and the page never saw it gone.
+    expect(onFilterChanged.mock.calls).toEqual([[model]]);
+    expect(api.getDisplayedRowCount()).toBe(1);
+    expect(container.querySelector(".ag-header-cell-filtered")).not.toBeNull();
+  });
+
+  it("switch without a filterChanged when nothing is filtered", async () => {
+    const onFilterChanged = vi.fn();
+    const { api } = await renderGrid({ onFilterChanged });
+    await openFilter(api, "name");
+    api.hideColumnFilter();
+    await act(() => i18n.changeLanguage("xx"));
+    expect((await openFilter(api, "name")).textContent).toContain("[contains]");
+    expect(onFilterChanged).not.toHaveBeenCalled();
+  });
+
+  it("follow a switch in the overlay on screen, and leave a grid's own overlay alone", async () => {
+    const { api, container } = await renderGrid();
+    await api.setColumnFilterModel("name", { filterType: "text", type: "blank" });
+    api.onFilterChanged();
+    await waitFor(() => expect(container.textContent).toContain("No Matching Rows"));
+    await act(() => i18n.changeLanguage("xx"));
+    await waitFor(() => expect(container.textContent).toContain("[nothing]"));
+    expect(container.textContent).not.toContain("No Matching Rows");
+    expect(api.getGridOption("activeOverlay")).toBeUndefined();
+
+    api.setGridOption("activeOverlay", "agNoRowsOverlay");
+    await act(() => i18n.changeLanguage("en"));
+    expect(api.getGridOption("activeOverlay")).toBe("agNoRowsOverlay");
+  });
+
+  it("leave a grid that is gone alone, and forget it", async () => {
+    const gone = await renderGrid();
+    gone.unmount();
+    expect(gone.api.isDestroyed()).toBe(true);
+    // Asking a destroyed grid for anything logs a warning.
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await i18n.changeLanguage("xx");
+    expect(said).not.toHaveBeenCalled();
+    said.mockRestore();
+    const { api } = await renderGrid();
+    expect([...labelledGrids]).toEqual([api]);
   });
 });
 

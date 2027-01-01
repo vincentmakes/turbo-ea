@@ -34,7 +34,8 @@ import {
   provideGlobalGridOptions,
   themeQuartz,
 } from "ag-grid-community";
-import type { FilterOpenedEvent } from "ag-grid-community";
+import type { FilterOpenedEvent, GetLocaleTextParams, GridApi } from "ag-grid-community";
+import i18n from "@/i18n";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -86,6 +87,78 @@ export function focusFilterValueInput({ eGui }: Pick<FilterOpenedEvent, "eGui">)
   });
 }
 
+const TEMPLATE_TOKEN = /\$\{(\w+)\}/g;
+
+/**
+ * The texts AG Grid draws itself (filter popups, overlays, editors, the
+ * labels a screen reader reads) in the interface language: AG Grid's key under
+ * `common:agGrid.*`, and AG Grid's own English for a key we do not carry. Going
+ * through i18next covers the admin-added languages too.
+ *
+ * Our strings name their placeholders the i18next way, `{{name}}`. AG Grid has
+ * two ways of its own, and never fills a text that comes from this callback in
+ * the first one:
+ *   - a value it has already put into `defaultValue` ("Open Name Filter Menu"),
+ *     handed over as `variableValues[0]`: our string calls it `{{value}}`;
+ *   - a template it fills in after this returns ("Page ${page} of ${total}"):
+ *     `{{page}}` is turned back into the `${page}` it looks for.
+ */
+export function gridLocaleText({
+  key,
+  defaultValue,
+  variableValues,
+}: Pick<GetLocaleTextParams, "key" | "defaultValue" | "variableValues">): string {
+  if (!i18n.exists(`agGrid.${key}`)) return defaultValue;
+  const values: Record<string, string | undefined> = { value: variableValues?.[0] };
+  for (const [token, name] of defaultValue.matchAll(TEMPLATE_TOKEN)) values[name] = token;
+  // Under `replace`, not beside the options: a bare `count` would ask i18next
+  // for a plural form.
+  return i18n.t(`agGrid.${key}`, { replace: values });
+}
+
+/** The grids that have asked for a text; those gone since drop out with the next one. */
+export const labelledGrids: Set<GridApi> = new Set();
+
+function trackLabelledGrid(api: GridApi): void {
+  if (labelledGrids.has(api)) return;
+  for (const known of labelledGrids) if (known.isDestroyed()) labelledGrids.delete(known);
+  labelledGrids.add(api);
+}
+
+/**
+ * Draws again what AG Grid labelled once and keeps: the filter popups opened so
+ * far (operator names, AND / OR), the row checkboxes and the overlay on screen.
+ * Headers read their texts again by themselves.
+ *
+ * A popup can only be rebuilt by destroying its filter. An active one is
+ * emptied first and given its model back right after, and only then is the grid
+ * told: the page gets one `filterChanged` carrying the model it already had,
+ * never one without it, so saved preferences and sidebar facets stay as they
+ * are.
+ */
+function relabelGrid(api: GridApi): void {
+  const model = api.getFilterModel();
+  for (const column of api.getColumns() ?? []) {
+    const colId = column.getColId();
+    const active = model[colId];
+    if (active) void api.setColumnFilterModel(colId, null);
+    api.destroyFilter(colId);
+    if (active) void api.setColumnFilterModel(colId, active);
+  }
+  // Lights the header's filter button again, which the destroyed filter put out.
+  if (Object.keys(model).length > 0) api.onFilterChanged();
+  api.redrawRows();
+  // An overlay is drawn afresh only when another one takes its place.
+  if (api.getDisplayedRowCount() === 0 && !api.getGridOption("activeOverlay")) {
+    api.setGridOption("activeOverlay", "agLoadingOverlay");
+    api.setGridOption("activeOverlay", undefined);
+  }
+}
+
+i18n.on("languageChanged", () => {
+  for (const api of labelledGrids) if (!api.isDestroyed()) relabelGrid(api);
+});
+
 // Popups (column filter menu, …) render into <body> instead of the grid
 // root. Inside the grid they carry no z-index of their own and rely on DOM
 // tree order to paint above the rows — which WebKit gets wrong once the
@@ -103,6 +176,10 @@ provideGlobalGridOptions({
   processUnpinnedColumns: keepSelectionColumnPinned,
   // A grid that passes its own `onFilterOpened` replaces this one.
   onFilterOpened: focusFilterValueInput,
+  getLocaleText: (params) => {
+    trackLabelledGrid(params.api);
+    return gridLocaleText(params);
+  },
 });
 
 export const gridThemeLight = themeQuartz;
