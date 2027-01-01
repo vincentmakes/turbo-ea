@@ -649,7 +649,7 @@ describe("extensionHost", () => {
   });
 
   it("pins the current UI SDK version", () => {
-    expect(UI_SDK_VERSION).toBe("1.48");
+    expect(UI_SDK_VERSION).toBe("1.49");
   });
 
   it("exposes the SDK 1.45 metamodel hook, label resolvers and in-effect rule", () => {

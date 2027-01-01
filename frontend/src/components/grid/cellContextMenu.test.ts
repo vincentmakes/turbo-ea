@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import type { ColDef, Column, GridApi, IRowNode } from "ag-grid-community";
 import {
   buildContainsModel,
   buildExcludeModel,
   buildMatchModel,
+  cellFilterValue,
   copyText,
   filterKindOf,
 } from "./cellContextMenu";
@@ -26,6 +28,32 @@ describe("filterKindOf", () => {
 
   it("returns none for AG Grid's auto-generated columns", () => {
     expect(filterKindOf({ filter: true }, "ag-Grid-ControlsColumn")).toBe("none");
+  });
+});
+
+describe("cellFilterValue", () => {
+  const owner = { getColDef: () => ({ field: "owner" }) } as unknown as Column;
+  const node = { data: { name: "ERP", owner: "Ada" } } as IRowNode;
+  const api = {
+    // As AG Grid resolves a key: a colId, or the column's own definition.
+    getColumn: (key: unknown) =>
+      key === "owner" || (key as { field?: string }).field === "owner" ? owner : null,
+    getCellValue: ({ colKey }: { colKey: unknown }) => (colKey === owner ? "Ada" : "raw"),
+  } as unknown as GridApi;
+  const valueWith = (colDef: ColDef) =>
+    cellFilterValue(api, node, { getColDef: () => colDef, getColId: () => "name" } as unknown as Column);
+
+  it("is the raw cell value without a filterValueGetter", () => {
+    expect(valueWith({ field: "name" })).toBe("raw");
+  });
+
+  it("lets a filterValueGetter read another column, by id or by definition", () => {
+    expect(valueWith({ filterValueGetter: (p) => p.getValue("owner") })).toBe("Ada");
+    expect(valueWith({ filterValueGetter: (p) => p.getValue({ field: "owner" }) })).toBe("Ada");
+  });
+
+  it("reads a column the grid does not have as empty", () => {
+    expect(valueWith({ filterValueGetter: (p) => p.getValue("gone") })).toBeNull();
   });
 });
 

@@ -801,6 +801,14 @@ describe("InventoryPage group by", () => {
     expect(prefs().groupBy).toBeNull();
   });
 
+  it("offers the cards for selection, and no group header", async () => {
+    renderInventory("/inventory?type=Application&group_by=subtype");
+    await waitForRows(6);
+    const { isRowSelectable } = gridStub.lastProps().rowSelection;
+    const selectable = (gridStub.rows() as any[]).filter((data) => isRowSelectable({ data }));
+    expect(selectable.map((r) => r.id).sort()).toEqual([ERP.id, CRM.id, HR.id].sort());
+  });
+
   it("lands with only the deep-linked group expanded", async () => {
     renderInventory("/inventory?type=Application&group_by=subtype&expand_group=microservice");
     // 3 headers, but only the microservice member is in the row model.

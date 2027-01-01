@@ -56,7 +56,7 @@ const mount = () =>
 
 const stored = () => JSON.parse(localStorage.getItem(RISK_GRID_PREFS_KEY) ?? "{}");
 const pinnedIds = (c: HTMLElement) =>
-  [...c.querySelectorAll(".ag-pinned-left-header .ag-header-cell")].map((h) =>
+  [...c.querySelectorAll(".ag-header .ag-grid-pinned-left-cells .ag-header-cell")].map((h) =>
     h.getAttribute("col-id"),
   );
 

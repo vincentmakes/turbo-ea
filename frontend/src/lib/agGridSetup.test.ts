@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { keepSelectionColumnPinned } from "./agGridSetup";
 
 const col = (id: string) => ({ getColId: () => id });
@@ -27,5 +27,34 @@ describe("keepSelectionColumnPinned", () => {
       "a",
       "b",
     ]);
+  });
+});
+
+describe("development checks", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock("ag-grid-community");
+    vi.resetModules();
+  });
+
+  /** Loads the module afresh with DEV set, and returns what it asked for. */
+  async function setUpWith(dev: boolean) {
+    const enableDevValidations = vi.fn();
+    vi.resetModules();
+    vi.stubEnv("DEV", dev);
+    vi.doMock("ag-grid-community", async (original) => ({
+      ...(await original<typeof import("ag-grid-community")>()),
+      enableDevValidations,
+    }));
+    await import("./agGridSetup");
+    return enableDevValidations;
+  }
+
+  it("asks AG Grid for its full checks, on the console only", async () => {
+    expect((await setUpWith(true)).mock.calls).toEqual([[{ showOverlayOn: [] }]]);
+  });
+
+  it("leaves them out of a production build", async () => {
+    expect(await setUpWith(false)).not.toHaveBeenCalled();
   });
 });

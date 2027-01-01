@@ -41,8 +41,8 @@ function makeApi(columns: FakeColumn[]) {
 }
 
 /**
- * Renders a stand-in for AG Grid's header: the pinned container holds the
- * frozen columns, the centre container the rest, and each header cell's
+ * Renders a stand-in for AG Grid's header row: its pinned section holds the
+ * frozen columns, its scrolling section the rest, and each header cell's
  * innerHTML is the very template the hook feeds the grid.
  */
 function Harness({
@@ -80,8 +80,12 @@ function Harness({
       ));
   return (
     <div ref={freeze.containerRef}>
-      <div className="ag-pinned-left-header">{cells(true)}</div>
-      <div className="ag-header-viewport">{cells(false)}</div>
+      <div className="ag-header">
+        <div className="ag-header-row">
+          <div className="ag-grid-pinned-left-cells">{cells(true)}</div>
+          <div className="ag-grid-scrolling-cells">{cells(false)}</div>
+        </div>
+      </div>
     </div>
   );
 }

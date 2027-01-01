@@ -84,7 +84,7 @@ async function freezeNameColumn(container: HTMLElement) {
   pin.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   pin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   await waitFor(() =>
-    expect(container.querySelector('.ag-pinned-left-header [col-id="name"]')).not.toBeNull(),
+    expect(container.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="name"]')).not.toBeNull(),
   );
 }
 
@@ -99,7 +99,14 @@ describe("the row-selection column cannot lose its pin", () => {
     // does `if (colDef.lockPinned) { hasLockedPinned = true; continue; }`, so a
     // locked column is never added to the list it unpins.
     expect(col.getColDef().lockPinned).toBe(true);
-    expect(container.querySelector(".ag-pinned-left-header")).not.toBeNull();
+    // And it is drawn in the pinned section of the header row, not just listed.
+    await waitFor(() =>
+      expect(
+        container.querySelector(
+          '.ag-header .ag-grid-pinned-left-cells [col-id^="ag-Grid-SelectionColumn"]',
+        ),
+      ).not.toBeNull(),
+    );
   });
 
   it("stays first in the pinned region once a data column is frozen", async () => {
@@ -107,7 +114,7 @@ describe("the row-selection column cannot lose its pin", () => {
     await freezeNameColumn(container);
 
     const pinnedIds = [
-      ...container.querySelectorAll(".ag-pinned-left-header .ag-header-cell"),
+      ...container.querySelectorAll(".ag-header .ag-grid-pinned-left-cells .ag-header-cell"),
     ].map((el) => el.getAttribute("col-id"));
 
     expect(pinnedIds[0]).toContain("ag-Grid-SelectionColumn");

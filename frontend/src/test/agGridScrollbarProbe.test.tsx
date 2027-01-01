@@ -8,7 +8,7 @@ import { AgGridReact } from "ag-grid-react";
  * AG Grid measures the scrollbar by appending a hidden 100×100 div and caches
  * the answer — but only when the measurement is non-degenerate. jsdom lays
  * nothing out, so the measurement was always discarded, the cache never filled,
- * and `_getScrollbarWidth()` re-probed `document` on every call. AG Grid defers
+ * and AG Grid re-probed `document` whenever it asked. AG Grid defers
  * some of that work onto a timer, so on a loaded runner one probe lands after
  * Vitest has torn the environment down: "ReferenceError: document is not
  * defined" fails the whole run while every test reports as passing, which is
@@ -39,8 +39,8 @@ describe("AG Grid's scrollbar probe under jsdom", () => {
     </div>
   );
 
-  it("measures once for the life of the module, however hard the grid works", async () => {
-    // Measured: 27 probes without the shim, 1 with it. Every one of those 27
+  it("measures once for the life of the grid, however hard the grid works", async () => {
+    // Measured on AG Grid 37: 11 probes without the shim, 1 with it. Every one of those
     // reads `document`, and only one has to outlive the environment.
     const probes = countProbes();
     const { container, rerender } = render(<Grid seed={0} />);
@@ -49,7 +49,7 @@ describe("AG Grid's scrollbar probe under jsdom", () => {
       rerender(<Grid seed={i} />);
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
-    expect(probes()).toBeLessThanOrEqual(1);
+    expect(probes()).toBe(1);
   });
 
   it("leaves every other element with jsdom's own answer", () => {

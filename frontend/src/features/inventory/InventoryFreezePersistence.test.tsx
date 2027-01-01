@@ -124,12 +124,12 @@ function seedPrefs(extra: Record<string, unknown> = {}) {
 
 const nameHeader = (c: HTMLElement) => c.querySelector('.ag-header-cell[col-id="core_name"]');
 const pinnedName = (c: HTMLElement) =>
-  c.querySelector('.ag-pinned-left-header [col-id="core_name"]');
+  c.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="core_name"]');
 
 const header = (c: HTMLElement, colId: string) =>
   c.querySelector(`.ag-header-cell[col-id="${colId}"]`);
 const pinnedHeader = (c: HTMLElement, colId: string) =>
-  c.querySelector(`.ag-pinned-left-header [col-id="${colId}"]`);
+  c.querySelector(`.ag-header .ag-grid-pinned-left-cells [col-id="${colId}"]`);
 
 async function freeze(container: HTMLElement, colId: string) {
   const cell = await waitFor(() => {

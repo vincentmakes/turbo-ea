@@ -1,5 +1,5 @@
 /**
- * The plain-cell hover delegate, against hand-built AG Grid 35 cell markup.
+ * The plain-cell hover delegate, against hand-built AG Grid 37 cell markup.
  * jsdom does no layout, so each value element is given the measurements a
  * browser would report (as in `TruncatedText.test.tsx`). The real-grid case
  * is in `freezeHeaderTemplate.integration.test.tsx`.

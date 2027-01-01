@@ -13,7 +13,7 @@ import { AgGridReact } from "ag-grid-react";
 import type { ColDef, GridApi } from "ag-grid-community";
 import { useDragFill } from "./useDragFill";
 import type { FillOutcome, FillRequest, UseDragFillOptions } from "./useDragFill";
-import { FILL_HANDLE_CLASS, FILL_PREVIEW_CLASS } from "./dragFill";
+import { FILL_HANDLE_CLASS, FILL_MARQUEE_CLASS, FILL_PREVIEW_CLASS } from "./dragFill";
 
 interface Row {
   id: string;
@@ -568,5 +568,116 @@ describe("keyboard", () => {
     });
     expect(previewedCells(container)).toEqual([]);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+
+describe("where the handle, the outline and auto-scroll stop", () => {
+  const HEADER_BOTTOM = 50;
+  const BODY_BOTTOM = 285;
+  const ROW = 40;
+
+  /**
+   * jsdom lays nothing out, so the boxes a browser would report are given by
+   * hand: a viewport from 0 to 300 whose last 15px are the horizontal
+   * scrollbar, the header stuck over its first 50, and row `i` at
+   * `firstRowTop + i * 40`.
+   */
+  function layOut(container: HTMLElement, firstRowTop: number): HTMLElement {
+    const box = (el: Element, top: number, bottom: number, left = 0, right = 200) => {
+      el.getBoundingClientRect = () =>
+        ({ top, bottom, left, right, width: right - left, height: bottom - top }) as DOMRect;
+    };
+    const viewport = container.querySelector<HTMLElement>(".ag-grid-viewport")!;
+    box(viewport, 0, 300);
+    Object.defineProperty(viewport, "clientTop", { configurable: true, value: 0 });
+    Object.defineProperty(viewport, "clientHeight", { configurable: true, value: BODY_BOTTOM });
+    box(container.querySelector(".ag-grid-pinned-top-rows")!, 0, HEADER_BOTTOM);
+    for (const row of container.querySelectorAll(".ag-row")) {
+      const top = firstRowTop + Number(row.getAttribute("row-index")) * ROW;
+      for (const cell of row.querySelectorAll(".ag-cell")) box(cell, top, top + ROW, 20, 120);
+    }
+    return viewport;
+  }
+
+  it("sits on the cell's bottom corner while the cell is in view", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    const handle = await waitForHandle();
+    // Centred on the corner: a 10px square at (120, 130).
+    expect(handle.style.left).toBe("115px");
+    expect(handle.style.top).toBe("125px");
+  });
+
+  it.each([
+    ["under the header", HEADER_BOTTOM - ROW - 1],
+    ["below the last visible line, where the scrollbar is", BODY_BOTTOM + 1],
+  ])("is hidden once the cell has scrolled %s", async (_where, firstRowTop) => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(0, "value");
+    await waitForHandle();
+    layOut(container, firstRowTop);
+    await focusCell(0, "value"); // places the handle again
+    await waitFor(() => expect(handleOf().style.display).toBe("none"));
+  });
+
+  it("cuts the outline off at the header and at the scrollbar", async () => {
+    const { container } = await renderGrid();
+    // Row 0 is half under the header; row 4 (below) runs on past the scrollbar.
+    layOut(container, HEADER_BOTTOM - ROW / 2);
+    await focusCell(0, "value");
+    const handle = await waitForHandle();
+    await act(async () => {
+      fireEvent.pointerDown(handle, { pointerId: 1, clientX: 10, clientY: 60 });
+    });
+    for (const cell of container.querySelectorAll('.ag-row[row-index="4"] .ag-cell')) {
+      cell.getBoundingClientRect = () =>
+        ({ top: 250, bottom: 330, left: 20, right: 120, width: 100, height: 80 }) as DOMRect;
+    }
+    pointAtRow(container, 4);
+    await act(async () => {
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 200 });
+    });
+    const marquee = container.querySelector<HTMLElement>(`.${FILL_MARQUEE_CLASS}`)!;
+    expect(marquee.style.display).toBe("block");
+    expect(marquee.style.top).toBe(`${HEADER_BOTTOM}px`);
+    expect(marquee.style.height).toBe(`${BODY_BOTTOM - HEADER_BOTTOM}px`);
+    await act(async () => {
+      fireEvent.pointerCancel(handle, { pointerId: 1 });
+    });
+  });
+
+  it.each([
+    ["down at the bottom edge", BODY_BOTTOM - 2, 1],
+    ["up just under the header", HEADER_BOTTOM + 2, -1],
+  ])("scrolls the grid %s", async (_name, clientY, direction) => {
+    const { container } = await renderGrid();
+    const viewport = layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    const handle = await waitForHandle();
+    viewport.scrollTop = 500;
+    pointAtRow(container, 2);
+    await act(async () => {
+      // This jsdom has no PointerEvent, and the plain Event Testing Library
+      // sends in its place drops the coordinates.
+      for (const [type, y] of [
+        ["pointerdown", 130],
+        ["pointermove", clientY],
+      ] as const) {
+        fireEvent(
+          handle,
+          new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 10, clientY: y }),
+        );
+      }
+    });
+    await waitFor(() => expect(Math.sign(viewport.scrollTop - 500)).toBe(direction));
+    await act(async () => {
+      fireEvent.pointerCancel(handle, { pointerId: 1 });
+    });
   });
 });

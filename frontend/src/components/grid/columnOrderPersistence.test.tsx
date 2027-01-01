@@ -209,12 +209,12 @@ describe("column order persistence", () => {
 
     const { container } = mount(COLS, ["owner"]);
     await waitFor(() =>
-      expect(container.querySelector('.ag-pinned-left-header [col-id="owner"]')).not.toBeNull(),
+      expect(container.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="owner"]')).not.toBeNull(),
     );
     // The pinned region renders ahead of everything else, so the unpinned
     // columns keep the stored relative order with "owner" lifted out of them.
     const centre = Array.from(container.querySelectorAll(".ag-header-cell[col-id]"))
-      .filter((el) => !el.closest(".ag-pinned-left-header"))
+      .filter((el) => !el.closest(".ag-grid-pinned-left-cells"))
       .map((el) => el.getAttribute("col-id"));
     expect(centre).toEqual(["cost", "name"]);
     expect(readOrder()).toEqual(["cost", "owner", "name"]);

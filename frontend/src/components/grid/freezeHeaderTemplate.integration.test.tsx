@@ -119,7 +119,7 @@ describe("freeze header template + AG Grid", () => {
     pin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
     // The pinned region gets a new header cell, whose pins a later commit draws.
-    const pinnedHeader = await drawnHeader(container, '.ag-pinned-left-header [col-id="name"]');
+    const pinnedHeader = await drawnHeader(container, '.ag-header .ag-grid-pinned-left-cells [col-id="name"]');
     // The click was swallowed before AG Grid's own header handler saw it. The
     // sorted class is toggled only on a later sort event, which a cell created
     // after the click never hears; `aria-sort` is stamped when the cell is
@@ -132,7 +132,7 @@ describe("freeze header template + AG Grid", () => {
     unpin.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     unpin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     await waitFor(() =>
-      expect(container.querySelector('.ag-pinned-left-header [col-id="name"]')).toBeNull(),
+      expect(container.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="name"]')).toBeNull(),
     );
   });
 
@@ -145,8 +145,18 @@ describe("freeze header template + AG Grid", () => {
     const header = await drawnHeader(container, '.ag-header-cell[col-id="name"]');
 
     const pin = header.querySelector(".tea-freeze-do") as HTMLElement;
-    const start = new Event("touchstart", { bubbles: true, cancelable: true });
-    const end = new Event("touchend", { bubbles: true, cancelable: true });
+    // jsdom has no Touch; AG Grid 37 also follows taps from a capture listener
+    // on `document` (long-press tooltips), ahead of the delegate, and reads the
+    // finger off every event. With a real finger the tap would sort the column
+    // if it got through, so the assertions below mean something.
+    const finger = { identifier: 1, target: pin, clientX: 5, clientY: 5 };
+    const touch = (type: string, touches: object[]) =>
+      Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        touches,
+        changedTouches: [finger],
+      });
+    const start = touch("touchstart", [finger]);
+    const end = touch("touchend", []);
     pin.dispatchEvent(start);
     pin.dispatchEvent(end);
     // preventDefault on touchend is what suppresses the synthetic click, so
@@ -154,7 +164,7 @@ describe("freeze header template + AG Grid", () => {
     expect(end.defaultPrevented).toBe(true);
 
     const pinnedHeader = await waitFor(() => {
-      const el = container.querySelector('.ag-pinned-left-header [col-id="name"]');
+      const el = container.querySelector('.ag-header .ag-grid-pinned-left-cells [col-id="name"]');
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });
@@ -172,7 +182,7 @@ describe("freeze header template + AG Grid", () => {
     // in the pinned region (a header container of its own, drawn by its own
     // commit — not necessarily the one that drew Name).
     const pinnedIds = () =>
-      [...container.querySelectorAll(".ag-pinned-left-header .ag-header-cell")].map((el) =>
+      [...container.querySelectorAll(".ag-header .ag-grid-pinned-left-cells .ag-header-cell")].map((el) =>
         el.getAttribute("col-id"),
       );
     await waitFor(() =>

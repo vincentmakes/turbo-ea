@@ -2,8 +2,8 @@
  * Contract test against the *real* AG Grid for the sticky group bars.
  *
  * The bars exist because AG Grid Community has no `groupRowsSticky`. They are
- * portaled INTO the grid's own `.ag-full-width-container` — one absolute
- * wrapper per group spanning that group's rows, each holding a natively
+ * portaled INTO the grid's own scrolled rows area — one absolute wrapper per
+ * group spanning that group's rows, each holding a natively
  * `position: sticky` bar, so the browser compositor does the pinning,
  * hand-off, and rubber-band behaviour with no scroll listeners at all.
  *
@@ -15,13 +15,13 @@
  * in the hook's docblock history).
  */
 import { describe, it, expect } from "vitest";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { useRef } from "react";
 import { AgGridReact } from "ag-grid-react";
 import Box from "@mui/material/Box";
 import type { GridApi } from "ag-grid-community";
 import { gridThemeLight } from "@/lib/agGridSetup";
-import { useRowGrouping } from "./useRowGrouping";
+import { STICKY_BAR_TOP, STICKY_BAR_WIDTH, useRowGrouping } from "./useRowGrouping";
 import type { GroupAxis } from "./rowGrouping";
 
 interface Row {
@@ -51,13 +51,31 @@ function GroupedGrid({
   groupBy,
   onApi,
   selectable = true,
+  detached = false,
 }: {
   groupBy: string | null;
   onApi: (a: GridApi) => void;
   selectable?: boolean;
+  /** Render the bars where no grid rows area can be found beside them. */
+  detached?: boolean;
 }) {
   const gridRef = useRef<AgGridReact<Row>>(null);
   const grouping = useRowGrouping<Row>(gridRef, { rows: ROWS, axes: [AXIS], groupBy, selectable });
+  if (detached) {
+    return (
+      <>
+        <AgGridReact<Row>
+          ref={gridRef}
+          rowData={grouping.rowData}
+          columnDefs={[{ field: "name" }]}
+          getRowId={(p) => grouping.groupRowId(p.data)}
+          onGridReady={(e) => onApi(e.api)}
+          {...grouping.gridProps}
+        />
+        <Box sx={grouping.sx}>{grouping.stickyHeader}</Box>
+      </>
+    );
+  }
   return (
     // A Box carrying `grouping.sx`, exactly as the real pages wire it — the
     // sx is load-bearing (positioning context + hiding the real group rows).
@@ -67,7 +85,16 @@ function GroupedGrid({
         ref={gridRef}
         rowData={grouping.rowData}
         columnDefs={[{ field: "name", headerName: "Name" }]}
-        rowSelection={selectable ? { mode: "multiRow", headerCheckbox: true } : undefined}
+        rowSelection={
+          selectable
+            ? {
+                mode: "multiRow",
+                headerCheckbox: true,
+                selectAll: "filtered",
+                isRowSelectable: grouping.isRowSelectable,
+              }
+            : undefined
+        }
         getRowId={(p) => grouping.groupRowId(p.data)}
         onGridReady={(e) => onApi(e.api)}
         onFilterChanged={grouping.handleFilterChanged}
@@ -100,16 +127,40 @@ describe("sticky group headers + AG Grid", () => {
     expect(ranges()).toHaveLength(0);
   });
 
-  it("portals one sticky range per group into the grid's full-width container", async () => {
+  it("portals one sticky range per group into the grid's scrolled rows area", async () => {
     const { container, host, ranges } = await renderGrid("tier");
     await waitFor(() => expect(ranges()).toHaveLength(2));
-    // Inside AG Grid's own full-width row layer — that is what puts the bars
-    // in the scrolled content (compositor-pinned) AND inside the Theming API
-    // variable scope.
     const h = host();
     expect(h).not.toBeNull();
-    expect(h!.closest(".ag-full-width-container")).not.toBeNull();
-    expect(container.querySelector(".ag-full-width-container")).toContainElement(h);
+    // In the scrolled content, which is what lets the compositor pin the bars
+    // and puts them inside the Theming API variable scope …
+    const rowsArea = container.querySelector<HTMLElement>(".ag-grid-scrolling-rows")!;
+    expect(h!.parentElement).toBe(rowsArea);
+    expect(h!.closest(".ag-grid-viewport")).not.toBeNull();
+    // … beside the layer holding the rows, not in it: that layer isolates its
+    // stacking order, so a bar inside it would slide under the pinned cells.
+    expect(h!.closest(".ag-grid-scrolling-container")).toBeNull();
+    expect(rowsArea.querySelector(".ag-grid-scrolling-container .ag-row")).not.toBeNull();
+    expect(h!.style.zIndex).toBe("1");
+    expect(h!.style.pointerEvents).toBe("none");
+  });
+
+  it("draws no bar, and leaves the grid alone, where the rows area is not found", async () => {
+    let api: GridApi | null = null;
+    const { container } = render(
+      <GroupedGrid groupBy="tier" detached onApi={(a) => (api = a)} />,
+    );
+    await waitFor(() =>
+      expect(container.querySelectorAll(".ag-full-width-row").length).toBeGreaterThan(0),
+    );
+    // Long enough for the bars' own api poll (one frame) to have run.
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    });
+    expect(api).not.toBeNull();
+    expect(container.querySelector(".tea-group-sticky-probe")).not.toBeNull();
+    expect(container.querySelector(".tea-group-sticky-host")).toBeNull();
+    expect(container.querySelector(".tea-group-sticky-range")).toBeNull();
   });
 
   it("gives each range the group's own row geometry as its sticky bounds", async () => {
@@ -135,9 +186,40 @@ describe("sticky group headers + AG Grid", () => {
     expect(silver.style.height).toBe(`${contentEnd - headerTops.silver.top}px`);
     // And the bar inside pins with native sticky at the group's row height.
     const bar = gold.firstElementChild as HTMLElement;
-    expect(bar.style.position).toBe("sticky");
-    expect(bar.style.top).toBe("0px");
+    const style = getComputedStyle(bar);
+    expect(style.position).toBe("sticky");
     expect(bar.style.height).toBe(`${headerTops.gold.height}px`);
+    // The header scrolls in the same viewport and is stuck to its top, so a
+    // bar pinned at 0 would hide behind it …
+    expect(style.top).toBe(STICKY_BAR_TOP);
+    // … and the range is as wide as all the columns, so the bar holds on to
+    // the viewport's width and leading edge when the grid scrolls sideways.
+    expect(style.width).toBe(STICKY_BAR_WIDTH);
+    expect(style.getPropertyValue("inset-inline-start")).toMatch(/^0(px)?$/);
+  });
+
+  it("reads the header height and viewport width the grid itself publishes", async () => {
+    const { container, ranges } = await renderGrid("tier");
+    await waitFor(() => expect(ranges()).toHaveLength(2));
+    const viewport = container.querySelector<HTMLElement>(".ag-grid-viewport")!;
+    const names = `${STICKY_BAR_TOP} ${STICKY_BAR_WIDTH}`.match(/--ag-[\w-]+/g)!;
+    expect(names).toHaveLength(3);
+    for (const name of names) expect(viewport.style.getPropertyValue(name)).toMatch(/^\d+px$/);
+    expect(parseInt(viewport.style.getPropertyValue(names[0]), 10)).toBeGreaterThan(0);
+  });
+
+  it("selects the records and never the group headers with the header's select-all", async () => {
+    const { container, ranges, api } = await renderGrid("tier");
+    await waitFor(() => expect(ranges()).toHaveLength(2));
+    const all = container.querySelector<HTMLInputElement>(".ag-header input[type='checkbox']");
+    fireEvent.click(all!);
+    await waitFor(() => expect(api.getSelectedNodes().length).toBeGreaterThan(0));
+    expect(
+      api
+        .getSelectedRows()
+        .map((r: Row) => r.id)
+        .sort(),
+    ).toEqual(ROWS.map((r) => r.id).sort());
   });
 
   it("names each group and carries its member count, like the real header row", async () => {
