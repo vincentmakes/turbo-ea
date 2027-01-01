@@ -5,6 +5,11 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.250.2] - 2026-12-31
+
+### Security
+- The glob-matching library used by the frontend's development tooling (`minimatch`) is updated to a version that fixes a slow-matching denial of service (GHSA published 2026-12-30). Only people who build or lint the frontend are concerned; it is not part of the running application or its images.
+
 ## [2.250.1] - 2026-12-27
 
 ### Fixed
