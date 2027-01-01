@@ -10,7 +10,9 @@ import {
   isCellEditableAt,
   rowIndexAtPoint,
   runWithConcurrency,
+  isRowRendered,
   visibleBodyBand,
+  visibleColumnBand,
 } from "./dragFill";
 
 // ---------------------------------------------------------------------------
@@ -145,6 +147,62 @@ describe("gridViewportOf / visibleBodyBand", () => {
   it("starts at the viewport's own inner edge when there is no header", () => {
     const { viewport } = buildViewport({ topRows: false });
     expect(visibleBodyBand(viewport)).toEqual({ top: 102, bottom: 583 });
+  });
+});
+
+describe("visibleColumnBand", () => {
+  const sides = (left: number, right: number) => () =>
+    ({ left, right, width: right - left }) as DOMRect;
+
+  /** A viewport 900px wide at x=100, 200px frozen at its left, 80 at its right. */
+  function build(pinnedRight = sides(922, 1002)) {
+    const viewport = document.createElement("div");
+    viewport.innerHTML = `
+      <div class="ag-grid-pinned-top-rows">
+        <div class="ag-grid-pinned-left-cells"></div>
+        <div class="ag-grid-pinned-right-cells"></div>
+      </div>
+      <div class="ag-row">
+        <div class="ag-grid-pinned-left-cells"><div class="ag-cell" id="frozen"></div></div>
+        <div class="ag-grid-scrolling-cells"><div class="ag-cell" id="free"></div></div>
+      </div>`;
+    viewport.getBoundingClientRect = sides(100, 1004);
+    Object.defineProperty(viewport, "clientLeft", { value: 2 });
+    Object.defineProperty(viewport, "clientWidth", { value: 900 });
+    const pin = (side: string) =>
+      viewport.querySelector(`.ag-grid-pinned-top-rows .ag-grid-pinned-${side}-cells`)!;
+    pin("left").getBoundingClientRect = sides(102, 302);
+    pin("right").getBoundingClientRect = pinnedRight;
+    const cell = (id: string) => viewport.querySelector<HTMLElement>(`#${id}`)!;
+    return { viewport, cell, pin };
+  }
+
+  it("ends where the frozen columns begin, for a cell that scrolls under them", () => {
+    const { viewport, cell } = build();
+    expect(visibleColumnBand(viewport, cell("free"))).toEqual({ left: 302, right: 922 });
+  });
+
+  it("is the whole width for a frozen cell", () => {
+    const { viewport, cell } = build();
+    expect(visibleColumnBand(viewport, cell("frozen"))).toEqual({ left: 102, right: 1002 });
+  });
+
+  it("takes no notice of a frozen section that holds nothing, or is not there", () => {
+    const empty = build(sides(0, 0));
+    empty.pin("left").getBoundingClientRect = sides(0, 0);
+    expect(visibleColumnBand(empty.viewport, empty.cell("free"))).toEqual({ left: 102, right: 1002 });
+    empty.pin("left").remove();
+    empty.pin("right").remove();
+    expect(visibleColumnBand(empty.viewport, empty.cell("free"))).toEqual({ left: 102, right: 1002 });
+  });
+});
+
+describe("isRowRendered", () => {
+  it("tells a row in the DOM from one virtualised away, whatever it holds", () => {
+    const container = document.createElement("div");
+    container.innerHTML = '<div row-index="3"></div>';
+    expect(isRowRendered(container, 3)).toBe(true);
+    expect(isRowRendered(container, 4)).toBe(false);
   });
 });
 

@@ -87,6 +87,33 @@ export function visibleBodyBand(viewport: HTMLElement): { top: number; bottom: n
   };
 }
 
+/** The header's frozen sections, whose width every row's frozen cells share. */
+export const PINNED_LEFT_SECTION = `${GRID_TOP_ROWS_SELECTOR} .ag-grid-pinned-left-cells`;
+export const PINNED_RIGHT_SECTION = `${GRID_TOP_ROWS_SELECTOR} .ag-grid-pinned-right-cells`;
+/** The part of a row that scrolls sideways, beside the frozen sections. */
+export const SCROLLING_CELLS_SELECTOR = ".ag-grid-scrolling-cells";
+
+/**
+ * The on-screen band a cell's column is visible in, in viewport coordinates.
+ *
+ * A frozen cell shares the whole width; any other scrolls sideways underneath
+ * the frozen ones, so for it the band ends where they begin.
+ */
+export function visibleColumnBand(
+  viewport: HTMLElement,
+  cell: HTMLElement,
+): { left: number; right: number } {
+  const left = viewport.getBoundingClientRect().left + viewport.clientLeft;
+  const right = left + viewport.clientWidth;
+  if (!cell.closest(SCROLLING_CELLS_SELECTOR)) return { left, right };
+  const pinnedLeft = viewport.querySelector(PINNED_LEFT_SECTION)?.getBoundingClientRect();
+  const pinnedRight = viewport.querySelector(PINNED_RIGHT_SECTION)?.getBoundingClientRect();
+  return {
+    left: pinnedLeft?.width ? pinnedLeft.right : left,
+    right: pinnedRight?.width ? pinnedRight.left : right,
+  };
+}
+
 /**
  * The `.ag-cell` element for one (rowIndex, colId), or null when that row is
  * virtualised away or the column is scrolled out horizontally.
@@ -110,6 +137,11 @@ export function findCellElement(
     if (cell) return cell;
   }
   return null;
+}
+
+/** Whether AG Grid has this row in the DOM, i.e. has not virtualised it away. */
+export function isRowRendered(container: HTMLElement, rowIndex: number): boolean {
+  return container.querySelector(`[row-index="${cssEscape(rowIndex)}"]`) !== null;
 }
 
 /**

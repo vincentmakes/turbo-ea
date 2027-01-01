@@ -40,7 +40,7 @@ function FrozenGrid({ frozen, right, rtl }: { frozen: string[]; right?: string; 
         columnDefs={freeze
           .applyFrozen(cols)
           .map((c) => (c.field === right ? { ...c, pinned: "right" as const } : c))}
-        defaultColDef={{ headerComponentParams: freeze.headerComponentParams }}
+        defaultColDef={{ filter: true, headerComponentParams: freeze.headerComponentParams }}
       />
     </Box>
   );
@@ -125,6 +125,18 @@ describe("which pin a header cell shows", () => {
       "owner",
     ]);
     expect(columnsGiven(container, touch, "none", false).sort()).toEqual(["cost", "name"]);
+  });
+});
+
+describe("the room a header's name has", () => {
+  it("takes the gap AG Grid 37 puts before the filter button back out", async () => {
+    // 8px more in every header cut names that fit at our default widths.
+    const container = await renderFrozen({ frozen: [] });
+    const buttons = [...container.querySelectorAll(".ag-header-cell-filter-button")];
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) {
+      expect(getComputedStyle(button).getPropertyValue("margin-inline")).toBe("0px");
+    }
   });
 });
 

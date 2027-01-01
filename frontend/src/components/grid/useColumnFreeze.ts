@@ -76,6 +76,9 @@ export const PINNED_LEFT_ROW_CELLS = ".ag-row .ag-grid-pinned-left-cells";
 /** The box inside a pinned section; in the header it draws the divider. */
 export const PINNED_SECTION_WRAPPER = ".ag-grid-container-wrapper";
 
+/** The header's filter button, named by our own header template. */
+export const HEADER_FILTER_BUTTON = ".ag-header-cell-filter-button";
+
 /** Shown on hover over a column that is not frozen. */
 const FREEZE_ACTION_CLASS = "tea-freeze-do";
 /** Shown permanently on a frozen column. */
@@ -175,6 +178,10 @@ export const columnFreezeSx: SxProps<Theme> = {
   "@media print": {
     [`& .${FREEZE_TOGGLE_CLASS}`]: { display: "none" },
   },
+  // Since v37 AG Grid keeps 8px between a column's name and its filter button,
+  // which cut names that fitted at our columns' default widths ("Reference",
+  // "Events", "Last modified"). Back to none, as up to v36.
+  [`& ${HEADER_FILTER_BUTTON}`]: { marginInline: 0 },
   // The row-selection column is pinned permanently (see `selectionColumnDef`)
   // so it can never be pushed right of a frozen column. On a grid where the
   // user has frozen nothing that would still draw AG Grid's pinned-region

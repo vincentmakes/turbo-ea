@@ -16,13 +16,20 @@ import { readFileSync } from "node:fs";
 import { expect } from "vitest";
 import { describeSourceScan, itSourceScan } from "@/test/sourceScan";
 import {
+  HEADER_FILTER_BUTTON,
   PINNED_LEFT_HEADER,
   PINNED_LEFT_ROW_CELLS,
   PINNED_RIGHT_HEADER,
   PINNED_SECTION_WRAPPER,
 } from "./useColumnFreeze";
 import { STICKY_BAR_TOP, STICKY_BAR_WIDTH, STICKY_HOST_PARENT } from "./useRowGrouping";
-import { GRID_TOP_ROWS_SELECTOR, GRID_VIEWPORT_SELECTOR } from "./dragFill";
+import {
+  GRID_TOP_ROWS_SELECTOR,
+  GRID_VIEWPORT_SELECTOR,
+  PINNED_LEFT_SECTION,
+  PINNED_RIGHT_SECTION,
+  SCROLLING_CELLS_SELECTOR,
+} from "./dragFill";
 
 /** The code the app bundles: AG Grid's own ES module, its CSS inside it. */
 function agGridSource(): string {
@@ -44,6 +51,7 @@ describeSourceScan("AG Grid internals the grid customizations depend on", () => 
       ...classes(PINNED_RIGHT_HEADER),
       ...classes(PINNED_LEFT_ROW_CELLS),
       ...classes(PINNED_SECTION_WRAPPER),
+      ...classes(HEADER_FILTER_BUTTON),
       "ag-cell-last-left-pinned",
       "ag-Grid-SelectionColumn",
     ],
@@ -57,6 +65,9 @@ describeSourceScan("AG Grid internals the grid customizations depend on", () => 
     "drag-fill (dragFill.ts): the visible body, auto-scroll and finding a cell": [
       ...classes(GRID_VIEWPORT_SELECTOR),
       ...classes(GRID_TOP_ROWS_SELECTOR),
+      ...classes(PINNED_LEFT_SECTION),
+      ...classes(PINNED_RIGHT_SECTION),
+      ...classes(SCROLLING_CELLS_SELECTOR),
       "row-index",
       "col-id",
     ],

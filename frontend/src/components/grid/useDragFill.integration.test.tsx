@@ -13,7 +13,10 @@ import { AgGridReact } from "ag-grid-react";
 import type { ColDef, GridApi } from "ag-grid-community";
 import { useDragFill } from "./useDragFill";
 import type { FillOutcome, FillRequest, UseDragFillOptions } from "./useDragFill";
+import { hookState } from "@/test/hooks";
 import { FILL_HANDLE_CLASS, FILL_MARQUEE_CLASS, FILL_PREVIEW_CLASS } from "./dragFill";
+
+vi.mock("@/hooks/useIsRtl", () => import("@/test/hooks").then((m) => m.useIsRtlModule()));
 
 interface Row {
   id: string;
@@ -92,8 +95,12 @@ async function renderGrid(
   const utils = render(
     <TestGrid options={{ onFill, ...options }} rows={rows} columnDefs={columnDefs} />,
   );
+  // Every row, not the first: AG Grid fills them over several frames, and a
+  // preview painted in between finds no cell to tint in the later ones.
   await waitFor(() => {
-    expect(utils.container.querySelector('.ag-cell[col-id="value"]')).not.toBeNull();
+    const cells = utils.container.querySelectorAll('.ag-cell[col-id="value"]');
+    expect(cells.length).toBeGreaterThan(0);
+    expect(cells).toHaveLength(gridApi!.getDisplayedRowCount());
   });
   return { ...utils, onFill };
 }
@@ -180,6 +187,7 @@ function previewedCells(container: HTMLElement): string[] {
 }
 
 beforeEach(() => {
+  hookState.isRtl = false;
   gridApi = null;
   wrapperPointerDown.mockClear();
 });
@@ -575,6 +583,13 @@ describe("keyboard", () => {
 // Geometry
 // ---------------------------------------------------------------------------
 
+/** Let AG Grid announce what just happened to it, and our next frame run. */
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+}
+
 describe("where the handle, the outline and auto-scroll stop", () => {
   const HEADER_BOTTOM = 50;
   const BODY_BOTTOM = 285;
@@ -584,9 +599,9 @@ describe("where the handle, the outline and auto-scroll stop", () => {
    * jsdom lays nothing out, so the boxes a browser would report are given by
    * hand: a viewport from 0 to 300 whose last 15px are the horizontal
    * scrollbar, the header stuck over its first 50, and row `i` at
-   * `firstRowTop + i * 40`.
+   * `firstRowTop + i * 40`, its cells `sideways` px right of 20..120.
    */
-  function layOut(container: HTMLElement, firstRowTop: number): HTMLElement {
+  function layOut(container: HTMLElement, firstRowTop: number, sideways = 0): HTMLElement {
     const box = (el: Element, top: number, bottom: number, left = 0, right = 200) => {
       el.getBoundingClientRect = () =>
         ({ top, bottom, left, right, width: right - left, height: bottom - top }) as DOMRect;
@@ -595,10 +610,13 @@ describe("where the handle, the outline and auto-scroll stop", () => {
     box(viewport, 0, 300);
     Object.defineProperty(viewport, "clientTop", { configurable: true, value: 0 });
     Object.defineProperty(viewport, "clientHeight", { configurable: true, value: BODY_BOTTOM });
+    Object.defineProperty(viewport, "clientWidth", { configurable: true, value: 200 });
     box(container.querySelector(".ag-grid-pinned-top-rows")!, 0, HEADER_BOTTOM);
     for (const row of container.querySelectorAll(".ag-row")) {
       const top = firstRowTop + Number(row.getAttribute("row-index")) * ROW;
-      for (const cell of row.querySelectorAll(".ag-cell")) box(cell, top, top + ROW, 20, 120);
+      for (const cell of row.querySelectorAll(".ag-cell")) {
+        box(cell, top, top + ROW, 20 + sideways, 120 + sideways);
+      }
     }
     return viewport;
   }
@@ -613,9 +631,21 @@ describe("where the handle, the outline and auto-scroll stop", () => {
     expect(handle.style.top).toBe("125px");
   });
 
+  it("sits on the left corner, the trailing one, right to left", async () => {
+    hookState.isRtl = true;
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    const handle = await waitForHandle();
+    expect(handle.style.left).toBe("15px");
+    expect(handle.style.top).toBe("125px");
+  });
+
   it.each([
     ["under the header", HEADER_BOTTOM - ROW - 1],
+    ["level with the header's bottom edge", HEADER_BOTTOM - ROW],
     ["below the last visible line, where the scrollbar is", BODY_BOTTOM + 1],
+    ["half past the last visible line, its corner on the scrollbar", BODY_BOTTOM - ROW / 2],
   ])("is hidden once the cell has scrolled %s", async (_where, firstRowTop) => {
     const { container } = await renderGrid();
     layOut(container, HEADER_BOTTOM);
@@ -624,6 +654,193 @@ describe("where the handle, the outline and auto-scroll stop", () => {
     layOut(container, firstRowTop);
     await focusCell(0, "value"); // places the handle again
     await waitFor(() => expect(handleOf().style.display).toBe("none"));
+  });
+
+  it("stays on a cell whose bottom edge is the last visible line", async () => {
+    const { container } = await renderGrid();
+    layOut(container, BODY_BOTTOM - ROW);
+    await focusCell(0, "value");
+    const handle = await waitForHandle();
+    expect(handle.style.top).toBe(`${BODY_BOTTOM - 5}px`);
+  });
+
+  it.each([
+    ["past the trailing edge", "none", 82],
+    ["to the trailing edge exactly", "block", 80],
+    ["past the leading edge", "none", -122],
+    ["to the leading edge exactly", "block", -120],
+  ])("with its corner scrolled %s, the handle is %s", async (_where, display, sideways) => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(0, "value");
+    await waitForHandle();
+    layOut(container, HEADER_BOTTOM, sideways);
+    await focusCell(0, "value");
+    await waitFor(() => expect(handleOf().style.display).toBe(display));
+  });
+
+  // The regression: the subscriptions were made in a mount effect, before the
+  // React wrapper had an api, so until a first fill nothing moved the handle.
+  it("follows the grid's scroll before any fill was ever made", async () => {
+    const { container } = await renderGrid();
+    const viewport = layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    const handle = await waitForHandle();
+    expect(handle.style.top).toBe("125px");
+
+    layOut(container, HEADER_BOTTOM - 20);
+    viewport.scrollTop = 20;
+    fireEvent.scroll(viewport);
+    await waitFor(() => expect(handleOf().style.top).toBe("105px"));
+  });
+
+  it("is out of the way while the cell is being edited, and back after", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    await waitForHandle();
+    await act(async () => gridApi!.startEditingCell({ rowIndex: 1, colKey: "value" }));
+    await waitFor(() => expect(handleOf().style.display).toBe("none"));
+    await act(async () => gridApi!.stopEditing(true));
+    layOut(container, HEADER_BOTTOM);
+    await waitFor(() => expect(handleOf().style.display).toBe("block"));
+  });
+
+  it("stops listening when the page goes away", async () => {
+    const { container, unmount } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    await waitForHandle();
+    const removed = vi.spyOn(window, "removeEventListener");
+    unmount();
+    expect(removed.mock.calls.map(([type]) => type)).toContain("resize");
+    removed.mockRestore();
+  });
+
+  it("waits at the edge while a drag has scrolled its cell away", async () => {
+    const { container } = await renderGrid();
+    const viewport = layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    const handle = await waitForHandle();
+    await act(async () => {
+      fireEvent.pointerDown(handle, { pointerId: 1, clientX: 10, clientY: 130 });
+    });
+    // Half the cell is past the right edge, all of it above the body.
+    layOut(container, HEADER_BOTTOM - 200, 130);
+    viewport.scrollTop = 200;
+    fireEvent.scroll(viewport);
+    await waitFor(() => expect(handleOf().style.top).toBe(`${HEADER_BOTTOM - 5}px`));
+    expect(handleOf().style.left).toBe("195px");
+    expect(handleOf().style.display).toBe("block");
+    // And there it stays once AG Grid has dropped the row altogether.
+    container.querySelector('[row-index="1"]')!.setAttribute("row-index", "gone");
+    viewport.scrollTop = 400;
+    fireEvent.scroll(viewport);
+    await settle();
+    expect(handleOf().style.top).toBe(`${HEADER_BOTTOM - 5}px`);
+    expect(handleOf().style.display).toBe("block");
+    await act(async () => {
+      fireEvent.pointerCancel(handleOf(), { pointerId: 1 });
+    });
+    await waitFor(() => expect(handleOf().style.display).toBe("none"));
+  });
+
+  it("hides once its row is virtualised away with no drag going on", async () => {
+    const { container } = await renderGrid();
+    const viewport = layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    await waitForHandle();
+    container.querySelector('[row-index="1"]')!.setAttribute("row-index", "gone");
+    viewport.scrollTop = 400;
+    fireEvent.scroll(viewport);
+    await waitFor(() => expect(handleOf().style.display).toBe("none"));
+  });
+
+  /** Press the handle on row `from` and hover row `to`. */
+  async function hoverFrom(container: HTMLElement, from: number, to: number) {
+    await act(async () => {
+      fireEvent.pointerDown(handleOf(), { pointerId: 1, clientX: 10, clientY: 60 });
+    });
+    return async (arrange: () => void) => {
+      arrange();
+      pointAtRow(container, to);
+      await act(async () => {
+        fireEvent.pointerMove(handleOf(), { pointerId: 1, clientX: 10, clientY: 200 });
+      });
+      const marquee = container.querySelector<HTMLElement>(`.${FILL_MARQUEE_CLASS}`)!;
+      const { display, top, height, left, width } = marquee.style;
+      await act(async () => {
+        fireEvent.pointerCancel(handleOf(), { pointerId: 1 });
+      });
+      return { from, display, top, height, left, width };
+    };
+  }
+
+  it("outlines exactly the source cell and the rows covered", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(1, "value");
+    await waitForHandle();
+    const outline = await (await hoverFrom(container, 1, 3))(() => {});
+    expect(outline).toMatchObject({
+      display: "block",
+      top: "90px",
+      height: "120px",
+      left: "20px",
+      width: "100px",
+    });
+  });
+
+  it("runs the outline up to the header once the source row is virtualised away", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(0, "value");
+    await waitForHandle();
+    const outline = await (await hoverFrom(container, 0, 3))(() =>
+      container.querySelector('[row-index="0"]')!.setAttribute("row-index", "gone"),
+    );
+    // Row 1 starts at 90; the outline says the range began above it.
+    expect(outline).toMatchObject({ display: "block", top: "50px", height: "160px" });
+  });
+
+  it("runs the outline down to the scrollbar when the source row is below it", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM);
+    await focusCell(4, "value");
+    await waitForHandle();
+    const outline = await (await hoverFrom(container, 4, 2))(() =>
+      container.querySelector('[row-index="4"]')!.setAttribute("row-index", "gone"),
+    );
+    expect(outline).toMatchObject({ display: "block", top: "130px", height: "155px" });
+  });
+
+  it("cuts the outline off at the sides the column has scrolled past", async () => {
+    const { container } = await renderGrid();
+    layOut(container, HEADER_BOTTOM, 70);
+    await focusCell(0, "value");
+    await act(async () => {
+      fireEvent.pointerDown(handleOf(), { pointerId: 1, clientX: 10, clientY: 60 });
+    });
+    pointAtRow(container, 1);
+    await act(async () => {
+      fireEvent.pointerMove(handleOf(), { pointerId: 1, clientX: 10, clientY: 100 });
+    });
+    const marquee = container.querySelector<HTMLElement>(`.${FILL_MARQUEE_CLASS}`)!;
+    expect(marquee.style.left).toBe("90px");
+    expect(marquee.style.width).toBe("100px");
+    layOut(container, HEADER_BOTTOM, 150);
+    await act(async () => {
+      fireEvent.pointerMove(handleOf(), { pointerId: 1, clientX: 10, clientY: 100 });
+    });
+    expect(marquee.style.width).toBe("30px");
+    layOut(container, HEADER_BOTTOM, 250);
+    await act(async () => {
+      fireEvent.pointerMove(handleOf(), { pointerId: 1, clientX: 10, clientY: 100 });
+    });
+    expect(marquee.style.display).toBe("none");
+    await act(async () => {
+      fireEvent.pointerCancel(handleOf(), { pointerId: 1 });
+    });
   });
 
   it("cuts the outline off at the header and at the scrollbar", async () => {
