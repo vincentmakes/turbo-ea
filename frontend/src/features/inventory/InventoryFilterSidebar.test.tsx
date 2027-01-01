@@ -260,8 +260,8 @@ function Harness({
         setFilters(f);
       }}
       selectedColumns={columns}
-      onSelectedColumnsChange={(c) => {
-        onSelectedColumnsChange?.(c);
+      onSelectedColumnsChange={(c, options) => {
+        onSelectedColumnsChange?.(c, options);
         setColumns(c);
       }}
     />
@@ -278,9 +278,9 @@ async function renderSidebar(props: HarnessProps = {}) {
         changes.push(f);
         props.onFiltersChange?.(f);
       }}
-      onSelectedColumnsChange={(c) => {
+      onSelectedColumnsChange={(c, options) => {
         columnChanges.push(c);
-        props.onSelectedColumnsChange?.(c);
+        props.onSelectedColumnsChange?.(c, options);
       }}
     />,
   );
@@ -2915,13 +2915,17 @@ describe("InventoryFilterSidebar — matched-cards columns", () => {
   it("applies the picker's columns without the via: entries and hands the view to the page", async () => {
     mockApi.on("get", "/bookmarks", [VIA_VIEW]);
     const onApplyViewViaColumns = vi.fn();
+    const onSelectedColumnsChange = vi.fn();
     const { lastColumns } = await renderSidebar({
       relationTypes: QUERY_REL_TYPES,
       onApplyViewViaColumns,
+      onSelectedColumnsChange,
     });
     openTab("Views");
     fireEvent.click(screen.getByRole("button", { name: /Apps on live tech/ }));
     expect([...lastColumns()]).toEqual(["core_type", "core_name"]);
+    // Marked as a view's, so the page does not replace them with its defaults.
+    expect(onSelectedColumnsChange.mock.lastCall![1]).toEqual({ fromView: true });
     expect(onApplyViewViaColumns).toHaveBeenCalledTimes(1);
     expect(onApplyViewViaColumns).toHaveBeenCalledWith(VIA_VIEW);
   });

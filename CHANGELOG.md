@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The fill handle in the Inventory's grid edit mode stays on its cell while you scroll, instead of floating over other rows or the header.
 - Names in relation columns and chips in tag columns of the Inventory are centred in their row instead of sitting at its top edge.
 - "Reset widths" also resets a frozen Name column in the tables where that column fills the spare room.
+- The first time you open a card type in the Inventory, all its field, relation and stakeholder columns now show. Before, only the basic columns sometimes appeared, and the Inventory then remembered that; stakeholder columns were always left out.
 
 ## [2.250.3] - 2027-01-01
 

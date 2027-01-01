@@ -213,7 +213,8 @@ interface Props {
   canOdataBookmarks?: boolean;
   currentUserId?: string;
   selectedColumns: Set<string>;
-  onSelectedColumnsChange: (cols: Set<string>) => void;
+  /** `fromView` marks the columns of an applied view, which the page keeps as they are. */
+  onSelectedColumnsChange: (cols: Set<string>, options?: { fromView?: boolean }) => void;
   defaultColumns?: Set<string>;
   onResetColumns?: () => void;
   // Current grid column layout (order/width/pinning/sort), captured by
@@ -1065,7 +1066,7 @@ export default function InventoryFilterSidebar({
     if (bmColumns && Array.isArray(bmColumns)) {
       const { columns: pickerColumns, via } = splitViewColumns(bmColumns);
       if (pickerColumns.length > 0 || via.length === 0) {
-        onSelectedColumnsChange(new Set(pickerColumns));
+        onSelectedColumnsChange(new Set(pickerColumns), { fromView: true });
       }
     }
     onApplyViewViaColumns?.(bm);

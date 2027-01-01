@@ -1621,9 +1621,25 @@ export default function InventoryPage() {
     }
     return new Set(LOCKED_COLUMN_KEYS);
   });
-  // Track whether the user has explicitly set columns (vs auto-populated defaults)
-  const [columnsInitialized, setColumnsInitialized] = useState(
-    () => !!(savedPrefsRef.current?.columns && savedPrefsRef.current.columns.length > 0),
+  // Where the selection above comes from, which decides whether the defaults
+  // may replace it and whether it is saved:
+  //   "provisional" — placeholder or half-loaded defaults: replaced, never saved
+  //   "picked"      — ticked with no type selected: saved, and replaced by the
+  //                   defaults of the first type the user selects
+  //   "settled"     — restored, chosen, or complete defaults: kept and saved
+  const [columnsOrigin, setColumnsOrigin] = useState<"provisional" | "picked" | "settled">(() =>
+    savedPrefsRef.current?.columns && savedPrefsRef.current.columns.length > 0
+      ? "settled"
+      : "provisional",
+  );
+  const handleSelectedColumnsChange = useCallback(
+    (cols: Set<string>, { fromView = false }: { fromView?: boolean } = {}) => {
+      setSelectedColumns(cols);
+      if (cols.size === 0) return;
+      const keep = fromView || filtersRef.current.types.length > 0;
+      setColumnsOrigin((prev) => (keep || prev === "settled" ? "settled" : "picked"));
+    },
+    [],
   );
 
   // --- Column layout (sort; order / width / pinning for saved views) ----------
@@ -2396,21 +2412,30 @@ export default function InventoryPage() {
     return cols;
   }, [typeConfig, commonFields, relationSides, stakeholderRoles]);
 
-  // Auto-populate columns with all-checked defaults when type changes (and not yet initialized)
+  // The defaults are complete once the metamodel knows every selected type and
+  // a single type's stakeholder roles have answered. `defaultColumns` cannot
+  // tell by itself: it always holds the core keys.
+  const defaultColumnsComplete =
+    filters.types.every((key) => types.some((t) => t.key === key)) &&
+    (!selectedType || stakeholderRolesState === "ready");
+
+  // Auto-populate columns with all-checked defaults when a type is selected and
+  // the user has no selection of their own. They are shown as they load, but
+  // settle (and so are saved) only when complete.
   useEffect(() => {
     if (filters.types.length === 0) return;
-    if (columnsInitialized) return;
-    if (defaultColumns.size > 0) {
-      setSelectedColumns(defaultColumns);
-      setColumnsInitialized(true);
-    }
-  }, [filters.types, defaultColumns, columnsInitialized]);
+    if (columnsOrigin === "settled") return;
+    setSelectedColumns(defaultColumns);
+    setColumnsOrigin(defaultColumnsComplete ? "settled" : "provisional");
+  }, [filters.types, defaultColumns, defaultColumnsComplete, columnsOrigin]);
 
   // Persist filters, columns, and sort to localStorage on change
   useEffect(() => {
     savePrefs({
       filters,
-      columns: Array.from(selectedColumns),
+      // None while they are provisional: a saved set counts as the user's own
+      // on the next visit, so an incomplete one would stick.
+      columns: columnsOrigin === "provisional" ? [] : Array.from(selectedColumns),
       columnState,
       columnOrder,
       frozenColumns,
@@ -2429,6 +2454,7 @@ export default function InventoryPage() {
     queryStripCollapsed,
     filters,
     selectedColumns,
+    columnsOrigin,
     sortModel,
     columnState,
     columnOrder,
@@ -2625,7 +2651,7 @@ export default function InventoryPage() {
         const viewColumns = splitViewColumns(bm.columns).columns;
         if (viewColumns.length > 0) {
           setSelectedColumns(new Set(viewColumns));
-          setColumnsInitialized(true);
+          setColumnsOrigin("settled");
         }
         // Any `via:` entry of its layout for a step it does not switch on is
         // dropped by the effect after `applyColumnFilters`, which runs with
@@ -5814,7 +5840,7 @@ export default function InventoryPage() {
             canOdataBookmarks={canOdataBookmarks}
             currentUserId={user?.id}
             selectedColumns={selectedColumns}
-            onSelectedColumnsChange={setSelectedColumns}
+            onSelectedColumnsChange={handleSelectedColumnsChange}
             defaultColumns={defaultColumns}
             onResetColumns={handleResetColumns}
             frozenColumns={columnFreeze.frozenColumns}
@@ -5875,7 +5901,7 @@ export default function InventoryPage() {
           canOdataBookmarks={canOdataBookmarks}
           currentUserId={user?.id}
           selectedColumns={selectedColumns}
-          onSelectedColumnsChange={setSelectedColumns}
+          onSelectedColumnsChange={handleSelectedColumnsChange}
           defaultColumns={defaultColumns}
           onResetColumns={handleResetColumns}
           frozenColumns={columnFreeze.frozenColumns}
