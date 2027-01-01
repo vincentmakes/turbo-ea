@@ -306,6 +306,8 @@ describe("sticky group headers + AG Grid", () => {
       expect(api).not.toBeNull();
     });
     const removed = vi.spyOn(api!, "removeEventListener");
+    const handlersRemovedFor = (event: string) =>
+      removed.mock.calls.filter(([type]) => type === event).map(([, handler]) => handler);
 
     rerender(<GroupedGrid groupBy={null} selectable onApi={onApi} />);
     await waitFor(() => expect(container.querySelector(".tea-group-sticky-probe")).toBeNull());
@@ -313,6 +315,10 @@ describe("sticky group headers + AG Grid", () => {
       expect(removed).toHaveBeenCalledWith("selectionChanged", expect.any(Function));
       expect(removed).toHaveBeenCalledWith("modelUpdated", expect.any(Function));
       expect(removed).toHaveBeenCalledWith("firstDataRendered", expect.any(Function));
+      // The header row removes a modelUpdated listener of its own, so the event
+      // name alone does not prove the bar's removal: match the bar's handler.
+      const [barHandler] = handlersRemovedFor("firstDataRendered");
+      expect(handlersRemovedFor("modelUpdated")).toContain(barHandler);
     });
   });
 });
