@@ -126,7 +126,7 @@ RUN npm run build
 
 FROM alpine/git:v2.56.1 AS drawio
 
-RUN git clone --depth 1 --branch v32.7.10 https://github.com/jgraph/drawio.git /drawio
+RUN git clone --depth 1 --branch v33.0.9 https://github.com/jgraph/drawio.git /drawio
 
 
 FROM nginx:1.30.9-alpine AS frontend
