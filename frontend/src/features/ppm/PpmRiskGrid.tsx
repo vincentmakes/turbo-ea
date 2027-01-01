@@ -255,6 +255,7 @@ export default function PpmRiskGrid({
 
   // ── Freeze, order ────────────────────────────────────────────────────
   const columnFreeze = useColumnFreeze<Row>(gridRef, {
+    enableRtl: isRtl,
     frozen: prefs.frozenColumns,
     onFrozenChange: (frozenColumns) => persist({ frozenColumns }),
   });

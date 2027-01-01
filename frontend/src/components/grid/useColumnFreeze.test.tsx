@@ -4,6 +4,7 @@ import { useRef } from "react";
 import type { ColDef, GridApi } from "ag-grid-community";
 import {
   buildFreezeHeaderTemplate,
+  storedColumnState,
   useColumnFreeze,
   type ColumnFreeze,
 } from "./useColumnFreeze";
@@ -19,7 +20,7 @@ interface FakeColumn {
 }
 
 function makeApi(columns: FakeColumn[]) {
-  const setColumnsPinned = vi.fn((keys: string[], pinned: "left" | null) => {
+  const setColumnsPinned = vi.fn((keys: string[], pinned: "left" | "right" | null) => {
     for (const key of keys) {
       const col = columns.find((c) => c.colId === key);
       if (col) col.pinned = pinned;
@@ -51,23 +52,27 @@ function Harness({
   onFrozenChange,
   onCellClick,
   freezeRef,
+  enableRtl,
 }: {
   api: GridApi;
   columns: FakeColumn[];
   onFrozenChange?: (frozen: string[]) => void;
   onCellClick?: (colId: string) => void;
   freezeRef?: { current: ColumnFreeze | null };
+  enableRtl?: boolean;
 }) {
+  const leading = enableRtl ? "right" : "left";
   const gridRef = useRef<GridApi | null>(api);
   const freeze = useColumnFreeze(gridRef, {
-    frozen: onFrozenChange ? columns.filter((c) => c.pinned === "left").map((c) => c.colId) : undefined,
+    frozen: onFrozenChange ? columns.filter((c) => c.pinned === leading).map((c) => c.colId) : undefined,
     onFrozenChange,
+    enableRtl,
   });
   if (freezeRef) freezeRef.current = freeze;
   const template = freeze.headerComponentParams.template;
   const cells = (pinned: boolean) =>
     columns
-      .filter((c) => (c.pinned === "left") === pinned)
+      .filter((c) => (c.pinned === leading) === pinned)
       .map((c) => (
         <div
           key={c.colId}
@@ -82,7 +87,7 @@ function Harness({
     <div ref={freeze.containerRef}>
       <div className="ag-header">
         <div className="ag-header-row">
-          <div className="ag-grid-pinned-left-cells">{cells(true)}</div>
+          <div className={`ag-grid-pinned-${leading}-cells`}>{cells(true)}</div>
           <div className="ag-grid-scrolling-cells">{cells(false)}</div>
         </div>
       </div>
@@ -306,6 +311,93 @@ describe("useColumnFreeze", () => {
 
     const cols: ColDef[] = [{ colId: "name", pinned: "left" }];
     expect(freezeRef.current!.applyFrozen(cols)).toBe(cols);
+  });
+});
+
+describe("useColumnFreeze in a right-to-left grid", () => {
+  function renderRtl(columns: FakeColumn[], enableRtl = true) {
+    const { api, setColumnsPinned } = makeApi(columns);
+    const onFrozenChange = vi.fn();
+    const freezeRef = { current: null as ColumnFreeze | null };
+    const ui = (rtl: boolean) => (
+      <Harness
+        api={api}
+        columns={columns}
+        onFrozenChange={onFrozenChange}
+        freezeRef={freezeRef}
+        enableRtl={rtl}
+      />
+    );
+    const { container, rerender } = render(ui(enableRtl));
+    return {
+      container,
+      setColumnsPinned,
+      onFrozenChange,
+      freeze: () => freezeRef.current!,
+      flip: (rtl: boolean) => rerender(ui(rtl)),
+    };
+  }
+
+  it("freezes to the right, where a row starts, and releases from there", () => {
+    const columns: FakeColumn[] = [
+      { colId: "name", pinned: null },
+      { colId: "type", pinned: null },
+    ];
+    const { container, setColumnsPinned, onFrozenChange } = renderRtl(columns);
+    clickPin(container, "name");
+    expect(setColumnsPinned).toHaveBeenLastCalledWith(["name"], "right");
+    // The stored list names the column, never the side.
+    expect(onFrozenChange).toHaveBeenLastCalledWith(["name"]);
+    clickPin(container, "name");
+    expect(setColumnsPinned).toHaveBeenLastCalledWith(["name"], null);
+    expect(onFrozenChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("reads a column dragged to the right edge as frozen, and one at the left as not", () => {
+    const columns: FakeColumn[] = [
+      { colId: "name", pinned: null },
+      { colId: "type", pinned: null },
+    ];
+    const { onFrozenChange, freeze } = renderRtl(columns);
+    columns[0].pinned = "left";
+    columns[1].pinned = "right";
+    freeze().syncFrozenFromGrid();
+    expect(onFrozenChange).toHaveBeenCalledExactlyOnceWith(["type"]);
+  });
+
+  it("moves the same frozen list, and the checkboxes, when the direction flips", () => {
+    const columns: FakeColumn[] = [{ colId: "name", pinned: "left" }];
+    const { freeze, flip, onFrozenChange } = renderRtl(columns, false);
+    const cols: ColDef[] = [{ colId: "name" }, { colId: "type" }];
+    expect(freeze().applyFrozen(cols).map((c) => c.pinned)).toEqual(["left", null]);
+    expect(freeze().selectionColumnDef).toEqual({ pinned: "left", lockPinned: true });
+
+    columns[0].pinned = "right"; // the remounted grid
+    flip(true);
+    expect(freeze().applyFrozen(cols).map((c) => c.pinned)).toEqual(["right", null]);
+    expect(freeze().selectionColumnDef).toEqual({ pinned: "right", lockPinned: true });
+    freeze().syncFrozenFromGrid();
+    expect(onFrozenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("storedColumnState", () => {
+  const state = [
+    { colId: "a", pinned: "right" as const, width: 120 },
+    { colId: "b", pinned: "left" as const },
+    { colId: "c", pinned: null },
+  ];
+
+  it("names the leading edge \"left\" whichever side it is on", () => {
+    expect(storedColumnState(state, true)).toEqual([
+      { colId: "a", pinned: "left", width: 120 },
+      { colId: "b", pinned: "right" },
+      { colId: "c", pinned: null },
+    ]);
+  });
+
+  it("stores a left-to-right grid's state as it is", () => {
+    expect(storedColumnState(state, false)).toBe(state);
   });
 });
 

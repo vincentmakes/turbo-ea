@@ -295,7 +295,7 @@ import { sideKey } from "@/lib/relationSort";
 import { buildRelationIndex } from "./relationIndex";
 import { APPROVAL_STATUS_COLORS, STATUS_CHIP_COLORS, STATUS_COLORS } from "@/theme/tokens";
 import TagPicker from "@/components/TagPicker";
-import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { storedColumnState, useColumnFreeze } from "@/components/grid/useColumnFreeze";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { colIdOf, isInternalColId, isOrderableColumn } from "@/components/grid/columnOrder";
 import {
@@ -1707,7 +1707,8 @@ export default function InventoryPage() {
   const applyColumnLayout = useCallback((layout: ColumnLayoutItem[] | null) => {
     restorePendingRef.current = true;
     setColumnState(layout ?? undefined);
-    // A view carries its freezes inside the layout's `pinned`; hand them to
+    // A view carries its freezes inside the layout's `pinned`, where "left" is
+    // the leading edge in every language (`storedColumnState`); hand them to
     // `frozenColumns`, which is what actually drives the grid.
     setFrozenColumns(
       (layout ?? [])
@@ -1739,6 +1740,7 @@ export default function InventoryPage() {
   // carries `pinned` from the first render, with no restore window to miss —
   // the same shape every other grid uses.
   const columnFreeze = useColumnFreeze(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: setFrozenColumns,
   });
@@ -3633,8 +3635,8 @@ export default function InventoryPage() {
     // what saved views persist + restore — so fold the new sort into it here.
     // Without this, a sort-only change (no drag/pin) never reaches the saved
     // view and sorting wouldn't survive reopening it.
-    setColumnState(colState as unknown as ColumnLayoutItem[]);
-  }, []);
+    setColumnState(storedColumnState(colState, isRtl) as unknown as ColumnLayoutItem[]);
+  }, [isRtl]);
 
   // Capture order/width/pinning whenever the user drags or pins a column.
   // onDragStopped covers both column moves and resizes (one event at drag end).
@@ -3644,12 +3646,14 @@ export default function InventoryPage() {
     const api = gridRef.current?.api;
     if (!api) return;
     restorePendingRef.current = false;
-    setColumnState(api.getColumnState() as unknown as ColumnLayoutItem[]);
+    setColumnState(
+      storedColumnState(api.getColumnState(), isRtl) as unknown as ColumnLayoutItem[],
+    );
     // The same drag can have moved the column or pinned it; both own their
     // own pref now, so read them back rather than leaving them to the layout.
     gridColumnOrder.syncFromGrid();
     columnFreeze.syncFrozenFromGrid();
-  }, [gridColumnOrder, columnFreeze]);
+  }, [gridColumnOrder, columnFreeze, isRtl]);
 
   // A finished user resize (header-edge drag or double-click auto-size) is
   // recorded into `columnWidths` by the hook, and refreshes the snapshot so
@@ -3659,9 +3663,11 @@ export default function InventoryPage() {
     (event: ColumnResizedEvent) => {
       gridColumnWidths.onColumnResized(event);
       if (!isUserResize(event)) return;
-      setColumnState(event.api.getColumnState() as unknown as ColumnLayoutItem[]);
+      setColumnState(
+        storedColumnState(event.api.getColumnState(), isRtl) as unknown as ColumnLayoutItem[],
+      );
     },
-    [gridColumnWidths],
+    [gridColumnWidths, isRtl],
   );
 
   const handleGridReady = useCallback((_event: GridReadyEvent) => {
@@ -6317,7 +6323,7 @@ export default function InventoryPage() {
             // looks settled while it is still showing the previous query's rows.
             loading={loading || searchPending}
             rowSelection={rowSelection}
-            // Keeps the checkbox column left of every frozen column.
+            // Keeps the checkbox column ahead of every frozen column.
             selectionColumnDef={columnFreeze.selectionColumnDef}
             onSelectionChanged={handleSelectionChanged}
             onCellValueChanged={handleCellEdit}

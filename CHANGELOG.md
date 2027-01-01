@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Names in relation columns and chips in tag columns of the Inventory are centred in their row instead of sitting at its top edge.
 - "Reset widths" also resets a frozen Name column in the tables where that column fills the spare room.
 - The first time you open a card type in the Inventory, all its field, relation and stakeholder columns now show. Before, only the basic columns sometimes appeared, and the Inventory then remembered that; stakeholder columns were always left out.
+- In Arabic, frozen columns and the selection checkboxes now stay at the right edge of a table, where a row starts, instead of the left.
 
 ## [2.250.3] - 2027-01-01
 

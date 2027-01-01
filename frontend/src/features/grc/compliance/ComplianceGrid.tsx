@@ -355,6 +355,7 @@ export default function ComplianceGrid({
   // grid prefs (this grid stores a slice of state, not a full AG Grid
   // snapshot).
   const columnFreeze = useColumnFreeze<TurboLensComplianceFinding>(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: (next) => {
       setFrozenColumns(next);
@@ -1060,7 +1061,7 @@ export default function ComplianceGrid({
             onDragStopped={handleDragStopped}
             onColumnResized={columnWidths.onColumnResized}
             rowSelection={canManage ? rowSelection : undefined}
-            // Keeps the checkbox column left of every frozen column.
+            // Keeps the checkbox column ahead of every frozen column.
             selectionColumnDef={columnFreeze.selectionColumnDef}
             onSelectionChanged={canManage ? handleSelectionChanged : undefined}
             animateRows

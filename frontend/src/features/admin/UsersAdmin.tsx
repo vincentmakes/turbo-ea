@@ -221,6 +221,7 @@ export default function UsersAdmin() {
   );
   // Per-column freeze toggles in the header, persisted with the other prefs.
   const columnFreeze = useColumnFreeze<User>(gridApiRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: setFrozenColumns,
   });
@@ -1365,7 +1366,7 @@ export default function UsersAdmin() {
                 animateRows
                 rowHeight={48}
                 rowSelection={rowSelection}
-                // Keeps the checkbox column left of every frozen column.
+                // Keeps the checkbox column ahead of every frozen column.
                 selectionColumnDef={columnFreeze.selectionColumnDef}
                 onGridReady={(params) => {
                   gridApiRef.current = params.api;

@@ -17,10 +17,13 @@ import { expect } from "vitest";
 import { describeSourceScan, itSourceScan } from "@/test/sourceScan";
 import {
   HEADER_FILTER_BUTTON,
+  LEFT_DIVIDER_CELL,
   PINNED_LEFT_HEADER,
   PINNED_LEFT_ROW_CELLS,
   PINNED_RIGHT_HEADER,
+  PINNED_RIGHT_ROW_CELLS,
   PINNED_SECTION_WRAPPER,
+  RIGHT_DIVIDER_CELL,
 } from "./useColumnFreeze";
 import { STICKY_BAR_TOP, STICKY_BAR_WIDTH, STICKY_HOST_PARENT } from "./useRowGrouping";
 import {
@@ -50,9 +53,11 @@ describeSourceScan("AG Grid internals the grid customizations depend on", () => 
       ...classes(PINNED_LEFT_HEADER),
       ...classes(PINNED_RIGHT_HEADER),
       ...classes(PINNED_LEFT_ROW_CELLS),
+      ...classes(PINNED_RIGHT_ROW_CELLS),
       ...classes(PINNED_SECTION_WRAPPER),
       ...classes(HEADER_FILTER_BUTTON),
-      "ag-cell-last-left-pinned",
+      ...classes(LEFT_DIVIDER_CELL),
+      ...classes(RIGHT_DIVIDER_CELL),
       "ag-Grid-SelectionColumn",
     ],
     "the sticky group bars (useRowGrouping.tsx): where a bar is hosted, pins and how wide it is": [

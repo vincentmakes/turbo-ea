@@ -172,6 +172,7 @@ export default function CustomEolProductsGrid() {
 
   // ── Freeze, order ────────────────────────────────────────────────────
   const columnFreeze = useColumnFreeze<Row>(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: setFrozenColumns,
   });

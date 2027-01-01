@@ -302,13 +302,20 @@ renders pinned columns but ships no UI to pin one, so the affordance lives in
 each grid in three lines:
 
 ```tsx
-const columnFreeze = useColumnFreeze(gridRef, { frozen, onFrozenChange });
+const columnFreeze = useColumnFreeze(gridRef, { frozen, onFrozenChange, enableRtl: isRtl });
 const defaultColDef = useMemo(() => ({ …, headerComponentParams: columnFreeze.headerComponentParams }), [columnFreeze.headerComponentParams]);
 <Box ref={columnFreeze.containerRef} sx={{ …, ...columnFreeze.sx }}>
-  <AgGridReact … selectionColumnDef={columnFreeze.selectionColumnDef} />   // grids with row selection
+  <AgGridReact … enableRtl={isRtl} selectionColumnDef={columnFreeze.selectionColumnDef} />   // grids with row selection
 ```
 
-`selectionColumnDef` pins the checkbox column. Without it a frozen column renders to the *left* of the checkboxes — AG Grid draws the entire pinned region ahead of everything unpinned, and the selection column's `lockPosition: "left"` only orders it within its own region.
+`selectionColumnDef` pins the checkbox column. Without it a frozen column renders *before* the checkboxes — AG Grid draws the entire pinned region ahead of everything unpinned, and the selection column's own `lockPosition` only orders it within its region.
+
+The leading edge is the side a row starts at: the left, and the **right in
+Arabic**. AG Grid pins to a physical side, so the hook needs the grid's
+direction (`enableRtl`, the same value the grid gets). From the edge inwards the
+order is always checkboxes, frozen columns, the rest. A stored preference holds
+column ids and never a side; a saved `getColumnState()` snapshot goes through
+`storedColumnState(state, isRtl)`, where `"left"` stands for the leading edge.
 
 A selector that reaches into AG Grid's own elements is never written in a page:
 the names are private, a major version renames them without an error, and the

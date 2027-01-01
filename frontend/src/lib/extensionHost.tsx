@@ -272,6 +272,9 @@ import type {
 // `.ag-pinned-left-cols-container`, `.ag-header-viewport` or
 // `.ag-full-width-container` finds nothing, and a grid option passed as a prop
 // falls back to its default once the prop is no longer passed.
+// `useColumnFreeze` also takes an optional `enableRtl`, the value the grid
+// passes to `<AgGridReact enableRtl>`: frozen columns and the checkboxes then
+// sit at the right in a right-to-left grid. Left out, they stay at the left.
 export const UI_SDK_VERSION = "1.49";
 
 /**

@@ -20,7 +20,7 @@ vi.mock("@/hooks/useIsRtl", () => import("@/test/hooks").then((m) => m.useIsRtlM
 
 import i18n from "@/i18n";
 import AdrGrid from "./AdrGrid";
-import { ADR_GRID_LS_KEY, loadAdrGridPrefs } from "./adrGridPrefs";
+import { ADR_GRID_LS_KEY, loadAdrGridPrefs, updateAdrGridPrefs } from "./adrGridPrefs";
 import { gridStub } from "@/test/agGridStub";
 import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { hookState } from "@/test/hooks";
@@ -373,6 +373,22 @@ describe("AdrGrid persisted layout and filters", () => {
       gridStub.fire("sortChanged");
     });
     expect(loadAdrGridPrefs()?.columnState).toEqual([{ colId: "title", sort: "desc" }]);
+  });
+
+  it("stores a freeze made right to left like any other, on a drag and on a sort", () => {
+    hookState.isRtl = true;
+    renderGrid();
+    act(() => {
+      gridStub.fire("gridReady");
+    });
+    for (const event of ["dragStopped", "sortChanged"]) {
+      updateAdrGridPrefs({ columnState: [] });
+      act(() => {
+        gridStub.api().applyColumnState({ state: [{ colId: "title", pinned: "right" }] });
+        gridStub.fire(event);
+      });
+      expect(loadAdrGridPrefs()?.columnState).toEqual([{ colId: "title", pinned: "left" }]);
+    }
   });
 
   it("picks a group-by axis, persists it, and groups the rows", async () => {

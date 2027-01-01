@@ -20,6 +20,12 @@
  *      swallowing the preceding `mousedown`) is what stops the same click
  *      from also sorting the column or starting a column drag.
  *
+ * "Frozen" always means the edge a row starts at: the left, and the right in a
+ * right-to-left grid (`leadingEdge`). AG Grid keeps a `pinned: "left"` at the
+ * physical left in both directions, so a grid passes the direction it runs in
+ * as `enableRtl`, the same value it gives AG Grid. Only column ids are ever
+ * stored, never a side, so a preference holds in both directions.
+ *
  * The same toggle is offered a second way — a pin on every row of the grid's
  * Columns tab (`ColumnFreezeToggle`), fed by the `frozenColumns` /
  * `toggleFrozen` members returned here — so the feature is findable without
@@ -40,7 +46,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { RefObject } from "react";
-import type { ColDef, GridApi } from "ag-grid-community";
+import type { ColDef, ColumnState, GridApi } from "ag-grid-community";
 import type { AgGridReact } from "ag-grid-react";
 import type { SxProps, Theme } from "@mui/material";
 import { useTranslation } from "react-i18next";
@@ -52,8 +58,8 @@ export const FREEZE_TOGGLE_CLASS = "tea-freeze";
 /**
  * AG Grid's auto-generated row-selection column — colId prefix
  * `ag-Grid-SelectionColumn` since v33 (`ag-Grid-ControlsColumn` in v32,
- * kept as a fallback). It is `lockPosition: "left"`, which only orders it
- * within its own region — so as soon as the user freezes a column, the
+ * kept as a fallback). AG Grid locks it in first position, which only orders
+ * it within its own region — so as soon as the user freezes a column, the
  * checkboxes end up *after* the pinned region. Pinning it too keeps it
  * genuinely first; see `selectionColumnDef` below.
  */
@@ -73,11 +79,36 @@ const CONTROLS_COLUMN_SELECTOR =
 export const PINNED_LEFT_HEADER = ".ag-header .ag-grid-pinned-left-cells";
 export const PINNED_RIGHT_HEADER = ".ag-header .ag-grid-pinned-right-cells";
 export const PINNED_LEFT_ROW_CELLS = ".ag-row .ag-grid-pinned-left-cells";
+export const PINNED_RIGHT_ROW_CELLS = ".ag-row .ag-grid-pinned-right-cells";
+/** The pinned cell of a body row that draws the section's divider, per side. */
+export const LEFT_DIVIDER_CELL = ".ag-cell-last-left-pinned";
+export const RIGHT_DIVIDER_CELL = ".ag-cell-first-right-pinned";
 /** The box inside a pinned section; in the header it draws the divider. */
 export const PINNED_SECTION_WRAPPER = ".ag-grid-container-wrapper";
 
 /** The header's filter button, named by our own header template. */
 export const HEADER_FILTER_BUTTON = ".ag-header-cell-filter-button";
+
+/** The physical side a row starts at, which is where frozen columns go. */
+export function leadingEdge(enableRtl: boolean): "left" | "right" {
+  return enableRtl ? "right" : "left";
+}
+
+/**
+ * A `getColumnState()` snapshot with `pinned` naming the reading direction, not
+ * the screen: `"left"` is the leading edge in every language. That is how a
+ * layout is stored (browser prefs, saved views), so a view saved in Arabic
+ * opens with the same columns frozen in English, and the other way round.
+ */
+export function storedColumnState<S extends Pick<ColumnState, "pinned">>(
+  state: S[],
+  enableRtl: boolean,
+): S[] {
+  if (!enableRtl) return state;
+  return state.map((col) =>
+    col.pinned ? { ...col, pinned: col.pinned === "right" ? "left" : "right" } : col,
+  );
+}
 
 /** Shown on hover over a column that is not frozen. */
 const FREEZE_ACTION_CLASS = "tea-freeze-do";
@@ -116,6 +147,23 @@ export function buildFreezeHeaderTemplate(freezeLabel: string, unfreezeLabel: st
     `</div>`
   );
 }
+
+/** The dividers of a pinned section, left or right, holding only the checkboxes. */
+const CHECKBOXES_ONLY_DIVIDERS = [
+  ...[PINNED_LEFT_HEADER, PINNED_RIGHT_HEADER].map(
+    (section) =>
+      `& ${section}:not(:has(.ag-header-cell:not(${CONTROLS_COLUMN_SELECTOR}))) ${PINNED_SECTION_WRAPPER}`,
+  ),
+  ...(
+    [
+      [PINNED_LEFT_ROW_CELLS, LEFT_DIVIDER_CELL],
+      [PINNED_RIGHT_ROW_CELLS, RIGHT_DIVIDER_CELL],
+    ] as const
+  ).map(
+    ([section, dividerCell]) =>
+      `& ${section}:not(:has(.ag-cell:not(${CONTROLS_COLUMN_SELECTOR}))) .ag-cell${dividerCell}`,
+  ),
+].join(", ");
 
 /**
  * Styles for the grid wrapper. Spread into the wrapper's `sx` alongside
@@ -183,30 +231,28 @@ export const columnFreezeSx: SxProps<Theme> = {
   // "Events", "Last modified"). Back to none, as up to v36.
   [`& ${HEADER_FILTER_BUTTON}`]: { marginInline: 0 },
   // The row-selection column is pinned permanently (see `selectionColumnDef`)
-  // so it can never be pushed right of a frozen column. On a grid where the
-  // user has frozen nothing that would still draw AG Grid's pinned-region
-  // divider after the checkboxes, which reads as a frozen column that isn't
-  // one — so drop the divider while the pinned region holds nothing else.
-  // AG Grid 37 draws it twice, as a `border-right` in both directions: on the
-  // section's inner wrapper in the header, and on the last pinned cell of
-  // each body row. Both rules ask whether the section holds any other column,
-  // never whether the checkbox cell is the last pinned one: right to left it
-  // always is, with a frozen column beside it too, and the frozen column
-  // would lose its divider. `borderInline` and not `borderRight`: the app's RTL
-  // stylesheet mirrors a physical side to the left, where there is no divider.
-  [`& ${PINNED_LEFT_HEADER}:not(:has(.ag-header-cell:not(${CONTROLS_COLUMN_SELECTOR}))) ${PINNED_SECTION_WRAPPER}`]:
-    { borderInline: "none" },
-  [`& ${PINNED_LEFT_ROW_CELLS}:not(:has(.ag-cell:not(${CONTROLS_COLUMN_SELECTOR}))) .ag-cell.ag-cell-last-left-pinned`]:
-    { borderInline: "none" },
+  // so a frozen column can never come before it. On a grid where the user has
+  // frozen nothing that would still draw AG Grid's pinned-region divider after
+  // the checkboxes, which reads as a frozen column that isn't one — so drop the
+  // divider while the pinned region holds nothing else. AG Grid 37 draws it
+  // twice: on the section's inner wrapper in the header, and on one pinned cell
+  // of each body row; as a `border-right` for the left section and a
+  // `border-left` for the right one (the leading side right to left). The rules
+  // ask whether the section holds any other column, never whether the checkbox
+  // cell is the one drawing the divider: that depends on the direction too.
+  // `borderInline` and not a physical side, which the app's RTL stylesheet
+  // would mirror to the side that has no divider.
+  [CHECKBOXES_ONLY_DIVIDERS]: { borderInline: "none" },
 };
 
 /**
  * Spread into `<AgGridReact selectionColumnDef=…>` on any grid with row
- * selection. Pinning the checkbox column is what keeps it leftmost once the
+ * selection. Pinning the checkbox column is what keeps it outermost once the
  * user freezes something: pinned columns render in their own region, ahead of
  * everything unpinned, so an unpinned checkbox column would sit *after* the
- * frozen columns. `lockPosition: "left"` (AG Grid's own default for this
- * column) then holds it first within the pinned region.
+ * frozen columns. `lockPosition` (AG Grid sets it on this column itself: `"left"`,
+ * or `"right"` under `enableRtl`) then holds it at the outer edge of the pinned
+ * region.
  *
  * `lockPinned` is what stops AG Grid taking the checkboxes away again. Since
  * v33 the grid auto-unpins columns whenever the pinned region would leave the
@@ -228,6 +274,8 @@ export const columnFreezeSx: SxProps<Theme> = {
  * `selectionColumnDef` property listener on every render.
  */
 export const freezeSelectionColumnDef: ColDef = { pinned: "left", lockPinned: true };
+/** The same column in a grid that runs right to left. */
+export const freezeSelectionColumnDefRtl: ColDef = { pinned: "right", lockPinned: true };
 
 export interface UseColumnFreezeOptions {
   /**
@@ -241,6 +289,14 @@ export interface UseColumnFreezeOptions {
    * already records `pinned`, and a second writer would fight it.
    */
   onFrozenChange?: (frozen: string[]) => void;
+  /**
+   * The direction the grid runs in: the value it passes to
+   * `<AgGridReact enableRtl>`. Frozen columns and the checkboxes then sit at
+   * the edge a row starts at. Not read from the interface language, because a
+   * grid that does not set `enableRtl` is laid out left to right in Arabic too
+   * and would get them at the far end. Omitted, that is what it is taken for.
+   */
+  enableRtl?: boolean;
 }
 
 export interface ColumnFreeze {
@@ -248,7 +304,7 @@ export interface ColumnFreeze {
   containerRef: RefObject<HTMLDivElement | null>;
   /**
    * Pass to `<AgGridReact selectionColumnDef=…>` on grids with row selection,
-   * so the checkbox column stays left of every frozen column.
+   * so the checkbox column stays ahead of every frozen column.
    */
   selectionColumnDef: ColDef;
   /** Spread into `defaultColDef`. */
@@ -296,10 +352,10 @@ export function apiOf<TData>(source: GridApiSource<TData>): GridApi<TData> | nul
  * into saved views, as a phantom nobody can unfreeze. Same guard
  * `useColumnOrder` applies to the stored order.
  */
-function frozenIdsFromGrid<TData>(api: GridApi<TData>): string[] {
+function frozenIdsFromGrid<TData>(api: GridApi<TData>, edge: "left" | "right"): string[] {
   return api
     .getColumnState()
-    .filter((c) => c.pinned === "left" && c.colId && !isInternalColId(c.colId))
+    .filter((c) => c.pinned === edge && c.colId && !isInternalColId(c.colId))
     .map((c) => c.colId as string);
 }
 
@@ -309,6 +365,7 @@ export function useColumnFreeze<TData = unknown>(
 ): ColumnFreeze {
   const { t } = useTranslation("common");
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const edge = leadingEdge(options.enableRtl ?? false);
 
   // Read through refs so the listener is installed once and never goes stale.
   const onFrozenChangeRef = useRef(options.onFrozenChange);
@@ -330,11 +387,11 @@ export function useColumnFreeze<TData = unknown>(
       const column = api.getColumn(colId);
       if (!column || column.getColDef().lockPinned) return;
 
-      api.setColumnsPinned([colId], column.getPinned() ? null : "left");
+      api.setColumnsPinned([colId], column.getPinned() ? null : edge);
 
-      onFrozenChangeRef.current?.(frozenIdsFromGrid(api));
+      onFrozenChangeRef.current?.(frozenIdsFromGrid(api, edge));
     },
-    [gridRef],
+    [gridRef, edge],
   );
 
   // A column can also become frozen without passing through `toggleFrozen`:
@@ -346,10 +403,10 @@ export function useColumnFreeze<TData = unknown>(
     const onFrozenChange = onFrozenChangeRef.current;
     const api = apiOf(gridRef.current);
     if (!api || !onFrozenChange) return;
-    const next = frozenIdsFromGrid(api);
+    const next = frozenIdsFromGrid(api, edge);
     if (sameOrder(next, frozenRef.current ?? [])) return;
     onFrozenChange(next);
-  }, [gridRef]);
+  }, [gridRef, edge]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -402,9 +459,9 @@ export function useColumnFreeze<TData = unknown>(
     <T extends ColDef>(cols: T[]): T[] => {
       if (frozenKey === null) return cols;
       const frozen = new Set<string>(JSON.parse(frozenKey) as string[]);
-      return cols.map((col) => ({ ...col, pinned: frozen.has(colIdOf(col)) ? "left" : null }) as T);
+      return cols.map((col) => ({ ...col, pinned: frozen.has(colIdOf(col)) ? edge : null }) as T);
     },
-    [frozenKey],
+    [frozenKey, edge],
   );
 
   // Stable identity: pages list this in `useMemo` dependency arrays around
@@ -413,7 +470,7 @@ export function useColumnFreeze<TData = unknown>(
   return useMemo(
     () => ({
       containerRef,
-      selectionColumnDef: freezeSelectionColumnDef,
+      selectionColumnDef: edge === "right" ? freezeSelectionColumnDefRtl : freezeSelectionColumnDef,
       headerComponentParams,
       sx: columnFreezeSx,
       applyFrozen,
@@ -421,6 +478,6 @@ export function useColumnFreeze<TData = unknown>(
       toggleFrozen,
       syncFrozenFromGrid,
     }),
-    [headerComponentParams, applyFrozen, frozenColumns, toggleFrozen, syncFrozenFromGrid],
+    [edge, headerComponentParams, applyFrozen, frozenColumns, toggleFrozen, syncFrozenFromGrid],
   );
 }

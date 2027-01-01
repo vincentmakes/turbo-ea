@@ -292,6 +292,7 @@ export default function RiskRegisterPage() {
   // Per-column freeze toggles in the header, persisted with the other grid
   // prefs (this grid stores a slice of state, not a full AG Grid snapshot).
   const columnFreeze = useColumnFreeze<Risk>(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: (next) => {
       setFrozenColumns(next);

@@ -193,6 +193,7 @@ export default function AuditLogChangesTab() {
   );
   // Per-column freeze toggles in the header, persisted with the other prefs.
   const columnFreeze = useColumnFreeze<AuditBatch>(gridRef, {
+    enableRtl: isRtl,
     frozen: frozenColumns,
     onFrozenChange: setFrozenColumns,
   });

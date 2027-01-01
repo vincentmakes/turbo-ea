@@ -24,9 +24,24 @@ interface Row {
 
 let sx: Record<string, unknown>;
 
-function FrozenGrid({ frozen, right, rtl }: { frozen: string[]; right?: string; rtl?: boolean }) {
+/** `told`: whether the hook knows the grid runs right to left, as core's do. */
+function FrozenGrid({
+  frozen,
+  right,
+  rtl,
+  told = true,
+}: {
+  frozen: string[];
+  right?: string;
+  rtl?: boolean;
+  told?: boolean;
+}) {
   const gridRef = useRef<AgGridReact<Row>>(null);
-  const freeze = useColumnFreeze<Row>(gridRef, { frozen, onFrozenChange: () => {} });
+  const freeze = useColumnFreeze<Row>(gridRef, {
+    frozen,
+    onFrozenChange: () => {},
+    enableRtl: told ? rtl : undefined,
+  });
   sx = freeze.sx as Record<string, unknown>;
   const cols: ColDef<Row>[] = [{ field: "name" }, { field: "owner" }, { field: "cost" }];
   return (
@@ -84,9 +99,12 @@ function columnsGiven(
 /** Whether our stylesheet takes the divider off this element. */
 const dividerRemoved = (el: Element | null) =>
   getComputedStyle(el!).getPropertyValue("border-inline") === "none";
-const headerDivider = (c: HTMLElement) =>
-  c.querySelector(".ag-header .ag-grid-pinned-left-cells .ag-grid-container-wrapper");
-const bodyDivider = (c: HTMLElement) => c.querySelector(".ag-row .ag-cell-last-left-pinned");
+const headerDivider = (c: HTMLElement, side = "left") =>
+  c.querySelector(`.ag-header .ag-grid-pinned-${side}-cells .ag-grid-container-wrapper`);
+const bodyDivider = (c: HTMLElement, side = "left") =>
+  c.querySelector(
+    side === "left" ? ".ag-row .ag-cell-last-left-pinned" : ".ag-row .ag-cell-first-right-pinned",
+  );
 
 describe("which pin a header cell shows", () => {
   it("shows the unfreeze pin on frozen columns only, and no freeze pin at rest", async () => {
@@ -141,15 +159,28 @@ describe("the room a header's name has", () => {
 });
 
 describe("the pinned region's divider", () => {
-  it.each([false, true])(
-    "is gone while the region holds only the checkboxes (right to left: %s)",
-    async (rtl) => {
-      const container = await renderFrozen({ frozen: [], rtl });
-      expect(columnOf(bodyDivider(container)!)).toContain("ag-Grid-SelectionColumn");
-      expect(dividerRemoved(headerDivider(container))).toBe(true);
-      expect(dividerRemoved(bodyDivider(container))).toBe(true);
+  it.each([
+    { rtl: false, told: true, side: "left" },
+    { rtl: true, told: true, side: "right" },
+    { rtl: true, told: false, side: "left" },
+  ])(
+    "is gone while the region holds only the checkboxes (right to left: $rtl, pinned $side)",
+    async ({ rtl, told, side }) => {
+      const container = await renderFrozen({ frozen: [], rtl, told });
+      expect(columnOf(bodyDivider(container, side)!)).toContain("ag-Grid-SelectionColumn");
+      expect(dividerRemoved(headerDivider(container, side))).toBe(true);
+      expect(dividerRemoved(bodyDivider(container, side))).toBe(true);
     },
   );
+
+  it("stays right to left once a column is frozen, drawn by that column", async () => {
+    const container = await renderFrozen({ frozen: ["name"], rtl: true });
+    expect(columnOf(bodyDivider(container, "right")!)).toBe("name");
+    expect(dividerRemoved(headerDivider(container, "right"))).toBe(false);
+    expect(dividerRemoved(bodyDivider(container, "right"))).toBe(false);
+    // Nothing is left behind at the other edge.
+    expect(bodyDivider(container, "left")).toBeNull();
+  });
 
   it("stays once a column is frozen", async () => {
     const container = await renderFrozen({ frozen: ["name"] });
@@ -158,8 +189,9 @@ describe("the pinned region's divider", () => {
     expect(dividerRemoved(bodyDivider(container))).toBe(false);
   });
 
-  it("stays right to left too, where the checkbox cell is the one that draws it", async () => {
-    const container = await renderFrozen({ frozen: ["name"], rtl: true });
+  it("stays in a right-to-left grid that pins to the left, where the checkbox cell draws it", async () => {
+    // An extension grid that does not pass `enableRtl` to the hook.
+    const container = await renderFrozen({ frozen: ["name"], rtl: true, told: false });
     // The trap: a rule asking "is the last pinned cell the checkbox?" is true
     // here with a frozen column beside it.
     expect(columnOf(bodyDivider(container)!)).toContain("ag-Grid-SelectionColumn");

@@ -158,6 +158,50 @@ test.describe("grid customizations", () => {
     await expect(pinnedHeader.locator(".ag-header-cell")).toHaveCount(1);
   });
 
+  test("in Arabic a column freezes at the right edge, where a row starts", async ({ page }) => {
+    // The signed-in admin reads as an Arabic user in this tab only: nothing is saved.
+    await page.route("**/api/v1/auth/me", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), locale: "ar" } });
+    });
+    await openGrid(page);
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    const pinnedHeader = page.locator(".ag-header .ag-grid-pinned-right-cells");
+    const headerDivider = pinnedHeader.locator(".ag-grid-container-wrapper");
+    const bodyDivider = page.locator('.ag-row[row-index="0"] .ag-cell-first-right-pinned');
+    const divider = (locator: Locator) =>
+      locator.evaluate((el) => parseFloat(getComputedStyle(el).borderLeftWidth));
+
+    await expect(pinnedHeader.locator(".ag-header-cell")).toHaveCount(1);
+    expect(await divider(headerDivider)).toBe(0);
+    expect(await divider(bodyDivider)).toBe(0);
+    await freezeName(page);
+
+    // From the right: the checkboxes at the grid's edge, the frozen column, the divider.
+    const edge = await page
+      .locator(".ag-grid-viewport")
+      .evaluate((el) => el.getBoundingClientRect().left + el.clientLeft + el.clientWidth);
+    const checkbox = await box(pinnedHeader.locator('[col-id^="ag-Grid-SelectionColumn"]'));
+    expect(Math.abs(checkbox.x + checkbox.width - edge)).toBeLessThanOrEqual(1);
+    const nameHeader = pinnedHeader.locator('[col-id="core_name"]');
+    const gap = async () => {
+      const at = await box(nameHeader);
+      return Math.abs(at.x + at.width - checkbox.x);
+    };
+    // The column slides into its place.
+    await expect.poll(gap).toBeLessThanOrEqual(1);
+    const name = await box(nameHeader);
+    await expect.poll(() => divider(headerDivider)).toBeGreaterThan(0);
+    await expect.poll(() => divider(bodyDivider)).toBeGreaterThan(0);
+    await expect(page.locator(".ag-header .ag-grid-pinned-left-cells .ag-header-cell")).toHaveCount(0);
+
+    // It holds its place while the others scroll underneath.
+    const type = await box(cell(page, 0, "core_type"));
+    await scrollGrid(page, { left: -100 });
+    await expect.poll(async () => (await cell(page, 0, "core_type").boundingBox())?.x).toBeCloseTo(type.x + 100, 0);
+    expect((await box(cell(page, 0, "core_name"))).x).toBeCloseTo(name.x, 0);
+  });
+
   test("the group bar sticks under the header, spans the grid and hands over to the next", async ({ page }) => {
     await openGrid(page);
     await freezeName(page);
