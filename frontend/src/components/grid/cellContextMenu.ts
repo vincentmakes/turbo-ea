@@ -56,7 +56,12 @@ export function cellFilterValue<TData>(
       colDef,
       data: node.data,
       node,
-      getValue: (field: string) => api.getCellValue({ rowNode: node, colKey: field }),
+      // A getter may name the other column by its colDef, which `getCellValue`
+      // does not take.
+      getValue: (colKey) => {
+        const other = api.getColumn(colKey);
+        return other ? api.getCellValue({ rowNode: node, colKey: other }) : null;
+      },
       context: undefined,
     });
   }
