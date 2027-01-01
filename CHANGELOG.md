@@ -5,6 +5,16 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.250.4] - 2027-01-01
+
+### Changed
+- Upgraded the data grid component (AG Grid) from v35 to v37.
+- Tooltips in tables, such as a column's help text, have a new look: they point at the column they describe and stay open while the pointer rests on them.
+- In tables where clicking a row opens it, the Space key selects the row only from its checkbox cell.
+
+### Fixed
+- "Select all" in a grouped table of architecture decisions no longer counts and exports the first decision of each group twice.
+
 ## [2.250.3] - 2027-01-01
 
 ### Changed
