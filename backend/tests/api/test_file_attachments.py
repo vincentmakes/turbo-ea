@@ -6,12 +6,14 @@ These tests require a PostgreSQL test database and an HTTP test client.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.models.event import Event
+from app.models.file_attachment import FileAttachment
 from app.services.attachment_validation import MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB
 from tests.conftest import (
     auth_headers,
@@ -522,6 +524,29 @@ class TestListFiles:
         names = [f["name"] for f in resp.json()]
         assert "a.pdf" in names
         assert "b.txt" in names
+
+    async def test_newest_first_with_id_as_tie_break(self, client, db, file_env):
+        admin, card = file_env["admin"], file_env["card"]
+        for name, day, n in (("old", 1, 1), ("tie-2", 2, 3), ("new", 3, 4), ("tie-1", 2, 2)):
+            db.add(
+                FileAttachment(
+                    id=uuid.UUID(int=n),
+                    card_id=card.id,
+                    name=name,
+                    mime_type="text/plain",
+                    size=len(TXT),
+                    data=TXT,
+                    created_by=admin.id if name == "new" else None,
+                    created_at=datetime(2026, 1, day, tzinfo=UTC),
+                )
+            )
+            await db.flush()
+        resp = await client.get(
+            f"/api/v1/cards/{card.id}/file-attachments", headers=auth_headers(admin)
+        )
+        rows = resp.json()
+        assert [f["name"] for f in rows] == ["new", "tie-1", "tie-2", "old"]
+        assert [f["creator_name"] for f in rows] == [admin.display_name, None, None, None]
 
     async def test_viewer_can_list(self, client, db, file_env):
         viewer = file_env["viewer"]

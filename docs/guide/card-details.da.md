@@ -190,9 +190,17 @@ Anvend tags fra de konfigurerede [tag-grupper](../admin/tags.md). Afhængigt af 
 
 **Resources**-fanen konsoliderer al understøttende materiale for et kort:
 
-- **Filvedhæftninger** — Upload og administrer filer (dokumenter, regneark, præsentationer, OpenDocument- og ældre Office-filer, billeder, arkiver, Outlook- og e-mailbeskeder, CSV, Markdown, JSON og XML — op til 20 MB). Når du uploader, skal du vælge en **dokumentkategori** fra: Architecture, Security, Compliance, Operations, Meeting Notes, Design eller Other. Kategorien vises som en chip ved siden af hver fil. Brug erstat-ikonet ved siden af en fil til at uploade en ny version i dens sted — posten dateres og tilskrives derefter som en ny upload, og den tidligere version findes kun under kortets fane Historik — og blyantikonet til at omdøbe den eller ændre dens kategori; filtypen skal forblive den samme.
-- **Dokumentlinks** — URL-baserede dokumentreferencer. Når du tilføjer et link, skal du vælge en **linktype** fra: Documentation, Security, Compliance, Architecture, Operations, Support eller Other. Linktypen vises som en chip ved siden af hvert link, og ikonet skifter baseret på den valgte type. Brug blyantikonet ved siden af et link til at ændre dets navn, URL eller linktype; URL'en skal begynde med `http://`, `https://` eller `mailto:`, og hver ændring registreres under kortets fane Historik.
+- **Filvedhæftninger** — Upload og administrer filer (dokumenter, regneark, præsentationer, OpenDocument- og ældre Office-filer, billeder, arkiver, Outlook- og e-mailbeskeder, CSV, Markdown, JSON og XML — op til 20 MB). Når du uploader, skal du vælge en **dokumentkategori** fra: Architecture, Security, Compliance, Operations, Meeting Notes, Design eller Other. Filer grupperes efter kategori. Brug erstat-ikonet ved siden af en fil til at uploade en ny version i dens sted — posten dateres og tilskrives derefter som en ny upload, og den tidligere version findes kun under kortets fane Historik — og blyantikonet til at omdøbe den eller ændre dens kategori; filtypen skal forblive den samme.
+- **Dokumentlinks** — URL-baserede dokumentreferencer. Når du tilføjer et link, skal du vælge en **linktype** fra: Documentation, Security, Compliance, Architecture, Operations, Support eller Other. Links grupperes efter linktype, og ikonet skifter baseret på den valgte type. Brug blyantikonet ved siden af et link til at ændre dets navn, URL eller linktype; URL'en skal begynde med `http://`, `https://` eller `mailto:`, og hver ændring registreres under kortets fane Historik.
 - **Diagrams** — Link eksisterende [diagrammer](diagrams.md) til dette kort. Linkede diagrammer vises som miniature-forhåndsvisninger, som du kan klikke på for at åbne i diagramredaktøren. Brug knappen **Link Diagram** til at søge efter og vedhæfte et eksisterende diagram, eller klik på afkoblingsikonet for at fjerne tilknytningen.
+
+#### Gruppering og sortering {: #resource-order }
+
+Filvedhæftninger og dokumentlinks vises under en overskrift for hver kategori eller linktype med antallet af poster ved siden af. Grupperne følger den rækkefølge, en administrator fastlægger i [metamodelkonfigurationen](../admin/metamodel.md); poster uden kategori eller type kommer sidst. Når ingen post i en sektion har en, er sektionen en almindelig liste uden overskrifter.
+
+Når der er to eller flere poster i en sektion, ordner menuen **Sortering** over listen posterne inden for hver gruppe efter **Navn**, **Nyeste først** eller **Ældste først**. Hver sektion har sin egen indstilling, og din browser husker den for alle kort. Links er som udgangspunkt sorteret efter navn, filer med de nyeste først.
+
+Under navnet viser hvert link det websted, det peger på, datoen for tilføjelsen og hvem der tilføjede det. Hver fil viser sin størrelse, datoen for upload og hvem der uploadede den.
 
 #### Forhåndsvisning af filer {: #file-preview }
 

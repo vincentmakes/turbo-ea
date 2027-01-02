@@ -523,7 +523,7 @@ La pestaña **Recursos** gestiona las dos listas que se ofrecen en la pestaña *
 Para cada lista puede:
 
 - **Añadir una entrada** — con una clave (un identificador en minúsculas almacenado en las tarjetas, fijo tras crearse), una etiqueta visible y — para los tipos de enlace — un icono.
-- **Editar** la etiqueta, el icono, el orden y las traducciones por idioma de cualquier entrada, incluidas las integradas.
+- **Editar** la etiqueta, el icono, el orden y las traducciones por idioma de cualquier entrada, incluidas las integradas. El orden es también el orden en que aparecen los grupos en la pestaña **Recursos** de una tarjeta.
 - **Activar / desactivar** una entrada con el interruptor — las entradas desactivadas desaparecen del selector, pero se conservan los valores existentes en las tarjetas.
 - **Eliminar** una entrada personalizada — las entradas integradas no se pueden eliminar, solo desactivar.
 

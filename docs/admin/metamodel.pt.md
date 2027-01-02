@@ -523,7 +523,7 @@ O separador **Recursos** faz a gestão das duas listas oferecidas no separador *
 Para cada lista pode:
 
 - **Adicionar uma entrada** — com uma chave (um identificador em minúsculas armazenado nos cartões, fixo após a criação), uma etiqueta apresentada e — para os tipos de ligação — um ícone.
-- **Editar** a etiqueta, o ícone, a ordem e as traduções por idioma de qualquer entrada, incluindo as integradas.
+- **Editar** a etiqueta, o ícone, a ordem e as traduções por idioma de qualquer entrada, incluindo as integradas. A ordem é também a ordem pela qual os grupos aparecem no separador **Recursos** de um cartão.
 - **Ativar / desativar** uma entrada com o interruptor — as entradas desativadas desaparecem do seletor, mas os valores existentes nos cartões são preservados.
 - **Eliminar** uma entrada personalizada — as entradas integradas não podem ser eliminadas, apenas desativadas.
 

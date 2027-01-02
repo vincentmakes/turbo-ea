@@ -522,7 +522,7 @@ Fanen **Ressourcer** administrerer de to lister, der tilbydes på hver karts **R
 For hver liste kan du:
 
 - **Tilføje en post** — med en nøgle (en identifikator med små bogstaver, der gemmes på kort og er låst efter oprettelse), en visningsetiket og — for linktyper — et ikon.
-- **Redigere** etiket, ikon, sorteringsrækkefølge og oversættelser pr. sprog for enhver post, inklusive de indbyggede.
+- **Redigere** etiket, ikon, sorteringsrækkefølge og oversættelser pr. sprog for enhver post, inklusive de indbyggede. Sorteringsrækkefølgen er også den rækkefølge, grupperne vises i på et korts **Ressourcer**-fane.
 - **Aktivere / deaktivere** en post med kontakten — deaktiverede poster forsvinder fra vælgeren, men eksisterende værdier på kort bevares.
 - **Slette** en brugerdefineret post — indbyggede poster kan ikke slettes, kun deaktiveres.
 

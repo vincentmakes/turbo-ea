@@ -1951,6 +1951,18 @@ export interface MentionedIn {
   }[];
 }
 
+/** A URL attached to a card (`GET /cards/{id}/documents`). */
+export interface DocumentLink {
+  id: string;
+  card_id: string;
+  name: string;
+  url: string | null;
+  type: string;
+  created_by: string | null;
+  creator_name: string | null;
+  created_at: string | null;
+}
+
 export interface FileAttachment {
   id: string;
   card_id: string;

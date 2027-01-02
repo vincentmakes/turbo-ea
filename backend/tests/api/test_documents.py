@@ -6,11 +6,13 @@ These tests require a PostgreSQL test database and an HTTP test client.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
 
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.models.document import Document
 from app.models.event import Event
 from tests.conftest import (
     auth_headers,
@@ -128,6 +130,30 @@ class TestCreateDocument:
 # ---------------------------------------------------------------
 
 
+async def _add_docs(db, card, user) -> dict[str, Document]:
+    """Four links, two of them added at the same instant, inserted out of order."""
+    docs = {}
+    for name, day, n in (("old", 1, 1), ("tie-2", 2, 3), ("new", 3, 4), ("tie-1", 2, 2)):
+        docs[name] = Document(
+            id=uuid.UUID(int=n),
+            card_id=card.id,
+            name=name,
+            url="https://example.com",
+            type="link",
+            created_by=user.id,
+            created_at=datetime(2026, 1, day, tzinfo=UTC),
+        )
+        db.add(docs[name])
+        await db.flush()
+    return docs
+
+
+async def _listed_names(client, user, card) -> list[str]:
+    resp = await client.get(f"/api/v1/cards/{card.id}/documents", headers=auth_headers(user))
+    assert resp.status_code == 200
+    return [d["name"] for d in resp.json()]
+
+
 class TestListDocuments:
     async def test_list_documents(self, client, db, docs_env):
         admin = docs_env["admin"]
@@ -158,6 +184,40 @@ class TestListDocuments:
             headers=auth_headers(viewer),
         )
         assert resp.status_code == 200
+
+    async def test_newest_first_with_id_as_tie_break(self, client, db, docs_env):
+        admin, card = docs_env["admin"], docs_env["card"]
+        await _add_docs(db, card, admin)
+        assert await _listed_names(client, admin, card) == ["new", "tie-1", "tie-2", "old"]
+
+    async def test_editing_a_link_does_not_move_it(self, client, db, docs_env):
+        # The list had no ORDER BY, so an UPDATE could move the row.
+        admin, card = docs_env["admin"], docs_env["card"]
+        docs = await _add_docs(db, card, admin)
+        for name in ("new", "tie-1"):
+            resp = await client.patch(
+                f"/api/v1/documents/{docs[name].id}",
+                json={"url": "https://moved.example.com"},
+                headers=auth_headers(admin),
+            )
+            assert resp.status_code == 200
+        assert await _listed_names(client, admin, card) == ["new", "tie-1", "tie-2", "old"]
+
+    async def test_viewer_sees_who_added_each_link(self, client, db, docs_env):
+        admin, viewer, card = docs_env["admin"], docs_env["viewer"], docs_env["card"]
+        await _add_docs(db, card, admin)
+        db.add(Document(card_id=card.id, name="orphan", type="link", created_by=None))
+        await db.flush()
+
+        resp = await client.get(f"/api/v1/cards/{card.id}/documents", headers=auth_headers(viewer))
+        rows = {d["name"]: d for d in resp.json()}
+        assert rows["new"]["created_by"] == str(admin.id)
+        assert rows["new"]["creator_name"] == admin.display_name
+        # The creator's account is gone (the FK is SET NULL).
+        assert rows["orphan"]["created_by"] is None
+        assert rows["orphan"]["creator_name"] is None
+        # The name is all a reader learns about that person.
+        assert admin.email not in resp.text
 
 
 # ---------------------------------------------------------------
@@ -199,7 +259,18 @@ class TestUpdateDocument:
         assert resp.status_code == 200
         data = resp.json()
         # The PATCH answers with the same row shape the list endpoint returns.
-        assert set(data) == {"id", "card_id", "name", "url", "type", "created_at"}
+        assert set(data) == {
+            "id",
+            "card_id",
+            "name",
+            "url",
+            "type",
+            "created_by",
+            "creator_name",
+            "created_at",
+        }
+        assert data["created_by"] == str(admin.id)
+        assert data["creator_name"] == admin.display_name
         assert data["id"] == doc_id
         assert data["name"] == "Operations runbook"
         assert data["url"] == "https://wiki.example.com/ops"

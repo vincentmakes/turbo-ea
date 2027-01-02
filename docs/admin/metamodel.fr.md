@@ -523,7 +523,7 @@ L'onglet **Ressources** gère les deux listes proposées dans l'onglet **Ressour
 Pour chaque liste, vous pouvez :
 
 - **Ajouter une entrée** — avec une clé (un identifiant en minuscules stocké sur les fiches, figé après création), un libellé d'affichage et — pour les types de liens — une icône.
-- **Modifier** le libellé, l'icône, l'ordre de tri et les traductions par langue de chaque entrée, y compris celles intégrées.
+- **Modifier** le libellé, l'icône, l'ordre de tri et les traductions par langue de chaque entrée, y compris celles intégrées. L'ordre de tri est aussi l'ordre dans lequel les groupes apparaissent dans l'onglet **Ressources** d'une fiche.
 - **Activer / désactiver** une entrée avec le commutateur — les entrées désactivées disparaissent du sélecteur, mais les valeurs existantes sur les fiches sont conservées.
 - **Supprimer** une entrée personnalisée — les entrées intégrées ne peuvent pas être supprimées, seulement désactivées.
 

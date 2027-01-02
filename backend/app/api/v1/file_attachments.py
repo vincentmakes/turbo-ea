@@ -22,6 +22,7 @@ from app.services.attachment_validation import extension_of, extensions_for_mime
 from app.services.card_read_scope import require_card_readable
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
+from app.services.user_names import display_names_by_id
 
 router = APIRouter(tags=["file-attachments"])
 
@@ -72,18 +73,11 @@ async def list_file_attachments(
     result = await db.execute(
         select(FileAttachment)
         .where(FileAttachment.card_id == uuid.UUID(card_id))
-        .order_by(FileAttachment.created_at.desc())
+        .order_by(FileAttachment.created_at.desc(), FileAttachment.id)
     )
     files = result.scalars().all()
 
-    # Batch-resolve creator names
-    creator_ids = {f.created_by for f in files if f.created_by}
-    creator_names: dict[uuid.UUID, str] = {}
-    if creator_ids:
-        user_result = await db.execute(select(User).where(User.id.in_(creator_ids)))
-        for u in user_result.scalars().all():
-            creator_names[u.id] = u.display_name
-
+    creator_names = await display_names_by_id(db, (f.created_by for f in files))
     return [
         _attachment_row(f, creator_names.get(f.created_by) if f.created_by else None) for f in files
     ]

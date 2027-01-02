@@ -64,6 +64,7 @@ from app.schemas.resource import (
 from app.services.card_read_scope import CardReadScope
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
+from app.services.user_names import display_names_by_id
 
 router = APIRouter(prefix="/resources", tags=["resources"])
 
@@ -270,14 +271,6 @@ def _branches(f: _Filters) -> list[Select]:
     return out
 
 
-async def _creator_names(db: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
-    """Batch-resolve display names — one query, never N+1."""
-    if not ids:
-        return {}
-    result = await db.execute(select(User.id, User.display_name).where(User.id.in_(ids)))
-    return {row.id: row.display_name for row in result}
-
-
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -346,7 +339,7 @@ async def list_resources(
         .all()
     )
 
-    names = await _creator_names(db, {r["created_by"] for r in rows if r["created_by"]})
+    names = await display_names_by_id(db, (r["created_by"] for r in rows))
 
     return ResourceListPage(
         items=[

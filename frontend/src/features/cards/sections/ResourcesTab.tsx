@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { Fragment, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
@@ -8,6 +8,7 @@ import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
 import ListItemIcon from "@mui/material/ListItemIcon";
+import ListSubheader from "@mui/material/ListSubheader";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
 import DialogContent from "@mui/material/DialogContent";
@@ -24,11 +25,20 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import FilePreviewDialog from "@/components/filePreview/FilePreviewDialog";
+import { useDateFormat } from "@/hooks/useDateFormat";
 import { useFileUploadsEnabled } from "@/hooks/useFileUploadsEnabled";
 import { useResourceTypes } from "@/hooks/useResourceTypes";
 import { fieldLabel } from "@/hooks/useResolveLabel";
 import { api, ApiError } from "@/api/client";
 import { getUrlErrorMsg, isValidUrl } from "./cardDetailUtils";
+import {
+  fileCategoryKey,
+  groupResources,
+  linkHost,
+  linkTypeKey,
+  type ResourceGroup,
+} from "./resourceGroups";
+import ResourceSortMenu from "./ResourceSortMenu";
 import {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_MIME_ICONS,
@@ -40,17 +50,14 @@ import {
 } from "@/lib/attachmentFormats";
 import { downloadFile } from "@/lib/fileDownload";
 import { previewKindFor, type PreviewFile } from "@/lib/filePreview";
-import type { DiagramSummary, FileAttachment } from "@/types";
+import {
+  readResourceSorts,
+  writeResourceSorts,
+  type ResourceSort,
+  type ResourceSortPrefs,
+} from "@/lib/resourceSortPrefs";
+import type { DiagramSummary, DocumentLink, FileAttachment } from "@/types";
 import { STATUS_COLORS } from "@/theme/tokens";
-
-interface DocumentLink {
-  id: string;
-  card_id: string;
-  name: string;
-  url: string | null;
-  type: string;
-  created_at: string | null;
-}
 
 interface SnowLink {
   connection_name: string;
@@ -60,10 +67,91 @@ interface SnowLink {
   last_synced_at: string | null;
 }
 
+/** Sort on one side, the add action on the other; no gap when both are absent. */
+const TOOLBAR_SX = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  mb: 1,
+  "&:empty": { display: "none" },
+} as const;
+
+/**
+ * MUI lays a row's actions over its text and reserves room for one icon. Here
+ * they take part in the row instead, and drop below the text when it is narrow.
+ */
+const ROW_SX = {
+  flexWrap: "wrap",
+  columnGap: 1,
+  pr: 2,
+  "& .MuiListItemText-root": { flex: "1 1 120px" },
+  "& .MuiListItemSecondaryAction-root": { position: "static", transform: "none", ml: "auto" },
+} as const;
+
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** A section's rows under one heading per type, or a plain list when none has one. */
+function GroupedRows<T extends { id: string }>({
+  groups,
+  labelOf,
+  renderRow,
+}: {
+  groups: ResourceGroup<T>[];
+  labelOf: (key: string | null) => string;
+  renderRow: (row: T) => React.ReactNode;
+}) {
+  const withHeadings = groups.some((group) => group.key !== null);
+  return groups.map((group) => (
+    <Fragment key={group.key ?? ""}>
+      {withHeadings && (
+        <ListSubheader
+          disableSticky
+          sx={{
+            display: "flex",
+            gap: 1,
+            lineHeight: "28px",
+            bgcolor: "transparent",
+            color: "text.secondary",
+          }}
+        >
+          <span>{labelOf(group.key)}</span>
+          <Box component="span" sx={{ fontWeight: 400 }}>
+            {group.rows.length}
+          </Box>
+        </ListSubheader>
+      )}
+      {group.rows.map(renderRow)}
+    </Fragment>
+  ));
+}
+
+/**
+ * The caption under a row's name. Every part is its own isolated flex item, so
+ * in a right-to-left page the parts run from the right while "200.0 KB" or a
+ * host name still reads left to right.
+ */
+function RowDetails({ parts }: { parts: (string | null | undefined)[] }) {
+  return (
+    <Box
+      component="span"
+      sx={{ display: "flex", flexWrap: "wrap", columnGap: 0.75, typography: "caption" }}
+    >
+      {parts
+        .filter((part) => Boolean(part))
+        .map((part, index) => (
+          <Fragment key={index}>
+            {index > 0 && <span aria-hidden="true">·</span>}
+            <Box component="bdi" sx={{ overflowWrap: "anywhere" }}>
+              {part}
+            </Box>
+          </Fragment>
+        ))}
+    </Box>
+  );
 }
 
 // ── ResourcesTab ────────────────────────────────────────────────
@@ -80,24 +168,27 @@ function ResourcesTab({
   const navigate = useNavigate();
   const { fileUploadsEnabled } = useFileUploadsEnabled();
   const { linkTypes, fileCategories, byKindKey } = useResourceTypes();
+  const { formatDate } = useDateFormat();
   const locale = i18n.language;
 
   // Resolve the display label / icon for a stored link-type or file-category
   // key. Falls back to the raw stored value so legacy / removed keys still
   // render (e.g. a document saved before its type was deleted from the list).
   const linkTypeLabel = useCallback(
-    (key: string) => {
+    (key: string | null) => {
+      if (key === null) return t("resources.group.noType");
       const row = byKindKey[`link_type:${key}`];
       return row ? fieldLabel(row, locale) : key;
     },
-    [byKindKey, locale],
+    [byKindKey, locale, t],
   );
   const fileCategoryLabel = useCallback(
-    (key: string) => {
+    (key: string | null) => {
+      if (key === null) return t("resources.uploadFileDialog.noCategory");
       const row = byKindKey[`file_category:${key}`];
       return row ? fieldLabel(row, locale) : key;
     },
-    [byKindKey, locale],
+    [byKindKey, locale, t],
   );
   const linkTypeIcon = useCallback(
     (key: string) => byKindKey[`link_type:${key}`]?.icon || "link",
@@ -109,6 +200,22 @@ function ResourcesTab({
   const [snowLinks, setSnowLinks] = useState<SnowLink[]>([]);
   const [linkedDiagrams, setLinkedDiagrams] = useState<DiagramSummary[]>([]);
   const [error, setError] = useState("");
+  const [sorts, setSorts] = useState(readResourceSorts);
+
+  const changeSort = (section: keyof ResourceSortPrefs, sort: ResourceSort) => {
+    const next = { ...sorts, [section]: sort };
+    setSorts(next);
+    writeResourceSorts(next);
+  };
+
+  const fileGroups = useMemo(
+    () => groupResources(files, fileCategoryKey, byKindKey, "file_category", sorts.files, locale),
+    [files, byKindKey, sorts.files, locale],
+  );
+  const linkGroups = useMemo(
+    () => groupResources(docs, linkTypeKey, byKindKey, "link_type", sorts.links, locale),
+    [docs, byKindKey, sorts.links, locale],
+  );
 
   // Document link dialog — one dialog for Add and Edit; `editingDoc` says
   // which. `linkError` is the server's own reason for a refusal, shown
@@ -457,125 +564,114 @@ function ResourcesTab({
               onChange={handleFileSelect}
             />
           )}
-          {canManageDocuments && fileUploadsEnabled && (
-            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
-                {t("resources.maxSize", { size: MAX_ATTACHMENT_MB })}
-              </Typography>
-              <Button
-                size="small"
-                startIcon={<MaterialSymbol icon="upload" size={18} />}
-                onClick={() => fileInputRef.current?.click()}
-                sx={{ textTransform: "none" }}
-              >
-                {t("resources.uploadFile")}
-              </Button>
-            </Box>
-          )}
+          <Box sx={TOOLBAR_SX}>
+            {files.length > 1 && (
+              <ResourceSortMenu
+                value={sorts.files}
+                onChange={(sort) => changeSort("files", sort)}
+              />
+            )}
+            {canManageDocuments && fileUploadsEnabled && (
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, ml: "auto" }}>
+                <Typography variant="caption" color="text.secondary">
+                  {t("resources.maxSize", { size: MAX_ATTACHMENT_MB })}
+                </Typography>
+                <Button
+                  size="small"
+                  startIcon={<MaterialSymbol icon="upload" size={18} />}
+                  onClick={() => fileInputRef.current?.click()}
+                  sx={{ textTransform: "none" }}
+                >
+                  {t("resources.uploadFile")}
+                </Button>
+              </Box>
+            )}
+          </Box>
           <List dense>
-            {files.map((f) => (
-              <ListItem
-                key={f.id}
-                secondaryAction={
-                  <Box>
-                    {previewKindFor(f.mime_type) && (
-                      <Tooltip title={t("common:filePreview.preview")}>
-                        <IconButton
-                          size="small"
-                          aria-label={t("common:filePreview.preview")}
-                          onClick={() => openFile(f)}
-                        >
-                          <MaterialSymbol icon="visibility" size={18} />
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                    <Tooltip title={t("resources.downloadFile")}>
-                      <IconButton
-                        size="small"
-                        aria-label={t("resources.downloadFile")}
-                        onClick={() => handleDownload(f.id, f.name)}
-                      >
-                        <MaterialSymbol icon="download" size={18} />
-                      </IconButton>
-                    </Tooltip>
-                    {canManageDocuments && fileUploadsEnabled && (
-                      <Tooltip title={t("resources.replaceFile")}>
-                        <IconButton size="small" onClick={() => startReplaceFile(f)}>
-                          <MaterialSymbol icon="sync" size={18} />
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                    {canManageDocuments && (
-                      <Tooltip title={t("resources.editFile")}>
-                        <IconButton size="small" onClick={() => openEditFile(f)}>
-                          <MaterialSymbol icon="edit" size={16} />
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                    {canManageDocuments && (
-                      <Tooltip title={t("resources.deleteFile")}>
-                        <IconButton
-                          size="small"
-                          onClick={() => handleDeleteFile(f.id)}
-                        >
-                          <MaterialSymbol icon="close" size={16} />
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                  </Box>
-                }
-              >
-                <ListItemIcon sx={{ minWidth: 36 }}>
-                  <MaterialSymbol
-                    icon={ATTACHMENT_MIME_ICONS[f.mime_type] || "description"}
-                    size={20}
-                  />
-                </ListItemIcon>
-                <ListItemText
-                  primary={
-                    <Link
-                      component="button"
-                      type="button"
-                      underline="hover"
-                      color="inherit"
-                      onClick={() => openFile(f)}
-                      sx={{ font: "inherit", textAlign: "start", overflowWrap: "anywhere" }}
-                    >
-                      {f.name}
-                    </Link>
-                  }
-                  secondary={
-                    <Box
-                      component="span"
-                      sx={{ display: "flex", gap: 1, mt: 0.25 }}
-                    >
-                      <Chip
-                        size="small"
-                        label={formatFileSize(f.size)}
-                        variant="outlined"
-                        sx={{ height: 20, fontSize: "0.7rem" }}
-                      />
-                      {f.category && (
-                        <Chip
-                          size="small"
-                          label={fileCategoryLabel(f.category)}
-                          variant="outlined"
-                          sx={{ height: 20, fontSize: "0.7rem" }}
-                        />
+            <GroupedRows
+              groups={fileGroups}
+              labelOf={fileCategoryLabel}
+              renderRow={(f) => (
+                <ListItem
+                  key={f.id}
+                  sx={ROW_SX}
+                  secondaryAction={
+                    <Box>
+                      {previewKindFor(f.mime_type) && (
+                        <Tooltip title={t("common:filePreview.preview")}>
+                          <IconButton
+                            size="small"
+                            aria-label={t("common:filePreview.preview")}
+                            onClick={() => openFile(f)}
+                          >
+                            <MaterialSymbol icon="visibility" size={18} />
+                          </IconButton>
+                        </Tooltip>
                       )}
-                      {f.creator_name && (
-                        <Chip
+                      <Tooltip title={t("resources.downloadFile")}>
+                        <IconButton
                           size="small"
-                          label={f.creator_name}
-                          variant="outlined"
-                          sx={{ height: 20, fontSize: "0.7rem" }}
-                        />
+                          aria-label={t("resources.downloadFile")}
+                          onClick={() => handleDownload(f.id, f.name)}
+                        >
+                          <MaterialSymbol icon="download" size={18} />
+                        </IconButton>
+                      </Tooltip>
+                      {canManageDocuments && fileUploadsEnabled && (
+                        <Tooltip title={t("resources.replaceFile")}>
+                          <IconButton size="small" onClick={() => startReplaceFile(f)}>
+                            <MaterialSymbol icon="sync" size={18} />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {canManageDocuments && (
+                        <Tooltip title={t("resources.editFile")}>
+                          <IconButton size="small" onClick={() => openEditFile(f)}>
+                            <MaterialSymbol icon="edit" size={16} />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {canManageDocuments && (
+                        <Tooltip title={t("resources.deleteFile")}>
+                          <IconButton
+                            size="small"
+                            onClick={() => handleDeleteFile(f.id)}
+                          >
+                            <MaterialSymbol icon="close" size={16} />
+                          </IconButton>
+                        </Tooltip>
                       )}
                     </Box>
                   }
-                />
-              </ListItem>
-            ))}
+                >
+                  <ListItemIcon sx={{ minWidth: 36 }}>
+                    <MaterialSymbol
+                      icon={ATTACHMENT_MIME_ICONS[f.mime_type] || "description"}
+                      size={20}
+                    />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={
+                      <Link
+                        component="button"
+                        type="button"
+                        underline="hover"
+                        color="inherit"
+                        onClick={() => openFile(f)}
+                        sx={{ font: "inherit", textAlign: "start", overflowWrap: "anywhere" }}
+                      >
+                        {f.name}
+                      </Link>
+                    }
+                    secondary={
+                      <RowDetails
+                        parts={[formatFileSize(f.size), formatDate(f.created_at), f.creator_name]}
+                      />
+                    }
+                  />
+                </ListItem>
+              )}
+            />
             {files.length === 0 && (
               <Typography
                 variant="body2"
@@ -604,75 +700,77 @@ function ResourcesTab({
           </Box>
         </AccordionSummary>
         <AccordionDetails>
-          {canManageDocuments && (
-            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
+          <Box sx={TOOLBAR_SX}>
+            {docs.length > 1 && (
+              <ResourceSortMenu
+                value={sorts.links}
+                onChange={(sort) => changeSort("links", sort)}
+              />
+            )}
+            {canManageDocuments && (
               <Button
                 size="small"
                 startIcon={<MaterialSymbol icon="add" size={18} />}
                 onClick={openAddLink}
-                sx={{ textTransform: "none" }}
+                sx={{ textTransform: "none", ml: "auto" }}
               >
                 {t("resources.addLink")}
               </Button>
-            </Box>
-          )}
+            )}
+          </Box>
           <List dense>
-            {docs.map((doc) => (
-              <ListItem
-                key={doc.id}
-                secondaryAction={
-                  canManageDocuments ? (
-                    <Box>
-                      <Tooltip title={t("common:actions.edit")}>
-                        <IconButton
-                          size="small"
-                          onClick={() => openEditLink(doc)}
-                        >
-                          <MaterialSymbol icon="edit" size={16} />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title={t("common:actions.delete")}>
-                        <IconButton
-                          size="small"
-                          onClick={() => handleDeleteLink(doc.id)}
-                        >
-                          <MaterialSymbol icon="close" size={16} />
-                        </IconButton>
-                      </Tooltip>
-                    </Box>
-                  ) : undefined
-                }
-              >
-                <ListItemIcon sx={{ minWidth: 36 }}>
-                  <MaterialSymbol icon={linkTypeIcon(doc.type)} size={20} />
-                </ListItemIcon>
-                <ListItemText
-                  primary={
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                      {doc.url ? (
-                        <Link
-                          href={doc.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
+            <GroupedRows
+              groups={linkGroups}
+              labelOf={linkTypeLabel}
+              renderRow={(doc) => (
+                <ListItem
+                  key={doc.id}
+                  sx={ROW_SX}
+                  secondaryAction={
+                    canManageDocuments ? (
+                      <Box>
+                        <Tooltip title={t("common:actions.edit")}>
+                          <IconButton
+                            size="small"
+                            onClick={() => openEditLink(doc)}
+                          >
+                            <MaterialSymbol icon="edit" size={16} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title={t("common:actions.delete")}>
+                          <IconButton
+                            size="small"
+                            onClick={() => handleDeleteLink(doc.id)}
+                          >
+                            <MaterialSymbol icon="close" size={16} />
+                          </IconButton>
+                        </Tooltip>
+                      </Box>
+                    ) : undefined
+                  }
+                >
+                  <ListItemIcon sx={{ minWidth: 36 }}>
+                    <MaterialSymbol icon={linkTypeIcon(doc.type)} size={20} />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={
+                      doc.url ? (
+                        <Link href={doc.url} target="_blank" rel="noopener noreferrer">
                           {doc.name}
                         </Link>
                       ) : (
                         doc.name
-                      )}
-                      {doc.type && doc.type !== "link" && (
-                        <Chip
-                          size="small"
-                          label={linkTypeLabel(doc.type)}
-                          variant="outlined"
-                          sx={{ height: 20, fontSize: "0.7rem" }}
-                        />
-                      )}
-                    </Box>
-                  }
-                />
-              </ListItem>
-            ))}
+                      )
+                    }
+                    secondary={
+                      <RowDetails
+                        parts={[linkHost(doc.url), formatDate(doc.created_at), doc.creator_name]}
+                      />
+                    }
+                  />
+                </ListItem>
+              )}
+            />
             {docs.length === 0 && (
               <Typography
                 variant="body2"

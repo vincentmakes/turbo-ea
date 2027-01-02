@@ -523,7 +523,7 @@ La scheda **Risorse** gestisce i due elenchi proposti nella scheda **Risorse** d
 Per ogni elenco puoi:
 
 - **Aggiungere una voce** — con una chiave (un identificatore minuscolo memorizzato sulle carte, fisso dopo la creazione), un'etichetta visualizzata e — per i tipi di link — un'icona.
-- **Modificare** etichetta, icona, ordinamento e traduzioni per lingua di qualsiasi voce, incluse quelle integrate.
+- **Modificare** etichetta, icona, ordinamento e traduzioni per lingua di qualsiasi voce, incluse quelle integrate. L'ordinamento è anche l'ordine in cui i gruppi compaiono nella scheda **Risorse** di una carta.
 - **Attivare / disattivare** una voce con l'interruttore — le voci disattivate scompaiono dal selettore, ma i valori esistenti sulle carte vengono mantenuti.
 - **Eliminare** una voce personalizzata — le voci integrate non possono essere eliminate, solo disattivate.
 

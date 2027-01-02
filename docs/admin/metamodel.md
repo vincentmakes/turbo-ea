@@ -505,7 +505,7 @@ The **Resources** tab manages the two lists offered on every card's **Resources*
 For each list you can:
 
 - **Add an entry** — give it a key (a lowercase identifier stored on cards, fixed once created), a display label, and — for link types — an icon.
-- **Edit** the label, icon, sort order, and per-language translations of any entry, including the built-in ones.
+- **Edit** the label, icon, sort order, and per-language translations of any entry, including the built-in ones. The sort order is also the order in which the groups appear on a card's **Resources** tab.
 - **Enable / disable** an entry with the toggle — disabled entries disappear from the picker but existing values on cards are preserved.
 - **Delete** a custom entry — built-in entries cannot be deleted, only disabled.
 

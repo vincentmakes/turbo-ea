@@ -522,7 +522,7 @@ Der Tab **Ressourcen** verwaltet die beiden Listen, die auf dem **Ressourcen**-T
 Für jede Liste können Sie:
 
 - **Einen Eintrag hinzufügen** — mit einem Schlüssel (ein kleingeschriebener, auf Karten gespeicherter Bezeichner, nach dem Anlegen unveränderlich), einer Anzeigebezeichnung und — bei Linktypen — einem Symbol.
-- **Bezeichnung, Symbol, Sortierreihenfolge und Übersetzungen** jedes Eintrags bearbeiten, auch der integrierten.
+- **Bezeichnung, Symbol, Sortierreihenfolge und Übersetzungen** jedes Eintrags bearbeiten, auch der integrierten. Die Sortierreihenfolge ist auch die Reihenfolge, in der die Gruppen auf dem **Ressourcen**-Tab einer Karte erscheinen.
 - **Aktivieren / Deaktivieren** über den Schalter — deaktivierte Einträge verschwinden aus der Auswahl, vorhandene Werte auf Karten bleiben erhalten.
 - **Einen eigenen Eintrag löschen** — integrierte Einträge können nicht gelöscht, nur deaktiviert werden.
 

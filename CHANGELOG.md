@@ -5,6 +5,16 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.251.0] - 2027-01-02
+
+### Added
+- On a card's Resources tab, document links and file attachments are grouped by link type or category, in the order set by your administrator.
+- A sort menu for document links and one for file attachments (name, newest first, oldest first); your browser remembers each choice.
+- Each document link shows its site, the date it was added and who added it; each file now also shows the date it was uploaded.
+
+### Fixed
+- Document links on a card keep a stable order instead of sometimes moving after an edit.
+
 ## [2.250.4] - 2027-01-01
 
 ### Changed

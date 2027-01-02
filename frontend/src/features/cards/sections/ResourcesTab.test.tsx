@@ -45,6 +45,9 @@ vi.mock("@/api/client", () => ({
 
 import { api, ApiError } from "@/api/client";
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES } from "@/lib/attachmentFormats";
+import { RESOURCE_SORT_KEY } from "@/lib/resourceSortPrefs";
+import { invalidateResourceTypes } from "@/hooks/useResourceTypes";
+import type { ResourceType } from "@/types";
 import { invalidateFileUploadsEnabled } from "@/hooks/useFileUploadsEnabled";
 import ResourcesTab from "./ResourcesTab";
 
@@ -590,5 +593,200 @@ describe("ResourcesTab", () => {
     await waitFor(() => expect(screen.getByText("System Overview")).toBeInTheDocument());
     fireEvent.click(screen.getByText("System Overview"));
     expect(navigateMock).toHaveBeenCalledWith("/diagrams/diag-1");
+  });
+});
+
+describe("ResourcesTab — groups, sorting and row details (#1573)", () => {
+  const type = (
+    kind: ResourceType["kind"],
+    key: string,
+    label: string,
+    sort_order: number,
+    is_enabled = true,
+  ): ResourceType => ({
+    id: `${kind}-${key}`,
+    kind,
+    key,
+    label,
+    description: null,
+    icon: null,
+    is_enabled,
+    built_in: true,
+    sort_order,
+    translations: {},
+  });
+  const link = (id: string, name: string, linkType: string, day: number, extra = {}) => ({
+    id,
+    card_id: CARD_ID,
+    name,
+    url: `https://www.${id}.example.com/page`,
+    type: linkType,
+    created_by: "user-1",
+    creator_name: "Ann Lee",
+    created_at: `2025-10-0${day}T12:00:00Z`,
+    ...extra,
+  });
+  const file = (id: string, name: string, category: string | null, day: number) => ({
+    ...mockFiles[0],
+    id,
+    name,
+    category,
+    created_at: `2025-10-0${day}T12:00:00Z`,
+  });
+
+  const LINKS = [
+    link("l1", "Zeta", "contract", 3),
+    link("l2", "Plain", "link", 4),
+    link("l3", "Runbook 10", "operations", 2),
+    link("l4", "Runbook 2", "operations", 1),
+  ];
+  const FILES = [file("f1", "a.pdf", "design", 1), file("f2", "b.pdf", null, 3)];
+
+  function serve(links: unknown[], files: unknown[]) {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === `/cards/${CARD_ID}/file-attachments`) return Promise.resolve(files);
+      if (url === `/cards/${CARD_ID}/documents`) return Promise.resolve(links);
+      if (url === `/diagrams?card_id=${CARD_ID}`) return Promise.resolve([]);
+      return Promise.reject(new Error(`no mock for ${url}`));
+    });
+  }
+
+  /** One section's list, line by line: headings as "Label|count", rows by their name. */
+  function lines(nameInSection: string): string[] {
+    const list = screen.getByText(nameInSection).closest("ul") as HTMLElement;
+    return [...list.children].map((li) => {
+      const primary = li.querySelector(".MuiListItemText-primary");
+      if (primary) return primary.textContent ?? "";
+      return [...li.children].map((child) => child.textContent).join("|");
+    });
+  }
+
+  async function pickSort(current: RegExp, next: string) {
+    fireEvent.click(screen.getByRole("button", { name: current }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: next }));
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    // Labels in reverse alphabetical order, so only `sort_order` explains the groups.
+    invalidateResourceTypes([
+      type("link_type", "contract", "Contract", 20),
+      type("link_type", "operations", "Operations", 10, false),
+      type("file_category", "design", "Design", 10),
+    ]);
+    serve(LINKS, FILES);
+  });
+
+  afterEach(() => {
+    invalidateResourceTypes([]);
+    window.localStorage.clear();
+  });
+
+  it("groups links in the admin's order, links by name and untyped ones last", async () => {
+    renderTab();
+    await screen.findByText("Zeta");
+    expect(lines("Zeta")).toEqual([
+      "Operations|2",
+      "Runbook 2",
+      "Runbook 10",
+      "Contract|1",
+      "Zeta",
+      "No type|1",
+      "Plain",
+    ]);
+  });
+
+  it("groups files by category, files without one last", async () => {
+    renderTab();
+    await screen.findByText("a.pdf");
+    expect(lines("a.pdf")).toEqual(["Design|1", "a.pdf", "No category|1", "b.pdf"]);
+  });
+
+  it("shows a plain list, without headings, when nothing has a type", async () => {
+    serve([link("l1", "Beta", "link", 1), link("l2", "Alpha", "", 2)], [
+      file("f1", "old.pdf", null, 1),
+      file("f2", "new.pdf", null, 2),
+    ]);
+    renderTab();
+    await screen.findByText("Beta");
+    await screen.findByText("old.pdf");
+    expect(lines("Beta")).toEqual(["Alpha", "Beta"]);
+    expect(lines("old.pdf")).toEqual(["new.pdf", "old.pdf"]);
+  });
+
+  it("re-sorts one section, leaves the other alone and remembers the choice", async () => {
+    serve(LINKS, [file("f1", "a.pdf", null, 1), file("f2", "b.pdf", null, 3)]);
+    renderTab();
+    await screen.findByText("Zeta");
+    await screen.findByText("a.pdf");
+
+    await pickSort(/sort: name$/i, "Newest first");
+    expect(lines("Zeta").slice(0, 3)).toEqual(["Operations|2", "Runbook 10", "Runbook 2"]);
+    expect(lines("a.pdf")).toEqual(["b.pdf", "a.pdf"]);
+    expect(JSON.parse(window.localStorage.getItem(RESOURCE_SORT_KEY) ?? "")).toEqual({
+      links: "newest",
+      files: "newest",
+    });
+  });
+
+  it("re-sorts the files from their own menu", async () => {
+    serve([], [file("f1", "a.pdf", null, 1), file("f2", "b.pdf", null, 3)]);
+    renderTab();
+    await screen.findByText("a.pdf");
+    await pickSort(/sort: newest first$/i, "Oldest first");
+    expect(lines("a.pdf")).toEqual(["a.pdf", "b.pdf"]);
+    expect(JSON.parse(window.localStorage.getItem(RESOURCE_SORT_KEY) ?? "")).toEqual({
+      links: "name",
+      files: "oldest",
+    });
+  });
+
+  it("starts from the remembered choice", async () => {
+    window.localStorage.setItem(RESOURCE_SORT_KEY, '{"links":"newest","files":"name"}');
+    renderTab();
+    await screen.findByText("Zeta");
+    expect(lines("Zeta").slice(0, 3)).toEqual(["Operations|2", "Runbook 10", "Runbook 2"]);
+    expect(screen.getByRole("button", { name: /sort: newest first$/i })).toBeInTheDocument();
+  });
+
+  it("lets a reader sort without offering any edit", async () => {
+    renderTab({ canManageDocuments: false });
+    await screen.findByText("Zeta");
+    await screen.findByText("a.pdf");
+    expect(screen.getAllByRole("button", { name: /sort:/i })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /add link|upload file|edit|delete/i })).toBeNull();
+  });
+
+  it("offers no sort menu for a single row", async () => {
+    serve([LINKS[0]], [FILES[0]]);
+    renderTab();
+    await screen.findByText("Zeta");
+    await screen.findByText("a.pdf");
+    expect(screen.queryByRole("button", { name: /sort:/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /add link/i })).toBeInTheDocument();
+  });
+
+  it("says where a link goes, when it was added and by whom", async () => {
+    serve(
+      [
+        link("l1", "Full", "link", 1),
+        link("l2", "Bare", "link", 2, { url: null, creator_name: null }),
+      ],
+      [file("f1", "a.pdf", null, 3)],
+    );
+    renderTab();
+    const details = (name: string) =>
+      screen.getByText(name).closest("li")?.querySelector(".MuiListItemText-secondary")
+        ?.textContent;
+    await screen.findByText("Full");
+    await screen.findByText("a.pdf");
+    expect(details("Full")).toBe("l1.example.com·01 Oct 2025·Ann Lee");
+    // Nothing known, nothing shown: no stray separator either.
+    expect(details("Bare")).toBe("02 Oct 2025");
+    expect(details("a.pdf")).toBe("200.0 KB·03 Oct 2025·Admin");
+    expect(screen.getByRole("link", { name: "Full" })).toHaveAttribute(
+      "href",
+      "https://www.l1.example.com/page",
+    );
   });
 });
